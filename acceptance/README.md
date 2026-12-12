@@ -103,7 +103,7 @@ go test ./acceptance -run TestAccept/bundle/deploy/empty-bundle -faultcount all 
 go test ./acceptance -faultcountchanged 10                                       # only the tests this branch changes
 ```
 
-A fault is an HTTP status (429, 500, 502, 503, 504), a 504 after the backend applied the request, a connection reset before or after the request is applied, or a truncated response body. The CLI should retry the failed request. Retry warnings are suppressed by `SuppressLines.warn_retry`, and the failed attempt is dropped from `out.requests.txt`.
+A fault is an HTTP status (429, 500, 502, 503, 504), a 5xx after the backend applied the request (`500-after`, `502-after`, `503-after`, `504-after`), a connection reset before or after the request is applied, or a truncated response body. The CLI should retry the failed request. Retry warnings are suppressed by `SuppressLines.warn_retry`, and the failed attempt is dropped from `out.requests.txt`.
 
 The faults are drawn from the requests of the test's clean run, named by method, path and the query values that name the object (`path`, `name`, `id`, `*_id`, `*_name`), with the test's replacements applied, e.g. `GET /api/2.0/workspace/get-status?path=/Workspace/Users/[USERNAME]/.bundle/x/files #3`. The draw depends on `-faultseed` (default: the current git commit) and the test name, not on the order of the requests. Each fault run logs its fault and a command that reruns exactly that fault with `-fault`, e.g. `-fault 'GET /api/2.0/workspace/get-status?path=/Workspace/Users/[USERNAME]/.bundle/x/files #3 504'`. A `-fault` that matches no request fails the test, so a rerun can't pass without reproducing the fault.
 
