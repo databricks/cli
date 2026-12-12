@@ -195,7 +195,14 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 		return resp, nil
 	}
 
+	return deletedResponse(req, resp), nil
+}
+
+// deletedResponse is the answer to the delete req, whose retry resp found the target gone: a
+// success, since an earlier attempt may have deleted it before its response was lost.
+func deletedResponse(req *http.Request, resp *http.Response) *http.Response {
 	log.Debugf(req.Context(), "treating 404 on a retried DELETE %s as success: an earlier attempt may have deleted it", req.URL.Path)
+	resp.Body.Close()
 	body := []byte("{}")
 	return &http.Response{
 		Status:        "200 OK",
@@ -207,5 +214,5 @@ func (t *retriedDeleteTransport) RoundTrip(req *http.Request) (*http.Response, e
 		Body:          io.NopCloser(bytes.NewReader(body)),
 		ContentLength: int64(len(body)),
 		Request:       req,
-	}, nil
+	}
 }

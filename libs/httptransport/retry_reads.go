@@ -130,6 +130,12 @@ func (t *readRetrier) RoundTrip(r *http.Request) (*http.Response, error) {
 		if err != nil {
 			return resp, err
 		}
+		// The earlier attempt failed after the backend may have applied it, so a retried delete
+		// that finds nothing is done. RetriedDelete does the same for the retries of the SDK, but
+		// not after a 200 whose body was cut off, which only this loop repeats.
+		if attempt > 0 && resp.StatusCode == http.StatusNotFound && isDelete(r) {
+			return deletedResponse(r, resp), nil
+		}
 		failure := checkRead(r, resp, readAheadUntil)
 		if failure == nil {
 			return resp, nil

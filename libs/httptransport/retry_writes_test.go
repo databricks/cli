@@ -182,3 +182,17 @@ func TestRetriedDeleteKeysPostDeletesByBody(t *testing.T) {
 	status = sendWrite(t, rt, http.MethodPost, "/api/2.0/workspace/delete", strings.NewReader(`{"path":"/b"}`))
 	assert.Equal(t, 404, status)
 }
+
+func TestRetryReadsTreatsADeleteThatFindsNothingAfterACutOffResponseAsDone(t *testing.T) {
+	// The first attempt deleted the target, but its response was cut off.
+	base, received := scriptedTransport(t,
+		scriptedResponse{status: 200, body: `{"done": true}`, contentType: "application/json", cut: true},
+		scriptedResponse{status: 404, body: `{"error_code": "RESOURCE_DOES_NOT_EXIST"}`},
+	)
+	cfg := &config.Config{HTTPTransport: base}
+	RetryReads(cfg)
+
+	status := sendWrite(t, cfg.HTTPTransport, http.MethodDelete, "/api/2.0/alerts/123", nil)
+	assert.Equal(t, 200, status)
+	assert.Len(t, *received, 2)
+}
