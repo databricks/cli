@@ -1825,7 +1825,7 @@ func (b *DeploymentBundle) resolveReferences(ctx context.Context, resourceKey st
 		}
 		// The plan's changes name an element of a list compared by key by its key, not its index.
 		if path, err := structpath.ParsePath(field); err == nil {
-			if keyed, err := structdiff.KeyedPath(sv.Value, path, adapter.KeyedSlices()); err == nil {
+			if keyed, err := structdiff.ChangePath(sv.Value, path, adapter.KeyedSlices()); err == nil {
 				for i := range refs {
 					refs[i].Field = keyed.String()
 				}

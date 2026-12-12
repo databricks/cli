@@ -9,6 +9,7 @@ import (
 	"iter"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
 )
@@ -216,11 +218,48 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 		if path == field {
 			return fitsTemplate(ch.Old, ref.Template)
 		}
-		if isSubPath(field, path) || isSubPath(path, field) {
+		if isSubPath(field, path) {
+			if deployed, present := deployedSubField(ch.Old, field[len(path):]); !present || !fitsTemplate(deployed, ref.Template) {
+				// The configuration added the block that holds the field, or changed the field.
+				continue
+			}
+			return true
+		}
+		if isSubPath(path, field) {
 			return true
 		}
 	}
 	return false
+}
+
+// deployedSubField reads the field at rel (".name", "[0].name") of a deployed value. It reports the field absent
+// only when the value, or a map on the way, lacks it; when the value cannot be read the field counts as present,
+// so the recreate is still flagged.
+func deployedSubField(deployed any, rel string) (any, bool) {
+	if isNilValue(deployed) {
+		return nil, false
+	}
+	path, err := structpath.ParsePath(strings.TrimPrefix(rel, "."))
+	if err != nil {
+		return nil, true
+	}
+	value, err := structaccess.Get(deployed, path)
+	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
+		return nil, false
+	}
+	if err != nil {
+		return nil, true
+	}
+	return value, value != nil
+}
+
+func isNilValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	kind := rv.Kind()
+	return (kind == reflect.Pointer || kind == reflect.Map || kind == reflect.Slice || kind == reflect.Interface) && rv.IsNil()
 }
 
 // fitsTemplate reports whether the deployed value could come from template with some values for its

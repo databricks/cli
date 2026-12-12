@@ -8,10 +8,11 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-// KeyedPath returns path with each index into a slice that sliceKeys compares by key replaced by the key of
-// the element v holds there, the way the paths of the Changes GetStructDiff returns spell it
-// (tasks[0].task_key becomes tasks[task_key='main'].task_key).
-func KeyedPath(v any, path *structpath.PathNode, sliceKeys map[string]KeyFunc) (*structpath.PathNode, error) {
+// ChangePath returns path spelled the way the paths of the Changes GetStructDiff returns spell it: each index
+// into a slice that sliceKeys compares by key is replaced by the key of the element v holds there
+// (tasks[0].task_key becomes tasks[task_key='main'].task_key), and each map key is in brackets
+// (job_parameters.env becomes job_parameters['env']).
+func ChangePath(v any, path *structpath.PathNode, sliceKeys map[string]KeyFunc) (*structpath.PathNode, error) {
 	var result *structpath.PathNode
 	for _, node := range path.AsSlice() {
 		if index, ok := node.Index(); ok {
@@ -35,13 +36,30 @@ func KeyedPath(v any, path *structpath.PathNode, sliceKeys map[string]KeyFunc) (
 			result = structpath.NewKeyValue(result, keyField, keyValue)
 		} else if key, value, ok := node.KeyValue(); ok {
 			result = structpath.NewKeyValue(result, key, value)
-		} else if key, ok := node.DotString(); ok {
-			result = structpath.NewDotString(result, key)
-		} else if key, ok := node.BracketString(); ok {
-			result = structpath.NewBracketString(result, key)
+		} else if key, ok := node.StringKey(); ok {
+			container, err := structaccess.Get(v, result)
+			if err != nil {
+				return nil, err
+			}
+			if isMap(container) {
+				result = structpath.NewBracketString(result, key)
+			} else {
+				result = structpath.NewDotString(result, key)
+			}
 		} else {
 			return nil, fmt.Errorf("unsupported path node in %s", path)
 		}
 	}
 	return result, nil
+}
+
+func isMap(v any) bool {
+	rv := reflect.ValueOf(v)
+	for rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface {
+		if rv.IsNil() {
+			return false
+		}
+		rv = rv.Elem()
+	}
+	return rv.Kind() == reflect.Map
 }

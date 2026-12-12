@@ -19,14 +19,20 @@ type keyedDepends struct {
 }
 
 type keyedJob struct {
-	Tasks []keyedTask `json:"tasks"`
+	Tasks  []keyedTask          `json:"tasks"`
+	Params map[string]string    `json:"params,omitempty"`
+	Nested map[string]keyedTask `json:"nested,omitempty"`
 }
 
-func TestKeyedPath(t *testing.T) {
-	job := keyedJob{Tasks: []keyedTask{
-		{TaskKey: "a"},
-		{TaskKey: "b", DependsOn: []keyedDepends{{TaskKey: "a"}}, Tags: []string{"x"}},
-	}}
+func TestChangePath(t *testing.T) {
+	job := keyedJob{
+		Tasks: []keyedTask{
+			{TaskKey: "a"},
+			{TaskKey: "b", DependsOn: []keyedDepends{{TaskKey: "a"}}, Tags: []string{"x"}},
+		},
+		Params: map[string]string{"env": "x"},
+		Nested: map[string]keyedTask{"n": {TaskKey: "n"}},
+	}
 	sliceKeys := map[string]KeyFunc{
 		"tasks":               func(x keyedTask) (string, string) { return "task_key", x.TaskKey },
 		"tasks[*].depends_on": func(x keyedDepends) (string, string) { return "task_key", x.TaskKey },
@@ -38,11 +44,11 @@ func TestKeyedPath(t *testing.T) {
 		"tasks[task_key='a'].task_key":    "tasks[task_key='a'].task_key",
 		"tasks":                           "tasks",
 	} {
-		got, err := KeyedPath(job, structpath.MustParsePath(in), sliceKeys)
+		got, err := ChangePath(job, structpath.MustParsePath(in), sliceKeys)
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got.String(), in)
 	}
 
-	_, err := KeyedPath(job, structpath.MustParsePath("tasks[5].task_key"), sliceKeys)
+	_, err := ChangePath(job, structpath.MustParsePath("tasks[5].task_key"), sliceKeys)
 	assert.Error(t, err)
 }

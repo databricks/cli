@@ -21,8 +21,26 @@ func TestRemoteValueRecreates(t *testing.T) {
 		// A recreate on a field containing the referencing one.
 		"resources.models.nested": {
 			Action:          Recreate,
-			Changes:         Changes{"tags": {Action: Recreate}},
+			Changes:         Changes{"tags": {Action: Recreate, Old: []map[string]any{{"key": "k", "value": "initial"}}}},
 			RemoteValueRefs: []RemoteValueRef{{Field: "tags[0].value", Ref: ref.Ref, Target: ref.Target}},
+		},
+		// The configuration adds the block holding the referencing field.
+		"resources.models.added_block": {
+			Action:          Recreate,
+			Changes:         Changes{"config": {Action: Recreate}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "config.catalog_name", Ref: ref.Ref, Target: ref.Target}},
+		},
+		// The configuration adds the referencing field to a deployed block.
+		"resources.models.added_field": {
+			Action:          Recreate,
+			Changes:         Changes{"config": {Action: Recreate, Old: map[string]any{"other": "x"}}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "config.catalog_name", Ref: ref.Ref, Target: ref.Target}},
+		},
+		// The deployed block holds the field, which the remote value changes.
+		"resources.models.in_block": {
+			Action:          Recreate,
+			Changes:         Changes{"config": {Action: Recreate, Old: map[string]any{"catalog_name": "main-initial"}}},
+			RemoteValueRefs: []RemoteValueRef{{Field: "config.catalog_name", Ref: ref.Ref, Target: ref.Target, Template: "main-" + ref.Ref}},
 		},
 		// Not recreated.
 		"resources.models.updated": {Action: Update, Changes: Changes{"name": {Action: Update}}, RemoteValueRefs: []RemoteValueRef{ref}},
@@ -50,6 +68,7 @@ func TestRemoteValueRecreates(t *testing.T) {
 		"resources.models.a name",
 		"resources.models.b name",
 		"resources.models.edited name",
+		"resources.models.in_block config.catalog_name",
 		"resources.models.nested tags[0].value",
 	}, keys)
 }
