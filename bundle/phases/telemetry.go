@@ -663,10 +663,16 @@ func (c *trackUsedCompute) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	hasServerlessCompute := false
 	hasClassicJobCompute := false
 	hasClassicInteractiveCompute := false
+	continuousJobClassicCompute := false
 
 	// Iterate over all tasks in bundle
 	for _, job := range b.Config.Resources.Jobs {
+		continuous := isContinuousJob(job)
 		for _, task := range job.Tasks {
+			if continuous && (usesClassicCompute(task) || task.ForEachTask != nil && usesClassicCompute(task.ForEachTask.Task)) {
+				continuousJobClassicCompute = true
+			}
+
 			// If the environment_key is set - then serverless compute is used
 			if task.EnvironmentKey != "" {
 				hasServerlessCompute = true
@@ -695,8 +701,27 @@ func (c *trackUsedCompute) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	b.Telemetry.HasServerlessCompute = new(hasServerlessCompute)
 	b.Telemetry.HasClassicJobCompute = new(hasClassicJobCompute)
 	b.Telemetry.HasClassicInteractiveCompute = new(hasClassicInteractiveCompute)
+	b.Telemetry.ContinuousJobClassicCompute = new(continuousJobClassicCompute)
 
 	return nil
+}
+
+// isContinuousJob reports whether the job runs continuously, through either the
+// top-level continuous field or a continuous entry in triggers.
+func isContinuousJob(job *resources.Job) bool {
+	if job.Continuous != nil {
+		return true
+	}
+	for _, trigger := range job.Triggers {
+		if trigger.Continuous != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func usesClassicCompute(task jobs.Task) bool {
+	return task.NewCluster != nil || task.JobClusterKey != "" || task.ExistingClusterId != ""
 }
 
 func trackUsedComputeMutator() bundle.Mutator {

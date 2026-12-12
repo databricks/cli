@@ -1,0 +1,13 @@
+bundle:
+  name: existing-cluster
+
+resources:
+  jobs:
+    my_job:
+      continuous:
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: task1
+          existing_cluster_id: "1234"
+          spark_python_task:
+            python_file: ./test.py

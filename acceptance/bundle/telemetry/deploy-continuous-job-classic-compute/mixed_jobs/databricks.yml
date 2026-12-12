@@ -1,0 +1,23 @@
+bundle:
+  name: mixed-jobs
+
+resources:
+  jobs:
+    continuous_serverless:
+      continuous:
+        pause_status: UNPAUSED
+      environments:
+        - environment_key: env
+          spec:
+            client: "1"
+      tasks:
+        - task_key: task1
+          environment_key: env
+          spark_python_task:
+            python_file: ./test.py
+    scheduled_classic:
+      tasks:
+        - task_key: task1
+          existing_cluster_id: "1234"
+          spark_python_task:
+            python_file: ./test.py

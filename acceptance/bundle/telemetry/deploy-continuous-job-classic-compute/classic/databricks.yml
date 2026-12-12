@@ -1,0 +1,16 @@
+bundle:
+  name: classic
+
+resources:
+  jobs:
+    my_job:
+      continuous:
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: task1
+          new_cluster:
+            spark_version: 15.4.x-scala2.12
+            node_type_id: i3.xlarge
+            num_workers: 1
+          spark_python_task:
+            python_file: ./test.py

@@ -164,6 +164,12 @@ type Telemetry struct {
 	HasClassicJobCompute             *bool `metric:"has_classic_job_compute"`
 	HasClassicInteractiveCompute     *bool `metric:"has_classic_interactive_compute"`
 
+	// Whether a continuous job has a task on classic compute (new_cluster,
+	// job_cluster_key or existing_cluster_id). The bitmap records continuous
+	// and classic compute separately per bundle, so it cannot tell whether
+	// they occur on the same job.
+	ContinuousJobClassicCompute *bool
+
 	// Whether a configuration file, or the output of Python code, has a key
 	// repeated in a mapping. It is a warning for now; this measures how many
 	// deploys an error would break.

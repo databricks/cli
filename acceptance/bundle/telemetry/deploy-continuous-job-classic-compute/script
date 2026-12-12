@@ -1,0 +1,30 @@
+# continuous_job_classic_compute is true only when a continuous job has a task on classic compute.
+deploy_bit() {
+    cd $1
+    trace $CLI bundle deploy
+    print_requests.py //telemetry-ext | jq -r '.body.protoLogs[] | fromjson | .entry.databricks_cli_log.bundle_deploy_event.bundle_bitmap' | $CLI bundle bitmap decode | grep 'telemetry.continuous_job_classic_compute'
+    cd ..
+}
+
+title "Continuous job on classic compute"
+deploy_bit classic
+
+title "Continuous job on serverless compute"
+deploy_bit serverless
+
+title "Non-continuous job on classic compute"
+deploy_bit not_continuous
+
+title "Continuous trigger in the triggers list on classic compute"
+deploy_bit triggers_list
+
+title "Continuous job with a for_each_task on a job cluster"
+deploy_bit for_each
+
+title "Continuous job on an existing cluster"
+deploy_bit existing_cluster
+
+title "Continuous job on serverless plus a non-continuous job on classic compute"
+deploy_bit mixed_jobs
+
+rm -r */.databricks

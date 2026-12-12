@@ -1,0 +1,17 @@
+bundle:
+  name: serverless
+
+resources:
+  jobs:
+    my_job:
+      continuous:
+        pause_status: UNPAUSED
+      environments:
+        - environment_key: env
+          spec:
+            client: "1"
+      tasks:
+        - task_key: task1
+          environment_key: env
+          spark_python_task:
+            python_file: ./test.py
