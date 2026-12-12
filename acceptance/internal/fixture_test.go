@@ -70,6 +70,22 @@ func TestFixturesUnknown(t *testing.T) {
 	assert.ErrorContains(t, err, `unknown fixture "missing"`)
 }
 
+func TestFixturesExportNativePaths(t *testing.T) {
+	srcDir := t.TempDir()
+	writeFixture(t, srcDir, "paths", `echo "P=$FIXTURE_OUT/x/../y" >> "$FIXTURE_ENV"; echo "V=a/b" >> "$FIXTURE_ENV"; echo "$FIXTURE_OUT/bin" >> "$FIXTURE_PATH"`, "")
+	buildDir := t.TempDir()
+	f := NewFixtures(t.Context(), srcDir, buildDir, os.Environ())
+	defer f.Close()
+
+	inst, err := f.Start("paths", []string{})
+	require.NoError(t, err)
+	exports, err := inst.Wait(t.Context())
+	require.NoError(t, err)
+	out := filepath.Join(buildDir, "paths")
+	assert.Equal(t, []string{"P=" + filepath.Join(out, "y"), "V=a/b"}, exports.Env)
+	assert.Equal(t, []string{filepath.Join(out, "bin")}, exports.Path)
+}
+
 func TestAddFixtureRepls(t *testing.T) {
 	dir := t.TempDir()
 	exports := []FixtureExports{

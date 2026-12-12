@@ -298,15 +298,28 @@ func runFixture(ctx context.Context, srcDir, outDir string, env []string) (Fixtu
 	}
 
 	for _, line := range readLines(envFile) {
-		key, _, ok := strings.Cut(line, "=")
+		key, value, ok := strings.Cut(line, "=")
 		if !ok || key == "" {
 			return exports, out.String(), fmt.Errorf("invalid line in $FIXTURE_ENV, want KEY=VALUE: %q", line)
 		}
-		exports.Env = append(exports.Env, line)
+		exports.Env = append(exports.Env, key+"="+nativePath(value))
 	}
-	exports.Path = readLines(pathFile)
+	for _, dir := range readLines(pathFile) {
+		exports.Path = append(exports.Path, nativePath(dir))
+	}
 	exports.Repls, err = ParseScriptRepls(readLines(replsFile))
 	return exports, out.String(), err
+}
+
+// nativePath returns an absolute path with the separators of the OS, and anything else
+// as is. Scripts build paths from $FIXTURE_OUT, which has forward slashes, but on Windows
+// a test may pass a path to cmd.exe (Python's os.system), which reads "C:/x" as "C:" and
+// a switch.
+func nativePath(value string) string {
+	if filepath.IsAbs(value) {
+		return filepath.Clean(value)
+	}
+	return value
 }
 
 func readLines(path string) []string {
