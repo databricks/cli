@@ -6,7 +6,7 @@ export CUSTOM_HOST=${DATABRICKS_HOST/127.0.0.1/localhost}
 add_repl "$CUSTOM_HOST" CUSTOM_HOST
 
 # The workspace ID that the test server reports for its workspace.
-export WORKSPACE_ID=$(curl -s "$DATABRICKS_HOST/.well-known/databricks-config" | jq -r .workspace_id)
+export WORKSPACE_ID=$(curl -s -H "X-Databricks-Test-No-Fault: 1" "$DATABRICKS_HOST/.well-known/databricks-config" | jq -r .workspace_id)
 
 # Each profile allows one pair of host and workspace ID; the custom host has no
 # profile without a workspace ID. Tests that need other profiles have their own
