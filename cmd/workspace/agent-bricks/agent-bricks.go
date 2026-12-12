@@ -41,11 +41,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newCancelOptimize())
-	cmd.AddCommand(newCreateCustomLlm())
+	createCustomLlmCmd := newCreateCustomLlm()
+	root.RegisterGenerateSkeleton[agentbricks.CreateCustomLlmRequest](createCustomLlmCmd)
+	cmd.AddCommand(createCustomLlmCmd)
 	cmd.AddCommand(newDeleteCustomLlm())
 	cmd.AddCommand(newGetCustomLlm())
 	cmd.AddCommand(newStartOptimize())
-	cmd.AddCommand(newUpdateCustomLlm())
+	updateCustomLlmCmd := newUpdateCustomLlm()
+	root.RegisterGenerateSkeleton[agentbricks.UpdateCustomLlmRequest](updateCustomLlmCmd)
+	cmd.AddCommand(updateCustomLlmCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -41,12 +41,16 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateFeatureTag())
+	createFeatureTagCmd := newCreateFeatureTag()
+	root.RegisterGenerateSkeleton[ml.FeatureTag](createFeatureTagCmd)
+	cmd.AddCommand(createFeatureTagCmd)
 	cmd.AddCommand(newDeleteFeatureTag())
 	cmd.AddCommand(newGetFeatureLineage())
 	cmd.AddCommand(newGetFeatureTag())
 	cmd.AddCommand(newListFeatureTags())
-	cmd.AddCommand(newUpdateFeatureTag())
+	updateFeatureTagCmd := newUpdateFeatureTag()
+	root.RegisterGenerateSkeleton[ml.FeatureTag](updateFeatureTagCmd)
+	cmd.AddCommand(updateFeatureTagCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -1,0 +1,5 @@
+title "Help advertises the single option beside --json"
+trace $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --help
+
+title "No requests were made"
+trace test ! -s "$OUT_REQUESTS"

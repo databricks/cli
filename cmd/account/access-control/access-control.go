@@ -42,7 +42,9 @@ These APIs manage access rules on resources in an account. Currently, only
 	// Add methods
 	cmd.AddCommand(newGetAssignableRolesForResource())
 	cmd.AddCommand(newGetRuleSet())
-	cmd.AddCommand(newUpdateRuleSet())
+	updateRuleSetCmd := newUpdateRuleSet()
+	root.RegisterGenerateSkeleton[iam.UpdateRuleSetRequest](updateRuleSetCmd)
+	cmd.AddCommand(updateRuleSetCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

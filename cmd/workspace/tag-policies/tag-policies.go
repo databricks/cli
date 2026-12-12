@@ -43,11 +43,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateTagPolicy())
+	createTagPolicyCmd := newCreateTagPolicy()
+	root.RegisterGenerateSkeleton[tags.TagPolicy](createTagPolicyCmd)
+	cmd.AddCommand(createTagPolicyCmd)
 	cmd.AddCommand(newDeleteTagPolicy())
 	cmd.AddCommand(newGetTagPolicy())
 	cmd.AddCommand(newListTagPolicies())
-	cmd.AddCommand(newUpdateTagPolicy())
+	updateTagPolicyCmd := newUpdateTagPolicy()
+	root.RegisterGenerateSkeleton[tags.TagPolicy](updateTagPolicyCmd)
+	cmd.AddCommand(updateTagPolicyCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

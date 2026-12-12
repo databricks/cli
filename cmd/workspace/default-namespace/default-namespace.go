@@ -50,7 +50,9 @@ The default namespace setting API allows users to configure the default
 	// Add methods
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[settings.UpdateDefaultNamespaceSettingRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

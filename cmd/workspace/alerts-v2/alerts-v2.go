@@ -37,11 +37,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateAlert())
+	createAlertCmd := newCreateAlert()
+	root.RegisterGenerateSkeleton[sql.AlertV2](createAlertCmd)
+	cmd.AddCommand(createAlertCmd)
 	cmd.AddCommand(newGetAlert())
 	cmd.AddCommand(newListAlerts())
 	cmd.AddCommand(newTrashAlert())
-	cmd.AddCommand(newUpdateAlert())
+	updateAlertCmd := newUpdateAlert()
+	root.RegisterGenerateSkeleton[sql.AlertV2](updateAlertCmd)
+	cmd.AddCommand(updateAlertCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

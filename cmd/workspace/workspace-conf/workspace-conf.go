@@ -37,7 +37,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newGetStatus())
-	cmd.AddCommand(newSetStatus())
+	setStatusCmd := newSetStatus()
+	root.RegisterGenerateSkeleton[settings.WorkspaceConf](setStatusCmd)
+	cmd.AddCommand(setStatusCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

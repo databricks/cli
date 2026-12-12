@@ -38,10 +38,16 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[settings.CreateTokenRequest](createCmd)
+	cmd.AddCommand(createCmd)
+	deleteCmd := newDelete()
+	root.RegisterGenerateSkeleton[settings.RevokeTokenRequest](deleteCmd)
+	cmd.AddCommand(deleteCmd)
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[settings.UpdateTokenRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

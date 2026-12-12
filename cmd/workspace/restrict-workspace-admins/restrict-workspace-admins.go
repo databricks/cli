@@ -50,7 +50,9 @@ The Restrict Workspace Admins setting lets you control the capabilities of
 	// Add methods
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[settings.UpdateRestrictWorkspaceAdminsSettingRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

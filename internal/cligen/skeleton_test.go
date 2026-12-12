@@ -1,0 +1,85 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/databricks/cli/libs/testdiff"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// renderSkeletonService renders service.go.tmpl for a service whose methods
+// exercise the --generate-skeleton wiring, and returns the generated source.
+func renderSkeletonService(t *testing.T) string {
+	t.Helper()
+
+	svc := &ServiceJSON{
+		Name:      "TestService",
+		Package:   &PackageRef{Name: "testpkg"},
+		DocsGroup: "testgroup",
+		Methods: []*MethodJSON{
+			{
+				// JSON command whose body is the whole request.
+				Name:       "Create",
+				CanUseJson: true,
+				Request:    &EntityJSON{PascalName: "CreateRequest"},
+				Response:   &EntityJSON{IsEmptyResponse: true},
+			},
+			{
+				// JSON command whose body is a nested request field.
+				Name:             "Update",
+				CanUseJson:       true,
+				Request:          &EntityJSON{PascalName: "UpdateRequest"},
+				RequestBodyField: &FieldJSON{Name: "resource", Entity: &EntityJSON{PascalName: "Resource", IsObject: true}},
+				AllFields:        []*FieldJSON{{Name: "resource", IsRequestBodyField: true, Entity: &EntityJSON{PascalName: "Resource", IsObject: true}}},
+				Response:         &EntityJSON{IsEmptyResponse: true},
+			},
+			{
+				// Non-JSON command must not get the flag.
+				Name:       "Get",
+				CanUseJson: false,
+				Request:    &EntityJSON{PascalName: "GetRequest"},
+				Response:   &EntityJSON{IsEmptyResponse: true},
+			},
+			{
+				Name:       "HttpRequest",
+				CanUseJson: true,
+				Request:    &EntityJSON{PascalName: "HttpRequest"},
+				Response:   &EntityJSON{IsEmptyResponse: true},
+			},
+		},
+	}
+	batch := &CommandsBlock{Services: []*ServiceJSON{svc}}
+	require.NoError(t, batch.Resolve())
+
+	tmpl := parseTemplate("service", "templates/service.go.tmpl")
+	var sb strings.Builder
+	require.NoError(t, tmpl.ExecuteTemplate(&sb, "service.go.tmpl", svc))
+	return testdiff.NormalizeNewlines(sb.String())
+}
+
+func TestTemplateWiresGenerateSkeleton(t *testing.T) {
+	src := renderSkeletonService(t)
+
+	assert.Contains(t, src, "createCmd := newCreate()\n\t\troot.RegisterGenerateSkeleton[testpkg.CreateRequest](createCmd)\n\t\tcmd.AddCommand(createCmd)")
+	assert.Contains(t, src, "root.RegisterGenerateSkeleton[testpkg.Resource](updateCmd)")
+	assert.Contains(t, src, "updateJson.Unmarshal(&updateReq.Resource)")
+}
+
+func TestTemplateSkipsGenerateSkeletonForNonJSON(t *testing.T) {
+	src := renderSkeletonService(t)
+
+	assert.Equal(t, 2, strings.Count(src, "root.RegisterGenerateSkeleton["))
+	assert.Contains(t, src, "cmd.AddCommand(newGet())")
+	assert.Contains(t, src, "cmd.AddCommand(newHttpRequest())")
+}
+
+func TestTemplateSharesSkeletonAfterSDKSelection(t *testing.T) {
+	src := renderWidgets(t, map[string]bool{"widgets": true})
+	build := funcSource(t, src, "func buildCommand(ctx context.Context, cmd *cobra.Command)")
+	assert.Contains(t, build, "createCmd := newCreate(ctx)\n\troot.RegisterGenerateSkeleton[compute.CreateWidget](createCmd)\n\tcmd.AddCommand(createCmd)")
+	assert.Equal(t, 1, strings.Count(src, "root.RegisterGenerateSkeleton["))
+	assert.NotContains(t, funcSource(t, src, "func newCreateModular() *cobra.Command"), "compute.")
+	assert.NotContains(t, funcSource(t, src, "func newCreateLegacy() *cobra.Command"), "RegisterGenerateSkeleton")
+}

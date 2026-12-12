@@ -111,7 +111,13 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 		{{- if not .HasCommand }}
 			{{- continue}}
 		{{- end}}
+		{{- if .HasJSONFlag }}
+		{{.CamelName}}Cmd := new{{.PascalName}}({{if .Modular}}ctx{{end}})
+		root.RegisterGenerateSkeleton[{{$.Package.Name}}.{{if .RequestBodyField}}{{.RequestBodyField.Entity.PascalName}}{{else}}{{.Request.PascalName}}{{end}}]({{.CamelName}}Cmd)
+		cmd.AddCommand({{.CamelName}}Cmd)
+		{{- else }}
 		cmd.AddCommand(new{{.PascalName}}({{if .Modular}}ctx{{end}}))
+		{{- end }}
 	{{- end}}
 	{{- end}}
 

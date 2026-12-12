@@ -44,7 +44,9 @@ Controls whether enhanced security monitoring is enabled for the current
 
 	// Add methods
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[settings.UpdateEnhancedSecurityMonitoringSettingRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

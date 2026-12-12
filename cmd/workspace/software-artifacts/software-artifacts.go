@@ -47,8 +47,12 @@ Manage software artifacts and their versions in Unity Catalog.`
 	cmd.AddCommand(newGetSoftwareArtifactVersion())
 	cmd.AddCommand(newListSoftwareArtifactVersions())
 	cmd.AddCommand(newListSoftwareArtifacts())
-	cmd.AddCommand(newResolveSoftwareArtifactVersion())
-	cmd.AddCommand(newUpdateSoftwareArtifact())
+	resolveSoftwareArtifactVersionCmd := newResolveSoftwareArtifactVersion()
+	root.RegisterGenerateSkeleton[softwareartifacts.ResolveSoftwareArtifactVersionRequest](resolveSoftwareArtifactVersionCmd)
+	cmd.AddCommand(resolveSoftwareArtifactVersionCmd)
+	updateSoftwareArtifactCmd := newUpdateSoftwareArtifact()
+	root.RegisterGenerateSkeleton[softwareartifacts.SoftwareArtifact](updateSoftwareArtifactCmd)
+	cmd.AddCommand(updateSoftwareArtifactCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

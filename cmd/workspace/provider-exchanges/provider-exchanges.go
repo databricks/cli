@@ -38,15 +38,21 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newAddListingToExchange())
-	cmd.AddCommand(newCreate())
+	addListingToExchangeCmd := newAddListingToExchange()
+	root.RegisterGenerateSkeleton[marketplace.AddExchangeForListingRequest](addListingToExchangeCmd)
+	cmd.AddCommand(addListingToExchangeCmd)
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[marketplace.CreateExchangeRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newDeleteListingFromExchange())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListExchangesForListing())
 	cmd.AddCommand(newListListingsForExchange())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[marketplace.UpdateExchangeRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

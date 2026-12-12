@@ -115,7 +115,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 
 		// On the first run of a new CLI version, install Databricks AI tools.
 		// Cobra runs post-run hooks only when the command succeeded.
-		if autoinstall.Run != nil {
+		if autoinstall.Run != nil && !cmd.Flags().Changed(flagGenerateSkeleton) {
 			sig := autoinstall.Run(cmd)
 			// Commands run without execute have no slot, and then the CLI does
 			// not end by the signal.

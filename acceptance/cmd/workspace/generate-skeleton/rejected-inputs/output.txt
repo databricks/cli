@@ -1,0 +1,94 @@
+
+=== Unknown modes and empty modes fail
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=invalid
+Error: invalid argument "invalid" for "--generate-skeleton" flag: value "invalid" is not one of "full", "required"
+
+Usage:
+  databricks vector-search-endpoints create-endpoint NAME ENDPOINT_TYPE [flags]
+
+Flags:
+      --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
+      --generate-skeleton mode[=full]   Print a JSON template and exit without authentication (full may include output-only fields; required includes only fields the request type never omits; the API may require more).
+  -h, --help[=true|false]               help for create-endpoint
+      --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --no-wait[=true|false]            do not wait to reach ONLINE state
+      --target-qps int                  Target queries per second (QPS) for the endpoint.
+      --timeout duration                maximum amount of time to reach ONLINE state (default 20m0s)
+      --usage-policy-id string          The usage policy id to be applied once we've migrated to usage policies.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=
+Error: invalid argument "" for "--generate-skeleton" flag: value "" is not one of "full", "required"
+
+Usage:
+  databricks vector-search-endpoints create-endpoint NAME ENDPOINT_TYPE [flags]
+
+Flags:
+      --budget-policy-id string         Budget policy to attribute the endpoint's usage to.
+      --generate-skeleton mode[=full]   Print a JSON template and exit without authentication (full may include output-only fields; required includes only fields the request type never omits; the API may require more).
+  -h, --help[=true|false]               help for create-endpoint
+      --json JSON                       either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --no-wait[=true|false]            do not wait to reach ONLINE state
+      --target-qps int                  Target queries per second (QPS) for the endpoint.
+      --timeout duration                maximum amount of time to reach ONLINE state (default 20m0s)
+      --usage-policy-id string          The usage policy id to be applied once we've migrated to usage policies.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== Modes use an equals sign
+
+>>> musterr [CLI] vector-search-endpoints create-endpoint --generate-skeleton required
+Error: --generate-skeleton cannot be combined with positional arguments; use --generate-skeleton=required to select the mode
+
+>>> musterr [CLI] vector-search-endpoints create-endpoint --generate-skeleton full
+Error: --generate-skeleton cannot be combined with positional arguments; use --generate-skeleton=full to select the mode
+
+=== Request inputs cannot be silently ignored
+
+>>> musterr [CLI] jobs create --generate-skeleton --json {}
+Error: --generate-skeleton cannot be combined with --json
+
+>>> musterr [CLI] vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
+Error: --generate-skeleton cannot be combined with --budget-policy-id
+
+>>> musterr [CLI] clusters create --generate-skeleton --no-wait
+Error: --generate-skeleton cannot be combined with --no-wait
+
+>>> musterr [CLI] apps deploy --generate-skeleton --var key=value
+Error: --generate-skeleton cannot be combined with --var
+
+>>> musterr [CLI] pipelines create --generate-skeleton --var key=value
+Error: --generate-skeleton cannot be combined with --var
+
+>>> musterr [CLI] vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
+Error: --generate-skeleton cannot be combined with positional arguments
+
+>>> musterr [CLI] --output text vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton requires --output=json; omit --output or select json
+
+=== Authentication and bundle context flags cannot be silently ignored
+
+>>> musterr [CLI] --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton cannot be combined with --profile
+
+>>> musterr [CLI] --target prod vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton cannot be combined with --target
+
+>>> musterr [CLI] --profile skeleton-offline --target prod vector-search-endpoints create-endpoint --generate-skeleton
+Error: --generate-skeleton cannot be combined with --profile, --target
+
+=== No requests were made
+
+>>> test ! -s [OUTPUT_DIR]/out.requests.txt

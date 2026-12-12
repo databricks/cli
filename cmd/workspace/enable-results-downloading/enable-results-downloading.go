@@ -39,7 +39,9 @@ Controls whether users can download notebook results. By default, this setting
 
 	// Add methods
 	cmd.AddCommand(newGetEnableResultsDownloading())
-	cmd.AddCommand(newPatchEnableResultsDownloading())
+	patchEnableResultsDownloadingCmd := newPatchEnableResultsDownloading()
+	root.RegisterGenerateSkeleton[settings.UpdateEnableResultsDownloadingRequest](patchEnableResultsDownloadingCmd)
+	cmd.AddCommand(patchEnableResultsDownloadingCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -39,7 +39,9 @@ Controls whether users can copy tabular data to the clipboard via the UI. By
 
 	// Add methods
 	cmd.AddCommand(newGetEnableNotebookTableClipboard())
-	cmd.AddCommand(newPatchEnableNotebookTableClipboard())
+	patchEnableNotebookTableClipboardCmd := newPatchEnableNotebookTableClipboard()
+	root.RegisterGenerateSkeleton[settings.UpdateEnableNotebookTableClipboardRequest](patchEnableNotebookTableClipboardCmd)
+	cmd.AddCommand(patchEnableNotebookTableClipboardCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

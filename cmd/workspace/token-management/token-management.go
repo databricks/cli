@@ -39,15 +39,23 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateOboToken())
+	createOboTokenCmd := newCreateOboToken()
+	root.RegisterGenerateSkeleton[settings.CreateOboTokenRequest](createOboTokenCmd)
+	cmd.AddCommand(createOboTokenCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdatePermissions())
-	cmd.AddCommand(newUpdateTokenManagement())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[settings.TokenPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[settings.TokenPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
+	updateTokenManagementCmd := newUpdateTokenManagement()
+	root.RegisterGenerateSkeleton[settings.UpdateTokenManagementRequest](updateTokenManagementCmd)
+	cmd.AddCommand(updateTokenManagementCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

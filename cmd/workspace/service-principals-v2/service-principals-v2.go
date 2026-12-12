@@ -43,12 +43,18 @@ Identities for use with jobs, automated tools, and systems such as scripts,
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[iam.CreateServicePrincipalRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newPatch())
-	cmd.AddCommand(newUpdate())
+	patchCmd := newPatch()
+	root.RegisterGenerateSkeleton[iam.PatchServicePrincipalRequest](patchCmd)
+	cmd.AddCommand(patchCmd)
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[iam.UpdateServicePrincipalRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

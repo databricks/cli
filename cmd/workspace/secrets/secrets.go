@@ -48,16 +48,26 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateScope())
-	cmd.AddCommand(newDeleteAcl())
-	cmd.AddCommand(newDeleteScope())
-	cmd.AddCommand(newDeleteSecret())
+	createScopeCmd := newCreateScope()
+	root.RegisterGenerateSkeleton[workspace.CreateScope](createScopeCmd)
+	cmd.AddCommand(createScopeCmd)
+	deleteAclCmd := newDeleteAcl()
+	root.RegisterGenerateSkeleton[workspace.DeleteAcl](deleteAclCmd)
+	cmd.AddCommand(deleteAclCmd)
+	deleteScopeCmd := newDeleteScope()
+	root.RegisterGenerateSkeleton[workspace.DeleteScope](deleteScopeCmd)
+	cmd.AddCommand(deleteScopeCmd)
+	deleteSecretCmd := newDeleteSecret()
+	root.RegisterGenerateSkeleton[workspace.DeleteSecret](deleteSecretCmd)
+	cmd.AddCommand(deleteSecretCmd)
 	cmd.AddCommand(newGetAcl())
 	cmd.AddCommand(newGetSecret())
 	cmd.AddCommand(newListAcls())
 	cmd.AddCommand(newListScopes())
 	cmd.AddCommand(newListSecrets())
-	cmd.AddCommand(newPutAcl())
+	putAclCmd := newPutAcl()
+	root.RegisterGenerateSkeleton[workspace.PutAcl](putAclCmd)
+	cmd.AddCommand(putAclCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

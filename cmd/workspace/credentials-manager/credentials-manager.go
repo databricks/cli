@@ -40,7 +40,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newExchangeToken())
+	exchangeTokenCmd := newExchangeToken()
+	root.RegisterGenerateSkeleton[settings.ExchangeTokenRequest](exchangeTokenCmd)
+	cmd.AddCommand(exchangeTokenCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

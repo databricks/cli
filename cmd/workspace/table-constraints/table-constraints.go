@@ -49,7 +49,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[catalog.CreateTableConstraint](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 
 	// Apply optional overrides to this command.

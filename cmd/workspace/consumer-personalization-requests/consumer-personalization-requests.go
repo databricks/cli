@@ -38,7 +38,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[marketplace.CreatePersonalizationRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
 

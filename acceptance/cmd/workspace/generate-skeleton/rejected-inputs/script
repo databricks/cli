@@ -1,0 +1,24 @@
+title "Unknown modes and empty modes fail"
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=invalid
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton=
+
+title "Modes use an equals sign"
+trace musterr $CLI vector-search-endpoints create-endpoint --generate-skeleton required
+trace musterr $CLI vector-search-endpoints create-endpoint --generate-skeleton full
+
+title "Request inputs cannot be silently ignored"
+trace musterr $CLI jobs create --generate-skeleton --json '{}'
+trace musterr $CLI vector-search-endpoints create-endpoint --generate-skeleton --budget-policy-id ignored
+trace musterr $CLI clusters create --generate-skeleton --no-wait
+trace musterr $CLI apps deploy --generate-skeleton --var key=value
+trace musterr $CLI pipelines create --generate-skeleton --var key=value
+trace musterr $CLI vector-search-endpoints create-endpoint ignored STANDARD --generate-skeleton
+trace musterr $CLI --output text vector-search-endpoints create-endpoint --generate-skeleton
+
+title "Authentication and bundle context flags cannot be silently ignored"
+trace musterr $CLI --profile skeleton-offline vector-search-endpoints create-endpoint --generate-skeleton
+trace musterr $CLI --target prod vector-search-endpoints create-endpoint --generate-skeleton
+trace musterr $CLI --profile skeleton-offline --target prod vector-search-endpoints create-endpoint --generate-skeleton
+
+title "No requests were made"
+trace test ! -s "$OUT_REQUESTS"

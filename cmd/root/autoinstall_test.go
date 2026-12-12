@@ -67,3 +67,28 @@ func TestPostRunWithoutAutoInstall(t *testing.T) {
 	err := newAutoInstallTestRoot(t).Execute(t.Context(), []string{"jobs", "ok"})
 	assert.NoError(t, err)
 }
+
+func TestPostRunSkipsAutoInstallForSkeleton(t *testing.T) {
+	setAutoInstallRun(t, func(*cobra.Command) os.Signal {
+		t.Error("skeleton generation must not auto-install AI tools")
+		return nil
+	})
+
+	tree := newAutoInstallTestRoot(t)
+	tree.Add(root.CommandSpec{
+		Use: "skeleton",
+		Build: func(_ context.Context, cmd *cobra.Command) {
+			cmd.PreRunE = func(*cobra.Command, []string) error {
+				t.Error("skeleton generation must not authenticate")
+				return nil
+			}
+			cmd.RunE = func(*cobra.Command, []string) error {
+				t.Error("skeleton generation must not call the API")
+				return nil
+			}
+			root.RegisterGenerateSkeleton[struct{}](cmd)
+		},
+	})
+
+	assert.NoError(t, tree.Execute(t.Context(), []string{"skeleton", "--generate-skeleton"}))
+}

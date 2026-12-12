@@ -43,7 +43,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newGetWorkspaceNetworkOptionRpc())
-	cmd.AddCommand(newUpdateWorkspaceNetworkOptionRpc())
+	updateWorkspaceNetworkOptionRpcCmd := newUpdateWorkspaceNetworkOptionRpc()
+	root.RegisterGenerateSkeleton[settings.WorkspaceNetworkOption](updateWorkspaceNetworkOptionRpcCmd)
+	cmd.AddCommand(updateWorkspaceNetworkOptionRpcCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

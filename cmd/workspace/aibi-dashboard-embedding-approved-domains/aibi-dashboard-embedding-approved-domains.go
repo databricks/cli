@@ -41,7 +41,9 @@ Controls the list of domains approved to host the embedded AI/BI dashboards.
 	// Add methods
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[settings.UpdateAibiDashboardEmbeddingApprovedDomainsSettingRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

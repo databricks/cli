@@ -62,7 +62,9 @@ The Recipient Federation Policies APIs are only applicable in the open sharing
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[sharing.FederationPolicy](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGetFederationPolicy())
 	cmd.AddCommand(newList())
