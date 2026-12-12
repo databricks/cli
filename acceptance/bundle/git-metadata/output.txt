@@ -14,16 +14,3 @@
 {
   "bundle_root_path": "."
 }
-
-=== a git submodule: its .git file points to a git dir with no commondir file
-
->>> cat .git
-gitdir: ../.git/modules/sub
-
->>> [CLI] bundle validate -o json
-Warn: failed to read .git: expected "commondir" file in worktree git folder at "[SUBMODULE_GIT_DIR]": open commondir: no such file or directory
-Error: expected "commondir" file in worktree git folder at "[SUBMODULE_GIT_DIR]": open commondir: no such file or directory
-
-{
-  "bundle_root_path": "."
-}

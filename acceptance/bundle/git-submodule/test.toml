@@ -1,0 +1,10 @@
+Badness = "In a git submodule, whose .git file points to <superproject>/.git/modules/<name> with no commondir file, every bundle command fails with 'expected \"commondir\" file in worktree git folder', reported twice (Warn and Error). Git treats a missing commondir as $GIT_COMMON_DIR = $GIT_DIR; validate should succeed and report the submodule's branch, commit and origin URL."
+
+# The submodule's git dir is a native path, quoted with %q in the error message.
+[[Repls]]
+Old = '"[^"]*modules[/\\]+sub"'
+New = '"[SUBMODULE_GIT_DIR]"'
+
+[[Repls]]
+Old = 'The system cannot find the file specified.'
+New = 'no such file or directory'
