@@ -64,6 +64,12 @@ func (e *rewrittenAuthError) Unwrap() error {
 	return e.cause
 }
 
+// WithMessage replaces the message of err while keeping err in the unwrap chain
+// for errors.Is and errors.AsType.
+func WithMessage(err error, message string) error {
+	return &rewrittenAuthError{message: message, cause: err}
+}
+
 // RewriteAuthError rewrites the error message for invalid refresh token error.
 // It returns whether the error was rewritten and the rewritten error.
 func RewriteAuthError(ctx context.Context, host, accountId, profile string, err error) (bool, error) {
@@ -77,7 +83,7 @@ func RewriteAuthError(ctx context.Context, host, accountId, profile string, err 
 		}
 		msg := `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ ` + BuildLoginCommand(ctx, profile, oauthArgument)
-		return true, &rewrittenAuthError{message: msg, cause: err}
+		return true, WithMessage(err, msg)
 	}
 	return false, err
 }
@@ -89,7 +95,13 @@ func EnrichAuthError(ctx context.Context, cfg *config.Config, err error) error {
 	if !ok {
 		return err
 	}
-	if apiErr.StatusCode != http.StatusUnauthorized && apiErr.StatusCode != http.StatusForbidden {
+	return EnrichAuthStatusError(ctx, cfg, apiErr.StatusCode, err)
+}
+
+// EnrichAuthStatusError appends identity context and remediation steps to err when
+// statusCode is 401 or 403. For other status codes, err is returned unchanged.
+func EnrichAuthStatusError(ctx context.Context, cfg *config.Config, statusCode int, err error) error {
+	if statusCode != http.StatusUnauthorized && statusCode != http.StatusForbidden {
 		return err
 	}
 
@@ -108,7 +120,7 @@ func EnrichAuthError(ctx context.Context, cfg *config.Config, err error) error {
 
 	fmt.Fprint(&b, "\n\nNext steps:")
 
-	if apiErr.StatusCode == http.StatusUnauthorized {
+	if statusCode == http.StatusUnauthorized {
 		writeReauthSteps(ctx, cfg, &b)
 	} else {
 		fmt.Fprint(&b, "\n  - Verify you have the required permissions for this operation")

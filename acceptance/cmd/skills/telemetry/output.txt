@@ -14,6 +14,13 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 >>> print_skills
 {"calling_agent":null,"command":"READ","catalog_release_version":"0.0.1","source":"FOLDER","outcome":"SUCCEEDED"}
 
+=== a read of a file is sent as a read-file event
+
+>>> [CLI] skills read guide-skill references/guide.md
+
+>>> print_skills
+{"calling_agent":null,"command":"READ_FILE","catalog_release_version":"0.0.1","source":"FOLDER","outcome":"SUCCEEDED"}
+
 === a failed read sends the error category and the version
 
 >>> [CLI] skills read no-such-skill

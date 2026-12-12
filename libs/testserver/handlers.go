@@ -11,12 +11,12 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/notebook"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -427,89 +427,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.WorkspaceFilesExportFile(path)
 	})
 
-	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := req.Vars["path"]
-
-		if req.Workspace.FileExists(dirPath) {
-			return Response{StatusCode: 404}
-		}
-		if req.Workspace.DirectoryExists(dirPath) {
-			return Response{StatusCode: 200}
-		}
-		return Response{StatusCode: 404}
-	})
-
-	server.Handle("GET", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		return req.Workspace.FsListDirectory(req.Vars["path"])
-	})
-
-	server.Handle("DELETE", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		return req.Workspace.FsDeleteDirectory(req.Vars["path"])
-	})
-
-	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		if req.Workspace.FileExists(path) {
-			return Response{StatusCode: 200}
-		}
-		return Response{StatusCode: 404}
-	})
-
-	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := cleanFilesPath(req.Vars["path"])
-
-		defer req.Workspace.LockUnlock()()
-
-		if resp, missing := req.Workspace.missingVolume(dirPath); missing && !isVolumeRoot(dirPath) {
-			return resp
-		}
-
-		// The API rejects creating a directory where a file already exists, at the
-		// path or above it; it is idempotent only over directories. Mirror that so
-		// callers observe the 409.
-		if req.Workspace.fileAtOrAbove(dirPath) {
-			return Response{
-				StatusCode: 409,
-				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
-			}
-		}
-
-		// Create directory and all parent directories.
-		for dir := dirPath; dir != "/" && dir != ""; dir = path.Dir(dir) {
-			if _, exists := req.Workspace.directories[dir]; !exists {
-				req.Workspace.directories[dir] = workspace.ObjectInfo{
-					ObjectType: "DIRECTORY",
-					Path:       dir,
-					ObjectId:   nextTreenodeID(),
-				}
-			}
-		}
-		return Response{}
-	})
-
-	server.Handle("PUT", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		overwrite := req.URL.Query().Get("overwrite") == "true"
-		return req.Workspace.FilesUpload(path, req.Body, overwrite)
-	})
-
-	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		return req.Workspace.FsDeleteFile(req.Vars["path"])
-	})
-
-	server.Handle("GET", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		data := req.Workspace.WorkspaceFilesExportFile(path)
-		if data == nil {
-			return Response{
-				StatusCode: 404,
-				Body: map[string]string{
-					"message": "file does not exist",
-				},
-			}
-		}
-		return data
-	})
+	filesapi.Register(server)
 
 	// Sandbox lifecycle APIs share state across requests and command invocations.
 	server.Handle("POST", "/api/2.0/sandboxes", func(req Request) any {
@@ -615,6 +533,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.0/bundle/deployments/{deployment_id}/versions", func(req Request) any {
 		return req.Workspace.CreateVersion(req, req.Vars["deployment_id"])
 	})
+	server.Handle("GET", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}", func(req Request) any {
+		return req.Workspace.GetVersion(req.Vars["deployment_id"], req.Vars["version_id"])
+	})
 	server.Handle("POST", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/complete", func(req Request) any {
 		return req.Workspace.CompleteVersion(req, req.Vars["deployment_id"], req.Vars["version_id"])
 	})
@@ -623,6 +544,9 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("PATCH", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations/{resource_key}", func(req Request) any {
 		return req.Workspace.UpdateOperation(req, req.Vars["deployment_id"], req.Vars["version_id"], req.Vars["resource_key"])
+	})
+	server.Handle("GET", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations/{resource_key}", func(req Request) any {
+		return req.Workspace.GetOperation(req.Vars["deployment_id"], req.Vars["version_id"], req.Vars["resource_key"])
 	})
 	server.Handle("POST", "/api/2.0/bundle/deployments/{deployment_id}/versions/{version_id}/operations:batchUpdate", func(req Request) any {
 		return req.Workspace.BatchUpdateOperations(req, req.Vars["deployment_id"], req.Vars["version_id"])

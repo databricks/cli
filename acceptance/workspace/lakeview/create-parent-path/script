@@ -1,0 +1,7 @@
+# Badness: lakeview create has no --parent-path flag, so it fails with "unknown flag". Expected: a --parent-path flag
+# that sets dashboard.parent_path, as --display-name sets display_name. v0.233.0 had the flag; since v0.234.0 the
+# request wraps a dashboard object whose parent_path .codegen/cli.json marks is_computed (the API takes it only on
+# create), and the generator gives computed fields no flag. --json '{"parent_path": ...}' works, as in ../publish.
+# Cobra follows the error with the whole usage, which changes with every generated flag, so only the error is kept.
+title "lakeview create --parent-path is not accepted"
+MSYS_NO_PATHCONV=1 musterr $CLI lakeview create --display-name "Test Dashboard" --parent-path /Users/tester@databricks.com/dashboards 2>&1 | head -n 1

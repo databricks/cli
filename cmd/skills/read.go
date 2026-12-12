@@ -23,12 +23,18 @@ const skillFile = "SKILL.md"
 
 func newReadCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "read <name>",
+		Use:   "read <name> [<path>]",
 		Short: "Read a skill's instructions",
 		Long: `Print a skill's SKILL.md, then the other files of the skill with the command
-that reads each one. Nothing is installed.`,
-		Args: cobra.ExactArgs(1),
+that reads each one. A line above SKILL.md counts those files. Nothing is installed.
+
+To print one of the other files, give its path after the name, as <name> <path>
+or <name>/<path>. The output is the same as read-file.`,
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if name, file, ok := readFileArgs(args); ok {
+				return runReadFile(cmd, []string{name, file})
+			}
 			src, err := libskills.Resolve(cmd.Context())
 			if err != nil {
 				return err
@@ -36,6 +42,24 @@ that reads each one. Nothing is installed.`,
 			return runRead(cmd, src, args[0])
 		},
 	}
+}
+
+// readFileArgs splits the arguments of `skills read` when they name a file, as
+// `<name> <path>` or `<name>/<path>`. The path is not checked here: runReadFile
+// resolves it as read-file does, so a link to another skill works in both forms.
+// The split at the first slash is safe because a skill name never contains one.
+func readFileArgs(args []string) (name, file string, ok bool) {
+	if len(args) == 2 {
+		return args[0], args[1], true
+	}
+	if len(args) != 1 {
+		return "", "", false
+	}
+	name, file, ok = strings.Cut(args[0], "/")
+	if !ok || name == "" || file == "" {
+		return "", "", false
+	}
+	return name, file, true
 }
 
 // readOutput is the JSON output of `skills read`.
@@ -55,11 +79,11 @@ func runRead(cmd *cobra.Command, src libskills.Source, name string) error {
 	}
 	printProvenance(ctx, catalog)
 
-	i := slices.IndexFunc(catalog.Skills, func(s libskills.Skill) bool { return s.Name == name })
-	if i < 0 {
+	found := catalog.Find(name)
+	if found == nil {
 		return libskills.UnknownSkillError(name)
 	}
-	skill := catalog.Skills[i]
+	skill := *found
 
 	content, err := src.ReadFile(ctx, name, skillFile)
 	printReadProvenance(ctx, src, catalog)
@@ -100,13 +124,17 @@ func otherFiles(files []string) []string {
 	return others
 }
 
-// writeReadText writes SKILL.md, with a trailing newline added if it is missing,
-// then the other files with the command that reads each one. The name is a
-// skill name the catalog lists, so it is printed as it is. The file is quoted
-// for the shell of goos. A file that no quoting keeps literal is listed without
-// its command. Nothing else goes to stdout.
+// writeReadText writes a line that counts the other files, then SKILL.md, with a
+// trailing newline added if it is missing, then the other files with the command
+// that reads each one, then linksFooter. The count comes first so that a `| head`
+// still shows it. The name is a skill name the catalog lists, so it is printed as
+// it is. The file is quoted for the shell of goos. A file that no quoting keeps
+// literal is listed without its command. Nothing else goes to stdout.
 func writeReadText(w io.Writer, goos, name string, content []byte, files []string) error {
 	var b strings.Builder
+	if len(files) > 0 {
+		b.WriteString(fileCountLine(len(files)))
+	}
 	b.Write(content)
 	if len(content) > 0 && content[len(content)-1] != '\n' {
 		b.WriteString("\n")
@@ -127,6 +155,21 @@ func writeReadText(w io.Writer, goos, name string, content []byte, files []strin
 			fmt.Fprintf(&b, "  databricks skills read-file %s%s %s\n", endOfFlags, name, quotedFile)
 		}
 	}
+	b.WriteString(linksFooter)
 	_, err := io.WriteString(w, b.String())
 	return err
 }
+
+// fileCountLine says how many files the skill has besides SKILL.md. It names no
+// command: the list at the end quotes each path, and a template here would not.
+func fileCountLine(n int) string {
+	if n == 1 {
+		return "This skill has 1 more file. Its read command is listed at the end.\n\n"
+	}
+	return fmt.Sprintf("This skill has %d more files. Their read commands are listed at the end.\n\n", n)
+}
+
+// linksFooter explains once how to follow the links in a skill, so the skill
+// text itself never has to name the command.
+const linksFooter = "\nLinks in this skill are relative to the skill root, or to the file that holds them: read one with `databricks skills read-file <skill> <path>`.\n" +
+	"A reference marked (skill X, file Y) is in another skill: read it with `databricks skills read-file X Y`, or the whole skill with `databricks skills read X`.\n"

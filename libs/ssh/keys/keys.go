@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -64,6 +65,12 @@ func SaveSSHKeyPair(keyPath string, privateKeyBytes, publicKeyBytes []byte) erro
 
 func CheckAndGenerateSSHKeyPairFromSecrets(ctx context.Context, client *databricks.WorkspaceClient, secretScopeName, privateKeyName, publicKeyName string) ([]byte, []byte, error) {
 	privateKeyBytes, err := GetSecret(ctx, client, secretScopeName, privateKeyName)
+	// Only a key the workspace reports missing is generated: on any other failure, such as a
+	// read that never reached the workspace, the scope may hold a pair that a new one would
+	// replace, or leave mismatched if only one of the writes succeeds.
+	if err != nil && !errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		return nil, nil, fmt.Errorf("failed to get private key from secrets scope: %w", err)
+	}
 	if err != nil {
 		privateKeyBytes, publicKeyBytes, err := generateSSHKeyPair()
 		if err != nil {

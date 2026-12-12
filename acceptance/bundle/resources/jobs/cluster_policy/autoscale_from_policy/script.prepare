@@ -1,0 +1,4 @@
+# Projects a cluster spec from a GET response to its size fields, dropping the ones it omits.
+cluster_size_fields() {
+    jq -S '{num_workers, autoscale} | with_entries(select(.value != null))'
+}

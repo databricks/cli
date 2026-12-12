@@ -1,0 +1,1 @@
+Badness = "${var.c.l[5]}, an index past the end of a one-element list, passes validation and stays unresolved in the job description. Expected validate to fail with an error naming the reference, as an out-of-range index into a known list cannot resolve."

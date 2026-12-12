@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"net/http"
@@ -35,6 +36,7 @@ import (
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 	"golang.org/x/sync/errgroup"
@@ -42,6 +44,7 @@ import (
 
 var (
 	KeepTmp          bool
+	Replay           bool
 	NoRepl           bool
 	VerboseTest      bool = os.Getenv("VERBOSE_TEST") != ""
 	Tail             bool
@@ -75,6 +78,7 @@ var benchmarkMode = os.Getenv("BENCHMARK_PARAMS") != ""
 func init() {
 	flag.BoolVar(&InprocessMode, "inprocess", false, "Run CLI in the same process as test (for debugging)")
 	flag.BoolVar(&KeepTmp, "keeptmp", false, "Do not delete TMP directory after run")
+	flag.BoolVar(&Replay, "replay", false, "Write an animated replay of each ptytest run under acceptance/build/ptytest")
 	flag.BoolVar(&NoRepl, "norepl", false, "Do not apply any replacements (for debugging)")
 	flag.BoolVar(&Tail, "tail", false, "Log output of script in real time. Use with -v to see the logs: -tail -v")
 	flag.BoolVar(&Forcerun, "forcerun", false, "Force running the specified tests, ignore all reasons to skip")
@@ -236,7 +240,7 @@ func requirePrerequisites(t *testing.T) bool {
 
 // selectedTests, when non-empty, limits the run to those test directories.
 // skipToolBuilds skips building the tools that the selected tests do not use
-// (the databricks-bundles wheel, yamlfmt) and the agent CLI stand-ins. Tests
+// (the databricks-bundles wheel, yamlfmt, ptytest) and the agent CLI stand-ins. Tests
 // under acceptance/cmd/aitools then stop at script.prepare, so it must stay
 // false for a full run.
 func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipToolBuilds bool) int {
@@ -353,6 +357,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 			fakeAgentDir, err = buildFakeAgentCLIs(buildDir)
 			return err
 		})
+		// ptytest drives the programs of the terminal tests (see acceptance/README.md).
+		setup.Go(func() error {
+			return buildPtytest(buildDir)
+		})
 	}
 
 	vendoredPyPackages, err := filepath.Abs("../libs/vendored_py_packages")
@@ -460,6 +468,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	paths := []string{
 		// Make helper scripts available
 		filepath.Join(cwd, "bin"),
+
+		// Make ptytest available. The directory is absent when the tools were not built, which PATH ignores.
+		filepath.Join(buildDir, "ptytest"),
 
 		// Make <ROOT>/tools/ available (e.g. yamlfmt)
 		filepath.Join(cwd, "..", "tools"),
@@ -662,6 +673,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 			}
 
 			skipReason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
+			if skipReason == "" && inprocessMode && !Forcerun {
+				skipReason = inprocessSkipReason(dir)
+			}
 			if skipReason != "" {
 				skippedDirs += 1
 				t.Skip(skipReason)
@@ -1012,9 +1026,15 @@ func runTest(t *testing.T,
 	args := []string{"bash", "-euo", "pipefail", EntryPointScript}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 
-	cfg, user, workspaceID := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv)
+	cfg, user, workspaceID, hosts := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv)
 	testdiff.PrepareReplacementsUser(t, &repls, user)
 	testdiff.PrepareReplacementsWorkspaceConfig(t, &repls, cfg)
+	// The test server's other hosts, e.g. [STORAGE_URL] and [STORAGE_HOST].
+	for _, name := range slices.Sorted(maps.Keys(hosts)) {
+		hostURL := hosts[name]
+		repls.Set(hostURL, "["+strings.ToUpper(name)+"_URL]")
+		repls.Set(strings.TrimPrefix(hostURL, "http://"), "["+strings.ToUpper(name)+"_HOST]")
+	}
 	repls.Set(workspaceID, "[WORKSPACE_ID]")
 
 	cmd.Env = auth.ProcessEnv(cfg)
@@ -1036,6 +1056,10 @@ func runTest(t *testing.T,
 
 	replsPath := filepath.Join(t.TempDir(), ReplsEnvVar)
 	cmd.Env = append(cmd.Env, ReplsEnvVar+"="+replsPath)
+
+	if Replay {
+		cmd.Env = append(cmd.Env, "ACC_REPLAY_DIR="+replayDirOf(t, dir, variant))
+	}
 
 	// populate CLOUD_ENV_BASE
 	envBase := getCloudEnvBase(cloudEnv)
@@ -1569,6 +1593,25 @@ func buildSelectionCmd(t *testing.T, buildDir string) string {
 	return execPath
 }
 
+// inprocessSkipReason returns why the test in dir cannot run under -inprocess, or
+// "" when it can. A script that runs the CLI through ptytest needs a terminal for
+// the CLI, which the in-process CLI does not have, so its prompts never appear.
+func inprocessSkipReason(dir string) string {
+	script, err := os.ReadFile(filepath.Join(dir, "script"))
+	if err != nil || !usesTerminal(string(script)) {
+		return ""
+	}
+	return "Disabled under -inprocess: the script runs the CLI on a terminal through ptytest, which needs the built binary"
+}
+
+// usesTerminal reports whether a script runs the CLI, $CLI, through ptytest, the
+// harness's terminal driver. A script that runs other programs through ptytest,
+// as the ptytest selftest does, does not need the CLI on a terminal and still runs.
+// See TestUsesTerminal for why a substring match is enough.
+func usesTerminal(script string) bool {
+	return strings.Contains(script, "ptytest") && strings.Contains(script, "$CLI")
+}
+
 // buildFakeAgentCLIs builds the stand-in for the claude, codex, gemini and copilot CLIs once, and copies it under each
 // name, since a PATH lookup finds a binary by name. It returns the directory that holds them. It takes no *testing.T,
 // so that it can run in the errgroup of the builds.
@@ -1604,6 +1647,27 @@ func buildFakeAgentCLIs(buildDir string) (string, error) {
 		}
 	}
 	return dir, nil
+}
+
+// buildPtytest builds ptytest into buildDir/ptytest. It takes no *testing.T so it can
+// run in the errgroup of the builds. It builds on every platform: on Windows the
+// binary fails at start, which is a clearer error than a missing binary.
+func buildPtytest(buildDir string) error {
+	dir := filepath.Join(buildDir, "ptytest")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	args := []string{"go", "build", "-o", filepath.Join(dir, "ptytest"+exeSuffix)}
+	if runtime.GOOS == "windows" {
+		// See BuildCLI: VCS stamping fails on Windows.
+		args = append(args, "-buildvcs=false")
+	}
+	// The package path goes last: go build reads anything after it as another package.
+	args = append(args, "./internal/ptytest")
+	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+		return fmt.Errorf("building ptytest failed: %w\n%s", err, out)
+	}
+	return nil
 }
 
 // readGOFIPS140 returns the GOFIPS140 version the Taskfile pins for `task`
@@ -2239,4 +2303,40 @@ func shouldSkip(filter pathFilter, relPath string) bool {
 		}
 	}
 	return false
+}
+
+// Under -inprocess the CLI runs in the test binary, whose standard streams are not
+// a terminal, so a script that drives it through ptytest cannot pass there. The
+// check is a substring match on the script, so it can over-skip a script that names
+// both in a comment; the skip then gives its reason. It does not read script.prepare.
+func TestUsesTerminal(t *testing.T) {
+	assert.True(t, usesTerminal("trace ptytest --wait-timeout 20s -- $CLI auth login <<'TAPE'\n"))
+	assert.False(t, usesTerminal("trace ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'\n"))
+	assert.False(t, usesTerminal("trace $CLI auth login --host $DATABRICKS_HOST\n"))
+}
+
+// replayDirOf returns the directory ptytest writes its replays of the test's
+// terminal runs to, for a person to watch (not compared), and clears the replays
+// directly in it, so the files are this run's. Nested tests have their own
+// directories below it, so only files are removed. A variant's directory is the
+// test's with "~N" appended; no test directory has a "~" in its name, so it cannot
+// collide with a sibling test's.
+func replayDirOf(t *testing.T, dir string, variant int) string {
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	replayDir := filepath.Join(getBuildDirRoot(cwd), "ptytest", dir)
+	if variant != 0 {
+		replayDir += "~" + strconv.Itoa(variant)
+	}
+	entries, err := os.ReadDir(replayDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return replayDir
+	}
+	require.NoError(t, err)
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), "replay.svg") {
+			require.NoError(t, os.Remove(filepath.Join(replayDir, e.Name())))
+		}
+	}
+	return replayDir
 }

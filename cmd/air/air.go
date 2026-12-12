@@ -59,7 +59,9 @@ see your active runs with "databricks air list".`
 	runCommand := newRunCommand(agentSkill)
 	wrapRunErrorWithDebugTip(runCommand)
 	addToGroup(cmd, runGroupID, runCommand)
-	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand())
+	recapCommand := newRecap2026Command()
+	wrapRunErrorWithDebugTip(recapCommand)
+	addToGroup(cmd, manageGroupID, newGetCommand(), newListCommand(), newLogsCommand(), newCancelCommand(), recapCommand)
 	addToGroup(cmd, packageGroupID, newModelsCommand(), newServeCommand(), newConvertToDabsCommand(), newImagesCommand())
 	addToGroup(cmd, capacityGroupID, newPoolsCommand())
 
@@ -67,6 +69,10 @@ see your active runs with "databricks air list".`
 	// are printed only for `air` itself.
 	defaultHelp := cmd.HelpFunc()
 	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
+		// air sets its own help func, so the root's wrapper does not reach it. These add
+		// the skill hint for air and for its nested groups, such as air pools.
+		hint := root.NewSkillsHelpHint(c)
+		hint.WriteStderr(c)
 		defaultHelp(c, args)
 		if c == cmd {
 			w := c.OutOrStdout()
@@ -75,9 +81,7 @@ see your active runs with "databricks air list".`
 				fmt.Fprint(w, airSkillLine)
 			}
 		}
-		// air sets its own help func, so the root's wrapper does not reach it. This adds
-		// the skills footer for air and for its nested groups, such as air pools.
-		root.WriteSkillsHint(c)
+		hint.WriteFooter(c)
 	})
 }
 

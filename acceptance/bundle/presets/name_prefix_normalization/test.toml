@@ -1,0 +1,1 @@
+Badness = "For schemas, registered models and model serving endpoints, presets.name_prefix loses a trailing (and leading) '_' and runs of '_' collapse to one: 'my_user_' + 'qc' gives 'my_userqc'. Expected the underscores the user wrote to be kept ('my_user_qc'), as jobs do (https://github.com/databricks/cli/issues/2305)."

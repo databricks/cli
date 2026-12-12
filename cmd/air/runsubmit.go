@@ -13,11 +13,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/usagepolicy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -293,17 +295,8 @@ func validateIdempotencyToken(token string) error {
 	return nil
 }
 
-// withSpinner runs fn, showing an stderr spinner labeled msg when show is true.
-// The spinner auto-degrades to nothing on a non-interactive terminal; show is
-// false in JSON mode so the stdout envelope stream stays clean.
 func withSpinner(ctx context.Context, show bool, msg string, fn func() error) error {
-	if !show {
-		return fn()
-	}
-	sp := cmdio.NewSpinner(ctx)
-	sp.Update(msg)
-	defer sp.Close()
-	return fn()
+	return airio.WithSpinner(ctx, show, msg, fn)
 }
 
 // stageRunArtifacts uploads the launch files and optional code snapshot in
@@ -420,7 +413,7 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 		usagePolicyID = strings.TrimSpace(*cfg.UsagePolicyID)
 	}
 	if cfg.UsagePolicyName != nil {
-		usagePolicyID, err = resolveUsagePolicyIDByName(ctx, w, *cfg.UsagePolicyName)
+		usagePolicyID, err = usagepolicy.ResolveIDByName(ctx, w, *cfg.UsagePolicyName)
 		if err != nil {
 			return 0, "", err
 		}

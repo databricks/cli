@@ -14,7 +14,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
 	classicapierr "github.com/databricks/databricks-sdk-go/apierr"
@@ -211,6 +213,14 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 		`{"error_code": "TOO_MANY_REQUESTS", "message": "slow down"}`)
 	unavailable := respond(http.StatusServiceUnavailable, nil,
 		`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "try again"}`)
+	// slowUnavailable answers 503 after the end of a 1s retry window.
+	slowUnavailable := func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(1200 * time.Millisecond):
+			unavailable(w, r)
+		case <-r.Context().Done():
+		}
+	}
 
 	testCases := []struct {
 		name string
@@ -239,10 +249,16 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			wantAttempts:     2,
 		},
 		{
-			// The first retry waits at least 1s, past the end of a 1s retry window.
+			// The classic retrier (databricks-sdk-go retries.Run) waits in a select on the
+			// retry window's context and its backoff timer. The window doesn't cancel a
+			// request in flight, so a 503 that arrives after the window ends means the
+			// window has already expired when the retrier starts its backoff (at least 1s).
+			// With a 503 inside the window, the first backoff (1s plus 50-750ms of jitter)
+			// could end as little as 50ms after it, and when the runtime woke up late, past
+			// both (seen on Windows CI), the timer could win and the client retried once more.
 			name:                "503 past the retry window",
 			retryTimeoutSeconds: 1,
-			handlers:            []http.HandlerFunc{unavailable},
+			handlers:            []http.HandlerFunc{slowUnavailable},
 			wantAttempts:        1,
 			wantStatus:          http.StatusServiceUnavailable,
 		},
@@ -469,6 +485,30 @@ func TestOptionsTimeOutOtherHosts(t *testing.T) {
 	t.Cleanup(other.Close)
 
 	resp, err := httpClient.Get(other.URL + "/presigned")
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	require.ErrorContains(t, err, "timeout awaiting response headers")
+}
+
+func TestOptionsTimeOutOtherHostsBeneathWrapper(t *testing.T) {
+	server := newTestServer(t)
+	w, _ := clients(t, server, &databricks.Config{HTTPTimeoutSeconds: 1, HTTPTransport: httptransport.RetriedDelete(nil, func() bool { return false })})
+	httpClient, err := newHTTPClient(w.Config)
+	require.NoError(t, err)
+
+	// The other host accepts the request and never answers it.
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	t.Cleanup(other.Close)
+
+	// Bounds the test if the header timeout is missing.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, other.URL+"/presigned", nil)
+	require.NoError(t, err)
+	resp, err := httpClient.Do(req)
 	if resp != nil {
 		_ = resp.Body.Close()
 	}

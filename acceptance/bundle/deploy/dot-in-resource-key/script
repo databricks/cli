@@ -1,0 +1,23 @@
+trace $CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Add a job whose key contains a dot, and change the existing job and the file its task runs"
+update_file.py databricks.yml '#ADD_DOTTED#' ''
+update_file.py databricks.yml 'v1' 'v2'
+echo 'print("v2")' > task.py
+
+# Badness: validate accepts the key "a.b", and plan and deploy then panic with a nil pointer
+# dereference. Expected: validate rejects the key with an error naming it.
+trace $CLI bundle validate
+
+# The stack trace depends on the Go setup and memory addresses, so the output stops before it.
+trace musterr $CLI bundle plan 2>&1 | sed '/^Stack Trace:/q'
+
+# Badness: deploy uploads the files before it panics. Expected: it fails before uploading anything.
+trace musterr $CLI bundle deploy 2>&1 | sed '/^Stack Trace:/q'
+
+# Badness: the workspace now has the new task.py, but the job that runs it keeps its old name and
+# parameters, so the next run of the job runs the new code with the old job settings.
+title "The task's file is new, the job's settings are old"
+trace MSYS_NO_PATHCONV=1 $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/dot-in-resource-key/default/files/task.py
+trace $CLI jobs get $job_id | gron.py | grep -E 'settings\.(name|tasks\[0\]\.spark_python_task)'

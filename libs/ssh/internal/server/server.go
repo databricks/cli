@@ -112,6 +112,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 	if err != nil {
 		return fmt.Errorf("failed to setup SSH configuration: %w", err)
 	}
+	if err := restrictKeyExchange(ctx, sshdConfigPath); err != nil {
+		return fmt.Errorf("failed to restrict SSH key exchange: %w", err)
+	}
 
 	err = saveJupyterInitScript(ctx)
 	if err != nil {

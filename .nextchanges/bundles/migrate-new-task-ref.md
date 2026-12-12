@@ -1,0 +1,1 @@
+* Fix the migration from Terraform state failing, and blocking `bundle deploy`, when a field of a new list element, such as a task added to a job, refers to a field that is not deployed yet, such as a field of a task added to another job. ([#8503](https://github.com/databricks/cli/pull/8503))

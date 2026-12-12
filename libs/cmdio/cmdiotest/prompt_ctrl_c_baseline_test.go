@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,16 +14,16 @@ import (
 // captures any "^C" that the terminal echoed.
 func TestPromptBaseline_CtrlC(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace name",
 	})
-	tm.WaitFor("Workspace name")
+	tm.WaitForScreen("Workspace name")
 	tm.Golden("01-empty")
 
 	tm.Type("partial input")
 	tm.Golden("02-after-typing")
 
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 
 	v, err := tm.Result()
 	require.Error(t, err)
@@ -36,13 +36,13 @@ func TestPromptBaseline_CtrlC(t *testing.T) {
 // link. Bubble Tea parses the pair as Alt+Ctrl+C.
 func TestPromptBaseline_EscCtrlC(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace name",
 	})
-	tm.WaitFor("Workspace name")
+	tm.WaitForScreen("Workspace name")
 
 	tm.Type("partial input")
-	tm.Type(termtest.KeyEsc + termtest.KeyCtrlC)
+	tm.Type(termemu.KeyEsc + termemu.KeyCtrlC)
 
 	v, err := tm.Result()
 	assert.EqualError(t, err, "^C")
