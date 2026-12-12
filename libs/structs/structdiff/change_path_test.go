@@ -43,6 +43,9 @@ func TestChangePath(t *testing.T) {
 		"tasks[1].tags[0]":                "tasks[task_key='b'].tags[0]",
 		"tasks[task_key='a'].task_key":    "tasks[task_key='a'].task_key",
 		"tasks":                           "tasks",
+		"params.env":                      "params['env']",
+		"params['env']":                   "params['env']",
+		"nested.n.task_key":               "nested['n'].task_key",
 	} {
 		got, err := ChangePath(job, structpath.MustParsePath(in), sliceKeys)
 		require.NoError(t, err, in)
