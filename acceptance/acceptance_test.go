@@ -1699,7 +1699,6 @@ func getUVPythonInstallDir(t *testing.T) string {
 	return strings.TrimSpace(string(out))
 }
 
-
 type LoggedRequest struct {
 	Headers http.Header `json:"headers,omitempty"`
 	Method  string      `json:"method"`
