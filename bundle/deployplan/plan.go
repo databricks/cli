@@ -220,7 +220,7 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 		}
 		if isSubPath(field, path) {
 			rel := field[len(path):]
-			deployed, present := deployedSubField(ch.Old, rel)
+			deployed, present, _ := deployedSubField(ch.Old, rel)
 			if !present {
 				// The configuration added the block that holds the field, unless it is a list element whose key
 				// the remote value may give (a materialization set member named after a tag).
@@ -233,7 +233,7 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 				// The configuration changed the field.
 				continue
 			}
-			if planned, ok := deployedSubField(ch.New, rel); ok && reflect.DeepEqual(planned, deployed) {
+			if keepsValue(ch, rel) {
 				// The field keeps its value: something else in the block recreates the resource.
 				continue
 			}
@@ -246,25 +246,33 @@ func recreatesField(c Changes, ref RemoteValueRef) bool {
 	return false
 }
 
+// keepsValue reports whether the field at rel of the change's block has the same deployed and planned value.
+// A field that cannot be read on either side (a key selector into a plan's JSON) does not count as kept.
+func keepsValue(ch *ChangeDesc, rel string) bool {
+	deployed, _, deployedRead := deployedSubField(ch.Old, rel)
+	planned, _, plannedRead := deployedSubField(ch.New, rel)
+	return deployedRead && plannedRead && reflect.DeepEqual(planned, deployed)
+}
+
 // deployedSubField reads the field at rel (".name", "[0].name") of a deployed value. It reports the field absent
-// only when the value, or a map on the way, lacks it; when the value cannot be read the field counts as present,
-// so the recreate is still flagged.
-func deployedSubField(deployed any, rel string) (any, bool) {
+// only when the value, or a map on the way, lacks it; when the value cannot be read (read is false) the field
+// counts as present, so the recreate is still flagged.
+func deployedSubField(deployed any, rel string) (value any, present, read bool) {
 	if isNilValue(deployed) {
-		return nil, false
+		return nil, false, true
 	}
 	path, err := structpath.ParsePath(strings.TrimPrefix(rel, "."))
 	if err != nil {
-		return nil, true
+		return nil, true, false
 	}
-	value, err := structaccess.Get(deployed, path)
+	value, err = structaccess.Get(deployed, path)
 	if _, notFound := errors.AsType[*structaccess.NotFoundError](err); notFound {
-		return nil, false
+		return nil, false, true
 	}
 	if err != nil {
-		return nil, true
+		return nil, true, false
 	}
-	return value, value != nil
+	return value, value != nil, true
 }
 
 func endsInKeySelector(path string) bool {
