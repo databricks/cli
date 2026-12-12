@@ -23,6 +23,8 @@ title "Entry point given as an absolute path"
 # runs ("Hello, world"). Run from the test root: from app/ the fallback would start app.py.
 (cd .. && trace musterr $CLI apps run-local --entry-point "$PWD/app/test.yml" --port "$ENTRY_POINT_PORT" &> LOG.abs-entry-point)
 trace musterr grep -q "Hello, world" ../LOG.abs-entry-point
+# Fail on any other error (auth, missing python, a taken port): only the skipped entry point is the bug.
+trace grep -Eq "no python file found|reading error" ../LOG.abs-entry-point
 
 cleanup() {
     local status=$?
