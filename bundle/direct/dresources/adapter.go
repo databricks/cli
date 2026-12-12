@@ -71,6 +71,7 @@ type IResource interface {
 	DoDelete(ctx context.Context, id string, state any) error
 
 	// [Optional] OverrideChangeDesc can implement custom logic to update a given ChangeDesc; it is run last after built-in classifiers and field triggers.
+	// See README.md's OverrideChangeDesc section for documented exceptions to YAML classification.
 	// remoteState is nil when the resource is in state but missing remotely; the plan then creates it.
 	OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *ChangeDesc, remoteState any) error
 
@@ -98,6 +99,8 @@ type IResource interface {
 	DoResize(ctx context.Context, id string, newState any, entry *PlanEntry) error
 
 	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
+	// State is persisted between DoCreate and this call, so an interrupted wait leaves a tracked resource.
+	// Polling inside DoCreate instead delays that persistence and can orphan the resource.
 	// TODO: wait status should be persisted in the state.
 	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
 
@@ -118,6 +121,8 @@ type IResource interface {
 	WaitAfterDelete(ctx context.Context, id string) error
 
 	// [Optional] KeyedSlices returns a map from path patterns to KeyFunc for comparing slices by key instead of by index.
+	// A KeyFunc returns the name and value of a real string field, which the planner looks up later.
+	// See README.md for the existing MaterializedFeatureMemberKey and libraryKey exceptions.
 	// Example: func (*ResourcePermissions) KeyedSlices(state *PermissionsState) map[string]any
 	KeyedSlices() map[string]any
 
@@ -131,6 +136,7 @@ type IResource interface {
 	// [Optional] IDFromState returns the ID the state gives the resource, for resource types whose ID
 	// is built from their own fields (a UC full name). With it, an update_id that only follows a
 	// parent's rename is applied without calling DoUpdateWithID (see PlanEntry.StateOnly).
+	// See README.md for NewAdapter's constructor constraints.
 	// Example: func (*ResourceVolume) IDFromState(state *VolumeState) string
 	IDFromState(state any) string
 }

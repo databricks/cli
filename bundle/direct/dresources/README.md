@@ -1,12 +1,16 @@
 # Guidelines on implementing a resource
 
+Adding a new resource type? Follow `.agents/skills/author-new-resource/SKILL.md`: it starts with an
+API readiness check, then walks every registration point, generator and test with a verification
+command. Reviewers use `.agents/skills/review-new-resource/SKILL.md`. This README is the contract
+those skills apply.
+
 ## Core constraints
 
  - See adapter.go on what methods are needed and what constraints are present.
  - Return SDK errors directly, no need to wrap them. Things like current operation, resource key, id are already added by the caller and will be part of the error message.
  - Although the arguments to resource methods like DoCreate are pointers, they are never nil, so nil checks are not needed. The exception is OverrideChangeDesc's remoteState, which is nil when the resource is in state but missing remotely (see adapter.go). The passed id argument is never empty string.
- - When returning id from DoCreate() and from DoUpdateWithID() there is no need to check that returned id is non-empty, this will be done by the framework and converted to error.
-   An exception could be made if default error message lacks the necessary context.
+ - DoCreate() and DoUpdateWithID() must return a non-empty id. The framework rejects an empty id before saving state, so adapters do not need to repeat that check unless a more specific error would add useful context. Take the id from the API response or operation metadata, or return the stable client-chosen identity when the API returns no body, as `secret_scope.go` does.
  - The arguments point to actual struct that will be persisted in state, any changes to it will affect what is stored in state. Usually there is no need to change it, but if there is, there should always be detailed explanation.
  - Each Create/Update/Delete method should correspond to one API call. We persist state right after, so there is minimum chance of having orphaned resources.
  - We should calculate the update type during plan phase. This means it should be configured via the resource's YAML file as much as possible, falling back to OverrideChangeDesc(). The DoUpdate() implementation should be as predictable as possible based on the plan. In particular, avoid reading remote state in DoUpdate() to decide what kind of update to dod.
@@ -33,9 +37,17 @@ Choose the right category:
 
 ## Update mask
 
-When implementing DoUpdate, use a **static list** of updatable API field names or `*` if the API supports it.
+When implementing DoUpdate for a new resource, use a **static list** of updatable API field names or `*` if the API supports it.
 
 Do **not** derive update mask field names from `entry.Changes`. The paths in `entry.Changes` are engine-internal Go struct paths, not API field names. Mapping them to API fields is fragile: it breaks when struct layout changes, silently skips nested updates, and conflicts with the direct engine's full-update model.
+
+The existing Postgres project, branch, endpoint, database and role adapters are an exception. They
+use `collectUpdatePathsWithPrefix` to select changed leaf paths and map oneof members to the API's
+group paths. Project and branch reject mask entries absent from the body, including paths expanded
+by `*`; see their `DoUpdate` comments and `util.go`. Preserve their existing mask behavior during
+maintenance. For a new API with this restriction, follow
+[readiness check 2.6](../../../.agents/skills/author-new-resource/references/api-readiness.md#26-update-semantics)
+and request supported mask and clearing semantics rather than copying the exception.
 
 If a resource has fields that must not be sent in updates (deploy-only, lifecycle-only, etc.), document them explicitly with a `var` block and a comment explaining each exclusion.
 
@@ -50,17 +62,35 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
-For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
+For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing: state is saved when DoCreate returns, so an interrupted inline wait leaves an untracked resource.
+
+Existing adapters such as `postgres_project.go` and `materialization_set.go` wait inline; their presence does not prove the resource id is unavailable before completion. Do not copy that timing. Check whether the id is already known and whether a wait hook can observe completion from its inputs. If the id is available only when the operation completes, ask for it in the operation metadata, and document any temporary inline wait on the method.
 
 If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
 
+## No update, or a partial update
+
+If the API has no update call, do not implement `DoUpdate`. Use `recreate_on_changes` (or `provided_id_fields`) for changes that must reach the backend; an intentional ignore needs its documented ignore rule. `TestNoUpdateResourcesCoverAllFields` checks adapters with neither `DoUpdate` nor `OverrideChangeDesc` for unclassified fields; see `all_test.go` for its full set of accepted rules.
+
+If the API's update can change only a subset of what create accepts, fields that truly cannot change need `IMMUTABLE` upstream, or a commented `recreate_on_changes` bridge while the annotation is pending. Remove the bridge when generated rules cover it. Conditional immutability needs its documented condition, not an unconditional annotation or recreate rule. For a new resource, code that decides which changes an update can apply points to missing annotations or an unsupported API shape; resolve that upstream before adding plan classification in Go.
+
+`materialization_set.go` is an existing exception: its update endpoint can remove members but cannot add them, so `OverrideChangeDesc` plans removals as updates and additions as recreates. Preserve that adapter's existing behavior during maintenance. For a new resource with this API shape, follow readiness check 2.6: omit `DoUpdate` and recreate on changes when acceptable, or resolve the API gap before onboarding.
+
 ## Slice ordering: KeyedSlices
 
-If the API may return a slice's elements in a different order between calls (e.g., `depends_on` in job tasks, `privileges` in grants), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs.
+If the API may return message elements in a different order between calls (e.g., `depends_on` in job tasks), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs. Scalar lists have no field to key by. When order is insignificant, normalize both input and remote values only if the list cannot contain unresolved references; grants does this for its scalar privilege enums. Preserve meaningful order.
+
+Keep reference-bearing list indices unchanged through `PrepareInputConfig` and `PrepareState`. The planner extracts references from the original dynamic config and resolves them at those paths in prepared state. Sorting even a copy of `["zeta", "${resources.jobs.a.id}"]` moves the reference out of index 1; resolution then overwrites `zeta` and leaves the literal reference behind. If GET reorders such a list, resolve the comparison/API shape before onboarding; the scalar sorting recipe does not apply.
+
+For a new resource, the key function returns `(fieldName, value)` naming a real string field and its actual value on the element: the planner resolves the resulting paths (`tasks[task_key='x'].field`) by looking that field up in the state and remote values. Non-string fields are skipped by key lookup. A synthetic composite key can pair elements for the diff but cannot be looked up afterward. Pattern-based rules such as `recreate_on_changes` still match; comparisons that need old or remote values can fail, including remote-already-set and conditional ignore rules. If the API gives list elements no single client-settable string identity, ask for a key field in the API (the pattern of `task_key` on job tasks), rather than a composite key or an engine change.
+
+Existing composite-key exceptions are `MaterializedFeatureMemberKey` in `bundle/config/resources/materialization_set.go` (the synthetic `member` key) and `libraryKey` in `cluster.go` (PyPI, Maven and CRAN identities include repo, and Maven also includes exclusions). The materialization-set override also compensates for failed old-value lookup of its input-only destination fields. Preserve these adapters' behavior during maintenance; their composite keys are not patterns to copy into a new resource.
 
 ## Renamed parents and moved resources: IDFromState / internal_id_field
 
-If the ID is built from the resource's own fields (a UC full name), implement `IDFromState`. Then an `update_id` that only follows a parent's rename is applied by the framework without calling `DoUpdateWithID` (the plan marks it `state_only`), so `DoUpdateWithID` only handles real updates.
+If the ID is built from the resource's own fields (a UC full name), `IDFromState` lets the planner recompute it. Following a backend parent rename requires both `IDFromState` and `DoUpdateWithID`, with the parent components in `parent_id_fields`. An `update_id` that only follows that rename is applied without calling `DoUpdateWithID` (the plan marks it `state_only`), so the method only handles real updates.
+
+Constructor constraint: without `OverrideChangeDesc`, `NewAdapter` accepts `DoUpdateWithID` only when `updatable_id_fields` is nonempty. Parent fields alone do not satisfy this check. An updatable field must represent a real in-place rename; secret's separate write-only-value override is not a workaround for other resources. If neither condition applies, resolve the unsupported combination in a separate design/PR before implementing, rather than adding a dummy rule or unrelated override.
 
 If the backend also has its own ID that a rename keeps (a volume's `volume_id`), add it to the state type, copy it in `RemapState`, and name it in the config as `internal_id_field`. The framework records it on every save and skips its changes in the plan. When nothing is at the recorded ID, the plan reads at the ID the config gives the resource and takes what it finds only if the internal ID matches. This covers a rename done out of band, or by a deploy that stopped before re-keying the resource.
 
@@ -124,6 +154,14 @@ in normal drift detection and is no longer subject to the `missing_in_remote` su
 
 Use `OverrideChangeDesc` only as a last resort when the `<resource_type>.yml` settings cannot express the needed logic. Skipping an action with `change.Action = deployplan.Skip` in `OverrideChangeDesc` creates a silent no-op: the plan shows no change even if the user's config differs from remote. Document the skip reason clearly in both the comment and `change.Reason`.
 
+Examples of logic that YAML classification alone cannot express:
+
+ - Compare a persisted etag with the remote etag, as dashboards do.
+ - Compare a redacted sensitive input with its readable effective value, as `secret.go` does. Persisted `value` is empty after redaction, so comparing old with new would report an update on every plan. `DoRead` requests the effective value and maps it into the input's shape; the override compares `ChangeDesc.New` with `ChangeDesc.Remote`, skipping equality and updating on inequality. This applies when the API exposes that effective value. It does not recover a value the API never returns or restore inputs stripped from a saved plan.
+ - Leave aliases unmanaged when their section is omitted but manage an explicitly empty `aliases: []`, as `registered_model.go` does.
+
+Preserve the existing materialization-set exceptions described in [partial updates](#no-update-or-a-partial-update) and [keyed slices](#slice-ordering-keyedslices). For a new resource, other needs often point upstream to a missing `IMMUTABLE`, `OUTPUT_ONLY` or `INPUT_ONLY` annotation, an update endpoint that cannot replace the resource, or list elements without a key field. Raise those with the API team before writing an override. Its comment must explain why YAML alone cannot express the behavior and name a replaced rule when one exists.
+
 ## Nice to have
  - Add link to corresponding API documentation before each method.
  - Add link to corresponding terraform resource implementation at the top of the file.
@@ -131,14 +169,15 @@ Use `OverrideChangeDesc` only as a last resort when the `<resource_type>.yml` se
 ## Testing
 
  - Make sure to implement CRUD for testserver in libs/testserver
+   - Model what the CLI's plan and apply depend on: create with server-assigned fields, get, update with the mask the adapter sends, delete, and JSON error bodies with `error_code`. Input validation and error contracts needed by CLI tests belong in the stateful handler, including missing-parent and duplicate errors. Avoid duplicating unrelated field-combination, cascade, or error-aggregation policy solely to test the service; verify additional service-policy behavior against server source or a cloud test. Compare size with an applicable exemplar as a prompt to inspect scope.
  - Test first with go test ./bundle/direct/dresources
-   - You might need to add test fixture in all\_test.go
+   - Populate every field in the fixture `prepareTestState` actually uses in all\_test.go: the value returned by `testDeps` when dependencies are needed, otherwise the `testConfig` entry. A dependency callback replaces `testConfig`; a CRUD pass with unset fields does not establish their round-trip behavior.
  - Implement acceptance tests in acceptance/bundle/resources/<resource>/<subtest>
-   - See acceptance/bundle/resources/volumes
-   - Prefer smaller tests for each operation.
-   - Make sure bundle deploy/plan/debug plan/summary/destroy are covered
+   - Canonical set: `basic`, `lifecycle` (with `Cloud = true`), `remote-delete`, plus one directory per plan behavior the resource adds. Copy the applicable exemplar's directories and adapt them to the resource.
+   - Make sure bundle deploy/plan/debug plan/summary/destroy are covered. Where the resource has a recreate-triggering field, deploy that change with `--auto-approve`, not only plan it.
  - Add an invariant test config in acceptance/bundle/invariant/configs/<resource>.yml.tmpl
    - See existing configs in that directory for the format.
+   - Register the file under `EnvMatrix.INPUT_CONFIG` in acceptance/bundle/invariant/test.toml, add exclusions for legs it cannot run (`DMS=true` if the type is not in the deployment-history allowlist, cloud if prerequisites are missing), and exclude it in `invariant/migrate` and `invariant/auto-migrate`. `TestInvariantConfigsListed` enforces registration except for templates in `UnlistedInvariantConfigs`; do not add an exemption for a new type. Prove execution with the commands in the author skill's testing reference.
  - Add bind/unbind tests in acceptance/bundle/deployment/bind/<resource>/
    - These verify that binding an existing resource and then deploying/destroying works correctly.
- - For new resource types, run at least one test on a live cloud environment.
+ - For new resource types, run at least one test on a live cloud environment. Set `Cloud = true` on the lifecycle test, then verify a passing execution at the reviewed head in the Integration Tests logs or a targeted cloud run; selection limits and effective settings can skip a test despite a green aggregate check.
