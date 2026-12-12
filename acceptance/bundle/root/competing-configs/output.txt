@@ -1,0 +1,200 @@
+
+=== databricks.yml and databricks.json are competing roots
+
+>>> withdir pairs/databricks-yml [CLI] --profile DEFAULT bundle debug list-targets
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/databricks-yml
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/databricks-yml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/databricks-yml": multiple bundle root configuration files found in pairs/databricks-yml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/databricks-yml/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/databricks-yml/databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/databricks-yml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/databricks-yml/databricks.yml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/databricks-yml/databricks.yml": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/databricks-yml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+=== databricks.yaml and databricks.json are competing roots
+
+>>> withdir pairs/databricks-yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/databricks-yaml
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/databricks-yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/databricks-yaml": multiple bundle root configuration files found in pairs/databricks-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/databricks-yaml/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/databricks-yaml/databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/databricks-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/databricks-yaml/databricks.yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/databricks-yaml/databricks.yaml": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/databricks-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+=== bundle.yml and databricks.json are competing roots
+
+>>> withdir pairs/bundle-yml [CLI] --profile DEFAULT bundle debug list-targets
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/bundle-yml
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/bundle-yml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/bundle-yml": multiple bundle root configuration files found in pairs/bundle-yml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/bundle-yml/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/bundle-yml/databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/bundle-yml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/bundle-yml/bundle.yml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/bundle-yml/bundle.yml": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/bundle-yml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+=== bundle.yaml and databricks.json are competing roots
+
+>>> withdir pairs/bundle-yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/bundle-yaml
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/bundle-yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/bundle-yaml": multiple bundle root configuration files found in pairs/bundle-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/bundle-yaml/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/bundle-yaml/databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/bundle-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=pairs/bundle-yaml/bundle.yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="pairs/bundle-yaml/bundle.yaml": multiple bundle root configuration files found in [TEST_TMP_DIR]/pairs/bundle-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+=== Multiple conventional roots fail before reading or writing cached recovery
+
+>>> withdir ambiguous [CLI] --profile DEFAULT bundle debug list-targets
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/ambiguous
+
+
+>>> DATABRICKS_BUNDLE_ROOT=ambiguous [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="ambiguous": multiple bundle root configuration files found in ambiguous
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="ambiguous/databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]/ambiguous
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP=[TEST_TMP_DIR]/unmarked-cache [CLI] --profile DEFAULT bundle plan
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="ambiguous/databricks.yml": multiple bundle root configuration files found in [TEST_TMP_DIR]/ambiguous
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> cat unmarked-cache/default/resources.json.wal
+Recovery files in this target directory must not be assigned to a guessed YAML root.
+
+>>> assert_not_exists.py unmarked-cache/entrypoints
+
+=== A custom entrypoint remains independent of competing conventional roots
+
+>>> DATABRICKS_BUNDLE_ROOT=ambiguous/custom.json [CLI] --profile DEFAULT bundle debug list-targets
+custom_target (default)
+
+=== Invalid YAML and valid JSON are still competing roots
+
+>>> withdir invalid-yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]/invalid-yaml
+
+
+>>> DATABRICKS_BUNDLE_ROOT=invalid-yaml [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="invalid-yaml": multiple bundle root configuration files found in invalid-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=invalid-yaml/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="invalid-yaml/databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]/invalid-yaml
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+=== A YAML root can include a fragment named databricks.json
+
+>>> withdir included-fragment [CLI] --profile DEFAULT bundle debug list-targets
+from_fragment (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=included-fragment [CLI] --profile DEFAULT bundle debug list-targets
+from_fragment (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=included-fragment/databricks.yml [CLI] --profile DEFAULT bundle debug list-targets
+from_fragment (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=json-included-fragment/custom.json [CLI] --profile DEFAULT bundle debug list-targets
+from_fragment (default)
+
+=== Warn when filename priority skips a nearer JSON root
+
+>>> withdir precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
+Warning: Bundle configuration [TEST_TMP_DIR]/precedence/databricks.yml takes precedence over nearer [TEST_TMP_DIR]/precedence/nested/databricks.json
+
+Set DATABRICKS_BUNDLE_ROOT=[TEST_TMP_DIR]/precedence/nested/databricks.json to select the nearer bundle explicitly.
+
+parent_yaml (default)
+
+>>> withdir precedence/nested/child [CLI] --profile DEFAULT bundle debug list-targets
+Warning: Bundle configuration [TEST_TMP_DIR]/precedence/databricks.yml takes precedence over nearer [TEST_TMP_DIR]/precedence/nested/databricks.json
+
+Set DATABRICKS_BUNDLE_ROOT=[TEST_TMP_DIR]/precedence/nested/databricks.json to select the nearer bundle explicitly.
+
+parent_yaml (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
+nested_json (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=precedence/nested/databricks.json [CLI] --profile DEFAULT bundle debug list-targets
+nested_json (default)
+
+=== Ordinary JSON and arrays do not warn about a skipped root
+
+>>> withdir precedence/job [CLI] --profile DEFAULT bundle debug list-targets
+parent_yaml (default)
+
+>>> withdir precedence/array [CLI] --profile DEFAULT bundle debug list-targets
+parent_yaml (default)
+
+=== Existing legacy YAML roots retain priority over parent JSON
+
+>>> withdir legacy-precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
+nested_yaml (default)
+
+>>> DATABRICKS_BUNDLE_ROOT=legacy-precedence/nested [CLI] --profile DEFAULT bundle debug list-targets
+nested_yaml (default)

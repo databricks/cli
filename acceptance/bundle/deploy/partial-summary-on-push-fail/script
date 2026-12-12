@@ -1,17 +1,28 @@
 cleanup() {
-    # Second deploy has no fault, so it succeeds and prints both summary lines; this
-    # both cleans up and shows the contrast with the failed deploy above.
-    trace $CLI bundle deploy
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
-# Inject a 403 on the resource-state upload (PushResourcesState). The files are
-# uploaded by then, so "Files:" still reports them; "Resources:" must NOT print,
-# because this fails before planning and there are no resource counts to report.
+# Inject a 403 on the resource-state upload (PushResourcesState). The resources
+# are applied and finalized locally, but the failed upload prevents the successful
+# resource summary. The file summary still reports the completed file upload.
 fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle/default/state/resources.json" 403 0 1
 
 # -q: the state-push 403 races resource apply, so whether "Created jobs.my_job" is
 # emitted before the failure is platform-dependent. This test asserts Files is reported
 # and Resources is not; -q drops the racing per-resource line while keeping both.
 trace musterr $CLI bundle deploy -q
+trace assert_exists.py .databricks/bundle/default/resources.json
+trace assert_not_exists.py .databricks/bundle/default/resources.json.wal
+created_id=$(read_id.py --state-file .databricks/bundle/default/resources.json my_job)
+
+title "A JSON conversion preserves committed local state after its upload failed"
+trace mv databricks.yml databricks.saved
+trace cp converted.json databricks.json
+# The fault is consumed, so this deploy also verifies the successful summary.
+trace $CLI --profile DEFAULT bundle deploy
+recovered_id=$(read_id.py --state-file .databricks/bundle/default/resources.json my_job)
+trace test "$created_id" = "$recovered_id"
+trace assert_not_exists.py .databricks/bundle/entrypoints
+trace rm databricks.json
+trace mv databricks.saved databricks.yml

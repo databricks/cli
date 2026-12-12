@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from add_repl import add_repl, id_repl_name
+from print_requests import read_json_many
 from print_state import get_resources_for_lookup, get_state_file
 
 
@@ -54,27 +55,34 @@ def get_id_recorded(target, name):
 
 def get_id_direct(filename, name):
     raw = open(filename).read()
-    data = json.loads(raw)
-    state_map = data["state"]
+    if filename.endswith(".wal"):
+        state_map = {entry["k"]: entry.get("v") for entry in read_json_many(raw) if "k" in entry}
+    else:
+        state_map = json.loads(raw)["state"]
 
     for key, value in state_map.items():
         if key.split(".")[2] == name:
-            return value.get("__id__")
+            return (value or {}).get("__id__")
 
     print(f"Cannot find resource with {name=}. Available: {list(state_map.keys())}", file=sys.stderr)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("-t", "--target")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("-t", "--target")
+    source.add_argument("--state-file", help="Read an exact state or WAL file, including an entrypoint's cache")
     parser.add_argument("--backup", action="store_true")
     parser.add_argument("name")
     args = parser.parse_args()
 
-    if os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") == "true":
+    if args.state_file and args.backup:
+        parser.error("--state-file cannot be combined with --backup")
+
+    if not args.state_file and os.environ.get("DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY") == "true":
         id = get_id_recorded(args.target, args.name)
     else:
-        filename = get_state_file(args.target, args.backup)
+        filename = args.state_file or get_state_file(args.target, args.backup)
         if filename.endswith(".tfstate"):
             id = get_id_terraform(filename, args.name)
         else:

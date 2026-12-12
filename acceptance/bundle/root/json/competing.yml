@@ -1,0 +1,11 @@
+bundle:
+  name: independent-json-sibling
+
+targets:
+  from_json:
+    default: true
+
+resources:
+  jobs:
+    sibling_job:
+      name: JSON sibling job

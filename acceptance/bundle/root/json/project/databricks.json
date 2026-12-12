@@ -1,0 +1,5 @@
+{
+  "bundle": {"name": "automatic-json"},
+  "include": ["*.json", "resources.json"],
+  "sync": {"include": ["keep.txt"]}
+}

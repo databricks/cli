@@ -1,0 +1,66 @@
+
+=== A malformed JSON bundle reports its parsing error
+
+>>> withdir malformed [CLI] --profile DEFAULT bundle validate
+Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'
+
+
+Found 1 error
+
+>>> DATABRICKS_BUNDLE_ROOT=malformed [CLI] --profile DEFAULT bundle validate
+Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'
+
+
+Found 1 error
+
+=== An explicitly selected malformed JSON file reports its parsing error
+
+>>> DATABRICKS_BUNDLE_ROOT=malformed/databricks.json [CLI] --profile DEFAULT bundle validate
+Error: failed to load [TEST_TMP_DIR]/malformed/databricks.json: yaml: line 2: did not find expected ',' or '}'
+
+
+Found 1 error
+
+=== A malformed child JSON bundle cannot silently select its parent
+
+>>> withdir parent [CLI] --profile DEFAULT bundle debug list-targets
+parent (default)
+
+>>> withdir parent/child [CLI] --profile DEFAULT bundle validate
+Error: failed to load [TEST_TMP_DIR]/parent/child/databricks.json: yaml: line 2: did not find expected ',' or '}'
+
+
+Found 1 error
+
+>>> withdir parent/child [CLI] --profile DEFAULT bundle deploy
+Error: failed to load [TEST_TMP_DIR]/parent/child/databricks.json: yaml: line 2: did not find expected ',' or '}'
+
+
+=== Apply the bundle schema to JSON input
+
+>>> withdir wrong-type [CLI] --profile DEFAULT bundle validate
+Warning: expected map, found sequence
+  at bundle
+  in databricks.json:1:12
+
+Error: unable to define default workspace root: bundle name not defined
+
+
+Found 1 error and 1 warning
+
+=== Include warnings name the selected JSON root
+
+>>> DATABRICKS_BUNDLE_ROOT=include-warning/custom.json [CLI] --profile DEFAULT bundle validate
+Warning: Include section is defined outside root file
+  at include
+  in resources.json:1:13
+
+Only includes defined in the root configuration file custom.json are applied.
+
+Name: json-include-warning
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/json-include-warning/default
+
+Found 1 warning

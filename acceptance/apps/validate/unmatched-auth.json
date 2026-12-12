@@ -1,0 +1,4 @@
+{
+  "bundle": {"name": "unmatched-auth"},
+  "resources": {"apps": {"a": {"source_code_path": "app", "user_api_scopes": ["sql"]}}}
+}

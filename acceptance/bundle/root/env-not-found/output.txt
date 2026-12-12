@@ -2,6 +2,20 @@
 >>> DATABRICKS_BUNDLE_ROOT=doesnotexist [CLI] bundle validate
 Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="doesnotexist": stat doesnotexist: no such file or directory
 
-The DATABRICKS_BUNDLE_ROOT environment variable must point to an existing directory that contains a bundle configuration file.
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+Found 1 error
+
+>>> DATABRICKS_BUNDLE_ROOT=missing.json [CLI] --profile DEFAULT bundle validate
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="missing.json": stat missing.json: no such file or directory
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+Found 1 error
+
+>>> DATABRICKS_BUNDLE_ROOT= [CLI] --profile DEFAULT bundle validate
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="": stat : no such file or directory
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
 
 Found 1 error

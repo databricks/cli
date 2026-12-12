@@ -21,7 +21,11 @@ func PushResourcesState(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	remotePath, localPath := b.StateFilenameDirect(ctx)
+	remotePath, localPath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 
 	local, err := os.Open(localPath)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -50,7 +54,7 @@ func BackupRemoteTerraformState(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	remotePath, _ := b.StateFilenameTerraform(ctx)
+	remotePath := bundle.TerraformStateFilename
 	reader, err := f.Read(ctx, remotePath)
 
 	if errors.Is(err, fs.ErrNotExist) {

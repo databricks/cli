@@ -1,0 +1,5 @@
+bundle:
+  name: yaml
+targets:
+  from_yaml:
+    default: true

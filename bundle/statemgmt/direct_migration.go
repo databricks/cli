@@ -51,7 +51,10 @@ The Terraform deployment engine was removed in Databricks CLI v1.20.0. Auto-migr
 // check) is fatal: there is no engine to fall back to. An empty terraform state is not a failure -
 // the converter writes an empty base state file, so there is no special case here.
 func Migrate(ctx context.Context, b *bundle.Bundle) error {
-	_, localTerraformPath := b.StateFilenameTerraform(ctx)
+	_, localTerraformPath, err := b.StateFilenameTerraform(ctx)
+	if err != nil {
+		return err
+	}
 	tfState, err := migrate.ParseTFStateFull(ctx, localTerraformPath)
 	if err != nil {
 		b.Telemetry.DirectMigrateError = true
@@ -62,7 +65,10 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 		return fmt.Errorf("terraform state %s was removed after it was pulled; if another deploy is running, wait for it to finish and run this command again", localTerraformPath)
 	}
 
-	_, localDirectPath := b.StateFilenameDirect(ctx)
+	_, localDirectPath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		return err
+	}
 
 	tempStatePath, hasWarnings, cfg, err := convertTFStateToDirect(ctx, b, tfState)
 	if tempStatePath != "" {
@@ -127,7 +133,11 @@ func Migrate(ctx context.Context, b *bundle.Bundle) error {
 // destroyCore and files.Delete removes the remote one.
 func CleanupTerraformStateAfterMigration(ctx context.Context, b *bundle.Bundle) {
 	BackupRemoteTerraformState(ctx, b)
-	_, localTerraformPath := b.StateFilenameTerraform(ctx)
+	_, localTerraformPath, err := b.StateFilenameTerraform(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 	if err := os.Rename(localTerraformPath, localTerraformPath+".backup"); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Warnf(ctx, "automatic migration to direct engine: could not back up local terraform state: %v", err)
 	}
@@ -233,7 +243,10 @@ func convertTFStateToDirect(ctx context.Context, b *bundle.Bundle, tfState *migr
 	// caller (Migrate) reads it into memory with OpenWithData and then removes it; nothing renames
 	// it into place. The state DB creates the file and its .wal itself, and UpgradeToWrite creates
 	// the parent directory, so no CreateTemp or MkdirAll is needed here.
-	_, localDirectPath := b.StateFilenameDirect(ctx)
+	_, localDirectPath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		return "", false, nil, err
+	}
 	tempStatePath := filepath.Join(filepath.Dir(localDirectPath), "resources.migrating.json")
 	// Clean up any leftovers from a crashed previous run so UpgradeToWrite
 	// (which opens the .wal with O_EXCL) succeeds.

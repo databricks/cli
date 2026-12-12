@@ -12,8 +12,12 @@ import (
 )
 
 func TestParseResourcesStateWithNoFile(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "databricks.yml")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
 	b := &bundle.Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: root,
+		ConfigFilePath: path,
 		Config: config.Root{
 			Bundle: config.Bundle{
 				Target: "whatever",
@@ -30,8 +34,12 @@ func TestParseResourcesStateWithNoFile(t *testing.T) {
 
 func TestParseResourcesStateWithExistingStateFile(t *testing.T) {
 	ctx := t.Context()
+	root := t.TempDir()
+	path := filepath.Join(root, "databricks.yml")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
 	b := &bundle.Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: root,
+		ConfigFilePath: path,
 		Config: config.Root{
 			Bundle: config.Bundle{
 				Target: "whatever",
@@ -83,8 +91,9 @@ func TestParseResourcesStateWithExistingStateFile(t *testing.T) {
 		  }
 		]
 	}`)
-	_, localPath := b.StateFilenameTerraform(ctx)
-	err := os.MkdirAll(filepath.Dir(localPath), 0o700)
+	_, localPath, err := b.StateFilenameTerraform(ctx)
+	require.NoError(t, err)
+	err = os.MkdirAll(filepath.Dir(localPath), 0o700)
 	assert.NoError(t, err)
 	err = os.WriteFile(localPath, data, 0o600)
 	assert.NoError(t, err)

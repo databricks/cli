@@ -6,6 +6,12 @@ trace $CLI bundle generate job --existing-job-id 1234 --config-dir resources --k
 # written to disk but silently ignored during deploy, so we warn about it.
 trace $CLI bundle generate job --existing-job-id 1234 --config-dir subdir --key excluded
 
+title "A JSON entrypoint gets a JSON include example"
+trace DATABRICKS_BUNDLE_ROOT=custom.json $CLI --profile DEFAULT bundle generate job --existing-job-id 1234 --config-dir json-subdir --key excluded
+
+title "An uppercase JSON extension also gets a JSON include example"
+trace DATABRICKS_BUNDLE_ROOT=uppercase.JSON $CLI --profile DEFAULT bundle generate job --existing-job-id 1234 --config-dir uppercase-subdir --key excluded
+
 # The generated config files are not asserted on here; remove them so they are
 # not reported as unexpected leftover files.
-rm -r resources subdir
+rm -r resources subdir json-subdir uppercase-subdir

@@ -1,0 +1,5 @@
+bundle:
+  name: parent
+targets:
+  parent_yaml:
+    default: true

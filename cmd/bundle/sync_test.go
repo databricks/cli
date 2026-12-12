@@ -6,6 +6,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/assert"
@@ -29,6 +30,7 @@ func TestBundleSyncInstallsOutputHandler(t *testing.T) {
 	tempDir := t.TempDir()
 	b := &bundle.Bundle{
 		BundleRootPath: tempDir,
+		ConfigFilePath: testutil.Touch(t, tempDir, "databricks.yml"),
 		BundleRoot:     vfs.MustNew(tempDir),
 		SyncRootPath:   tempDir,
 		SyncRoot:       vfs.MustNew(tempDir),

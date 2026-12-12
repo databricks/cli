@@ -1,0 +1,9 @@
+{
+  "bundle": {"name": "wal-crash-test"},
+  "resources": {
+    "jobs": {
+      "job_a": {"name": "test-job-a", "description": "first job"},
+      "job_b": {"name": "test-job-b", "description": "depends on ${resources.jobs.job_a.id}"}
+    }
+  }
+}

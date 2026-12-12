@@ -129,6 +129,9 @@ type Bundle struct {
 	// It is set when we instantiate a new bundle instance.
 	BundleRootPath string
 
+	// ConfigFilePath is the selected entrypoint in the bundle root directory.
+	ConfigFilePath string
+
 	// BundleRoot is a virtual filesystem path to [BundleRootPath].
 	// Exclusively use this field for filesystem operations.
 	BundleRoot vfs.Path
@@ -156,7 +159,7 @@ type Bundle struct {
 	Config config.Root
 
 	// includePatterns holds the raw (unexpanded) 'include' patterns from the root
-	// databricks.yml. ProcessRootIncludes overwrites Config.Include with the
+	// configuration file. ProcessRootIncludes overwrites Config.Include with the
 	// expanded list of loaded files, so this preserves the original patterns for
 	// IsFileIncluded. Set via SetIncludePatterns.
 	includePatterns []string
@@ -281,63 +284,46 @@ type Bundle struct {
 }
 
 func Load(ctx context.Context, path string) (*Bundle, error) {
-	b := &Bundle{
-		BundleRootPath: filepath.Clean(path),
-		BundleRoot:     vfs.MustNew(path),
-	}
 	configFile, err := config.FileNames.FindInPath(path)
 	if err != nil {
 		return nil, err
 	}
-	log.Debugf(ctx, "Found bundle root at %s (file %s)", b.BundleRootPath, configFile)
-	return b, nil
+	return newBundle(ctx, configFile), nil
+}
+
+func newBundle(ctx context.Context, configFile string) *Bundle {
+	dir := filepath.Dir(configFile)
+	log.Debugf(ctx, "Found bundle root at %s (file %s)", dir, configFile)
+	return &Bundle{
+		BundleRootPath: dir,
+		BundleRoot:     vfs.MustNew(dir),
+		ConfigFilePath: configFile,
+	}
 }
 
 // MustLoad returns a bundle configuration.
 // The errors are recorded by logdiag, check with logdiag.HasError().
 func MustLoad(ctx context.Context) *Bundle {
-	root, diags := mustGetRoot(ctx)
-	if diags.HasError() {
-		for _, d := range diags {
-			logdiag.LogDiag(ctx, d)
-		}
-		return nil
-	}
-
-	logdiag.SetRoot(ctx, root)
-
-	b, err := Load(ctx, root)
-	if err != nil {
-		logdiag.LogError(ctx, err)
-		return nil
-	}
-	return b
+	return load(ctx, true)
 }
 
 // TryLoad returns a bundle configuration if there is one, but doesn't fail if there isn't one.
 // The errors are recorded by logdiag, check with logdiag.HasError().
 // It returns a `nil` bundle if a bundle was not found.
 func TryLoad(ctx context.Context) *Bundle {
-	root, diags := tryGetRoot(ctx)
-	if diags.HasError() {
-		for _, d := range diags {
-			logdiag.LogDiag(ctx, d)
-		}
+	return load(ctx, false)
+}
+
+func load(ctx context.Context, required bool) *Bundle {
+	file, diags := FindConfigFile(ctx, required)
+	for _, d := range diags {
+		logdiag.LogDiag(ctx, d)
+	}
+	if file == "" {
 		return nil
 	}
-
-	// No root is fine in this function.
-	if root == "" {
-		return nil
-	}
-
-	logdiag.SetRoot(ctx, root)
-
-	b, err := Load(ctx, root)
-	if err != nil {
-		logdiag.LogError(ctx, err)
-		return nil
-	}
+	b := newBundle(ctx, file)
+	logdiag.SetRoot(ctx, b.BundleRootPath)
 	return b
 }
 
@@ -381,9 +367,8 @@ func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
 }
 
-// LocalStateDir returns directory to use for temporary files for this bundle without creating
-// Scoped to the bundle's target.
-func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
+// GetLocalStateDir returns the target's cache directory without creating it.
+func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) (string, error) {
 	if b.Config.Bundle.Target == "" {
 		panic("target not set")
 	}
@@ -398,6 +383,10 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			"bundle",
 		)
 	}
+	cacheDirName, err := b.ScopeLocalCacheDir(cacheDirName)
+	if err != nil {
+		return "", err
+	}
 
 	// Fixed components of the result path.
 	parts := []string{
@@ -411,15 +400,18 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 
 	// Make directory if it doesn't exist yet.
 	dir := filepath.Join(parts...)
-	return dir
+	return dir, nil
 }
 
 // LocalStateDir returns directory to use for temporary files for this bundle.
 // Directory is created and initialized with .gitignore
-// Scoped to the bundle's target.
+// Scoped to the target within the conventional cache or the selected custom file's namespace.
 func (b *Bundle) LocalStateDir(ctx context.Context, paths ...string) (string, error) {
-	dir := b.GetLocalStateDir(ctx, paths...)
-	err := os.MkdirAll(dir, 0o700)
+	dir, err := b.GetLocalStateDir(ctx, paths...)
+	if err != nil {
+		return "", err
+	}
+	err = os.MkdirAll(dir, 0o700)
 	if err != nil {
 		return "", err
 	}
@@ -447,11 +439,11 @@ func (b *Bundle) InternalDir(ctx context.Context) (string, error) {
 
 // GetSyncFiles lists files matching the bundle sync configuration.
 func (b *Bundle) GetSyncFiles(ctx context.Context) ([]fileset.File, error) {
-	includes, err := b.GetSyncIncludePatterns(ctx)
+	internalFiles, err := b.GetSyncInternalFiles(ctx)
 	if err != nil {
 		return nil, err
 	}
-	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.Config.Sync.Exclude)
+	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, b.Config.Sync.Include, b.Config.Sync.Exclude, internalFiles)
 	if err != nil {
 		return nil, err
 	}
@@ -467,20 +459,22 @@ func (b *Bundle) RemoteFilePath() string {
 	return b.Config.Workspace.FilePath
 }
 
-// GetSyncIncludePatterns returns a list of user defined includes
-// And also adds InternalDir folder to include list for sync command
-// so this folder is always synced
-func (b *Bundle) GetSyncIncludePatterns(ctx context.Context) ([]string, error) {
+// GetSyncInternalFiles includes generated files even when Git ignores the cache.
+// The cache path is literal: selected configuration filenames can contain glob characters.
+func (b *Bundle) GetSyncInternalFiles(ctx context.Context) (*fileset.FileSet, error) {
 	internalDir, err := b.InternalDir(ctx)
 	if err != nil {
 		return nil, err
 	}
-	internalDirRel, err := filepath.Rel(b.BundleRootPath, internalDir)
+	internalDirRel, err := filepath.Rel(b.SyncRoot.Native(), internalDir)
 	if err != nil {
 		return nil, err
 	}
-	includes := append(b.Config.Sync.Include, filepath.ToSlash(filepath.Join(internalDirRel, "*.*")))
-	return includes, nil
+	// A cache outside the sync root cannot be represented by a remote relative path.
+	if !filepath.IsLocal(internalDirRel) {
+		return fileset.Empty(), nil
+	}
+	return fileset.NewGlobSetInPath(b.SyncRoot, internalDirRel, []string{"/*.*"}), nil
 }
 
 // AuthEnv returns a map with environment variables and their values
@@ -499,12 +493,20 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 }
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state
-func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string) {
-	return ResourcesFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), ResourcesFilename))
+func (b *Bundle) StateFilenameDirect(ctx context.Context) (string, string, error) {
+	dir, err := b.GetLocalStateDir(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	return ResourcesFilename, filepath.ToSlash(filepath.Join(dir, ResourcesFilename)), nil
 }
 
-func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string) {
-	return TerraformStateFilename, filepath.ToSlash(filepath.Join(b.GetLocalStateDir(ctx), "terraform", TerraformStateFilename))
+func (b *Bundle) StateFilenameTerraform(ctx context.Context) (string, string, error) {
+	dir, err := b.GetLocalStateDir(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	return TerraformStateFilename, filepath.ToSlash(filepath.Join(dir, "terraform", TerraformStateFilename)), nil
 }
 
 // SyncMode returns workspace.sync_mode or, if it is not set, the sync mode selected by the

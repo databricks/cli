@@ -2,7 +2,8 @@ package env
 
 import "context"
 
-// RootVariable names the environment variable that holds the bundle root path.
+// RootVariable selects the local bundle directory or its configuration file.
+// Conventional roots share a cache; custom entrypoints have separate namespaces.
 const RootVariable = "DATABRICKS_BUNDLE_ROOT"
 
 // Root returns the bundle root environment variable.

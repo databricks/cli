@@ -1,0 +1,11 @@
+bundle:
+  name: independent
+
+targets:
+  from_json:
+    default: true
+
+resources:
+  jobs:
+    independent_job:
+      name: independent job

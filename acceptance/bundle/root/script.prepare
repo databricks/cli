@@ -1,0 +1,7 @@
+mkdir -p .databricks
+export DATABRICKS_CONFIG_FILE="$PWD/.databricks/test-profile"
+cat > "$DATABRICKS_CONFIG_FILE" <<EOF
+[DEFAULT]
+host = $DATABRICKS_HOST
+token = $DATABRICKS_TOKEN
+EOF

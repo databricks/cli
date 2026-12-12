@@ -40,7 +40,11 @@ func (m *acquire) init(ctx context.Context, b *bundle.Bundle) error {
 		return err
 	}
 
-	l.ReleasedLocksPath = filepath.Join(b.GetLocalStateDir(ctx), "released-deploy-locks.json")
+	stateDir, err := b.GetLocalStateDir(ctx)
+	if err != nil {
+		return err
+	}
+	l.ReleasedLocksPath = filepath.Join(stateDir, "released-deploy-locks.json")
 	b.Locker = l
 	return nil
 }

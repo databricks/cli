@@ -50,8 +50,48 @@ Exit code: [KILLED]
   }
 }
 
-=== Any other command recovers state
+=== Competing roots fail without changing the original unmarked WAL
+
+>>> [CLI] --profile DEFAULT bundle plan
+Error: multiple bundle root configuration files found in [TEST_TMP_DIR]
+
+
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle deploy --force-lock
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="databricks.json": multiple bundle root configuration files found in [TEST_TMP_DIR]
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> DATABRICKS_BUNDLE_ROOT=databricks.yml [CLI] --profile DEFAULT bundle deploy --force-lock
+Error: Invalid bundle root DATABRICKS_BUNDLE_ROOT="databricks.yml": multiple bundle root configuration files found in [TEST_TMP_DIR]
+
+Set DATABRICKS_BUNDLE_ROOT to a bundle directory or a .yml, .yaml, or .json configuration file.
+
+
+>>> assert_exists.py .databricks/bundle/default/resources.json.wal
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints
+
+=== A JSON conversion and exact file selection recover the discovered YAML root's WAL
+
+>>> mv databricks.yml databricks.saved
 
 >>> assert_exists.py .databricks/bundle/default/resources.json
 
 >>> assert_not_exists.py .databricks/bundle/default/resources.json.wal
+
+>>> test [JOB_A_ID] = [JOB_A_ID]
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints
+
+=== Converting back to a different YAML filename retains recovered state
+
+>>> rm databricks.json
+
+>>> mv databricks.saved databricks.yaml
+
+>>> test [JOB_A_ID] = [JOB_A_ID]
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints
+
+>>> mv databricks.yaml databricks.yml

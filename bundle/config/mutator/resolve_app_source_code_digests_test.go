@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/stretchr/testify/assert"
@@ -31,6 +32,7 @@ func appSourceDigests(t *testing.T, files map[string]string, sync config.Sync, a
 	sync.Paths = []string{"."}
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
+		ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
 		SyncRootPath:   dir,
 		SyncRoot:       root,
 		WorktreeRoot:   root,

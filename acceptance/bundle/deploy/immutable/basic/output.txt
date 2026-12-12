@@ -198,10 +198,50 @@ Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
 === Check that job uses a new snapshot: 
 Snapshot changed as expected
 
->>> [CLI] bundle destroy --auto-approve
+=== Explicit JSON entrypoints keep glob characters literal during sync and saved-plan deploy
+
+>>> [CLI] --profile DEFAULT bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.my_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> [CLI] --profile DEFAULT bundle plan -o json
+
+>>> ziplist.py .databricks/bundle/entrypoints/bundle[prod]+(x){y}^$.json.d/default/snapshots/[SNAPSHOT_HASH]-[UUID][4].zip
+files/.databricks/bundle/entrypoints/bundle[prod]+(x){y}^$.json.d/default/.internal/generated.py
+files/LOG.run
+files/build/lib/immutable/__init__.py
+files/build/lib/immutable/main.py
+files/bundle[prod]+(x){y}^$.json
+files/bundle[prod]+(x){y}^$.json.tmpl
+files/databricks.yml
+files/databricks.yml.tmpl
+files/pyproject.toml
+files/src/immutable.egg-info/PKG-INFO
+files/src/immutable.egg-info/SOURCES.txt
+files/src/immutable.egg-info/dependency_links.txt
+files/src/immutable.egg-info/entry_points.txt
+files/src/immutable.egg-info/top_level.txt
+files/src/immutable/__init__.py
+files/src/immutable/main.py
+files/src/main.py
+files/src/notebook.py
+.databricks/snapshot-metadata.json
+
+>>> [CLI] --profile DEFAULT bundle deploy --plan glob.plan.json
+Bundle "test-bundle-immutable-metachar-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-metachar-[UNIQUE_NAME]/default
+Created internal_immutable_snapshots.immutable
+Created jobs.my_job
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-metachar-[UNIQUE_NAME]/default
 
 Destroy: 1 deleted

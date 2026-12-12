@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
+	"github.com/databricks/cli/internal/testutil"
 	libsnapshot "github.com/databricks/cli/libs/snapshot"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -30,6 +31,7 @@ func makeBundleWithFiles(t *testing.T, files map[string]string) *bundle.Bundle {
 	root := vfs.MustNew(dir)
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
+		ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
 		SyncRoot:       root,
 		// WorktreeRoot = SyncRoot is the fallback used by LoadGitDetails when
 		// there is no git repository.

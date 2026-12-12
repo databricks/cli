@@ -8,12 +8,30 @@ HTTP Status: 403 Forbidden
 API error_code: INJECTED
 API message: Fault injected by test.
 
-Files: 1 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 
->>> [CLI] bundle deploy
+>>> assert_exists.py .databricks/bundle/default/resources.json
+
+>>> assert_not_exists.py .databricks/bundle/default/resources.json.wal
+
+=== A JSON conversion preserves committed local state after its upload failed
+
+>>> mv databricks.yml databricks.saved
+
+>>> cp converted.json databricks.json
+
+>>> [CLI] --profile DEFAULT bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Files: 0 uploaded, 0 deleted
+Files: 2 uploaded, 1 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> test [MY_JOB_ID] = [MY_JOB_ID]
+
+>>> assert_not_exists.py .databricks/bundle/entrypoints
+
+>>> rm databricks.json
+
+>>> mv databricks.saved databricks.yml
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

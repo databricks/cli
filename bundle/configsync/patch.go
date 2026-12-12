@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -21,7 +22,8 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// ApplyChangesToYAML generates YAML files for the given field changes.
+// ApplyChangesToYAML patches bundle configuration, retaining YAML or JSON encoding.
+// JSON files are normalized to two-space indentation.
 func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange) ([]FileChange, error) {
 	originalFiles := make(map[string][]byte)
 	docs := make(map[string]*yaml.Node)
@@ -55,19 +57,26 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 		// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
 		// when all of their keys/items are removed, but this should be tested for edge cases.
 		// In this case flow style will never appear because empty nodes are never serialized and we won't need clearFlowStyleAlongPath
-		for _, fieldChange := range fileFieldChanges[filePath] {
-			for _, candidate := range fieldChange.writePaths() {
-				clearFlowStyleAlongPath(doc, candidate)
+		var normalized []byte
+		var err error
+		if strings.EqualFold(filepath.Ext(filePath), ".json") {
+			normalized, err = formatPatchedJSON(doc)
+		} else {
+			for _, fieldChange := range fileFieldChanges[filePath] {
+				for _, candidate := range fieldChange.writePaths() {
+					clearFlowStyleAlongPath(doc, candidate)
+				}
 			}
+			normalized, err = encodeYAML(doc)
+			normalized = restoreBlankLines(normalized)
 		}
-		modified, err := encodeYAML(doc)
 		if err != nil {
-			return nil, fmt.Errorf("failed to encode %s: %w", filePath, err)
+			return nil, fmt.Errorf("failed to format %s: %w", filePath, err)
 		}
 		result = append(result, FileChange{
 			Path:            filePath,
 			OriginalContent: string(originalFiles[filePath]),
-			ModifiedContent: string(restoreBlankLines(modified)),
+			ModifiedContent: string(normalized),
 		})
 	}
 

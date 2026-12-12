@@ -1,0 +1,10 @@
+bundle:
+  name: scoped-app
+targets:
+  from_yaml:
+    default: true
+resources:
+  apps:
+    app:
+      user_api_scopes:
+        - sql

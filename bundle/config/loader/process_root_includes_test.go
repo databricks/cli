@@ -1,6 +1,8 @@
 package loader_test
 
 import (
+	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -54,7 +56,7 @@ func TestProcessRootIncludesSingleGlob(t *testing.T) {
 		},
 	}
 
-	testutil.Touch(t, b.BundleRootPath, "databricks.yml")
+	b.ConfigFilePath = testutil.Touch(t, b.BundleRootPath, "databricks.yml")
 	testutil.Touch(t, b.BundleRootPath, "a.yml")
 	testutil.Touch(t, b.BundleRootPath, "b.yml")
 
@@ -100,6 +102,47 @@ func TestProcessRootIncludesRemoveDups(t *testing.T) {
 	assert.Equal(t, []string{"a.yml"}, b.Config.Include)
 }
 
+func TestProcessRootIncludesCaseDistinctRoot(t *testing.T) {
+	root := t.TempDir()
+	selected := testutil.Touch(t, root, "Custom.json")
+	if _, err := os.Stat(filepath.Join(root, "custom.json")); err == nil {
+		t.Skip("case-distinct files require a case-sensitive filesystem")
+	}
+	testutil.Touch(t, root, "custom.json")
+	b := &bundle.Bundle{
+		BundleRootPath: root,
+		ConfigFilePath: selected,
+		Config: config.Root{
+			Include: []string{"*.json"},
+		},
+	}
+	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
+	require.NoError(t, diags.Error())
+	assert.Equal(t, []string{"custom.json"}, b.Config.Include)
+}
+
+func TestProcessRootIncludesConventionalRootAlias(t *testing.T) {
+	root := t.TempDir()
+	selected := testutil.Touch(t, root, "custom.json")
+	conventional := filepath.Join(root, "databricks.json")
+	testutil.WriteFile(t, conventional, `{"bundle":{"name":"sibling"}}`)
+	alias := filepath.Join(root, "Databricks.JSON")
+	if _, err := os.Stat(alias); errors.Is(err, os.ErrNotExist) {
+		require.NoError(t, os.Symlink(conventional, alias))
+	}
+	b := &bundle.Bundle{
+		BundleRootPath: root,
+		ConfigFilePath: selected,
+		Config: config.Root{
+			Include: []string{"Databricks.JSON"},
+		},
+	}
+	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
+	require.NoError(t, diags.Error())
+	assert.Empty(t, b.Config.Include)
+	assert.Empty(t, b.Config.Bundle.Name)
+}
+
 // The expanded include list must be visible in both the typed and the dynamic
 // configuration: merging the per-file includes reloads the typed configuration from the
 // dynamic tree, so the expanded list must not be overwritten by the raw patterns.
@@ -113,7 +156,7 @@ func TestProcessRootIncludesUpdatesDynamicValue(t *testing.T) {
 		},
 	}
 
-	testutil.Touch(t, b.BundleRootPath, "databricks.yml")
+	b.ConfigFilePath = testutil.Touch(t, b.BundleRootPath, "databricks.yml")
 	testutil.Touch(t, b.BundleRootPath, "a.yml")
 
 	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
@@ -135,7 +178,7 @@ func TestProcessRootIncludesEmptyOmitsDynamicValue(t *testing.T) {
 		},
 	}
 
-	testutil.Touch(t, b.BundleRootPath, "databricks.yml")
+	b.ConfigFilePath = testutil.Touch(t, b.BundleRootPath, "databricks.yml")
 
 	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
 	require.NoError(t, diags.Error())
@@ -155,7 +198,7 @@ func TestProcessRootIncludesKeepsIncludesOfIncludedFiles(t *testing.T) {
 		},
 	}
 
-	testutil.Touch(t, b.BundleRootPath, "databricks.yml")
+	b.ConfigFilePath = testutil.Touch(t, b.BundleRootPath, "databricks.yml")
 	testutil.WriteFile(t, filepath.Join(b.BundleRootPath, "a.yml"), "include:\n  - c.yml\n")
 	testutil.Touch(t, b.BundleRootPath, "b.yml")
 

@@ -1,0 +1,63 @@
+title "Discover databricks.json in the current directory and its ancestors"
+trace withdir project $CLI --profile DEFAULT bundle debug list-targets
+trace withdir project/nested $CLI --profile DEFAULT bundle debug list-targets
+
+title "Unrelated job JSON, fragments and arrays do not enable bundle mode"
+# A target flag keeps auth's bundle-discovery path active even with --profile.
+trace withdir unrelated-job $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
+trace withdir unrelated-job/array $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
+trace withdir unrelated-job/malformed $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
+trace withdir unrelated-fragment $CLI --profile DEFAULT --target from_json -o json jobs list | gron.py | contains.py 'json = [];'
+musterr trace DATABRICKS_BUNDLE_ROOT=unrelated-job/array/databricks.json $CLI --profile DEFAULT bundle validate
+
+title "Directory and file overrides load the same root and relative includes once"
+trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT -o json bundle validate | gron.py | grep -E '^json\.(bundle\.name|include|sync\.include|resources\.jobs\.[^.]+\.name)'
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT -o json bundle validate | gron.py | grep -E '^json\.(bundle\.name|include|sync\.include|resources\.jobs\.[^.]+\.name)'
+
+title "Plan the resources loaded from the discovered JSON root"
+trace withdir project/nested $CLI --profile DEFAULT bundle plan
+
+cleanup() {
+    if [ -f project/databricks.yml ]; then
+        trace rm project/databricks.yml
+    fi
+    trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+# Exercise local recovery even in the history-recording variant.
+export DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false
+
+title "An exact file retry preserves resources after a discovered root's state push fails"
+fault.py "POST /api/2.0/workspace-files/import-file/Workspace/Users/$CURRENT_USER_NAME/.bundle/automatic-json/from_json/state/resources.json" 403 0 1
+musterr trace withdir project $CLI --profile DEFAULT bundle deploy -q
+trace assert_exists.py project/.databricks/bundle/from_json/resources.json
+CREATED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/from_json/resources.json selected_job)
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
+trace $CLI --profile DEFAULT -o json jobs list --name 'selected job' | gron.py | grep -E 'job_id =|settings.name =' | contains.py "json[0].job_id = $CREATED_JOB_ID;" '!json[1]'
+trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle deploy
+trace assert_not_exists.py project/.databricks/bundle/entrypoints/databricks.json.d
+
+title "Directory and exact file selections also share a temporary cache"
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT="$TEST_TMP_DIR/project" $CLI --profile DEFAULT bundle plan
+trace DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/project/.databricks/shared" DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle plan
+trace assert_exists.py project/.databricks/shared/from_json/resources.json
+trace assert_not_exists.py project/.databricks/shared/entrypoints/databricks.json.d
+
+title "Adding a YAML root cannot take the JSON bundle's cache or resources"
+trace cp competing.yml project/databricks.yml
+musterr trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle plan
+musterr trace DATABRICKS_BUNDLE_ROOT=project/databricks.yml $CLI --profile DEFAULT bundle deploy
+musterr trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
+RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/from_json/resources.json selected_job)
+trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
+trace assert_not_exists.py project/.databricks/bundle/entrypoints
+
+title "Removing the competing YAML root keeps JSON recovery in place"
+trace rm project/databricks.yml
+trace DATABRICKS_BUNDLE_ROOT=project $CLI --profile DEFAULT bundle deploy
+RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/from_json/resources.json selected_job)
+trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
+trace DATABRICKS_BUNDLE_ROOT=project/databricks.json $CLI --profile DEFAULT bundle deploy
+RECOVERED_JOB_ID=$(read_id.py --state-file project/.databricks/bundle/from_json/resources.json selected_job)
+trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"

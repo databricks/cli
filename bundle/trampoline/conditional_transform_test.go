@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/require"
@@ -66,6 +67,7 @@ func TestTransformWithExperimentalSettingSetToTrue(t *testing.T) {
 
 	b := &bundle.Bundle{
 		BundleRootPath: filepath.Join(tmpDir, "parent", "my_bundle"),
+		ConfigFilePath: testutil.Touch(t, tmpDir, "parent", "my_bundle", "databricks.yml"),
 		SyncRootPath:   filepath.Join(tmpDir, "parent"),
 		Config: config.Root{
 			Bundle: config.Bundle{

@@ -27,6 +27,7 @@ func setupBundleForStateUpdate(t *testing.T) *bundle.Bundle {
 
 	return &bundle.Bundle{
 		BundleRootPath: tmpDir,
+		ConfigFilePath: testutil.Touch(t, tmpDir, "databricks.yml"),
 		Config: config.Root{
 			Bundle: config.Bundle{
 				Target: "default",

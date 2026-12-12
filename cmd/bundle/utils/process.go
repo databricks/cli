@@ -371,7 +371,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		needDirectState := stateDesc.Engine.IsDirect() && needsState
 		var localPath string
 		if needDirectState && !b.DeploymentBundle.StateDB.IsOpen() {
-			_, localPath = b.StateFilenameDirect(ctx)
+			_, localPath, err = b.StateFilenameDirect(ctx)
+			if err != nil {
+				logdiag.LogError(ctx, err)
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 			if !stateDesc.IsDMS() {
 				if err := b.DeploymentBundle.StateDB.Open(ctx, localPath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
 					logdiag.LogError(ctx, err)
@@ -680,7 +684,10 @@ func parseLastVersionID(dmsDeployment *bundledeployments.Deployment) (int, error
 // records deployment history the local state file is only a tombstone, so the resources are
 // read from the deployment metadata service instead.
 func OpenDirectStateForRead(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
-	_, localPath := b.StateFilenameDirect(ctx)
+	_, localPath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		return err
+	}
 	if !stateDesc.IsDMS() {
 		if err := b.DeploymentBundle.StateDB.Open(ctx, localPath, dstate.ReadingFile, dstate.WithRecovery(true), dstate.OpenDmsArgs{}); err != nil {
 			return err

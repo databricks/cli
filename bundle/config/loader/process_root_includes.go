@@ -2,7 +2,9 @@ package loader
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,11 +46,16 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	patterns := b.Config.Include
 	b.SetIncludePatterns(patterns)
 
+	// Conventional roots are not include fragments. Ordinary databricks.json
+	// fragments remain includable when they have no top-level bundle key.
+	rootNames := append(slices.Clone(config.YAMLFileNames), filepath.Base(b.ConfigFilePath))
+	if isRoot, _ := config.IsBundleRootFile(filepath.Join(b.BundleRootPath, "databricks.json")); isRoot {
+		rootNames = append(rootNames, "databricks.json")
+	}
 	// Map with files we've already seen to avoid loading them twice.
-	seen := map[string]bool{}
-
-	for _, file := range config.FileNames {
-		seen[file] = true
+	seen := make(map[string]bool)
+	for _, name := range rootNames {
+		seen[name] = true
 	}
 
 	// Maintain list of files in order of files being loaded.
@@ -97,6 +104,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 		// Filter matches to ones we haven't seen yet.
 		var includes []string
+	matchLoop:
 		for _, match := range matches {
 			rel, err := filepath.Rel(b.BundleRootPath, match)
 			if err != nil {
@@ -105,8 +113,27 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 			if _, ok := seen[rel]; ok {
 				continue
 			}
+			for _, name := range rootNames {
+				if !strings.EqualFold(rel, name) {
+					continue
+				}
+				selected, err := os.Stat(filepath.Join(b.BundleRootPath, name))
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return diag.FromErr(err)
+				}
+				matched, err := os.Stat(match)
+				if err != nil {
+					return diag.FromErr(err)
+				}
+				if os.SameFile(selected, matched) {
+					continue matchLoop
+				}
+			}
 			seen[rel] = true
-			if filepath.Ext(rel) != ".yaml" && filepath.Ext(rel) != ".yml" && filepath.Ext(rel) != ".json" {
+			if !config.IsConfigFile(rel) {
 				diags = diags.Append(diag.Diagnostic{
 					Severity: diag.Error,
 					Summary:  "Files in the 'include' configuration section must be YAML or JSON files.",
@@ -132,7 +159,7 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	}
 
 	// Track number of bundle YAML (or JSON) files in the configuration. The +1 is there
-	// to account for the root databricks.yaml file.
+	// to account for the root configuration file.
 	b.Metrics.ConfigurationFileCount = int64(len(files)) + 1
 
 	// ProcessInclude merges into the configuration via [config.Root.Merge], so it does

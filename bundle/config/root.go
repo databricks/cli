@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -50,7 +51,7 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 
 	// Include specifies a list of patterns of file names to load and
 	// merge into the this configuration. Only includes defined in the root
-	// `databricks.yml` are processed. Defaults to an empty list.
+	// configuration file are processed. Defaults to an empty list.
 	Include []string `json:"include,omitempty"`
 
 	// Workspace contains details about the workspace to connect to
@@ -125,7 +126,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 				Locations: []diag.Location{le.Loc},
 			})
 		}
-		return nil, diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
+		return nil, diags.Extend(diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err))
 	}
 
 	if targetDiags := scalarTargetsError(v); targetDiags.HasError() {
@@ -135,7 +136,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	// Rewrite configuration tree where necessary.
 	v, err = rewriteShorthands(v)
 	if err != nil {
-		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", path, err))
+		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", filepath.ToSlash(path), err))
 	}
 
 	// Normalize dynamic configuration tree according to configuration type.
@@ -145,7 +146,7 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	// Convert normalized configuration tree to typed configuration.
 	err = r.updateWithDynamicValue(v)
 	if err != nil {
-		diags = diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
+		diags = diags.Extend(diag.Errorf("failed to load %s: %v", filepath.ToSlash(path), err))
 		return nil, diags
 	}
 	return &r, diags

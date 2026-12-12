@@ -39,3 +39,14 @@ fi
 
 # Redirect run output to a log file — the real workspace produces different output than the local test server.
 $CLI bundle run my_job &> LOG.run
+
+title "Explicit JSON entrypoints keep glob characters literal during sync and saved-plan deploy"
+trace $CLI --profile DEFAULT bundle destroy --auto-approve
+envsubst < 'bundle[prod]+(x){y}^$.json.tmpl' > 'bundle[prod]+(x){y}^$.json'
+export DATABRICKS_BUNDLE_ROOT='bundle[prod]+(x){y}^$.json'
+cache='.databricks/bundle/entrypoints/bundle[prod]+(x){y}^$.json.d/default'
+mkdir -p "$cache/.internal"
+cp src/notebook.py "$cache/.internal/generated.py"
+trace $CLI --profile DEFAULT bundle plan -o json > glob.plan.json
+trace ziplist.py "$cache"/snapshots/*.zip | contains.py "$cache/.internal/generated.py"
+trace $CLI --profile DEFAULT bundle deploy --plan glob.plan.json

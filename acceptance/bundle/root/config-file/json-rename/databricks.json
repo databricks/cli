@@ -1,0 +1,12 @@
+{
+  "bundle": {"name": "json-origin-rename"},
+  "resources": {
+    "jobs": {
+      "my_job": {"name": "json-origin-rename"},
+      "dependent_job": {
+        "name": "json-origin-dependent",
+        "description": "Depends on ${resources.jobs.my_job.id}"
+      }
+    }
+  }
+}

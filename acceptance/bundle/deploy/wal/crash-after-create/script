@@ -13,10 +13,31 @@ printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 trace assert_exists.py .databricks/bundle/default/resources.json.wal
 trace assert_not_exists.py .databricks/bundle/default/resources.json
 trace cat .databricks/bundle/default/resources.json.wal | jq | nostamp
+CREATED_JOB_ID=$(read_id.py --state-file .databricks/bundle/default/resources.json.wal job_a)
 
-title "Any other command recovers state"
-$CLI bundle $COMMAND &> LOG.COMMAND.txt
+title "Competing roots fail without changing the original unmarked WAL"
+cp converted.json databricks.json
+musterr trace $CLI --profile DEFAULT bundle plan
+musterr trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle deploy --force-lock
+musterr trace DATABRICKS_BUNDLE_ROOT=databricks.yml $CLI --profile DEFAULT bundle deploy --force-lock
+trace assert_exists.py .databricks/bundle/default/resources.json.wal
+trace assert_not_exists.py .databricks/bundle/entrypoints
 
+title "A JSON conversion and exact file selection recover the discovered YAML root's WAL"
+trace mv databricks.yml databricks.saved
+DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle $COMMAND &> LOG.JSONCOMMAND.txt
 trace assert_exists.py .databricks/bundle/default/resources.json
 trace assert_not_exists.py .databricks/bundle/default/resources.json.wal
+RECOVERED_JOB_ID=$(read_id.py job_a)
+trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
+trace assert_not_exists.py .databricks/bundle/entrypoints
+
+title "Converting back to a different YAML filename retains recovered state"
+trace rm databricks.json
+trace mv databricks.saved databricks.yaml
+DATABRICKS_BUNDLE_ROOT=databricks.yaml $CLI --profile DEFAULT bundle $COMMAND &> LOG.COMMAND.txt
+RECOVERED_JOB_ID=$(read_id.py --state-file .databricks/bundle/default/resources.json job_a)
+trace test "$CREATED_JOB_ID" = "$RECOVERED_JOB_ID"
+trace assert_not_exists.py .databricks/bundle/entrypoints
+trace mv databricks.yaml databricks.yml
 replace_ids.py

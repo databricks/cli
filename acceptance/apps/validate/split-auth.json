@@ -1,0 +1,5 @@
+{
+  "bundle": {"name": "split-auth"},
+  "include": ["auth-fragments/source.yml", "auth-fragments/scopes.yml"],
+  "resources": {"apps": {"a": {"source_code_path": "app"}}}
+}

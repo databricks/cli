@@ -310,13 +310,11 @@ func codeOutsideBundleError(ctx context.Context, snap *snapshotSourceConfig, roo
 	return fmt.Errorf("code_source root_path %q (%s) is not inside the bundle directory %q, and convert-to-dabs can package only code inside the bundle directory; %s", snap.RootPath, quotedPath(root), bundleDir, remedy)
 }
 
-// isWorkloadBundle requires a single databricks.yml because writeBundle replaces only that file.
+// isWorkloadBundle reports whether --force can replace this workload's YAML bundle.
 func isWorkloadBundle(dir, experimentName string) bool {
-	path, err := config.FileNames.FindInPath(dir)
-	if err != nil || filepath.Base(path) != bundleFileName || experimentName == "" {
-		return false
-	}
-	return existingBundleName(path) == experimentName
+	return experimentName != "" &&
+		existingBundleName(filepath.Join(dir, bundleFileName)) == experimentName &&
+		checkBundleOutputPaths(dir, experimentName, nil, true) == nil
 }
 
 // existingBundleName returns the bundle.name declared by the bundle file at path, or
@@ -340,10 +338,10 @@ func quotedPath(path string) string {
 	return fmt.Sprintf("%q", path)
 }
 
-// bundleFileIn returns the first existing bundle filename in dir, or "" if none exists.
+// bundleFileIn returns the first recognized bundle filename in dir, or "" if none exists.
 func bundleFileIn(dir string) string {
 	for _, name := range config.FileNames {
-		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+		if isRoot, err := config.IsBundleRootFile(filepath.Join(dir, name)); isRoot || err != nil {
 			return name
 		}
 	}
@@ -664,6 +662,13 @@ func existingBundlePath(dir, name string, kind bundlePathKind) (bundlePathStatus
 		return bundlePathFree, pathErr
 	case kind == bundleArtifactDirectoryPath && info.IsDir():
 		return bundlePathFree, nil
+	case kind == bundleAlternateRootPath && info.Mode().IsRegular():
+		// JSON without a top-level bundle key can coexist with the generated YAML.
+		isRoot, err := config.IsBundleRootFile(filename)
+		if !isRoot && err == nil {
+			return bundlePathFree, nil
+		}
+		return bundlePathMustMove, nil
 	case info.Mode().IsRegular() && (kind == bundleRootPath || kind == bundleSidecarPath):
 		return bundlePathOverwritable, nil
 	default:

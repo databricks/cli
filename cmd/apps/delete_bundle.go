@@ -18,11 +18,11 @@ func BundleDeleteOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 		deleteCmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip interactive approvals for deleting resources and files")
 		deleteCmd.Flags().BoolVar(&forceDestroy, "force-lock", false, "Force acquisition of deployment lock.")
 
-		makeArgsOptionalWithBundle(deleteCmd, "delete [NAME]")
+		makeArgsOptionalAtBundleRoot(deleteCmd, "delete [NAME]")
 
 		originalRunE := deleteCmd.RunE
 		deleteCmd.RunE = func(cmd *cobra.Command, args []string) error {
-			if len(args) == 0 && hasBundleConfig() {
+			if len(args) == 0 {
 				return utils.CommandBundleDestroy(cmd, args, autoApprove, forceDestroy)
 			}
 
@@ -32,15 +32,19 @@ func BundleDeleteOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 
 		deleteCmd.Long = `Delete an app.
 
-When run from a Databricks Apps project directory (containing databricks.yml)
+When run from a Databricks Apps project directory (containing a bundle configuration file)
 without a NAME argument, this command destroys all resources deployed by the project.
 
-When a NAME argument is provided (or when not in a project directory),
-deletes the specified app using the API directly.
+DATABRICKS_BUNDLE_ROOT can select a bundle directory or configuration file.
+Without NAME, run from a directory containing a conventional bundle configuration,
+or from the selected configuration file's directory.
+
+When a NAME argument is provided, deletes the specified app using the API directly.
 
 Arguments:
-  NAME: The name of the app. Required when not in a project directory.
-        When provided in a project directory, uses API delete instead of project destroy.
+  NAME: The name of the app. Required unless the working directory contains a bundle
+        configuration file, or is the selected configuration file's directory.
+        When provided, uses API delete instead of project destroy.
 
 Examples:
   # Destroy all project resources from a project directory

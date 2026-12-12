@@ -1,0 +1,13 @@
+{
+  "bundle": {"name": "sibling-auth"},
+  "resources": {
+    "apps": {
+      "a": {
+        "source_code_path": "app",
+        "user_api_scopes": ["sql"],
+        "resources": [{"name": "sql-warehouse"}]
+      },
+      "b": {"source_code_path": "json-root"}
+    }
+  }
+}
