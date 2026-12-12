@@ -13,5 +13,5 @@ wrapper notebook at notebook_path: uploaded
 === Cache directory (DATABRICKS_BUNDLE_TMP) outside the sync root
 
 >>> musterr [CLI] bundle deploy
-Error: python_wheel_wrapper needs the bundle cache directory [TEST_TMP_DIR]/cache/default/.internal to be inside the sync root [TEST_TMP_DIR]/cache_outside; point DATABRICKS_BUNDLE_TMP to a directory inside it, or unset it
+Error: python_wheel_wrapper needs DATABRICKS_BUNDLE_TMP to be an absolute path inside the sync root [TEST_TMP_DIR]/cache_outside, or unset; the bundle cache directory is [TEST_TMP_DIR]/cache/default/.internal
 

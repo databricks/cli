@@ -61,10 +61,11 @@ func (m *trampoline) generateNotebookWrapper(ctx context.Context, b *bundle.Bund
 	}
 
 	// File sync uploads only files under the sync root, so the task would point at a notebook that is never uploaded.
-	// Rel fails only for paths that cannot be inside the sync root (another volume, or a relative cache directory).
+	// The default cache directory is under the bundle root, so only DATABRICKS_BUNDLE_TMP gets here. Rel fails for a
+	// relative DATABRICKS_BUNDLE_TMP (file sync rejects those too) and for one on another volume.
 	internalDirRel, err := filepath.Rel(b.SyncRootPath, internalDir)
 	if err != nil || !filepath.IsLocal(internalDirRel) {
-		return fmt.Errorf("python_wheel_wrapper needs the bundle cache directory %s to be inside the sync root %s; point %s to a directory inside it, or unset it", filepath.ToSlash(internalDir), filepath.ToSlash(b.SyncRootPath), env.TempDirVariable)
+		return fmt.Errorf("python_wheel_wrapper needs %s to be an absolute path inside the sync root %s, or unset; the bundle cache directory is %s", env.TempDirVariable, filepath.ToSlash(b.SyncRootPath), filepath.ToSlash(internalDir))
 	}
 
 	// Keys may contain underscores, so joining with "_" alone is ambiguous ("a_b"+"c"
