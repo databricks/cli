@@ -1191,26 +1191,27 @@ func TestMustWorkspaceClientWithHTTPTransport(t *testing.T) {
 	assert.Same(t, transport, httptransport.Unwrap(httptransport.ConfiguredTransport(w.Config.HTTPTransport)))
 }
 
+func jsonResponse(r *http.Request, body string) *http.Response {
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Request:    r,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
 // workspaceIDNoneTransport answers host metadata with a workspace_id, so a test can tell that
 // the "none" sentinel kept it from being back-filled, and records the headers of each
 // cluster policies list request.
 func workspaceIDNoneTransport(metadataFetched *bool, listHeaders *[]http.Header) http.RoundTripper {
 	return roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-		respond := func(body string) *http.Response {
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Request:    r,
-				Header:     http.Header{"Content-Type": {"application/json"}},
-				Body:       io.NopCloser(strings.NewReader(body)),
-			}
-		}
 		switch r.URL.Path {
 		case "/.well-known/databricks-config":
 			*metadataFetched = true
-			return respond(`{"workspace_id":"99999"}`), nil
+			return jsonResponse(r, `{"workspace_id":"99999"}`), nil
 		case "/api/2.0/policies/clusters/list":
 			*listHeaders = append(*listHeaders, r.Header.Clone())
-			return respond(`{}`), nil
+			return jsonResponse(r, `{}`), nil
 		default:
 			return &http.Response{StatusCode: http.StatusNotFound, Request: r, Body: http.NoBody}, nil
 		}
