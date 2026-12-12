@@ -220,7 +220,7 @@ func registerSchema() configField {
 
 // loadModelConfig reads a model command's YAML, applies --override entries against
 // schema, and decodes it with unknown keys rejected, naming command's -h for the
-// list of fields. It also returns the document, in
+// list of fields. With an empty path, the overrides alone make up the config. It also returns the document, in
 // which a key set to null is still present. ctx is used only to log applied overrides.
 // The caller validates the result.
 func loadModelConfig[T any](ctx context.Context, path string, overrides []string, schema configField, command string) (*T, *yaml.Node, error) {
@@ -229,20 +229,61 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 		validationYAML []byte
 		err            error
 	)
-	if len(overrides) == 0 {
+	// Errors name the file, or the flag when the overrides are the whole config.
+	name := path
+	switch {
+	case path == "":
+		name = "from --override"
+		document, validationYAML, err = overridesConfig(ctx, overrides, schema)
+	case len(overrides) == 0:
 		document, validationYAML, err = readRunConfigDocument(path)
-	} else {
+	default:
 		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, schema)
 	}
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(document.Content) == 0 {
-		return nil, nil, fmt.Errorf("config %s is empty", path)
+		return nil, nil, fmt.Errorf("config %s is empty", name)
 	}
-	if err := checkUnknownSchemaFields(path, document.Content[0], schema, command); err != nil {
+	if err := checkUnknownSchemaFields(name, document.Content[0], schema, command); err != nil {
 		return nil, nil, err
 	}
-	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), path)
+	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), name)
+	if err != nil && path == "" {
+		// The line is of the YAML built from the overrides, which the user never saw.
+		err = errors.New(overrideLineRe().ReplaceAllString(err.Error(), ""))
+	}
 	return cfg, document, err
+}
+
+// overrideLineRe matches the line number a YAML error carries.
+var overrideLineRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\bline \d+: `) })
+
+// overridesConfig builds a config from --override KEY=VALUE entries alone, checked
+// against schema, for a command run without --file. It returns the YAML tree and
+// its serialization, as readConfigWithOverrides does. An empty value, which unsets
+// a file's field, is refused: here it could only come from an empty variable.
+func overridesConfig(ctx context.Context, overrides []string, schema configField) (*yaml.Node, []byte, error) {
+	entries, err := parseOverrides(overrides)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := validateOverridePaths(entries, schema); err != nil {
+		return nil, nil, err
+	}
+	for _, e := range entries {
+		if strings.TrimSpace(e.raw) == "" {
+			return nil, nil, fmt.Errorf("invalid --override %q: the value is empty, and without --file there is no field to unset", e.path)
+		}
+	}
+	document := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{newMappingNode()}}
+	if err := applyOverrides(ctx, document, entries); err != nil {
+		return nil, nil, err
+	}
+	validationYAML, err := yaml.Marshal(document)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to serialize the --override entries: %w", err)
+	}
+	return document, validationYAML, nil
 }

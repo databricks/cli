@@ -389,8 +389,42 @@ func TestLoadServeConfigNeedsAFileOrBothFlags(t *testing.T) {
 		_, err := loadServeConfig(t.Context(), opts)
 		assert.ErrorContains(t, err, "set --file, or both --uc-model and --endpoint-name")
 	}
-	_, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.mode=x"}})
-	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+// An agent can size a dedicated-inference endpoint without writing a file.
+func TestLoadServeConfigFromOverridesWithoutAFile(t *testing.T) {
+	units := []string{"compute.model_units.min_units=33", "compute.model_units.max_units=33"}
+	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: units})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.Compute)
+	require.NotNil(t, cfg.Compute.ModelUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MinUnits)
+	assert.Equal(t, wholeNumber(33), *cfg.Compute.ModelUnits.MaxUnits)
+
+	// The overrides can carry every field.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{overrides: []string{"uc_model=a.b.c", "endpoint_name=ep", "model_version=4"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+	assert.Equal(t, "4", *cfg.ModelVersion)
+
+	// A flag wins over an override of the same field, as it does over a file.
+	cfg, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"endpoint_name=other"}})
+	require.NoError(t, err)
+	assert.Equal(t, "ep", cfg.Endpoint)
+
+	// Without the model or the endpoint, the error still says how to give them.
+	_, err = loadServeConfig(t.Context(), serveOptions{overrides: units})
+	assert.EqualError(t, err, "set --file, or both --uc-model and --endpoint-name")
+	// What is unknown or mistyped in the overrides is named, without a line number:
+	// there is no file for a line to be in.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.workers=2"}})
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.gpu.min_replicas=abc"}})
+	require.ErrorContains(t, err, "invalid config from --override: ")
+	assert.NotContains(t, err.Error(), "line ")
+	// An empty value unsets a file's field. Without a file it is an empty variable.
+	_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"model_version="}})
+	assert.EqualError(t, err, `invalid --override "model_version": the value is empty, and without --file there is no field to unset`)
 }
 
 func TestLoadServeConfigChecksFlagsByName(t *testing.T) {

@@ -117,7 +117,7 @@ YAML field, pass its path to -h as a separate argument:
 	cmd.Flags().StringVarP(&opts.file, "file", "f", "", "Path to the registration YAML config")
 	cmd.Flags().StringVar(&opts.modelSource, modelSourceFlag, "", "Volume directory of the checkpoint, overriding the file's model_source")
 	cmd.Flags().StringVar(&opts.ucModel, ucModelFlag, "", "Unity Catalog model to register a version of, overriding the file's uc_model")
-	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Override a YAML field, e.g. engine.environment.version=6 (repeatable)")
+	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Set a config field, over the file's or without a file, e.g. engine.environment.version=6 (repeatable)")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "Validate the config, and show the plan, without changing anything")
 	cmd.Flags().StringVar(&opts.idempotencyKey, "idempotency-key", "", "Continue the registration that used this key, instead of registering another version")
 	cmd.Flags().BoolVar(&opts.retryFailedStaging, "retry-failed-staging", false, "Copy the checkpoint's weights again after copying them failed")
@@ -151,7 +151,8 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 	}
 	cfg := &registerConfig{}
 	switch {
-	case opts.file != "":
+	// Without a file, the --override entries alone make up the config.
+	case opts.file != "" || len(opts.overrides) > 0:
 		loaded, document, err := loadModelConfig[registerConfig](ctx, opts.file, opts.overrides, registerSchema(), registerCommandPath)
 		if err != nil {
 			return nil, err
@@ -162,16 +163,15 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 			return nil, errors.New("engine is empty: set engine.command and engine.environment, or remove engine to register the checkpoint for dedicated inference")
 		}
 		cfg = loaded
-	case len(opts.overrides) > 0:
-		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
-	case opts.modelSource == "" || opts.ucModel == "":
-		return nil, errors.New("set --file, or both --model-source and --uc-model")
 	}
 	if opts.modelSource != "" {
 		cfg.ModelSource = opts.modelSource
 	}
 	if opts.ucModel != "" {
 		cfg.UCModel = opts.ucModel
+	}
+	if opts.file == "" && (cfg.ModelSource == "" || cfg.UCModel == "") {
+		return nil, errors.New("set --file, or both --model-source and --uc-model")
 	}
 	return cfg, cfg.validate()
 }

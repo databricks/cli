@@ -166,8 +166,44 @@ func TestLoadRegisterConfigNeedsAFileOrBothFlags(t *testing.T) {
 		_, err := loadRegisterConfig(t.Context(), opts)
 		assert.ErrorContains(t, err, "set --file, or both --model-source and --uc-model")
 	}
-	_, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: []string{"engine.task=x"}})
-	assert.ErrorContains(t, err, "--override applies to a file")
+}
+
+// An agent can register a checkpoint served by a command without writing a file.
+func TestLoadRegisterConfigFromOverridesWithoutAFile(t *testing.T) {
+	engine := []string{"engine.command=python serve.py --port 8080", "engine.environment.version=6"}
+	cfg, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: engine})
+	require.NoError(t, err)
+	assert.Equal(t, variantCommand, cfg.variant())
+	request := cfg.registrationRequest("k")
+	assert.Equal(t, "/Volumes/a/b/c/w", request.ModelSource)
+	assert.Equal(t, "python serve.py --port 8080", request.Engine.Command)
+	assert.Equal(t, "6", request.Engine.Environment.Version)
+
+	// The overrides can carry every field.
+	cfg, err = loadRegisterConfig(t.Context(), registerOptions{overrides: append([]string{"model_source=/Volumes/a/b/c/w", "uc_model=a.b.c"}, engine...)})
+	require.NoError(t, err)
+	assert.Equal(t, "a.b.c", cfg.UCModel)
+
+	// A flag wins over an override of the same field, as it does over a file.
+	cfg, err = loadRegisterConfig(t.Context(), registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", overrides: append([]string{"uc_model=x.y.z"}, engine...)})
+	require.NoError(t, err)
+	assert.Equal(t, "a.b.c", cfg.UCModel)
+
+	// Without the source or the model, the error still says how to give them.
+	_, err = loadRegisterConfig(t.Context(), registerOptions{overrides: engine})
+	assert.EqualError(t, err, "set --file, or both --model-source and --uc-model")
+	// What is unknown or missing in the overrides is named as it would be in a file.
+	flags := registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c"}
+	flags.overrides = []string{"engine.workers=2"}
+	_, err = loadRegisterConfig(t.Context(), flags)
+	assert.ErrorContains(t, err, `"workers" is not a known field`)
+	flags.overrides = []string{"engine.environment.version=6"}
+	_, err = loadRegisterConfig(t.Context(), flags)
+	assert.ErrorContains(t, err, "command")
+	// An empty value unsets a file's field. Without a file it is an empty variable.
+	flags.overrides = append([]string{"engine.task="}, engine...)
+	_, err = loadRegisterConfig(t.Context(), flags)
+	assert.EqualError(t, err, `invalid --override "engine.task": the value is empty, and without --file there is no field to unset`)
 }
 
 func TestRegisterConfigValidation(t *testing.T) {

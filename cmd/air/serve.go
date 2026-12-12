@@ -120,7 +120,7 @@ to -h as a separate argument:
 	cmd.Flags().StringVar(&opts.endpoint, endpointNameFlag, "", "Serving endpoint to serve on, overriding the file's endpoint_name")
 	cmd.Flags().StringVar(&opts.modelVersion, modelVersionFlag, "", "Version to serve, overriding the file's model_version (default: the newest READY version)")
 	cmd.Flags().BoolVar(&opts.watch, "watch", false, "Wait until the endpoint is ready")
-	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Override a YAML field, e.g. compute.gpu.max_replicas=4 (repeatable)")
+	cmd.Flags().StringArrayVar(&opts.overrides, "override", nil, "Set a config field, over the file's or without a file, e.g. compute.gpu.max_replicas=4 (repeatable)")
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "Validate the config without changing anything")
 	cmd.Flags().DurationVar(&opts.timeout, "timeout", defaultServeTimeout, "How long to wait for the endpoint")
 
@@ -174,16 +174,13 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	}
 	cfg := &serveConfig{}
 	switch {
-	case opts.file != "":
+	// Without a file, the --override entries alone make up the config.
+	case opts.file != "" || len(opts.overrides) > 0:
 		loaded, _, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
 		if err != nil {
 			return nil, err
 		}
 		cfg = loaded
-	case len(opts.overrides) > 0:
-		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
-	case opts.ucModel == "" || opts.endpoint == "":
-		return nil, errors.New("set --file, or both --uc-model and --endpoint-name")
 	}
 	if opts.ucModel != "" {
 		cfg.UCModel = opts.ucModel
@@ -193,6 +190,9 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	}
 	if opts.modelVersion != "" {
 		cfg.ModelVersion = &opts.modelVersion
+	}
+	if opts.file == "" && (cfg.UCModel == "" || cfg.Endpoint == "") {
+		return nil, errors.New("set --file, or both --uc-model and --endpoint-name")
 	}
 	return cfg, cfg.validate()
 }
