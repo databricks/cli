@@ -609,7 +609,7 @@ func TestCloseDoesNotWaitOutGraceWhenChildHonorsSIGTERM(t *testing.T) {
 // macOS sh sometimes did not finish the trap within the grace period, so the
 // test failed with the KILL status although Close waited correctly.
 func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
-	env := append(os.Environ(), "PTYTERM_HELPER=slow-term")
+	env := append(ptyterm.ScrubEnv(os.Environ()), "PTYTERM_HELPER=slow-term")
 	s := startSession(t, []string{os.Args[0], "-test.run=^TestHelperSlowTERMHandler$"}, ptyterm.Options{Env: env})
 	waitForText(t, s, "ready")
 
