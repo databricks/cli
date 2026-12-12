@@ -76,12 +76,28 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		})
 	}
 
-	// A config that names compute replaces the endpoint's, defaults included.
-	cfg, err = loadServeConfigText(t, gpuServeConfig)
-	require.NoError(t, err)
-	entity, err := cfg.servedEntity("3", commandPackage)
-	require.NoError(t, err)
-	assert.False(t, entity.KeepCompute)
+	// A config that names compute replaces the endpoint's, defaults included. An
+	// override counts as naming it; a compute block with nothing in it doesn't.
+	tests2 := []struct {
+		name      string
+		config    string
+		overrides []string
+		want      bool
+	}{
+		{"a gpu block", gpuServeConfig, nil, false},
+		{"an override under compute", minimalServeConfig, []string{"compute.gpu.max_replicas=2"}, false},
+		{"an empty compute block", minimalServeConfig + "compute: {}\n", nil, true},
+		{"a compute key with no value", minimalServeConfig + "compute:\n", nil, true},
+	}
+	for _, tt := range tests2 {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.config, tt.overrides...)
+			require.NoError(t, err)
+			entity, err := cfg.servedEntity("3", commandPackage)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, entity.KeepCompute)
+		})
+	}
 }
 
 func TestServeConfigGPU(t *testing.T) {

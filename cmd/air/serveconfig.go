@@ -241,11 +241,13 @@ func (m *serveModelUnitsConfig) units() (int64, error) {
 // dedicated compute for a dedicated checkpoint, and serving compute for any other
 // version. A compute block of the other kind is refused.
 func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEntity, error) {
-	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version, KeepCompute: c.Compute == nil}
+	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version}
 	var compute serveComputeConfig
 	if c.Compute != nil {
 		compute = *c.Compute
 	}
+	// A compute block with nothing in it names no compute either.
+	entity.KeepCompute = compute == serveComputeConfig{}
 	described := fmt.Sprintf("version %s of %s", version, c.UCModel)
 	if pkg.dedicated {
 		if compute.GPU != nil {

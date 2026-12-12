@@ -86,11 +86,13 @@ func newServeCommand() *cobra.Command {
 Describe the endpoint in a YAML file (see --file), or name the model and the
 endpoint with --uc-model and --endpoint-name. It serves the newest READY
 version unless model_version names one, and creates the endpoint if it doesn't
-exist. The compute follows from what the version was registered for: dedicated
-inference for a checkpoint registered without engine, and replicas for any
-other version. Without compute in the file, an endpoint that exists keeps the
-compute it has, and a new endpoint gets the default for the version. With it,
-anything the file leaves out of compute takes a default.
+exist. The kind of compute follows from how the version was registered:
+dedicated inference for a checkpoint registered without engine, and replicas
+for any other version. Without compute in the file, an endpoint that serves the
+model keeps the compute it has, and a new endpoint gets the default for the
+version; if the endpoint's compute can't be kept, air serve asks for compute
+instead of changing it. With compute in the file, anything it leaves out takes
+a default.
 
 Updating an existing endpoint replaces its configuration instead of merging
 into it: the endpoint then serves only this version, on the file's compute if
@@ -389,6 +391,12 @@ func waitingNotice(name string, current *servingEndpoint) string {
 // Values aren't shown: they can reference secrets.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
 	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
+	switch {
+	case !entity.KeepCompute:
+		warning += ", on the config's compute"
+	case len(currentEntities(current)) == 1:
+		warning += ", on the compute it has now"
+	}
 	var vars []string
 	for _, served := range currentEntities(current) {
 		for key := range served.EnvironmentVars {

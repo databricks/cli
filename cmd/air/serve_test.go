@@ -165,10 +165,19 @@ func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true"))
-	assert.Contains(t, buf.String(), "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 4 of main.models.qwen, and its environment variables HF_TOKEN, MODE are removed.")
+	assert.Contains(t, buf.String(), "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 4 of main.models.qwen, on the compute it has now, and its environment variables HF_TOKEN, MODE are removed.")
 	// Values can reference secrets.
 	assert.NotContains(t, buf.String(), "secrets/serving/hf")
 	assert.Equal(t, []string{"update"}, endpoints.writes)
+	// The config names no compute, so the update carries the endpoint's own.
+	assert.Equal(t, []observedEntity{observe(testEntity("4"))}, endpoints.endpoint.Config.ServedEntities)
+
+	// A config that names compute says so, and replaces the endpoint's.
+	endpoints = newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	srv, _ = serveServer(t, endpoints, commandMLmodel)
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true"))
+	assert.Contains(t, buf.String(), "It will serve only version 3 of main.models.qwen, on the config's compute, with no environment variables.")
 }
 
 func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
