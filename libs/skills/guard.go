@@ -19,10 +19,8 @@ const (
 	// previewEnv is set. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
 
-	// contextualHintEnv turns the smart first-use hint off when set to a false
-	// value: the generic skills list line prints instead. Unset, the smart hint
-	// names the skills to read. It only has an effect while skill hints are on,
-	// and it lets evals run the two lines as two arms.
+	// contextualHintEnv opts into skill recommendations instead of the generic
+	// discovery notice. It only has an effect while skill hints are on.
 	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
 
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
@@ -93,17 +91,14 @@ func HintsEnabled(ctx context.Context) bool {
 	return memo.on
 }
 
-// ContextualHintEnabled reports whether the first-use hint is the smart one: a
-// MUST line that names the skills for the command, and a session's later
-// commands are hinted again when they reach a new skill. It needs skill hints
-// on. It is on by default, and DATABRICKS_SKILLS_HINTS_CONTEXTUAL set to a
-// false value turns it off.
+// DiscoveryHint points agents to the skills discovery commands.
+const DiscoveryHint = "Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`."
+
+// ContextualHintEnabled reports whether skill hints use command and project
+// recommendations. It requires hints to be enabled and an explicit true value
+// for DATABRICKS_SKILLS_HINTS_CONTEXTUAL; enabled hints otherwise use discovery.
 func ContextualHintEnabled(ctx context.Context) bool {
-	if !HintsEnabled(ctx) {
-		return false
-	}
-	on, set := env.GetBool(ctx, contextualHintEnv)
-	return on || !set
+	return HintsEnabled(ctx) && envTrue(ctx, contextualHintEnv)
 }
 
 // resolveHints reads the hints value with the feature on: the environment

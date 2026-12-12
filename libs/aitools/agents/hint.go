@@ -27,7 +27,7 @@ const (
 	// skillsHintText replaces hintText when skills.HintsEnabled is true. Agents
 	// acknowledged the install text without acting on it, and reading a skill
 	// through `databricks skills` needs no install step, so it asks for that.
-	skillsHintText = "Before you work with Databricks, run: databricks skills list"
+	skillsHintText = skills.DiscoveryHint
 
 	// claudeAgentProvider is the useragent.AgentProvider() value for Claude Code.
 	// The SDK maps the CLAUDECODE env var to this product name.
@@ -75,8 +75,8 @@ const (
 	selfExecEnv = "DATABRICKS_CLI_SELF_EXEC"
 
 	// claudeSessionEnv is Claude Code's per-session identifier. It keys the
-	// per-session throttles of the text and native lines; when unset (older
-	// Claude) both lines degrade to per-command.
+	// per-session throttles of the text and native lines; without it, the
+	// discovery notice uses a per-machine key.
 	claudeSessionEnv = "CLAUDE_CODE_SESSION_ID"
 )
 
@@ -232,8 +232,9 @@ func MayHint(ctx context.Context) bool {
 // token` and `auth docker token` credential helpers, a CLI process the CLI
 // started itself, when there is no output stream, once the tooling is
 // present, and when the user turned the tools down (see autoInstallOptedOut).
-// With skills.HintsEnabled the model-facing text is the skills hint (see
-// hintSkills). Otherwise it is the agent's install text (see message).
+// With skills.HintsEnabled the model-facing text is the discovery notice or,
+// when opted in, the contextual hint (see hintSkills). Otherwise it is the
+// agent's install text (see message).
 // The agent-native line (if any) and the model-facing text are throttled
 // independently, per session or, for agents without a session id, per agent
 // on this machine (fallbackKey). Both hint-shown events follow the text's
@@ -244,8 +245,8 @@ func MayHint(ctx context.Context) bool {
 // telemetry event for each hint line shown, which makes a command that resolved
 // auth upload telemetry at exit.
 //
-// With skills.HintsEnabled, the hint depends on whether the command failed, so
-// MaybeHint returns a function to call with that once the command has ended.
+// With contextual hints enabled, the hint depends on whether the command failed,
+// so MaybeHint returns a function to call once the command has ended.
 // Otherwise, when the auto-install after cmd may give the agent its tools (see
 // autoinstall.InstallsFor), the hint is withheld the same way: the function
 // prints it unless the tooling is installed or the tools were turned down by
@@ -263,8 +264,8 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 		return nil
 	}
 	// Only with skill hints on: with them off, the skills commands keep the
-	// install hint they had before the skills list hint existed. Reading a skill
-	// is the task itself, so the skills list hint would only repeat it.
+	// install hint they had before skills hints existed. Reading a skill
+	// is the task itself, so a discovery notice would only repeat it.
 	if skills.HintsEnabled(ctx) && skills.InSkillsGroup(skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath())) {
 		return nil
 	}
@@ -277,10 +278,7 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if !cmdio.HasIO(ctx) {
 		return nil
 	}
-	// With the smart skills hint on, the hint keeps the session's record and decides
-	// after the command. With the switch off (DATABRICKS_SKILLS_HINTS_CONTEXTUAL=0),
-	// the control arm keeps the generic line on its hourly throttle, as before the
-	// smart hint.
+	// Contextual hints keep a session record; discovery uses the hourly throttle.
 	if skills.ContextualHintEnabled(ctx) {
 		return func(failed bool) { hint.hintSkills(ctx, cmd, failed) }
 	}
@@ -289,6 +287,9 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	// line is due, so an already-installed environment never burns one, and
 	// neither does a native line withheld from this invocation.
 	key := hint.throttleKey(ctx)
+	if skills.HintsEnabled(ctx) {
+		key = hint.recordKey(ctx)
+	}
 	native := hint.nativeLine(ctx)
 	if native != "" && nativeHintThrottle.seen(ctx, key) {
 		native = ""

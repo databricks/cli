@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/env"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -139,16 +140,15 @@ func TestRunHelpPointsToAgentSkill(t *testing.T) {
 // footer from the catalog, since subcommands inherit air's help func. air
 // itself is not mapped here, so it keeps the hard-coded skill line.
 func TestHelpSkillsFooterForNestedGroup(t *testing.T) {
+	testutil.SetAgentEnv(t)
 	dir := t.TempDir()
 	manifest := `{"version": "0.0.1", "skills": {"pools-skill": {"version": "0.0.1", "description": "A skill for tests.", "files": ["SKILL.md"], "commands": ["air pools"]}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-	// This test does not isolate the host environment, so an exported switch would turn the footer off.
 	ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
 	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
-	// These tests assert the generic footer, which the smart hint replaces by
-	// default: the switch off keeps them independent of the agent running them.
+	// Exercise the human-facing group footer independently of the host's agent.
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 
@@ -175,6 +175,7 @@ func TestHelpSkillsFooterForNestedGroup(t *testing.T) {
 // A config field page, which `air --help` points agents to for writing the
 // workload YAML, ends with the skill footer too, as `air run --help` does.
 func TestRunFieldHelpHasSkillsFooter(t *testing.T) {
+	testutil.SetAgentEnv(t)
 	dir := t.TempDir()
 	manifest := `{"version": "0.0.1", "skills": {"air-skill": {"version": "0.0.1", "description": "A skill for tests.", "files": ["SKILL.md"], "commands": ["air"]}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))

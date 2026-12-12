@@ -1,4 +1,6 @@
 export DATABRICKS_SKILLS_DIR="$TESTDIR/../../../cmd/skills/release"
+# Exercise the contextual opt-in separately from the default discovery notice below.
+export DATABRICKS_SKILLS_HINTS_CONTEXTUAL=1
 
 # The session id keys the catalog of the first help page and the skills the session
 # read. Set one, so the output does not depend on the shell that runs the test.
@@ -51,3 +53,28 @@ trace CLAUDECODE=1 closed_stdout.py $CLI fs ls --help || true
 
 # air writes its own help, and its stderr hint also prints before it.
 trace CLAUDECODE=1 closed_stdout.py $CLI air --help || true
+
+unset DATABRICKS_SKILLS_HINTS_CONTEXTUAL
+notice='Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.'
+title "The default notice is identical on both help streams"
+trace CLAUDECODE=1 $CLI --help > LOG.capture-root-help 2> LOG.capture-root-err
+contains.py "$notice" '!MUST' < LOG.capture-root-help > LOG.check
+contains.py "$notice" '!MUST' < LOG.capture-root-err > LOG.check
+trace CLAUDECODE=1 $CLI fs ls --help > LOG.capture-mapped-help 2> LOG.capture-mapped-err
+contains.py "$notice" '!MUST' < LOG.capture-mapped-help > LOG.check
+contains.py "$notice" '!MUST' < LOG.capture-mapped-err > LOG.check
+trace CLAUDECODE=1 $CLI auth --help > LOG.capture-unmapped-help 2> LOG.capture-unmapped-err
+contains.py "$notice" '!MUST' < LOG.capture-unmapped-help > LOG.check
+contains.py "$notice" '!MUST' < LOG.capture-unmapped-err > LOG.check
+trace CLAUDECODE=1 $CLI air --help > LOG.capture-air-help 2> LOG.capture-air-err
+contains.py "$notice" '!MUST' < LOG.capture-air-err > LOG.check
+trace CLAUDECODE=1 $CLI air run -h config > LOG.capture-schema-help 2> LOG.capture-schema-err
+contains.py "$notice" '!MUST' < LOG.capture-schema-err > LOG.check
+
+title "Human and exempt help do not get the discovery notice on stderr"
+trace $CLI fs --help > LOG.capture-human-help 2> LOG.capture-human-err
+contains.py '!Find Databricks workflow guides with' < LOG.capture-human-err > LOG.check
+trace CLAUDECODE=1 $CLI version --help > LOG.capture-version-help 2> LOG.capture-version-err
+contains.py '!Find Databricks workflow guides with' < LOG.capture-version-err > LOG.check
+trace CLAUDECODE=1 $CLI skills search --help > LOG.capture-skills-help 2> LOG.capture-skills-err
+contains.py '!Find Databricks workflow guides with' < LOG.capture-skills-err > LOG.check

@@ -213,13 +213,13 @@ func smartHelpAgent(ctx context.Context) *agentHint {
 	return hintForAgent(useragent.AgentProvider(), nil)
 }
 
-// SkillsHelp renders the smart skills hint of the help of cmd for a coding agent.
-// footer is the MUST line that ends the help. stderr is what the help writes to
-// stderr before it: the MUST line, and on the session's first help page the
-// intro lines too. The page is recorded: its skills join the session's history,
-// and its catalog counts as shown. ok is false when the smart hint does not apply
-// to the caller.
+// SkillsHelp renders the discovery notice or contextual hint for a supported
+// agent. Contextual help records the skills and catalog shown in the session.
+// ok is false when neither hint applies to the caller.
 func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string, ok bool) {
+	if MayHint(ctx) && skills.HintsEnabled(ctx) && !skills.ContextualHintEnabled(ctx) {
+		return skills.DiscoveryHint, skills.DiscoveryHint, true
+	}
 	hint := smartHelpAgent(ctx)
 	if hint == nil {
 		return "", "", false

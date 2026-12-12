@@ -51,6 +51,7 @@ func TestStartAgentHintWithoutSlotPrintsTheSkillsHint(t *testing.T) {
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 	ctx = env.WithUserHomeDir(ctx, t.TempDir())
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())

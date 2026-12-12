@@ -12,6 +12,7 @@ import (
 
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -535,11 +536,13 @@ func TestSkillsHelp(t *testing.T) {
 	_, _, ok = SkillsHelp(ctx, commandAt("many list"))
 	assert.False(t, ok, "many skills: the generic footer lists them")
 
-	// Off: the control arm keeps the generic help lines, and so does a caller
-	// that is not an agent.
+	// Without contextual hints, supported agents get the discovery notice.
+	// A caller that is not an agent gets no agent help.
 	off := env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "0")
-	_, _, ok = SkillsHelp(off, commandAt("jobs list"))
-	assert.False(t, ok, "contextual hint off")
+	footer, stderr, ok = SkillsHelp(off, commandAt("jobs list"))
+	assert.True(t, ok)
+	assert.Equal(t, skills.DiscoveryHint, footer)
+	assert.Equal(t, skills.DiscoveryHint, stderr)
 	_, _, ok = SkillsHelp(env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "1"), commandAt("jobs list"))
 	assert.False(t, ok, "not an agent")
 }

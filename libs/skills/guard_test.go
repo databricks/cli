@@ -186,17 +186,18 @@ func writeCachedManifest(t *testing.T, ctx context.Context, manifest string, mod
 }
 
 func TestContextualHintEnabled(t *testing.T) {
+	testutil.CleanupEnvironment(t)
 	for _, tc := range []struct {
-		name  string
-		hints string
-		set   bool
-		value string
-		want  bool
+		name   string
+		hints  string
+		parent string
+		set    bool
+		value  string
+		want   bool
 	}{
 		{
-			name:  "unset is on",
+			name:  "unset is off",
 			hints: "1",
-			want:  true,
 		},
 		{
 			name:  "true is on",
@@ -231,12 +232,30 @@ func TestContextualHintEnabled(t *testing.T) {
 			hints: "0",
 			set:   true,
 			value: "1",
-			want:  false,
+		},
+		{
+			name:   "preview off is off",
+			hints:  "1",
+			parent: "DATABRICKS_SKILLS_PREVIEW",
+			set:    true,
+			value:  "1",
+		},
+		{
+			name:   "agent features disabled is off",
+			hints:  "1",
+			parent: "DATABRICKS_CLI_DISABLE_AGENT_FEATURES",
+			set:    true,
+			value:  "1",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
+			if tc.parent == "DATABRICKS_SKILLS_PREVIEW" {
+				ctx = env.Set(ctx, tc.parent, "0")
+			} else if tc.parent != "" {
+				ctx = env.Set(ctx, tc.parent, "1")
+			}
 			if tc.set {
 				ctx = env.Set(ctx, contextualHintEnv, tc.value)
 			}

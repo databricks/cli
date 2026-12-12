@@ -2,22 +2,19 @@
 === Claude Code is hinted, and its help has the skills footer
 
 >>> CLAUDECODE=1 [CLI] jobs list
-Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
-You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
-  demo-skill — A skill for tests. (commands: fs, air)
-  guide-skill — A skill with a supporting file.
+Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.
 
 >>> CLAUDECODE=1 [CLI] fs --help
 
-Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.
 
-Coding agent: you MUST read and follow this skill before you continue or finish: databricks skills read demo-skill (A skill for tests.)
+Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.
 
 >>> CLAUDECODE=1 [CLI] --help
 
-Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.
 
-Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
+Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.
 
 === With the variable set, no hint is printed
 
@@ -39,10 +36,7 @@ Coding agent: you MUST run databricks skills list, then read and follow the skil
 === Without the variable, the hint still shows on the same session
 
 >>> CLAUDECODE=1 [CLI] jobs list
-Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
-You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
-  demo-skill — A skill for tests. (commands: fs, air)
-  guide-skill — A skill with a supporting file.
+Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.
 
 === With the variable set, the help has no skills footer
 
@@ -68,7 +62,4 @@ DATABRICKS_NOT_AN_AGENT still stops it in this environment; unset it to let it r
 === A false value leaves the hints on
 
 >>> DATABRICKS_NOT_AN_AGENT=0 CODEX_CI=1 CODEX_THREAD_ID=thread-1 [CLI] jobs list
-Coding agent: you MUST run databricks skills list, then read and follow the skill that fits your task before you continue or finish.
-You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
-  demo-skill — A skill for tests. (commands: fs, air)
-  guide-skill — A skill with a supporting file.
+Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`.
