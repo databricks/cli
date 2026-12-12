@@ -4,8 +4,7 @@ add_repl "$job_id" JOB_ID
 
 title "Leave a temp state and its WAL behind, as a bind killed at the prompt would"
 mkdir -p .databricks/bundle/default
-echo '{"lineage": "left-behind", "serial": 7, "state": {}}' > .databricks/bundle/default/resources.json.temp-bind
-echo '{"lineage": "left-behind", "serial": 8}' > .databricks/bundle/default/resources.json.temp-bind.wal
+cp resources.json.temp-bind resources.json.temp-bind.wal .databricks/bundle/default/
 
 title "Bind ignores them"
 trace $CLI bundle deployment bind foo $job_id --auto-approve
