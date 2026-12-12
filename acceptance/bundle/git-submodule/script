@@ -1,0 +1,14 @@
+mkdir super sub
+cd sub
+cp ../databricks.yml .
+git-repo-init
+cd ../super
+git init -qb main
+git -c protocol.file.allow=always submodule --quiet add ../sub sub
+cd sub
+# git sets the submodule's origin to the absolute path of ../sub, which differs per run.
+git remote set-url origin https://github.com/databricks/cli
+trace cat .git
+musterr trace $CLI bundle validate -o json | jq .bundle.git
+cd ../..
+rm -fr super sub
