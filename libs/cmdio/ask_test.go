@@ -1,6 +1,7 @@
 package cmdio
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -229,4 +231,33 @@ func TestAskCancelableAfterQuestion_StartsAfterTheQuestion(t *testing.T) {
 	assert.Equal(t, "answer", got)
 	assert.GreaterOrEqual(t, time.Since(start), delay)
 	assert.Less(t, after, delay)
+}
+
+func TestAskEscapesControlCharactersInQuestion(t *testing.T) {
+	const question = "Delete \x1b[1mjob\x1b[0m 'a\x1b]0;t\x07\x1b[2J\rb'?"
+	const text = `Delete job 'a\u001b]0;t\u0007\u001b[2J\rb'?: `
+
+	for _, tc := range []struct {
+		name    string
+		opts    TestOptions
+		colored bool
+	}{
+		// As when a line prompt is asked: the CLI's own styling is kept.
+		{"color terminal", TestOptions{PromptSupported: true}, true},
+		// Without color the styling is removed rather than shown as text.
+		{"no color", TestOptions{PromptSupported: true, NoColor: true}, false},
+		{"stderr redirected", TestOptions{StdinTTY: true, StdoutTTY: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			ctx := InContext(t.Context(), NewTestIOWith(strings.NewReader("\n"), io.Discard, &stderr, tc.opts))
+			_, err := Ask(ctx, question, "")
+			require.NoError(t, err)
+
+			// The stderr writer re-encodes SGR for the stream's profile, so the
+			// text and the style are checked separately.
+			assert.Equal(t, text, ansi.Strip(stderr.String()))
+			assert.Equal(t, tc.colored, strings.Contains(stderr.String(), "\x1b[1mjob"), "style kept: %q", stderr.String())
+		})
+	}
 }

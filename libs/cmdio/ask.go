@@ -6,6 +6,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	"github.com/databricks/cli/libs/textutil"
 )
 
 // readLine reads a line from the reader and returns it without the trailing newline characters.
@@ -56,8 +58,9 @@ func ask(ctx context.Context, question, defaultVal string, discardTypedAhead boo
 	}
 	question += `: `
 
-	// Print prompt.
-	_, err := io.WriteString(c.err, question)
+	// Print prompt. The question can name a remote object; see LogString, which
+	// writes through the same writer.
+	_, err := io.WriteString(c.stderrWriter(), textutil.EscapeControlKeepColors(question))
 	if err != nil {
 		return "", 0, err
 	}

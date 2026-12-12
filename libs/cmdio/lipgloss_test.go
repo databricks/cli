@@ -64,3 +64,15 @@ func TestWriterDownsamplesToProfile(t *testing.T) {
 	// Truecolor SGR becomes the nearest 16-color code; the hyperlink survives.
 	assert.Equal(t, "\x1b[94mlabel\x1b[m "+link, b.String())
 }
+
+func TestHyperlinkNeutralizesControlCharacters(t *testing.T) {
+	assert.Equal(t, "\x1b]8;;https://h.test/a\x1b\\label\x1b]8;;\x1b\\", Hyperlink("https://h.test/a", "label"))
+	// A control character in the target would end the sequence early.
+	assert.Equal(t, "label", Hyperlink("https://h.test/a\x07\x1b[2J\x1b[31m", "label"))
+	assert.Equal(t, "label", Hyperlink("https://h.test/a\x1b\\", "label"))
+	// A raw C1 byte is a control character to a terminal in 8-bit mode.
+	assert.Equal(t, "label", Hyperlink("https://h.test/a\x9c", "label"))
+	// The label keeps its style and nothing else.
+	assert.Equal(t, "\x1b]8;;https://h.test/a\x1b\\"+"\x1b[4mla"+`\u001b]8;;x\u0007bel`+"\x1b[m"+"\x1b]8;;\x1b\\",
+		Hyperlink("https://h.test/a", "\x1b[4mla\x1b]8;;x\x07bel\x1b[m"))
+}

@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -184,4 +186,70 @@ func TestSpinnerGlyphFollowsRenderer(t *testing.T) {
 
 	m.glyph = &Renderer{profile: colorprofile.ANSI}
 	assert.Contains(t, m.render(), "\x1b[92m")
+}
+
+func TestSpinnerModelEscapesControlCharactersInSuffix(t *testing.T) {
+	const suffix = "\x1b[32mWaiting\x1b[0m: a\x1b]0;t\x07\x1b[2J\rb \x1b[8mhidden"
+	const escaped = `: a\u001b]0;t\u0007\u001b[2J\rb `
+
+	cases := []struct {
+		name         string
+		capabilities Capabilities
+		expected     string
+	}{
+		{
+			name:         "colors on",
+			capabilities: TestOptions{StderrTTY: true}.capabilities(),
+			// The CLI's own colors are kept; a style left on is ended.
+			expected: "\x1b[32mWaiting\x1b[0m" + escaped + "\x1b[8mhidden\x1b[0m",
+		},
+		{
+			// The spinner runs with NO_COLOR too. Its colors and styles are then
+			// removed rather than shown as text.
+			name:         "colors off",
+			capabilities: TestOptions{StderrTTY: true, NoColor: true}.capabilities(),
+			expected:     `Waiting` + escaped + `hidden`,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			require.True(t, c.capabilities.SupportsInteractive())
+			ctx := InContext(t.Context(), &cmdIO{capabilities: c.capabilities, out: io.Discard, err: io.Discard})
+			m := newSpinnerModel(ctx, io.Discard)
+
+			updatedModel, _ := m.Update(suffixMsg(suffix))
+
+			assert.Equal(t, c.expected, updatedModel.(spinnerModel).suffix)
+		})
+	}
+}
+
+func TestSpinnerShowsAStyledBarWithoutColor(t *testing.T) {
+	// Progress bars style their text with lipgloss, which always emits SGR (as
+	// fs cp's upload bar does).
+	bar := lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render("████") + "░░"
+
+	for _, tc := range []struct {
+		name    string
+		opts    TestOptions
+		colored bool
+	}{
+		{"color terminal", TestOptions{StderrTTY: true}, true},
+		{"no color", TestOptions{StderrTTY: true, NoColor: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tc.opts.capabilities()
+			ctx := InContext(t.Context(), &cmdIO{capabilities: c, out: io.Discard, err: io.Discard})
+			m, _ := newSpinnerModel(ctx, io.Discard).Update(suffixMsg("Uploading " + bar))
+
+			// What the terminal gets: the view written with the program's profile.
+			var screen bytes.Buffer
+			_, err := io.WriteString((&Renderer{profile: teaColorProfile(c, c.termColor && c.stderrIsTTY)}).Writer(&screen), m.(spinnerModel).render())
+			require.NoError(t, err)
+			assert.Contains(t, ansi.Strip(screen.String()), "Uploading ████░░")
+			assert.NotContains(t, screen.String(), `\u001b`)
+			// An SGR right before the bar colors it.
+			assert.Equal(t, tc.colored, strings.Contains(screen.String(), "m████"), "bar colored: %q", screen.String())
+		})
+	}
 }

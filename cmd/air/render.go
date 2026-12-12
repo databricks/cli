@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -142,7 +143,7 @@ func renderRunText(ctx context.Context, out io.Writer, w *databricks.WorkspaceCl
 		fmt.Fprintf(out, "Run URL:    %s\n", view.dashboardURL)
 	}
 	if view.mlflowURL != "" {
-		fmt.Fprintf(out, "MLflow URL: %s\n", view.mlflowURL)
+		fmt.Fprintf(out, "MLflow URL: %s\n", textutil.EscapeControlOneLine(view.mlflowURL))
 	}
 }
 
@@ -333,12 +334,14 @@ func synthConfigYAML(task *jobs.GenAiComputeTask) string {
 	return strings.TrimRight(reformatYAMLForDisplay(b), "\n")
 }
 
-// colorizeConfig styles a YAML config block line by line.
+// colorizeConfig styles a YAML config block line by line. The config is a file
+// the run's owner wrote, and one the YAML parser rejects is shown as stored, so
+// control characters in it are escaped first.
 func colorizeConfig(p palette, body string) string {
 	if body == "" {
 		return ""
 	}
-	lines := strings.Split(body, "\n")
+	lines := strings.Split(textutil.EscapeControl(body), "\n")
 	for i, line := range lines {
 		lines[i] = colorizeConfigLine(p, line)
 	}
@@ -397,7 +400,7 @@ func terminationReasonLine(p palette, status, reason string) string {
 	case string(resultStatePreempted):
 		label = p.N8.Render("Preemption reason: ")
 	}
-	return label + p.N12.Render(reason)
+	return label + p.N12.Render(textutil.EscapeControl(reason))
 }
 
 func renderBox(p palette, title, body string) string {
@@ -442,20 +445,22 @@ func renderBox(p palette, title, body string) string {
 
 // renderFields draws the two-column summary: muted labels right-padded to the
 // longest one, neutral values, a status-colored Status, and blue Run ID / MLflow
-// Run hyperlinks. The experiment, MLflow run, user and environment values are
-// server-supplied, so they are stripped of control characters before they reach
-// the terminal.
+// Run hyperlinks. The status (which can be a server-set progress message),
+// experiment, user, accelerator and environment values are server-supplied, so
+// control characters in them are escaped before they reach the terminal. The
+// MLflow run label is escaped where it is built (mlflowRunLabel).
 func renderFields(p palette, colorOn bool, v runView) string {
-	v.experiment = stripControl(v.experiment)
-	v.mlflowLabel = stripControl(v.mlflowLabel)
-	v.user = stripControl(v.user)
-	v.environment = stripControl(v.environment)
+	v.status = textutil.EscapeControlOneLine(v.status)
+	v.accelerators = textutil.EscapeControlOneLine(v.accelerators)
+	v.experiment = textutil.EscapeControlOneLine(v.experiment)
+	v.user = textutil.EscapeControlOneLine(v.user)
+	v.environment = textutil.EscapeControlOneLine(v.environment)
 	status := statusStyle(p, v.status).Render("● " + v.status)
 	rows := []string{
 		field(p, "Run ID", link(colorOn, p.Blue, v.runID, v.dashboardURL)),
 	}
 	if v.task != "" {
-		rows = append(rows, field(p, "Task", p.N12.Render(stripControl(v.task))))
+		rows = append(rows, field(p, "Task", p.N12.Render(textutil.EscapeControlOneLine(v.task))))
 	}
 	retries := strconv.Itoa(v.retries)
 	if v.retryUnknown {
@@ -485,7 +490,7 @@ func renderFields(p palette, colorOn bool, v runView) string {
 		field(p, "Accelerators", p.N12.Render(v.accelerators)),
 	)
 	if v.priority != "" {
-		rows = append(rows, field(p, "Priority", p.N12.Render(stripControl(v.priority))))
+		rows = append(rows, field(p, "Priority", p.N12.Render(textutil.EscapeControlOneLine(v.priority))))
 	}
 	rows = append(rows, field(p, "Environment", p.N12.Render(v.environment)))
 	return strings.Join(rows, "\n")

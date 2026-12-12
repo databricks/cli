@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
 )
@@ -176,7 +177,7 @@ func registerAndFinalize(ctx context.Context, w *databricks.WorkspaceClient, req
 		return nil, withCode(codeInternalError, true, fmt.Errorf("registering a version of %s returned no version", req.UCModel))
 	}
 	if !modelVersionRe().MatchString(resp.ModelVersion) {
-		return nil, withCode(codeInternalError, true, fmt.Errorf("registering a version of %s returned %q, which isn't a version number", req.UCModel, stripControl(resp.ModelVersion)))
+		return nil, withCode(codeInternalError, true, fmt.Errorf("registering a version of %s returned %q, which isn't a version number", req.UCModel, resp.ModelVersion))
 	}
 	if err := checkStagingStatus(resp.StagingStatus, req.UCModel, resp.ModelVersion); err != nil {
 		return nil, err
@@ -197,7 +198,7 @@ func registerAndFinalize(ctx context.Context, w *databricks.WorkspaceClient, req
 		return &resp, &finalizeError{err}
 	}
 	if finalized.ModelVersion != resp.ModelVersion {
-		return &resp, &finalizeError{withCode(codeInternalError, true, fmt.Errorf("the server finalized version %q instead", stripControl(finalized.ModelVersion)))}
+		return &resp, &finalizeError{withCode(codeInternalError, true, fmt.Errorf("the server finalized version %q instead", finalized.ModelVersion))}
 	}
 	if err := checkStagingStatus(finalized.StagingStatus, req.UCModel, resp.ModelVersion); err != nil {
 		return &resp, &finalizeError{err}
@@ -222,15 +223,15 @@ func checkStagingStatus(status *modelStagingStatus, model, version string) error
 	case status.ModelArtifact == nil || status.ModelArtifact.State == "":
 		problem = "its staging status has no state for the weights"
 	case !slices.Contains(knownStagingStates, status.ModelArtifact.State):
-		problem = fmt.Sprintf("its staging status has an unknown state %q for the weights", stripControl(status.ModelArtifact.State))
+		problem = fmt.Sprintf("its staging status has an unknown state %q for the weights", status.ModelArtifact.State)
 	case status.EnvironmentArtifact == nil || status.EnvironmentArtifact.State == "":
 		problem = "its staging status has no state for the serving environment"
 	case !slices.Contains(knownStagingStates, status.EnvironmentArtifact.State):
-		problem = fmt.Sprintf("its staging status has an unknown state %q for the serving environment", stripControl(status.EnvironmentArtifact.State))
+		problem = fmt.Sprintf("its staging status has an unknown state %q for the serving environment", status.EnvironmentArtifact.State)
 	default:
 		return nil
 	}
-	return withCode(codeInternalError, true, fmt.Errorf("air models register can't read Model Serving's response about version %s of %s: %s", stripControl(version), model, problem))
+	return withCode(codeInternalError, true, fmt.Errorf("air models register can't read Model Serving's response about version %s of %s: %s", textutil.EscapeControlOneLine(version), model, problem))
 }
 
 // modelServingPoller sends the requests of a registration that can take many

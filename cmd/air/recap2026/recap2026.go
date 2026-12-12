@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/spf13/cobra"
 )
@@ -228,7 +229,7 @@ func printRecapSummary(ctx context.Context, out io.Writer, r *recapResult) {
 
 	title := fmt.Sprintf("Your %d recap", s.Year)
 	if name := strings.TrimSpace(s.UserDisplayName); name != "" {
-		title += ", " + name
+		title += ", " + textutil.EscapeControlOneLine(name)
 	}
 	fmt.Fprintln(out, p.Border.Bold(true).Render(title))
 	fmt.Fprintln(out)
@@ -252,8 +253,10 @@ func printRecapSummary(ctx context.Context, out io.Writer, r *recapResult) {
 	if m := s.BusiestMonth; m != nil {
 		rows = append(rows, [2]string{"Busiest month", fmt.Sprintf("%s (%s %s)", time.Month(m.Month), formatCount(m.Runs), plural(m.Runs, "run", "runs"))})
 	}
+	// The values include the run name and GPU type, which come from MLflow and the
+	// run's saved config.
 	for _, row := range rows {
-		fmt.Fprintf(out, "  %s %s\n", p.N8.Render(cmdio.PadRight(row[0], 20)), p.N12.Render(row[1]))
+		fmt.Fprintf(out, "  %s %s\n", p.N8.Render(cmdio.PadRight(row[0], 20)), p.N12.Render(textutil.EscapeControlOneLine(row[1])))
 	}
 
 	fmt.Fprintln(out)

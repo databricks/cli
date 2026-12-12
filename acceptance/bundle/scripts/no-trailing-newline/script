@@ -1,1 +1,4 @@
-trace $CLI bundle validate
+# The output of a script is passed through as is on a terminal with color. Here
+# stderr is a pipe, so its escape sequences are removed and its carriage return
+# kept: show_control.py shows it as <0x0d>.
+trace $CLI bundle validate 2>&1 | show_control.py

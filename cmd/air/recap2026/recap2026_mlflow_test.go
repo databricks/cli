@@ -846,3 +846,12 @@ func TestMLflowRecapShortRunsUseSuccessAndAllRetryDurations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), stats.ShortCompletedRuns)
 }
+
+func TestRecapConfigReadErrorEscapesControlCharactersInThePath(t *testing.T) {
+	w := recapWorkspaceWith(t, oneRun(), nil)
+	m := &recapConfigMatcher{w: w, configs: map[string]*recapRunConfig{}}
+	err := m.readConfig(t.Context(), "/Workspace/Users/ada/.air/cli_launch/r\x1b[2J\nError: forged/training_config.yaml")
+	// The filer's message after the colon repeats the path as is; the root error
+	// printer escapes it, except for line breaks.
+	require.ErrorContains(t, err, "failed to read /Workspace/Users/ada/.air/cli_launch/r\\u001b[2J\\nError: forged/training_config.yaml: ")
+}
