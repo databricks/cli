@@ -1,0 +1,12 @@
+title "Resource keys starting with digits deploy without permissions"
+trace $CLI bundle deploy
+
+update_file.py databricks.yml '#ADD_PERMISSIONS#' ''
+
+# Not traced: the trace line would join the first block, and the per-resource
+# errors come in random order, so sort_blocks.py needs the errors alone.
+title "With permissions added, bundle plan fails"
+musterr $CLI bundle plan 2>&1 | sort_blocks.py
+
+title "bundle deploy fails with the same errors"
+musterr $CLI bundle deploy 2>&1 | contains.py 'cannot parse "/jobs/${resources.jobs.00_job.id}"' 'cannot parse "/pipelines/${resources.pipelines.01_pipeline.id}"' 'Error: planning failed' > LOG.deploy

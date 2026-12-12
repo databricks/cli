@@ -1,0 +1,21 @@
+
+=== Resource keys starting with digits deploy without permissions
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.00_job
+Created pipelines.01_pipeline
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== With permissions added, bundle plan fails
+
+Error: cannot plan resources.jobs.00_job.permissions: cannot parse "/jobs/${resources.jobs.00_job.id}"
+
+Error: cannot plan resources.pipelines.01_pipeline.permissions: cannot parse "/pipelines/${resources.pipelines.01_pipeline.id}"
+
+Error: planning failed
+
+
+=== bundle deploy fails with the same errors

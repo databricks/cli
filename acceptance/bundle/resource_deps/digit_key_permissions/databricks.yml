@@ -1,0 +1,16 @@
+bundle:
+  name: test-bundle
+
+resources:
+  jobs:
+    00_job:
+      #ADD_PERMISSIONS#permissions:
+      #ADD_PERMISSIONS#  - level: CAN_VIEW
+      #ADD_PERMISSIONS#    group_name: users
+      name: leading digits
+  pipelines:
+    01_pipeline:
+      #ADD_PERMISSIONS#permissions:
+      #ADD_PERMISSIONS#  - level: CAN_VIEW
+      #ADD_PERMISSIONS#    group_name: users
+      name: leading digits
