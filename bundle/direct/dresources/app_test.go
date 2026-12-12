@@ -186,7 +186,7 @@ func TestAppDoCreate_RecoversWhileAppIsDeleting(t *testing.T) {
 	r := (&ResourceApp{}).New(client)
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
-	name, _, err := r.DoCreate(ctx, &AppState{App: apps.App{Name: "test-app"}})
+	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
 
 	require.NoError(t, err)
 	assert.Equal(t, "test-app", name)
