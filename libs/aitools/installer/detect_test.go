@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -174,4 +175,139 @@ func savePluginState(t *testing.T, dirFn func(context.Context) (string, error), 
 		SchemaVersion: CurrentSchemaVersion,
 		Plugins:       plugins,
 	}))
+}
+
+// TestUnrecordedPlugins reports a plugin the agent's own manifest shows only
+// when the install state of the CLI scope of its record does not record a
+// plugin for the agent.
+func TestUnrecordedPlugins(t *testing.T) {
+	tests := []struct {
+		name           string
+		projectRecord  bool
+		globalPlugins  map[string]string
+		projectPlugins map[string]string
+		want           []string
+	}{
+		{"not recorded", false, nil, nil, []string{"claude-code global 0.2.9"}},
+		{"recorded in state", false, map[string]string{"claude-code": "0.2.5"}, nil, nil},
+		{"project record", true, nil, nil, []string{"claude-code project 0.3.0"}},
+		{"project record recorded in project state", true, nil, map[string]string{"claude-code": "0.3.0"}, nil},
+		{"project record with global recorded", true, map[string]string{"claude-code": "0.2.5"}, nil, []string{"claude-code project 0.3.0"}},
+		{"global record with project recorded", false, nil, map[string]string{"claude-code": "0.2.5"}, []string{"claude-code global 0.2.9"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("HOME", tmp)
+			t.Setenv("USERPROFILE", tmp)
+			project := t.TempDir()
+			t.Chdir(project)
+			configDir := filepath.Join(tmp, ".claude")
+			writeClaudeManifest(t, configDir, "0.2.9")
+			if tc.projectRecord {
+				cwd, err := os.Getwd()
+				require.NoError(t, err)
+				body := `{"version":2,"plugins":{"databricks@claude-plugins-official":[{"scope":"project","projectPath":` + strconv.Quote(cwd) + `,"version":"0.3.0"}]}}`
+				require.NoError(t, os.WriteFile(filepath.Join(configDir, "plugins", "installed_plugins.json"), []byte(body), 0o644))
+			}
+			savePluginState(t, GlobalSkillsDir, tc.globalPlugins)
+			savePluginState(t, ProjectSkillsDir, tc.projectPlugins)
+
+			var got []string
+			for _, p := range UnrecordedPlugins(t.Context()) {
+				got = append(got, p.Agent.Name+" "+p.Scope+" "+p.Version)
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// unrecordedPluginsIn returns UnrecordedPlugins as "<agent> <scope> <version>"
+// lines.
+func unrecordedPluginsIn(t *testing.T) []string {
+	t.Helper()
+	var got []string
+	for _, p := range UnrecordedPlugins(t.Context()) {
+		got = append(got, p.Agent.Name+" "+p.Scope+" "+p.Version)
+	}
+	return got
+}
+
+// writeClaudeRecords writes a Claude installed_plugins.json with the given
+// databricks@claude-plugins-official records under configDir.
+func writeClaudeRecords(t *testing.T, configDir, records string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Join(configDir, "plugins"), 0o755))
+	body := `{"version":2,"plugins":{"databricks@claude-plugins-official":[` + records + `]}}`
+	require.NoError(t, os.WriteFile(filepath.Join(configDir, "plugins", "installed_plugins.json"), []byte(body), 0o644))
+}
+
+// A plugin the state records from another marketplace is not the one the
+// agent's records show.
+func TestUnrecordedPluginsMatchesMarketplace(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Chdir(t.TempDir())
+	writeClaudeManifest(t, filepath.Join(tmp, ".claude"), "0.2.9")
+	dir, err := GlobalSkillsDir(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, SaveState(dir, &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
+		Plugins:       map[string]PluginRecord{"claude-code": {Marketplace: "databricks-agent-skills", Plugin: "databricks"}},
+	}))
+
+	assert.Equal(t, []string{"claude-code global 0.2.9"}, unrecordedPluginsIn(t))
+}
+
+// From a directory under a project, a project record is recorded by the
+// install state of the project it names.
+func TestUnrecordedPluginsChecksStateOfRecordProject(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	project := t.TempDir()
+	sub := filepath.Join(project, "sub")
+	require.NoError(t, os.Mkdir(sub, 0o755))
+	t.Chdir(sub)
+	writeClaudeRecords(t, filepath.Join(tmp, ".claude"), `{"scope":"project","projectPath":`+strconv.Quote(project)+`,"version":"0.3.0"}`)
+	require.NoError(t, SaveState(projectSkillsDirAt(project), &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
+		Scope:         ScopeProject,
+		Plugins:       map[string]PluginRecord{"claude-code": {Plugin: "databricks"}},
+	}))
+
+	assert.Empty(t, unrecordedPluginsIn(t))
+}
+
+// In the home directory both scopes share one state file, which records only
+// the scope it names.
+func TestUnrecordedPluginsSplitsHomeDirState(t *testing.T) {
+	tests := []struct {
+		name  string
+		scope string
+		want  []string
+	}{
+		{"global state", ScopeGlobal, []string{"claude-code project 0.3.0"}},
+		{"legacy state without scope", "", []string{"claude-code project 0.3.0"}},
+		{"project state", ScopeProject, []string{"claude-code global 0.2.9"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("HOME", tmp)
+			t.Setenv("USERPROFILE", tmp)
+			t.Chdir(tmp)
+			writeClaudeRecords(t, filepath.Join(tmp, ".claude"), `{"scope":"user","version":"0.2.9"},{"scope":"project","projectPath":`+strconv.Quote(tmp)+`,"version":"0.3.0"}`)
+			dir, err := GlobalSkillsDir(t.Context())
+			require.NoError(t, err)
+			require.NoError(t, SaveState(dir, &InstallState{
+				SchemaVersion: CurrentSchemaVersion,
+				Scope:         tc.scope,
+				Plugins:       map[string]PluginRecord{"claude-code": {Plugin: "databricks"}},
+			}))
+
+			assert.Equal(t, tc.want, unrecordedPluginsIn(t))
+		})
+	}
 }
