@@ -3,6 +3,9 @@ export FOO=foo BAR=bar
 title "Without an argument, every variable is replaced, unset ones with an empty string"
 trace envsubst < input.txt
 
-title "With an argument, only the variables it names are replaced"
+title "With a single-quoted argument, only the variables it names are replaced"
 trace envsubst '$FOO' < input.txt
 trace envsubst '${BAR} $UNSET' < input.txt
+
+title "An argument that names no variable is an error, e.g. one the shell already expanded"
+trace musterr envsubst "$FOO" < input.txt

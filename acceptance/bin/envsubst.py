@@ -54,6 +54,9 @@ def main():
     names = None
     if len(sys.argv) == 2:
         names = {a or b for a, b in re.findall(PATTERN, sys.argv[1])}
+        # Most likely the shell expanded the argument: envsubst "$X" instead of envsubst '$X'.
+        if not names:
+            sys.exit(f"envsubst.py: argument {sys.argv[1]!r} names no variable; quote it in single quotes: '$NAME'")
     input_text = sys.stdin.read()
     output_text = substitute_variables(input_text, names)
     sys.stdout.write(output_text)
