@@ -11,17 +11,14 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-up
 
 >>> jq -c .plan["resources.jobs.number_ref"] | {action, timeout_seconds: .changes.timeout_seconds} plan.json
 {"action":"update","timeout_seconds":{"action":"update","old":[UNIX_TIME_MILLIS],"remote":[UNIX_TIME_MILLIS]}}
-
->>> [CLI] bundle deploy --plan plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
-Updated jobs.number_ref
+Skipped jobs.number_ref: its references resolved to the deployed values, so the planned update is not needed
 Updated jobs.other
 Files: 2 uploaded, 0 deleted
-Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --sort //jobs/reset
 {"name":"other-job","timeout_seconds":null}
-{"name":"number-ref","timeout_seconds":[UNIX_TIME_MILLIS]}
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
