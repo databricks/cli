@@ -1,0 +1,38 @@
+
+=== Fake mode as the service principal: the CLI that bundle run hands off to answers as it too
+
+>>> env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=[USERNAME] DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle run -- [CLI] bundle validate
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+
+A common practice is to use a username or principal name in this path, i.e. use
+
+  root_path: /Workspace/Users/[USERNAME]/.bundle/${bundle.name}/${bundle.target}
+
+Name: fake-workspace-hand-off
+Target: prod
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-hand-off/prod
+
+Found 1 recommendation
+
+=== Fake mode as a user: the CLI it hands off to answers as the user
+
+>>> musterr fake [CLI] bundle run -- [CLI] bundle validate
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
+
+A common practice is to use a username or principal name in this path, i.e. use
+
+  root_path: /Workspace/Users/tester@databricks.com/.bundle/${bundle.name}/${bundle.target}
+
+Name: fake-workspace-hand-off
+Target: prod
+Workspace:
+  User: tester@databricks.com
+  Path: /Workspace/Users/tester@databricks.com/.bundle/fake-workspace-hand-off/prod
+
+Found 1 error

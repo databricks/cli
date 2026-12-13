@@ -1,0 +1,9 @@
+title "Fake mode as the service principal: the CLI that bundle run hands off to answers as it too"
+rm -f "$OUT_REQUESTS"
+trace env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle run -- $CLI bundle validate
+assert_no_requests
+
+title "Fake mode as a user: the CLI it hands off to answers as the user"
+rm -f "$OUT_REQUESTS"
+trace musterr fake $CLI bundle run -- $CLI bundle validate
+assert_no_requests

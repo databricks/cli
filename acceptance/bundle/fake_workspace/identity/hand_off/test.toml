@@ -1,0 +1,4 @@
+# The service principal's application ID is the test server's, which the first command passes as
+# its client ID, so that the output replaces it as in real mode.
+IsServicePrincipal = true
+Ignore = [".databricks"]

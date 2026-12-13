@@ -13,6 +13,11 @@ import (
 // else, so that it lands in the same fake as the command that started it.
 const HostEnvVar = "DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE_HOST"
 
+// PrincipalEnvVar carries, next to HostEnvVar, the application ID of the service principal the
+// command authenticates as, empty for a user, so that a CLI its child starts answers as the
+// same principal. It is an ID, not a credential.
+const PrincipalEnvVar = "DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE_PRINCIPAL"
+
 // childEnvPassThrough are the SDK attributes that neither select a workspace nor
 // authenticate, so a child inherits them. DATABRICKS_CLI_PATH lets a script run this CLI.
 // DATABRICKS_CONFIG_FILE is a path: a CLI the child starts finds an external fake's profile
@@ -36,8 +41,9 @@ var childEnvPassThrough = map[string]bool{
 // from .databrickscfg; with auth_type pat it uses no other credential the child may inherit.
 // EnvVar is set to the command's mode, so a CLI the child starts uses the same fake, and the
 // host of id, the workspace the fake stands in for, goes into HostEnvVar. id's workspace ID is
-// passed on too: it is no credential. When id has no host (the fake is not open yet),
-// HostEnvVar is left as the child inherits it.
+// passed on too: it is no credential, and so is its service principal, in PrincipalEnvVar.
+// When id has no host (the fake is not open yet), HostEnvVar and PrincipalEnvVar are left as
+// the child inherits them.
 func ChildEnv(mode Mode, id Identity) map[string]string {
 	out := make(map[string]string)
 	for i := range config.ConfigAttributes {
@@ -62,6 +68,8 @@ func ChildEnv(mode Mode, id Identity) map[string]string {
 	out["DATABRICKS_WORKSPACE_ID"] = id.WorkspaceID
 	if id.Host != "" {
 		out[HostEnvVar] = id.Host
+		// Set also when empty, so that a user's child does not keep a principal it inherited.
+		out[PrincipalEnvVar] = id.ServicePrincipal
 	}
 	return out
 }

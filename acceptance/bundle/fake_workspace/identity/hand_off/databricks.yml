@@ -1,0 +1,14 @@
+bundle:
+  name: fake-workspace-hand-off
+
+# Without workspace.root_path, a production target is an error for a user and a
+# recommendation for a service principal, so the output shows who the fake answers as.
+targets:
+  prod:
+    mode: production
+    default: true
+
+resources:
+  jobs:
+    job:
+      name: job

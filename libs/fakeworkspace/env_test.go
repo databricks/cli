@@ -163,3 +163,29 @@ func TestNestedCLIFindsSameExternalFake(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "http://127.0.0.1:8080", fake.String())
 }
+
+// A child answers as the service principal of the command that started it, or as a user when
+// that command does, even if a principal was passed down from further up.
+func TestChildEnvironPassesServicePrincipal(t *testing.T) {
+	const appID = "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee"
+	mode := Mode{Enabled: true, Name: InternalName}
+	inherited := []string{PrincipalEnvVar + "=" + appID, "DATABRICKS_CLIENT_ID=" + appID}
+
+	got := ChildEnviron(nil, mode, Identity{Host: "https://ws.test", ServicePrincipal: appID})
+	assert.Contains(t, got, PrincipalEnvVar+"="+appID)
+	assert.Contains(t, got, "DATABRICKS_CLIENT_ID=")
+
+	ctx := envContext(t, got)
+	id, err := ResolveIdentity(ctx, &config.Config{})
+	require.NoError(t, err)
+	assert.Equal(t, Identity{Host: "https://ws.test", ServicePrincipal: appID}, id)
+
+	got = ChildEnviron(inherited, mode, Identity{Host: "https://ws.test"})
+	assert.Contains(t, got, PrincipalEnvVar+"=")
+	assert.NotContains(t, got, PrincipalEnvVar+"="+appID)
+	assert.NotContains(t, got, "DATABRICKS_CLIENT_ID="+appID)
+
+	// Before the fake is open the host is not known, and both stay as inherited.
+	got = ChildEnviron(inherited, mode, Identity{})
+	assert.Contains(t, got, PrincipalEnvVar+"="+appID)
+}
