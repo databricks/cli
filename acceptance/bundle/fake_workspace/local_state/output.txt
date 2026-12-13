@@ -1,0 +1,55 @@
+
+=== Real deploy
+
+>>> [CLI] bundle deploy
+Bundle "fake-workspace-local-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default/files...
+Created jobs.job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+real jobs: ["myjob"]
+
+=== Fake deploy leaves the real local state alone
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-workspace-local-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default/files...
+Created jobs.job
+Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> diff before.sha256 after.sha256
+fake state files: 1
+real jobs: ["myjob"]
+
+=== Real plan reports what it reported before
+
+>>> diff plan-before.txt plan-after.txt
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A fake plan is marked and refused for real
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+{"name":"internal","host":"[DATABRICKS_URL]"}
+
+>>> musterr [CLI] bundle deploy --plan fake.plan.json
+Error: this plan was made in fake workspace mode (fake "internal" standing in for [DATABRICKS_URL]) and cannot be applied to a real workspace
+
+
+>>> diff before.sha256 after-refused.sha256
+
+=== A real plan is unmarked and refused by the fake
+null
+
+>>> musterr fake [CLI] bundle deploy --plan real.plan.json
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: this plan was not made in fake workspace mode and cannot be applied to fake "internal" standing in for [DATABRICKS_URL]; run 'bundle plan' again
+
+
+=== Deploying for real again creates no second job
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default/files...
+Files: 7 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+real jobs: ["myjob"]

@@ -1,0 +1,20 @@
+check_recorder
+
+# Each command is its own process, so the fake's world has to survive between them.
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+
+trace $CLI bundle validate
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "Rename the job"
+trace update_file.py databricks.yml "name: foo" "name: bar"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle summary
+
+trace $CLI bundle destroy --auto-approve
+trace $CLI bundle plan
+
+assert_no_requests

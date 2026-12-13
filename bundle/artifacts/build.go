@@ -29,6 +29,11 @@ func (m *build) Name() string {
 }
 
 func (m *build) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	if err := checkFakeWorkspaceOutputs(ctx, b); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
+
 	cacheDir, err := b.LocalStateDir(ctx)
 	if err != nil {
 		logdiag.LogDiag(ctx, diag.Diagnostic{

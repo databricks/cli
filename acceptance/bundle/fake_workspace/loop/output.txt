@@ -1,0 +1,73 @@
+
+>>> [CLI] bundle validate
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-loop
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-loop/default
+
+Validation OK!
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+create jobs.foo
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-loop" path: /Workspace/Users/[USERNAME]/.bundle/fake-loop/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-loop/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Rename the job
+
+>>> update_file.py databricks.yml name: foo name: bar
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+update jobs.foo
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-loop/default/files...
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle summary
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-loop
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-loop/default
+Resources:
+  Jobs:
+    foo:
+      Name: bar
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+
+>>> [CLI] bundle destroy --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fake-loop/default
+
+Destroy: 1 deleted
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+create jobs.foo
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

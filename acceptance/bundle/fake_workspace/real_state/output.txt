@@ -1,0 +1,27 @@
+
+=== A fake deploy keeps its state in the fake's directory
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-real-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-real-state/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-real-state/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> find .databricks -maxdepth 1
+.databricks
+.databricks/.gitignore
+.databricks/fake-workspace
+
+>>> find .databricks/fake-workspace -name resources.json
+.databricks/fake-workspace/internal/[HOST_KEY]/bundle/default/resources.json
+job id in fake mode: true
+
+=== Real mode does not see the fake's deployment
+job id in real mode: false
+
+>>> [CLI] bundle plan
+create jobs.foo
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
