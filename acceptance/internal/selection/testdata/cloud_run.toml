@@ -1,7 +1,8 @@
 # The PR cloud run takes the tests the selection picks (FromDiff) and runs those enabled for
 # cloud. tools/testmask skips the run when that would leave it no test, and tells by rules of
-# its own, since it cannot import this package. Both are tested on these cases, so a rule
-# that changes on one side fails the test of the other.
+# its own, since it cannot import this package. Both are tested on these cases: a rule that
+# changes on one side fails that side's test until the case is changed to fit, and the
+# changed case then fails the test of the other side.
 #
 # Files is the checkout, by path from the repository root. A case lists the files that differ
 # from main and says whether the cloud run has a test to run.
@@ -101,6 +102,11 @@ CloudRun = false
 [[Cases]]
 Name = "file of a local-only test"
 Changed = ["acceptance/bundle/local/output.txt"]
+CloudRun = false
+
+[[Cases]]
+Name = "Go file of a local-only test"
+Changed = ["acceptance/bundle/local/main.go"]
 CloudRun = false
 
 [[Cases]]

@@ -384,21 +384,25 @@ func TestFromDiffAgreesWithTestmask(t *testing.T) {
 
 	for _, tc := range shared.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			var lines []string
-			for _, file := range tc.Changed {
-				lines = append(lines, "M\t"+file)
-			}
-			result := selection.FromDiff(".", diffLines(lines...), dirs, math.MaxInt)
-
-			// On cloud, the harness skips a selected test unless its test.toml files set Cloud.
-			var cloud []string
-			for _, test := range result.Selected {
-				config, _ := internal.LoadConfig(t, test.Dir)
-				if config.Cloud != nil && *config.Cloud {
-					cloud = append(cloud, test.Name())
+			// tools/testmask sees the names of the changed files only, so the answer must not
+			// depend on whether a file was added, modified or deleted.
+			for _, status := range []string{"A", "M", "D"} {
+				var lines []string
+				for _, file := range tc.Changed {
+					lines = append(lines, status+"\t"+file)
 				}
+				result := selection.FromDiff(".", diffLines(lines...), dirs, math.MaxInt)
+
+				// On cloud, the harness skips a selected test unless its test.toml files set Cloud.
+				var cloud []string
+				for _, test := range result.Selected {
+					config, _ := internal.LoadConfig(t, test.Dir)
+					if config.Cloud != nil && *config.Cloud {
+						cloud = append(cloud, test.Name())
+					}
+				}
+				assert.Equal(t, tc.CloudRun, len(cloud) > 0, "status %s: cloud tests selected: %v", status, cloud)
 			}
-			assert.Equal(t, tc.CloudRun, len(cloud) > 0, "cloud tests selected: %v", cloud)
 		})
 	}
 }

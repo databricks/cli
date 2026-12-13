@@ -16,8 +16,8 @@ import (
 
 // NeedsCloudRun repeats which tests the selection picks for the cloud run and which of them
 // the harness runs there. The selection is tested on the same cases
-// (TestFromDiffAgreesWithTestmask in acceptance/internal/selection), so a rule that changes
-// on one side fails the test of the other.
+// (TestFromDiffAgreesWithTestmask in acceptance/internal/selection): a case changed to fit a
+// new rule there fails here until NeedsCloudRun follows.
 func TestNeedsCloudRunAgreesWithTheSelection(t *testing.T) {
 	var shared struct {
 		Files map[string]string
@@ -48,8 +48,6 @@ func TestNeedsCloudRunAgreesWithTheSelection(t *testing.T) {
 func TestNeedsCloudRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	writeFile(t, "acceptance/bundle/local/script", "")
-
 	// The harness matches keys in any case; with two spellings in a file, either can win.
 	writeFile(t, "acceptance/bundle/two-spellings/script", "")
 	writeFile(t, "acceptance/bundle/two-spellings/test.toml", "Cloud = false\ncloud = true\n")
@@ -67,74 +65,58 @@ func TestNeedsCloudRun(t *testing.T) {
 	writeFile(t, "acceptance/internal/fixture/script", "")
 
 	tests := []struct {
-		name  string
-		files []string
-		want  bool
+		name string
+		file string
 	}{
 		{
-			name:  "test.toml spells Cloud in two ways",
-			files: []string{"acceptance/bundle/two-spellings/output.txt"},
-			want:  true,
+			name: "test.toml spells Cloud in two ways",
+			file: "acceptance/bundle/two-spellings/output.txt",
 		},
 		{
-			name:  "test.toml that does not parse",
-			files: []string{"acceptance/bundle/unparsable/output.txt"},
-			want:  true,
+			name: "test.toml that does not parse",
+			file: "acceptance/bundle/unparsable/output.txt",
 		},
 		{
-			name:  "test.toml above a local-only test does not parse",
-			files: []string{"acceptance/bundle/unparsable/local/output.txt"},
-			want:  true,
+			name: "test.toml above a local-only test does not parse",
+			file: "acceptance/bundle/unparsable/local/output.txt",
 		},
 		{
-			name:  "Cloud setting above a local-only test is not a boolean",
-			files: []string{"acceptance/bundle/not-a-boolean/local/output.txt"},
-			want:  true,
+			name: "Cloud setting above a local-only test is not a boolean",
+			file: "acceptance/bundle/not-a-boolean/local/output.txt",
 		},
 		{
-			name:  "workflow that starts the cloud run",
-			files: []string{".github/workflows/push.yml"},
-			want:  true,
+			name: "workflow that starts the cloud run",
+			file: ".github/workflows/push.yml",
 		},
 		{
-			name:  "task that the cloud run runs",
-			files: []string{"Taskfile.yml"},
-			want:  true,
+			name: "task that the cloud run runs",
+			file: "Taskfile.yml",
 		},
 		{
-			name:  "runner of that task",
-			files: []string{"tools/testrunner/main.go"},
-			want:  true,
+			name: "runner of that task",
+			file: "tools/testrunner/main.go",
 		},
 		{
-			name:  "test harness",
-			files: []string{"acceptance/acceptance_test.go"},
-			want:  true,
+			name: "test harness",
+			file: "acceptance/acceptance_test.go",
 		},
 		{
-			name:  "package of the test harness",
-			files: []string{"acceptance/internal/selection/selection.go"},
-			want:  true,
+			name: "package of the test harness",
+			file: "acceptance/internal/selection/selection.go",
 		},
 		{
-			name:  "package of the test harness that has a script",
-			files: []string{"acceptance/internal/fixture/helper.go"},
-			want:  true,
+			name: "package of the test harness that has a script",
+			file: "acceptance/internal/fixture/helper.go",
 		},
 		{
-			name:  "cleanup after the cloud run",
-			files: []string{"acceptance/cleanup/main.go"},
-			want:  true,
-		},
-		{
-			name:  "Go file of a local-only test",
-			files: []string{"acceptance/bundle/local/main.go"},
+			name: "cleanup after the cloud run",
+			file: "acceptance/cleanup/main.go",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, NeedsCloudRun(".", tt.files))
+			assert.True(t, NeedsCloudRun(".", []string{tt.file}))
 		})
 	}
 }
