@@ -4,5 +4,5 @@
 
 === no edit
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Seeded fake workspace "internal" from the local state of target "dev": 1 resources
+Seeded fake workspace "internal" from the local state of target "dev": 1 resource
 resources.jobs.foo: skip

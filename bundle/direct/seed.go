@@ -66,12 +66,12 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 	report := SeedReport{IDs: map[string]string{}}
 
 	if _, err := os.Stat(path); err == nil {
-		return report, fmt.Errorf("seeding: %s exists", path)
+		return report, fmt.Errorf("%s exists", path)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return report, err
 	}
 	if _, err := os.Stat(path + ".wal"); err == nil {
-		return report, fmt.Errorf("seeding: %s.wal exists", path)
+		return report, fmt.Errorf("%s.wal exists", path)
 	}
 
 	var b DeploymentBundle
@@ -112,13 +112,13 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 		// workspace. An entry that cannot be read cannot be redacted, and is left out.
 		var redacted any
 		fail := func(err error) {
-			log.Warnf(ctx, "Seeding %s: %s", key, err)
+			log.Warnf(ctx, "Seeding the fake workspace: %s: %s", key, err)
 			report.Failed = append(report.Failed, SeedFailure{Key: key, Err: err})
 			if redacted == nil || b.StateDB.GetResourceID(key) != "" || seedDropsOnFailure[config.GetResourceTypeFromKey(key)] {
 				return
 			}
 			if err := b.StateDB.SaveState(ctx, key, entry.ID, redacted, entry.DependsOn); err != nil {
-				log.Warnf(ctx, "Seeding %s: keeping the source entry: %s", key, err)
+				log.Warnf(ctx, "Seeding the fake workspace: %s: keeping the source entry: %s", key, err)
 			}
 		}
 
@@ -299,7 +299,7 @@ func seedOrder(state map[string]dstate.ResourceEntry) ([]string, error) {
 		case done:
 			return nil
 		case visiting:
-			return fmt.Errorf("seeding: dependency cycle at %s", key)
+			return fmt.Errorf("dependency cycle at %s", key)
 		}
 		marks[key] = visiting
 		deps := make([]string, 0, len(state[key].DependsOn))

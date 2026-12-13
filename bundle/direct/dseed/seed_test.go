@@ -30,6 +30,9 @@ func TestCheckSeparate(t *testing.T) {
 
 func TestSeedLine(t *testing.T) {
 	assert.Equal(t,
+		`Seeded fake workspace "internal" from the local state of target "dev": 1 resource`,
+		seedLine("internal", "dev", 1, nil, false, false, "https://host.test"))
+	assert.Equal(t,
 		`Seeded fake workspace "internal" from the local state of target "dev": 3 resources`,
 		seedLine("internal", "dev", 3, nil, false, false, "https://host.test"))
 	assert.Equal(t,

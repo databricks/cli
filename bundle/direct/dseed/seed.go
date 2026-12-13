@@ -21,7 +21,6 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fakeworkspace"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -153,7 +152,7 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 
 	source, err := loadSource(ctx, data, s.Dir())
 	if err != nil {
-		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
+		return diag.Errorf("seeding the fake workspace: reading %s: %s", realPath, err)
 	}
 	if len(source.State) == 0 {
 		return skip("its local state holds no resources")
@@ -161,7 +160,7 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 
 	msg, err := seed(ctx, b, s, world, source, evidence)
 	if err != nil {
-		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
+		return diag.Errorf("seeding the fake workspace: %s", err)
 	}
 	cmdio.LogString(ctx, msg)
 	return nil
@@ -195,8 +194,8 @@ func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world
 	for _, key := range report.Seeded {
 		record.Seeded = append(record.Seeded, strings.TrimPrefix(key, "resources."))
 	}
+	// direct.Seed has logged each failure.
 	for _, f := range report.Failed {
-		log.Warnf(ctx, "Seeding the fake workspace: %s: %s", f.Key, f.Err)
 		// A resource created but not waited for is in the fake, under the state it was created with.
 		if !slices.Contains(report.Seeded, f.Key) {
 			record.NotSeeded = append(record.NotSeeded, strings.TrimPrefix(f.Key, "resources."))
@@ -211,7 +210,11 @@ func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world
 // seedLine is the line a seed prints to stderr.
 func seedLine(name, target string, seeded int, notSeeded []string, noUser, hostUnverified bool, host string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Seeded fake workspace %q from the local state of target %q: %d resources", name, target, seeded)
+	noun := "resources"
+	if seeded == 1 {
+		noun = "resource"
+	}
+	fmt.Fprintf(&sb, "Seeded fake workspace %q from the local state of target %q: %d %s", name, target, seeded, noun)
 	if len(notSeeded) > 0 {
 		fmt.Fprintf(&sb, "; not seeded, so plan shows them as new: %s", strings.Join(notSeeded, ", "))
 	}
