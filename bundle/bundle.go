@@ -26,7 +26,9 @@ import (
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/diag"
+	libsenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
@@ -609,6 +611,11 @@ func (b *Bundle) GetSyncExcludePatterns(ctx context.Context) []string {
 		// The target's directory as well as the roots: DATABRICKS_BUNDLE_TMP may be the sync
 		// root itself, which cannot be left out as a whole.
 		other = append(b.RealLocalStateRoots(ctx), b.RealLocalStateDir(ctx))
+		// The CLI's config file holds credentials. Uploading it would send them to the fake, which
+		// may be a server of its own.
+		if cfgFile, err := databrickscfg.ResolveConfigFilePath(ctx, libsenv.Get(ctx, "DATABRICKS_CONFIG_FILE")); err == nil {
+			other = append(other, cfgFile)
+		}
 	} else {
 		other = []string{filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)}
 	}
