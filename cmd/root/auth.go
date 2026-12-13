@@ -436,7 +436,9 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 			if err != nil {
 				return err
 			}
-			if b.FakeWorkspace() == nil {
+			// A client without a session is fine: it is the one that fails as real mode would
+			// for a host that cannot be used.
+			if !fakeworkspace.IsFakeConfig(client.Config) {
 				return errBundleClientNotFake
 			}
 			ctx = cmdctx.SetConfigUsed(ctx, client.Config)
