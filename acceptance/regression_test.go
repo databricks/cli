@@ -77,7 +77,8 @@ type testResult struct {
 	Output []string
 }
 
-// regrColumn holds the results of running the selected tests with one CLI.
+// regrColumn holds the results of running the selected tests with one CLI and the
+// databricks-bundles wheel of the same commit.
 type regrColumn struct {
 	// Title is the column header in the report.
 	Title string
@@ -316,8 +317,9 @@ func printRegressionSummary(columns []regrColumn, reportPath string) {
 	fmt.Printf("Full report: %s\n", reportPath)
 }
 
-// runRegression runs the tests this branch changed with the branch CLI and with each CLI
-// requested by -regr-main and -regr-release, then reports the difference.
+// runRegression runs the tests this branch changed with the CLI and the databricks-bundles
+// wheel of the branch, and with those of each commit requested by -regr-main and
+// -regr-release, then reports the difference.
 //
 // Each run is a child process of this test binary, because the harness builds the CLI and
 // starts the servers once per process. The children select the changed tests themselves
@@ -348,8 +350,6 @@ func runRegression(t *testing.T) {
 	require.NoError(t, err)
 
 	// The released CLI is downloaded, and the wheel released with it is built from its tag.
-	// Resolved before any build starts: a failure here ends the test, and a build still
-	// writing to its temporary directory would then break the cleanup of that directory.
 	var releaseVersion, releaseTag string
 	if RegrRelease {
 		releaseVersion = resolveLatestVersion(t, getBuildDir(t, cwd, runtime.GOOS, runtime.GOARCH))
@@ -361,6 +361,11 @@ func runRegression(t *testing.T) {
 	// while that runs.
 	var mainCLI, mainWheel, mainShort, releaseWheel string
 	var builds errgroup.Group
+	// A failed require below ends the test while a build may still be writing to its
+	// temporary directory, which breaks the cleanup of that directory. Deferred calls run
+	// before the cleanup, so this waits for the builds on every way out. The error is
+	// checked where the builds are needed.
+	defer builds.Wait() //nolint:errcheck
 	if RegrMain {
 		mergeBase := gitOutput(t, "merge-base", "HEAD", "origin/main")
 		mainShort = gitOutput(t, "rev-parse", "--short", mergeBase)
