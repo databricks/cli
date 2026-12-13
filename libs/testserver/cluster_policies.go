@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"uuid"
 
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -63,12 +64,12 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 	s.ClusterPolicies[id] = policy
 
 	// The backend grants the creator CAN_USE on a new policy.
-	creatorName := userForToken(req.Token).UserName
+	creatorName := s.callerFor(req.Token).UserName
 	creator := iam.AccessControlResponse{
 		DisplayName:    creatorName,
 		AllPermissions: []iam.Permission{{PermissionLevel: "CAN_USE", ForceSendFields: []string{"Inherited"}}},
 	}
-	if creatorName == TestUserSP.UserName {
+	if _, err := uuid.Parse(creatorName); err == nil {
 		creator.ServicePrincipalName = creatorName
 	} else {
 		creator.UserName = creatorName

@@ -1,0 +1,14 @@
+bundle:
+  name: fake-workspace-identity
+
+# Without workspace.root_path, a production target is an error for a user and a
+# recommendation for a service principal.
+targets:
+  prod:
+    mode: production
+    default: true
+
+resources:
+  jobs:
+    job:
+      name: job

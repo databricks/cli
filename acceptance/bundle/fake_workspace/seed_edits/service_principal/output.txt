@@ -1,0 +1,8 @@
+
+=== the state names the deployer
+[dev [USERNAME]] test-job-[UNIQUE_NAME]
+
+=== no edit
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "dev": 1 resources
+resources.jobs.foo: skip

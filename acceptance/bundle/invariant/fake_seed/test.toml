@@ -1,0 +1,9 @@
+# The fake workspace runs in the CLI's process; there is nothing to run on a cloud.
+Cloud = false
+
+# A deployment that records deployment history is not seeded.
+EnvMatrix.DMS = [""]
+
+# The state holds a secret's value zeroed, so the fake is seeded with an empty value and the plan
+# updates it. The value cannot be known without the workspace.
+EnvMatrixExclude.no_secret_value = ["INPUT_CONFIG=secret.yml.tmpl"]

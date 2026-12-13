@@ -38,11 +38,15 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 	defer s.LockUnlock()()
 
 	if warehouseId != "" {
-		_, ok := s.SqlWarehouses[warehouseId]
+		existing, ok := s.SqlWarehouses[warehouseId]
 		if !ok {
 			return Response{
 				StatusCode: 404,
 			}
+		}
+		// An edit does not change who created the warehouse.
+		if warehouse.CreatorName == "" {
+			warehouse.CreatorName = existing.CreatorName
 		}
 	} else {
 		warehouseId = nextUUID()
@@ -52,7 +56,7 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 		warehouse.Name = warehouseId
 	}
 	warehouse.State = sql.StateRunning
-	sqlWarehouseFixUps(&warehouse, userForToken(req.Token).UserName)
+	sqlWarehouseFixUps(&warehouse, s.callerFor(req.Token).UserName)
 	s.SqlWarehouses[warehouseId] = warehouse
 
 	return Response{

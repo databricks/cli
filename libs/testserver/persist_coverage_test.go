@@ -40,6 +40,7 @@ var worldSavedFields = []string{
 	"PostgresEndpoints", "PostgresRoles", "PostgresSyncedTables", "PostgresSnapshotSchedules",
 	"PostgresDataApis", "PostgresOperations",
 	"postgresImplicitBranches", "postgresImplicitEndpoints",
+	"currentUser", "seeded",
 	"DmsDeployments", "DmsDeploymentNodes", "GitWebhookTriggers",
 	"sshTunnelHostKeyPEM", "sshTunnelHostPublicKey",
 }

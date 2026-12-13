@@ -1,0 +1,17 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+trap seed_edits_cleanup EXIT
+
+title "A fake seen before the real deployment existed"
+trace fake $CLI bundle plan
+
+$CLI bundle deploy &> LOG.deploy
+
+title "is seeded once it exists"
+compare_real_and_fake
+
+# The fake's state is written during the command, its world when the command ends. A process
+# killed in between leaves the state without the world that holds its objects.
+title "A seed whose world was not saved is done again"
+rm -r .databricks/fake-workspace/internal/*/world
+find .databricks/fake-workspace -name resources.json | wc -l
+compare_real_and_fake

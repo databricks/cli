@@ -1,0 +1,35 @@
+
+=== Real mode, as the user
+
+>>> musterr [CLI] bundle validate
+Error: target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
+
+A common practice is to use a username or principal name in this path, i.e. use
+
+  root_path: /Workspace/Users/[USERNAME]/.bundle/${bundle.name}/${bundle.target}
+
+Name: fake-workspace-identity
+Target: prod
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-identity/prod
+
+Found 1 error
+
+=== Fake mode, with a token: the fake answers as its standard user
+
+>>> musterr fake [CLI] bundle validate
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: target with 'mode: production' must set 'workspace.root_path' to make sure only one copy is deployed
+
+A common practice is to use a username or principal name in this path, i.e. use
+
+  root_path: /Workspace/Users/[USERNAME]/.bundle/${bundle.name}/${bundle.target}
+
+Name: fake-workspace-identity
+Target: prod
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-identity/prod
+
+Found 1 error

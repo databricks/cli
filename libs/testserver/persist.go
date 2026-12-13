@@ -32,6 +32,7 @@ var worldSkippedFields = map[string]string{
 	"eventualConsistency": "derived by NewFakeWorkspace from the loading process's token",
 	"noTaskExecution":     "set by the loading process for itself (see NewEmbedded)",
 	"workspaceID":         "set by the loading process from the workspace it stands in for (see NewEmbedded)",
+	"sessionUser":         "set by the loading process from the identity its command runs as (see SetSessionUser)",
 }
 
 // worldProcessSettings are settings inside saved fields that belong to the process, not

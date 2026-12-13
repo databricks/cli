@@ -1,0 +1,8 @@
+
+title "Real mode, as the user"
+trace musterr $CLI bundle validate
+
+title "Fake mode, with a token: the fake answers as its standard user"
+rm -f "$OUT_REQUESTS"
+trace musterr fake $CLI bundle validate
+assert_no_requests

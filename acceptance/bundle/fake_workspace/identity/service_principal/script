@@ -1,0 +1,13 @@
+
+title "Real mode, as the service principal"
+trace $CLI bundle validate
+
+title "Fake mode, with the service principal's client credentials"
+rm -f "$OUT_REQUESTS"
+trace env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle validate
+assert_no_requests
+
+title "Fake mode again, with a token: the principal is not kept for the next command"
+rm -f "$OUT_REQUESTS"
+trace musterr fake $CLI bundle validate
+assert_no_requests
