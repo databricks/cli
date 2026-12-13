@@ -558,6 +558,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 			err := UploadTunnelReleasesWithProgress(ctx, client, version, opts.ReleasesDir, opts.StartupDeadline)
 			if err != nil {
 				outcome.errorCategory = protos.SshTunnelErrorCategoryBinaryUploadFailed
+				outcome.binaryUploadStep, outcome.binaryUploadError = binaryUploadFailure(err)
 				return err
 			}
 		}
@@ -1989,6 +1990,10 @@ type connectOutcome struct {
 	// sshExtensionInstallFailure is why the Remote SSH extension install command failed, set
 	// alongside an IDE_SSH_EXTENSION_INSTALL_FAILED errorCategory.
 	sshExtensionInstallFailure protos.SshTunnelExtensionInstallFailure
+	// binaryUploadStep and binaryUploadError are which upload step failed and the class of its
+	// error, set alongside a BINARY_UPLOAD_FAILED errorCategory.
+	binaryUploadStep  protos.SshTunnelBinaryUploadStep
+	binaryUploadError protos.SshTunnelBinaryUploadError
 	// serverStartFailure is the step of getting the SSH server running that failed, set
 	// alongside a SERVER_START_TIMEOUT errorCategory.
 	serverStartFailure protos.SshTunnelServerStartFailure
@@ -2120,6 +2125,13 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 	if category == protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed {
 		installFailure = outcome.sshExtensionInstallFailure
 	}
+	// Likewise for the upload failure: an upload the user interrupted reports USER_ABORTED.
+	var uploadStep protos.SshTunnelBinaryUploadStep
+	var uploadError protos.SshTunnelBinaryUploadError
+	if category == protos.SshTunnelErrorCategoryBinaryUploadFailed {
+		uploadStep = outcome.binaryUploadStep
+		uploadError = outcome.binaryUploadError
+	}
 	// Likewise for the server start step: an interrupted start reports USER_ABORTED.
 	var serverStartFailure protos.SshTunnelServerStartFailure
 	if category == protos.SshTunnelErrorCategoryServerStartTimeout {
@@ -2143,6 +2155,8 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 		KeepDetachedRequested:      opts.KeepDetachedProcesses,
 		ErrorCategory:              category,
 		SshExtensionInstallFailure: installFailure,
+		BinaryUploadStep:           uploadStep,
+		BinaryUploadError:          uploadError,
 		ServerStartFailure:         serverStartFailure,
 		LocalSshClient:             outcome.localClient.Telemetry(),
 	}
