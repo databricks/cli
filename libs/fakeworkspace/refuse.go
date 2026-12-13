@@ -12,6 +12,12 @@ type NotSupportedError struct {
 	Reason string
 }
 
+// NoBrowserMessage is what a command that would open url in a browser prints instead in fake
+// workspace mode: the URL points at the workspace being stood in for.
+func NoBrowserMessage(url string) string {
+	return "A fake workspace is in use, so no browser is opened. This URL is on the real workspace:\n" + url
+}
+
 func (e NotSupportedError) Error() string {
 	msg := fmt.Sprintf("%q is not available in fake workspace mode (%s is set)", e.Command, EnvVar)
 	if e.Reason != "" {

@@ -1,0 +1,2 @@
+# The real deployment is made by the test server's service principal.
+IsServicePrincipal = true

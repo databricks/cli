@@ -1,0 +1,64 @@
+
+=== Real mode hands the token on, which shows that the check finds it
+
+>>> [CLI] bundle run show_env
+Executing 'preinit' script
+preinit: caller's credential visible=yes
+run: caller's credential visible=yes
+
+=== The caller's token comes from the environment
+
+>>> run_fake [CLI] bundle validate
+Executing 'preinit' script
+preinit: caller's credential visible=no
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-child-env
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-child-env/default
+
+Validation OK!
+
+>>> run_fake [CLI] bundle deploy
+Executing 'preinit' script
+preinit: caller's credential visible=no
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Executing 'predeploy' script
+predeploy: caller's credential visible=no
+Bundle "fake-child-env" path: /Workspace/Users/[USERNAME]/.bundle/fake-child-env/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-child-env/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> run_fake [CLI] bundle run show_env
+Executing 'preinit' script
+preinit: caller's credential visible=no
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+run: caller's credential visible=no
+
+=== The caller's token comes from a profile
+
+>>> [CLI] bundle run -p sentinel show_env
+Executing 'preinit' script
+preinit: caller's credential visible=no
+run: caller's credential visible=yes
+
+>>> run_fake [CLI] bundle validate -p sentinel
+Executing 'preinit' script
+preinit: caller's credential visible=no
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-child-env
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-child-env/default
+
+Validation OK!
+
+>>> run_fake [CLI] bundle run -p sentinel show_env
+Executing 'preinit' script
+preinit: caller's credential visible=no
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+run: caller's credential visible=no

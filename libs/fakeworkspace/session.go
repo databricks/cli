@@ -78,6 +78,16 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 	if id.Host == "" {
 		id.Host = DefaultHost
 	}
+	host, err := NormalizeHost(id.Host)
+	if err != nil {
+		return nil, err
+	}
+	id.Host = host
+	// A relative root would move with the working directory, which a script hand-off changes.
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
 
 	s := &Session{Mode: mode, Identity: id, Root: root}
 
@@ -89,6 +99,9 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 		return existing, nil
 	}
 
+	if err := writeGitIgnore(root); err != nil {
+		return nil, fmt.Errorf("fake workspace mode: %w", err)
+	}
 	lock, err := acquireDirLock(ctx, s.Dir())
 	if err != nil {
 		return nil, err
@@ -113,6 +126,20 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 		fmt.Fprintln(os.Stderr, Announcement(mode, id.Host))
 	}
 	return s, nil
+}
+
+// NormalizeHost returns host as scheme and host only, such as https://my-workspace.test. A
+// host without a scheme gets https, as in the SDK.
+func NormalizeHost(host string) (string, error) {
+	h := strings.TrimSpace(host)
+	if !strings.Contains(h, "://") {
+		h = "https://" + h
+	}
+	u, err := url.Parse(h)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("fake workspace mode: invalid host %q", host)
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host), nil
 }
 
 // Announcement is the line a command prints to stderr when it starts using a fake.
@@ -183,6 +210,41 @@ func (s *Session) NewConfig() *config.Config {
 
 		HTTPTransport: s.Transport(),
 	}
+}
+
+// UnusableHostConfig returns the configuration of a client for a host that NormalizeHost
+// rejects, such as one with an unresolved ${var.host}. No fake stands in for such a host.
+// Like a real client, it fails when it builds its first request, with the SDK's own message,
+// and its transport refuses anything that gets further.
+func UnusableHostConfig(host string) (*config.Config, error) {
+	cfg := &config.Config{
+		Token:               DummyToken,
+		AuthType:            "pat",
+		RetryTimeoutSeconds: retryTimeoutSeconds,
+		Loaders:             []config.Loader{noopLoader{}},
+		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+			return nil, nil
+		},
+		HTTPTransport: refusingTransport{},
+	}
+	// Resolved before the host is set: resolving warns about such a host, and resolving the
+	// command's configuration already did, as it does in real mode.
+	if err := cfg.EnsureResolved(); err != nil {
+		return nil, err
+	}
+	cfg.Host = host
+	return cfg, nil
+}
+
+// IsFakeConfig reports whether cfg is a configuration of fake workspace mode: one from
+// [Session.NewConfig] or [UnusableHostConfig]. A client on any other configuration would
+// authenticate to and reach a real workspace.
+func IsFakeConfig(cfg *config.Config) bool {
+	if cfg == nil || cfg.Token != DummyToken || len(cfg.Loaders) != 1 {
+		return false
+	}
+	_, ok := cfg.Loaders[0].(noopLoader)
+	return ok
 }
 
 type noopLoader struct{}

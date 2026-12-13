@@ -1,0 +1,22 @@
+bundle:
+  name: fake-volume-upload
+
+workspace:
+  artifact_path: /Volumes/main/default/artifacts
+
+resources:
+  jobs:
+    foo:
+      name: foo
+      tasks:
+        - task_key: main
+          environment_key: env
+          python_wheel_task:
+            package_name: my_package
+            entry_point: run
+      environments:
+        - environment_key: env
+          spec:
+            client: "1"
+            dependencies:
+              - whl/*.whl

@@ -127,6 +127,9 @@ func applyProfileAuthPrecedence(ctx context.Context, cfg *config.Config, hasProf
 
 // Helper function to create an account client or prompt once if the given configuration is not valid.
 func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.AccountClient, error) {
+	if fakeworkspace.GetMode(ctx).Enabled {
+		return nil, errRealClientInFakeWorkspace
+	}
 	httptransport.RetryReads(cfg)
 	a, err := databricks.NewAccountClient((*databricks.Config)(cfg))
 	if err == nil {
@@ -245,7 +248,7 @@ func setRetriedDeleteTransport(cfg *config.Config) {
 }
 
 func MustAccountClient(cmd *cobra.Command, args []string) error {
-	if err := refuseInFakeWorkspace(cmd, "account-level commands are not supported"); err != nil {
+	if err := RefuseInFakeWorkspace(cmd, "account-level commands are not supported"); err != nil {
 		return err
 	}
 
@@ -306,6 +309,9 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 
 // Helper function to create a workspace client or prompt once if the given configuration is not valid.
 func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt bool) (*databricks.WorkspaceClient, error) {
+	if fakeworkspace.GetMode(ctx).Enabled {
+		return nil, errRealClientInFakeWorkspace
+	}
 	httptransport.RetryReads(cfg)
 	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
 	if err == nil && cfg.Profile != "" && cfg.AccountID != "" &&

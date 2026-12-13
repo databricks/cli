@@ -1,0 +1,34 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  schemas:
+    s:
+      name: sch_$UNIQUE_NAME
+      catalog_name: main
+  volumes:
+    v:
+      name: vol_$UNIQUE_NAME
+      catalog_name: main
+      schema_name: ${resources.schemas.s.name}
+  pipelines:
+    p:
+      name: pipe-$UNIQUE_NAME
+      storage: /tmp/storage-a
+      libraries:
+        - file:
+            path: pipeline.py
+  jobs:
+    j:
+      name: job-$UNIQUE_NAME
+      parameters:
+        - name: schema_full_name
+          default: ${resources.schemas.s.full_name}
+        - name: pipeline_creator
+          default: ${resources.pipelines.p.creator_user_name}
+        - name: schema_name
+          default: ${resources.schemas.s.name}
+      tasks:
+        - task_key: run_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.p.id}

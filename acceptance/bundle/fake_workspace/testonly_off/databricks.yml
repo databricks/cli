@@ -1,0 +1,8 @@
+bundle:
+  name: fake-testonly-off
+
+resources:
+  jobs:
+    foo:
+      # The harness's test server answers a request whose body holds this word with an error.
+      name: INJECT_ERROR

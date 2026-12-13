@@ -1,0 +1,66 @@
+databricks api delete
+databricks api get
+databricks api head
+databricks api patch
+databricks api post
+databricks api put
+databricks apps create
+databricks apps deploy
+databricks apps update
+databricks bundle bitmap bitmap
+databricks bundle bitmap decode
+databricks bundle bitmap schema
+databricks bundle bitmap update-schema
+databricks bundle config-remote-sync
+databricks bundle debug list-targets
+databricks bundle debug refschema
+databricks bundle debug states
+databricks bundle deploy
+databricks bundle deployment auto-deploy attempts
+databricks bundle deployment auto-deploy create
+databricks bundle deployment auto-deploy delete
+databricks bundle deployment auto-deploy get
+databricks bundle deployment auto-deploy list
+databricks bundle deployment bind
+databricks bundle deployment migrate
+databricks bundle deployment unbind
+databricks bundle destroy
+databricks bundle generate alert
+databricks bundle generate app
+databricks bundle generate dashboard
+databricks bundle generate genie-space
+databricks bundle generate job
+databricks bundle generate pipeline
+databricks bundle init
+databricks bundle open
+databricks bundle plan
+databricks bundle run
+databricks bundle schema
+databricks bundle summary
+databricks bundle sync
+databricks bundle validate
+databricks cluster-policies create
+databricks cluster-policies delete
+databricks cluster-policies edit
+databricks cluster-policies get
+databricks cluster-policies list
+databricks completion bash
+databricks completion fish
+databricks completion install
+databricks completion powershell
+databricks completion status
+databricks completion uninstall
+databricks completion zsh
+databricks fs cp
+databricks pipelines deploy
+databricks pipelines destroy
+databricks pipelines dry-run
+databricks pipelines generate
+databricks pipelines history
+databricks pipelines logs
+databricks pipelines open
+databricks pipelines run
+databricks pipelines test
+databricks postgres create-branch
+databricks postgres create-role
+databricks version

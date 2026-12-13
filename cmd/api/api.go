@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -110,7 +111,23 @@ func makeCommand(method string) *cobra.Command {
 			}
 			// Skips the default profile when DATABRICKS_HOST is set (#5616).
 			root.ResolveDefaultProfile(cmd.Context(), cfg)
-			httptransport.RetryReads(cfg)
+
+			if fakeworkspace.GetMode(cmd.Context()).Enabled {
+				// The workspace is the one real mode would call, and the fake stands in for it.
+				if err := refuseInFakeWorkspace(cmd, forceAccount, path); err != nil {
+					return err
+				}
+				fakeCfg, err := root.FakeWorkspaceConfig(cmd.Context(), cfg)
+				if root.TargetsAccount(err) {
+					return root.RefuseInFakeWorkspace(cmd, accountCallsNotSupported)
+				}
+				if err != nil {
+					return err
+				}
+				cfg = fakeCfg
+			} else {
+				httptransport.RetryReads(cfg)
+			}
 
 			api, err := client.New(cfg)
 			if err != nil {
@@ -166,6 +183,28 @@ func makeCommand(method string) *cobra.Command {
 	command.Flags().StringVar(&workspaceIDFlag, "workspace-id", "",
 		"Override the workspace routing identifier on this call. Mutually exclusive with --account.")
 	return command
+}
+
+const accountCallsNotSupported = "account-level calls are not supported"
+
+// refuseInFakeWorkspace refuses, in fake workspace mode, the calls that the fake standing in
+// for the workspace cannot answer: account-level calls and calls to a host of their own.
+func refuseInFakeWorkspace(cmd *cobra.Command, forceAccount bool, path string) error {
+	u, err := url.Parse(path)
+	if err != nil {
+		return fmt.Errorf("parse path: %w", err)
+	}
+	if u.Scheme != "" || u.Host != "" {
+		return root.RefuseInFakeWorkspace(cmd, "a path that names a host is not supported")
+	}
+	isAccount, err := hasAccountSegment(path)
+	if err != nil {
+		return err
+	}
+	if forceAccount || isAccount {
+		return root.RefuseInFakeWorkspace(cmd, accountCallsNotSupported)
+	}
+	return nil
 }
 
 // rawResponse is the response target for the SDK's Do: the body unread and

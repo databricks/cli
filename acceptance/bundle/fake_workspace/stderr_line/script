@@ -1,0 +1,37 @@
+check_recorder
+
+# Nothing names a host, so the line is the same on every machine and is checked as printed,
+# before the harness's replacements.
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+export DATABRICKS_CONFIG_FILE=$TEST_TMP_DIR/.databrickscfg
+touch "$DATABRICKS_CONFIG_FILE"
+mkdir -p .databricks
+
+LINE='Using fake workspace "internal" in place of https://fake-workspace.test'
+
+# streams runs a command in fake mode and prints its exit code, how often the line is on
+# stderr and on stdout, and how many JSON values stdout holds when it is not empty.
+streams() {
+    set +e
+    fake "$@" > .databricks/stdout 2> .databricks/stderr
+    local code=$?
+    set -e
+    local json=""
+    if [ -s .databricks/stdout ] && jq -e . .databricks/stdout > /dev/null 2>&1; then
+        json=" json_values=$(jq -s length .databricks/stdout) object=$(jq -s '.[0] | type == "object"' .databricks/stdout)"
+    fi
+    echo "$*: exit=$code stderr=$(grep -cxF "$LINE" .databricks/stderr || true) stdout=$(grep -c 'Using fake workspace' .databricks/stdout || true)$json"
+}
+
+title "Once per command, on stderr only"
+streams $CLI bundle validate
+streams $CLI bundle validate -o json
+streams $CLI bundle plan -o json
+streams $CLI bundle deploy
+streams $CLI bundle summary -o json
+streams $CLI bundle run no_such_resource
+assert_no_requests
+
+title "An empty value selects the built-in fake"
+trace env DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE= $CLI bundle validate -o json | jq -r .bundle.name
+assert_no_requests

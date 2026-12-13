@@ -1,0 +1,8 @@
+# The backend fills in backend_type; setting it to that value explicitly changes nothing.
+envsubst < databricks.yml.tmpl > databricks.yml
+trap seed_edits_cleanup EXIT
+$CLI bundle deploy &> LOG.deploy
+
+title "edit: set backend_type to the backend's default"
+echo "      backend_type: DATABRICKS" >> databricks.yml
+compare_real_and_fake

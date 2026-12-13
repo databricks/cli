@@ -1,0 +1,12 @@
+check_recorder
+
+title "A body with the test server's error trigger is stored like any other"
+trace fake $CLI bundle deploy
+trace fake $CLI bundle summary -o json | jq -r .resources.jobs.foo.name
+assert_no_requests
+
+title "The test server's control routes are not there"
+trace musterr fake $CLI api post /__testserver/kill --json '{}'
+assert_no_requests
+trace musterr fake $CLI api post /__testserver/fault --json '{}'
+assert_no_requests

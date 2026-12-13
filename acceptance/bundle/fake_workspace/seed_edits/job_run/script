@@ -1,0 +1,7 @@
+# A job run that succeeded is not run again.
+envsubst < databricks.yml.tmpl > databricks.yml
+trap seed_edits_cleanup EXIT
+$CLI bundle deploy &> LOG.deploy
+
+title "no edit"
+compare_real_and_fake

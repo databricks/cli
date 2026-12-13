@@ -1,0 +1,19 @@
+
+=== deploy to the fake
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== deploy for real
+
+=== plan against the fake
+
+>>> fake [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Not seeding fake workspace "internal" from target "default": the fake already holds its own deployment of this target
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
