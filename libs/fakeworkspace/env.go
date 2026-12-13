@@ -1,24 +1,79 @@
 package fakeworkspace
 
 import (
+	"maps"
+	"slices"
+	"strings"
+
 	"github.com/databricks/databricks-sdk-go/config"
 )
 
-// ChildEnv returns the environment variables that configure a child process, such as the
-// Python code of a bundle, for a client configuration of a session (see [Session.NewConfig]).
-// It sets the host and the dummy token, and every other variable the SDK reads for
-// authentication to empty, so that a credential the CLI was started with does not reach the
-// child. EnvVar itself is inherited, so a CLI the child starts uses the same fake.
-func ChildEnv(cfg *config.Config) map[string]string {
+// HostEnvVar carries the host a fake stands in for to the processes a command starts in fake
+// workspace mode. A CLI started by such a process uses it as the identity before anything
+// else, so that it lands in the same fake as the command that started it.
+const HostEnvVar = "DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE_HOST"
+
+// childEnvPassThrough are the SDK attributes that neither select a workspace nor
+// authenticate, so a child inherits them. DATABRICKS_CLI_PATH lets a script run this CLI.
+var childEnvPassThrough = map[string]bool{
+	"cluster_id":            true,
+	"warehouse_id":          true,
+	"serverless_compute_id": true,
+	"databricks_cli_path":   true,
+	"oauth_callback_port":   true,
+	"debug_truncate_bytes":  true,
+	"debug_headers":         true,
+	"rate_limit":            true,
+}
+
+// ChildEnv returns the variables that configure a child process, such as a bundle script, an
+// artifact build or the bundle's Python code, in fake workspace mode. Every variable the SDK
+// reads for authentication is set to empty, except a dummy PAT for DefaultHost, so that an SDK
+// call made by the child fails instead of reaching the real workspace or picking up a profile
+// from .databrickscfg. host, the host the fake stands in for, goes into HostEnvVar; when it is
+// empty, the variable is left as the child inherits it. EnvVar itself is inherited.
+func ChildEnv(host string) map[string]string {
 	out := make(map[string]string)
 	for i := range config.ConfigAttributes {
-		attr := &config.ConfigAttributes[i]
-		for _, name := range attr.EnvVars {
+		if childEnvPassThrough[config.ConfigAttributes[i].Name] {
+			continue
+		}
+		for _, name := range config.ConfigAttributes[i].EnvVars {
 			out[name] = ""
 		}
-		if len(attr.EnvVars) > 0 && !attr.IsZero(cfg) {
-			out[attr.EnvVars[0]] = attr.GetString(cfg)
-		}
+	}
+	out["DATABRICKS_HOST"] = DefaultHost
+	out["DATABRICKS_TOKEN"] = DummyToken
+	out["DATABRICKS_AUTH_TYPE"] = "pat"
+	if host != "" {
+		out[HostEnvVar] = host
 	}
 	return out
+}
+
+// ChildEnviron applies ChildEnv(host) to base, an environment in the form of [os.Environ]. It
+// changes only the Databricks authentication variables and keeps the rest, proxies included.
+func ChildEnviron(base []string, host string) []string {
+	overrides := ChildEnv(host)
+	out := make([]string, 0, len(base)+len(overrides))
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		if _, ok := overrides[k]; ok {
+			continue
+		}
+		out = append(out, kv)
+	}
+	for _, k := range slices.Sorted(maps.Keys(overrides)) {
+		out = append(out, k+"="+overrides[k])
+	}
+	return out
+}
+
+// ChildHost is the host to pass to ChildEnv for the session s, which is nil before the
+// command has opened one.
+func ChildHost(s *Session) string {
+	if s == nil {
+		return ""
+	}
+	return s.Identity.Host
 }

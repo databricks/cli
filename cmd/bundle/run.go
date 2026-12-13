@@ -278,6 +278,15 @@ Example usage:
 }
 
 func scriptEnv(cmd *cobra.Command, b *bundle.Bundle) []string {
+	// In fake workspace mode the child gets no credential and no profile, and a CLI it starts
+	// finds the fake through the environment.
+	if childEnv := b.ChildProcessEnv(cmd.Context()); childEnv != nil {
+		if b.Config.Bundle.Target != "" {
+			childEnv = append(childEnv, env.TargetVariable+"="+b.Config.Bundle.Target)
+		}
+		return childEnv
+	}
+
 	out := auth.ProcessEnv(cmdctx.ConfigUsed(cmd.Context()))
 
 	// If user has specified a target, pass it to the child command.

@@ -43,6 +43,7 @@ func (m *script) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if err != nil {
 		return diag.FromErr(err)
 	}
+	executor.WithEnv(b.ChildProcessEnv(ctx))
 
 	cmd, err := executeHook(ctx, executor, command)
 	if err != nil {

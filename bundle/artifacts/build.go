@@ -46,7 +46,7 @@ func (m *build) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 		a := b.Config.Artifacts[artifactName]
 
 		if a.BuildCommand != "" {
-			err := doBuild(ctx, artifactName, a)
+			err := doBuild(ctx, artifactName, a, b.ChildProcessEnv(ctx))
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				break
@@ -101,7 +101,7 @@ func (m *build) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return nil
 }
 
-func doBuild(ctx context.Context, artifactName string, a *config.Artifact) error {
+func doBuild(ctx context.Context, artifactName string, a *config.Artifact, env []string) error {
 	cmdio.LogProgress(ctx, fmt.Sprintf("Building %s...", artifactName))
 
 	var executor *exec.Executor
@@ -119,6 +119,7 @@ func doBuild(ctx context.Context, artifactName string, a *config.Artifact) error
 		}
 		a.Executable = executor.ShellType()
 	}
+	executor.WithEnv(env)
 
 	out, err := executor.Exec(ctx, a.BuildCommand)
 	if err != nil {

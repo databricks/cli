@@ -78,6 +78,11 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 	if id.Host == "" {
 		id.Host = DefaultHost
 	}
+	host, err := NormalizeHost(id.Host)
+	if err != nil {
+		return nil, err
+	}
+	id.Host = host
 
 	s := &Session{Mode: mode, Identity: id, Root: root}
 
@@ -89,6 +94,9 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 		return existing, nil
 	}
 
+	if err := writeGitIgnore(root); err != nil {
+		return nil, fmt.Errorf("fake workspace mode: %w", err)
+	}
 	lock, err := acquireDirLock(ctx, s.Dir())
 	if err != nil {
 		return nil, err
@@ -113,6 +121,20 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 		fmt.Fprintln(os.Stderr, Announcement(mode, id.Host))
 	}
 	return s, nil
+}
+
+// NormalizeHost returns host as scheme and host only, such as https://my-workspace.test. A
+// host without a scheme gets https, as in the SDK.
+func NormalizeHost(host string) (string, error) {
+	h := strings.TrimSpace(host)
+	if !strings.Contains(h, "://") {
+		h = "https://" + h
+	}
+	u, err := url.Parse(h)
+	if err != nil || u.Host == "" {
+		return "", fmt.Errorf("fake workspace mode: invalid host %q", host)
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Host), nil
 }
 
 // Announcement is the line a command prints to stderr when it starts using a fake.

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go/config"
 )
 
@@ -21,6 +22,11 @@ import (
 // settings below cover what resolving would otherwise send: the host metadata lookup, and
 // any request on the client the SDK prepares for token refresh.
 func ResolveIdentity(ctx context.Context, cfg *config.Config) (Identity, error) {
+	// A CLI started by a command in fake workspace mode uses the fake that command uses.
+	if host := env.Get(ctx, HostEnvVar); host != "" && GetMode(ctx).Enabled {
+		return Identity{Host: host}, nil
+	}
+
 	cfg.HostMetadataResolver = func(context.Context, string) (*config.HostMetadata, error) {
 		return nil, nil
 	}

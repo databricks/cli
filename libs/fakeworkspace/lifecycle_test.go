@@ -201,3 +201,110 @@ func TestLockWaitsForRelease(t *testing.T) {
 	_, err := Open(ctx, id, root)
 	require.NoError(t, err)
 }
+
+// lockHeld reports whether another open file of the lock in dir is refused, that is, whether
+// some open file holds the lock.
+func lockHeld(t *testing.T, dir string) bool {
+	f, err := os.OpenFile(filepath.Join(dir, LockFileName), os.O_RDWR, 0)
+	require.NoError(t, err)
+	defer f.Close()
+	err = tryLockFile(f)
+	if errors.Is(err, errLockHeld) {
+		return true
+	}
+	require.NoError(t, err)
+	return false
+}
+
+// orderBackend records whether the lock was held while it was loading (started) and saving
+// (closed).
+type orderBackend struct {
+	stubBackend
+	t           *testing.T
+	dir         string
+	heldOnClose bool
+}
+
+func (b *orderBackend) Close(ctx context.Context) error {
+	b.heldOnClose = lockHeld(b.t, b.dir)
+	return nil
+}
+
+// The lock covers the whole of a command's use of the world: the load when the backend
+// starts, the command, and the save when it closes.
+func TestLockCoversLoadAndSave(t *testing.T) {
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	root := t.TempDir()
+	id := Identity{Host: "https://my-workspace.test"}
+	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
+
+	b := &orderBackend{t: t, dir: dir}
+	var heldOnStart bool
+	restore := SetBackendForTesting(func(context.Context, BackendOptions) (Backend, error) {
+		heldOnStart = lockHeld(t, dir)
+		return b, nil
+	})
+	defer restore()
+
+	_, err := Open(ctx, id, root)
+	require.NoError(t, err)
+	require.NoError(t, CloseAll(ctx))
+
+	assert.True(t, heldOnStart, "lock not held while the backend loads")
+	assert.True(t, b.heldOnClose, "lock not held while the backend saves")
+	assert.False(t, lockHeld(t, dir), "lock still held after close")
+}
+
+func TestOpenNormalizesHost(t *testing.T) {
+	useStubBackend(t)
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	var got BackendOptions
+	t.Cleanup(SetBackendForTesting(func(_ context.Context, opts BackendOptions) (Backend, error) {
+		got = opts
+		return &stubBackend{}, nil
+	}))
+
+	s, err := Open(ctx, Identity{Host: "My-Workspace.test/"}, t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, "https://my-workspace.test", s.Identity.Host)
+	assert.Equal(t, "https://my-workspace.test", got.Identity.Host)
+
+	_, err = Open(ctx, Identity{Host: "https://"}, t.TempDir())
+	assert.ErrorContains(t, err, "invalid host")
+}
+
+func TestLockHeldByParentCommand(t *testing.T) {
+	useStubBackend(t)
+	shortLockTimeout(t)
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	ctx = env.Set(ctx, HostEnvVar, "https://my-workspace.test")
+	root := t.TempDir()
+	id := Identity{Host: "https://my-workspace.test"}
+	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
+
+	startLockHolder(t, dir)
+	_, err := Open(ctx, id, root)
+	assert.ErrorContains(t, err, "likely the one that started this one")
+}
+
+func TestOpenWritesGitIgnore(t *testing.T) {
+	useStubBackend(t)
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+
+	root := t.TempDir()
+	_, err := Open(ctx, Identity{Host: "https://a.test"}, root)
+	require.NoError(t, err)
+	data, err := os.ReadFile(filepath.Join(root, ".databricks", ".gitignore"))
+	require.NoError(t, err)
+	assert.Equal(t, "*\n", string(data))
+
+	// An existing file is left as it is.
+	root = t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, ".databricks"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".databricks", ".gitignore"), []byte("custom\n"), 0o644))
+	_, err = Open(ctx, Identity{Host: "https://a.test"}, root)
+	require.NoError(t, err)
+	data, err = os.ReadFile(filepath.Join(root, ".databricks", ".gitignore"))
+	require.NoError(t, err)
+	assert.Equal(t, "custom\n", string(data))
+}
