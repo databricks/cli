@@ -244,13 +244,12 @@ func MayHint(ctx context.Context) bool {
 // telemetry event for each hint line shown, which makes a command that resolved
 // auth upload telemetry at exit.
 //
-// With skills.HintsEnabled, the hint depends on whether the command failed, so
-// MaybeHint returns a function to call with that once the command has ended.
-// Otherwise, when the auto-install after cmd may give the agent its tools (see
-// consent.InstallsFor), the hint is withheld the same way: the function
-// prints it unless the tooling is installed or the tools were turned down by
-// then. A failed command, a gate that turns out off or a failed install then
-// still gets the hint. Otherwise it returns nil.
+// The hint prints once the command has ended, so MaybeHint returns a function
+// to call then, with whether the command failed, or nil when no hint is due.
+// With skills.HintsEnabled the hint depends on that. Otherwise the function
+// prints the install text unless the agent got its tooling by then, from the
+// auto-updater that runs after the command, or the user turned the tools down
+// (a "no" to the skills prompt of `apps init`, say).
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
 	if !MayHint(ctx) {
 		return nil
@@ -306,22 +305,16 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if autoInstallOptedOut(ctx) {
 		return nil
 	}
-	// The auto-install after this command prints its own notice. The install
-	// text must not ask for an install that run already makes, so both lines
-	// are withheld while it may install. No marker is written until the hint
-	// prints.
-	if consent.InstallsFor != nil && consent.InstallsFor(cmd, hint.agentName) {
-		return func(bool) {
-			// The command may have turned the tools down (a "no" to the
-			// skills prompt of `apps init`).
-			if hint.installed(ctx) || autoInstallOptedOut(ctx) {
-				return
-			}
-			hint.show(ctx, key, native, textDue, msg)
+	// The auto-updater after this command may give the agent its tools, and
+	// the install text must not ask for an install that run already made, so
+	// the lines print once the command has ended. No marker is written until
+	// they print.
+	return func(bool) {
+		if hint.installed(ctx) || autoInstallOptedOut(ctx) {
+			return
 		}
+		hint.show(ctx, key, native, textDue, msg)
 	}
-	hint.show(ctx, key, native, textDue, msg)
-	return nil
 }
 
 // autoInstallOptedOut reports whether the user turned the Databricks AI tools

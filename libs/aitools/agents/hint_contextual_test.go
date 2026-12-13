@@ -223,7 +223,6 @@ func TestMaybeHint_ContextualHintPrintsAfterTheDeferredAutoInstallCheck(t *testi
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(contextualManifest), 0o644))
 	setClaudeAgent(t)
-	setInstallsFor(t, true)
 	ctx, stderr := claudeCtx(t, t.TempDir())
 	ctx = telemetry.WithNewLogger(ctx)
 	ctx = withContextualSkills(ctx, dir)

@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
-	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/versioncheck"
 	"github.com/spf13/cobra"
@@ -33,11 +32,6 @@ func main() {
 	}
 
 	updater := autoupdater.New(aitools.NewOnboarding(), autoupdater.Options{})
-	// `auth login` and the pre-run agent hint cannot import cmd/aitools or the
-	// autoupdater, so main.go wires their hooks.
-	consent.InstallsFor = func(c *cobra.Command, agentName string) bool {
-		return updater.InstallsFor(c.Context(), isAutoUpdateExempt(c), agentName)
-	}
 
 	ctx := context.Background()
 	err := cmd.New(ctx,

@@ -64,10 +64,6 @@ func askAtLogin(ctx context.Context, profile string) loginAnswer {
 	return askConsent(ctx, tools.newAgents(), profile)
 }
 
-func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
-	return testAutoUpdater().InstallsFor(cmd.Context(), skipsAutoInstall(cmd), agentName)
-}
-
 func autoUpdateAfterCommand(ctx context.Context, cmd *cobra.Command) os.Signal {
 	if skipsAutoInstall(cmd) {
 		return nil

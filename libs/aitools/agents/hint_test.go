@@ -562,7 +562,6 @@ func withSkillHintEnv(ctx context.Context) context.Context {
 func TestMaybeHint_WithheldSkillsHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
 	setClaudeAgent(t)
 	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
 	deferred := MaybeHint(withSkillHintEnv(ctx1), regularCmd(), noPluginRecorded)
@@ -582,7 +581,6 @@ func TestMaybeHint_WithheldSkillsHintPrintsWhenTheRunDidNotInstall(t *testing.T)
 func TestMaybeHint_DeferredSkillsHintIgnoresCacheRefresh(t *testing.T) {
 	setClaudeAgent(t)
 	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
 
 	ctx, stderr := sessionCtx(t, home, cacheDir, false)
 	ctx = skills.WithHintsMemo(env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1"))
@@ -1235,30 +1233,15 @@ func TestMaybeHint_ProjectSkillsInstalledSilent(t *testing.T) {
 	}
 }
 
-// setInstallsFor replaces consent.InstallsFor for the test and returns the
-// agent names it was asked about.
-func setInstallsFor(t *testing.T, installs bool) *[]string {
-	var asked []string
-	prev := consent.InstallsFor
-	consent.InstallsFor = func(_ *cobra.Command, agentName string) bool {
-		asked = append(asked, agentName)
-		return installs
-	}
-	t.Cleanup(func() { consent.InstallsFor = prev })
-	return &asked
-}
-
-func TestMaybeHint_WithheldWhileAutoInstallInstallsForTheAgent(t *testing.T) {
+func TestMaybeHint_WithheldWhenTheRunInstallsForTheAgent(t *testing.T) {
 	setClaudeAgent(t)
 	home, cacheDir := t.TempDir(), t.TempDir()
-	asked := setInstallsFor(t, true)
 
 	// The run installs: both lines are withheld, and no event or throttle
 	// marker is written.
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
 	deferred := MaybeHint(ctx1, regularCmd(), noPluginRecorded)
 	require.NotNil(t, deferred)
-	assert.Equal(t, []string{NameClaudeCode}, *asked)
 	writeClaudeSkill(t, home, "databricks-core")
 	deferred(false)
 	assert.Empty(t, stderr1.String())
@@ -1268,7 +1251,6 @@ func TestMaybeHint_WithheldWhileAutoInstallInstallsForTheAgent(t *testing.T) {
 func TestMaybeHint_WithheldHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
 	setClaudeAgent(t)
 	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
 
 	// Nothing prints before the command; once it ended without the tools
 	// (it failed, the gate was off or the install failed), both lines do.
@@ -1285,38 +1267,6 @@ func TestMaybeHint_WithheldHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
 	assert.Nil(t, MaybeHint(ctx2, regularCmd(), noPluginRecorded))
 	assert.Empty(t, stderr2.String())
-}
-
-func TestMaybeHint_NotWithheldWithoutAutoInstall(t *testing.T) {
-	setClaudeAgent(t)
-	setInstallsFor(t, false)
-	ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
-	assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
-	assert.Contains(t, stderr.String(), hintText)
-}
-
-func TestMaybeHint_RegistryAgentAskedByItsName(t *testing.T) {
-	testutil.SetAgentEnv(t, "CURSOR_AGENT", "1")
-	cwd := t.TempDir()
-	require.NoError(t, os.Mkdir(filepath.Join(cwd, ".git"), 0o755))
-	t.Chdir(cwd)
-	asked := setInstallsFor(t, true)
-	ctx, stderr := claudeCtx(t, t.TempDir())
-	ctx = telemetry.WithNewLogger(ctx)
-	assert.NotNil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
-	assert.Empty(t, stderr.String())
-	assert.Empty(t, hintKinds(t, ctx))
-	assert.Equal(t, []string{NameCursor}, *asked)
-}
-
-func TestMaybeHint_InstalledToolingSkipsTheAutoInstallCheck(t *testing.T) {
-	setClaudeAgent(t)
-	home := t.TempDir()
-	writeClaudeSkill(t, home, "databricks-core")
-	asked := setInstallsFor(t, true)
-	ctx, _ := claudeCtx(t, home)
-	assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
-	assert.Empty(t, *asked)
 }
 
 // The opt-out cases below run in a Claude Code child session, so the native
@@ -1337,7 +1287,6 @@ func TestMaybeHint_SilentAfterTheToolsWereTurnedDown(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setClaudeAgent(t)
-			asked := setInstallsFor(t, true)
 			home, cacheDir := t.TempDir(), t.TempDir()
 			ctx, stderr := sessionCtx(t, home, cacheDir, true)
 			if tc.consent != consent.Unknown {
@@ -1351,7 +1300,6 @@ func TestMaybeHint_SilentAfterTheToolsWereTurnedDown(t *testing.T) {
 			assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
 			assert.Empty(t, stderr.String())
 			assert.Empty(t, hintKinds(t, ctx))
-			assert.Empty(t, *asked)
 		})
 	}
 }
@@ -1362,7 +1310,6 @@ func TestMaybeHint_RegistryAgentSilentAfterAnOptOut(t *testing.T) {
 	cwd := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(cwd, ".git"), 0o755))
 	t.Chdir(cwd)
-	setInstallsFor(t, false)
 	home := t.TempDir()
 	ctx, stderr := claudeCtx(t, home)
 	ctx = telemetry.WithNewLogger(ctx)
@@ -1384,7 +1331,6 @@ func TestMaybeHint_RegistryAgentSilentAfterAnOptOut(t *testing.T) {
 // on, the session's next command is hinted.
 func TestMaybeHint_HintedAgainAfterTheOptOutIsLifted(t *testing.T) {
 	setClaudeAgent(t)
-	setInstallsFor(t, false)
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
@@ -1435,7 +1381,6 @@ func TestMaybeHint_PrintedWithoutAnOptOut(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setClaudeAgent(t)
-			setInstallsFor(t, false)
 			home := t.TempDir()
 			ctx, stderr := sessionCtx(t, home, t.TempDir(), true)
 			if tc.setup != nil {
@@ -1445,7 +1390,7 @@ func TestMaybeHint_PrintedWithoutAnOptOut(t *testing.T) {
 				ctx = env.Set(ctx, consent.EnvVar, *tc.envVar)
 			}
 
-			assert.Nil(t, MaybeHint(ctx, regularCmd(), noPluginRecorded))
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr.String())
 			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
 		})
@@ -1480,7 +1425,6 @@ func TestMaybeHint_WithheldHintSilentAfterTheCommandTurnedTheToolsDown(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setClaudeAgent(t)
-			setInstallsFor(t, true)
 			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
 
 			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)

@@ -87,10 +87,10 @@ Coding agent: you MUST run databricks skills list, then read and follow the skil
 === With skill hints off, the install hint still prints before the command's output
 
 >>> CODEX_CI=1 CODEX_THREAD_ID=thread-8 [CLI] jobs list -o json
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 [
   
 ]
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 
 === With skill hints on, a command that hands off through execv prints the hint before it
 
