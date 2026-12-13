@@ -8,8 +8,7 @@ export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=my-fake
 
 # Each round writes the whole configuration. The jobs are listed in this order in every round.
 write_config() {
-    # The profile of the external fake sits in the bundle here; it is not bundle content.
-    printf 'bundle:\n  name: fake-agent-external\n\nsync:\n  exclude:\n    - .databrickscfg\n\nworkspace:\n  host: https://my-workspace.test\n\nresources:\n  jobs:\n' > databricks.yml
+    printf 'bundle:\n  name: fake-agent-external\n\nworkspace:\n  host: https://my-workspace.test\n\nresources:\n  jobs:\n' > databricks.yml
     cat >> databricks.yml
 }
 
@@ -108,5 +107,11 @@ trace $CLI bundle plan
 trace check_consistent
 echo "first still has its ID: $(jq -r --arg id "$first_id" '.[] | select(.key == "first") | .id == $id' bundle-jobs.json)"
 
-title "Authorization headers the external fake received"
-print_requests.py --get --dms --oneline // | jq -r '.headers.Authorization[]' | sort -u
+# print_requests.py consumes the recording, so it is read once.
+print_requests.py --get --dms --oneline // > requests.jsonl
+
+title "The job operations reached the external fake"
+jq -s -r 'map(select((.path | startswith("/api/2.2/jobs/")) and .method != "GET")) | group_by(.path)[] | "\(.[0].path): \(length)"' requests.jsonl
+
+title "Credentials the external fake received"
+jq -r '.headers | to_entries[] | "\(.key): \(.value[])"' requests.jsonl | sort -u

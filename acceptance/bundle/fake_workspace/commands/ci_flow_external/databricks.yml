@@ -1,11 +1,6 @@
 bundle:
   name: fake-ci-external
 
-sync:
-  # The test keeps the external fake's profile in the bundle; it is not bundle content.
-  exclude:
-    - .databrickscfg
-
 workspace:
   host: https://my-workspace.test
 

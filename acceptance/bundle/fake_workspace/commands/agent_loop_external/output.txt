@@ -105,5 +105,10 @@ Using fake workspace "my-fake" in place of https://my-workspace.test
 {"deployed":["first","second"],"not_deployed":[]}
 first still has its ID: true
 
-=== Authorization headers the external fake received
-Bearer fake-workspace-token
+=== The job operations reached the external fake
+/api/2.2/jobs/create: 4
+/api/2.2/jobs/delete: 1
+/api/2.2/jobs/reset: 2
+
+=== Credentials the external fake received
+Authorization: Bearer fake-workspace-token

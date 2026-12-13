@@ -1,10 +1,6 @@
 bundle:
   name: fake-agent-external
 
-sync:
-  exclude:
-    - .databrickscfg
-
 workspace:
   host: https://my-workspace.test
 

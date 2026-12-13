@@ -11,6 +11,11 @@ Created jobs.renamed
 Files: 1 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
+=== The profile was not uploaded with the bundle's files
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Using fake workspace "my-fake" in place of https://my-workspace.test
+["databricks.yml"]
+
 === The fake's local state is ignored by git, so it survives the checkout
 
 >>> git status --porcelain --ignored .databricks
@@ -48,5 +53,10 @@ Using fake workspace "my-fake" in place of https://my-workspace.test
 >>> jq -c .plan | to_entries | map({key, action: .value.action}) | sort_by(.key) pr.plan.json
 [{"key":"resources.jobs.added","action":"create"},{"key":"resources.jobs.keep","action":"skip"},{"key":"resources.jobs.removed","action":"delete"},{"key":"resources.jobs.renamed","action":"update"}]
 
-=== Authorization headers the external fake received
-Bearer fake-workspace-token
+=== The job operations reached the external fake
+POST /api/2.2/jobs/create keep
+POST /api/2.2/jobs/create old name
+POST /api/2.2/jobs/create removed
+
+=== Credentials the external fake received
+Authorization: Bearer fake-workspace-token

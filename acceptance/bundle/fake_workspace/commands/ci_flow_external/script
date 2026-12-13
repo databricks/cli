@@ -1,9 +1,11 @@
 # The CI flow of ci_flow, with an external fake: the harness's test server plays the fake "my-fake"
 # standing in for https://my-workspace.test. Requests reach it by design; none may carry a credential
-# other than the dummy token.
+# other than the dummy token. A token in the environment and one in the profile, which sits inside
+# the bundle here, must both stay away from it.
 envsubst < .databrickscfg > cfg.tmp && mv cfg.tmp .databrickscfg
 export DATABRICKS_CONFIG_FILE=.databrickscfg
-unset DATABRICKS_HOST DATABRICKS_TOKEN
+unset DATABRICKS_HOST
+export DATABRICKS_TOKEN=env-token-not-for-the-fake
 export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=my-fake
 
 git-repo-init
@@ -13,10 +15,6 @@ git checkout -qb pr
 cat > databricks.yml <<EOF
 bundle:
   name: fake-ci-external
-
-sync:
-  exclude:
-    - .databrickscfg
 
 workspace:
   host: https://my-workspace.test
@@ -36,6 +34,10 @@ git checkout -q main
 title "Deploy main to the external fake"
 trace $CLI bundle deploy
 
+title "The profile was not uploaded with the bundle's files"
+files_path=$($CLI bundle summary -o json | jq -r '.workspace.file_path')
+$CLI workspace list "$files_path" -o json | jq -c '[.[].path | split("/") | last] | sort'
+
 title "The fake's local state is ignored by git, so it survives the checkout"
 trace git status --porcelain --ignored .databricks
 trace git checkout -q pr
@@ -49,5 +51,11 @@ $CLI bundle plan -o json > pr.plan.json
 trace jq -c '.fake_workspace' pr.plan.json
 trace jq -c '.plan | to_entries | map({key, action: .value.action}) | sort_by(.key)' pr.plan.json
 
-title "Authorization headers the external fake received"
-print_requests.py --get --dms --oneline // | jq -r '.headers.Authorization[]' | sort -u
+# print_requests.py consumes the recording, so it is read once.
+print_requests.py --get --dms --oneline // > requests.jsonl
+
+title "The job operations reached the external fake"
+jq -r 'select(.path | startswith("/api/2.2/jobs/")) | select(.method != "GET") | "\(.method) \(.path) \(.body.name // .body.new_settings.name // "")"' requests.jsonl | sort
+
+title "Credentials the external fake received"
+jq -r '.headers | to_entries[] | "\(.key): \(.value[])"' requests.jsonl | sort -u
