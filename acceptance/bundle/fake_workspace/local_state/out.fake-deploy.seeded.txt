@@ -1,0 +1,8 @@
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "default": 1 resources
+Bundle "fake-workspace-local-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default/files...
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged

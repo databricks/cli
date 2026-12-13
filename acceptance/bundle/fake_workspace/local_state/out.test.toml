@@ -1,2 +1,3 @@
 Cloud = false
-EnvMatrix.DMS = [""]
+EnvMatrix.DMS = ["", "true"]
+EnvMatrix.SEEDING = ["seeded", "unseeded"]
