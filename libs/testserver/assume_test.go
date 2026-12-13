@@ -18,6 +18,7 @@ func TestAssumeMakesEachKindOnce(t *testing.T) {
 		AssumedJob:                     "nightly",
 		AssumedServicePrincipal:        "deploy-bot",
 		AssumedNotificationDestination: "on-call",
+		AssumedPipeline:                "ingest",
 		AssumedVolume:                  "main.Default.My_Volume",
 	} {
 		t.Run(kind, func(t *testing.T) {

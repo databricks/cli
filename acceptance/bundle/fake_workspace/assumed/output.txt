@@ -5,6 +5,7 @@
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
@@ -17,6 +18,7 @@ Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspac
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
@@ -32,6 +34,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
@@ -44,6 +47,7 @@ Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspac
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
@@ -62,6 +66,7 @@ Destroy: 1 deleted
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
@@ -82,6 +87,7 @@ Validation OK!
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
@@ -105,6 +111,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
@@ -124,6 +131,7 @@ true
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace

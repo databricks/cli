@@ -17,6 +17,7 @@ const (
 	AssumedServicePrincipal = "service_principal"
 
 	AssumedNotificationDestination = "notification_destination"
+	AssumedPipeline                = "pipeline"
 	AssumedVolume                  = "volume"
 	AssumedWarehouse               = "warehouse"
 )
@@ -150,6 +151,23 @@ var assumables = map[string]assumable{
 			return s.NotificationDestinationsCreate(assumeRequest(map[string]any{
 				"display_name": name,
 				"config":       map[string]any{"email": map[string]any{"addresses": []string{}}},
+			})), nil
+		},
+	},
+	AssumedPipeline: {
+		find: func(s *FakeWorkspace, name string) []string {
+			var ids []string
+			for id, p := range s.Pipelines {
+				if p.Name == name {
+					ids = append(ids, id)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.PipelineCreate(assumeRequest(map[string]any{
+				"name":       name,
+				"serverless": true,
 			})), nil
 		},
 	},

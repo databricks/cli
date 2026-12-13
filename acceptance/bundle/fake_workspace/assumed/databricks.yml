@@ -38,6 +38,9 @@ variables:
   on_call:
     lookup:
       notification_destination: on-call
+  ingest_id:
+    lookup:
+      pipeline: ingest
 
 resources:
   jobs:
@@ -54,3 +57,6 @@ resources:
         - task_key: run_other
           run_job_task:
             job_id: ${var.other_job_id}
+        - task_key: refresh
+          pipeline_task:
+            pipeline_id: ${var.ingest_id}
