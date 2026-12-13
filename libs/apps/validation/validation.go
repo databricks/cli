@@ -60,6 +60,10 @@ func (vr *ValidateResult) String() string {
 // ValidateOptions configures validation behavior.
 type ValidateOptions struct {
 	SkipTests bool // Skip running tests for faster validation
+
+	// Env is the environment of the commands the validation runs, in the form of os.Environ.
+	// Nil means this process's environment.
+	Env []string
 }
 
 // Validation defines the interface for project validation strategies.

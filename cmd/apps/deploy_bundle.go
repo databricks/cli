@@ -91,7 +91,7 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 			if len(args) == 0 {
 				b := root.TryConfigureBundle(cmd)
 				if b != nil {
-					return runBundleDeploy(cmd, opts)
+					return runBundleDeploy(cmd, b, opts)
 				}
 			}
 
@@ -144,8 +144,9 @@ Examples:
 	}
 }
 
-// runBundleDeploy executes the enhanced deployment flow for project directories.
-func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
+// runBundleDeploy executes the enhanced deployment flow for project directories. project is
+// the project's bundle as configured for the command; it sets the environment of the validation.
+func runBundleDeploy(cmd *cobra.Command, project *bundle.Bundle, opts bundleDeployOptions) error {
 	ctx := cmd.Context()
 
 	workDir, err := os.Getwd()
@@ -155,15 +156,13 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 
 	// Step 1: Validate project (unless skipped)
 	if !opts.skipValidation {
-		// The validation runs the project's own build with the environment of this shell,
-		// credentials included, which fake workspace mode does not pass on.
-		if err := root.RefuseInFakeWorkspace(cmd, "validating a project runs its build outside the fake workspace; pass --skip-validation"); err != nil {
-			return err
-		}
 		validator := validation.GetProjectValidator(workDir)
 		if validator != nil {
 			vopts := validation.ValidateOptions{
 				SkipTests: opts.skipTests,
+				// The validation runs the project's own code, which in fake workspace mode
+				// gets no Databricks credential, as the bundle's scripts and builds do.
+				Env: project.ChildProcessEnv(ctx),
 			}
 			result, err := validator.Validate(ctx, workDir, vopts)
 			if err != nil {
