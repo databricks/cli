@@ -370,8 +370,8 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(health.status, "failure")
         self.assertEqual([(failure["id"], failure["run_attempt"]) for failure in health.failures], [(100, 10)])
         self.assertEqual(len(self.api.reads), 3)
-        # A streak cut short by the budget cannot alert, so the log has to say it was cut short.
-        self.assertIn("build: main history scan stopped at the limit of 3 API reads", output.getvalue())
+        # A streak cut short by the budget cannot alert, so the run is annotated with a warning.
+        self.assertIn("::warning::build: main history scan stopped at the limit of 3 API reads", output.getvalue())
 
     def test_history_budget_includes_job_pages(self):
         self.api.jobs[100, 1] = [{"name": "changes", "conclusion": "success"}] * 300 + [
