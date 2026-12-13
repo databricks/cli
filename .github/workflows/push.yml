@@ -98,9 +98,7 @@ jobs:
         # When combined in a single object, "runs-on" errors with "Unexpected value 'name'".
         os:
           - name: linux
-            runner:
-              group: databricks-protected-runner-group-large
-              labels: linux-ubuntu-latest-large
+            runner: compiler-8cpu
 
           - name: windows
             runner:
