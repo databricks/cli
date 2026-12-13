@@ -127,6 +127,18 @@ func TestExternalBackendProfileErrors(t *testing.T) {
 	}
 }
 
+func TestExternalBackendDialsOnlyLoopback(t *testing.T) {
+	srv, _ := newRecordingFake(t)
+	ctx := withConfigFile(t, "[my-fake]\nhost = "+srv.URL+"\n")
+	b, err := newExternalBackend(ctx, BackendOptions{Name: "my-fake", Identity: Identity{Host: "https://my-workspace.test"}})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = b.Close(ctx) })
+
+	// The address is checked before the connection is made, so this fails at once.
+	_, err = b.(*externalBackend).transport.DialContext(ctx, "tcp", "192.0.2.1:80")
+	assert.ErrorContains(t, err, "192.0.2.1:80 is not a loopback address")
+}
+
 func TestIsLoopbackHost(t *testing.T) {
 	for host, want := range map[string]bool{
 		"127.0.0.1":   true,

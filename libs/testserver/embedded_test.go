@@ -77,6 +77,8 @@ func TestEmbeddedTestOnlyEndpointsAbsent(t *testing.T) {
 		"/__testserver/genie/agents/abc/move",
 		"/__testserver/git-webhooks/webhook-triggers/abc/attempts",
 		"/driver-proxy-api/o/1/cluster/22/ssh",
+		"/api/2.0/fs/create-upload-part-urls",
+		"/api/2.0/fs/create-download-url",
 	} {
 		status, body := call(t, e, "POST", embeddedTestHost+path, "", `{"pattern": "GET /api/2.0/preview/scim/v2/Me"}`)
 		assert.Equal(t, http.StatusNotImplemented, status, path)

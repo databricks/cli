@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/databricks/cli/libs/databrickscfg/profile"
@@ -44,23 +45,25 @@ func newExternalBackend(ctx context.Context, opts BackendOptions) (Backend, erro
 		return nil, fmt.Errorf("%s=%s: invalid workspace host %q", EnvVar, opts.Name, opts.Identity.Host)
 	}
 
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	dialer := &net.Dialer{
+		Timeout: 10 * time.Second,
+		// A name such as localhost resolves through the system. Control sees the resolved
+		// address before the connection is made, and refuses one that is not loopback.
+		Control: func(network, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+				return fmt.Errorf("%s=%s: %s is not a loopback address", EnvVar, opts.Name, address)
+			}
+			return nil
+		},
+	}
 	transport := &http.Transport{
 		// No proxy: the fake is on this machine, and nothing may leave it.
-		Proxy: nil,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			conn, err := dialer.DialContext(ctx, network, addr)
-			if err != nil {
-				return nil, err
-			}
-			// A name such as localhost resolves through the system; only a loopback peer
-			// is accepted.
-			if !isLoopbackAddr(conn.RemoteAddr()) {
-				conn.Close()
-				return nil, fmt.Errorf("%s=%s: %s is not a loopback address", EnvVar, opts.Name, conn.RemoteAddr())
-			}
-			return conn, nil
-		},
+		Proxy:                 nil,
+		DialContext:           dialer.DialContext,
 		ForceAttemptHTTP2:     false,
 		MaxIdleConnsPerHost:   16,
 		IdleConnTimeout:       30 * time.Second,
@@ -101,11 +104,6 @@ func isLoopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
-}
-
-func isLoopbackAddr(addr net.Addr) bool {
-	tcp, ok := addr.(*net.TCPAddr)
-	return ok && tcp.IP.IsLoopback()
 }
 
 // RoundTrip sends a request addressed to the workspace to the fake, still addressed to the

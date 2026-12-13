@@ -166,7 +166,7 @@ func (e *Embedded) handle(router *Router, r *http.Request) (rec *httptest.Respon
 				fmt.Sprintf("the built-in fake workspace failed on %s %s: %v", r.Method, r.URL.Path, p))
 		}
 	}()
-	if isTestOnlyPath(r.URL.Path) {
+	if isRefusedPath(r.URL.Path) {
 		writeNotModeled(rec, r)
 	} else {
 		router.ServeHTTP(rec, r)
@@ -246,10 +246,19 @@ func (e *Embedded) serve(w http.ResponseWriter, r *http.Request, handler Handler
 	}
 }
 
-// isTestOnlyPath reports whether a path belongs to the endpoints tests use to steer the
-// server, or to the SSH tunnel, which starts an sshd.
-func isTestOnlyPath(path string) bool {
-	return strings.HasPrefix(path, "/__testserver/") || strings.HasPrefix(path, "/driver-proxy-api/")
+// presignedURLPaths mint presigned URLs. A client sends those through an HTTP client of its
+// own, not the fake's transport, so an embedded server mints none, even for a client that does
+// not ask /api/2.0/fs/endpoints first.
+var presignedURLPaths = map[string]bool{
+	"/api/2.0/fs/create-upload-part-urls": true,
+	"/api/2.0/fs/create-download-url":     true,
+}
+
+// isRefusedPath reports whether an embedded server refuses a path: the endpoints tests use to
+// steer the server, the SSH tunnel, which starts an sshd, and the routes that mint presigned
+// URLs.
+func isRefusedPath(path string) bool {
+	return strings.HasPrefix(path, "/__testserver/") || strings.HasPrefix(path, "/driver-proxy-api/") || presignedURLPaths[path]
 }
 
 // writeNotModeled answers a request the server has no handler for. 501 is not retried by the
