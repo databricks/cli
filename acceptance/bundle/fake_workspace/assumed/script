@@ -1,0 +1,19 @@
+check_recorder
+
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+
+title "The fake assumes the objects the bundle names exist, and says so"
+trace $CLI bundle validate -o json | jq -S '.variables | map_values(.value)' > out.first.json
+
+title "Every command that relies on them says so again, and resolves the same IDs"
+trace $CLI bundle deploy
+trace $CLI bundle validate -o json | jq -S '.variables | map_values(.value)' > out.second.json
+trace diff out.first.json out.second.json
+rm out.first.json out.second.json
+
+trace $CLI bundle destroy --auto-approve
+
+title "An artifact path in a volume the bundle does not define"
+trace $CLI bundle validate -t volume
+
+assert_no_requests

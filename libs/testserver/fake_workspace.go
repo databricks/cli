@@ -251,6 +251,13 @@ type FakeWorkspace struct {
 	// (see WorkspaceID). Zero reports TestWorkspaceID.
 	workspaceID int64
 
+	// assumeMu makes Assume's check and creation one step (see Assume).
+	assumeMu sync.Mutex
+
+	// Assumed are the objects Assume made because a bundle expected them to exist, by kind and
+	// then name. A command that relies on one says so, however long ago it was made.
+	Assumed map[string]map[string]bool
+
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
@@ -391,9 +398,10 @@ type FakeWorkspace struct {
 	sshTunnelHostPublicKey []byte
 }
 
-// WorkspaceID is the ID the workspace reports wherever the real API reports one.
+// WorkspaceID is the ID the workspace reports wherever the real API reports one. A request
+// without a bearer token, such as one with basic auth, has no workspace: it gets the test value.
 func (s *FakeWorkspace) WorkspaceID() int64 {
-	if s.workspaceID != 0 {
+	if s != nil && s.workspaceID != 0 {
 		return s.workspaceID
 	}
 	return TestWorkspaceID

@@ -1,0 +1,44 @@
+bundle:
+  name: fake-assumed
+
+targets:
+  default:
+    default: true
+  volume:
+    workspace:
+      # A volume the bundle does not define: the fake assumes it exists.
+      artifact_path: /Volumes/main/default/my_artifacts
+
+variables:
+  warehouse_id:
+    lookup:
+      warehouse: Shared Unity Catalog Serverless
+  # The same warehouse again: one line for it.
+  warehouse_again:
+    lookup:
+      warehouse: Shared Unity Catalog Serverless
+  cluster_id:
+    lookup:
+      cluster: shared cluster
+  policy_id:
+    lookup:
+      cluster_policy: a policy
+  pool_id:
+    lookup:
+      instance_pool: a pool
+  other_job_id:
+    lookup:
+      job: nightly
+
+resources:
+  jobs:
+    foo:
+      name: foo
+      tasks:
+        - task_key: nb
+          existing_cluster_id: ${var.cluster_id}
+          notebook_task:
+            notebook_path: ./nb.py
+        - task_key: run_other
+          run_job_task:
+            job_id: ${var.other_job_id}

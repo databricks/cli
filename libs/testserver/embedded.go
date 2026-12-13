@@ -111,6 +111,7 @@ func NewEmbedded(ctx context.Context, opts EmbeddedOptions) (*Embedded, error) {
 			"workspace_id":  strconv.FormatInt(workspace.WorkspaceID(), 10),
 		}
 	})
+	addEmbeddedListHandlers(s)
 	AddDefaultHandlers(s)
 	return e, nil
 }
