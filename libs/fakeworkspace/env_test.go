@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
-	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
@@ -129,15 +128,15 @@ func TestNormalizeHost(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// envContext returns a context whose environment is environ, as a child started with it sees.
+// envContext makes this process's environment environ, as a child started with it sees, and
+// returns the test's context.
 func envContext(t *testing.T, environ []string) context.Context {
 	testutil.CleanupEnvironment(t)
-	ctx := t.Context()
 	for _, kv := range environ {
 		k, v, _ := strings.Cut(kv, "=")
-		ctx := env.Set(ctx, k, v)
+		t.Setenv(k, v)
 	}
-	return ctx
+	return t.Context()
 }
 
 // A CLI that a child of a command on an external fake starts uses the same fake: the same
@@ -159,9 +158,8 @@ func TestNestedCLIFindsSameExternalFake(t *testing.T) {
 	assert.Equal(t, parent.Identity, id)
 	assert.Equal(t, parent.Dir(), (&Session{Mode: GetMode(ctx), Identity: id, Root: "/bundle"}).Dir())
 
-	// The external backend reads where the fake listens from this profile.
-	profiles, err := profile.GetProfiler(ctx).LoadProfiles(ctx, profile.WithName("my-fake"))
+	// The external backend finds where the fake listens in the same file.
+	fake, err := externalFakeURL(ctx, GetMode(ctx).Name)
 	require.NoError(t, err)
-	require.Len(t, profiles, 1)
-	assert.Equal(t, "http://127.0.0.1:8080", profiles[0].Host)
+	assert.Equal(t, "http://127.0.0.1:8080", fake.String())
 }
