@@ -528,7 +528,7 @@ func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostic
 			return fmt.Errorf("failed to render template: %w", err)
 		}
 		if err := w.Flush(); err != nil {
-			return fmt.Errorf("failed to render template: %w", err)
+			return fmt.Errorf("failed to write diagnostic: %w", err)
 		}
 	}
 
