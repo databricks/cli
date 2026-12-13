@@ -31,8 +31,23 @@ type Mode struct {
 	Name string
 }
 
-// GetMode reads the mode from the environment.
+type fixedModeKey struct{}
+
+// WithFixedMode reads the mode once and stores it in the context, so that nothing the command
+// does later, such as loading a bundle, can switch it on or off.
+func WithFixedMode(ctx context.Context) context.Context {
+	return context.WithValue(ctx, fixedModeKey{}, readMode(ctx))
+}
+
+// GetMode returns the mode stored by WithFixedMode, or reads it from the environment.
 func GetMode(ctx context.Context) Mode {
+	if m, ok := ctx.Value(fixedModeKey{}).(Mode); ok {
+		return m
+	}
+	return readMode(ctx)
+}
+
+func readMode(ctx context.Context) Mode {
 	name, ok := env.Lookup(ctx, EnvVar)
 	if !ok {
 		return Mode{}

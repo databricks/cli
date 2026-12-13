@@ -1,10 +1,12 @@
 package testserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +17,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 )
 
@@ -59,6 +62,9 @@ func NewEmbedded(ctx context.Context, opts EmbeddedOptions) (*Embedded, error) {
 	t := &embeddedT{ctx: ctx, logf: opts.Logf}
 	workspace := NewFakeWorkspace(host, embeddedToken)
 	workspace.noTaskExecution = true
+	// Only Files API 2.0, at the workspace host. A client sends presigned URLs, which the
+	// default list offers, through a client of its own that does not use the fake's transport.
+	workspace.filesAPI.SetEndpoints([]string{filesapi.EndpointFilesAPI2})
 
 	e := &Embedded{
 		workspace:     workspace,
@@ -113,12 +119,20 @@ func (e *Embedded) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("the built-in fake workspace does not answer requests to %s", req.URL.Host)
 	}
 
+	// Read here so that a body the client fails to send fails the request: the handlers would
+	// log the error and go on with what they got.
+	var body []byte
+	if req.Body != nil {
+		var err error
+		body, err = io.ReadAll(req.Body)
+		if err != nil {
+			return nil, fmt.Errorf("reading the body of %s %s: %w", req.Method, req.URL.Path, err)
+		}
+	}
+
 	// The router clears RawPath; the caller's request must stay as it was.
 	r := req.Clone(req.Context())
-	r.Body = req.Body
-	if r.Body == nil {
-		r.Body = http.NoBody
-	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
 
 	rec := e.handle(router, r)
 	resp := rec.Result()
