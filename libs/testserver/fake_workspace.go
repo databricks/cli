@@ -350,6 +350,9 @@ type FakeWorkspace struct {
 
 	Groups map[string]iam.Group
 
+	// ServicePrincipals are the workspace's SCIM service principals, by ID.
+	ServicePrincipals map[string]iam.ServicePrincipal
+
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance

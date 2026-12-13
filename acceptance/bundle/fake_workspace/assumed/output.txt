@@ -4,6 +4,7 @@
 >>> [CLI] bundle validate -o json
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
@@ -14,6 +15,7 @@ Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspac
 >>> [CLI] bundle deploy
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
@@ -27,6 +29,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle validate -o json
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
@@ -37,6 +40,7 @@ Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspac
 >>> [CLI] bundle destroy --auto-approve
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
@@ -53,6 +57,7 @@ Destroy: 1 deleted
 >>> [CLI] bundle validate -t volume
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
@@ -65,3 +70,68 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/volume
 
 Validation OK!
+
+=== run_as a service principal the bundle looks up
+
+>>> [CLI] bundle deploy -t run_as
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming job "nightly" exists in the fake workspace
+Assuming cluster policy "a policy" exists in the fake workspace
+Assuming instance pool "a pool" exists in the fake workspace
+Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
+Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+  in databricks.yml:13:7
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: [UUID]
+      level: CAN_VIEW
+
+Bundle "fake-assumed" path: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/run_as
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-assumed/run_as/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle summary -t run_as -o json
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming job "nightly" exists in the fake workspace
+Assuming cluster policy "a policy" exists in the fake workspace
+Assuming instance pool "a pool" exists in the fake workspace
+Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
+Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+  in databricks.yml:13:7
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: [UUID]
+      level: CAN_VIEW
+
+true
+
+>>> [CLI] bundle destroy -t run_as --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming job "nightly" exists in the fake workspace
+Assuming cluster policy "a policy" exists in the fake workspace
+Assuming instance pool "a pool" exists in the fake workspace
+Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
+Warning: run_as identity "[UUID]" is not in bundle top-level permissions
+  in databricks.yml:13:7
+
+Add a top-level permission so this identity can access deployed files and resources:
+  permissions:
+    - service_principal_name: [UUID]
+      level: CAN_VIEW
+
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/run_as
+
+Destroy: 1 deleted

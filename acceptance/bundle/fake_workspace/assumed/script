@@ -16,4 +16,9 @@ trace $CLI bundle destroy --auto-approve
 title "An artifact path in a volume the bundle does not define"
 trace $CLI bundle validate -t volume
 
+title "run_as a service principal the bundle looks up"
+trace $CLI bundle deploy -t run_as
+trace $CLI bundle summary -t run_as -o json | jq -r '.run_as.service_principal_name | test("^[0-9a-f-]{36}$")'
+trace $CLI bundle destroy -t run_as --auto-approve
+
 assert_no_requests

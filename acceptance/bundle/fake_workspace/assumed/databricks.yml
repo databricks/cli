@@ -8,6 +8,9 @@ targets:
     workspace:
       # A volume the bundle does not define: the fake assumes it exists.
       artifact_path: /Volumes/main/default/my_artifacts
+  run_as:
+    run_as:
+      service_principal_name: ${var.deployer}
 
 variables:
   warehouse_id:
@@ -29,6 +32,9 @@ variables:
   other_job_id:
     lookup:
       job: nightly
+  deployer:
+    lookup:
+      service_principal: deploy-bot
 
 resources:
   jobs:

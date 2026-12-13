@@ -10,12 +10,13 @@ import (
 
 // The kinds of object Assume can make: the names lookup variables use for them, and volume.
 const (
-	AssumedCluster       = "cluster"
-	AssumedClusterPolicy = "cluster_policy"
-	AssumedInstancePool  = "instance_pool"
-	AssumedJob           = "job"
-	AssumedVolume        = "volume"
-	AssumedWarehouse     = "warehouse"
+	AssumedCluster          = "cluster"
+	AssumedClusterPolicy    = "cluster_policy"
+	AssumedInstancePool     = "instance_pool"
+	AssumedJob              = "job"
+	AssumedServicePrincipal = "service_principal"
+	AssumedVolume           = "volume"
+	AssumedWarehouse        = "warehouse"
 )
 
 // ErrCannotAssume is returned for a kind of object Assume cannot make.
@@ -114,6 +115,23 @@ var assumables = map[string]assumable{
 		},
 		create: func(s *FakeWorkspace, name string) (any, error) {
 			return s.JobsCreate(assumeRequest(map[string]any{"name": name})), nil
+		},
+	},
+	AssumedServicePrincipal: {
+		find: func(s *FakeWorkspace, name string) []string {
+			var ids []string
+			for _, sp := range s.ServicePrincipals {
+				if sp.DisplayName == name {
+					ids = append(ids, sp.ApplicationId)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.ServicePrincipalsCreate(assumeRequest(map[string]any{
+				"displayName": name,
+				"active":      true,
+			})), nil
 		},
 	},
 	AssumedVolume: {
