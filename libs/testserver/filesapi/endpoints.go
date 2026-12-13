@@ -67,6 +67,13 @@ func setEndpoints(s Store, body []byte) Response {
 	return Response{}
 }
 
+// SetEndpoints sets the endpoints GET /api/2.0/fs/endpoints lists, as POST
+// /__testserver/files/endpoints does, for a server that has no such route. The
+// caller holds the workspace's lock or is its only user.
+func (s *State) SetEndpoints(names []string) {
+	s.endpoints = names
+}
+
 // filesEndpoints implements GET /api/2.0/fs/endpoints, with the Files API 3.0
 // host at files3URL.
 func filesEndpoints(s Store, files3URL string) Response {
