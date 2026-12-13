@@ -80,13 +80,24 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		return nil
 	}
 
+	// The fake holds no deployment history, and a recorded state is read through the service:
+	// a fake seeded from one would plan against the wrong deployment.
+	_, history := header.Features[dstate.FeatureDeploymentHistory]
+	_, shadow := header.Features[dstate.FeatureDeploymentHistoryShadow]
+	if history || shadow {
+		cmdio.LogString(ctx, fmt.Sprintf("Not seeding fake workspace %q: the deployment of target %q records deployment history", s.Mode.Name, target))
+		return nil
+	}
+	if _, err := os.Stat(realPath + ".wal"); err == nil {
+		cmdio.LogString(ctx, fmt.Sprintf("Not seeding fake workspace %q: the local state of target %q has an unfinished deployment", s.Mode.Name, target))
+		return nil
+	}
+
 	msg, err := seed(ctx, b, s, world, realPath)
 	if err != nil {
 		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
 	}
-	if msg != "" {
-		cmdio.LogString(ctx, msg)
-	}
+	cmdio.LogString(ctx, msg)
 	return nil
 }
 
@@ -94,18 +105,9 @@ func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world
 	target := b.Config.Bundle.Target
 	realDir := filepath.Dir(realPath)
 
-	if _, err := os.Stat(realPath + ".wal"); err == nil {
-		return fmt.Sprintf("Not seeding the fake workspace: the local state of target %q has an unfinished deployment.", target), nil
-	}
-
 	source, err := loadSource(ctx, realPath)
 	if err != nil {
 		return "", err
-	}
-	if source.Features != nil {
-		if _, ok := source.Features[dstate.FeatureDeploymentHistory]; ok {
-			return fmt.Sprintf("Not seeding the fake workspace: the deployment of target %q records its resources in the deployment history service.", target), nil
-		}
 	}
 
 	evidence, err := readSnapshots(realDir)
@@ -115,7 +117,7 @@ func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world
 	hostKey := fakeworkspace.HostKey(s.Identity.Host)
 	for _, h := range evidence.hosts {
 		if fakeworkspace.HostKey(h) != hostKey {
-			return fmt.Sprintf("Not seeding the fake workspace: the local state of target %q was deployed to %s, not %s.", target, h, s.Identity.Host), nil
+			return fmt.Sprintf("Not seeding fake workspace %q: the local state of target %q was deployed to %s, not %s", s.Mode.Name, target, h, s.Identity.Host), nil
 		}
 	}
 

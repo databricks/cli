@@ -1,0 +1,26 @@
+# Edits to resources that reference each other: each plan against the fake has the actions of
+# the plan against the deployment.
+envsubst < v0.yml > databricks.yml
+trap seed_edits_cleanup EXIT
+$CLI bundle deploy &> LOG.deploy
+
+title "edit: rename the job"
+envsubst < v0.yml > databricks.yml
+update_file.py databricks.yml "name: job-" "name: job-renamed-"
+compare_real_and_fake
+
+title "edit: change the pipeline's storage, which recreates it"
+envsubst < v0.yml > databricks.yml
+update_file.py databricks.yml storage-a storage-b
+compare_real_and_fake
+
+title "edit: remove the volume"
+envsubst < v3.yml > databricks.yml
+compare_real_and_fake
+
+title "edit: take a job parameter from another resource"
+envsubst < v0.yml > databricks.yml
+update_file.py databricks.yml '${resources.pipelines.p.creator_user_name}' '${resources.schemas.s.created_by}'
+compare_real_and_fake
+
+envsubst < v0.yml > databricks.yml

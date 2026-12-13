@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/libs/cmdio"
@@ -104,7 +105,7 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 		fail := func(err error) {
 			log.Warnf(ctx, "Seeding %s: %s", key, err)
 			report.Failed = append(report.Failed, SeedFailure{Key: key, Err: err})
-			if b.StateDB.GetResourceID(key) != "" || entry.ID == "" {
+			if b.StateDB.GetResourceID(key) != "" || entry.ID == "" || seedDropsOnFailure[config.GetResourceTypeFromKey(key)] {
 				return
 			}
 			if err := b.StateDB.SaveState(ctx, key, entry.ID, entry.State, entry.DependsOn); err != nil {
@@ -167,6 +168,15 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 	return report, err
 }
 
+// seedDropsOnFailure are the resource types whose entry is left out when their create fails.
+// Before planning, a check reads each of them that the state holds and fails the command
+// when one is missing; without the entry the plan creates it instead. A deletion of such a
+// resource from the config is then not planned.
+var seedDropsOnFailure = map[string]bool{
+	"dashboards":   true,
+	"genie_agents": true,
+}
+
 // minTranslatedIDLength keeps short IDs out of the translation: replacing "1" would also
 // replace a "1" that is data. IDs a workspace hands out are much longer.
 const minTranslatedIDLength = 6
@@ -179,10 +189,14 @@ func addID(ids map[string]string, from, to string) {
 }
 
 // addDependencyFields adds to ids the fields other than the ID that entry takes from the
-// resources it depends on, such as the numeric model_id in the permissions of a model whose
-// ID is its name. The value in the target comes from the target's object; the value in the
-// source from the source's state or, for a field the state does not hold, from the last
-// segment of a permissions object_id.
+// resources it depends on and that only the workspace knows, such as the numeric model_id
+// in the permissions of a model whose ID is its name. The value in the target comes from
+// the target's object, the value in the source from the last segment of a permissions
+// object_id: the source's state does not hold the field.
+//
+// A field the dependency's state holds is left alone. It is what the deploy sent, so it is
+// the same in both workspaces, while the target's object may hold it normalized (a UC name
+// in lower case).
 func addDependencyFields(ctx context.Context, ids map[string]string, entry dstate.ResourceEntry, created map[string]*seededUnit, sourceStates map[string]any) {
 	for _, dep := range entry.DependsOn {
 		field, ok := dependencyField(dep)
@@ -197,18 +211,14 @@ func addDependencyFields(ctx context.Context, ids map[string]string, entry dstat
 		if err != nil {
 			continue
 		}
+		if _, err := structaccess.Get(sourceStates[dep.Node], path); err == nil {
+			continue
+		}
 		newValue, ok := readField(ctx, parent, path)
 		if !ok {
 			continue
 		}
-		oldValue := ""
-		if v, err := structaccess.Get(sourceStates[dep.Node], path); err == nil && v != nil {
-			oldValue = fmt.Sprint(v)
-		}
-		if oldValue == "" {
-			oldValue = permissionsObjectIDSuffix(entry.State)
-		}
-		addID(ids, oldValue, newValue)
+		addID(ids, permissionsObjectIDSuffix(entry.State), newValue)
 	}
 }
 
