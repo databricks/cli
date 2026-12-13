@@ -1160,8 +1160,9 @@ func runTest(t *testing.T,
 		cmd.Env = addEnvVar(t, cmd.Env, &repls, key, value, config.EnvRepl, defaultRepl)
 	}
 
-	if FakeWorkspace {
-		// Last, so that it wins over a value the test sets: exec.Cmd uses the last one.
+	// Last, so that it wins over a value the test sets: exec.Cmd uses the last one. The tests of
+	// the mode itself switch it on and off and keep their own choice.
+	if ignoresFakeWorkspace(dir) {
 		cmd.Env = append(cmd.Env, fakeworkspace.EnvVar+"="+fakeworkspace.InternalName)
 	}
 
@@ -1226,6 +1227,10 @@ func runTest(t *testing.T,
 	pathFilter := preparePathFilter(config, customEnv)
 	sortLines := compileSortLines(t, config)
 	suppressLines := compileSuppressLines(t, config)
+	ignoreFakeWorkspace := ignoresFakeWorkspace(dir)
+	if ignoreFakeWorkspace {
+		suppressLines = append(suppressLines, fakeWorkspaceLine())
+	}
 
 	// output.txt lives in outputDir, not tmpDir, so the bundle sync never uploads it;
 	// compare it from there. Every run produces it, so compare it explicitly rather
@@ -1257,6 +1262,9 @@ func runTest(t *testing.T,
 		if _, ok := outputs[relPath]; ok {
 			continue
 		}
+		if ignoreFakeWorkspace && strings.Contains("/"+filepath.ToSlash(relPath), "/"+fakeWorkspaceStateDir) {
+			continue
+		}
 		if config.CompiledIgnoreObject.MatchesPath(relPath) && !strings.HasPrefix(relPath, "out") {
 			continue
 		}
@@ -1283,6 +1291,22 @@ func runTest(t *testing.T,
 	if len(unexpected) > 0 {
 		t.Error("Test produced unexpected files:\n" + strings.Join(unexpected, "\n"))
 	}
+}
+
+// The line fake workspace mode prints for each command, and where it keeps its state.
+var fakeWorkspaceLine = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^Using fake workspace "[^"]*" in place of \S+$`)
+})
+
+// fakeWorkspaceStateDir is matched at any depth: a test may run a bundle in a subdirectory.
+const fakeWorkspaceStateDir = ".databricks/" + fakeworkspace.StateDirName + "/"
+
+// ignoresFakeWorkspace reports whether a -fakeworkspace run puts the test in dir in fake workspace
+// mode and compares it without the line and the state of the mode, which every test would
+// otherwise show as a difference. The tests of the mode itself, under bundle/fake_workspace,
+// choose the mode themselves and assert both.
+func ignoresFakeWorkspace(dir string) bool {
+	return FakeWorkspace && !strings.HasPrefix(filepath.ToSlash(dir)+"/", "bundle/fake_workspace/")
 }
 
 // truncateLines keeps at most maxLines lines of s, appending a note about how many were
