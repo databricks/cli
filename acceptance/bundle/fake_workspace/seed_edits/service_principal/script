@@ -1,0 +1,12 @@
+# The deployment was made by a service principal, not by the user the fake answers as by
+# default. The seeded fake takes over the deployer's name from the local state, so nothing
+# derived from it shows as changed.
+envsubst < databricks.yml.tmpl > databricks.yml
+trap seed_edits_cleanup EXIT
+$CLI bundle deploy &> LOG.deploy
+
+title "the state names the deployer"
+jq -r '.state["resources.jobs.foo"].state.name' .databricks/bundle/dev/resources.json
+
+title "no edit"
+compare_real_and_fake
