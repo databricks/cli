@@ -379,6 +379,16 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				continue
 			}
 
+			// A value Python code defines or changes is located in a .py file or the virtual
+			// __generated_by_python__.yml, and Python sets it again on the next load. Editing
+			// that file as YAML would fail the whole sync, and writing the value into a YAML
+			// block would not take effect, so the change is left unapplied.
+			if file := sourceFile(b.Config.Value(), mergedIndexPath, configChange.Operation); file != "" && !configFiles[file] {
+				leaveUnapplied(ctx, configChange, fullPath, outsideConfigReason)
+				skipped++
+				continue
+			}
+
 			// A mutator can clear or rebuild a field the file declares (OverrideCompute
 			// drops job_cluster_key), leaving no source location. The pre-resolved config
 			// still has it, so the change replaces it in the block it is declared in.
@@ -428,22 +438,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				leaveUnapplied(ctx, configChange, fullPath, "the renamed element has no source location")
 				skipped++
 				continue
-			}
-			// An unrouted change is written in the file its leaf or resource comes from. For a
-			// value Python code defines, that is a .py file or the virtual
-			// __generated_by_python__.yml; editing it as YAML would fail the whole sync, so the
-			// change is left unapplied. A removal of a field no file writes, such as a CLI
-			// default, writes nothing and keeps its own reason below.
-			if len(destinations) == 1 && destinations[0].block == nil {
-				file := resolved.leaf.Location().File
-				if file == "" && configChange.Operation != OperationRemove {
-					file = b.Config.GetLocationOf(resourcePath).File
-				}
-				if file != "" && !configFiles[file] {
-					leaveUnapplied(ctx, configChange, fullPath, outsideConfigReason)
-					skipped++
-					continue
-				}
 			}
 
 			// Decided for every destination before any index bookkeeping, so a change
@@ -848,9 +842,10 @@ func isContainer(value any) bool {
 
 // loadedConfigFiles returns the files the configuration was loaded from, named the way
 // their locations name them: the root file and the included files. After
-// ProcessRootIncludes, Include starts with the expanded root includes. The include
-// entries of included files follow them unloaded; only a YAML or JSON one can name a
-// configuration file, as ProcessRootIncludes accepts no other.
+// ProcessRootIncludes, Include starts with the expanded root includes, followed by the
+// include entries of included files, which are not loaded. Those can name no location
+// unless they also name a loaded file, and only YAML or JSON ones are kept, so a .py
+// entry there cannot make a Python file count as configuration.
 func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 	files := map[string]bool{}
 	if root, err := config.FileNames.FindInPath(b.BundleRootPath); err == nil {
@@ -863,4 +858,22 @@ func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 		}
 	}
 	return files
+}
+
+// sourceFile returns the file the value at path was written in: its own location, or for
+// a value no file writes, such as a field or element the change adds, that of the nearest
+// ancestor that has one. A removal of a value no file writes, such as a CLI default,
+// writes nothing, so it has no source file.
+func sourceFile(root dyn.Value, path *structpath.PatternNode, operation OperationType) string {
+	for node := path; node != nil; node = node.Parent() {
+		if value, ok := preResolvedValueAt(root, node.String()); ok {
+			if file := value.Location().File; file != "" {
+				return file
+			}
+		}
+		if operation == OperationRemove {
+			return ""
+		}
+	}
+	return ""
 }

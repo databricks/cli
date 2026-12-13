@@ -1,1 +1,1 @@
-* `bundle config-remote-sync` no longer fails when a remote change touches a field that Python code defines: the change is skipped with a reason and the other changes are saved. ([#8793](https://github.com/databricks/cli/pull/8793))
+* `bundle config-remote-sync` no longer fails or writes an edit that would not take effect when a remote change touches a field that Python code defines or a Python mutator sets: the change is skipped with a reason, and the other changes are saved. ([#8793](https://github.com/databricks/cli/pull/8793))
