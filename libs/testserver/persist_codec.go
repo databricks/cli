@@ -32,22 +32,26 @@ import (
 // so that wheels and notebooks do not bloat the main file.
 const blobThreshold = 4096
 
-var timeType = reflect.TypeFor[time.Time]()
+var timeType = sync.OnceValue(reflect.TypeFor[time.Time])
 
 // jsonTypes are saved through their own JSON methods. They wrap protobuf messages,
 // whose internals are not data, and their JSON form is exact: a timestamp or duration
 // with nanosecond precision.
-var jsonTypes = map[reflect.Type]bool{
-	reflect.TypeFor[sdktime.Time]():          true,
-	reflect.TypeFor[sdkduration.Duration](): true,
-}
+var jsonTypes = sync.OnceValue(func() map[reflect.Type]bool {
+	return map[reflect.Type]bool{
+		reflect.TypeFor[sdktime.Time]():         true,
+		reflect.TypeFor[sdkduration.Duration](): true,
+	}
+})
 
 // transientTypes are types the codec leaves out: a lock is unlocked whenever the world
 // is at rest, and the zero value is the unlocked state.
-var transientTypes = map[reflect.Type]bool{
-	reflect.TypeFor[sync.Mutex]():   true,
-	reflect.TypeFor[sync.RWMutex](): true,
-}
+var transientTypes = sync.OnceValue(func() map[reflect.Type]bool {
+	return map[reflect.Type]bool{
+		reflect.TypeFor[sync.Mutex]():   true,
+		reflect.TypeFor[sync.RWMutex](): true,
+	}
+})
 
 // interfaceTypes are the concrete types the codec accepts in an interface-typed slot,
 // by the name it records for them. Values in such slots come from decoded JSON.
@@ -127,14 +131,14 @@ func (r pointerRef) MarshalJSON() ([]byte, error) {
 // encode returns v as a tree of JSON values: map[string]any, []any, string, bool,
 // json.Number and nil. at names v in errors.
 func (e *encoder) encode(v reflect.Value, at string) (any, error) {
-	if v.Type() == timeType {
+	if v.Type() == timeType() {
 		text, err := v.Interface().(time.Time).MarshalText()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", at, err)
 		}
 		return string(text), nil
 	}
-	if jsonTypes[v.Type()] {
+	if jsonTypes()[v.Type()] {
 		data, err := v.Interface().(json.Marshaler).MarshalJSON()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", at, err)
@@ -364,7 +368,7 @@ func (e *encoder) encodeStruct(v reflect.Value, at string, skip map[string]bool,
 	t := v.Type()
 	for i := range t.NumField() {
 		field := t.Field(i)
-		if skip[field.Name] || transientTypes[field.Type] {
+		if skip[field.Name] || transientTypes()[field.Type] {
 			continue
 		}
 		fv := writable(v.Field(i))
@@ -421,7 +425,7 @@ func (d *decoder) decodeShared(obj map[string]any, v reflect.Value, at string) e
 		return fmt.Errorf("%s: pointer %d is a %s and a %s", at, id, p.Type(), v.Type())
 	}
 	value, hasValue := obj["$value"]
-	if len(obj) != 1 && !(hasValue && len(obj) == 2) {
+	if len(obj) != 1 && (!hasValue || len(obj) != 2) {
 		return typeError(at, "a pointer", obj)
 	}
 	if hasValue {
@@ -449,7 +453,7 @@ func (d *decoder) checkPointers() error {
 
 // decode sets v, which must be settable, from tree.
 func (d *decoder) decode(tree any, v reflect.Value, at string) error {
-	if v.Type() == timeType {
+	if v.Type() == timeType() {
 		s, ok := tree.(string)
 		if !ok {
 			return typeError(at, "a time", tree)
@@ -461,7 +465,7 @@ func (d *decoder) decode(tree any, v reflect.Value, at string) error {
 		v.Set(reflect.ValueOf(t))
 		return nil
 	}
-	if jsonTypes[v.Type()] {
+	if jsonTypes()[v.Type()] {
 		data, err := json.Marshal(tree)
 		if err != nil {
 			return fmt.Errorf("%s: %w", at, err)
@@ -730,7 +734,7 @@ func (d *decoder) decodeStruct(tree any, v reflect.Value, at string) error {
 	slices.Sort(names)
 	for _, name := range names {
 		field, ok := t.FieldByName(name)
-		if !ok || len(field.Index) != 1 || transientTypes[field.Type] {
+		if !ok || len(field.Index) != 1 || transientTypes()[field.Type] {
 			return fmt.Errorf("%s: %s has no field %s", at, t, name)
 		}
 		if err := d.decode(obj[name], writable(v.Field(field.Index[0])), at+"."+name); err != nil {

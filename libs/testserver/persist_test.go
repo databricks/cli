@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ import (
 const persistTestToken = "dbapi0-persist"
 
 type persistClient struct {
-	t   *testing.T
+	t   testing.TB
 	url string
 }
 
@@ -56,7 +57,7 @@ func (c persistClient) field(body []byte, name string) string {
 	return fmt.Sprint(value)
 }
 
-func newPersistServer(t *testing.T) (*Server, persistClient) {
+func newPersistServer(t testing.TB) (*Server, persistClient) {
 	server := New(t)
 	AddDefaultHandlers(server)
 	return server, persistClient{t: t, url: server.URL}
@@ -174,7 +175,7 @@ func sortLists(tree any) any {
 		slices.SortFunc(v, func(a, b any) int {
 			ja, _ := json.Marshal(a)
 			jb, _ := json.Marshal(b)
-			return strings.Compare(string(ja), string(jb))
+			return bytes.Compare(ja, jb)
 		})
 	}
 	return tree
@@ -320,6 +321,77 @@ func TestWorldKeepsSharedPointers(t *testing.T) {
 	assert.Same(t, got.CreateTime, got.UpdateTime)
 	assert.Equal(t, project.CreateTime.AsTime(), got.CreateTime.AsTime())
 }
+
+// A deployment with Git metadata shares its GitInfo with the version that carried it.
+func TestWorldDeploymentHistory(t *testing.T) {
+	server, client := newPersistServer(t)
+	client.do("POST", "/api/2.0/workspace/mkdirs", `{"path": "`+home+`/bundle"}`)
+	deployment := client.do("POST", "/api/2.0/bundle/deployments", `{"initial_parent_path": "`+home+`/bundle", "display_name": "bundle", "target_name": "dev"}`)
+	deploymentID := strings.TrimPrefix(client.field(deployment, "name"), "deployments/")
+	client.do("POST", "/api/2.0/bundle/deployments/"+deploymentID+"/versions?version_id=1", `{"cli_version": "0.0.0", "git_info": {"branch": "main", "commit": "abc123", "origin_url": "https://git.test/repo.git"}, "operations": [{"resource_key": "jobs.a", "action_type": "OPERATION_ACTION_TYPE_CREATE"}]}`)
+	gets := []string{
+		"/api/2.0/bundle/deployments/" + deploymentID,
+		"/api/2.0/bundle/deployments/" + deploymentID + "/versions/1",
+	}
+	w := server.getWorkspaceForToken(persistTestToken)
+	before := getAll(client, gets)
+	dms := w.DmsDeployments[deploymentID]
+	require.NotNil(t, dms.Deployment.GitInfo)
+	require.Same(t, dms.Deployment.GitInfo, dms.Versions["1"].GitInfo)
+
+	dir := t.TempDir()
+	require.NoError(t, SaveWorld(w, dir))
+	server2, client2 := newPersistServer(t)
+	loaded := server2.getWorkspaceForToken(persistTestToken)
+	_, err := LoadWorld(loaded, dir)
+	require.NoError(t, err)
+
+	assert.Empty(t, worldDiff(w, loaded))
+	assert.Equal(t, before, getAll(client2, gets))
+	got := loaded.DmsDeployments[deploymentID]
+	assert.Same(t, got.Deployment.GitInfo, got.Versions["1"].GitInfo)
+}
+
+// benchmarkWorld builds a world with n jobs, n workspace files and n/10 notebooks of
+// 8 KiB, which go to blobs.
+func benchmarkWorld(b *testing.B, n int) *FakeWorkspace {
+	server, client := newPersistServer(b)
+	client.do("POST", "/api/2.0/workspace/mkdirs", `{"path": "`+home+`/bench"}`)
+	notebook := "# Databricks notebook source\n" + strings.Repeat("print(1)\n", 900)
+	for i := range n {
+		client.do("POST", "/api/2.2/jobs/create", fmt.Sprintf(`{"name": "job%d", "tasks": [{"task_key": "t", "notebook_task": {"notebook_path": "/x"}}]}`, i))
+		client.do("POST", fmt.Sprintf("/api/2.0/workspace-files/import-file%s/bench/f%d.txt", home, i), "content")
+		if i%10 == 0 {
+			client.do("POST", fmt.Sprintf("/api/2.0/workspace-files/import-file%s/bench/nb%d.py", home, i), notebook+strconv.Itoa(i))
+		}
+	}
+	return server.getWorkspaceForToken(persistTestToken)
+}
+
+func benchmarkSaveLoad(b *testing.B, n int) {
+	w := benchmarkWorld(b, n)
+	dir := b.TempDir()
+	require.NoError(b, SaveWorld(w, dir))
+	info, err := os.Stat(filepath.Join(dir, worldFileName))
+	require.NoError(b, err)
+	b.ReportMetric(float64(info.Size()), "world-bytes")
+
+	b.Run("save", func(b *testing.B) {
+		for b.Loop() {
+			require.NoError(b, SaveWorld(w, dir))
+		}
+	})
+	b.Run("load", func(b *testing.B) {
+		for b.Loop() {
+			_, err := LoadWorld(NewFakeWorkspace("http://test.test", persistTestToken), dir)
+			require.NoError(b, err)
+		}
+	})
+}
+
+func BenchmarkWorldEmpty(b *testing.B)  { benchmarkSaveLoad(b, 0) }
+func BenchmarkWorldSmall(b *testing.B)  { benchmarkSaveLoad(b, 10) }
+func BenchmarkWorldMedium(b *testing.B) { benchmarkSaveLoad(b, 300) }
 
 func TestSaveWorldDeterministic(t *testing.T) {
 	server, client := newPersistServer(t)
@@ -594,7 +666,7 @@ func worldDiff(a, b *FakeWorkspace) []string {
 	vb := reflect.ValueOf(b).Elem()
 	for i := range va.NumField() {
 		field := va.Type().Field(i)
-		if _, skipped := worldSkippedFields[field.Name]; skipped || transientTypes[field.Type] {
+		if _, skipped := worldSkippedFields[field.Name]; skipped || transientTypes()[field.Type] {
 			continue
 		}
 		diffValues(writable(va.Field(i)), writable(vb.Field(i)), field.Name, &diffs)
@@ -612,7 +684,7 @@ func addressable(v reflect.Value) reflect.Value {
 }
 
 func diffValues(a, b reflect.Value, at string, diffs *[]string) {
-	if a.Type() == timeType {
+	if a.Type() == timeType() {
 		if !a.Interface().(time.Time).Equal(b.Interface().(time.Time)) {
 			*diffs = append(*diffs, at)
 		}
@@ -660,7 +732,7 @@ func diffValues(a, b reflect.Value, at string, diffs *[]string) {
 			diffValues(addressable(a.MapIndex(k)), addressable(bv), fmt.Sprintf("%s[%v]", at, k), diffs)
 		}
 	case reflect.Struct:
-		if jsonTypes[a.Type()] {
+		if jsonTypes()[a.Type()] {
 			ja, _ := json.Marshal(a.Interface())
 			jb, _ := json.Marshal(b.Interface())
 			if !bytes.Equal(ja, jb) {
@@ -669,7 +741,7 @@ func diffValues(a, b reflect.Value, at string, diffs *[]string) {
 			return
 		}
 		for i := range a.NumField() {
-			if transientTypes[a.Type().Field(i).Type] {
+			if transientTypes()[a.Type().Field(i).Type] {
 				continue
 			}
 			diffValues(writable(a.Field(i)), writable(b.Field(i)), at+"."+a.Type().Field(i).Name, diffs)

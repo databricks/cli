@@ -50,7 +50,7 @@ func unsavableFields() (unsavable, interfaces []string) {
 	seen := map[reflect.Type]bool{}
 	var walk func(t reflect.Type, at string)
 	walk = func(t reflect.Type, at string) {
-		if t == timeType || jsonTypes[t] || transientTypes[t] {
+		if t == timeType() || jsonTypes()[t] || transientTypes()[t] {
 			return
 		}
 		switch t.Kind() {
@@ -68,8 +68,7 @@ func unsavableFields() (unsavable, interfaces []string) {
 				return
 			}
 			seen[t] = true
-			for i := range t.NumField() {
-				field := t.Field(i)
+			for field := range t.Fields() {
 				if t == reflect.TypeFor[FakeWorkspace]() {
 					if _, skipped := worldSkippedFields[field.Name]; skipped {
 						continue
@@ -77,6 +76,8 @@ func unsavableFields() (unsavable, interfaces []string) {
 				}
 				walk(field.Type, t.String()+"."+field.Name)
 			}
+		default:
+			// Booleans, numbers and strings are always savable.
 		}
 	}
 	walk(reflect.TypeFor[FakeWorkspace](), "FakeWorkspace")
@@ -105,8 +106,8 @@ func TestWorldFieldCoverage(t *testing.T) {
 
 	workspaceType := reflect.TypeFor[FakeWorkspace]()
 	var fields []string
-	for i := range workspaceType.NumField() {
-		name := workspaceType.Field(i).Name
+	for field := range workspaceType.Fields() {
+		name := field.Name
 		fields = append(fields, name)
 		_, skipped := worldSkippedFields[name]
 		saved := slices.Contains(worldSavedFields, name)

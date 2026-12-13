@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 )
 
 // worldVersion is the version of the format SaveWorld writes. Raise it when a change to
@@ -233,7 +234,7 @@ func decodeWorld(data []byte, dir string) (*FakeWorkspace, map[string]bool, worl
 	if !ok {
 		return nil, nil, counters, errors.New("the file has no version")
 	}
-	if string(version) != fmt.Sprint(worldVersion) {
+	if string(version) != strconv.Itoa(worldVersion) {
 		return nil, nil, counters, fmt.Errorf("the file has version %s and this CLI reads only version %d", version, worldVersion)
 	}
 	sum, _ := obj["sha256"].(string)
