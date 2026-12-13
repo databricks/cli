@@ -368,6 +368,18 @@ type FakeWorkspace struct {
 	// NotificationDestinations are the workspace's notification destinations, by ID.
 	NotificationDestinations map[string]settings.NotificationDestination
 
+	// LegacyDashboards, SqlAlerts and SqlQueries are the workspace's objects of the SQL APIs
+	// that lookups list (/api/2.0/preview/sql/dashboards, /api/2.0/sql/alerts and
+	// /api/2.0/sql/queries), by ID. Only Assume makes them.
+	LegacyDashboards map[string]LegacyDashboard
+	SqlAlerts        map[string]sql.ListAlertsResponseAlert
+	SqlQueries       map[string]sql.ListQueryObjectsResponseQuery
+
+	// Metastores are metastores other than the one assigned to the workspace, and
+	// UsagePolicies the workspace's usage policies, by ID. Only Assume makes them.
+	Metastores    map[string]catalog.MetastoreInfo
+	UsagePolicies map[string]UsagePolicy
+
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
@@ -417,7 +429,7 @@ type FakeWorkspace struct {
 }
 
 // WorkspaceID is the ID the workspace reports wherever the real API reports one. A request
-// without a bearer token, such as one with basic auth, has no workspace: it gets the test value.
+// without a bearer token, such as one with basic auth, has no workspace.
 func (s *FakeWorkspace) WorkspaceID() int64 {
 	if s != nil && s.workspaceID != 0 {
 		return s.workspaceID
