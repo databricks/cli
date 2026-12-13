@@ -264,11 +264,23 @@ var presignedURLPaths = map[string]bool{
 	"/api/2.0/fs/create-download-url":     true,
 }
 
-// isRefusedPath reports whether an embedded server refuses a path: the endpoints tests use to
-// steer the server, the SSH tunnel, which starts an sshd, and the routes that mint presigned
-// URLs.
+// embeddedRefusedPrefixes are the paths an embedded server refuses, by prefix, with the reason.
+// A route that exists for tests to steer the server belongs under /__testserver/.
+var embeddedRefusedPrefixes = map[string]string{
+	"/__testserver/":     "routes tests use to steer the server",
+	"/testserver/":       "the storage behind presigned URLs, which an embedded server does not mint",
+	"/driver-proxy-api/": "the SSH tunnel, which starts an sshd",
+}
+
+// isRefusedPath reports whether an embedded server refuses a path: those under
+// embeddedRefusedPrefixes and the routes that mint presigned URLs.
 func isRefusedPath(path string) bool {
-	return strings.HasPrefix(path, "/__testserver/") || strings.HasPrefix(path, "/driver-proxy-api/") || presignedURLPaths[path]
+	for prefix := range embeddedRefusedPrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return presignedURLPaths[path]
 }
 
 // writeNotModeled answers a request the server has no handler for. 501 is not retried by the
