@@ -1,0 +1,52 @@
+
+=== Deploy main to the external fake
+
+>>> [CLI] bundle deploy
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Bundle "fake-ci-external" path: /Workspace/Users/[USERNAME]/.bundle/fake-ci-external/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-ci-external/default/files...
+Created jobs.keep
+Created jobs.removed
+Created jobs.renamed
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The fake's local state is ignored by git, so it survives the checkout
+
+>>> git status --porcelain --ignored .databricks
+!! .databricks/
+
+>>> git checkout -q pr
+
+=== Validate and plan the pull request against what main deployed
+
+>>> [CLI] bundle validate
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Name: fake-ci-external
+Target: default
+Workspace:
+  Host: https://my-workspace.test
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-ci-external/default
+
+Validation OK!
+
+>>> [CLI] bundle plan
+Using fake workspace "my-fake" in place of https://my-workspace.test
+create jobs.added
+delete jobs.removed
+update jobs.renamed
+
+Plan: 1 to add, 1 to change, 1 to delete, 1 unchanged
+
+=== The same plan as an automation would read it
+Using fake workspace "my-fake" in place of https://my-workspace.test
+
+>>> jq -c .fake_workspace pr.plan.json
+{"name":"my-fake","host":"https://my-workspace.test"}
+
+>>> jq -c .plan | to_entries | map({key, action: .value.action}) | sort_by(.key) pr.plan.json
+[{"key":"resources.jobs.added","action":"create"},{"key":"resources.jobs.keep","action":"skip"},{"key":"resources.jobs.removed","action":"delete"},{"key":"resources.jobs.renamed","action":"update"}]
+
+=== Authorization headers the external fake received
+Bearer fake-workspace-token

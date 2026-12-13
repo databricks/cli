@@ -1,0 +1,53 @@
+# The CI flow of ci_flow, with an external fake: the harness's test server plays the fake "my-fake"
+# standing in for https://my-workspace.test. Requests reach it by design; none may carry a credential
+# other than the dummy token.
+envsubst < .databrickscfg > cfg.tmp && mv cfg.tmp .databrickscfg
+export DATABRICKS_CONFIG_FILE=.databrickscfg
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=my-fake
+
+git-repo-init
+
+# The pull request renames a job, adds one and removes one.
+git checkout -qb pr
+cat > databricks.yml <<EOF
+bundle:
+  name: fake-ci-external
+
+sync:
+  exclude:
+    - .databrickscfg
+
+workspace:
+  host: https://my-workspace.test
+
+resources:
+  jobs:
+    keep:
+      name: keep
+    renamed:
+      name: new name
+    added:
+      name: added
+EOF
+git commit -qam 'Rename a job, add one, remove one'
+git checkout -q main
+
+title "Deploy main to the external fake"
+trace $CLI bundle deploy
+
+title "The fake's local state is ignored by git, so it survives the checkout"
+trace git status --porcelain --ignored .databricks
+trace git checkout -q pr
+
+title "Validate and plan the pull request against what main deployed"
+trace $CLI bundle validate
+trace $CLI bundle plan
+
+title "The same plan as an automation would read it"
+$CLI bundle plan -o json > pr.plan.json
+trace jq -c '.fake_workspace' pr.plan.json
+trace jq -c '.plan | to_entries | map({key, action: .value.action}) | sort_by(.key)' pr.plan.json
+
+title "Authorization headers the external fake received"
+print_requests.py --get --dms --oneline // | jq -r '.headers.Authorization[]' | sort -u

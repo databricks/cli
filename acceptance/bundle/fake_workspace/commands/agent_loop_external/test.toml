@@ -1,0 +1,2 @@
+IncludeRequestHeaders = ["Authorization"]
+Ignore = [".databricks", "*-jobs.json", ".databrickscfg"]
