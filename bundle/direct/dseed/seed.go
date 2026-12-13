@@ -1,0 +1,274 @@
+// Package dseed seeds a new fake workspace from the local state of a real deployment, so
+// that a plan in fake workspace mode shows what a change would do to that deployment.
+package dseed
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/direct"
+	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/bundle/env"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/fakeworkspace"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/iam"
+)
+
+type seedFakeWorkspace struct{}
+
+// SeedFakeWorkspace seeds the built-in fake from the target's real local state, once per fake
+// world and target. Outside fake workspace mode, and with an external fake, it does nothing.
+//
+// It runs before the current user is read, so that the fake already answers with the user
+// the real deployment was made by.
+func SeedFakeWorkspace() bundle.Mutator {
+	return &seedFakeWorkspace{}
+}
+
+func (*seedFakeWorkspace) Name() string {
+	return "SeedFakeWorkspace"
+}
+
+
+func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	if !fakeworkspace.GetMode(ctx).Enabled {
+		return nil
+	}
+	// Building the client opens the session.
+	if _, err := b.WorkspaceClientE(ctx); err != nil {
+		return diag.FromErr(err)
+	}
+	s := b.FakeWorkspace()
+	world := fakeworkspace.InternalWorkspace(s)
+	if world == nil {
+		return nil
+	}
+
+	target := b.Config.Bundle.Target
+	realPath := filepath.Join(realLocalStateDir(ctx, b), bundle.ResourcesFilename)
+	data, err := os.ReadFile(realPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	var header dstate.Header
+	if err := json.Unmarshal(data, &header); err != nil {
+		return diag.Errorf("seeding the fake workspace: reading %s: %s", realPath, err)
+	}
+
+	// The record is part of the world: a world that was not saved has none, and is seeded again.
+	if record, ok := world.Seeded(target); ok {
+		if record.Lineage != header.Lineage || record.Serial != header.Serial {
+			cmdio.LogString(ctx, fmt.Sprintf("The real deployment of target %q changed since fake workspace %q was seeded from it; to seed it again, delete %s", target, s.Mode.Name, s.Dir()))
+		}
+		return nil
+	}
+
+	msg, err := seed(ctx, b, s, world, realPath)
+	if err != nil {
+		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
+	}
+	if msg != "" {
+		cmdio.LogString(ctx, msg)
+	}
+	return nil
+}
+
+func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world *testserver.FakeWorkspace, realPath string) (string, error) {
+	target := b.Config.Bundle.Target
+	realDir := filepath.Dir(realPath)
+
+	if _, err := os.Stat(realPath + ".wal"); err == nil {
+		return fmt.Sprintf("Not seeding the fake workspace: the local state of target %q has an unfinished deployment.", target), nil
+	}
+
+	source, err := loadSource(ctx, realPath)
+	if err != nil {
+		return "", err
+	}
+	if source.Features != nil {
+		if _, ok := source.Features[dstate.FeatureDeploymentHistory]; ok {
+			return fmt.Sprintf("Not seeding the fake workspace: the deployment of target %q records its resources in the deployment history service.", target), nil
+		}
+	}
+
+	evidence, err := readSnapshots(realDir)
+	if err != nil {
+		return "", err
+	}
+	hostKey := fakeworkspace.HostKey(s.Identity.Host)
+	for _, h := range evidence.hosts {
+		if fakeworkspace.HostKey(h) != hostKey {
+			return fmt.Sprintf("Not seeding the fake workspace: the local state of target %q was deployed to %s, not %s.", target, h, s.Identity.Host), nil
+		}
+	}
+
+	userName := evidence.userName
+	if userName == "" {
+		userName = userFromPaths(source)
+	}
+	if userName != "" {
+		world.SetCurrentUser(iam.User{Id: testserver.UserID, UserName: userName})
+	}
+
+	fakeDir := s.BundleStateDir(target)
+	fakePath := filepath.Join(fakeDir, bundle.ResourcesFilename)
+	if !isWithin(fakePath, s.Dir()) {
+		return "", fmt.Errorf("internal error: %s is outside %s", fakePath, s.Dir())
+	}
+	// A state the fake holds without a world is stale: the objects it names are gone.
+	for _, p := range []string{fakePath, fakePath + ".wal"} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+	}
+
+	// The client is the fake's own: never the bundle's, so that a mistake elsewhere cannot
+	// make the seed create resources in a real workspace.
+	client, err := databricks.NewWorkspaceClient((*databricks.Config)(s.NewConfig()))
+	if err != nil {
+		return "", err
+	}
+	report, err := direct.Seed(ctx, client, source, fakePath)
+	if err != nil {
+		return "", err
+	}
+
+	record := testserver.SeedRecord{Lineage: source.Lineage, Serial: source.Serial}
+	for _, key := range report.Seeded {
+		record.Seeded = append(record.Seeded, strings.TrimPrefix(key, "resources."))
+	}
+	for _, f := range report.Failed {
+		log.Warnf(ctx, "Seeding the fake workspace: %s: %s", f.Key, f.Err)
+		// A resource created but not waited for is in the fake, under the state it was created with.
+		if !slices.Contains(report.Seeded, f.Key) {
+			record.NotSeeded = append(record.NotSeeded, strings.TrimPrefix(f.Key, "resources."))
+		}
+	}
+	slices.Sort(record.NotSeeded)
+	world.SetSeeded(target, record)
+
+	return seedLine(s.Mode.Name, target, len(report.Seeded), record.NotSeeded, userName == "", len(evidence.hosts) == 0, s.Identity.Host), nil
+}
+
+// seedLine is the line a seed prints to stderr.
+func seedLine(name, target string, seeded int, notSeeded []string, noUser, hostUnverified bool, host string) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Seeded fake workspace %q from the local state of target %q: %d resources", name, target, seeded)
+	if len(notSeeded) > 0 {
+		fmt.Fprintf(&sb, "; not seeded, so plan shows them as new: %s", strings.Join(notSeeded, ", "))
+	}
+	if hostUnverified {
+		fmt.Fprintf(&sb, "; the state does not record its host, assumed to be %s", host)
+	}
+	if noUser {
+		sb.WriteString("; no user name found in the state, so paths and development-mode names show as changed")
+	}
+	return sb.String()
+}
+
+// realLocalStateDir is the target's local state directory of real deployments, as
+// GetLocalStateDir computes it outside fake workspace mode.
+func realLocalStateDir(ctx context.Context, b *bundle.Bundle) string {
+	dir, ok := env.TempDir(ctx)
+	if !ok || dir == "" {
+		dir = filepath.Join(b.BundleRootPath, ".databricks", "bundle")
+	}
+	return filepath.Join(dir, b.Config.Bundle.Target)
+}
+
+// loadSource reads the real state through the state code, so that old layouts are migrated
+// and unknown features refused, on a copy: opening the real file could write it.
+func loadSource(ctx context.Context, realPath string) (dstate.Database, error) {
+	data, err := os.ReadFile(realPath)
+	if err != nil {
+		return dstate.Database{}, err
+	}
+	tmp, err := os.MkdirTemp("", "seed-source-")
+	if err != nil {
+		return dstate.Database{}, err
+	}
+	defer os.RemoveAll(tmp)
+	copyPath := filepath.Join(tmp, bundle.ResourcesFilename)
+	if err := os.WriteFile(copyPath, data, 0o600); err != nil {
+		return dstate.Database{}, err
+	}
+	var db dstate.DeploymentState
+	if err := db.Open(ctx, copyPath, dstate.ReadingFile, false, dstate.OpenDmsArgs{}); err != nil {
+		return dstate.Database{}, err
+	}
+	return db.Data, nil
+}
+
+type snapshotEvidence struct {
+	hosts    []string
+	userName string
+}
+
+var userPathRegexp = regexp.MustCompile(`^(?:/Workspace)?/Users/([^/]+)/`)
+
+// readSnapshots reads the host and the user from the sync snapshots of the real local state,
+// the only part of it that records the host. The files are not copied: the fake holds none.
+func readSnapshots(realDir string) (snapshotEvidence, error) {
+	var ev snapshotEvidence
+	paths, err := filepath.Glob(filepath.Join(realDir, "sync-snapshots", "*.json"))
+	if err != nil {
+		return ev, err
+	}
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return ev, err
+		}
+		var snap struct {
+			Host       string `json:"host"`
+			RemotePath string `json:"remote_path"`
+		}
+		if json.Unmarshal(data, &snap) != nil || snap.Host == "" {
+			continue
+		}
+		ev.hosts = append(ev.hosts, snap.Host)
+		if m := userPathRegexp.FindStringSubmatch(snap.RemotePath); m != nil && ev.userName == "" {
+			ev.userName = m[1]
+		}
+	}
+	return ev, nil
+}
+
+var userInStateRegexp = regexp.MustCompile(`"(?:/Workspace)?/Users/([^/"]+)/`)
+
+// userFromPaths finds the user in the workspace paths the state holds, such as a job's
+// deployment metadata file.
+func userFromPaths(source dstate.Database) string {
+	for _, key := range slices.Sorted(maps.Keys(source.State)) {
+		if m := userInStateRegexp.FindSubmatch(source.State[key].State); m != nil {
+			return string(m[1])
+		}
+	}
+	return ""
+}
+
+
+
+
+
+func isWithin(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}

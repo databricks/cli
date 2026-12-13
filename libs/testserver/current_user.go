@@ -20,13 +20,31 @@ func (s *FakeWorkspace) SetCurrentUser(user iam.User) {
 	}
 }
 
-// CurrentUserOverride returns the user SetCurrentUser set, if any.
-func (s *FakeWorkspace) CurrentUserOverride() (iam.User, bool) {
+// SeedRecord is the deployment a workspace was seeded from for one bundle target.
+type SeedRecord struct {
+	Lineage   string   `json:"lineage"`
+	Serial    int      `json:"serial"`
+	Seeded    []string `json:"seeded,omitempty"`
+	NotSeeded []string `json:"not_seeded,omitempty"`
+}
+
+// SetSeeded records that the workspace was seeded for target. It is kept with the rest of
+// the workspace, so that the record and the objects it describes are saved and lost together.
+func (s *FakeWorkspace) SetSeeded(target string, record SeedRecord) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.currentUser == nil {
-		return iam.User{}, false
+	if s.seeded == nil {
+		s.seeded = map[string]SeedRecord{}
 	}
-	return *s.currentUser, true
+	s.seeded[target] = record
+}
+
+// Seeded returns what SetSeeded recorded for target.
+func (s *FakeWorkspace) Seeded(target string) (SeedRecord, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	record, ok := s.seeded[target]
+	return record, ok
 }

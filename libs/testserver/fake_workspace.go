@@ -253,6 +253,10 @@ type FakeWorkspace struct {
 	// currentUser replaces the token's user as the caller, when set (see SetCurrentUser).
 	currentUser *iam.User
 
+	// seeded records, per bundle target, the deployment this workspace was seeded from (see
+	// SetSeeded).
+	seeded map[string]SeedRecord
+
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
