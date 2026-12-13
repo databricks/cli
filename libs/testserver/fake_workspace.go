@@ -247,6 +247,10 @@ type FakeWorkspace struct {
 	// in the CLI's own process that would install packages and start programs.
 	noTaskExecution bool
 
+	// workspaceID is the ID the workspace reports, when it stands in for a workspace with one
+	// (see WorkspaceID). Zero reports TestWorkspaceID.
+	workspaceID int64
+
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
@@ -385,6 +389,15 @@ type FakeWorkspace struct {
 	// sshTunnelHostPublicKey is sshTunnelHostKeyPEM in authorized-key form, published
 	// to the tunnel's secret scope so a client can pin it.
 	sshTunnelHostPublicKey []byte
+}
+
+// WorkspaceID is the ID the workspace reports wherever the real API reports one. A request
+// without a bearer token, such as one with basic auth, has no workspace.
+func (s *FakeWorkspace) WorkspaceID() int64 {
+	if s != nil && s.workspaceID != 0 {
+		return s.workspaceID
+	}
+	return TestWorkspaceID
 }
 
 func (s *FakeWorkspace) LockUnlock() func() {

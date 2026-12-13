@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -34,10 +35,10 @@ const (
 	timeoutEnvVar = "DATABRICKS_CLI_TELEMETRY_TIMEOUT"
 )
 
-// Disabled reports whether the user opted out of telemetry, in which case
-// Upload sends nothing.
+// Disabled reports whether the user opted out of telemetry, or fake workspace
+// mode is on, in which case Upload sends nothing.
 func Disabled(ctx context.Context) bool {
-	return env.Get(ctx, disableEnvVar) != ""
+	return env.Get(ctx, disableEnvVar) != "" || fakeworkspace.GetMode(ctx).Enabled
 }
 
 // SetUploadConfig sets the config that Upload authenticates with, in place of the one cmdctx.ConfigUsed holds. A command

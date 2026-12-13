@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go"
@@ -334,9 +335,19 @@ func NewFilesClient(ctx context.Context, w *databricks.WorkspaceClient, root str
 		root: NewWorkspaceRootPath(root),
 
 		limiter:        files.NewLimiter(uploadConcurrency),
-		transferClient: newTransferClient(uploadConcurrency),
+		transferClient: transferClientFor(ctx, w.Config),
 		retryBackoff:   filesRetryBackoff,
 	}, nil
+}
+
+// transferClientFor returns the client for the cloud-leg transfers of the filer on cfg. In
+// fake workspace mode the fake answers them too, so they go through cfg's transport, which
+// is the fake's.
+func transferClientFor(ctx context.Context, cfg *config.Config) *http.Client {
+	if fakeworkspace.GetMode(ctx).Enabled {
+		return &http.Client{Transport: cfg.HTTPTransport}
+	}
+	return newTransferClient(uploadConcurrency)
 }
 
 // newTransferClient returns an HTTP client for the cloud-leg part transfers of a
@@ -360,7 +371,17 @@ func newTransferClient(n int) *http.Client {
 // pointer because config.Config embeds a sync.Mutex and must not be copied.
 // It takes only sdkgo.ConfigOptions because the filer retries its calls itself
 // and relies on the files/v2 call timeouts.
+//
+// In fake workspace mode the client also takes cfg's transport, which is the fake's, so that
+// its requests to the host and to any other host go to the fake.
 func newFilesAPIClient(ctx context.Context, cfg *config.Config) (*files.Client, error) {
+	if fakeworkspace.GetMode(ctx).Enabled {
+		opts, err := sdkgo.Options(cfg)
+		if err != nil {
+			return nil, err
+		}
+		return files.NewClient(ctx, opts...)
+	}
 	return files.NewClient(ctx, sdkgo.ConfigOptions(cfg)...)
 }
 

@@ -18,7 +18,8 @@ type internalBackend struct {
 // newInternalBackend starts the fake built into the CLI.
 func newInternalBackend(ctx context.Context, opts BackendOptions) (Backend, error) {
 	server, err := testserver.NewEmbedded(ctx, testserver.EmbeddedOptions{
-		Host: opts.Identity.Host,
+		Host:        opts.Identity.Host,
+		WorkspaceID: opts.Identity.WorkspaceID,
 		Logf: func(format string, args ...any) {
 			log.Debugf(ctx, "fake workspace: "+format, args...)
 		},
@@ -52,6 +53,7 @@ func (b *internalBackend) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // Close saves the workspace for the next command, then releases what the server holds.
 func (b *internalBackend) Close(ctx context.Context) error {
+	b.server.Stop()
 	err := testserver.SaveWorld(b.server.Workspace(), b.dir)
 	b.server.Close()
 	if err != nil {
