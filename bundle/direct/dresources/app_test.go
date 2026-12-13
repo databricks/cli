@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/env"
@@ -655,4 +656,102 @@ func TestAppStateWithoutApply(t *testing.T) {
 	got := r.StateWithoutApply(withThumbnail)
 	assert.Equal(t, &AppState{SourceCodeDigest: "digest"}, got)
 	assert.Equal(t, "aW1hZ2U=", withThumbnail.Thumbnail, "the input state must not change")
+}
+
+// appCreateScript plays the given responses, in order, to the app create and get requests. A
+// response is an apps.App or a testserver.Response for an error.
+type appCreateScript struct {
+	creates []any
+	gets    []any
+
+	createCount int
+	getCount    int
+}
+
+func (s *appCreateScript) doCreate(t *testing.T) (string, error) {
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
+		s.createCount++
+		require.LessOrEqual(t, s.createCount, len(s.creates), "unexpected create request")
+		return s.creates[s.createCount-1]
+	})
+	server.Handle("GET", "/api/2.0/apps/{name}", func(req testserver.Request) any {
+		s.getCount++
+		require.LessOrEqual(t, s.getCount, len(s.gets), "unexpected get request")
+		return s.gets[s.getCount-1]
+	})
+	testserver.AddDefaultHandlers(server)
+
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	r := (&ResourceApp{}).New(client)
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
+	name, _, err := r.DoCreate(ctx, &AppState{Name: "test-app"})
+	return name, err
+}
+
+var (
+	appTimeout = testserver.Response{
+		StatusCode: 504,
+		Body:       map[string]string{"error_code": "DEADLINE_EXCEEDED", "message": ""},
+	}
+	appNotFound = testserver.Response{
+		StatusCode: 404,
+		Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "App test-app does not exist."},
+	}
+	appAlreadyExists = testserver.Response{
+		StatusCode: 409,
+		Body:       map[string]string{"error_code": "RESOURCE_ALREADY_EXISTS", "message": "An app with the same name already exists."},
+	}
+)
+
+func testApp(created time.Time, state apps.ComputeState) apps.App {
+	return apps.App{
+		Name:          "test-app",
+		CreateTime:    created.UTC().Format(time.RFC3339),
+		Creator:       testserver.TestUser.UserName,
+		ComputeStatus: &apps.ComputeStatus{State: state},
+	}
+}
+
+func TestAppDoCreate_UsesAppAnEarlierUncertainCreateMade(t *testing.T) {
+	// The first create times out while an old app is DELETING. Its request lands once the old app
+	// is gone, so the next create is rejected because our own app holds the name.
+	s := &appCreateScript{
+		creates: []any{appTimeout, appAlreadyExists},
+		gets: []any{
+			testApp(time.Now().Add(-time.Hour), apps.ComputeStateDeleting),
+			testApp(time.Now(), apps.ComputeStateStopped),
+		},
+	}
+	name, err := s.doCreate(t)
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 2, s.createCount)
+}
+
+func TestAppDoCreate_RejectsAppThatPredatesTheUncertainCreate(t *testing.T) {
+	// As above, but the app that holds the name was created before the first create was sent.
+	s := &appCreateScript{
+		creates: []any{appTimeout, appAlreadyExists},
+		gets: []any{
+			testApp(time.Now().Add(-2*time.Hour), apps.ComputeStateDeleting),
+			testApp(time.Now().Add(-time.Hour), apps.ComputeStateStopped),
+		},
+	}
+	_, err := s.doCreate(t)
+	require.ErrorContains(t, err, "app test-app exists but was not created by this deployment")
+}
+
+func TestAppDoCreate_LooksUpOnceAfterUnappliedTimeout(t *testing.T) {
+	// The timed-out create was not applied: one lookup finds no app, and the create is repeated.
+	s := &appCreateScript{
+		creates: []any{appTimeout, testApp(time.Now(), apps.ComputeStateStopped)},
+		gets:    []any{appNotFound},
+	}
+	name, err := s.doCreate(t)
+	require.NoError(t, err)
+	assert.Equal(t, "test-app", name)
+	assert.Equal(t, 1, s.getCount)
 }

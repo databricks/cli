@@ -155,19 +155,27 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		}
 		return waiter.Response, nil
 	}
-	// found is the app the DELETING check below looked up, handed to recovery's first lookup so
-	// that it does not send the same GET again.
-	var found *apps.App
+	// The lookup that the DELETING check below made, handed to recovery's first lookup so that
+	// every uncertain create costs one GET.
+	var lookedUp *apps.App
+	var lookedUpErr error
+	haveLookup := false
+	// uncertainErr is the first create error that left it unknown whether the app was created,
+	// and uncertainSince is when that attempt's request was sent. Any attempt from then on may
+	// land late, so a later "already exists" can be for our own app, and only an app created
+	// since then can be ours: the attempts before it were rejected or not applied.
+	var uncertainErr error
+	var uncertainSince time.Time
 	// App names are chosen by the bundle and unique in the workspace, so a create request that
 	// fails without saying whether it was applied is recovered by name.
 	recovery := createRecovery[apps.App, *apps.App]{
 		name: "app " + config.Name,
-		// Set before each create request below.
+		// Set to uncertainSince.
 		start: time.Time{},
 		get: func(ctx context.Context) (*apps.App, error) {
-			if app := found; app != nil {
-				found = nil
-				return app, nil
+			if haveLookup {
+				haveLookup = false
+				return lookedUp, lookedUpErr
 			}
 			return r.client.Apps.GetByName(ctx, config.Name)
 		},
@@ -182,14 +190,22 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 		use:    useFound[apps.App],
 		create: repeatCreate(create),
 	}
+	// recoverFound runs recovery for the found lookup result, as after uncertainErr.
+	recoverFound := func(ctx context.Context, found *apps.App, foundErr error) (*apps.App, error) {
+		recovery.start = uncertainSince
+		lookedUp, lookedUpErr, haveLookup = found, foundErr, true
+		return recoverCreate(ctx, recovery, uncertainErr)
+	}
 
 	retrier := retries.New[apps.App](retries.WithTimeout(15*time.Minute), retries.WithRetryFunc(shouldRetry))
 	app, err := retrier.Run(ctx, func(ctx context.Context) (*apps.App, error) {
-		// An earlier attempt ended because a DELETING app held the name, and that app is not
-		// ours; only an app created since this attempt's request can be.
-		recovery.start = time.Now()
+		sent := time.Now()
 		app, err := create(ctx)
+		recovered := false
 		if err != nil && isUncertainCreateError(ctx, err) {
+			if uncertainErr == nil {
+				uncertainErr, uncertainSince = err, sent
+			}
 			// An app that is DELETING holds the name but is not ours: wait for the deletion, as
 			// for a create rejected with "already exists", rather than reject it in recovery. The
 			// lookup is retried as recovery's own is, so a transient failure does not skip the wait.
@@ -199,10 +215,13 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 			if getErr == nil && isAppDeleting(existingApp) {
 				return nil, retries.Continues("app is deleting, retrying create")
 			}
-			if getErr == nil {
-				found = existingApp
+			if getErr != nil && !apierr.IsMissing(getErr) {
+				// What recovery does when its lookup fails, without repeating the retries.
+				log.Warnf(ctx, "checking whether %s was created: %s", recovery.name, getErr)
+				return nil, retries.Halt(err)
 			}
-			app, err = recoverCreate(ctx, recovery, err)
+			app, err = recoverFound(ctx, existingApp, getErr)
+			recovered = true
 		}
 		if err != nil {
 			if errors.Is(err, apierr.ErrResourceAlreadyExists) {
@@ -217,6 +236,15 @@ func (r *ResourceApp) DoCreate(ctx context.Context, config *AppState) (string, *
 				}
 				if isAppDeleting(existingApp) {
 					return nil, retries.Continues("app is deleting, retrying create")
+				}
+				// An earlier attempt's request may have landed after the deletion it waited for,
+				// so the app that holds the name can be ours.
+				if uncertainErr != nil && !recovered {
+					app, err = recoverFound(ctx, existingApp, nil)
+					if err != nil {
+						return nil, retries.Halt(err)
+					}
+					return app, nil
 				}
 				// App exists and is not being deleted - this is a hard error
 				return nil, retries.Halt(err)
