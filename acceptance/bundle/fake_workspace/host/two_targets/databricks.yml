@@ -1,0 +1,18 @@
+bundle:
+  name: fake-two-targets
+
+resources:
+  jobs:
+    foo:
+      name: foo-${bundle.target}
+
+targets:
+  a:
+    workspace:
+      host: https://one.test
+  b:
+    workspace:
+      host: https://one.test
+  c:
+    workspace:
+      host: https://two.test

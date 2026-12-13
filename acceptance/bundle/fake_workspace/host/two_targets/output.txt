@@ -1,0 +1,41 @@
+
+>>> fake [CLI] bundle deploy -t a
+Using fake workspace "internal" in place of https://one.test
+Bundle "fake-two-targets" path: /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/a
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/a/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fake [CLI] bundle deploy -t b
+Using fake workspace "internal" in place of https://one.test
+Bundle "fake-two-targets" path: /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/b
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/b/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fake [CLI] bundle deploy -t c
+Using fake workspace "internal" in place of https://two.test
+Bundle "fake-two-targets" path: /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/c
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/c/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== One world per host
+
+>>> find .databricks/fake-workspace/internal -mindepth 1 -maxdepth 1 -not -name _cache
+.databricks/fake-workspace/internal/one.test
+.databricks/fake-workspace/internal/two.test
+
+=== Each host lists the jobs deployed to it
+
+>>> fake [CLI] jobs list -t b -o json
+Using fake workspace "internal" in place of https://one.test
+foo-a
+foo-b
+
+>>> fake [CLI] jobs list -t c -o json
+Using fake workspace "internal" in place of https://two.test
+foo-c

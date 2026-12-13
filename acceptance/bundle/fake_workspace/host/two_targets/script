@@ -1,0 +1,22 @@
+# Two targets on one host share one fake, a target on another host gets its own.
+cat > "$DATABRICKS_CONFIG_FILE" <<EOF
+[one]
+host = https://one.test
+
+[two]
+host = https://two.test
+EOF
+
+for target in a b c; do
+  trace fake $CLI bundle deploy -t $target
+done
+assert_no_requests
+
+title "One world per host"
+trace find .databricks/fake-workspace/internal -mindepth 1 -maxdepth 1 -not -name _cache | sort
+
+title "Each host lists the jobs deployed to it"
+# Inside the bundle, -t selects the target's workspace, so these use the bundle's client.
+trace fake $CLI jobs list -t b -o json | jq -r '.[].settings.name' | sort
+trace fake $CLI jobs list -t c -o json | jq -r '.[].settings.name' | sort
+assert_no_requests
