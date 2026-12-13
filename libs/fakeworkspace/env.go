@@ -31,10 +31,11 @@ var childEnvPassThrough = map[string]bool{
 // reads for authentication is set to empty, except a dummy PAT for DefaultHost, so that an SDK
 // call made by the child fails instead of reaching the real workspace or picking up a profile
 // from .databrickscfg; with auth_type pat it uses no other credential the child may inherit.
-// EnvVar is set to the command's mode, so a CLI the child starts uses the same fake, and host,
-// the host the fake stands in for, goes into HostEnvVar. When host is empty, HostEnvVar is left
-// as the child inherits it.
-func ChildEnv(mode Mode, host string) map[string]string {
+// EnvVar is set to the command's mode, so a CLI the child starts uses the same fake, and the
+// host of id, the workspace the fake stands in for, goes into HostEnvVar. id's workspace ID is
+// passed on too: it is no credential. When id has no host (the fake is not open yet),
+// HostEnvVar is left as the child inherits it.
+func ChildEnv(mode Mode, id Identity) map[string]string {
 	out := make(map[string]string)
 	for i := range config.ConfigAttributes {
 		if childEnvPassThrough[config.ConfigAttributes[i].Name] {
@@ -50,16 +51,17 @@ func ChildEnv(mode Mode, host string) map[string]string {
 	out["DATABRICKS_TOKEN"] = DummyToken
 	out["DATABRICKS_AUTH_TYPE"] = "pat"
 	out[EnvVar] = mode.Name
-	if host != "" {
-		out[HostEnvVar] = host
+	out["DATABRICKS_WORKSPACE_ID"] = id.WorkspaceID
+	if id.Host != "" {
+		out[HostEnvVar] = id.Host
 	}
 	return out
 }
 
-// ChildEnviron applies ChildEnv(mode, host) to base, an environment in the form of [os.Environ]. It
+// ChildEnviron applies ChildEnv(mode, id) to base, an environment in the form of [os.Environ]. It
 // changes only the Databricks authentication variables and keeps the rest, proxies included.
-func ChildEnviron(base []string, mode Mode, host string) []string {
-	overrides := ChildEnv(mode, host)
+func ChildEnviron(base []string, mode Mode, id Identity) []string {
+	overrides := ChildEnv(mode, id)
 	out := make([]string, 0, len(base)+len(overrides))
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")
@@ -74,11 +76,11 @@ func ChildEnviron(base []string, mode Mode, host string) []string {
 	return out
 }
 
-// ChildHost is the host to pass to ChildEnv for the session s, which is nil before the
-// command has opened one.
-func ChildHost(s *Session) string {
+// ChildIdentity is the identity to pass to ChildEnv for the session s, which is nil before
+// the command has opened one.
+func ChildIdentity(s *Session) Identity {
 	if s == nil {
-		return ""
+		return Identity{}
 	}
-	return s.Identity.Host
+	return s.Identity
 }

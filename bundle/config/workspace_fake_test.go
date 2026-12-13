@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/fakeworkspace"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -129,4 +130,17 @@ func TestFakeClientStrictProfileMatch(t *testing.T) {
 	client, _, err := (&Workspace{Host: "https://a.test?o=1"}).FakeClient(ctx, newRoot(t))
 	require.NoError(t, err)
 	assert.Equal(t, "1", client.Config.WorkspaceID)
+}
+
+// As in real mode, the client is built and its first request fails with the SDK's message.
+func TestFakeClientUnusableHost(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "")
+	w := &Workspace{Host: "${var.host}"}
+
+	client, session, err := w.FakeClient(ctx, newRoot(t))
+	require.NoError(t, err)
+	assert.Nil(t, session)
+
+	_, err = client.CurrentUser.Me(ctx, iam.MeRequest{})
+	assert.ErrorContains(t, err, `failed during request visitor: parse "https://${var.host}"`)
 }

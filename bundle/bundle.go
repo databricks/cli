@@ -519,8 +519,8 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 
-	if b.fakeWorkspace != nil {
-		return fakeworkspace.ChildEnv(fakeworkspace.GetMode(ctx), b.fakeWorkspace.Identity.Host), nil
+	if mode := fakeworkspace.GetMode(ctx); mode.Enabled {
+		return fakeworkspace.ChildEnv(mode, fakeworkspace.ChildIdentity(b.fakeWorkspace)), nil
 	}
 	return auth.Env(w.Config), nil
 }
@@ -539,7 +539,7 @@ func (b *Bundle) ChildProcessEnvFrom(ctx context.Context, base []string) []strin
 	if !mode.Enabled {
 		return nil
 	}
-	return fakeworkspace.ChildEnviron(base, mode, fakeworkspace.ChildHost(b.fakeWorkspace))
+	return fakeworkspace.ChildEnviron(base, mode, fakeworkspace.ChildIdentity(b.fakeWorkspace))
 }
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state

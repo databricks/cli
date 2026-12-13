@@ -247,6 +247,17 @@ func (w *Workspace) FakeClient(ctx context.Context, root string) (*databricks.Wo
 		}
 	}
 
+	// Real mode builds a client for such a host and fails at its first request, after the
+	// configuration's own warnings. Fail the same way, without a fake.
+	if _, err := fakeworkspace.NormalizeHost(id.Host); id.Host != "" && err != nil {
+		cfg, err := fakeworkspace.UnusableHostConfig(id.Host)
+		if err != nil {
+			return nil, nil, err
+		}
+		client, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+		return client, nil, err
+	}
+
 	session, err := fakeworkspace.Open(ctx, id, root)
 	if err != nil {
 		return nil, nil, err

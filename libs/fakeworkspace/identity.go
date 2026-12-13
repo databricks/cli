@@ -28,7 +28,7 @@ func ResolveIdentity(ctx context.Context, cfg *config.Config) (Identity, error) 
 		if err != nil {
 			return Identity{}, fmt.Errorf("%s: %w", HostEnvVar, err)
 		}
-		return Identity{Host: normalized}, nil
+		return Identity{Host: normalized, WorkspaceID: env.Get(ctx, "DATABRICKS_WORKSPACE_ID")}, nil
 	}
 
 	cfg.HostMetadataResolver = func(context.Context, string) (*config.HostMetadata, error) {

@@ -212,6 +212,30 @@ func (s *Session) NewConfig() *config.Config {
 	}
 }
 
+// UnusableHostConfig returns the configuration of a client for a host that NormalizeHost
+// rejects, such as one with an unresolved ${var.host}. No fake stands in for such a host.
+// Like a real client, it fails when it builds its first request, with the SDK's own message,
+// and its transport refuses anything that gets further.
+func UnusableHostConfig(host string) (*config.Config, error) {
+	cfg := &config.Config{
+		Token:               DummyToken,
+		AuthType:            "pat",
+		RetryTimeoutSeconds: retryTimeoutSeconds,
+		Loaders:             []config.Loader{noopLoader{}},
+		HostMetadataResolver: func(context.Context, string) (*config.HostMetadata, error) {
+			return nil, nil
+		},
+		HTTPTransport: refusingTransport{},
+	}
+	// Resolved before the host is set: resolving warns about such a host, and resolving the
+	// command's configuration already did, as it does in real mode.
+	if err := cfg.EnsureResolved(); err != nil {
+		return nil, err
+	}
+	cfg.Host = host
+	return cfg, nil
+}
+
 type noopLoader struct{}
 
 func (noopLoader) Name() string                   { return "fake-workspace" }
