@@ -1,0 +1,63 @@
+check_recorder
+
+# What an agent does: deploy, edit, deploy, ... against a fake, including a deploy that fails
+# part-way and the fix after it.
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+
+deployed() {
+    $CLI bundle summary -o json | jq -c '.resources.jobs | to_entries | map({key, name: .value.name, deployed: (.value.id != null)}) | sort_by(.key)'
+}
+
+# What the fake itself holds, independent of the bundle's state.
+fake_jobs() {
+    $CLI jobs list -o json | jq -c '[.[].settings.name] | sort'
+}
+
+title "Round 1: deploy"
+trace $CLI bundle deploy
+
+title "Round 2: rename the job and deploy"
+trace update_file.py databricks.yml "name: first" "name: first renamed"
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "Round 3: add two jobs, the second of which the fake rejects"
+# "second" refers to "good", so "good" is created first and the failure comes after it.
+cat >> databricks.yml <<EOF
+    good:
+      name: good
+    second:
+      name: second
+      description: after \${resources.jobs.good.id}
+      trigger:
+        pause_status: PAUSED
+EOF
+trace musterr $CLI bundle deploy
+
+title "The state after the failed deploy: good was created, second was not"
+trace deployed
+trace fake_jobs
+trace $CLI bundle plan
+
+title "Round 4: fix the trigger and deploy again"
+trace update_file.py databricks.yml "        pause_status: PAUSED" "        pause_status: PAUSED
+        periodic:
+          interval: 1
+          unit: DAYS"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan
+trace deployed
+trace fake_jobs
+
+title "Round 5: remove a job and deploy"
+trace update_file.py databricks.yml "    good:
+      name: good
+" ""
+trace update_file.py databricks.yml "after \${resources.jobs.good.id}" "standalone"
+trace $CLI bundle deploy
+trace $CLI bundle plan
+trace deployed
+trace fake_jobs
+
+assert_no_requests

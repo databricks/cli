@@ -1,0 +1,11 @@
+bundle:
+  name: fake-ci
+
+resources:
+  jobs:
+    keep:
+      name: keep
+    renamed:
+      name: old name
+    removed:
+      name: removed
