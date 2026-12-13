@@ -93,6 +93,9 @@ func userForToken(token string) iam.User {
 // MeUser returns the /Me identity for a token. Only the guest SP carries a
 // display name, so single-identity SP tests are unaffected.
 func (s *FakeWorkspace) MeUser(token string) iam.User {
+	if s.currentUser != nil {
+		return *s.currentUser
+	}
 	user := userForToken(token)
 	if isGuestToken(token) {
 		user.DisplayName = guestServicePrincipalDisplayName
@@ -246,6 +249,9 @@ type FakeWorkspace struct {
 	// otherwise runs in local Python environments it creates with uv. An embedded server sets it:
 	// in the CLI's own process that would install packages and start programs.
 	noTaskExecution bool
+
+	// currentUser replaces the token's user as the caller, when set (see SetCurrentUser).
+	currentUser *iam.User
 
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
@@ -685,6 +691,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 }
 
 func (s *FakeWorkspace) CurrentUser() iam.User {
+	if s != nil && s.currentUser != nil {
+		return *s.currentUser
+	}
 	if s != nil && s.isServicePrincipal {
 		return TestUserSP
 	} else {

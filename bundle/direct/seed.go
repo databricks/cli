@@ -9,11 +9,22 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/structs/structaccess"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
 )
+
+// seededUnit is a resource Seed created in the target, with the ID the target gave it.
+type seededUnit struct {
+	*DeploymentUnit
+	id string
+}
 
 // SeedFailure is a resource of the source state that could not be created in the target.
 type SeedFailure struct {
@@ -77,23 +88,53 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 		return report, err
 	}
 
+	// Creates report progress of their own (a job run prints its URL and result); the caller
+	// reports the seeding as a whole.
+	ctx = cmdio.MockDiscard(ctx)
+
+	created := map[string]*seededUnit{}
+	sourceStates := map[string]any{}
+
 	for _, key := range order {
 		entry := source.State[key]
-		adapter, err := b.getAdapterForKey(key)
-		if err != nil {
+
+		// A resource that cannot be created keeps its entry under its source ID. The target has
+		// nothing there, so the plan creates it if the config still has it and deletes it if not,
+		// as it would for a resource that is gone from the real workspace.
+		fail := func(err error) {
+			log.Warnf(ctx, "Seeding %s: %s", key, err)
 			report.Failed = append(report.Failed, SeedFailure{Key: key, Err: err})
-			continue
+			if b.StateDB.GetResourceID(key) != "" || entry.ID == "" {
+				return
+			}
+			if err := b.StateDB.SaveState(ctx, key, entry.ID, entry.State, entry.DependsOn); err != nil {
+				log.Warnf(ctx, "Seeding %s: keeping the source entry: %s", key, err)
+			}
 		}
 
-		raw := replaceIDs(entry.State, report.IDs)
-		sourceState, err := parseState(adapter.StateType(), entry.State)
+		adapter, err := b.getAdapterForKey(key)
 		if err != nil {
-			report.Failed = append(report.Failed, SeedFailure{Key: key, Err: err})
+			fail(err)
 			continue
 		}
-		newState, err := parseState(adapter.StateType(), raw)
+		sourceState, err := parseState(adapter.StateType(), entry.State)
 		if err != nil {
-			report.Failed = append(report.Failed, SeedFailure{Key: key, Err: err})
+			fail(err)
+			continue
+		}
+		sourceStates[key] = sourceState
+
+		addDependencyFields(ctx, report.IDs, entry, created, sourceStates)
+
+		newState, err := parseState(adapter.StateType(), replaceIDs(entry.State, report.IDs))
+		if err != nil {
+			fail(err)
+			continue
+		}
+		// A deploy zeroes these before saving, but a bind saves them as they are. The target
+		// must not receive a secret either way.
+		if err := zeroSensitiveFields(adapter, newState); err != nil {
+			fail(err)
 			continue
 		}
 
@@ -106,6 +147,7 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 		createErr := unit.Create(ctx, &b.StateDB, newState)
 		newID := b.StateDB.GetResourceID(key)
 		if newID != "" {
+			created[key] = &seededUnit{DeploymentUnit: unit, id: newID}
 			report.Seeded = append(report.Seeded, key)
 			addID(report.IDs, entry.ID, newID)
 			if adapter.HasInternalID() {
@@ -117,8 +159,7 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 			}
 		}
 		if createErr != nil {
-			log.Warnf(ctx, "Seeding %s: %s", key, createErr)
-			report.Failed = append(report.Failed, SeedFailure{Key: key, Err: createErr})
+			fail(createErr)
 		}
 	}
 
@@ -126,11 +167,85 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 	return report, err
 }
 
+// minTranslatedIDLength keeps short IDs out of the translation: replacing "1" would also
+// replace a "1" that is data. IDs a workspace hands out are much longer.
+const minTranslatedIDLength = 6
+
 func addID(ids map[string]string, from, to string) {
-	if from == "" || to == "" || from == to {
+	if len(from) < minTranslatedIDLength || to == "" || from == to {
 		return
 	}
 	ids[from] = to
+}
+
+// addDependencyFields adds to ids the fields other than the ID that entry takes from the
+// resources it depends on, such as the numeric model_id in the permissions of a model whose
+// ID is its name. The value in the target comes from the target's object; the value in the
+// source from the source's state or, for a field the state does not hold, from the last
+// segment of a permissions object_id.
+func addDependencyFields(ctx context.Context, ids map[string]string, entry dstate.ResourceEntry, created map[string]*seededUnit, sourceStates map[string]any) {
+	for _, dep := range entry.DependsOn {
+		field, ok := dependencyField(dep)
+		if !ok || field == "id" {
+			continue
+		}
+		parent := created[dep.Node]
+		if parent == nil {
+			continue
+		}
+		path, err := structpath.ParsePath(field)
+		if err != nil {
+			continue
+		}
+		newValue, ok := readField(ctx, parent, path)
+		if !ok {
+			continue
+		}
+		oldValue := ""
+		if v, err := structaccess.Get(sourceStates[dep.Node], path); err == nil && v != nil {
+			oldValue = fmt.Sprint(v)
+		}
+		if oldValue == "" {
+			oldValue = permissionsObjectIDSuffix(entry.State)
+		}
+		addID(ids, oldValue, newValue)
+	}
+}
+
+// dependencyField returns the field of a single reference "${<node>.<field>}" in dep's label.
+func dependencyField(dep deployplan.DependsOnEntry) (string, bool) {
+	ref, ok := strings.CutPrefix(dep.Label, "${"+dep.Node+".")
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(ref, "}")
+}
+
+// readField reads a field of a resource the target created, from the object the target holds.
+func readField(ctx context.Context, unit *seededUnit, path *structpath.PathNode) (string, bool) {
+	if err := unit.refreshRemoteState(ctx, unit.id); err != nil {
+		return "", false
+	}
+	v, err := structaccess.Get(unit.RemoteState, path)
+	if err != nil || v == nil {
+		return "", false
+	}
+	s := fmt.Sprint(v)
+	return s, s != ""
+}
+
+func permissionsObjectIDSuffix(raw json.RawMessage) string {
+	var p struct {
+		ObjectID string `json:"object_id"`
+	}
+	if json.Unmarshal(raw, &p) != nil {
+		return ""
+	}
+	i := strings.LastIndex(p.ObjectID, "/")
+	if i < 0 {
+		return ""
+	}
+	return p.ObjectID[i+1:]
 }
 
 // seedOrder returns the keys of state so that each comes after the keys it depends on.

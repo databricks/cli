@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,17 +42,17 @@ func sourceState() dstate.Database {
 	db := dstate.NewDatabase("source-lineage", 3)
 	dep := []deployplan.DependsOnEntry{{Node: "resources.jobs.foo", Label: "${resources.jobs.foo.id}"}}
 	db.State["resources.jobs.foo"] = dstate.ResourceEntry{
-		ID:    "1",
+		ID:    "1234567890123",
 		State: json.RawMessage(`{"name":"seed-job","max_concurrent_runs":1,"format":"MULTI_TASK"}`),
 	}
 	db.State["resources.jobs.foo.permissions"] = dstate.ResourceEntry{
-		ID:        "/jobs/1",
-		State:     json.RawMessage(`{"object_id":"/jobs/1","__embed__":[{"level":"CAN_VIEW","user_name":"viewer@example.com"},{"level":"IS_OWNER","user_name":"owner@example.com"}]}`),
+		ID:        "/jobs/1234567890123",
+		State:     json.RawMessage(`{"object_id":"/jobs/1234567890123","__embed__":[{"level":"CAN_VIEW","user_name":"viewer@example.com"},{"level":"IS_OWNER","user_name":"owner@example.com"}]}`),
 		DependsOn: dep,
 	}
 	db.State["resources.job_runs.run"] = dstate.ResourceEntry{
 		ID:        "2",
-		State:     json.RawMessage(`{"job_id":1}`),
+		State:     json.RawMessage(`{"job_id":1234567890123}`),
 		DependsOn: dep,
 	}
 	return db
@@ -120,7 +121,8 @@ func TestSeedReportsFailures(t *testing.T) {
 
 	source := sourceState()
 	source.State["resources.unknown_type.x"] = dstate.ResourceEntry{ID: "x", State: json.RawMessage(`{}`)}
-	source.State["resources.jobs.broken"] = dstate.ResourceEntry{ID: "9", State: json.RawMessage(`{"name":`)}
+	// A run of a job the state does not hold: the target has no such job, so the create fails.
+	source.State["resources.job_runs.orphan"] = dstate.ResourceEntry{ID: "9876543210987", State: json.RawMessage(`{"job_id":5555555555555}`)}
 
 	path := filepath.Join(t.TempDir(), "resources.json")
 	report, err := Seed(ctx, client, source, path)
@@ -130,9 +132,43 @@ func TestSeedReportsFailures(t *testing.T) {
 	for _, f := range report.Failed {
 		failed = append(failed, f.Key)
 	}
-	assert.ElementsMatch(t, []string{"resources.unknown_type.x", "resources.jobs.broken"}, failed)
+	assert.ElementsMatch(t, []string{"resources.unknown_type.x", "resources.job_runs.orphan"}, failed)
 	assert.Len(t, report.Seeded, 3)
-	assert.Len(t, readSeedTestState(t, path).State, 3)
+
+	// What could not be created stays in the state under its source ID, so that a plan
+	// deletes it when the config no longer has it.
+	state := readSeedTestState(t, path).State
+	assert.Len(t, state, 5)
+	assert.Equal(t, "x", state["resources.unknown_type.x"].ID)
+	assert.Equal(t, "9876543210987", state["resources.job_runs.orphan"].ID)
+}
+
+func TestSeedDerivesPermissionsOfModel(t *testing.T) {
+	ctx := t.Context()
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	client := newSeedTestClient(t, server, "seed-model")
+
+	// A model's ID is its name, while its permissions use the numeric model_id, which the
+	// state of the model does not hold.
+	source := dstate.NewDatabase("lineage", 1)
+	source.State["resources.models.m"] = dstate.ResourceEntry{ID: "seed-model", State: json.RawMessage(`{"name":"seed-model"}`)}
+	source.State["resources.models.m.permissions"] = dstate.ResourceEntry{
+		ID:        "/registered-models/4444444444444",
+		State:     json.RawMessage(`{"object_id":"/registered-models/4444444444444","__embed__":[{"level":"CAN_READ","user_name":"viewer@example.com"}]}`),
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.models.m", Label: "${resources.models.m.model_id}"}},
+	}
+
+	path := filepath.Join(t.TempDir(), "resources.json")
+	report, err := Seed(ctx, client, source, path)
+	require.NoError(t, err)
+	require.Empty(t, report.Failed)
+
+	model, err := client.ModelRegistry.GetModel(ctx, ml.GetModelRequest{Name: "seed-model"})
+	require.NoError(t, err)
+	modelID := model.RegisteredModelDatabricks.Id
+	require.NotEqual(t, "4444444444444", modelID)
+	assert.Equal(t, "/registered-models/"+modelID, readSeedTestState(t, path).State["resources.models.m.permissions"].ID)
 }
 
 func TestSeedRefusesExistingPath(t *testing.T) {
