@@ -102,6 +102,8 @@ func TestFakeWorkspaceRefusedCommands(t *testing.T) {
 		{"apps", "logs", "my-app"},
 		{"apps", "dev-remote"},
 		{"environments", "setup-local"},
+		{"genie", "ask", "hello"},
+		{"bundle", "init", "app-appkit"},
 		{"version", "--check"},
 		{"__complete", "jobs", "get", ""},
 	} {

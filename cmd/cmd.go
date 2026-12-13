@@ -136,6 +136,8 @@ func commandNames(cmds []*cobra.Command) []string {
 var refusedInFakeWorkspace = map[string]func() []string{
 	"apps":         func() []string { return commandNames(appscmd.Commands()) },
 	"environments": func() []string { return commandNames(environmentscmd.Commands()) },
+	// It keeps the conversations of the real host in a file of its own.
+	"genie": func() []string { return []string{"ask"} },
 }
 
 func sandboxSpec() root.CommandSpec {

@@ -51,7 +51,6 @@ databricks completion status
 databricks completion uninstall
 databricks completion zsh
 databricks fs cp
-databricks genie ask
 databricks pipelines deploy
 databricks pipelines destroy
 databricks pipelines dry-run
