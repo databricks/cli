@@ -510,7 +510,7 @@ func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostic
 	// written in one call: the template writes piece by piece, and resources
 	// deployed in parallel print progress lines to the same stream, which could
 	// otherwise land in the middle of a diagnostic.
-	var buf bytes.Buffer
+	w := newBufferedFlusher(out)
 	for _, d := range diags {
 		var t *template.Template
 		switch d.Severity {
@@ -523,13 +523,12 @@ func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostic
 		}
 
 		// Render the diagnostic with the appropriate template.
-		buf.Reset()
-		err := t.Execute(&buf, d)
+		err := t.Execute(w, d)
 		if err != nil {
 			return fmt.Errorf("failed to render template: %w", err)
 		}
-		if _, err := out.Write(buf.Bytes()); err != nil {
-			return err
+		if err := w.Flush(); err != nil {
+			return fmt.Errorf("failed to render template: %w", err)
 		}
 	}
 

@@ -321,8 +321,8 @@ func TestRenderDiagnosticsWritesEachDiagnosticOnce(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// One write per diagnostic, so lines that other goroutines print to the
-	// same stream cannot land inside one.
+	// Each diagnostic, including its trailing newlines, reaches stderr in one
+	// Write call.
 	assert.Equal(t, []string{
 		"Error: cannot create resources.clusters.foo\n\ndetail\n\n",
 		"Warning: something to note\n\n",
