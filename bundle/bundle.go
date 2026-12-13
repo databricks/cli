@@ -466,7 +466,7 @@ func (b *Bundle) CheckFakeLocalState(ctx context.Context) error {
 	}
 	target := b.Config.Bundle.Target
 	if !isStrictlyWithin("bundle", filepath.Join("bundle", target)) {
-		return fmt.Errorf("fake workspace mode: target name %q leads out of the fake workspace's directory", target)
+		return fmt.Errorf("fake workspace mode: target name %q leads out of the fake workspace's directory; rename the target", target)
 	}
 	fakeRoot := filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)
 	realDir := b.RealLocalStateDir(ctx)

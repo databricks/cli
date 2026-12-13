@@ -30,7 +30,7 @@ func CurrentFakeWorkspaceMarker(ctx context.Context, s *fakeworkspace.Session) (
 		return nil, nil
 	}
 	if s == nil {
-		return nil, errors.New("fake workspace mode: the bundle has no fake workspace")
+		return nil, errors.New("internal error: fake workspace mode is on but the bundle has no fake workspace")
 	}
 	return &FakeWorkspaceMarker{Name: s.Mode.Name, Host: s.Identity.Host}, nil
 }
@@ -77,11 +77,11 @@ func (p *Plan) CheckFakeWorkspace(current *FakeWorkspaceMarker) error {
 	case made == nil && current == nil:
 		return nil
 	case current == nil:
-		return fmt.Errorf("this plan was made in fake workspace mode (fake %q standing in for %s) and cannot be applied to a real workspace", made.Name, made.Host)
+		return fmt.Errorf("this plan was made in fake workspace mode (fake workspace %q in place of %s) and cannot be applied to a real workspace; run 'bundle plan' without %s", made.Name, made.Host, fakeworkspace.EnvVar)
 	case made == nil:
-		return fmt.Errorf("this plan was not made in fake workspace mode and cannot be applied to fake %q standing in for %s; run 'bundle plan' again", current.Name, current.Host)
+		return fmt.Errorf("this plan was not made in fake workspace mode and cannot be applied to fake workspace %q in place of %s; run 'bundle plan' again", current.Name, current.Host)
 	case made.Name != current.Name || fakeworkspace.HostKey(made.Host) != fakeworkspace.HostKey(current.Host):
-		return fmt.Errorf("this plan was made for fake %q standing in for %s, not for fake %q standing in for %s; run 'bundle plan' again", made.Name, made.Host, current.Name, current.Host)
+		return fmt.Errorf("this plan was made for fake workspace %q in place of %s, not for fake workspace %q in place of %s; run 'bundle plan' again", made.Name, made.Host, current.Name, current.Host)
 	default:
 		return nil
 	}

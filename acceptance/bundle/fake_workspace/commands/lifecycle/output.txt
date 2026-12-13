@@ -26,7 +26,7 @@ Resources:
 
 >>> fake [CLI] bundle run foo
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Warn: Fake workspace mode: the fake finishes runs without running any code, so the status and output below are made up.
+Warn: the fake workspace finishes runs without running any code, so the status and output below are made up.
 Run URL: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 [TIMESTAMP] "foo" RUNNING
@@ -36,7 +36,7 @@ Run URL: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 >>> fake [CLI] --log-level error bundle run foo
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Warn: Fake workspace mode: the fake finishes runs without running any code, so the status and output below are made up.
+Warn: the fake workspace finishes runs without running any code, so the status and output below are made up.
 Run URL: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 
 [TIMESTAMP] "foo" RUNNING
