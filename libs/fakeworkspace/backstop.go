@@ -13,7 +13,7 @@ var ErrConnectionRefused = errors.New("fake workspace mode: refusing to open a n
 
 // InstallBackstop makes this process fail to open network connections, for clients that do
 // not go through a session's transport, until the returned function is called. A session's
-// transport opens none, so nothing that goes through the seam is affected.
+// transport opens none, so nothing that goes through a session is affected.
 //
 // It replaces http.DefaultTransport with a transport that refuses every connection and uses no
 // proxy, which catches http.DefaultClient, http.Get and clones of http.DefaultTransport made

@@ -72,7 +72,7 @@ DATABRICKS_TOKEN=fake-workspace-token
 
 >>> fake [CLI] bundle open foo
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-A fake workspace is in use, so no browser is opened. This URL is on the real workspace:
+A fake workspace is in use, so no browser is opened. This URL is on [DATABRICKS_URL], which the fake workspace is used in place of:
 [DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
 
 >>> fake [CLI] bundle destroy --auto-approve

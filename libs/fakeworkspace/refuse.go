@@ -1,6 +1,9 @@
 package fakeworkspace
 
-import "fmt"
+import (
+	"fmt"
+	"net/url"
+)
 
 // NotSupportedError is returned by a command that cannot run in fake workspace mode, because
 // it would reach something that the fake does not stand in for.
@@ -12,10 +15,14 @@ type NotSupportedError struct {
 	Reason string
 }
 
-// NoBrowserMessage is what a command that would open url in a browser prints instead in fake
-// workspace mode: the URL points at the workspace being stood in for.
-func NoBrowserMessage(url string) string {
-	return "A fake workspace is in use, so no browser is opened. This URL is on the real workspace:\n" + url
+// NoBrowserMessage is what a command that would open rawURL in a browser prints instead in fake
+// workspace mode: the URL is on the host the fake is used in place of, which may not exist.
+func NoBrowserMessage(rawURL string) string {
+	host := "the workspace"
+	if u, err := url.Parse(rawURL); err == nil && u.Host != "" {
+		host = u.Scheme + "://" + u.Host
+	}
+	return fmt.Sprintf("A fake workspace is in use, so no browser is opened. This URL is on %s, which the fake workspace is used in place of:\n%s", host, rawURL)
 }
 
 func (e NotSupportedError) Error() string {

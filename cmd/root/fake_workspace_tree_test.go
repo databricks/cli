@@ -24,7 +24,7 @@ import (
 // A command added to it needs the same check.
 const fakeWorkspaceCommandsFile = "testdata/fake_workspace_commands.txt"
 
-func usesWorkspaceClientSeam(c *cobra.Command) bool {
+func getsClientFromMustWorkspaceClient(c *cobra.Command) bool {
 	return c.PreRunE != nil && reflect.ValueOf(c.PreRunE).Pointer() == reflect.ValueOf(root.MustWorkspaceClient).Pointer()
 }
 
@@ -52,7 +52,7 @@ func TestFakeWorkspaceTopLevelCommands(t *testing.T) {
 	assert.Equal(t, []string{"api", "bundle", "completion", "fs", "version"}, runs)
 }
 
-func TestFakeWorkspaceCommandsOutsideTheSeam(t *testing.T) {
+func TestFakeWorkspaceCommandsWithClientsOfTheirOwn(t *testing.T) {
 	cli := root.BuildAll(t.Context(), cmd.New(t.Context()))
 
 	var paths []string
@@ -60,7 +60,7 @@ func TestFakeWorkspaceCommandsOutsideTheSeam(t *testing.T) {
 	for len(queue) > 0 {
 		c := queue[0]
 		queue = append(queue[1:], c.Commands()...)
-		if c == cli || !c.Runnable() || isGroup(c) || !root.RunsInFakeWorkspaceMode(c) || usesWorkspaceClientSeam(c) {
+		if c == cli || !c.Runnable() || isGroup(c) || !root.RunsInFakeWorkspaceMode(c) || getsClientFromMustWorkspaceClient(c) {
 			continue
 		}
 		paths = append(paths, c.CommandPath())
