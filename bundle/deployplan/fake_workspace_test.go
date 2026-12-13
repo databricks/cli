@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/databricks/cli/libs/env"
@@ -137,4 +139,19 @@ func TestRefuseFakePlanFile(t *testing.T) {
 
 	// An unreadable file is reported where it always was.
 	assert.NoError(t, RefuseFakePlanFile(realCtx, filepath.Join(t.TempDir(), "missing.json")))
+
+	// Only the marker is read: a marked plan the full load would reject is refused here too.
+	other := filepath.Join(t.TempDir(), "other.json")
+	require.NoError(t, os.WriteFile(other, []byte(`{"plan_version": 99, "unknown": 1, "fake_workspace": {"name": "internal", "host": "h"}}`), 0o600))
+	assert.ErrorContains(t, RefuseFakePlanFile(realCtx, other), "cannot be applied to a real workspace")
+
+	// A pipe is not read, so the full load still gets all of it.
+	if runtime.GOOS == "windows" {
+		return
+	}
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	defer r.Close()
+	defer w.Close()
+	assert.NoError(t, RefuseFakePlanFile(realCtx, "/dev/fd/"+strconv.Itoa(int(r.Fd()))))
 }

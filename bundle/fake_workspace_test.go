@@ -132,6 +132,46 @@ func TestFakeWorkspaceLocalStateDirRejectsEscapingTarget(t *testing.T) {
 	}
 }
 
+func TestFakeWorkspaceLocalStateDirRejectsSharedTmp(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	s := newTestSession(b.BundleRootPath)
+	b.SetFakeWorkspace(s)
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+
+	// DATABRICKS_BUNDLE_TMP pointing at the fake's own bundle directory would make the real
+	// state of "dev" the fake's.
+	ctx = libsenv.Set(ctx, env.TempDirVariable, filepath.Dir(s.BundleStateDir("dev")))
+	assert.Panics(t, func() { b.GetLocalStateDir(ctx) })
+
+	ctx = libsenv.Set(ctx, env.TempDirVariable, s.Dir())
+	assert.Panics(t, func() { b.GetLocalStateDir(ctx) })
+}
+
+// A relative DATABRICKS_BUNDLE_TMP inside the sync root is left out of the fake's file sync.
+func TestFakeWorkspaceSyncExcludesRelativeTmp(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	t.Chdir(b.BundleRootPath)
+	b.SyncRootPath = b.BundleRootPath
+	b.SyncRoot = b.BundleRoot
+	b.WorktreeRoot = b.BundleRoot
+	b.Config.Sync.Paths = []string{"."}
+	b.Config.Sync.Include = []string{"cache/**"}
+	writeTestFile(t, filepath.Join(b.BundleRootPath, "cache", "dev", ResourcesFilename))
+
+	ctx = libsenv.Set(ctx, env.TempDirVariable, "cache")
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	b.SetFakeWorkspace(newTestSession(b.BundleRootPath))
+	assert.NotContains(t, syncedFiles(t, ctx, b), "cache/dev/resources.json")
+}
+
+func TestRealModeSyncExcludesUnchangedWithoutFakeDir(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	b.SyncRootPath = b.BundleRootPath
+	b.Config.Sync.Exclude = []string{"a"}
+	// No fake directory: the user's excludes alone, so file listing walks no extra tree.
+	assert.Equal(t, []string{"a"}, b.GetSyncExcludePatterns(ctx))
+}
+
 func writeTestFile(t *testing.T, path string) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 	require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
