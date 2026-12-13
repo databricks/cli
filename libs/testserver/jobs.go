@@ -76,11 +76,11 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 // validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
 // identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
 // trigger: {} in the bundle. Update runs it too, which wasn't measured on a workspace.
-func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
+func validateJobRunAsAndTrigger(runAs *jobs.JobRunAs, trigger *jobs.TriggerSettings) *Response {
 	message := ""
-	if runAs := settings.RunAs; runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
+	if runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
 		message = "run_as object must have user_name or service_principal_name fields filled."
-	} else if settings.Trigger != nil && !hasTriggerType(*settings.Trigger) {
+	} else if trigger != nil && !hasTriggerType(*trigger) {
 		message = "Missing trigger configuration"
 	}
 	if message == "" {
@@ -155,6 +155,9 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 	if response := validateSparkPythonTasks(request.Tasks); response != nil {
 		return *response
 	}
+	if response := validateJobRunAsAndTrigger(request.RunAs, request.Trigger); response != nil {
+		return *response
+	}
 
 	defer s.LockUnlock()()
 
@@ -166,9 +169,6 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 			StatusCode: 400,
 			Body:       fmt.Sprintf("Cannot convert request to jobSettings: %s", err),
 		}
-	}
-	if response := validateJobRunAsAndTrigger(jobSettings); response != nil {
-		return *response
 	}
 
 	if msg := s.applyJobClusterPolicies(&jobSettings); msg != "" {
@@ -203,7 +203,7 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 	if response := validateSparkPythonTasks(request.NewSettings.Tasks); response != nil {
 		return *response
 	}
-	if response := validateJobRunAsAndTrigger(request.NewSettings); response != nil {
+	if response := validateJobRunAsAndTrigger(request.NewSettings.RunAs, request.NewSettings.Trigger); response != nil {
 		return *response
 	}
 
@@ -287,7 +287,7 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 	if response := validateSparkPythonTasks(settings.Tasks); response != nil {
 		return *response
 	}
-	if response := validateJobRunAsAndTrigger(settings); response != nil {
+	if response := validateJobRunAsAndTrigger(settings.RunAs, settings.Trigger); response != nil {
 		return *response
 	}
 	if msg := s.applyJobClusterPolicies(&settings); msg != "" {
