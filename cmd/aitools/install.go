@@ -41,6 +41,18 @@ var (
 	pluginAlreadyInstalledFn = installer.PluginAlreadyInstalled
 )
 
+// installDeps returns the operations of an install, through the seams above
+// that tests replace.
+func installDeps() installer.Deps {
+	return installer.Deps{
+		InstallSkills:   installSkillsForAgentsFn,
+		InstallPlugin:   installPluginForAgentFn,
+		RecordPlugins:   recordPluginInstallsFn,
+		CleanupLegacy:   cleanupLegacyFn,
+		PluginInstalled: pluginAlreadyInstalledFn,
+	}
+}
+
 // errNoAgentsSelected is returned when the picker is confirmed with nothing
 // checked. The funnel reports it as CANCELLED: the user chose to act on nothing.
 var errNoAgentsSelected = errors.New("at least one agent must be selected")
@@ -380,7 +392,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				}
 			}
 
-			plan := buildPlan(ctx, targetAgents, scope, skillsOnly, explicit)
+			plan := buildPlan(ctx, installDeps(), targetAgents, scope, skillsOnly, explicit)
 			funnel.setAgents(plan)
 			funnel.step(ctx, protos.AitoolsCommandStepAgentsSelected)
 			// The picker selection confirms the plan; runs without the picker
@@ -421,7 +433,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				defer unlock()
 				storeInstallConsent(ctx)
 			}
-			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
+			outcomes, runErr = executePlan(ctx, installDeps(), src, plan, opts, rerun, jsonMode, nil)
 			for _, s := range deliverySteps(outcomes) {
 				funnel.step(ctx, s)
 			}
@@ -537,7 +549,7 @@ func agentChoices(ctx context.Context, scope string, skillsOnly bool) []agentCho
 	cmdio.LogString(ctx, "Detecting coding agents...")
 	var choices []agentChoice
 	for _, a := range agents.Registry {
-		item := planItemFor(ctx, a, scope, skillsOnly, false)
+		item := planItemFor(ctx, installDeps(), a, scope, skillsOnly, false)
 		label := agentChoiceLabel(ctx, a, item, skillsOnly)
 		cmdio.LogString(ctx, fmt.Sprintf("  %-16s %s", a.DisplayName, label))
 		if item.delivery == deliverySkip {
@@ -716,10 +728,10 @@ func pickerError(canceled bool, err error) error {
 // with a headless plugin install gets the plugin; --skills-only gives skills
 // to every agent except one that already has the plugin, which is skipped;
 // agents with no plugin always get skills.
-func buildPlan(ctx context.Context, targetAgents []*agents.Agent, scope string, skillsOnly, explicit bool) []agentPlanItem {
+func buildPlan(ctx context.Context, deps installer.Deps, targetAgents []*agents.Agent, scope string, skillsOnly, explicit bool) []agentPlanItem {
 	plan := make([]agentPlanItem, 0, len(targetAgents))
 	for _, a := range targetAgents {
-		plan = append(plan, planItemFor(ctx, a, scope, skillsOnly, explicit))
+		plan = append(plan, planItemFor(ctx, deps, a, scope, skillsOnly, explicit))
 	}
 	return plan
 }
@@ -727,10 +739,10 @@ func buildPlan(ctx context.Context, targetAgents []*agents.Agent, scope string, 
 // planItemFor resolves the delivery and scope for a single agent in the given
 // install scope. It is shared by buildPlan and the interactive picker so the
 // picker and the plan agree on what an agent will (or won't) do.
-func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly, explicit bool) agentPlanItem {
+func planItemFor(ctx context.Context, deps installer.Deps, a *agents.Agent, scope string, skillsOnly, explicit bool) agentPlanItem {
 	item := agentPlanItem{agent: a, explicit: explicit}
 	switch {
-	case skillsOnly && a.Plugin != nil && pluginAlreadyInstalledFn(ctx, a, scope):
+	case skillsOnly && a.Plugin != nil && deps.PluginInstalled(ctx, a, scope):
 		// Skill files next to the plugin would show every skill twice, as for
 		// an agent whose CLI is missing below. Removing the plugin also removes
 		// its hooks and settings, so that is left to the user.
@@ -765,7 +777,7 @@ func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly,
 			item.cliMissing = true
 			item.delivery = deliverySkills
 			switch {
-			case pluginAlreadyInstalledFn(ctx, a, scope):
+			case deps.PluginInstalled(ctx, a, scope):
 				item.delivery = deliveryPlugin
 				item.scope = nativeScope
 			default:
@@ -790,11 +802,6 @@ func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly,
 // pluginAlreadyInstalled delegates to installer.PluginAlreadyInstalled.
 func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) bool {
 	return installer.PluginAlreadyInstalled(ctx, a, scope)
-}
-
-// agentRecordsPlugin delegates to installer.AgentRecordsPlugin.
-func agentRecordsPlugin(ctx context.Context, a *agents.Agent, scope string) bool {
-	return installer.AgentRecordsPlugin(ctx, a, scope)
 }
 
 // projectPluginActive reports whether the agent's own manifest has a databricks
@@ -962,7 +969,7 @@ func topLevelFailure(runErr error) error {
 // error too, so callers never mistake it for success. The per-agent recovery
 // steps repeat rerun for the agent at hand. beforePlugins, when set, runs once
 // before the first agent CLI does.
-func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool, beforePlugins func()) ([]agentOutcome, error) {
+func executePlan(ctx context.Context, deps installer.Deps, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool, beforePlugins func()) ([]agentOutcome, error) {
 	var skillsAgents []*agents.Agent
 	var skillsItems, fallbackItems, staleRecordItems, keptItems, pluginItems, skipItems []agentPlanItem
 	skillsExplicit := false
@@ -1018,8 +1025,8 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 		// and stay. Only the agent's own records are proof enough: the CLI's
 		// record outlives a removal with the agent's own CLI, so removing the
 		// skills then would leave the agent with neither.
-		if agentRecordsPlugin(ctx, it.agent, opts.Scope) {
-			if err := cleanupLegacyFn(ctx, it.agent, opts.Scope); err != nil {
+		if installer.AgentRecordsPlugin(ctx, it.agent, opts.Scope) {
+			if err := deps.CleanupLegacy(ctx, it.agent, opts.Scope); err != nil {
 				log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", it.agent.DisplayName, err)
 			}
 		}
@@ -1033,7 +1040,7 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 		if !quiet {
 			installer.PrintInstallingFor(ctx, skillsAgents)
 		}
-		skillsErr = installSkillsForAgentsFn(ctx, src, skillsAgents, opts)
+		skillsErr = deps.InstallSkills(ctx, src, skillsAgents, opts)
 		failed := map[*agents.Agent]installer.AgentSkillsFailure{}
 		if agentsErr, ok := errors.AsType[*installer.AgentSkillsError](skillsErr); ok {
 			// The skills were installed and recorded; only these agents did not
@@ -1097,9 +1104,9 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 			if !quiet {
 				cmdio.LogString(ctx, fmt.Sprintf("Installing databricks plugin for %s...", it.agent.DisplayName))
 			}
-			rec, err := installPluginForAgentFn(ctx, it.agent, it.scope, ref)
+			rec, err := deps.InstallPlugin(ctx, it.agent, it.scope, ref)
 			if err != nil {
-				reason, recovery := pluginFailureText(ctx, rerun, it, err)
+				reason, recovery := pluginFailureText(ctx, deps, rerun, it, err)
 				if !quiet {
 					cmdio.LogString(ctx, cmdio.Yellow(ctx, fmt.Sprintf("Skipped %s: %s", it.agent.DisplayName, reason)))
 					cmdio.LogString(ctx, "  "+recovery)
@@ -1123,7 +1130,7 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 			outcomes = append(outcomes, agentOutcome{agent: it.agent, delivery: deliveryPlugin, status: outcomeInstalled})
 			// Remove any raw skills we previously dropped on this agent so the
 			// plugin and leftover files don't surface the same skills twice.
-			if err := cleanupLegacyFn(ctx, it.agent, opts.Scope); err != nil {
+			if err := deps.CleanupLegacy(ctx, it.agent, opts.Scope); err != nil {
 				log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", it.agent.DisplayName, err)
 			}
 			if !quiet {
@@ -1152,7 +1159,7 @@ func executePlan(ctx context.Context, src installer.ManifestSource, plan []agent
 			if skillsErr != nil {
 				releaseRef = ""
 			}
-			if err := recordPluginInstallsFn(ctx, opts.Scope, records, releaseRef); err != nil {
+			if err := deps.RecordPlugins(ctx, opts.Scope, records, releaseRef); err != nil {
 				// No skill to install is no failure of its own; report only the
 				// record failure.
 				if errors.Is(skillsErr, installer.ErrNoSkillsResolved) {

@@ -24,7 +24,7 @@ func NewOnboarding() autoupdater.Onboarding {
 type onboarding struct{}
 
 func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior consent.State, unfinished, plugins bool) (autoupdater.FirstInstallPlan, error) {
-	plan := buildPlan(ctx, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
+	plan := buildPlan(ctx, installDeps(), agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
 	if len(plan) == 0 {
 		return autoupdater.FirstInstallPlan{
 			Skip:    protos.AitoolsAutoInstallOutcomeSkippedNoAgents,
@@ -108,7 +108,7 @@ func (f *firstInstallRun) Install(ctx context.Context, saveDigest func()) ([]str
 		KeepModified:         true,
 		AfterSave:            saveDigest,
 	}
-	outcomes, err := executePlan(ctx, &installer.GitHubManifestSource{}, f.plan, opts, installInvocation{scope: installer.ScopeGlobal}, true, saveDigest)
+	outcomes, err := executePlan(ctx, installDeps(), &installer.GitHubManifestSource{}, f.plan, opts, installInvocation{scope: installer.ScopeGlobal}, true, saveDigest)
 	f.outcomes = outcomes
 	topErr := topLevelFailure(err)
 	logInstallEvent(ctx, f.plan, installOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, classifyInstallError(topErr), outcomes)
