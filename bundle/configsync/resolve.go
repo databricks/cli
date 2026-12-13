@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -240,6 +241,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	targetName := b.Config.Bundle.Target
 	blocks := newBlockResolver(ctx, b)
 	docs := sourceDocs{}
+	configFiles := loadedConfigFiles(b)
 
 	resourceKeys := slices.Sorted(maps.Keys(configChanges))
 
@@ -426,6 +428,20 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				leaveUnapplied(ctx, configChange, fullPath, "the renamed element has no source location")
 				skipped++
 				continue
+			}
+			// An unrouted change is written in the file its leaf or resource comes from. For
+			// a value Python code defines that is a .py file, or none at all, and failing to
+			// edit it would fail the whole sync.
+			if len(destinations) == 1 && destinations[0].block == nil {
+				file := resolved.leaf.Location().File
+				if file == "" {
+					file = b.Config.GetLocationOf(resourcePath).File
+				}
+				if file != "" && !slices.Contains(configFiles, file) {
+					leaveUnapplied(ctx, configChange, fullPath, "defined outside the YAML configuration, such as by Python code")
+					skipped++
+					continue
+				}
 			}
 
 			// Decided for every destination before any index bookkeeping, so a change
@@ -824,4 +840,18 @@ func isContainer(value any) bool {
 		return true
 	}
 	return false
+}
+
+// loadedConfigFiles returns the paths of the files the configuration was loaded from, the
+// way their locations name them: the root file and, after ProcessRootIncludes expanded
+// them, the included files.
+func loadedConfigFiles(b *bundle.Bundle) []string {
+	var files []string
+	if root, err := config.FileNames.FindInPath(b.BundleRootPath); err == nil {
+		files = append(files, root)
+	}
+	for _, include := range b.Config.Include {
+		files = append(files, filepath.Join(b.BundleRootPath, include))
+	}
+	return files
 }
