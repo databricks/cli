@@ -347,6 +347,14 @@ func TryLoad(ctx context.Context) *Bundle {
 
 func (b *Bundle) initClientOnce(ctx context.Context) {
 	b.getClient = sync.OnceValues(func() (*databricks.WorkspaceClient, error) {
+		if fakeworkspace.GetMode(ctx).Enabled {
+			w, session, err := b.Config.Workspace.FakeClient(ctx, b.BundleRootPath)
+			if err != nil {
+				return nil, fmt.Errorf("cannot resolve bundle auth configuration: %w", err)
+			}
+			b.SetFakeWorkspace(session)
+			return w, nil
+		}
 		w, err := b.Config.Workspace.Client(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("cannot resolve bundle auth configuration: %w", err)
@@ -557,6 +565,9 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 
+	if b.fakeWorkspace != nil {
+		return fakeworkspace.ChildEnv(w.Config), nil
+	}
 	return auth.Env(w.Config), nil
 }
 

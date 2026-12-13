@@ -33,6 +33,19 @@ func newInternalBackend(ctx context.Context, opts BackendOptions) (Backend, erro
 	return &internalBackend{server: server, dir: opts.Dir}, nil
 }
 
+// InternalWorkspace returns the workspace the built-in fake serves to s, or nil when s is nil
+// or another fake answers it.
+func InternalWorkspace(s *Session) *testserver.FakeWorkspace {
+	if s == nil {
+		return nil
+	}
+	b, ok := s.backend.(*internalBackend)
+	if !ok {
+		return nil
+	}
+	return b.server.Workspace()
+}
+
 func (b *internalBackend) RoundTrip(req *http.Request) (*http.Response, error) {
 	return b.server.RoundTrip(req)
 }
