@@ -33,6 +33,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
@@ -58,6 +59,7 @@ var (
 	OnlyOutTestToml  bool
 	Subset           bool
 	DebugSandbox     bool
+	FakeWorkspace    bool
 )
 
 // In order to debug CLI running under acceptance test, search for TestInprocessMode and update
@@ -94,6 +96,7 @@ func init() {
 	flag.BoolVar(&OnlyOutTestToml, "only-out-test-toml", false, "Only regenerate out.test.toml files without running tests")
 	flag.BoolVar(&Subset, "subset", false, "Select a subset of EnvMatrix variants that cover all output files. Auto-enabled on -update (unless -run specifies a variant with '=').")
 	flag.BoolVar(&DebugSandbox, "debugsandbox", false, "Use a per-test blocking proxy instead of a shared one; shows exactly which test caused unexpected internet access (slower)")
+	flag.BoolVar(&FakeWorkspace, "fakeworkspace", false, "Run every test script with "+fakeworkspace.EnvVar+"="+fakeworkspace.InternalName+" (experimental; expected outputs are written for the real mode, so differences are expected)")
 }
 
 const (
@@ -244,6 +247,17 @@ func requirePrerequisites(t *testing.T) bool {
 // under acceptance/cmd/aitools then stop at script.prepare, so it must stay
 // false for a full run.
 func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipToolBuilds bool) int {
+	if FakeWorkspace {
+		// The expected outputs describe the real mode, and a cloud run would set up clients of a
+		// real workspace before the variable reaches the scripts.
+		if testdiff.OverwriteMode {
+			t.Fatal("-fakeworkspace cannot be combined with -update")
+		}
+		if os.Getenv("CLOUD_ENV") != "" {
+			t.Fatal("-fakeworkspace cannot be combined with CLOUD_ENV")
+		}
+	}
+
 	if testdiff.OverwriteMode && !hasRunFilter() {
 		Subset = true
 	}
@@ -1039,6 +1053,12 @@ func runTest(t *testing.T,
 
 	cmd.Env = auth.ProcessEnv(cfg)
 
+	// The mode comes from the test or the -fakeworkspace flag, never from the shell that runs
+	// the tests.
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+		return strings.HasPrefix(kv, fakeworkspace.EnvVar+"=")
+	})
+
 	rateLimit := os.Getenv("DATABRICKS_RATE_LIMIT")
 	if rateLimit == "" {
 		if isRunningOnCloud {
@@ -1138,6 +1158,11 @@ func runTest(t *testing.T,
 		// (to avoid matching "yes" and "no" values from template input parameters)
 		defaultRepl := hasKey(customEnv, key) && len(config.EnvMatrix[key]) > 1 && len(value) >= 4
 		cmd.Env = addEnvVar(t, cmd.Env, &repls, key, value, config.EnvRepl, defaultRepl)
+	}
+
+	if FakeWorkspace {
+		// Last, so that it wins over a value the test sets: exec.Cmd uses the last one.
+		cmd.Env = append(cmd.Env, fakeworkspace.EnvVar+"="+fakeworkspace.InternalName)
 	}
 
 	absDir, err := filepath.Abs(dir)
