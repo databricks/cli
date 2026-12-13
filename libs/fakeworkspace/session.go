@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -105,7 +106,12 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 	s.lock = lock
 	sessions[key] = s
 
-	cmdio.LogString(ctx, Announcement(mode, id.Host))
+	// The line must never be lost, also for a caller that runs without the command's IO.
+	if cmdio.HasIO(ctx) {
+		cmdio.LogString(ctx, Announcement(mode, id.Host))
+	} else {
+		fmt.Fprintln(os.Stderr, Announcement(mode, id.Host))
+	}
 	return s, nil
 }
 

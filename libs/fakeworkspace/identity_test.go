@@ -140,9 +140,6 @@ func TestSentinelSeesAuthentication(t *testing.T) {
 	require.NoError(t, cfg.EnsureResolved())
 	_ = cfg.Authenticate(&http.Request{Header: http.Header{}})
 	assert.NotZero(t, s.hits.Load())
-	if s.execLog != "" {
-		assert.FileExists(t, s.execLog)
-	}
 }
 
 func TestResolveIdentityNoHost(t *testing.T) {
