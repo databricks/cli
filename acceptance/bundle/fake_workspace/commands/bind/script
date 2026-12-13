@@ -1,0 +1,18 @@
+check_recorder
+
+trace fake $CLI bundle deploy
+job_id=$(fake $CLI bundle summary -o json | jq -r '.resources.jobs.foo.id')
+add_repl "$job_id" JOB_ID
+
+title "Unbind leaves the job in the fake and forgets it"
+trace fake $CLI bundle deployment unbind foo
+trace fake $CLI bundle summary
+
+title "Bind takes it back"
+trace fake $CLI bundle deployment bind foo "$job_id" --auto-approve
+trace fake $CLI bundle plan
+
+title "A job the fake does not hold cannot be bound"
+trace musterr fake $CLI bundle deployment bind foo 999999999 --auto-approve
+
+assert_no_requests

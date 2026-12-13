@@ -1,0 +1,7 @@
+bundle:
+  name: fake-inspect
+
+resources:
+  jobs:
+    foo:
+      name: foo

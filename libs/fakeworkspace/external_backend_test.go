@@ -2,11 +2,14 @@ package fakeworkspace
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
@@ -125,6 +128,44 @@ func TestExternalBackendProfileErrors(t *testing.T) {
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
+}
+
+// A local port can be a tunnel to a real workspace, so only the fake's own address is reached
+// directly, also when the fake hands out a URL on another port.
+func TestExternalBackendRefusesOtherLoopbackPorts(t *testing.T) {
+	var connections atomic.Int32
+	other := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	other.Config.ConnState = func(net.Conn, http.ConnState) { connections.Add(1) }
+	other.Start()
+	t.Cleanup(other.Close)
+
+	srv, seen := newRecordingFake(t)
+	ctx := withConfigFile(t, "[my-fake]\nhost = "+srv.URL+"\n")
+	b, err := newExternalBackend(ctx, BackendOptions{Name: "my-fake", Identity: Identity{Host: "https://my-workspace.test"}})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = b.Close(ctx) })
+
+	for _, u := range []string{other.URL + "/handed/out", strings.Replace(srv.URL, "http://", "https://", 1) + "/x"} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		require.NoError(t, err)
+		resp, err := b.RoundTrip(req)
+		if resp != nil {
+			resp.Body.Close()
+		}
+		assert.ErrorContains(t, err, "the fake workspace does not answer requests to", u)
+	}
+	assert.Equal(t, int32(0), connections.Load(), "no connection to the other port")
+	assert.Empty(t, seen())
+
+	// The fake's own address, exactly as its profile gives it, is reached as it is.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/handed/out", nil)
+	require.NoError(t, err)
+	resp, err := b.RoundTrip(req)
+	require.NoError(t, err)
+	resp.Body.Close()
+	require.Len(t, seen(), 1)
+	assert.Equal(t, "/handed/out", seen()[0].path)
+	assert.Equal(t, "Bearer "+DummyToken, seen()[0].authorization)
 }
 
 func TestExternalBackendDialsOnlyLoopback(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -24,6 +25,30 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
+
+// fixedInstancePools are the pools GET /api/2.0/instance-pools/list returns.
+var fixedInstancePools = []compute.InstancePoolAndStats{
+	{
+		InstancePoolName: "DEFAULT Test Instance Pool",
+		InstancePoolId:   TestDefaultInstancePoolId,
+	},
+	{
+		InstancePoolName: "some-test-instance-pool",
+		InstancePoolId:   "1234",
+	},
+}
+
+// fixedClusters are the clusters GET /api/2.1/clusters/list returns.
+var fixedClusters = []compute.ClusterDetails{
+	{
+		ClusterName: "some-test-cluster",
+		ClusterId:   "4321",
+	},
+	{
+		ClusterName: "some-other-cluster",
+		ClusterId:   "9876",
+	},
+}
 
 // TestWorkspaceID is the id of the fake workspace.
 const TestWorkspaceID = 900800700600
@@ -241,16 +266,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/instance-pools/list", func(req Request) any {
 		return compute.ListInstancePools{
-			InstancePools: []compute.InstancePoolAndStats{
-				{
-					InstancePoolName: "DEFAULT Test Instance Pool",
-					InstancePoolId:   TestDefaultInstancePoolId,
-				},
-				{
-					InstancePoolName: "some-test-instance-pool",
-					InstancePoolId:   "1234",
-				},
-			},
+			InstancePools: slices.Clone(fixedInstancePools),
 		}
 	})
 	server.Handle("POST", "/api/2.0/instance-pools/create", func(req Request) any { return req.Workspace.InstancePoolsCreate(req) })
@@ -269,16 +285,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
 		return compute.ListClustersResponse{
-			Clusters: []compute.ClusterDetails{
-				{
-					ClusterName: "some-test-cluster",
-					ClusterId:   "4321",
-				},
-				{
-					ClusterName: "some-other-cluster",
-					ClusterId:   "9876",
-				},
-			},
+			Clusters: slices.Clone(fixedClusters),
 		}
 	})
 
@@ -744,6 +751,9 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.0/pipelines", func(req Request) any {
 		return req.Workspace.PipelineCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/pipelines", func(req Request) any {
+		return req.Workspace.PipelinesList(req)
 	})
 
 	server.Handle("PUT", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {
@@ -1422,6 +1432,11 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.0/preview/scim/v2/Groups", func(req Request) any {
 		return req.Workspace.GroupsCreate(req)
 	})
+	addServicePrincipalHandlers(server)
+	addNotificationDestinationHandlers(server)
+	addLegacyDashboardHandlers(server)
+	addSqlAlertAndQueryHandlers(server)
+	addMetastoreAndPolicyHandlers(server)
 
 	// Database Instances:
 

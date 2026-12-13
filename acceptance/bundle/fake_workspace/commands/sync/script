@@ -1,0 +1,14 @@
+check_recorder
+
+echo "print(1)" > a.py
+trace fake $CLI bundle sync --dry-run
+trace fake $CLI bundle sync
+
+title "A second sync finds nothing to upload"
+trace fake $CLI bundle sync
+
+title "A changed file is uploaded again"
+echo "print(2)" > a.py
+trace fake $CLI bundle sync
+
+assert_no_requests

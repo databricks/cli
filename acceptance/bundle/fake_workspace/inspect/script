@@ -1,0 +1,14 @@
+check_recorder
+
+trace fake $CLI bundle deploy
+job_id=$(fake $CLI bundle summary -o json 2> /dev/null | jq -r .resources.jobs.foo.id)
+add_repl "$job_id" JOB_ID
+
+title "Workspace commands answer from the fake"
+trace fake $CLI jobs get $job_id | jq '{job_id, name: .settings.name}'
+trace fake $CLI current-user me | jq -r .userName
+assert_no_requests
+
+title "Account commands refuse"
+trace musterr fake $CLI account users list
+assert_no_requests

@@ -120,3 +120,139 @@ func TestUserFingerprintJSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(buf), "fake_workspace")
 }
+
+func TestFakeWorkspaceLocalStateDirRejectsEscapingTarget(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	b.SetFakeWorkspace(newTestSession(b.BundleRootPath))
+
+	for _, target := range []string{"../../../../bundle/dev", "..", "."} {
+		b.Config.Bundle.Target = target
+		assert.Panics(t, func() { b.GetLocalStateDir(ctx) }, target)
+	}
+}
+
+func TestFakeWorkspaceLocalStateDirRejectsSharedTmp(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	s := newTestSession(b.BundleRootPath)
+	b.SetFakeWorkspace(s)
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+
+	// DATABRICKS_BUNDLE_TMP pointing at the fake's own bundle directory would make the real
+	// state of "dev" the fake's.
+	ctx = libsenv.Set(ctx, env.TempDirVariable, filepath.Dir(s.BundleStateDir("dev")))
+	assert.Panics(t, func() { b.GetLocalStateDir(ctx) })
+
+	ctx = libsenv.Set(ctx, env.TempDirVariable, s.Dir())
+	assert.Panics(t, func() { b.GetLocalStateDir(ctx) })
+}
+
+// A relative DATABRICKS_BUNDLE_TMP inside the sync root is left out of the fake's file sync.
+func TestFakeWorkspaceSyncExcludesRelativeTmp(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	t.Chdir(b.BundleRootPath)
+	b.SyncRootPath = b.BundleRootPath
+	b.SyncRoot = b.BundleRoot
+	b.WorktreeRoot = b.BundleRoot
+	b.Config.Sync.Paths = []string{"."}
+	b.Config.Sync.Include = []string{"cache/**"}
+	writeTestFile(t, filepath.Join(b.BundleRootPath, "cache", "dev", ResourcesFilename))
+
+	ctx = libsenv.Set(ctx, env.TempDirVariable, "cache")
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	b.SetFakeWorkspace(newTestSession(b.BundleRootPath))
+	assert.NotContains(t, syncedFiles(t, ctx, b), "cache/dev/resources.json")
+}
+
+func TestRealModeSyncExcludesUnchangedWithoutFakeDir(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	b.SyncRootPath = b.BundleRootPath
+	b.Config.Sync.Exclude = []string{"a"}
+	// No fake directory: the user's excludes alone, so file listing walks no extra tree.
+	assert.Equal(t, []string{"a"}, b.GetSyncExcludePatterns(ctx))
+}
+
+func writeTestFile(t *testing.T, path string) {
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+}
+
+func syncedFiles(t *testing.T, ctx context.Context, b *Bundle) []string {
+	files, err := b.GetSyncFiles(ctx)
+	require.NoError(t, err)
+	var out []string
+	for _, f := range files {
+		out = append(out, f.Relative)
+	}
+	return out
+}
+
+// The fake's .internal directory is uploaded as the real one is, and neither mode uploads the other's
+// state, even when the user includes all of .databricks.
+func TestFakeWorkspaceSyncFiles(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	b.SyncRootPath = b.BundleRootPath
+	b.SyncRoot = b.BundleRoot
+	b.WorktreeRoot = b.BundleRoot
+	b.Config.Sync.Paths = []string{"."}
+
+	s := newTestSession(b.BundleRootPath)
+	fakeInternal := filepath.Join(s.BundleStateDir("dev"), InternalDirName, "wrapper.py")
+	fakeWorld := filepath.Join(s.BackendDir(), "world.json")
+	realInternal := filepath.Join(b.BundleRootPath, ".databricks", "bundle", "dev", InternalDirName, "wrapper.py")
+	realState := filepath.Join(b.BundleRootPath, ".databricks", "bundle", "dev", ResourcesFilename)
+	for _, p := range []string{fakeInternal, fakeWorld, realInternal, realState} {
+		writeTestFile(t, p)
+	}
+	writeTestFile(t, filepath.Join(b.BundleRootPath, "src.py"))
+
+	rel := func(p string) string {
+		r, err := filepath.Rel(b.BundleRootPath, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+
+	fakeCtx := libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	b.SetFakeWorkspace(s)
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", rel(fakeInternal)}, syncedFiles(t, fakeCtx, b))
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", rel(realInternal)}, syncedFiles(t, ctx, b))
+
+	// LocalStateDir wrote .databricks/.gitignore above.
+	b.Config.Sync.Include = []string{".databricks/**"}
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", ".databricks/.gitignore", rel(fakeInternal), rel(fakeWorld)}, syncedFiles(t, fakeCtx, b))
+	b.Config.Sync.Include = []string{".databricks/**"}
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", ".databricks/.gitignore", rel(realInternal), rel(realState)}, syncedFiles(t, ctx, b))
+}
+
+func TestCheckFakeLocalState(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	fakeCtx := libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+
+	assert.NoError(t, b.CheckFakeLocalState(fakeCtx))
+
+	for _, target := range []string{"..", ".", "../../x"} {
+		b.Config.Bundle.Target = target
+		assert.ErrorContains(t, b.CheckFakeLocalState(fakeCtx), "leads out of the fake workspace's directory", target)
+		// Real mode is unchanged.
+		assert.NoError(t, b.CheckFakeLocalState(ctx), target)
+	}
+	b.Config.Bundle.Target = "dev"
+
+	fakeRoot := filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)
+	for _, tmp := range []string{fakeRoot, filepath.Join(fakeRoot, "internal")} {
+		tmpCtx := libsenv.Set(fakeCtx, env.TempDirVariable, tmp)
+		assert.ErrorContains(t, b.CheckFakeLocalState(tmpCtx), "overlaps", tmp)
+	}
+	assert.NoError(t, b.CheckFakeLocalState(libsenv.Set(fakeCtx, env.TempDirVariable, t.TempDir())))
+
+	// Next to the fake's directory is fine, unless the target's name is that directory's.
+	dotDatabricks := libsenv.Set(fakeCtx, env.TempDirVariable, filepath.Join(b.BundleRootPath, ".databricks"))
+	assert.NoError(t, b.CheckFakeLocalState(dotDatabricks))
+	b.Config.Bundle.Target = fakeworkspace.StateDirName
+	assert.ErrorContains(t, b.CheckFakeLocalState(dotDatabricks), "overlaps")
+
+	// The same, spelled relative to the bundle root.
+	t.Chdir(b.BundleRootPath)
+	relative := libsenv.Set(fakeCtx, env.TempDirVariable, ".databricks")
+	assert.ErrorContains(t, b.CheckFakeLocalState(relative), "overlaps")
+}

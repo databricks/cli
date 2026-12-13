@@ -1,0 +1,29 @@
+
+>>> fake [CLI] bundle sync --dry-run
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Warn: Running in dry-run mode. No actual changes will be made.
+Action: PUT: a.py, databricks.yml
+Uploaded databricks.yml
+Uploaded a.py
+Initial Sync Complete
+
+>>> fake [CLI] bundle sync
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Action: PUT: a.py, databricks.yml
+Uploaded databricks.yml
+Uploaded a.py
+Initial Sync Complete
+
+=== A second sync finds nothing to upload
+
+>>> fake [CLI] bundle sync
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Initial Sync Complete
+
+=== A changed file is uploaded again
+
+>>> fake [CLI] bundle sync
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Action: PUT: a.py
+Uploaded a.py
+Initial Sync Complete

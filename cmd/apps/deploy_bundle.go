@@ -155,6 +155,11 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 
 	// Step 1: Validate project (unless skipped)
 	if !opts.skipValidation {
+		// The validation runs the project's own build with the environment of this shell,
+		// credentials included, which fake workspace mode does not pass on.
+		if err := root.RefuseInFakeWorkspace(cmd, "validating a project runs its build outside the fake workspace; pass --skip-validation"); err != nil {
+			return err
+		}
 		validator := validation.GetProjectValidator(workDir)
 		if validator != nil {
 			vopts := validation.ValidateOptions{

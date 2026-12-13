@@ -1,0 +1,24 @@
+
+=== A body with the test server's error trigger is stored like any other
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-testonly-off" path: /Workspace/Users/[USERNAME]/.bundle/fake-testonly-off/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-testonly-off/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fake [CLI] bundle summary -o json
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+INJECT_ERROR
+
+=== The test server's control routes are not there
+
+>>> musterr fake [CLI] api post /__testserver/kill --json {}
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: the built-in fake workspace does not model POST /__testserver/kill
+
+>>> musterr fake [CLI] api post /__testserver/fault --json {}
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: the built-in fake workspace does not model POST /__testserver/fault

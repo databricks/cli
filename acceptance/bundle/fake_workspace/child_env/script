@@ -1,0 +1,48 @@
+check_recorder
+
+# check_env.sh looks for these values in its whole environment. Their names do not start with
+# DATABRICKS_, so the CLI passes them through as it does any variable, and only the values are
+# compared: a credential the CLI hands on under any name is found.
+export REAL_TOKEN=$DATABRICKS_TOKEN
+export SENTINEL_TOKEN=sentinel-profile-token-0123456789
+
+# no_child_sees_credential fails the script if a child of the last fake-mode command saw it.
+no_child_sees_credential() {
+    if grep -q "credential visible=yes" .databricks/fake.log; then
+        echo "child_env: a child process saw the caller's credential in fake workspace mode" >&2
+        exit 1
+    fi
+}
+
+# run_fake runs a command in fake mode, prints its output and keeps it for the check.
+run_fake() {
+    fake "$@" > .databricks/fake.log 2>&1
+    cat .databricks/fake.log
+    no_child_sees_credential
+}
+
+mkdir -p .databricks
+
+title "Real mode hands the token on, which shows that the check finds it"
+trace $CLI bundle run show_env
+rm -f "$OUT_REQUESTS"
+
+title "The caller's token comes from the environment"
+trace run_fake $CLI bundle validate
+trace run_fake $CLI bundle deploy
+trace run_fake $CLI bundle run show_env
+assert_no_requests
+
+title "The caller's token comes from a profile"
+cat > .databrickscfg <<EOF
+[sentinel]
+host = $DATABRICKS_HOST
+token = $SENTINEL_TOKEN
+EOF
+export DATABRICKS_CONFIG_FILE=$TEST_TMP_DIR/.databrickscfg
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+trace $CLI bundle run -p sentinel show_env
+rm -f "$OUT_REQUESTS"
+trace run_fake $CLI bundle validate -p sentinel
+trace run_fake $CLI bundle run -p sentinel show_env
+assert_no_requests

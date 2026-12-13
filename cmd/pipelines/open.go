@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 )
@@ -80,6 +81,10 @@ If there is only one pipeline in the project, KEY is optional and the pipeline w
 			return errors.New("pipeline does not have a URL associated with it (has it been deployed?)")
 		}
 
+		if fakeworkspace.GetMode(ctx).Enabled {
+			cmdio.LogString(ctx, fakeworkspace.NoBrowserMessage(url))
+			return nil
+		}
 		if browser.IsDisabled(ctx) {
 			cmdio.LogString(ctx, "Open this URL in your browser:\n"+url)
 			return nil

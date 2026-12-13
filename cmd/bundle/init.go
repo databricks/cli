@@ -44,7 +44,15 @@ See https://docs.databricks.com/en/dev-tools/bundles/templates.html for more inf
 	cmd.Flags().StringVar(&tag, "tag", "", "Git tag to use for template initialization")
 	cmd.Flags().StringVar(&branch, "branch", "", "Git branch to use for template initialization")
 
-	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		// Refused before the workspace client opens the fake, so that nothing is written.
+		if len(args) > 0 && args[0] == string(template.AppKitApp) {
+			if err := refuseAppKitInFakeWorkspace(cmd); err != nil {
+				return err
+			}
+		}
+		return root.MustWorkspaceClient(cmd, args)
+	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if tag != "" && branch != "" {
 			return errors.New("only one of --tag or --branch can be specified")

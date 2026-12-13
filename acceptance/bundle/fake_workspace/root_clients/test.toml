@@ -1,0 +1,7 @@
+[[Repls]]
+Old = 'jobs get \d+'
+New = 'jobs get [JOB_ID]'
+
+[[Repls]]
+Old = '"job_id": \d+'
+New = '"job_id": [JOB_ID]'

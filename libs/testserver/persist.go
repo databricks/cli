@@ -26,6 +26,7 @@ const (
 // Every other field is saved.
 var worldSkippedFields = map[string]string{
 	"mu":                  "a lock, unlocked whenever the world is at rest",
+	"assumeMu":            "a lock, unlocked whenever the world is at rest",
 	"clusterVenvs":        "a cache of Python environments in temporary directories of the process that made them",
 	"url":                 "an argument of NewFakeWorkspace, which the loading process passes",
 	"isServicePrincipal":  "derived by NewFakeWorkspace from the loading process's token",

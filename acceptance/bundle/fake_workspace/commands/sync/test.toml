@@ -1,0 +1,4 @@
+Ignore = [".databricks", "a.py"]
+
+# Files are uploaded in parallel.
+SortLines.uploads = '^Uploaded \S+$'

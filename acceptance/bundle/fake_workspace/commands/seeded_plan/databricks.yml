@@ -1,0 +1,26 @@
+bundle:
+  name: fake-seeded-plan
+
+resources:
+  schemas:
+    raw:
+      catalog_name: main
+      name: raw
+      comment: raw data
+
+  pipelines:
+    ingest:
+      name: ingest
+      catalog: main
+      schema: ${resources.schemas.raw.name}
+      libraries:
+        - notebook:
+            path: ./src/notebook.py
+
+  jobs:
+    etl:
+      name: etl
+      tasks:
+        - task_key: refresh
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.ingest.id}

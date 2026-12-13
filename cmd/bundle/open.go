@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 )
@@ -84,6 +85,10 @@ Use after deployment to quickly navigate to your resources in the workspace.`,
 		}
 
 		ctx := cmd.Context()
+		if fakeworkspace.GetMode(ctx).Enabled {
+			cmdio.LogString(ctx, fakeworkspace.NoBrowserMessage(url))
+			return nil
+		}
 		if browser.IsDisabled(ctx) {
 			cmdio.LogString(ctx, "Open this URL in your browser:\n"+url)
 			return nil

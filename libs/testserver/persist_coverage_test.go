@@ -43,6 +43,8 @@ var worldSavedFields = []string{
 	"currentUser", "seeded",
 	"DmsDeployments", "DmsDeploymentNodes", "GitWebhookTriggers",
 	"sshTunnelHostKeyPEM", "sshTunnelHostPublicKey",
+	"Assumed", "ServicePrincipals", "NotificationDestinations",
+	"LegacyDashboards", "SqlAlerts", "SqlQueries", "Metastores", "UsagePolicies",
 }
 
 // unsavableFields walks the types reachable from FakeWorkspace and returns, as

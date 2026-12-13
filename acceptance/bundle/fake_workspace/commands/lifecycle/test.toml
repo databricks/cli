@@ -1,0 +1,6 @@
+Ignore = [".databricks"]
+
+# Run IDs come from the fake, which the harness does not know.
+[[Repls]]
+Old = '/runs/\d+'
+New = '/runs/[RUN_ID]'

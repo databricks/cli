@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
@@ -97,6 +98,15 @@ func (v *validateArtifactPath) Apply(ctx context.Context, b *bundle.Bundle) diag
 	}
 	volumeFullName := fmt.Sprintf("%s.%s.%s", catalogName, schemaName, volumeName)
 	w := b.WorkspaceClient(ctx)
+
+	// The built-in fake starts empty: it assumes that a volume the bundle does not define
+	// exists, and says so.
+	if _, _, defined := findVolumeInBundle(b.Config, catalogName, schemaName, volumeName); !defined {
+		if err := fakeworkspace.Assume(ctx, b.FakeWorkspace(), "volume", volumeFullName); err != nil {
+			return wrapErrorMsg(err.Error())
+		}
+	}
+
 	_, err = w.Volumes.ReadByName(ctx, volumeFullName)
 
 	if errors.Is(err, apierr.ErrPermissionDenied) {

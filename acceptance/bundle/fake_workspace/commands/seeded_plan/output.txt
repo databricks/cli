@@ -1,0 +1,50 @@
+
+=== Deploy for real
+
+>>> [CLI] bundle deploy
+Bundle "fake-seeded-plan" path: /Workspace/Users/[USERNAME]/.bundle/fake-seeded-plan/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-seeded-plan/default/files...
+Created jobs.etl
+Created pipelines.ingest
+Created schemas.raw
+Files: 2 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit: rename the job, change the schema's comment, add a job
+
+>>> update_file.py databricks.yml name: etl name: etl nightly
+
+>>> update_file.py databricks.yml comment: raw data comment: raw landing data
+
+=== What real mode plans for the edit
+
+>>> [CLI] bundle plan
+update jobs.etl
+create jobs.report
+update schemas.raw
+
+Plan: 1 to add, 2 to change, 0 to delete, 1 unchanged
+
+=== What the fake plans for the same edit, seeded from the real deployment's state
+
+>>> fake [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "default": 3 resources
+update jobs.etl
+create jobs.report
+update schemas.raw
+
+Plan: 1 to add, 2 to change, 0 to delete, 1 unchanged
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+=== The two plans are the same
+
+>>> diff plan-real.txt plan-fake.txt
+
+>>> diff actions-real.json actions-fake.json
+{
+  "resources.jobs.etl": "update",
+  "resources.jobs.report": "create",
+  "resources.pipelines.ingest": "skip",
+  "resources.schemas.raw": "update"
+}

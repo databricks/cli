@@ -1,0 +1,7 @@
+bundle:
+  name: fake-stderr-line
+
+resources:
+  jobs:
+    foo:
+      name: foo
