@@ -36,7 +36,7 @@ auth_type = databricks-cli
 === Tokens left
 two-b
 
-=== The profile's own workspace still finds it
+=== The URL's workspace picks its profile over the default profile
 
->>> [CLI] auth logout https://slash.test/?o=1002 --auto-approve --delete
-Logged out of and deleted profile "slash".
+>>> [CLI] auth logout https://two.test/?o=1002 --auto-approve --delete
+Logged out of and deleted profile "two-b".

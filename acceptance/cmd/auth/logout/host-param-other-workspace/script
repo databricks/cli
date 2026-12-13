@@ -1,6 +1,7 @@
 sethome "./home"
 
-# Each section starts from the checked-in databrickscfg and token-cache.json.
+# The logout sections share one home, each starting from what the previous
+# ones left; the control starts again from the checked-in inputs.
 reset_home() {
     mkdir -p "./home/.databricks"
     cp databrickscfg "./home/.databrickscfg"
@@ -27,5 +28,5 @@ title "Tokens left"
 jq -r '.tokens | keys[]' "./home/.databricks/token-cache.json"
 
 reset_home
-title "The profile's own workspace still finds it"
-trace $CLI auth logout "https://slash.test/?o=1002" --auto-approve --delete
+title "The URL's workspace picks its profile over the default profile"
+trace $CLI auth logout "https://two.test/?o=1002" --auto-approve --delete
