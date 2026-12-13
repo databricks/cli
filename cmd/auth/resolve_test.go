@@ -458,3 +458,74 @@ func TestResolveHostToProfileHostParams(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveHostToProfileReadsProfileHostAsLogin(t *testing.T) {
+	cases := []struct {
+		name        string
+		profileHost string
+		otherHost   string
+		host        string
+		want        string
+		wantErr     bool
+	}{
+		{
+			name:        "trailing slash names another workspace",
+			profileHost: "https://h.test/?o=1002/",
+			host:        "https://h.test/?o=1001",
+			wantErr:     true,
+		},
+		{
+			name:        "trailing slash names this workspace",
+			profileHost: "https://h.test/?o=1002/",
+			host:        "https://h.test/?o=1002",
+			want:        "p",
+		},
+		{
+			name:        "workspace ID that is not a number",
+			profileHost: "https://h.test/?o=ws-1002",
+			host:        "https://h.test/?o=1001",
+			wantErr:     true,
+		},
+		{
+			name:        "invalid escaping",
+			profileHost: "https://h.test/?o=%zz",
+			host:        "https://h.test/?o=1001",
+			wantErr:     true,
+		},
+		{
+			name:        "URL with a trailing slash names this workspace",
+			profileHost: "https://h.test/?o=1002",
+			otherHost:   "https://h.test/?o=1001",
+			host:        "https://h.test/?o=1002/",
+			want:        "p",
+		},
+		{
+			name:        "URL with a workspace ID that is not a number",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?o=ws-1002",
+			wantErr:     true,
+		},
+		{
+			name:        "no workspace in the profile host",
+			profileHost: "https://h.test",
+			host:        "https://h.test/?o=1001",
+			want:        "p",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			profiles := profile.Profiles{{Name: "p", Host: tc.profileHost}}
+			if tc.otherHost != "" {
+				profiles = append(profiles, profile.Profile{Name: "other", Host: tc.otherHost})
+			}
+			profiler := profile.InMemoryProfiler{Profiles: profiles}
+			got, err := resolveHostToProfile(t.Context(), tc.host, profiler)
+			if tc.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

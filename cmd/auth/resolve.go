@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -62,7 +63,8 @@ func resolvePositionalArg(ctx context.Context, arg string, profiler profile.Prof
 func resolveHostToProfile(ctx context.Context, host string, profiler profile.Profiler) (string, error) {
 	// A URL copied from the browser names the workspace (?o=) or account (?a=),
 	// which tells apart the profiles of a host shared by several workspaces.
-	params := auth.ExtractHostQueryParams(host)
+	// It is read as login reads it, so ?o=123/ names 123.
+	params := auth.ExtractHostQueryParams(trimLoginHost(host))
 	if params.WorkspaceID == profile.WorkspaceIDNone {
 		params.WorkspaceID = ""
 	}
@@ -75,7 +77,13 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 	// rule already ruled out.
 	hostProfiles = profile.PreferSameHostSpelling(hostProfiles, canonicalHost)
 	hostMatches := hostProfiles.Names()
-	hostProfiles = filterByHostParams(hostProfiles, params)
+	if hasUnparsedWorkspaceID(host) {
+		// Without the workspace it names, the URL would match the profiles of
+		// every workspace of the host.
+		hostProfiles = nil
+	} else {
+		hostProfiles = filterByHostParams(hostProfiles, params)
+	}
 	if len(hostProfiles) == 0 && len(hostMatches) > 0 {
 		return "", fmt.Errorf("no profile for host %q has the workspace or account ID in %q. Profiles for this host: %s", canonicalHost, host, strings.Join(hostMatches, ", "))
 	}
@@ -127,7 +135,9 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 // its URL from the browser still carries ?o=. A profile with an account_id and
 // no workspace_id is an account profile and doesn't match a workspace ID when
 // another profile of the host records one; otherwise it may be a workspace
-// profile with a leftover account_id.
+// profile with a leftover account_id. A profile whose host URL names a
+// workspace that can't be read (hasUnparsedWorkspaceID) records some other
+// workspace, so it matches no workspace ID.
 func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profile.Profiles {
 	if params.WorkspaceID != "" {
 		workspaceID := func(p profile.Profile) string { return comparableWorkspaceID(p, params.WorkspaceID) }
@@ -137,7 +147,7 @@ func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profi
 		}
 		profiles = filterByID(profiles, params.WorkspaceID, workspaceID,
 			func(p profile.Profile) bool {
-				return workspaceID(p) == "" && (profileHostParams(p).AccountID == "" || !anyRecorded)
+				return workspaceID(p) == "" && !hasUnparsedWorkspaceID(p.Host) && (profileHostParams(p).AccountID == "" || !anyRecorded)
 			})
 	}
 	if params.AccountID != "" {
@@ -150,9 +160,10 @@ func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profi
 
 // profileHostParams returns the profile's IDs, taking those its host URL
 // carries (host = https://...?o=123) when the profile has no explicit field.
-// The workspace_id sentinel "none" records no workspace.
+// The host URL is read as login reads it, so ?o=123/ records 123. The
+// workspace_id sentinel "none" records no workspace.
 func profileHostParams(p profile.Profile) auth.HostParams {
-	fromHost := auth.ExtractHostQueryParams(p.Host)
+	fromHost := auth.ExtractHostQueryParams(trimLoginHost(p.Host))
 	ids := auth.HostParams{
 		Host:        fromHost.Host,
 		WorkspaceID: cmp.Or(p.WorkspaceID, fromHost.WorkspaceID),
@@ -173,6 +184,26 @@ func comparableWorkspaceID(p profile.Profile, urlID string) string {
 		return ""
 	}
 	return id
+}
+
+// hasUnparsedWorkspaceID reports whether host names a workspace in its query
+// that ExtractHostQueryParams drops, such as a non-numeric ?o=, or has a query
+// that can't be parsed at all.
+func hasUnparsedWorkspaceID(host string) bool {
+	trimmed := trimLoginHost(host)
+	if auth.ExtractHostQueryParams(trimmed).WorkspaceID != "" {
+		return false
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return true
+	}
+	// URL.Query drops pairs with invalid escaping, such as ?o=%zz.
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return true
+	}
+	return q.Get("o") != "" || q.Get("w") != "" || q.Get("workspace_id") != ""
 }
 
 func isNumericID(id string) bool {

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"strings"
 	"time"
 
@@ -459,23 +458,7 @@ func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Pro
 		return nil, err
 	}
 	profiles = profile.PreferSameHostSpelling(profiles, a.Host)
-
-	// Rank by the IDs in the hosts as login reads them, as the candidates
-	// were checked, but return the profiles as loaded.
-	trimmed := make(profile.Profiles, len(profiles))
-	for i, p := range profiles {
-		p.Host = trimLoginHost(p.Host)
-		trimmed[i] = p
-	}
-	ranked := filterByHostParams(trimmed, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID})
-	keep := profile.MatchProfileNames(ranked.Names()...)
-	var result profile.Profiles
-	for _, p := range profiles {
-		if keep(p) {
-			result = append(result, p)
-		}
-	}
-	return result, nil
+	return filterByHostParams(profiles, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID}), nil
 }
 
 // isWorkspaceProfileFor reports whether p can be the profile of the request's
@@ -487,7 +470,7 @@ func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Pro
 // counts as another workspace too.
 func isWorkspaceProfileFor(p profile.Profile, a *auth.AuthArguments) bool {
 	fromHost, err := parseLoginHost(p.Host)
-	if err != nil || hasUnparsedWorkspaceID(p.Host, fromHost) {
+	if err != nil || hasUnparsedWorkspaceID(p.Host) {
 		return false
 	}
 	for _, id := range []string{p.WorkspaceID, fromHost.WorkspaceID} {
@@ -501,25 +484,6 @@ func isWorkspaceProfileFor(p profile.Profile, a *auth.AuthArguments) bool {
 		}
 	}
 	return cmp.Or(p.WorkspaceID, fromHost.WorkspaceID) != "" || cmp.Or(p.AccountID, fromHost.AccountID) == ""
-}
-
-// hasUnparsedWorkspaceID reports whether host names a workspace in its query
-// that ExtractHostQueryParams dropped, such as a non-numeric ?o=, or has a
-// query that can't be parsed at all.
-func hasUnparsedWorkspaceID(host string, parsed auth.HostParams) bool {
-	if parsed.WorkspaceID != "" {
-		return false
-	}
-	u, err := url.Parse(trimLoginHost(host))
-	if err != nil {
-		return true
-	}
-	// URL.Query drops pairs with invalid escaping, such as ?o=%zz.
-	q, err := url.ParseQuery(u.RawQuery)
-	if err != nil {
-		return true
-	}
-	return q.Get("o") != "" || q.Get("w") != "" || q.Get("workspace_id") != ""
 }
 
 // hasHostKeyToken reports whether the store may have a token under the key
