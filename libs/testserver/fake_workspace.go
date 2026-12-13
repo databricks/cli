@@ -93,7 +93,8 @@ func userForToken(token string) iam.User {
 // MeUser returns the /Me identity for a token. Only the guest SP carries a
 // display name, so single-identity SP tests are unaffected.
 func (s *FakeWorkspace) MeUser(token string) iam.User {
-	if s.currentUser != nil {
+	// A request without a bearer token (basic auth) has no workspace.
+	if s != nil && s.currentUser != nil {
 		return *s.currentUser
 	}
 	user := userForToken(token)

@@ -1,12 +1,50 @@
 package testserver
 
 import (
+	"encoding/json"
+	"net/http"
 	"testing"
 
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// A request without a bearer token reaches the handlers with no workspace.
+func TestMeWithoutToken(t *testing.T) {
+	server := New(t)
+	AddDefaultHandlers(server)
+
+	t.Run("basic auth", func(t *testing.T) {
+		w, err := databricks.NewWorkspaceClient(&databricks.Config{
+			Host:     server.URL,
+			Username: "someone",
+			Password: "not-a-secret",
+		})
+		require.NoError(t, err)
+		me, err := w.CurrentUser.Me(t.Context(), iam.MeRequest{})
+		require.NoError(t, err)
+		assert.Equal(t, TestUser.UserName, me.UserName)
+	})
+
+	t.Run("no credential", func(t *testing.T) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/api/2.0/preview/scim/v2/Me", nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		var me iam.User
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&me))
+		assert.Equal(t, TestUser.UserName, me.UserName)
+	})
+
+	var nilWorkspace *FakeWorkspace
+	assert.Equal(t, TestUser, nilWorkspace.CurrentUser())
+	_, ok := nilWorkspace.Seeded("dev")
+	assert.False(t, ok)
+}
 
 func TestSetCurrentUser(t *testing.T) {
 	w := NewFakeWorkspace("http://example.test", "token")
