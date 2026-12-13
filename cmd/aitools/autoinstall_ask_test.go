@@ -16,7 +16,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/installer"
-	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
@@ -150,7 +149,7 @@ func TestAskAtLogin(t *testing.T) {
 		{
 			name:       "Enter asks again",
 			input:      "\n\ny\n",
-			wantState:  &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:  &consent.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer: consent.Given,
 			// The card is shown once; only the line that takes the answer
 			// is asked again.
@@ -158,9 +157,10 @@ func TestAskAtLogin(t *testing.T) {
 			wantLookups: 1,
 		},
 		{
+			// The install after a "yes" stores the consent.
 			name:        "yes agrees",
 			input:       "Y\n",
-			wantState:   &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   &consent.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  consent.Given,
 			wantLookups: 1,
 		},
@@ -201,7 +201,7 @@ func TestAskAtLogin(t *testing.T) {
 			name:        "a settled version still asks",
 			state:       `{"id": "treatment-machine", "last_version": "1.30.0"}`,
 			input:       "y\n",
-			wantState:   &consent.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   &consent.State{LastVersion: "1.30.0", ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  consent.Given,
 			wantLookups: 1,
 		},
@@ -264,7 +264,8 @@ func TestAskAtLogin(t *testing.T) {
 				assert.Contains(t, stderr.String(), "\x1b[1m", "the card is styled on a terminal")
 			}
 			assert.Equal(t, tc.wantAnswer, got.Answer)
-			assert.Equal(t, tc.wantAnswer != consent.Unknown, got.Stored, "the answer is stored")
+			// The question stores a "no"; the install after a "yes" stores the consent.
+			assert.Equal(t, tc.wantAnswer == consent.OptedOut, got.Stored, "the answer is stored")
 			assert.Equal(t, consent.Unknown, got.Previous)
 			assert.Nil(t, got.Signal)
 			if tc.wantStderr != "" {
@@ -279,10 +280,10 @@ func TestAskAtLogin(t *testing.T) {
 				assert.Equal(t, state, readState(t, home), "the state file is unchanged")
 			}
 			assert.Equal(t, tc.wantAnswer == consent.OptedOut, consent.Declined(), "this process honors a no")
-			// The question logs its answer when it was shown. A first install
-			// by the run after it reports the auto-install event.
+			// The question logs its answer when it was shown, except a "yes":
+			// the install after it logs that one.
 			var wantEvents []protos.DatabricksCliLog
-			if asked {
+			if asked && tc.wantAnswer != consent.Given {
 				wantEvents = []protos.DatabricksCliLog{consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, loginAnswerType[tc.wantAnswer], protos.AitoolsStoredConsentUnknown)}
 			}
 			assert.Equal(t, wantEvents, consentEvents(ctx))
@@ -319,7 +320,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 		{
 			name:      "treatment",
 			drawn:     "treatment-machine",
-			wantState: &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState: &consent.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAsked: true,
 		},
 		{
@@ -354,7 +355,9 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 }
 
 // An opt-out stored while the question waited, by `aitools auto-install
-// disable` in another terminal say, stays after a "yes".
+// disable` in another terminal say, stays after a "yes": the question stores
+// nothing for a "yes", and the install keeps an opt-out (see
+// installer.TestInstallerRunStoresTheConsent).
 func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 	setupAutoInstallHome(t, unaskedState)
 	ctx, _, _ := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
@@ -372,15 +375,11 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 
 	assert.True(t, got.Asked)
 	assert.Equal(t, consent.Given, got.Answer)
-	assert.Equal(t, consent.OptedOut, got.Previous)
 	assert.False(t, got.Stored)
 	s, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, consent.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)
-	// The "yes" is reported with the opt-out it found, which stays.
-	assert.Equal(t, []protos.DatabricksCliLog{
-		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentOptedOut),
-	}, telemetry.BufferedEvents(ctx))
+	assert.Empty(t, telemetry.BufferedEvents(ctx))
 }
 
 // unansweredStdin is a stdin that nobody writes to. It closes read when the
@@ -530,19 +529,19 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 			// started no install, so the yes still installs.
 			name:        "yes, after a failed gate lookup",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoupdater.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, installer.MaxAttempts),
 			wantInstall: true,
-			wantState:   consent.State{LastVersion: "1.30.0", Attempts: autoupdater.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 		},
 		{
 			// The failed install leaves the record of the failed gate lookup
 			// alone: a run repairs the install once that cycle is over.
 			name:        "yes, after a failed gate lookup, and the install fails",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoupdater.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, installer.MaxAttempts),
 			failInstall: true,
 			wantFailure: true,
-			wantState:   consent.State{LastVersion: "1.30.0", Attempts: autoupdater.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
 		},
 		{
 			// The user waits for the answer to take effect, so a failure

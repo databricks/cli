@@ -800,7 +800,7 @@ func TestPluginMigrationCandidatesNeedTheCLI(t *testing.T) {
 	resetUpdatePluginSeams(t)
 	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
 
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), installer.ScopeGlobal, nil)
+	candidates, err := pluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, nil)
 	require.NoError(t, err)
 	var names []string
 	for _, c := range candidates {
@@ -818,7 +818,7 @@ func TestPluginMigrationCandidatesSkipSkillsOnlyAgents(t *testing.T) {
 	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
 
 	state := &installer.InstallState{SkillsOnlyAgents: []string{agents.NameClaudeCode, agents.NameCodex}}
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), installer.ScopeGlobal, state)
+	candidates, err := pluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, state)
 	require.NoError(t, err)
 	var names []string
 	for _, c := range candidates {
@@ -842,7 +842,7 @@ func TestExcludePluginAgentsReadsTheAgentsManifest(t *testing.T) {
 	claude := agents.ByName(agents.NameClaudeCode)
 	cursor := agents.ByName(agents.NameCursor)
 	all := []*agents.Agent{claude, cursor}
-	fileAgents, manifestPlugins := excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
+	fileAgents, manifestPlugins := installer.ExcludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
 	assert.Equal(t, all, fileAgents)
 	assert.Empty(t, manifestPlugins)
 
@@ -861,7 +861,7 @@ func TestExcludePluginAgentsReadsTheAgentsManifest(t *testing.T) {
 			cliScope string
 			want     bool
 		}{{installer.ScopeGlobal, tc.wantGlobal}, {installer.ScopeProject, tc.wantProject}} {
-			fileAgents, manifestPlugins := excludePluginAgents(t.Context(), c.cliScope, all, nil)
+			fileAgents, manifestPlugins := installer.ExcludePluginAgents(t.Context(), c.cliScope, all, nil)
 			if c.want {
 				assert.Equal(t, []*agents.Agent{cursor}, fileAgents, "%s plugin, %s update", tc.scope, c.cliScope)
 				assert.Equal(t, []*agents.Agent{claude}, manifestPlugins, "%s plugin, %s update", tc.scope, c.cliScope)
@@ -876,13 +876,13 @@ func TestExcludePluginAgentsReadsTheAgentsManifest(t *testing.T) {
 	// (install --skills-only), so they are refreshed and not removed.
 	writeClaudeManifest(t, home, "user", "")
 	fakeBinsOnPath(t, "claude")
-	fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
+	fileAgents, manifestPlugins = installer.ExcludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
 	assert.Equal(t, all, fileAgents)
 	assert.Empty(t, manifestPlugins)
 
 	// A recorded plugin is excluded too, without a manifest reader.
 	state := &installer.InstallState{Plugins: map[string]installer.PluginRecord{agents.NameCursor: {}}}
-	fileAgents, _ = excludePluginAgents(t.Context(), installer.ScopeGlobal, all, state)
+	fileAgents, _ = installer.ExcludePluginAgents(t.Context(), installer.ScopeGlobal, all, state)
 	assert.Equal(t, []*agents.Agent{claude}, fileAgents)
 }
 
@@ -904,18 +904,18 @@ func TestExcludePluginAgentsReadsTheAgentsConfig(t *testing.T) {
 			writeAgentCLIPlugin(t, home, name)
 
 			fakeBinsOnPath(t)
-			fileAgents, manifestPlugins := excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
+			fileAgents, manifestPlugins := installer.ExcludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
 			assert.Equal(t, []*agents.Agent{cursor}, fileAgents)
 			assert.Equal(t, []*agents.Agent{a}, manifestPlugins)
 
-			fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeProject, all, nil)
+			fileAgents, manifestPlugins = installer.ExcludePluginAgents(t.Context(), installer.ScopeProject, all, nil)
 			assert.Equal(t, all, fileAgents)
 			assert.Empty(t, manifestPlugins)
 
 			// With the CLI on PATH, raw skills next to the plugin are the
 			// user's choice, as for Claude Code.
 			fakeBinsOnPath(t, a.Binary)
-			fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
+			fileAgents, manifestPlugins = installer.ExcludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
 			assert.Equal(t, all, fileAgents)
 			assert.Empty(t, manifestPlugins)
 		})

@@ -1,4 +1,4 @@
-package autoupdater
+package installer
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
@@ -36,7 +35,7 @@ func TestRunCanceledContextBeforeGateDoesNotMutateState(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	gateCalled := false
-	u := New(nil, Options{
+	u := NewAutoUpdater(AutoUpdaterOptions{
 		Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
 		GateOn: func(context.Context, string) (bool, error) {
 			gateCalled = true
@@ -66,37 +65,39 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 	ctx, stderr := cmdio.NewTestContextWithStderr(ctx)
 	ctx = telemetry.WithNewLogger(ctx)
 
-	globalDir, err := installer.GlobalSkillsDir(ctx)
+	globalDir, err := GlobalSkillsDir(ctx)
 	require.NoError(t, err)
-	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
-		SchemaVersion: installer.CurrentSchemaVersion,
+	require.NoError(t, SaveState(globalDir, &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
 		Release:       "v0.1.0",
 		Skills:        map[string]string{"databricks-sql": "0.1.0"},
-		Plugins:       map[string]installer.PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
+		Plugins:       map[string]PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
 	}))
 	require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) {
 		s.ID = "treatment-machine"
 	}))
 
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	var gotOpts installer.UpdateOptions
-	u := New(nil, Options{
+	var gotOpts UpdateOptions
+	u := NewAutoUpdater(AutoUpdaterOptions{
 		Now:    func() time.Time { return at },
 		GateOn: func(context.Context, string) (bool, error) { return true, nil },
-		UpdateSkills: func(_ context.Context, _ installer.ManifestSource, _ []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
-			gotOpts = opts
-			require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
-				SchemaVersion: installer.CurrentSchemaVersion,
-				Release:       "v0.2.0",
-				Skills:        map[string]string{"databricks-sql": "0.2.0"},
-				Plugins:       map[string]installer.PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
-			}))
-			return &installer.UpdateResult{}, nil
-		},
+		Deps: depsWith(func(d *Deps) {
+			d.UpdateSkills = func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
+				gotOpts = opts
+				require.NoError(t, SaveState(globalDir, &InstallState{
+					SchemaVersion: CurrentSchemaVersion,
+					Release:       "v0.2.0",
+					Skills:        map[string]string{"databricks-sql": "0.2.0"},
+					Plugins:       map[string]PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
+				}))
+				return &UpdateResult{}, nil
+			}
+		}),
 	})
 
 	require.NoError(t, u.Run(ctx))
-	assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, gotOpts)
+	assert.Equal(t, UpdateOptions{Scope: ScopeGlobal, KeepModified: true, NoDowngrade: true}, gotOpts)
 	assert.Contains(t, stderr.String(), "Updated Databricks AI tools for Cursor.")
 
 	s, err := consent.Load(ctx)
@@ -127,7 +128,7 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 // the run after the same command does nothing.
 func TestRunDoesNothingAfterAFirstInstallInThisProcess(t *testing.T) {
 	testutil.SetAgentEnv(t)
-	t.Cleanup(installer.ResetFirstInstallStarted)
+	t.Cleanup(ResetFirstInstallStarted)
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
 	ctx := env.WithUserHomeDir(t.Context(), home)
@@ -136,9 +137,9 @@ func TestRunDoesNothingAfterAFirstInstallInThisProcess(t *testing.T) {
 	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
 	_, err := consent.Set(ctx, consent.Given)
 	require.NoError(t, err)
-	require.NoError(t, installer.MarkInstalling(ctx, nil))
+	require.NoError(t, MarkInstalling(ctx, nil))
 
-	u := New(nil, Options{GateOn: func(context.Context, string) (bool, error) {
+	u := NewAutoUpdater(AutoUpdaterOptions{GateOn: func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
 	}})

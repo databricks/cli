@@ -1,9 +1,8 @@
-package autoupdater
+package installer
 
 import (
 	"time"
 
-	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"golang.org/x/mod/semver"
 )
@@ -41,7 +40,7 @@ const (
 )
 
 type inputs struct {
-	installer.Environment
+	Environment
 	SkippedCommand bool
 	State          consent.State
 	Now            time.Time

@@ -92,11 +92,17 @@ type loginAnswer struct {
 	Signal   os.Signal
 }
 
+// logLoginAnswer logs the consent event of an answer other than a "yes": the
+// install after a "yes" stores the consent and logs the event.
 func logLoginAnswer(ctx context.Context, a *loginAnswer) {
+	if a.Answer == consent.Given {
+		return
+	}
 	consent.Log(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.Answer, a.Previous)
 }
 
-// askConsent asks whether to install for the agents names and stores the answer.
+// askConsent asks whether to install for the agents names, and stores an
+// answer other than a "yes".
 func askConsent(ctx context.Context, names []string, profile string) loginAnswer {
 	marked, err := consent.MarkAsked(ctx)
 	if err != nil {
@@ -128,16 +134,6 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	a.Answer = parseConsentAnswer(reply)
 	switch a.Answer {
 	case consent.Given:
-		a.Previous, err = consent.GiveIfUnknown(ctx)
-		switch {
-		case err != nil:
-			log.Warnf(ctx, "Could not save the answer: %v", err)
-			cmdio.LogString(ctx, skippedNotice)
-		case a.Previous == consent.OptedOut:
-			log.Debugf(ctx, "auto-install: kept the opt-out stored while the question waited")
-		default:
-			a.Stored = true
-		}
 	case consent.OptedOut:
 		a.Previous, a.Stored = decline(ctx)
 	default:

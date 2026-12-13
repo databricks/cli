@@ -5,17 +5,174 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"slices"
 	"sync/atomic"
 
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
 // A first install of the global tools can stop partway. It records that in
 // consent.State (Installing, PluginAgents, InstallStateDigest), so the
 // auto-updater can tell such an install from one that anything else wrote, and
-// finish it. The install after a "yes" at `auth login` and the auto-updater's
-// repair both go through the functions below.
+// finish it. Installer.Run records every global install on a machine without a
+// global installation this way.
+
+// GlobalPlan is what a run does with the global installation: update it, or
+// make its first install, or finish one that stopped partway.
+type GlobalPlan struct {
+	Dir string
+	// Installed is the installation to update; nil for a first install.
+	Installed *InstallState
+	// Plan is the first install, or what is left of one that stopped
+	// partway. It is empty when Installed or Skip is set.
+	Plan []AgentPlanItem
+	// Skip is the outcome of a run that has nothing to install, and SkipWhy
+	// says why.
+	Skip    protos.AitoolsAutoInstallOutcome
+	SkipWhy string
+}
+
+// PlanGlobal plans what a run does with the global installation. A first
+// install gives the detected agents their tools: the plugin when plugins is
+// set and the agent's CLI is on PATH, skill files otherwise. A run that
+// finishes a first install leaves out the agents it gave their tools, and,
+// without plugins, those it planned a plugin for. prior is the stored state.
+func PlanGlobal(ctx context.Context, deps Deps, prior consent.State, plugins bool) (GlobalPlan, error) {
+	global, err := FindGlobalTools(ctx, prior)
+	if err != nil {
+		return GlobalPlan{}, err
+	}
+	p := GlobalPlan{Dir: global.Dir}
+	if global.Installed != nil {
+		p.Installed = global.Installed
+		return p, nil
+	}
+	if global.Untracked {
+		p.Skip, p.SkipWhy = protos.AitoolsAutoInstallOutcomeKept, "skills without install state are on disk"
+		return p, nil
+	}
+	plan := BuildPlan(ctx, deps, agents.DetectInstalled(ctx), ScopeGlobal, !plugins, false)
+	if len(plan) == 0 {
+		p.Skip, p.SkipWhy = protos.AitoolsAutoInstallOutcomeSkippedNoAgents, "no supported coding agent has a config directory"
+		return p, nil
+	}
+	switch {
+	case global.Unfinished && plugins:
+		plan = slices.DeleteFunc(plan, func(it AgentPlanItem) bool {
+			return it.Delivery == DeliveryPlugin && deps.PluginInstalled(ctx, it.Agent, ScopeGlobal)
+		})
+	case global.Unfinished:
+		plan = slices.DeleteFunc(plan, func(it AgentPlanItem) bool {
+			return slices.Contains(prior.PluginAgents, it.Agent.Name)
+		})
+	}
+	if global.Unfinished && len(plan) == 0 {
+		p.Skip, p.SkipWhy = protos.AitoolsAutoInstallOutcomeUpToDate, "every agent got its tools before the install stopped, or is left for its plugin"
+		return p, nil
+	}
+	if !plugins && !slices.ContainsFunc(plan, func(it AgentPlanItem) bool { return it.Delivery == DeliverySkills }) {
+		p.Skip, p.SkipWhy = protos.AitoolsAutoInstallOutcomeUpToDate, "every agent already has the databricks plugin"
+		return p, nil
+	}
+	p.Plan = plan
+	return p, nil
+}
+
+// NewAgents returns the agents that the first install of p gives their
+// tools: skill files, or a plugin installed with the agent's CLI.
+func (p GlobalPlan) NewAgents() []*agents.Agent {
+	var out []*agents.Agent
+	for _, it := range p.Plan {
+		if it.Delivery == DeliverySkills || (it.Delivery == DeliveryPlugin && !it.CliMissing) {
+			out = append(out, it.Agent)
+		}
+	}
+	return out
+}
+
+// FirstInstaller returns the Installer of the first install of p. It prints
+// nothing and keeps the skills that the user placed or edited. The caller
+// sets Occasion.
+func (p GlobalPlan) FirstInstaller(deps Deps) Installer {
+	return Installer{
+		Plan: p.Plan,
+		Options: InstallOptions{
+			Scope:                ScopeGlobal,
+			KeepHandPlacedSkills: true,
+			KeepModified:         true,
+		},
+		Rerun:   InstallInvocation{Scope: ScopeGlobal},
+		Trigger: protos.AitoolsInstallTriggerAutoFirstRun,
+		Quiet:   true,
+		Source:  &GitHubManifestSource{},
+		Deps:    deps,
+	}
+}
+
+// firstInstall is the record of a global install on a machine without a
+// global installation, or one that finishes a first install.
+type firstInstall struct {
+	dir string
+	// wasInstalling is set when an earlier first install had not finished.
+	wasInstalling bool
+}
+
+// startFirstInstall records the global install of plan as in progress when
+// the machine has no global installation, with the agents it gives their
+// plugin. It returns nil when the machine has one, or when the state cannot
+// be read or written: the install then runs unrecorded.
+func startFirstInstall(ctx context.Context, plan []AgentPlanItem) *firstInstall {
+	prior, err := consent.Load(ctx)
+	if err != nil {
+		log.Debugf(ctx, "auto-install: not recording the install: %v", err)
+		return nil
+	}
+	global, err := FindGlobalTools(ctx, prior)
+	if err != nil {
+		log.Debugf(ctx, "auto-install: not recording the install: %v", err)
+		return nil
+	}
+	if global.Installed != nil {
+		return nil
+	}
+	// A later run that finishes the install leaves these agents to their
+	// plugin.
+	var pluginAgents []string
+	if global.Unfinished {
+		pluginAgents = slices.Clone(prior.PluginAgents)
+	}
+	for _, it := range plan {
+		if it.Delivery == DeliveryPlugin && !slices.Contains(pluginAgents, it.Agent.Name) {
+			pluginAgents = append(pluginAgents, it.Agent.Name)
+		}
+	}
+	if err := MarkInstalling(ctx, pluginAgents); err != nil {
+		log.Debugf(ctx, "auto-install: not recording the install: could not save the state: %v", err)
+		return nil
+	}
+	return &firstInstall{dir: global.Dir, wasInstalling: prior.Installing}
+}
+
+// finish records whether the install that ended with err and outcomes is
+// done, or left for the auto-updater to finish, and reports whether it is
+// left.
+func (f *firstInstall) finish(ctx context.Context, err error, outcomes []AgentOutcome) (unfinished bool) {
+	_, refused := errors.AsType[*RefusedError](err)
+	if err != nil && (!refused || f.wasInstalling || AnyInstalled(outcomes) || InstallStateSaved(f.dir)) {
+		SaveInstallStateDigest(ctx, f.dir)
+		return true
+	}
+	// Done, or refused before it installed or saved anything: nothing is left
+	// to finish.
+	if err := ClearInstalling(context.WithoutCancel(ctx)); err != nil {
+		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
+	}
+	return false
+}
 
 // firstInstallStarted is set once a first install starts in this process.
 var firstInstallStarted atomic.Bool

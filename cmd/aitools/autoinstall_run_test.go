@@ -21,7 +21,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
-	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
@@ -317,18 +316,18 @@ func TestAutoInstallLooksTheGateUpOncePerDay(t *testing.T) {
 		return state
 	}
 
-	want := consent.State{LastVersion: "1.30.0", Attempts: autoupdater.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
+	want := consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
 	assert.Equal(t, want, runAt(0))
-	assert.Equal(t, want, runAt(autoupdater.CheckInterval-time.Second))
+	assert.Equal(t, want, runAt(installer.CheckInterval-time.Second))
 	assert.Equal(t, 1, lookups)
 
 	// After CheckInterval, the same CLI version looks the gate up again.
-	wantNextDay := consent.State{LastVersion: "1.30.0", Attempts: autoupdater.MaxAttempts, LastRun: autoInstallTestNow.Add(autoupdater.CheckInterval), Consented: true, ID: "treatment-machine"}
-	assert.Equal(t, wantNextDay, runAt(autoupdater.CheckInterval))
+	wantNextDay := consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow.Add(installer.CheckInterval), Consented: true, ID: "treatment-machine"}
+	assert.Equal(t, wantNextDay, runAt(installer.CheckInterval))
 	assert.Equal(t, 2, lookups, "after the daily cooldown, the gate is looked up again")
 
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
-	runAt(autoupdater.CheckInterval)
+	runAt(installer.CheckInterval)
 	assert.Equal(t, 3, lookups, "a new version looks the gate up again")
 }
 
@@ -360,7 +359,7 @@ func TestAutoInstallStopsWhenTheGateLookupIsInterrupted(t *testing.T) {
 	assert.Equal(t, process.InterruptSignals(), caught)
 	assert.Empty(t, telemetry.BufferedEvents(ctx))
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
-	want := consent.State{LastVersion: "1.30.0", Attempts: autoupdater.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
+	want := consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
 	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, want, state)
@@ -429,29 +428,29 @@ func TestAutoInstallRunsAgainAfterCheckInterval(t *testing.T) {
 		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 
 		// Within 24h, nothing runs.
-		outcomes, state = runAutoInstallAt(t, autoupdater.CheckInterval-time.Second)
+		outcomes, state = runAutoInstallAt(t, installer.CheckInterval-time.Second)
 		assert.Empty(t, outcomes)
 		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 
 		// At 24h on the same CLI version, auto-install checks again and updates LastRun.
-		outcomes, state = runAutoInstallAt(t, autoupdater.CheckInterval)
+		outcomes, state = runAutoInstallAt(t, installer.CheckInterval)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeUpToDate}, outcomes)
-		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(autoupdater.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(installer.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
 	})
 
 	t.Run("retries exhausted", func(t *testing.T) {
 		lastAttempt := autoInstallTestNow.Format(time.RFC3339)
-		exhausted := fmt.Sprintf(`{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": %d, "last_attempt": %q, "installing": true}`, autoupdater.MaxAttempts, lastAttempt)
+		exhausted := fmt.Sprintf(`{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": %d, "last_attempt": %q, "installing": true}`, installer.MaxAttempts, lastAttempt)
 		home := setupAutoInstallHome(t, exhausted)
 
 		// Before 24h after the last attempt, nothing retries.
-		outcomes, _ := runAutoInstallAt(t, autoupdater.CheckInterval-time.Second)
+		outcomes, _ := runAutoInstallAt(t, installer.CheckInterval-time.Second)
 		assert.Empty(t, outcomes)
 
 		// At 24h after the last attempt, the same CLI version retries and succeeds.
-		outcomes, state := runAutoInstallAt(t, autoupdater.CheckInterval)
+		outcomes, state := runAutoInstallAt(t, installer.CheckInterval)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(autoupdater.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(installer.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
 		assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 	})
 }
@@ -619,7 +618,12 @@ func claudeAndCursorHome(t *testing.T) (home string, pluginInstalls *int) {
 // outcomes reported and the stored state.
 func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []protos.AitoolsAutoInstallOutcome, consent.State) {
 	t.Helper()
-	sig := installAfterYes(ctx)
+	prior, err := consent.Load(ctx)
+	require.NoError(t, err)
+	// The question offered the first install that the machine had then.
+	offer, err := installer.PlanGlobal(quietContext(ctx), installDeps(), prior, agentCLIsStoppable)
+	require.NoError(t, err)
+	sig := installAfterYes(ctx, offer)
 	if sig == nil {
 		cmd := &cobra.Command{Use: "login"}
 		cmd.SetContext(ctx)

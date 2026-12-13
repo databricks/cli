@@ -3,6 +3,7 @@ package aitools
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/agent"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
@@ -53,88 +55,89 @@ func AskAtLogin(cmd *cobra.Command, profile string) (sig os.Signal) {
 			sig = nil
 		}
 	}()
-	tools, ok := loginOffer(ctx)
+	offer, ok := loginOffer(ctx)
 	if !ok {
 		return nil
 	}
-	a := askConsent(ctx, tools.newAgents(), profile)
+	a := askConsent(ctx, displayNames(offer.NewAgents()), profile)
 	if a.Signal != nil {
 		return a.Signal
 	}
-	if !a.Stored || a.Answer != consent.Given {
+	if a.Answer != consent.Given {
 		return nil
 	}
-	return installAfterYes(ctx)
+	return installAfterYes(ctx, offer)
 }
 
 // loginOffer returns the first install the question offers, and whether the
 // question applies: in a terminal, to a user who never answered, on a machine
 // where a first install would give a new agent its tools, with the remote gate
 // on and the machine out of the holdout.
-func loginOffer(ctx context.Context) (globalTools, bool) {
+func loginOffer(ctx context.Context) (installer.GlobalPlan, bool) {
 	if skills.AgentFeaturesDisabled(ctx) || !cmdio.IsPagerSupported(ctx) || useragent.AgentProvider() != "" {
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	if agent.NotAnAgent(ctx) {
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	env := installer.ReadEnvironment(ctx, rootInUserHome)
 	if env.Ineligible() != "" || env.CI || env.OptedOut {
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	state, err := consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: %v", err)
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	if state.Consent() != consent.Unknown || state.ConsentAsked {
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
-	tools, err := planGlobalTools(quietContext(ctx), state, true)
+	offer, err := installer.PlanGlobal(quietContext(ctx), installDeps(), state, agentCLIsStoppable)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: %v", err)
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
-	if len(tools.newAgents()) == 0 {
+	if len(offer.NewAgents()) == 0 {
 		log.Debugf(ctx, "auto-install: not asking: a first install would give no coding agent the tools")
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	if state.ID != "" && installer.InHoldout(state.ID) {
 		log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	gateCtx, cancel := context.WithTimeout(ctx, gateTimeout)
 	on, err := gateOn(gateCtx, env.Version)
 	cancel()
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: could not resolve the gate: %v", err)
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	if !on {
 		log.Debugf(ctx, "auto-install: not asking: gate_off")
-		return globalTools{}, false
+		return installer.GlobalPlan{}, false
 	}
 	if state.ID == "" {
 		id, err := consent.EnsureID(ctx, newID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
-			return globalTools{}, false
+			return installer.GlobalPlan{}, false
 		}
 		if installer.InHoldout(id) {
 			log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
-			return globalTools{}, false
+			return installer.GlobalPlan{}, false
 		}
 	}
-	return tools, true
+	return offer, true
 }
 
-// installAfterYes installs Databricks AI tools for the user who just said
-// yes, behind a spinner, and prints what each agent got. Ctrl+C stops it; the
-// returned signal ends the CLI once root uploaded the telemetry.
-func installAfterYes(ctx context.Context) os.Signal {
+// installAfterYes makes the first install that the question offered, for
+// the user who just said yes, behind a spinner, and prints what each agent
+// got. Ctrl+C stops it; the returned signal ends the CLI once root uploaded
+// the telemetry.
+func installAfterYes(ctx context.Context, offer installer.GlobalPlan) os.Signal {
 	cmdio.LogString(ctx, "")
 	sigCtx, stop := notifyInterrupt(ctx, process.InterruptSignals()...)
-	installed := installForLogin(sigCtx, ctx)
+	installed := installForLogin(sigCtx, ctx, offer)
 	sig := stop()
 	if sig == nil && !installed {
 		cmdio.LogString(ctx, notInstalledAfterYes)
@@ -142,124 +145,109 @@ func installAfterYes(ctx context.Context) os.Signal {
 	return sig
 }
 
-// installForLogin makes the first install of the global tools under the run
-// lock and reports whether an agent got its tools. It records the install as
-// in progress until every planned agent got its tools, so the auto-updater
-// finishes an install that stopped partway. sigCtx is canceled by Ctrl+C; the
-// spinner and the per-agent table print on ctx.
-func installForLogin(sigCtx, ctx context.Context) bool {
-	unlock, ok := consent.TryLock(sigCtx)
-	if !ok {
-		log.Debugf(ctx, "auto-install: not installed: another CLI process is installing")
-		return false
-	}
-	defer unlock()
-	prior, err := consent.Load(sigCtx)
-	if err != nil {
-		log.Debugf(ctx, "auto-install: not installed: %v", err)
-		return false
-	}
-	if prior.Consent() == consent.OptedOut {
-		log.Debugf(ctx, "auto-install: not installed: the user opted out while the question waited")
-		return false
-	}
-	qctx := quietContext(sigCtx)
-	tools, err := planGlobalTools(qctx, prior, true)
-	if err != nil {
-		log.Debugf(ctx, "auto-install: not installed: %v", err)
-		return false
-	}
-	if !tools.fresh() {
-		log.Debugf(ctx, "auto-install: nothing to install: %s", tools.skipWhy)
-		return false
-	}
-	if err := installer.MarkInstalling(sigCtx, tools.run.PluginAgents()); err != nil {
-		log.Debugf(ctx, "auto-install: not installed: could not save the state: %v", err)
-		return false
-	}
-
+// installForLogin makes the first install of offer and reports whether an
+// agent got its tools. sigCtx is canceled by Ctrl+C; the spinner and the
+// per-agent table print on ctx.
+func installForLogin(sigCtx, ctx context.Context, offer installer.GlobalPlan) bool {
+	run := offer.FirstInstaller(installDeps())
+	run.Occasion = protos.AitoolsConsentOccasionAuthLoginQuestion
 	sp := cmdio.NewSpinner(ctx)
 	stopClose := context.AfterFunc(sigCtx, sp.Close)
-	sp.Update("Installing Databricks AI tools for " + joinWithAnd(tools.newAgents()) + "...")
-	saveDigest := func() { installer.SaveInstallStateDigest(sigCtx, tools.globalDir) }
-	_, unfinished, err := tools.run.Install(qctx, saveDigest)
+	sp.Update("Installing Databricks AI tools for " + joinWithAnd(displayNames(offer.NewAgents())) + "...")
+	res, err := run.Run(quietContext(sigCtx))
 	sp.Close()
 	stopClose()
-	if sigCtx.Err() != nil && err == nil {
-		err = installer.WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
-	}
-
-	_, refused := errors.AsType[*installer.RefusedError](err)
-	switch {
-	case refused && !prior.Installing && !installer.InstallStateSaved(tools.globalDir):
-		// Refused before it saved anything: nothing is left to finish.
-		clearInstalling(ctx, sigCtx)
-	case err != nil || unfinished:
-		saveDigest()
-	default:
-		clearInstalling(ctx, sigCtx)
-	}
 	if sigCtx.Err() != nil {
 		return false
 	}
-	_, anyInstalled := tools.run.ReportAfterYes(ctx, err)
-	return anyInstalled
-}
-
-func clearInstalling(ctx, sigCtx context.Context) {
-	if err := installer.ClearInstalling(context.WithoutCancel(sigCtx)); err != nil {
-		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
+	if errors.Is(err, installer.ErrRunLocked) {
+		log.Debugf(ctx, "auto-install: not installed: %v", err)
+		return false
 	}
-}
-
-// globalTools is what a first install of the global tools would do.
-type globalTools struct {
-	globalDir string
-	// existing is the installation a first install leaves alone.
-	existing *installer.InstallState
-	// run is the planned first install; nil when there is nothing to install.
-	run     *firstInstallRun
-	skip    protos.AitoolsAutoInstallOutcome
-	skipWhy string
-}
-
-func (t globalTools) fresh() bool {
-	return t.skip == "" && t.existing == nil && t.run != nil
-}
-
-// newAgents names the agents a fresh first install gives their tools.
-func (t globalTools) newAgents() []string {
-	if !t.fresh() {
-		return nil
+	if len(res.Outcomes) == 0 {
+		log.Debugf(ctx, "auto-install: not installed: %v", err)
+		return false
 	}
-	var names []string
-	for _, a := range t.run.Agents() {
+	return reportAfterYes(ctx, offer, res.Outcomes, installer.TopLevelFailure(err) == nil)
+}
+
+// reportAfterYes prints what each agent of offer got, and the step that
+// finishes the install when it did not finish. It reports whether an agent
+// got its tools.
+func reportAfterYes(ctx context.Context, offer installer.GlobalPlan, outcomes []installer.AgentOutcome, finished bool) bool {
+	state, err := installer.LoadState(offer.Dir)
+	if err != nil {
+		log.Debugf(ctx, "auto-install: could not read the install state: %v", err)
+		finished = false
+	}
+	type row struct {
+		name, detail string
+		ok           bool
+	}
+	var rows []row
+	width := 0
+	installed, failed := false, false
+	for _, it := range offer.Plan {
+		if it.Delivery != installer.DeliverySkills && (it.Delivery != installer.DeliveryPlugin || it.CliMissing) {
+			continue
+		}
+		r := row{name: it.Agent.DisplayName, detail: "not installed"}
+		for _, o := range outcomes {
+			if o.Agent != it.Agent || o.Delivery != it.Delivery {
+				continue
+			}
+			r.ok = o.Status == installer.OutcomeInstalled
+			if r.ok {
+				r.detail = installedDetail(state, it)
+			} else {
+				log.Debugf(ctx, "auto-install: %s: %s: %s", it.Agent.Name, o.Status, o.Message)
+			}
+		}
+		installed = installed || r.ok
+		failed = failed || !r.ok
+		width = max(width, len(r.name))
+		rows = append(rows, r)
+	}
+	for _, r := range rows {
+		mark := cmdio.Green(ctx, "✓")
+		if !r.ok {
+			mark = cmdio.Red(ctx, "✗")
+		}
+		cmdio.LogString(ctx, fmt.Sprintf("  %s %-*s  %s", mark, width, r.name, r.detail))
+	}
+	switch {
+	case installed && (failed || !finished):
+		cmdio.LogString(ctx, "  To finish the install, run: databricks aitools install")
+	case installed:
+		cmdio.LogString(ctx, "  Remove anytime: databricks aitools uninstall")
+	}
+	return installed
+}
+
+// installedDetail is what the table says an agent got: its plugin version, or
+// the number of skills.
+func installedDetail(state *installer.InstallState, it installer.AgentPlanItem) string {
+	if it.Delivery == installer.DeliveryPlugin {
+		version := ""
+		if state != nil {
+			version = state.Plugins[it.Agent.Name].Version
+		}
+		return "databricks plugin " + installer.VersionToken(version)
+	}
+	n := 0
+	if state != nil {
+		n = len(state.Skills)
+	}
+	return fmt.Sprintf("%d %s", n, plural(n, "skill"))
+}
+
+// displayNames returns the display names of list.
+func displayNames(list []*agents.Agent) []string {
+	names := make([]string, 0, len(list))
+	for _, a := range list {
 		names = append(names, a.DisplayName)
 	}
 	return names
-}
-
-// planGlobalTools plans a first install of the global tools, with plugins
-// where the agent CLI can be stopped when plugins is set.
-func planGlobalTools(ctx context.Context, prior consent.State, plugins bool) (globalTools, error) {
-	global, err := installer.FindGlobalTools(ctx, prior)
-	if err != nil {
-		return globalTools{}, err
-	}
-	if global.Installed != nil {
-		return globalTools{globalDir: global.Dir, existing: global.Installed}, nil
-	}
-	if global.Untracked {
-		return globalTools{skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk"}, nil
-	}
-	plan, err := onboarding{}.PlanFirstInstall(ctx, global.Dir, prior, global.Unfinished, plugins && agentCLIsStoppable)
-	if err != nil {
-		return globalTools{}, err
-	}
-	if plan.Run == nil {
-		return globalTools{skip: plan.Skip, skipWhy: plan.SkipWhy}, nil
-	}
-	return globalTools{globalDir: global.Dir, run: plan.Run.(*firstInstallRun)}, nil
 }
 
 // quietContext discards what the installer prints and logs its warnings at

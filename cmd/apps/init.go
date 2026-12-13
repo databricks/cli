@@ -31,6 +31,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/git"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/yamlutil"
 	ignore "github.com/sabhiram/go-gitignore"
 	"github.com/spf13/cobra"
@@ -1909,7 +1910,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 		if !agents.HasDatabricksToolingInstalled(ctx, installer.InstalledPluginAgents) {
 			agents.PrintSkillsTip(ctx)
 		}
-	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installSkillsLocked); err != nil {
+	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installSkillsAfterYes); err != nil {
 		log.Warnf(ctx, "Skills recommendation failed: %v", err)
 	}
 
@@ -2351,13 +2352,27 @@ func isTextFile(path string) bool {
 	return textBaseNames[filepath.Base(path)]
 }
 
-// installSkillsLocked installs the skills for every detected agent unless an
-// automatic run installs or updates the same tools, which holds the lock.
-func installSkillsLocked(ctx context.Context) error {
-	unlock, err := consent.Lock(ctx)
-	if err != nil {
-		return fmt.Errorf("an automatic installation of Databricks AI tools is running: %w", err)
+// installSkillsAfterYes gives skill files to every detected agent after a
+// "yes" at the question of apps init. The install stores the consent to keep
+// the tools up to date. Installing the skills is an optional step of apps
+// init, so a run that installed nothing, and printed why, is no failure.
+func installSkillsAfterYes(ctx context.Context) error {
+	deps := installer.DefaultDeps()
+	_, err := installer.Installer{
+		Plan:           installer.BuildPlan(ctx, deps, agents.DetectInstalled(ctx), installer.ScopeGlobal, true, false),
+		Options:        installer.InstallOptions{Scope: installer.ScopeGlobal},
+		Rerun:          installer.InstallInvocation{Scope: installer.ScopeGlobal, SkillsOnly: true},
+		Occasion:       protos.AitoolsConsentOccasionAppsInitQuestion,
+		NoInstallEvent: true,
+		Source:         &installer.GitHubManifestSource{},
+		Deps:           deps,
+	}.Run(ctx)
+	if errors.Is(err, installer.ErrNoSkillsResolved) {
+		cmdio.LogString(ctx, installer.NoSkillsResolvedMessage)
+		return nil
 	}
-	defer unlock()
-	return installer.InstallAllSkills(ctx)
+	if _, ok := errors.AsType[*installer.AgentErrors](err); ok {
+		return nil
+	}
+	return err
 }

@@ -1,4 +1,4 @@
-package autoupdater
+package installer
 
 import (
 	"context"

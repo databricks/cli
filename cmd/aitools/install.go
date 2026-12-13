@@ -14,10 +14,8 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
-	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -41,15 +39,19 @@ var (
 	pluginAlreadyInstalledFn = installer.PluginAlreadyInstalled
 )
 
-// installDeps returns the operations of an install, through the seams above
-// that tests replace.
+// installDeps returns the operations of installs and updates, through the
+// seams that tests replace.
 func installDeps() installer.Deps {
 	return installer.Deps{
-		InstallSkills:   installSkillsForAgentsFn,
-		InstallPlugin:   installPluginForAgentFn,
-		RecordPlugins:   recordPluginInstallsFn,
-		CleanupLegacy:   cleanupLegacyFn,
-		PluginInstalled: pluginAlreadyInstalledFn,
+		InstallSkills:       installSkillsForAgentsFn,
+		InstallPlugin:       installPluginForAgentFn,
+		RecordPlugins:       recordPluginInstallsFn,
+		CleanupLegacy:       cleanupLegacyFn,
+		PluginInstalled:     pluginAlreadyInstalledFn,
+		HasManagedRawSkills: hasManagedRawSkillsForAgentFn,
+		UpdateSkills:        updateSkillsFn,
+		UpdatePlugins:       updatePluginsFn,
+		ResolveRelease:      updateResolveReleaseFn,
 	}
 }
 
@@ -353,30 +355,19 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// STARTED events, relative to slower ones such as a canceled prompt.
 			auth.WaitAtExit = true
 
-			var outcomes []installer.AgentOutcome
-			var runErr error
-			defer func() {
-				installer.LogInstallEvent(ctx, plan, installer.InstallOpts{
-					Scope:        opts.Scope,
-					Experimental: opts.IncludeExperimental,
-				}, installer.ClassifyInstallError(topLevelFailure(runErr)), outcomes)
-			}()
-
-			// A global install is the consent to keep the tools up to date, also
-			// when it fails: the auto-updater then repairs it. It is stored when
-			// the install starts, as after a "yes" at login or at apps init. The
-			// auto-updater keeps only the global scope up to date.
-			if scope == installer.ScopeGlobal {
-				// Never install while an automatic run installs or updates the
-				// same tools.
-				unlock, err := lockAutoInstall(ctx)
-				if err != nil {
-					return err
-				}
-				defer unlock()
-				storeInstallConsent(ctx)
+			res, runErr := installer.Installer{
+				Plan:     plan,
+				Options:  opts,
+				Rerun:    rerun,
+				Occasion: protos.AitoolsConsentOccasionInstall,
+				Quiet:    jsonMode,
+				Source:   src,
+				Deps:     installDeps(),
+			}.Run(ctx)
+			if errors.Is(runErr, installer.ErrRunLocked) {
+				return runErr
 			}
-			outcomes, runErr = installer.ExecutePlan(ctx, installDeps(), src, plan, opts, rerun, jsonMode, nil)
+			outcomes := res.Outcomes
 			for _, s := range deliverySteps(outcomes) {
 				funnel.step(ctx, s)
 			}
@@ -387,10 +378,10 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				if onlyKeptPlugins(outcomes) {
 					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeNothingToDo, protos.AitoolsErrorCategoryUnspecified)
 				}
-			case topLevelFailure(runErr) == nil:
+			case installer.TopLevelFailure(runErr) == nil:
 				// Named agents failed, or no agent was set up. A skip has no error
 				// type of its own, so take the category from the outcomes, not runErr.
-				funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, firstFailureCategory(outcomes))
+				funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.FirstFailureCategory(outcomes))
 			default:
 				// Finish on the real failure here: JSON mode returns the
 				// ErrAlreadyPrinted sentinel below.
@@ -690,27 +681,6 @@ func printInstallScope(ctx context.Context, scope string) {
 	cmdio.LogString(ctx, "")
 }
 
-// topLevelFailure returns the errors of runErr that have no per-agent entry, joined, or nil when every
-// error is a per-agent failure. A per-agent failure is reported in its agent entry and is not repeated in the
-// top-level error and errorCategory fields.
-func topLevelFailure(runErr error) error {
-	if _, ok := errors.AsType[*installer.AgentErrors](runErr); !ok {
-		return runErr
-	}
-	// A run error that joins per-agent failures with others keeps the others.
-	joined, ok := runErr.(interface{ Unwrap() []error })
-	if !ok {
-		return nil
-	}
-	var others []error
-	for _, err := range joined.Unwrap() {
-		if _, ok := errors.AsType[*installer.AgentErrors](err); !ok {
-			others = append(others, err)
-		}
-	}
-	return errors.Join(others...)
-}
-
 type installOutput struct {
 	Scope  string            `json:"scope"`
 	Agents []agentResultJSON `json:"agents"`
@@ -759,7 +729,7 @@ func buildInstallOutput(ctx context.Context, rerun installer.InstallInvocation, 
 	// non-zero exit with no reason, and the agents array holds at most the
 	// plugin agents that were still installed. Per-agent failures stay in the
 	// agents entries above and are not repeated here.
-	if e := topLevelFailure(runErr); e != nil {
+	if e := installer.TopLevelFailure(runErr); e != nil {
 		out.Error = e.Error()
 		out.ErrorCategory = string(installer.ClassifyInstallError(e))
 		out.Recovery = installer.InstallRecovery(ctx, rerun, e)
@@ -811,16 +781,4 @@ func printNoAgentsMessage(ctx context.Context, rerun installer.InstallInvocation
 	cmdio.LogString(ctx, "Supported: "+strings.Join(agents.SupportedNames(), ", ")+".")
 	named, _ := installer.CommandText(runtime.GOOS, rerun, nil, "--agents=<name>")
 	cmdio.LogString(ctx, "Install one, then re-run "+installer.RerunPhrase(runtime.GOOS, rerun)+". To set up an agent that was not detected, name it: "+named)
-}
-
-// storeInstallConsent records a global install as the user's consent to
-// installing the tools and keeping them up to date, unless the user answered
-// before: an earlier opt-out stays.
-func storeInstallConsent(ctx context.Context) {
-	previous, err := consent.GiveIfUnknown(ctx)
-	if err != nil {
-		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
-		return
-	}
-	consent.Log(ctx, protos.AitoolsConsentOccasionInstall, consent.Given, previous)
 }

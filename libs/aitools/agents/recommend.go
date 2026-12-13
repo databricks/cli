@@ -62,9 +62,9 @@ func MaybeVersionCheckTip(ctx context.Context, installedPlugins func(context.Con
 // RecommendSkillsInstall checks if coding agents are detected without Databricks tooling (skills
 // or the databricks plugin) installed. Callers pass installer.InstalledPluginAgents as
 // installedPlugins (see HasDatabricksToolingInstalled).
-// In interactive mode, prompts the user to install now using installFn; a "no" also turns
-// auto-install off, and a "yes" stores the consent to keep the tools up to date unless the
-// user answered before. In non-interactive mode, prints a hint. It does nothing at all when
+// In interactive mode, prompts the user to install now with installFn, which stores the
+// consent to keep the tools up to date that a "yes" gives; a "no" turns auto-install off.
+// In non-interactive mode, prints a hint. It does nothing at all when
 // DATABRICKS_CLI_DISABLE_AGENT_FEATURES is set: no hint, no prompt, no install and no consent.
 func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.Context) []string, installFn func(context.Context) error) error {
 	// Under either switch the run is a baseline: no prompt, no tip and no install.
@@ -102,14 +102,7 @@ func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.C
 		return nil
 	}
 
-	// The user asked for the tools, so the automatic install may keep them up to
-	// date, also when this install fails. An earlier opt-out stays.
-	previous, err := consent.GiveIfUnknown(ctx)
-	consent.Log(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, consent.Given, previous)
-	if err != nil {
-		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
-	}
-
+	// installFn stores the consent that a "yes" gives.
 	if err := installFn(ctx); err != nil {
 		log.Warnf(ctx, "Skills installation failed: %v", err)
 	}

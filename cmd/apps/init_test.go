@@ -1829,13 +1829,13 @@ func TestSelfExecEnvCarriesBothMarkers(t *testing.T) {
 
 // The skills install of apps init never runs while an automatic run installs
 // or updates the same tools: it fails at once.
-func TestInstallSkillsLockedFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
+func TestInstallSkillsAfterYesFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	unlock, ok := consent.TryLock(ctx)
 	require.True(t, ok)
 	t.Cleanup(unlock)
 
-	err := installSkillsLocked(ctx)
+	err := installSkillsAfterYes(ctx)
 	// The message is the behavior: it says why nothing was installed.
 	assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running")
 }

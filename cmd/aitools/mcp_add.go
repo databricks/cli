@@ -198,7 +198,7 @@ Supported agents: ` + strings.Join(mcpAgentNames(), ", "),
 			}
 
 			// The document carries a top-level failure; per-agent failures are already in its agents.
-			if top := topLevelFailure(runErr); top != nil {
+			if top := installer.TopLevelFailure(runErr); top != nil {
 				out.Error = top.Error()
 				out.ErrorCategory = errorCategory(top)
 			}

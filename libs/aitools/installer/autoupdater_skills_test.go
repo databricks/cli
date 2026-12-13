@@ -1,4 +1,4 @@
-package autoupdater
+package installer
 
 import (
 	"context"
@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -22,22 +21,24 @@ func TestUpdateGlobalSkillsRespectsOptionsAndRefusal(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
 	ctx := env.WithUserHomeDir(cmdio.MockDiscard(t.Context()), home)
 
-	globalDir, err := installer.GlobalSkillsDir(ctx)
+	globalDir, err := GlobalSkillsDir(ctx)
 	require.NoError(t, err)
-	before := &installer.InstallState{
-		SchemaVersion: installer.CurrentSchemaVersion,
+	before := &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
 		Release:       "v0.1.0",
 		Skills:        map[string]string{"databricks-sql": "0.1.0"},
-		Plugins:       map[string]installer.PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
+		Plugins:       map[string]PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
 	}
-	require.NoError(t, installer.SaveState(globalDir, before))
+	require.NoError(t, SaveState(globalDir, before))
 
 	var updateErr error
-	u := New(nil, Options{
-		UpdateSkills: func(_ context.Context, _ installer.ManifestSource, _ []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
-			assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, opts)
-			return &installer.UpdateResult{}, updateErr
-		},
+	u := NewAutoUpdater(AutoUpdaterOptions{
+		Deps: depsWith(func(d *Deps) {
+			d.UpdateSkills = func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
+				assert.Equal(t, UpdateOptions{Scope: ScopeGlobal, KeepModified: true, NoDowngrade: true}, opts)
+				return &UpdateResult{}, updateErr
+			}
+		}),
 	})
 
 	result, err := u.updateGlobalSkills(ctx, globalDir, before)
@@ -45,9 +46,9 @@ func TestUpdateGlobalSkillsRespectsOptionsAndRefusal(t *testing.T) {
 	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, result.outcome)
 	assert.Empty(t, result.agents)
 
-	updateErr = &installer.RefusedError{Err: errors.New("keeping the installed skills")}
+	updateErr = &RefusedError{Err: errors.New("keeping the installed skills")}
 	_, err = u.updateGlobalSkills(ctx, globalDir, before)
-	assert.ErrorAs(t, err, new(*installer.RefusedError))
+	assert.ErrorAs(t, err, new(*RefusedError))
 }
 
 func TestUpdateGlobalSkillsFromHomeWithProjectState(t *testing.T) {
@@ -56,28 +57,30 @@ func TestUpdateGlobalSkillsFromHomeWithProjectState(t *testing.T) {
 	t.Chdir(home)
 	ctx := env.WithUserHomeDir(cmdio.MockDiscard(t.Context()), home)
 
-	globalDir, err := installer.GlobalSkillsDir(ctx)
+	globalDir, err := GlobalSkillsDir(ctx)
 	require.NoError(t, err)
-	before := &installer.InstallState{
-		SchemaVersion: installer.CurrentSchemaVersion,
+	before := &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
 		Release:       "v0.1.0",
 		Skills:        map[string]string{"test-skill": "1.0.0"},
-		Scope:         installer.ScopeProject,
+		Scope:         ScopeProject,
 	}
-	require.NoError(t, installer.SaveState(globalDir, before))
+	require.NoError(t, SaveState(globalDir, before))
 
-	var calls []installer.UpdateOptions
-	u := New(nil, Options{
-		UpdateSkills: func(_ context.Context, _ installer.ManifestSource, _ []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
-			calls = append(calls, opts)
-			return &installer.UpdateResult{}, nil
-		},
+	var calls []UpdateOptions
+	u := NewAutoUpdater(AutoUpdaterOptions{
+		Deps: depsWith(func(d *Deps) {
+			d.UpdateSkills = func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
+				calls = append(calls, opts)
+				return &UpdateResult{}, nil
+			}
+		}),
 	})
 
 	_, err = u.updateGlobalSkills(ctx, globalDir, before)
 	require.NoError(t, err)
 	require.Len(t, calls, 1)
-	assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, calls[0])
+	assert.Equal(t, UpdateOptions{Scope: ScopeGlobal, KeepModified: true, NoDowngrade: true}, calls[0])
 }
 
 func TestChangedAgents(t *testing.T) {
@@ -85,11 +88,11 @@ func TestChangedAgents(t *testing.T) {
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor", "skills", "databricks-sql"), 0o755))
 	ctx := env.WithUserHomeDir(t.Context(), home)
-	before := &installer.InstallState{
-		SchemaVersion: installer.CurrentSchemaVersion,
+	before := &InstallState{
+		SchemaVersion: CurrentSchemaVersion,
 		Release:       "v0.1.0",
 		Skills:        map[string]string{"databricks-sql": "0.1.0"},
-		Plugins:       map[string]installer.PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
+		Plugins:       map[string]PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
 	}
 
 	// A new release in which every outdated skill was kept changed nothing.

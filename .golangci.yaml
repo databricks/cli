@@ -111,18 +111,6 @@ linters:
               desc: "aitools hooks belong in cmd/root/root.go only"
             - pkg: "github.com/databricks/cli/libs/aitools/"
               desc: "aitools hooks belong in cmd/root/root.go only"
-        # Only main.go wires the post-command AI tools updater; cmd/aitools/onboarding.go
-        # implements its onboarding seam.
-        aitools-autoupdater-only-main:
-          files:
-            - "${config-path}/**"
-            - "!${config-path}/main.go"
-            - "!${config-path}/libs/aitools/installer/autoupdater/**"
-            - "!${config-path}/cmd/aitools/onboarding.go"
-            - "!$test"
-          deny:
-            - pkg: "github.com/databricks/cli/libs/aitools/installer/autoupdater$"
-              desc: "only main.go wires the AI tools updater; cmd/aitools/onboarding.go implements its seam"
         no-legacy-rand:
           deny:
             - pkg: "math/rand$"
@@ -168,6 +156,9 @@ linters:
           msg: Use sync.OnceFunc, sync.OnceValue, or sync.OnceValues instead.
         - pattern: 'errors\.As\b'
           msg: 'Use errors.AsType[T](err) for type-safe error unwrapping (Go 1.26+).'
+        - pattern: '^installer\.NewAutoUpdater$'
+          pkg: '^github\.com/databricks/cli/libs/aitools/installer$'
+          msg: Only main.go constructs the AI tools auto-updater, which runs after every command.
         - pattern: '^yaml\.NewEncoder$'
           pkg: '^go\.yaml\.in/yaml/v4$'
           msg: Use yamlutil.Encode from libs/yamlutil instead; yaml.NewEncoder wraps lines at 80 columns in go-yaml v4 (yaml/go-yaml#525).
@@ -258,6 +249,10 @@ linters:
           - exhaustruct_v5
       - text: "Use env\\.Get"
         path: "_test\\.go$"
+        linters:
+          - forbidigo
+      - text: "Only main\\.go constructs the AI tools auto-updater"
+        path: "(^main\\.go|_test\\.go)$"
         linters:
           - forbidigo
 issues:

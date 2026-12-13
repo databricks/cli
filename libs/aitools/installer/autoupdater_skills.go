@@ -1,4 +1,4 @@
-package autoupdater
+package installer
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 	"maps"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
@@ -17,33 +16,33 @@ import (
 )
 
 // updateGlobalSkills updates the global file-based skills installation directly
-// through installer.UpdateSkills, keeping user-modified skills, refusing
+// through UpdateSkills, keeping user-modified skills, refusing
 // downgrades, and running no agent CLI so the run fits installTimeout.
-func (u *Updater) updateGlobalSkills(ctx context.Context, globalDir string, before *installer.InstallState) (installResult, error) {
+func (u *AutoUpdater) updateGlobalSkills(ctx context.Context, globalDir string, before *InstallState) (autoResult, error) {
 	ctx = skills.WithLatestReleaseMemo(ctx)
 	if before == nil || len(before.Skills) > 0 {
 		installed := agents.DetectInstalled(ctx)
-		fileAgents, manifestPlugins := installer.ExcludePluginAgents(ctx, installer.ScopeGlobal, installed, before)
-		fileAgents, keptPlugins, err := installer.ExcludeUnrecordedPluginAgents(ctx, installer.ScopeGlobal, fileAgents, before, u.pluginProbe)
+		fileAgents, manifestPlugins := ExcludePluginAgents(ctx, ScopeGlobal, installed, before)
+		fileAgents, keptPlugins, err := ExcludeUnrecordedPluginAgents(ctx, ScopeGlobal, fileAgents, before, u.deps.pluginProbe())
 		if err != nil {
-			return installResult{}, err
+			return autoResult{}, err
 		}
 		if before == nil || len(manifestPlugins)+len(keptPlugins) == 0 || len(fileAgents) > 0 {
-			opts := installer.UpdateOptions{
-				Scope:        installer.ScopeGlobal,
+			opts := UpdateOptions{
+				Scope:        ScopeGlobal,
 				KeepModified: true,
 				NoDowngrade:  true,
 			}
-			if _, err := u.updateSkills(ctx, &installer.GitHubManifestSource{}, fileAgents, opts); err != nil {
-				return installResult{}, err
+			if _, err := u.deps.UpdateSkills(ctx, &GitHubManifestSource{}, fileAgents, opts); err != nil {
+				return autoResult{}, err
 			}
 		}
 	}
-	after, err := installer.LoadState(globalDir)
+	after, err := LoadState(globalDir)
 	if err != nil {
-		return installResult{}, err
+		return autoResult{}, err
 	}
-	result := installResult{outcome: protos.AitoolsAutoInstallOutcomeUpToDate, updated: true}
+	result := autoResult{outcome: protos.AitoolsAutoInstallOutcomeUpToDate, updated: true}
 	if after != nil {
 		result.agents = changedAgents(ctx, before, after)
 	}
@@ -56,7 +55,7 @@ func (u *Updater) updateGlobalSkills(ctx context.Context, globalDir string, befo
 // changedAgents names the agents an update changed: those with global file
 // skills when a skill version changed. Agents recorded with a plugin are
 // omitted because automatic updates never run agent CLIs.
-func changedAgents(ctx context.Context, before, after *installer.InstallState) []string {
+func changedAgents(ctx context.Context, before, after *InstallState) []string {
 	if maps.Equal(before.Skills, after.Skills) {
 		return nil
 	}
@@ -65,7 +64,7 @@ func changedAgents(ctx context.Context, before, after *installer.InstallState) [
 		if _, isPlugin := after.Plugins[a.Name]; isPlugin {
 			continue
 		}
-		if installer.AgentHasSkills(ctx, a, installer.ScopeGlobal) {
+		if AgentHasSkills(ctx, a, ScopeGlobal) {
 			names = append(names, a.DisplayName)
 		}
 	}

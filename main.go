@@ -10,7 +10,7 @@ import (
 	"github.com/databricks/cli/cmd/aitools"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/versioncheck"
 	"github.com/spf13/cobra"
@@ -31,7 +31,7 @@ func main() {
 		os.Setenv("DATABRICKS_CLI_PATH", arg0)
 	}
 
-	updater := autoupdater.New(aitools.NewOnboarding(), autoupdater.Options{})
+	updater := installer.NewAutoUpdater(installer.AutoUpdaterOptions{})
 
 	ctx := context.Background()
 	err := cmd.New(ctx,

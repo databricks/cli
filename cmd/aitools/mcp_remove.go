@@ -137,7 +137,7 @@ removes one.`,
 // writeRemoveJSON writes the JSON document of a run that ended with runErr and returns the command's error.
 func writeRemoveJSON(cmd *cobra.Command, out *removeOutput, runErr error) error {
 	// The document carries a top-level failure; per-agent failures are already in skipped.
-	if top := topLevelFailure(runErr); top != nil {
+	if top := installer.TopLevelFailure(runErr); top != nil {
 		out.Error = top.Error()
 		out.ErrorCategory = errorCategory(top)
 	}

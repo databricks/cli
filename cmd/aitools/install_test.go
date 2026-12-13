@@ -940,7 +940,7 @@ func TestExecutePlanNothingInstalledIsAnError(t *testing.T) {
 
 	require.ErrorIs(t, err, installer.ErrNoAgentSetUp)
 	// The failure is reported per agent, so it must not also be a top-level one.
-	assert.NoError(t, topLevelFailure(err))
+	assert.NoError(t, installer.TopLevelFailure(err))
 	require.Len(t, outcomes, 1)
 	assert.Equal(t, "Run 'claude plugin marketplace add databricks/databricks-agent-skills', then 'claude plugin marketplace update databricks-agent-skills', then 'claude plugin install databricks@databricks-agent-skills --scope user' to see the full error. Once they succeed, re-run 'databricks aitools install --scope=global --agents=claude-code' so the CLI records the plugin. Or install skill files instead: databricks aitools install --scope=global --agents=claude-code --skills-only", outcomes[0].Recovery)
 	assert.Contains(t, stderr.String(), "Skipped Claude Code: 'claude plugin' failed: fatal: could not read from remote repository")
@@ -1050,7 +1050,7 @@ func TestExecutePlanReportsSkillsAgentThatGotNoSkills(t *testing.T) {
 			}
 			// The failure is reported per agent, not as a top-level one.
 			require.Error(t, err)
-			assert.NoError(t, topLevelFailure(err))
+			assert.NoError(t, installer.TopLevelFailure(err))
 			assert.Equal(t, tc.wantNothing, errors.Is(err, installer.ErrNoAgentSetUp))
 			assert.Equal(t, tc.wantPartly, errors.Is(err, installer.ErrAgentsPartlySetUp))
 			if tc.explicit {
@@ -1152,7 +1152,7 @@ func TestExecutePlanNoSkillsToInstall(t *testing.T) {
 	plan := installer.BuildPlan(t.Context(), installDeps(), []*agents.Agent{cursor}, installer.ScopeGlobal, true, false)
 	_, err := installer.ExecutePlan(cmdio.MockDiscard(t.Context()), installDeps(), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.ErrorIs(t, err, installer.ErrNoSkillsResolved)
-	assert.Error(t, topLevelFailure(err))
+	assert.Error(t, installer.TopLevelFailure(err))
 
 	// A plugin was installed too: the run succeeds and Cursor is skipped with
 	// the step.
@@ -1190,7 +1190,7 @@ func TestExecutePlanNoSkillsToInstall(t *testing.T) {
 	plan = installer.BuildPlan(t.Context(), installDeps(), []*agents.Agent{cursor, claude}, installer.ScopeGlobal, false, true)
 	_, err = installer.ExecutePlan(cmdio.MockDiscard(t.Context()), installDeps(), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.ErrorIs(t, err, installer.ErrNoSkillsResolved)
-	assert.NoError(t, topLevelFailure(err))
+	assert.NoError(t, installer.TopLevelFailure(err))
 }
 
 func TestExecutePlanNoSkillsToInstallWithPluginFailures(t *testing.T) {
@@ -1217,7 +1217,7 @@ func TestExecutePlanNoSkillsToInstallWithPluginFailures(t *testing.T) {
 	outcomes, err := installer.ExecutePlan(cmdio.MockDiscard(t.Context()), installDeps(), nil, plan, installer.InstallOptions{Scope: installer.ScopeGlobal}, inv, false, nil)
 	require.ErrorIs(t, err, installer.ErrNoAgentSetUp)
 	assert.NotErrorIs(t, err, installer.ErrNoSkillsResolved)
-	assert.Equal(t, protos.AitoolsErrorCategoryPluginInstallFailed, firstFailureCategory(outcomes))
+	assert.Equal(t, protos.AitoolsErrorCategoryPluginInstallFailed, installer.FirstFailureCategory(outcomes))
 
 	// The plugin installed but its record could not be saved: the record
 	// failure is the error, without the no-skills sentinel.
@@ -2393,7 +2393,7 @@ func TestPluginAlreadyInstalledTrustsClaudesManifestOverTheState(t *testing.T) {
 	state, err := installer.LoadState(dir)
 	require.NoError(t, err)
 	assert.NotContains(t, state.Plugins, agents.NameClaudeCode)
-	fileAgents, _ := excludePluginAgents(ctx, installer.ScopeGlobal, []*agents.Agent{claude}, state)
+	fileAgents, _ := installer.ExcludePluginAgents(ctx, installer.ScopeGlobal, []*agents.Agent{claude}, state)
 	assert.Equal(t, []*agents.Agent{claude}, fileAgents)
 	for _, e := range buildAgentEntries(ctx, map[string]*installer.InstallState{installer.ScopeGlobal: state}) {
 		if e.Name == agents.NameClaudeCode {
@@ -2635,8 +2635,8 @@ func TestTopLevelFailureKeepsErrorsOutsideAgents(t *testing.T) {
 	signInErr := errors.New("sign-in failed")
 	agentErr := &installer.AgentErrors{Err: errors.New("agent failed")}
 
-	assert.NoError(t, topLevelFailure(agentErr))
-	top := topLevelFailure(errors.Join(agentErr, signInErr))
+	assert.NoError(t, installer.TopLevelFailure(agentErr))
+	top := installer.TopLevelFailure(errors.Join(agentErr, signInErr))
 	require.ErrorIs(t, top, signInErr)
 	assert.Equal(t, signInErr.Error(), top.Error())
 }
@@ -2721,7 +2721,7 @@ func TestInstallRejectsGlobalOverProjectStateInHomeDir(t *testing.T) {
 }
 
 // A global install never runs while an automatic run installs or updates the
-// same tools: it fails at once and stores no consent.
+// same tools: it fails at once. The consent was stored when it started.
 func TestInstallGlobalFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
 	isolateAgents(t, "CURSOR_AGENT", "1")
 	setupTestAgents(t)
@@ -2737,5 +2737,5 @@ func TestInstallGlobalFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
 	assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running; run this command again when it finishes")
 	state, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, consent.Unknown, state.Consent())
+	assert.Equal(t, consent.Given, state.Consent())
 }

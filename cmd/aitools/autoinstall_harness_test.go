@@ -2,12 +2,13 @@ package aitools
 
 import (
 	"context"
+	"errors"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
-	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -16,17 +17,18 @@ import (
 )
 
 // Test-only seams of the auto-updater that the cmd/aitools end-to-end tests
-// build. Production wires autoupdater.New(aitools.NewOnboarding(),
-// autoupdater.Options{}) in main.go; the seams of the question and of the
-// install after a "yes" are in login.go.
+// build. Production wires installer.NewAutoUpdater(installer.AutoUpdaterOptions{})
+// in main.go; the seams of the question and of the install after a "yes" are
+// in login.go.
 var (
 	installTimeout     = 60 * time.Second
 	installNoticeDelay = 2 * time.Second
 	now                = time.Now
 )
 
-func testAutoUpdater() *autoupdater.Updater {
-	return autoupdater.New(NewOnboarding(), autoupdater.Options{
+func testAutoUpdater() *installer.AutoUpdater {
+	deps := installDeps()
+	return installer.NewAutoUpdater(installer.AutoUpdaterOptions{
 		Now:                now,
 		GateOn:             gateOn,
 		RootInUserHome:     rootInUserHome,
@@ -34,11 +36,7 @@ func testAutoUpdater() *autoupdater.Updater {
 		GateTimeout:        gateTimeout,
 		InstallTimeout:     installTimeout,
 		InstallNoticeDelay: installNoticeDelay,
-		UpdateSkills:       updateSkillsFn,
-		PluginProbe: installer.PluginProbe{
-			PluginInstalled:     pluginAlreadyInstalledFn,
-			HasManagedRawSkills: hasManagedRawSkillsForAgentFn,
-		},
+		Deps:               &deps,
 	})
 }
 
@@ -57,11 +55,11 @@ func skipsAutoInstall(c *cobra.Command) bool {
 // askAtLogin runs the question of AskAtLogin without the install after a
 // "yes".
 func askAtLogin(ctx context.Context, profile string) loginAnswer {
-	tools, ok := loginOffer(ctx)
+	offer, ok := loginOffer(ctx)
 	if !ok {
 		return loginAnswer{}
 	}
-	return askConsent(ctx, tools.newAgents(), profile)
+	return askConsent(ctx, displayNames(offer.NewAgents()), profile)
 }
 
 func autoUpdateAfterCommand(ctx context.Context, cmd *cobra.Command) os.Signal {
@@ -77,13 +75,17 @@ func installStateDigest(s *installer.InstallState) (string, error) {
 	return installer.InstallStateDigest(s)
 }
 
+// toolsPlan is installer.PlanGlobal as the tests read it.
 type toolsPlan struct {
-	globalDir    string
-	existing     *installer.InstallState
-	plan         []installer.AgentPlanItem
+	globalDir string
+	existing  *installer.InstallState
+	plan      []installer.AgentPlanItem
+	// pluginAgents are the agents that the first install records as left to
+	// their plugin.
 	pluginAgents []string
 	skip         protos.AitoolsAutoInstallOutcome
 	skipWhy      string
+	global       installer.GlobalPlan
 }
 
 func (t toolsPlan) fresh() bool {
@@ -94,12 +96,7 @@ func (t toolsPlan) newAgents() []string {
 	if !t.fresh() {
 		return nil
 	}
-	f := &firstInstallRun{plan: t.plan}
-	var names []string
-	for _, a := range f.Agents() {
-		names = append(names, a.DisplayName)
-	}
-	return names
+	return displayNames(installer.GlobalPlan{Plan: t.plan}.NewAgents())
 }
 
 type installResult struct {
@@ -108,32 +105,39 @@ type installResult struct {
 	unfinished bool
 }
 
+// install makes the first install of t as the login does after a "yes".
 func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	if t.skip != "" {
 		return installResult{outcome: t.skip}, nil
 	}
-	f := &firstInstallRun{
-		globalDir:    t.globalDir,
-		plan:         t.plan,
-		pluginAgents: t.pluginAgents,
+	run := t.global.FirstInstaller(installDeps())
+	run.Occasion = protos.AitoolsConsentOccasionAuthLoginQuestion
+	res, err := run.Run(ctx)
+	var names []string
+	for _, o := range res.Outcomes {
+		if o.Status == installer.OutcomeInstalled {
+			names = append(names, o.Agent.DisplayName)
+		}
 	}
-	names, unfinished, err := f.Install(ctx, func() {})
-	return installResult{
-		outcome:    protos.AitoolsAutoInstallOutcomeInstalled,
-		agents:     names,
-		unfinished: unfinished,
-	}, err
+	if _, refused := errors.AsType[*installer.RefusedError](err); refused && len(names) > 0 {
+		err = nil
+	}
+	return installResult{outcome: protos.AitoolsAutoInstallOutcomeInstalled, agents: names, unfinished: res.Unfinished}, err
 }
 
 func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPlan, error) {
-	g, err := planGlobalTools(ctx, prior, plugins)
+	g, err := installer.PlanGlobal(ctx, installDeps(), prior, plugins && agentCLIsStoppable)
 	if err != nil {
 		return toolsPlan{}, err
 	}
-	tools := toolsPlan{globalDir: g.globalDir, existing: g.existing, skip: g.skip, skipWhy: g.skipWhy}
-	if g.run != nil {
-		tools.plan = g.run.plan
-		tools.pluginAgents = g.run.pluginAgents
+	tools := toolsPlan{globalDir: g.Dir, existing: g.Installed, plan: g.Plan, skip: g.Skip, skipWhy: g.SkipWhy, global: g}
+	if prior.Installing {
+		tools.pluginAgents = slices.Clone(prior.PluginAgents)
+	}
+	for _, it := range g.Plan {
+		if it.Delivery == installer.DeliveryPlugin && !slices.Contains(tools.pluginAgents, it.Agent.Name) {
+			tools.pluginAgents = append(tools.pluginAgents, it.Agent.Name)
+		}
 	}
 	return tools, nil
 }

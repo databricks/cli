@@ -1,9 +1,8 @@
-package autoupdater
+package installer
 
 import (
 	"context"
 
-	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -38,12 +37,12 @@ func existingInstallConsents(ctx context.Context, in inputs) bool {
 	if in.CI || in.OptedOut || in.State.Consent() != consent.Unknown {
 		return false
 	}
-	globalDir, err := installer.GlobalSkillsDir(ctx)
+	globalDir, err := GlobalSkillsDir(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: could not look for an installation: %v", err)
 		return false
 	}
-	existing, err := installer.LoadState(globalDir)
+	existing, err := LoadState(globalDir)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: could not look for an installation: %v", err)
 		return false

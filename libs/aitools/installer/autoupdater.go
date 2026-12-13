@@ -1,0 +1,473 @@
+package installer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/databricks/cli/libs/agent"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
+	"github.com/databricks/cli/libs/telemetry"
+	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/databricks-sdk-go/useragent"
+)
+
+const (
+	defaultGateTimeout        = time.Second
+	defaultInstallTimeout     = 60 * time.Second
+	defaultInstallNoticeDelay = 2 * time.Second
+
+	autoInstallNoticeCommands = "Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall"
+)
+
+var skipOutcomes = map[reason]protos.AitoolsAutoInstallOutcome{
+	reasonSkippedCI:     protos.AitoolsAutoInstallOutcomeSkippedCI,
+	reasonSkippedOptOut: protos.AitoolsAutoInstallOutcomeSkippedOptOut,
+}
+
+// AutoUpdaterOptions configures an AutoUpdater. A zero field gets its
+// production default in NewAutoUpdater.
+type AutoUpdaterOptions struct {
+	Now                func() time.Time
+	GateOn             func(ctx context.Context, version string) (bool, error)
+	RootInUserHome     func(context.Context) bool
+	NewID              func() string
+	GateTimeout        time.Duration
+	InstallTimeout     time.Duration
+	InstallNoticeDelay time.Duration
+	// Deps are the operations of the repair and the update; nil means
+	// DefaultDeps.
+	Deps *Deps
+}
+
+// AutoUpdater keeps the Databricks AI tools of the global installation up to
+// date after a CLI command succeeds, and repairs an installation that failed
+// or stopped partway. It never installs for a user who did not consent, and it
+// runs no agent CLI. It is agnostic of Cobra and OS signals: callers filter
+// exempt commands before calling Run and stop an in-flight Run by canceling
+// ctx. Only main.go constructs one.
+type AutoUpdater struct {
+	now                func() time.Time
+	gateOn             func(ctx context.Context, version string) (bool, error)
+	rootInUserHome     func(context.Context) bool
+	newID              func() string
+	gateTimeout        time.Duration
+	installTimeout     time.Duration
+	installNoticeDelay time.Duration
+	deps               Deps
+}
+
+// NewAutoUpdater returns an AutoUpdater with defaults resolved once.
+func NewAutoUpdater(opts AutoUpdaterOptions) *AutoUpdater {
+	u := &AutoUpdater{
+		now:                opts.Now,
+		gateOn:             opts.GateOn,
+		rootInUserHome:     opts.RootInUserHome,
+		newID:              opts.NewID,
+		gateTimeout:        opts.GateTimeout,
+		installTimeout:     opts.InstallTimeout,
+		installNoticeDelay: opts.InstallNoticeDelay,
+		deps:               DefaultDeps(),
+	}
+	if opts.Deps != nil {
+		u.deps = *opts.Deps
+	}
+	if u.now == nil {
+		u.now = time.Now
+	}
+	if u.gateOn == nil {
+		u.gateOn = GateOn
+	}
+	if u.rootInUserHome == nil {
+		u.rootInUserHome = RootInUserHome
+	}
+	if u.newID == nil {
+		u.newID = NewID
+	}
+	if u.gateTimeout == 0 {
+		u.gateTimeout = defaultGateTimeout
+	}
+	if u.installTimeout == 0 {
+		u.installTimeout = defaultInstallTimeout
+	}
+	if u.installNoticeDelay == 0 {
+		u.installNoticeDelay = defaultInstallNoticeDelay
+	}
+	return u
+}
+
+// Run keeps the global installation up to date when a run is due, in three
+// phases: the gate decides whether a run starts, the check finds what the
+// installation needs, and the update repairs a broken installation or updates
+// an installed one. It never writes to stdout. Canceling ctx stops the run; a
+// run canceled before a step counts no attempt and no gate failure, and what
+// a run completed is saved with context.WithoutCancel(ctx).
+func (u *AutoUpdater) Run(ctx context.Context) (err error) {
+	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
+		return nil
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			log.Debugf(ctx, "auto-install: panic: %v", r)
+			err = fmt.Errorf("auto-install: panic: %v", r)
+		}
+	}()
+	r, err := u.gate(ctx)
+	if r == nil {
+		return err
+	}
+	defer r.unlock()
+	return r.attempt(ctx)
+}
+
+func (u *AutoUpdater) collectInputs(ctx context.Context, skippedCommand bool) inputs {
+	return inputs{
+		Environment:    ReadEnvironment(ctx, u.rootInUserHome),
+		SkippedCommand: skippedCommand,
+		Now:            u.now(),
+	}
+}
+
+// gate is the first phase of a run. A run starts when the environment allows
+// it, the user consented, a run is due, no other process runs one, the remote
+// gate is on, and the machine is out of the holdout. gate returns the run,
+// which holds the run lock, or nil when no run starts.
+func (u *AutoUpdater) gate(ctx context.Context) (*autoRun, error) {
+	if ctx.Err() != nil {
+		return nil, errInterrupted
+	}
+	if FirstInstallStarted() {
+		log.Debugf(ctx, "auto-install: skipped: a first install ran in this process")
+		return nil, nil
+	}
+	in := u.collectInputs(ctx, false)
+	if r := checkEnvironment(in); r != "" {
+		if r == reasonRootInUserHome {
+			log.Debugf(ctx, "auto-install: skipped: %s", r)
+		}
+		return nil, nil
+	}
+	var err error
+	in.State, err = consent.Load(ctx)
+	if err != nil {
+		log.Debugf(ctx, "auto-install: skipped: %v", err)
+		return nil, err
+	}
+	consentExistingInstall(ctx, &in)
+	decision := checkState(in)
+	if decision.Action == actionSkip {
+		log.Debugf(ctx, "auto-install: skipped: %s", decision.Reason)
+		return nil, nil
+	}
+	if decision.Action == actionNeedsGate {
+		// A machine with no agent to install for needs no gate lookup.
+		plan, err := PlanGlobal(quietContext(ctx), u.deps, in.State, false)
+		if err == nil && plan.Skip == protos.AitoolsAutoInstallOutcomeSkippedNoAgents {
+			log.Debugf(ctx, "auto-install: skipped: %s", plan.SkipWhy)
+			return nil, nil
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, errInterrupted
+	}
+	unlock, ok := consent.TryLock(ctx)
+	if !ok {
+		log.Debugf(ctx, "auto-install: skipped: another CLI process is running it")
+		return nil, nil
+	}
+	r, err := u.gateLocked(ctx, in)
+	if r == nil {
+		unlock()
+		return nil, err
+	}
+	r.unlock = unlock
+	return r, nil
+}
+
+// gateLocked runs the checks of gate that need the run lock, on the state
+// read again under it.
+func (u *AutoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, error) {
+	var err error
+	in.State, err = consent.Load(ctx)
+	if err != nil {
+		log.Debugf(ctx, "auto-install: skipped: %v", err)
+		return nil, err
+	}
+	in.Now = u.now()
+	id := in.State.ID
+	if id == "" {
+		id, err = consent.EnsureID(ctx, u.newID())
+		if err != nil {
+			log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
+			return nil, err
+		}
+	}
+	inHoldout := InHoldout(id)
+	r := &autoRun{
+		updater:     u,
+		version:     in.Version,
+		id:          id,
+		arm:         holdoutArm(inHoldout),
+		interactive: cmdio.HasTerminal(ctx) && useragent.AgentProvider() == "",
+		now:         in.Now,
+		prior:       in.State,
+	}
+	decision := checkState(in)
+	switch decision.Action {
+	case actionSkip:
+		log.Debugf(ctx, "auto-install: skipped: %s", decision.Reason)
+		return nil, nil
+	case actionSettle:
+		r.settle(ctx, skipOutcomes[decision.Reason])
+		return nil, nil
+	}
+	if ctx.Err() != nil {
+		return nil, errInterrupted
+	}
+	on, err := u.lookupGate(ctx, in.Version)
+	if err != nil {
+		log.Debugf(ctx, "auto-install: could not resolve the gate, waiting before retrying: %v", err)
+		if recErr := recordGateFailure(context.WithoutCancel(ctx), in.Version, id, in.Now); recErr != nil {
+			log.Debugf(ctx, "auto-install: could not save the state: %v", recErr)
+		}
+		return nil, err
+	}
+	switch checkRollout(on, inHoldout) {
+	case rolloutGateOff:
+		log.Debugf(ctx, "auto-install: skipped: %s", reasonGateOff)
+		if recErr := settleState(context.WithoutCancel(ctx), in.Version, id, in.Now); recErr != nil {
+			log.Debugf(ctx, "auto-install: could not save the state: %v", recErr)
+		}
+		return nil, nil
+	case rolloutHoldout:
+		r.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedHoldout)
+		return nil, nil
+	}
+	return r, nil
+}
+
+func (u *AutoUpdater) lookupGate(ctx context.Context, version string) (bool, error) {
+	gateCtx, cancel := context.WithTimeout(ctx, u.gateTimeout)
+	on, err := u.gateOn(gateCtx, version)
+	cancel()
+	if err == nil && ctx.Err() != nil {
+		err = errInterrupted
+	}
+	return on, err
+}
+
+// autoRun is a run that passed the gate. It holds the run lock until unlock.
+type autoRun struct {
+	updater     *AutoUpdater
+	version     string
+	id          string
+	arm         protos.AitoolsHoldoutArm
+	interactive bool
+	now         time.Time
+	// prior is the state read under the run lock.
+	prior  consent.State
+	unlock func()
+}
+
+// autoResult is what the update phase did.
+type autoResult struct {
+	outcome    protos.AitoolsAutoInstallOutcome
+	updated    bool
+	agents     []string
+	unfinished bool
+}
+
+// attempt runs the second and third phases of a run, as one attempt. The
+// check finds what the global installation needs: nothing, a repair when it
+// is broken (nothing installed, or a first install that stopped partway), or
+// an update. The update phase then gives it that.
+func (r *autoRun) attempt(ctx context.Context) error {
+	attempt := nextAttempt(r.prior, r.version, r.now)
+	qctx := quietContext(ctx)
+	plan, planErr := PlanGlobal(qctx, r.updater.deps, r.prior, false)
+	if ctx.Err() != nil {
+		return errInterrupted
+	}
+	started, err := startAttempt(ctx, r.version, attempt, r.id, r.now)
+	if err != nil {
+		log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
+		return err
+	}
+	if !started {
+		r.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedOptOut)
+		return nil
+	}
+	if planErr != nil {
+		return r.fail(ctx, attempt, planErr)
+	}
+	if plan.Skip != "" {
+		log.Debugf(ctx, "auto-install: nothing to do: %s", plan.SkipWhy)
+		r.settle(ctx, plan.Skip)
+		return nil
+	}
+	result, err := r.updater.update(ctx, qctx, plan)
+	if err != nil {
+		return r.fail(ctx, attempt, err)
+	}
+	if result.unfinished {
+		r.settleUnfinished(ctx, result.outcome)
+	} else {
+		r.settle(ctx, result.outcome)
+	}
+	if result.outcome == protos.AitoolsAutoInstallOutcomeInstalled && len(result.agents) > 0 {
+		printInstallNotice(ctx, result)
+	}
+	return nil
+}
+
+// fail reports attempt as failed with err.
+func (r *autoRun) fail(ctx context.Context, attempt int, err error) error {
+	outcome := protos.AitoolsAutoInstallOutcomeFailed
+	if attempt >= MaxAttempts {
+		outcome = protos.AitoolsAutoInstallOutcomeRetriesExhausted
+	}
+	log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", attempt, MaxAttempts, err)
+	r.report(ctx, outcome, ErrorCategory(err))
+	return err
+}
+
+// update is the third phase of a run: it repairs the broken global
+// installation of plan, or updates the installed one, within the install
+// timeout, and prints a notice on ctx when that takes long. qctx is ctx with
+// the output discarded.
+func (u *AutoUpdater) update(ctx, qctx context.Context, plan GlobalPlan) (autoResult, error) {
+	runCtx, cancel := context.WithTimeout(qctx, u.installTimeout)
+	defer cancel()
+	stopNotice := noticeAfter(ctx, u.installNoticeDelay, installingNotice(plan))
+	var result autoResult
+	var err error
+	if plan.Installed != nil {
+		result, err = u.updateGlobalSkills(runCtx, plan.Dir, plan.Installed)
+	} else {
+		result, err = u.repair(runCtx, plan)
+	}
+	stopNotice()
+	if ctx.Err() != nil {
+		log.Debugf(ctx, "auto-install: stopped: %v", ctx.Err())
+		return autoResult{}, WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
+	}
+	return result, err
+}
+
+// repair makes the first install of plan, or finishes one that stopped
+// partway, under the run lock of the auto-updater.
+func (u *AutoUpdater) repair(ctx context.Context, plan GlobalPlan) (autoResult, error) {
+	res, err := plan.FirstInstaller(u.deps).install(ctx)
+	var names []string
+	for _, o := range res.Outcomes {
+		if o.Status == OutcomeInstalled {
+			names = append(names, o.Agent.DisplayName)
+		}
+	}
+	if _, refused := errors.AsType[*RefusedError](err); refused {
+		log.Debugf(ctx, "auto-install: kept the installed tools: %v", err)
+		outcome := protos.AitoolsAutoInstallOutcomeKept
+		if len(names) > 0 {
+			outcome = protos.AitoolsAutoInstallOutcomeInstalled
+		}
+		return autoResult{outcome: outcome, agents: names, unfinished: res.Unfinished}, nil
+	}
+	if err != nil && TopLevelFailure(err) == nil {
+		err = WithErrorCategory(err, FirstFailureCategory(res.Outcomes))
+	}
+	return autoResult{outcome: protos.AitoolsAutoInstallOutcomeInstalled, agents: names, unfinished: res.Unfinished}, err
+}
+
+// installingNotice is the line printed when the update phase takes long.
+func installingNotice(plan GlobalPlan) string {
+	if plan.Installed != nil {
+		return "Updating Databricks AI tools for your coding agents..."
+	}
+	var names []string
+	for _, a := range plan.NewAgents() {
+		names = append(names, a.DisplayName)
+	}
+	return "Installing Databricks AI tools for " + joinWithAnd(names) + "..."
+}
+
+func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func()) {
+	done := make(chan struct{})
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		t := time.NewTimer(delay)
+		defer t.Stop()
+		select {
+		case <-t.C:
+			cmdio.LogString(ctx, line)
+		case <-done:
+		}
+	}()
+	return func() {
+		close(done)
+		<-exited
+	}
+}
+
+func (r *autoRun) settle(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
+	log.Debugf(ctx, "auto-install: %s", strings.ToLower(string(outcome)))
+	if err := settleState(context.WithoutCancel(ctx), r.version, r.id, r.now); err != nil {
+		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
+	}
+	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)
+}
+
+func (r *autoRun) settleUnfinished(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
+	log.Debugf(ctx, "auto-install: %s, the first install is unfinished", strings.ToLower(string(outcome)))
+	if err := recordUnfinished(context.WithoutCancel(ctx), r.version, r.id, r.now); err != nil {
+		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
+	}
+	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)
+}
+
+func (r *autoRun) report(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome, category protos.AitoolsErrorCategory) {
+	if category == protos.AitoolsErrorCategoryUnspecified {
+		category = ""
+	}
+	telemetry.Log(ctx, protos.DatabricksCliLog{
+		AitoolsAutoInstallEvent: &protos.AitoolsAutoInstallEvent{
+			Outcome:       outcome,
+			HoldoutArm:    r.arm,
+			Interactive:   r.interactive,
+			ErrorCategory: category,
+		},
+	})
+}
+
+func holdoutArm(inHoldout bool) protos.AitoolsHoldoutArm {
+	if inHoldout {
+		return protos.AitoolsHoldoutArmHoldout
+	}
+	return protos.AitoolsHoldoutArmTreatment
+}
+
+func printInstallNotice(ctx context.Context, result autoResult) {
+	verb := "Installed"
+	if result.updated {
+		verb = "Updated"
+	}
+	cmdio.LogString(ctx, fmt.Sprintf("%s Databricks AI tools for %s. %s", verb, strings.Join(result.agents, ", "), autoInstallNoticeCommands))
+}
+
+func joinWithAnd(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
+	}
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + ", and " + names[last]
+}

@@ -9,10 +9,147 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/aitools/agents"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
+
+// errInterrupted is why an install or update stopped when its context was
+// canceled, by Ctrl+C or a timeout.
+var errInterrupted = errors.New("interrupted")
+
+// Installer installs Databricks AI tools for coding agents. Every install
+// goes through Run: `databricks aitools install`, the install after a "yes"
+// at `auth login` or `apps init`, and the repair of the auto-updater.
+//
+// A global install stores the user's consent to keep the tools up to date
+// when it starts (an earlier opt-out stays), holds the run lock, and, on a
+// machine without a global installation, records the install as in progress
+// until every planned agent got its tools, so that the auto-updater repairs
+// an install that failed or stopped partway.
+type Installer struct {
+	// Plan is what the install does for each agent; see BuildPlan and
+	// PlanGlobal.
+	Plan []AgentPlanItem
+	// Options are the options of the skills install. Options.Scope must be
+	// ScopeGlobal or ScopeProject.
+	Options InstallOptions
+	// Rerun is the command that the recovery steps repeat.
+	Rerun InstallInvocation
+	// Occasion is the occasion of the consent event of a global install. A
+	// global install must set it.
+	Occasion protos.AitoolsConsentOccasion
+	// Trigger is the trigger of the install event; empty for `databricks
+	// aitools install`.
+	Trigger protos.AitoolsInstallTrigger
+	// NoInstallEvent skips the install event, which covers `databricks aitools
+	// install` and first installs only: the install of `apps init` sets it.
+	NoInstallEvent bool
+	// Quiet prints nothing; the caller reports the outcomes.
+	Quiet bool
+	// Source is where the skills come from.
+	Source ManifestSource
+	// Deps are the operations that act on the machine; see DefaultDeps.
+	Deps Deps
+}
+
+// Result is what an install did.
+type Result struct {
+	// Outcomes holds one entry per agent of the plan, and one per skills agent
+	// whose plugin could not be installed.
+	Outcomes []AgentOutcome
+	// Unfinished is set when a global install on a machine without a global
+	// installation did not finish: the auto-updater finishes it.
+	Unfinished bool
+}
+
+// Run installs the tools of the plan. A global install fails at once with
+// ErrRunLocked while another process holds the run lock. A failure of an agent
+// that the user named, or a run that set up no agent, is an *AgentErrors.
+func (i Installer) Run(ctx context.Context) (Result, error) {
+	switch i.Options.Scope {
+	case ScopeProject:
+		return i.install(ctx)
+	case ScopeGlobal:
+	default:
+		return Result{}, fmt.Errorf("install scope %q is neither %s nor %s", i.Options.Scope, ScopeGlobal, ScopeProject)
+	}
+	if i.Occasion == "" {
+		return Result{}, errors.New("a global install needs the occasion of its consent")
+	}
+	storeConsent(ctx, i.Occasion)
+	unlock, err := LockRun(ctx)
+	if err != nil {
+		i.logEvent(ctx, nil, err)
+		return Result{}, err
+	}
+	defer unlock()
+	return i.install(ctx)
+}
+
+// ErrRunLocked is the error of a command that would install, update or remove
+// the global tools while another process holds the run lock.
+var ErrRunLocked = errors.New("an automatic installation of Databricks AI tools is running; run this command again when it finishes")
+
+// LockRun takes the run lock for a command that installs, updates or removes
+// the global tools, so that it never runs while an automatic run does. It
+// fails at once with ErrRunLocked while another process holds the lock.
+func LockRun(ctx context.Context) (unlock func(), err error) {
+	unlock, err = consent.Lock(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRunLocked, err)
+	}
+	return unlock, nil
+}
+
+// install runs the plan. A global install must hold the run lock.
+func (i Installer) install(ctx context.Context) (Result, error) {
+	opts := i.Options
+	var beforePlugins func()
+	var first *firstInstall
+	if opts.Scope == ScopeGlobal {
+		first = startFirstInstall(ctx, i.Plan)
+	}
+	if first != nil {
+		// The digest tells the install state this install saved from one that
+		// another command wrote, also when an agent CLI hangs and the process
+		// is killed.
+		saveDigest := func() { SaveInstallStateDigest(ctx, first.dir) }
+		opts.AfterSave = saveDigest
+		beforePlugins = saveDigest
+	}
+	outcomes, err := ExecutePlan(ctx, i.Deps, i.Source, i.Plan, opts, i.Rerun, i.Quiet, beforePlugins)
+	if err == nil && ctx.Err() != nil {
+		err = WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
+	}
+	res := Result{Outcomes: outcomes}
+	if first != nil {
+		res.Unfinished = first.finish(ctx, err, outcomes)
+	}
+	i.logEvent(ctx, outcomes, err)
+	return res, err
+}
+
+// logEvent logs the install event of a run that ended with err.
+func (i Installer) logEvent(ctx context.Context, outcomes []AgentOutcome, err error) {
+	if i.NoInstallEvent {
+		return
+	}
+	opts := InstallOpts{Scope: i.Options.Scope, Experimental: i.Options.IncludeExperimental, Trigger: i.Trigger}
+	LogInstallEvent(ctx, i.Plan, opts, ClassifyInstallError(TopLevelFailure(err)), outcomes)
+}
+
+// storeConsent records a global install as the user's consent to installing
+// the tools and keeping them up to date, unless the user opted out before.
+func storeConsent(ctx context.Context, occasion protos.AitoolsConsentOccasion) {
+	previous, err := consent.GiveIfUnknown(ctx)
+	if err != nil {
+		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
+		return
+	}
+	consent.Log(ctx, occasion, consent.Given, previous)
+}
 
 // anyInstalled reports whether at least one agent was set up: installed, or
 // left with the databricks plugin it already had.

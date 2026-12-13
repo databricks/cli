@@ -194,14 +194,3 @@ func onlyKeptPlugins(outcomes []installer.AgentOutcome) bool {
 	}
 	return kept
 }
-
-// firstFailureCategory returns the category of the first agent that failed or
-// was skipped, or UNCATEGORIZED when none carries one.
-func firstFailureCategory(outcomes []installer.AgentOutcome) protos.AitoolsErrorCategory {
-	for _, o := range outcomes {
-		if o.Status != installer.OutcomeInstalled && o.ErrorCategory != "" && o.ErrorCategory != protos.AitoolsErrorCategoryUnspecified {
-			return o.ErrorCategory
-		}
-	}
-	return protos.AitoolsErrorCategoryUncategorized
-}

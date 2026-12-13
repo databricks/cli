@@ -255,16 +255,16 @@ func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
 	assert.Contains(t, <-stderr, "databricks aitools auto-install enable")
 }
 
-// A "yes" is the consent to keep the tools up to date, unless the user
-// answered before.
-func TestRecommendSkillsInstallInteractiveYesStoresTheConsent(t *testing.T) {
+// A "yes" runs the install, which stores the consent to keep the tools up to
+// date and logs its event (see installer.Installer); the question stores and
+// logs nothing for it.
+func TestRecommendSkillsInstallInteractiveYesLeavesTheConsentToTheInstall(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		prior consent.Status
-		want  consent.Status
 	}{
-		{name: "unknown", prior: consent.Unknown, want: consent.Given},
-		{name: "an opt-out stays", prior: consent.OptedOut, want: consent.OptedOut},
+		{name: "unknown", prior: consent.Unknown},
+		{name: "an opt-out", prior: consent.OptedOut},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
@@ -309,14 +309,16 @@ func TestRecommendSkillsInstallInteractiveYesStoresTheConsent(t *testing.T) {
 			assert.True(t, installed)
 			state, err := consent.Load(ctx)
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, state.Consent())
+			assert.Equal(t, tc.prior, state.Consent())
+			assert.Equal(t, []protos.DatabricksCliLog{
+				{AitoolsHintEvent: &protos.AitoolsHintEvent{HintKind: protos.AitoolsHintKindAppsInitPrompt}},
+			}, telemetry.BufferedEvents(ctx))
 		})
 	}
 }
 
-// The prompt logs the consent event whatever the answer, with the consent
-// stored before. A "yes" never replaces an opt-out, so the event of a "yes"
-// over one leaves the machine opted out.
+// The prompt logs the consent event of an answer other than a "yes", with the
+// consent stored before; the install after a "yes" logs that one.
 func TestRecommendSkillsInstallLogsTheConsentEvent(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -327,9 +329,6 @@ func TestRecommendSkillsInstallLogsTheConsentEvent(t *testing.T) {
 		wantPrevious protos.AitoolsStoredConsent
 		wantStored   consent.Status
 	}{
-		{name: "yes", input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: consent.Given},
-		{name: "yes after a yes", prior: consent.Given, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: consent.Given},
-		{name: "yes keeps an opt-out", prior: consent.OptedOut, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentOptedOut, wantStored: consent.OptedOut},
 		{name: "no", input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: consent.OptedOut},
 		{name: "no after a yes", prior: consent.Given, input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: consent.OptedOut},
 		{name: "closed stdin", input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: consent.Unknown},
