@@ -305,12 +305,9 @@ Stack Trace:
 
 	ctx = cmd.Context()
 
-	// Fake workspace mode makes no background requests.
-	if !fakeworkspace.GetMode(ctx).Enabled {
-		telemetryErr := telemetry.Upload(cmd.Context(), TelemetryExecutionContext(cmd, startTime, exitCode))
-		if telemetryErr != nil {
-			log.Infof(ctx, "telemetry upload failed: %s", telemetryErr)
-		}
+	telemetryErr := telemetry.Upload(cmd.Context(), TelemetryExecutionContext(cmd, startTime, exitCode))
+	if telemetryErr != nil {
+		log.Infof(ctx, "telemetry upload failed: %s", telemetryErr)
 	}
 
 	return err
