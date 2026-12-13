@@ -61,7 +61,13 @@ var assumables = map[string]assumable{
 	},
 	AssumedCluster: {
 		find: func(s *FakeWorkspace, name string) []string {
+			// The embedded server lists the fixed clusters too (see embedded_lists.go).
 			var ids []string
+			for _, c := range fixedClusters {
+				if c.ClusterName == name {
+					ids = append(ids, c.ClusterId)
+				}
+			}
 			for id, c := range s.Clusters {
 				if c.ClusterName == name {
 					ids = append(ids, id)
@@ -96,7 +102,13 @@ var assumables = map[string]assumable{
 	},
 	AssumedInstancePool: {
 		find: func(s *FakeWorkspace, name string) []string {
+			// The embedded server lists the fixed pools too (see embedded_lists.go).
 			var ids []string
+			for _, p := range fixedInstancePools {
+				if p.InstancePoolName == name {
+					ids = append(ids, p.InstancePoolId)
+				}
+			}
 			for id, p := range s.InstancePools {
 				if p.InstancePoolName == name {
 					ids = append(ids, id)

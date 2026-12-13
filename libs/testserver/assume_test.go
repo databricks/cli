@@ -66,6 +66,46 @@ func warehousesNamed(w *FakeWorkspace, name string) int {
 	return n
 }
 
+// The default handlers list a few fixed clusters and instance pools besides the stored ones.
+// Assume must find those too: a second object of the same name makes the lookup fail with
+// "there are 2 instances".
+func TestAssumeFindsFixedListEntries(t *testing.T) {
+	e := newTestEmbedded(t)
+	w := e.Workspace()
+
+	for kind, want := range map[string]map[string]string{
+		AssumedCluster:      {"some-test-cluster": "4321", "some-other-cluster": "9876"},
+		AssumedInstancePool: {"some-test-instance-pool": "1234", "DEFAULT Test Instance Pool": TestDefaultInstancePoolId},
+	} {
+		for name, wantID := range want {
+			id, assumed, err := w.Assume(kind, name)
+			require.NoError(t, err)
+			assert.Equal(t, wantID, id, name)
+			assert.False(t, assumed, name)
+		}
+	}
+	assert.Empty(t, w.Assumed)
+
+	count := func(names []string, name string) int {
+		n := 0
+		for _, v := range names {
+			if v == name {
+				n++
+			}
+		}
+		return n
+	}
+	var clusterNames, poolNames []string
+	for _, c := range w.clustersListWithStored().Clusters {
+		clusterNames = append(clusterNames, c.ClusterName)
+	}
+	for _, p := range w.instancePoolsListWithStored().InstancePools {
+		poolNames = append(poolNames, p.InstancePoolName)
+	}
+	assert.Equal(t, 1, count(clusterNames, "some-test-cluster"))
+	assert.Equal(t, 1, count(poolNames, "some-test-instance-pool"))
+}
+
 func TestAssumeUnknownKind(t *testing.T) {
 	w := NewFakeWorkspace(embeddedTestHost, embeddedToken)
 	_, _, err := w.Assume("catalog", "x")
