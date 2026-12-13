@@ -1,0 +1,26 @@
+# fake runs one command in fake workspace mode.
+fake() {
+    DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal "$@"
+}
+
+# check_recorder proves that the harness records requests to the workspace: a real-mode
+# command must show up. It then clears the recording, so that assert_no_requests starts from
+# nothing. Call it while DATABRICKS_HOST and DATABRICKS_TOKEN still point at the test server.
+check_recorder() {
+    env -u DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE $CLI current-user me > /dev/null
+    if [ ! -s "$OUT_REQUESTS" ]; then
+        echo "check_recorder: a real-mode command made no recorded request" >&2
+        exit 1
+    fi
+    rm "$OUT_REQUESTS"
+}
+
+# assert_no_requests fails the script if the workspace got a request since the recording was
+# last cleared, and lists them.
+assert_no_requests() {
+    if [ -s "$OUT_REQUESTS" ]; then
+        echo "assert_no_requests: the workspace got requests in fake mode:" >&2
+        print_requests.py --get --dms --summary >&2
+        exit 1
+    fi
+}

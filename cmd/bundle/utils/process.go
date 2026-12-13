@@ -505,6 +505,17 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				log.Warnf(ctx, "Plan was created with CLI version %s but current version is %s", plan.CLIVersion, currentVersion)
 			}
 
+			// Before the state check: an empty lineage matches an undeployed target, so that
+			// check alone lets a plan made against a new fake through to a real workspace.
+			marker, err := deployplan.CurrentFakeWorkspaceMarker(ctx, b.FakeWorkspace())
+			if err == nil {
+				err = plan.CheckFakeWorkspace(marker)
+			}
+			if err != nil {
+				logdiag.LogError(ctx, err)
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
+
 			if err := direct.ValidatePlanAgainstState(&b.DeploymentBundle.StateDB, plan); err != nil {
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted

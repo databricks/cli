@@ -1,0 +1,7 @@
+bundle:
+  name: fake-loop
+
+resources:
+  jobs:
+    foo:
+      name: foo
