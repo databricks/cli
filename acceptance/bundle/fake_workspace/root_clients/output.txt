@@ -47,6 +47,10 @@ Error: "databricks sync" is not available in fake workspace mode (DATABRICKS_EXP
 >>> musterr [CLI] version --check
 Error: "databricks version" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): --check looks up the latest release on the network
 
+>>> musterr [CLI] apps deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: "databricks apps deploy" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): validating a project runs its build outside the fake workspace; pass --skip-validation
+
 >>> [CLI] bundle destroy --auto-approve
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 The following resources will be deleted:
