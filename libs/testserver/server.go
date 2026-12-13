@@ -83,6 +83,9 @@ type Server struct {
 
 	sqlHandler *testsql.Handler
 
+	// embedded is set on a server NewEmbedded built: it has no listener and serves one workspace.
+	embedded *Embedded
+
 	RequestCallback  func(request *Request)
 	ResponseCallback func(request *Request, response *EncodedResponse)
 }
@@ -439,6 +442,11 @@ func (s *Server) AddHost(name string, notFound HandlerFunc) string {
 			return
 		}
 		s.serve(name, w, r, notFound, nil)
+	}
+	if s.embedded != nil {
+		hostURL := s.embedded.addHost(name, router, notFound)
+		s.hosts[name] = &namedHost{url: hostURL, router: router}
+		return hostURL
 	}
 	server := NewLoopbackServer(s.t, withKillRules(s.t, s.kills, router, s.requestToken))
 	s.t.Cleanup(server.Close)
