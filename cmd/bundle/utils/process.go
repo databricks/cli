@@ -149,6 +149,13 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// the direct state.
 	needsState := opts.InitIDs || opts.ErrorOnEmptyState || opts.Deploy || opts.ReadPlanPath != "" || opts.PreDeployChecks || opts.PostStateFunc != nil
 
+	if opts.ReadPlanPath != "" {
+		if err := deployplan.RefuseFakePlanFile(ctx, opts.ReadPlanPath); err != nil {
+			logdiag.LogError(ctx, err)
+			return nil, nil, root.ErrAlreadyPrinted
+		}
+	}
+
 	// Load bundle config and apply target
 	b = root.MustConfigureBundle(cmd)
 

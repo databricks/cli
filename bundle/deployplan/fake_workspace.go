@@ -33,6 +33,21 @@ func CurrentFakeWorkspaceMarker(ctx context.Context, s *fakeworkspace.Session) (
 	return &FakeWorkspaceMarker{Name: s.Mode.Name, Host: s.Identity.Host}, nil
 }
 
+// RefuseFakePlanFile rejects, outside fake workspace mode and before the bundle is loaded, a plan
+// file made in fake workspace mode. Loading the bundle runs its scripts, which could act on the
+// real workspace before a later refusal. A file that cannot be loaded passes: loading it again
+// later reports the error where it always has. Everything else is checked by CheckFakeWorkspace
+// once the fake is open.
+func RefuseFakePlanFile(ctx context.Context, path string) error {
+	if fakeworkspace.GetMode(ctx).Enabled {
+		return nil
+	}
+	if plan, err := LoadPlanFromFile(path); err == nil {
+		return plan.CheckFakeWorkspace(nil)
+	}
+	return nil
+}
+
 // CheckFakeWorkspace rejects a plan that was not made where it is about to be applied. current is
 // the marker of this command: nil outside fake workspace mode.
 func (p *Plan) CheckFakeWorkspace(current *FakeWorkspaceMarker) error {

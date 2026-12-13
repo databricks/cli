@@ -120,3 +120,66 @@ func TestUserFingerprintJSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(buf), "fake_workspace")
 }
+
+func TestFakeWorkspaceLocalStateDirRejectsEscapingTarget(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	b.SetFakeWorkspace(newTestSession(b.BundleRootPath))
+
+	for _, target := range []string{"../../../../bundle/dev", "..", "."} {
+		b.Config.Bundle.Target = target
+		assert.Panics(t, func() { b.GetLocalStateDir(ctx) }, target)
+	}
+}
+
+func writeTestFile(t *testing.T, path string) {
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+}
+
+func syncedFiles(t *testing.T, ctx context.Context, b *Bundle) []string {
+	files, err := b.GetSyncFiles(ctx)
+	require.NoError(t, err)
+	var out []string
+	for _, f := range files {
+		out = append(out, f.Relative)
+	}
+	return out
+}
+
+// The fake's .internal directory is uploaded as the real one is, and neither mode uploads the other's
+// state, even when the user includes all of .databricks.
+func TestFakeWorkspaceSyncFiles(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	b.SyncRootPath = b.BundleRootPath
+	b.SyncRoot = b.BundleRoot
+	b.WorktreeRoot = b.BundleRoot
+	b.Config.Sync.Paths = []string{"."}
+
+	s := newTestSession(b.BundleRootPath)
+	fakeInternal := filepath.Join(s.BundleStateDir("dev"), InternalDirName, "wrapper.py")
+	fakeWorld := filepath.Join(s.BackendDir(), "world.json")
+	realInternal := filepath.Join(b.BundleRootPath, ".databricks", "bundle", "dev", InternalDirName, "wrapper.py")
+	realState := filepath.Join(b.BundleRootPath, ".databricks", "bundle", "dev", ResourcesFilename)
+	for _, p := range []string{fakeInternal, fakeWorld, realInternal, realState} {
+		writeTestFile(t, p)
+	}
+	writeTestFile(t, filepath.Join(b.BundleRootPath, "src.py"))
+
+	rel := func(p string) string {
+		r, err := filepath.Rel(b.BundleRootPath, p)
+		require.NoError(t, err)
+		return filepath.ToSlash(r)
+	}
+
+	fakeCtx := libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	b.SetFakeWorkspace(s)
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", rel(fakeInternal)}, syncedFiles(t, fakeCtx, b))
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", rel(realInternal)}, syncedFiles(t, ctx, b))
+
+	// LocalStateDir wrote .databricks/.gitignore above.
+	b.Config.Sync.Include = []string{".databricks/**"}
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", ".databricks/.gitignore", rel(fakeInternal), rel(fakeWorld)}, syncedFiles(t, fakeCtx, b))
+	b.Config.Sync.Include = []string{".databricks/**"}
+	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", ".databricks/.gitignore", rel(realInternal), rel(realState)}, syncedFiles(t, ctx, b))
+}

@@ -116,3 +116,25 @@ func TestOlderPlanReaderRejectsMarker(t *testing.T) {
 	var older olderPlan
 	assert.ErrorContains(t, dec.Decode(&older), `unknown field "fake_workspace"`)
 }
+
+func TestRefuseFakePlanFile(t *testing.T) {
+	t.Setenv(fakeworkspace.EnvVar, "")
+	require.NoError(t, os.Unsetenv(fakeworkspace.EnvVar))
+	realCtx := t.Context()
+	fakeCtx := env.Set(t.Context(), fakeworkspace.EnvVar, "")
+
+	marked := NewPlanDirect()
+	marked.FakeWorkspace = &FakeWorkspaceMarker{Name: "internal", Host: "https://a.cloud.databricks.com"}
+	markedPath := writePlan(t, marked)
+	unmarkedPath := writePlan(t, NewPlanDirect())
+
+	assert.ErrorContains(t, RefuseFakePlanFile(realCtx, markedPath), "cannot be applied to a real workspace")
+	assert.NoError(t, RefuseFakePlanFile(realCtx, unmarkedPath))
+
+	// Fake mode compares fake and host later, once the session is open.
+	assert.NoError(t, RefuseFakePlanFile(fakeCtx, markedPath))
+	assert.NoError(t, RefuseFakePlanFile(fakeCtx, unmarkedPath))
+
+	// An unreadable file is reported where it always was.
+	assert.NoError(t, RefuseFakePlanFile(realCtx, filepath.Join(t.TempDir(), "missing.json")))
+}

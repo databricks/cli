@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -470,7 +472,14 @@ func (b *Bundle) fakeLocalStateDir(ctx context.Context) string {
 			panic(msg)
 		}
 	}
-	return b.fakeWorkspace.BundleStateDir(b.Config.Bundle.Target)
+	dir := b.fakeWorkspace.BundleStateDir(b.Config.Bundle.Target)
+	// A target name such as "../.." would otherwise lead out of the fake's directory, possibly
+	// into the real state.
+	rel, err := filepath.Rel(filepath.Dir(b.fakeWorkspace.BundleStateDir("x")), dir)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		panic(fmt.Sprintf("fake workspace mode: target %q leads out of the fake workspace's directory", b.Config.Bundle.Target))
+	}
+	return dir
 }
 
 // RealLocalStateRoots returns the directories that hold the local state of real deployments, for
@@ -520,7 +529,7 @@ func (b *Bundle) GetSyncFiles(ctx context.Context) ([]fileset.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.Config.Sync.Exclude)
+	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.GetSyncExcludePatterns(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -534,6 +543,31 @@ func (b *Bundle) RemoteFilePath() string {
 		return filepath.ToSlash(b.SyncRootPath)
 	}
 	return b.Config.Workspace.FilePath
+}
+
+// GetSyncExcludePatterns returns the user defined excludes plus the local state of the other mode:
+// the fake workspace's directory outside fake workspace mode, and the real local state inside it.
+// File sync never picks up .databricks on its own, but a user include such as ".databricks/**"
+// would, and excludes win over includes.
+func (b *Bundle) GetSyncExcludePatterns(ctx context.Context) []string {
+	var other []string
+	if fakeworkspace.GetMode(ctx).Enabled {
+		other = b.RealLocalStateRoots(ctx)
+	} else {
+		other = []string{filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)}
+	}
+
+	excludes := slices.Clone(b.Config.Sync.Exclude)
+	for _, dir := range other {
+		rel, err := filepath.Rel(b.SyncRootPath, dir)
+		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			// Outside the sync root, so never synced; or the sync root itself, which cannot be
+			// left out.
+			continue
+		}
+		excludes = append(excludes, filepath.ToSlash(rel))
+	}
+	return excludes
 }
 
 // GetSyncIncludePatterns returns a list of user defined includes
