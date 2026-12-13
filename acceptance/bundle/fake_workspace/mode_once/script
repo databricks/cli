@@ -1,0 +1,10 @@
+check_recorder
+mkdir -p .databricks
+
+title "An invalid name stops the command before the bundle loads"
+trace musterr env "DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=not a name" $CLI bundle validate
+if [ -e .databricks/preinit-ran ]; then
+    echo "mode_once: the preinit script ran before the invalid name was refused" >&2
+    exit 1
+fi
+assert_no_requests

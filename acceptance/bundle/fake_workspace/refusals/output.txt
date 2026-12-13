@@ -1,0 +1,9 @@
+
+=== Logging in refuses
+
+>>> refuses [CLI] auth login --host https://another-workspace.test
+Warn: [hostmetadata] failed to fetch host metadata for https://another-workspace.test, will skip for 1m0s
+Error: fetching oauth config: fetching OAuth endpoints: failed to get OAuth endpoints: Get "https://another-workspace.test/oidc/.well-known/oauth-authorization-server": Bad Request
+refuses: [CLI] auth login --host https://another-workspace.test did not refuse in fake workspace mode
+
+Exit code: 1

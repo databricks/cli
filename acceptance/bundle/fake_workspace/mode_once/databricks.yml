@@ -1,0 +1,6 @@
+bundle:
+  name: fake-mode-once
+
+experimental:
+  scripts:
+    preinit: "touch .databricks/preinit-ran"

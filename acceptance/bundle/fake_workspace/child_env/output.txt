@@ -1,0 +1,24 @@
+
+=== Real mode hands the token on, which shows that the check finds it
+
+>>> [CLI] bundle run show_env
+Executing 'preinit' script
+preinit: caller's credential visible=yes
+run: caller's credential visible=yes
+
+=== The caller's token comes from the environment
+
+>>> run_fake [CLI] bundle validate
+Executing 'preinit' script
+preinit: caller's credential visible=yes
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-child-env
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-child-env/default
+
+Validation OK!
+child_env: a child process saw the caller's credential in fake workspace mode
+
+Exit code: 1

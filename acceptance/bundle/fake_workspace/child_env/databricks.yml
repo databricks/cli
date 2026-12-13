@@ -1,0 +1,16 @@
+bundle:
+  name: fake-child-env
+
+experimental:
+  scripts:
+    preinit: "bash check_env.sh preinit"
+    predeploy: "bash check_env.sh predeploy"
+
+scripts:
+  show_env:
+    content: "bash check_env.sh run"
+
+resources:
+  jobs:
+    foo:
+      name: foo

@@ -1,0 +1,22 @@
+check_recorder
+
+# refuses runs a command in fake mode and fails the script unless the command refuses with the
+# fake workspace message. A request to another host does not reach the recording, so the
+# message is the check.
+refuses() {
+    set +e
+    fake "$@" > .databricks/stdout 2> .databricks/stderr
+    local code=$?
+    set -e
+    cat .databricks/stdout .databricks/stderr
+    if [ $code -eq 0 ] || ! grep -q "not available in fake workspace mode" .databricks/stderr; then
+        echo "refuses: $* did not refuse in fake workspace mode" >&2
+        exit 1
+    fi
+}
+
+mkdir -p .databricks
+title "Logging in refuses"
+trace refuses $CLI auth login --host https://another-workspace.test
+trace refuses $CLI auth token --host https://another-workspace.test
+assert_no_requests
