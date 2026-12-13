@@ -52,6 +52,7 @@ func (b *internalBackend) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // Close saves the workspace for the next command, then releases what the server holds.
 func (b *internalBackend) Close(ctx context.Context) error {
+	b.server.Stop()
 	err := testserver.SaveWorld(b.server.Workspace(), b.dir)
 	b.server.Close()
 	if err != nil {
