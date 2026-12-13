@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/workspace"
@@ -249,4 +250,20 @@ func getGithubRelease(ctx context.Context, architecture, version, releasesDir st
 		return nil, fmt.Errorf("failed to download %s from GitHub: %w", getReleaseName(architecture, version), err)
 	}
 	return io.NopCloser(bytes.NewReader(archive)), nil
+}
+
+// UploadTunnelReleasesWithProgress uploads the binaries as UploadTunnelReleases does, with a spinner,
+// retrying while the network is unreachable until deadline (a zero deadline means one attempt).
+func UploadTunnelReleasesWithProgress(ctx context.Context, client *databricks.WorkspaceClient, version, releasesDir string, deadline time.Time) error {
+	cmdio.LogString(ctx, "Uploading binaries...")
+	sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
+	sp.Update("Uploading binaries...")
+	err := RetryWhileOffline(ctx, deadline, func(ctx context.Context) error {
+		return UploadTunnelReleases(ctx, client, version, releasesDir)
+	})
+	sp.Close()
+	if err != nil {
+		return fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err)
+	}
+	return nil
 }

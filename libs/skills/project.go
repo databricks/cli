@@ -198,14 +198,14 @@ func LocalProjectScan(ctx context.Context, dir string) ProjectScan {
 		return ProjectScan{}
 	}
 	root, found := bundleRoot(ctx, dir)
-	scan := scanProject(root, catalog.Skills, isHomeFolder(ctx, root))
+	scan := scanProject(root, catalog.Skills, IsHomeFolder(ctx, root))
 	if found {
 		scan.Databricks = true
 	}
 	// The working folder may sit below the root's second level, where the root scan
 	// does not reach: its own files count too.
 	if root != dir {
-		scan = mergeScans(scan, scanProject(dir, catalog.Skills, isHomeFolder(ctx, dir)))
+		scan = mergeScans(scan, scanProject(dir, catalog.Skills, IsHomeFolder(ctx, dir)))
 	}
 	return scan
 }
@@ -260,9 +260,9 @@ func atOrAboveHome(ctx context.Context, root string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// isHomeFolder reports whether dir is the user's home folder. It is false when the
+// IsHomeFolder reports whether dir is the user's home folder. It is false when the
 // home folder is unknown or dir does not exist.
-func isHomeFolder(ctx context.Context, dir string) bool {
+func IsHomeFolder(ctx context.Context, dir string) bool {
 	home, err := env.UserHomeDir(ctx)
 	if err != nil {
 		return false
