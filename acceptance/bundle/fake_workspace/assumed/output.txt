@@ -62,7 +62,7 @@ Destroy: 1 deleted
 
 === An artifact path in a volume the bundle does not define
 
->>> [CLI] bundle validate -t volume
+>>> [CLI] bundle deploy -t volume
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Assuming cluster "shared cluster" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
@@ -73,13 +73,28 @@ Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 Assuming volume "main.default.my_artifacts" exists in the fake workspace
-Name: fake-assumed
-Target: volume
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/volume
+Bundle "fake-assumed" path: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/volume
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-assumed/volume/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-Validation OK!
+>>> [CLI] bundle destroy -t volume --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming cluster "shared cluster" exists in the fake workspace
+Assuming service principal "deploy-bot" exists in the fake workspace
+Assuming pipeline "ingest" exists in the fake workspace
+Assuming notification destination "on-call" exists in the fake workspace
+Assuming job "nightly" exists in the fake workspace
+Assuming cluster policy "a policy" exists in the fake workspace
+Assuming instance pool "a pool" exists in the fake workspace
+Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/volume
+
+Destroy: 1 deleted
 
 === run_as a service principal the bundle looks up
 
