@@ -64,12 +64,13 @@ type Server struct {
 	*httptest.Server
 	*Router
 
-	t        testing.TB
-	inMemory bool
+	t           testing.TB
+	inMemory    bool
+	CompactJSON bool
 
 	fakeWorkspaces map[string]*FakeWorkspace
 	fakeOidc       *FakeOidc
-	mu             sync.Mutex
+	mu             sync.RWMutex
 
 	// presignKeys name a token's workspace in the fake's part and download
 	// URLs (see filesapi).
@@ -130,15 +131,22 @@ func NewRequest(t testing.TB, r *http.Request, fakeWorkspace *FakeWorkspace) Req
 	}
 }
 
-func normalizeResponse(t testing.TB, resp any) EncodedResponse {
-	result := normalizeResponseBody(t, resp)
+func normalizeResponse(t testing.TB, resp any, compact bool) EncodedResponse {
+	result := normalizeResponseBody(t, resp, compact)
 	if result.StatusCode == 0 {
 		result.StatusCode = 200
 	}
 	return result
 }
 
-func normalizeResponseBody(t testing.TB, resp any) EncodedResponse {
+func marshalResponseJSON(v any, compact bool) ([]byte, error) {
+	if compact {
+		return json.Marshal(v)
+	}
+	return json.MarshalIndent(v, "", "    ")
+}
+
+func normalizeResponseBody(t testing.TB, resp any, compact bool) EncodedResponse {
 	if isNil(resp) {
 		t.Errorf("Handler must not return nil")
 		return EncodedResponse{StatusCode: 500}
@@ -188,7 +196,7 @@ func normalizeResponseBody(t testing.TB, resp any) EncodedResponse {
 			}
 		}
 
-		respBytes, err := json.MarshalIndent(respStruct.Body, "", "    ")
+		respBytes, err := marshalResponseJSON(respStruct.Body, compact)
 		if err != nil {
 			t.Errorf("JSON encoding error: %s", err)
 			return EncodedResponse{
@@ -209,7 +217,7 @@ func normalizeResponseBody(t testing.TB, resp any) EncodedResponse {
 		}
 	}
 
-	respBytes, err := json.MarshalIndent(resp, "", "    ")
+	respBytes, err := marshalResponseJSON(resp, compact)
 	if err != nil {
 		t.Errorf("JSON encoding error: %s", err)
 		return EncodedResponse{
@@ -269,6 +277,7 @@ func newServer(t testing.TB, inMemory bool) *Server {
 		Router:         router,
 		t:              t,
 		inMemory:       inMemory,
+		CompactJSON:    inMemory,
 		fakeWorkspaces: map[string]*FakeWorkspace{},
 		fakeOidc:       &FakeOidc{url: server.URL},
 		hosts:          map[string]*namedHost{},
@@ -386,14 +395,22 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 
 	key := workspaceKeyForToken(token)
 
+	s.mu.RLock()
+	ws, ok := s.fakeWorkspaces[key]
+	s.mu.RUnlock()
+	if ok {
+		return ws
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, ok := s.fakeWorkspaces[key]; !ok {
-		s.fakeWorkspaces[key] = NewFakeWorkspace(s.URL, token)
+	if ws, ok := s.fakeWorkspaces[key]; ok {
+		return ws
 	}
-
-	return s.fakeWorkspaces[key]
+	ws = NewFakeWorkspace(s.URL, token)
+	s.fakeWorkspaces[key] = ws
+	return ws
 }
 
 // WorkspaceHost names the workspace host, the one at the server's URL, in fault
@@ -425,10 +442,13 @@ func (s *Server) requestToken(r *http.Request) string {
 
 // knownHost reports whether name is the workspace host or one AddHost added.
 func (s *Server) knownHost(name string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if name == WorkspaceHost {
+		return true
+	}
+	s.mu.RLock()
 	_, ok := s.hosts[name]
-	return ok || name == WorkspaceHost
+	s.mu.RUnlock()
+	return ok
 }
 
 // namedHost is one of the fake's other hosts (see AddHost).
@@ -485,42 +505,98 @@ func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f(r)
 }
 
+type inMemResponseWriter struct {
+	header      http.Header
+	buf         bytes.Buffer
+	statusCode  int
+	wroteHeader bool
+}
+
+func (w *inMemResponseWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = make(http.Header, 2)
+	}
+	return w.header
+}
+
+func (w *inMemResponseWriter) WriteHeader(code int) {
+	if w.wroteHeader {
+		return
+	}
+	w.statusCode = code
+	w.wroteHeader = true
+}
+
+func (w *inMemResponseWriter) Write(p []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.buf.Write(p)
+}
+
+func (w *inMemResponseWriter) result(req *http.Request) *http.Response {
+	code := w.statusCode
+	if code == 0 {
+		code = http.StatusOK
+	}
+	var body io.ReadCloser = http.NoBody
+	n := int64(w.buf.Len())
+	if n > 0 {
+		body = io.NopCloser(bytes.NewReader(w.buf.Bytes()))
+	}
+	header := w.header
+	if header == nil {
+		header = make(http.Header)
+	}
+	return &http.Response{
+		Status:        strconv.Itoa(code) + " " + http.StatusText(code),
+		StatusCode:    code,
+		Proto:         "HTTP/1.1",
+		ProtoMajor:    1,
+		ProtoMinor:    1,
+		Header:        header,
+		Body:          body,
+		ContentLength: n,
+		Request:       req,
+	}
+}
+
 // RoundTripper returns an http.RoundTripper that dispatches requests directly to
 // this server's workspace and named-host routers in memory, without network sockets.
 func (s *Server) RoundTripper() http.RoundTripper {
 	workspaceHandler := withKillRules(s.t, s.kills, s.Router, getToken)
 	workspaceHost := hostFromURL(s.URL)
 	return roundTripperFunc(func(req *http.Request) (*http.Response, error) {
-		if req.Body != nil {
+		if req.Body != nil && req.Body != http.NoBody {
 			defer req.Body.Close()
 		}
 		var handler http.Handler
 		if req.URL.Host == workspaceHost {
 			handler = workspaceHandler
 		} else {
-			s.mu.Lock()
+			s.mu.RLock()
 			for _, h := range s.hosts {
 				if hostFromURL(h.url) == req.URL.Host {
 					handler = withKillRules(s.t, s.kills, h.router, s.requestToken)
 					break
 				}
 			}
-			s.mu.Unlock()
+			s.mu.RUnlock()
 		}
 		if handler == nil {
 			return nil, fmt.Errorf("in-memory testserver: unexpected external request to %s", req.URL)
 		}
-		r := req.Clone(req.Context())
+		u := *req.URL
+		r := *req
+		r.URL = &u
 		if r.Body == nil {
 			r.Body = http.NoBody
 		}
-		r.Host = req.URL.Host
-		r.RequestURI = req.URL.RequestURI()
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, r)
-		resp := rec.Result()
-		resp.Request = req
-		return resp, nil
+		r.Host = u.Host
+		r.RequestURI = u.RequestURI()
+		var rec inMemResponseWriter
+		handler.ServeHTTP(&rec, &r)
+		return rec.result(req), nil
 	})
 }
 
@@ -586,7 +662,7 @@ func (s *Server) serve(host string, w http.ResponseWriter, r *http.Request, hand
 			if respAny == nil && request.Context.Err() != nil {
 				return
 			}
-			resp = normalizeResponse(s.t, respAny)
+			resp = normalizeResponse(s.t, respAny, s.CompactJSON && s.ResponseCallback == nil)
 		}
 	}
 
