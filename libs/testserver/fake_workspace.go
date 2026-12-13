@@ -406,7 +406,7 @@ type FakeWorkspace struct {
 }
 
 // WorkspaceID is the ID the workspace reports wherever the real API reports one. A request
-// without a bearer token, such as one with basic auth, has no workspace: it gets the test value.
+// without a bearer token, such as one with basic auth, has no workspace.
 func (s *FakeWorkspace) WorkspaceID() int64 {
 	if s != nil && s.workspaceID != 0 {
 		return s.workspaceID
