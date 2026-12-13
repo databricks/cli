@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 
 	"github.com/databricks/cli/libs/aitools/agents"
@@ -114,18 +113,18 @@ func printPluginLines(ctx context.Context, state *installer.InstallState, scope 
 		}
 		shown := installer.VersionToken(rec.Version)
 		if a := agents.ByName(name); a != nil && a.HasPluginManifestReader() {
-			version, found, err := manifestPluginVersion(ctx, a, scope, rec)
+			version, found, err := installer.ManifestPluginVersion(ctx, a, scope, rec)
 			switch {
 			case err != nil:
 				log.Debugf(ctx, "could not read the %s plugin manifest: %v", a.DisplayName, err)
 				shown = installer.VersionToken("")
 			case !found:
-				shown = notInAgentText(a)
+				shown = installer.NotInAgentText(a)
 			default:
 				shown = installer.VersionToken(version)
 			}
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("  Plugin (%s, %s): %s", agentDisplayName(name), scopeLabel, shown))
+		cmdio.LogString(ctx, fmt.Sprintf("  Plugin (%s, %s): %s", installer.AgentDisplayName(name), scopeLabel, shown))
 	}
 }
 
@@ -135,53 +134,6 @@ func printUnrecordedPluginLines(ctx context.Context, plugins []installer.Unrecor
 	for _, p := range plugins {
 		cmdio.LogString(ctx, fmt.Sprintf("  Plugin (%s, %s, installed outside aitools): %s", p.Agent.DisplayName, p.Scope, installer.VersionToken(p.Version)))
 	}
-}
-
-// manifestPluginVersion returns the version that the agent's own plugin
-// manifest records for the install rec names in scope (same marketplace and
-// native scope, see manifestPluginInstalls and installer.RecordedMarketplace),
-// and whether the manifest has that install. For the project scope, the
-// install must be recorded for the project in the current directory, where the
-// project state lives: in a nested project, the enclosing project's install
-// applies too, but it is not the one rec names. The agent loads this version: the marketplace decides it,
-// not the skills release the CLI recorded. Only for agents with a manifest
-// reader (see agents.Agent.HasPluginManifestReader).
-func manifestPluginVersion(ctx context.Context, a *agents.Agent, scope string, rec installer.PluginRecord) (version string, found bool, err error) {
-	installs, err := installer.ManifestPluginInstalls(ctx, a, scope)
-	if err != nil {
-		return "", false, err
-	}
-	// The project state is in the current directory (see
-	// installer.ProjectSkillsDir), so that is the project rec names.
-	cwd, err := os.Getwd()
-	if err != nil {
-		return "", false, err
-	}
-	marketplace := installer.RecordedMarketplace(a, rec)
-	for _, install := range installs {
-		if install.Marketplace != marketplace || install.Scope != rec.Scope {
-			continue
-		}
-		if scope != installer.ScopeProject || install.IsForProject(cwd) {
-			return install.Version, true, nil
-		}
-	}
-	return "", false, nil
-}
-
-// notInAgentText is shown for a plugin the CLI's state records but the agent's
-// own manifest no longer has (e.g. removed with the agent's own CLI).
-func notInAgentText(a *agents.Agent) string {
-	return "not installed in " + a.DisplayName
-}
-
-// agentDisplayName returns the agent's display name, falling back to its
-// registry name when it isn't a known agent.
-func agentDisplayName(name string) string {
-	if agent := agents.ByName(name); agent != nil {
-		return agent.DisplayName
-	}
-	return name
 }
 
 // printVersionLine prints a single version line for a scope.

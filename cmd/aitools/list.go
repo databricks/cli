@@ -367,7 +367,7 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 		atw := tabwriter.NewWriter(&ab, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(atw, "  AGENT\tSTATUS")
 		for _, a := range pluginInstalls {
-			fmt.Fprintf(atw, "  %s\t%s\n", agentDisplayName(a.Name), agentStatusLabel(a, out.Release, out.scopeReleases))
+			fmt.Fprintf(atw, "  %s\t%s\n", installer.AgentDisplayName(a.Name), agentStatusLabel(a, out.Release, out.scopeReleases))
 		}
 		atw.Flush()
 		cmdio.LogString(ctx, ab.String())

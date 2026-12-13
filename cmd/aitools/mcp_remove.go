@@ -307,7 +307,7 @@ func runMcpRemove(ctx context.Context, cmd *cobra.Command, f mcpRemoveFlags, jso
 			out.results = append(out.results, removeServerResult(e.Service, agentName, plan.outcome, err))
 			if err != nil {
 				errs = append(errs, err)
-				out.Skipped = append(out.Skipped, removeSkipped{Name: e.Name, Agent: agentName, Reason: fmt.Sprintf("could not update %s: %s", agentDisplayName(agentName), err)})
+				out.Skipped = append(out.Skipped, removeSkipped{Name: e.Name, Agent: agentName, Reason: fmt.Sprintf("could not update %s: %s", installer.AgentDisplayName(agentName), err)})
 				continue
 			}
 			if plan.outcome == removeKept {
@@ -438,7 +438,7 @@ func withAdoptHint(ctx context.Context, err error, state *mcp.State) error {
 		if u.Kind != unmanagedKindNoRecord || !strings.EqualFold(u.Name, missing.name) {
 			continue
 		}
-		hint := fmt.Sprintf("%s has an entry named %s that runs aitools mcp serve with no install record", agentDisplayName(u.Agent), u.Name)
+		hint := fmt.Sprintf("%s has an entry named %s that runs aitools mcp serve with no install record", installer.AgentDisplayName(u.Agent), u.Name)
 		if u.fix != "" {
 			hint += ". To adopt it, so that remove works, run `" + u.fix + "`"
 		}
@@ -536,7 +536,7 @@ func checkTargetsInstalled(selected []mcp.Entry, targets []*agents.Agent) error 
 			_, ok := e.Agents[a.Name]
 			return ok
 		}) {
-			return failure(protos.AitoolsErrorCategoryMCPServiceNotFound, "no selected MCP server is installed for %s", agentDisplayName(a.Name))
+			return failure(protos.AitoolsErrorCategoryMCPServiceNotFound, "no selected MCP server is installed for %s", installer.AgentDisplayName(a.Name))
 		}
 	}
 	return nil
@@ -546,14 +546,14 @@ func checkTargetsInstalled(selected []mcp.Entry, targets []*agents.Agent) error 
 // such an entry keeps a server.
 func keptReason(e mcp.Entry, a *agents.Agent, path string, entry map[string]any) string {
 	return fmt.Sprintf("%s has an entry named %s that was changed outside this CLI; left in place. To remove it, %s",
-		agentDisplayName(a.Name), e.Name, changedEntryFix(e.Name, path, entry))
+		installer.AgentDisplayName(a.Name), e.Name, changedEntryFix(e.Name, path, entry))
 }
 
 // otherEntryReason says why an entry of the server's name, in path, is left in place: this CLI did not write it, and it
 // is not a Databricks entry. This CLI does not change it, and the record for the agent is dropped.
 func otherEntryReason(e mcp.Entry, a *agents.Agent, path string) string {
 	return fmt.Sprintf("%s has an entry named %s in %s that this CLI did not write for this server; left in place and not changed. The install record for %s was dropped.",
-		agentDisplayName(a.Name), e.Name, filepath.ToSlash(path), agentDisplayName(a.Name))
+		installer.AgentDisplayName(a.Name), e.Name, filepath.ToSlash(path), installer.AgentDisplayName(a.Name))
 }
 
 // removeAgentError adds the --agents hint to a removal error for agent a, when --agents named a. Only then is --agents
@@ -758,7 +758,7 @@ func removePlanLines(selected []mcp.Entry, targets []*agents.Agent) []string {
 	}
 	lines := []string{"Plan:"}
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
-		lines = append(lines, fmt.Sprintf("  %-14s remove %s", agentDisplayName(name), strings.Join(servers[name], ", ")))
+		lines = append(lines, fmt.Sprintf("  %-14s remove %s", installer.AgentDisplayName(name), strings.Join(servers[name], ", ")))
 	}
 	return lines
 }
@@ -776,7 +776,7 @@ func printRemoveResults(ctx context.Context, out *removeOutput) {
 		}
 		cmdio.LogString(ctx, line)
 		for _, name := range r.RecordOnly {
-			cmdio.LogString(ctx, fmt.Sprintf("  only the record of %s was dropped: this CLI has no MCP config to edit for it", agentDisplayName(name)))
+			cmdio.LogString(ctx, fmt.Sprintf("  only the record of %s was dropped: this CLI has no MCP config to edit for it", installer.AgentDisplayName(name)))
 		}
 	}
 	for _, s := range out.Skipped {

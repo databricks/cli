@@ -347,7 +347,7 @@ func (u *AutoUpdater) update(ctx, qctx context.Context, plan GlobalPlan) (autoRe
 	var result autoResult
 	var err error
 	if plan.Installed != nil {
-		result, err = u.updateGlobalSkills(runCtx, plan.Dir, plan.Installed)
+		result, err = u.updateGlobal(runCtx, plan)
 	} else {
 		result, err = u.repair(runCtx, plan)
 	}

@@ -41,13 +41,13 @@ func TestUpdateGlobalSkillsRespectsOptionsAndRefusal(t *testing.T) {
 		}),
 	})
 
-	result, err := u.updateGlobalSkills(ctx, globalDir, before)
+	result, err := u.updateGlobal(ctx, GlobalPlan{Dir: globalDir, Installed: before})
 	require.NoError(t, err)
 	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, result.outcome)
 	assert.Empty(t, result.agents)
 
 	updateErr = &RefusedError{Err: errors.New("keeping the installed skills")}
-	_, err = u.updateGlobalSkills(ctx, globalDir, before)
+	_, err = u.updateGlobal(ctx, GlobalPlan{Dir: globalDir, Installed: before})
 	assert.ErrorAs(t, err, new(*RefusedError))
 }
 
@@ -77,7 +77,7 @@ func TestUpdateGlobalSkillsFromHomeWithProjectState(t *testing.T) {
 		}),
 	})
 
-	_, err = u.updateGlobalSkills(ctx, globalDir, before)
+	_, err = u.updateGlobal(ctx, GlobalPlan{Dir: globalDir, Installed: before})
 	require.NoError(t, err)
 	require.Len(t, calls, 1)
 	assert.Equal(t, UpdateOptions{Scope: ScopeGlobal, KeepModified: true, NoDowngrade: true}, calls[0])

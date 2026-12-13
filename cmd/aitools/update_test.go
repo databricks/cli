@@ -774,7 +774,7 @@ func TestProjectUpdateAgentsKeepsOtherAgents(t *testing.T) {
 	installed := []*agents.Agent{claude, cursor, codex, copilot}
 	state := &installer.InstallState{}
 
-	assert.Equal(t, []*agents.Agent{claude, cursor, copilot}, projectUpdateAgents(installed, project, baseDir, state))
+	assert.Equal(t, []*agents.Agent{claude, cursor, copilot}, installer.ProjectUpdateAgents(installed, project, baseDir, state))
 	// The detected list is not modified.
 	assert.Equal(t, []*agents.Agent{claude, cursor, codex, copilot}, installed)
 
@@ -783,13 +783,13 @@ func TestProjectUpdateAgentsKeepsOtherAgents(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(project, ".agents", "skills"), 0o755))
 	require.NoError(t, os.Symlink(canonical, filepath.Join(project, ".agents", "skills", "databricks-core")))
 	require.NoError(t, os.MkdirAll(filepath.Join(project, ".pi", "skills", "databricks-core"), 0o755))
-	assert.Equal(t, []*agents.Agent{claude, cursor, codex, copilot, pi}, projectUpdateAgents(installed, project, baseDir, state))
+	assert.Equal(t, []*agents.Agent{claude, cursor, codex, copilot, pi}, installer.ProjectUpdateAgents(installed, project, baseDir, state))
 }
 
 func TestHasKnownPluginRecord(t *testing.T) {
-	assert.False(t, hasKnownPluginRecord(&installer.InstallState{}))
-	assert.False(t, hasKnownPluginRecord(&installer.InstallState{Plugins: map[string]installer.PluginRecord{"aider": {}}}))
-	assert.True(t, hasKnownPluginRecord(&installer.InstallState{Plugins: map[string]installer.PluginRecord{"aider": {}, agents.NameCodex: {}}}))
+	assert.False(t, installer.HasKnownPluginRecord(&installer.InstallState{}))
+	assert.False(t, installer.HasKnownPluginRecord(&installer.InstallState{Plugins: map[string]installer.PluginRecord{"aider": {}}}))
+	assert.True(t, installer.HasKnownPluginRecord(&installer.InstallState{Plugins: map[string]installer.PluginRecord{"aider": {}, agents.NameCodex: {}}}))
 }
 
 // A plugin agent whose CLI is not on PATH keeps the raw skills install gave it,
@@ -800,11 +800,11 @@ func TestPluginMigrationCandidatesNeedTheCLI(t *testing.T) {
 	resetUpdatePluginSeams(t)
 	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
 
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, nil)
+	candidates, err := installer.PluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, nil)
 	require.NoError(t, err)
 	var names []string
 	for _, c := range candidates {
-		names = append(names, c.agent.Name)
+		names = append(names, c.Agent.Name)
 	}
 	assert.Equal(t, []string{agents.NameCodex}, names)
 }
@@ -818,11 +818,11 @@ func TestPluginMigrationCandidatesSkipSkillsOnlyAgents(t *testing.T) {
 	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
 
 	state := &installer.InstallState{SkillsOnlyAgents: []string{agents.NameClaudeCode, agents.NameCodex}}
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, state)
+	candidates, err := installer.PluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, state)
 	require.NoError(t, err)
 	var names []string
 	for _, c := range candidates {
-		names = append(names, c.agent.Name)
+		names = append(names, c.Agent.Name)
 	}
 	assert.Equal(t, []string{agents.NameCopilot}, names)
 }
@@ -1029,7 +1029,7 @@ func TestPrintPluginCheckResults(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-			printPluginCheckResults(ctx, installer.ScopeGlobal, state, tc.latest)
+			installer.PrintPluginCheckResults(ctx, installer.ScopeGlobal, state, tc.latest)
 			assert.Contains(t, stderr.String(), "databricks plugin v0.2.56 "+tc.want)
 		})
 	}
@@ -1044,7 +1044,7 @@ func TestPrintPluginCheckResultsClaudeLatestUnknown(t *testing.T) {
 		agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.56"},
 	}}
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	printPluginCheckResults(ctx, installer.ScopeGlobal, state, "")
+	installer.PrintPluginCheckResults(ctx, installer.ScopeGlobal, state, "")
 	assert.Contains(t, stderr.String(), "Claude Code  databricks plugin v0.2.28 (latest release unknown)")
 }
 

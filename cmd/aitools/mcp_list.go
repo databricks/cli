@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/aitools/installer"
+
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/mcp"
@@ -247,7 +249,7 @@ func buildMcpList(ctx context.Context, profileName string) (mcpListOutput, error
 			continue
 		}
 		if cfg := files.current(ctx, a); cfg.err != nil {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("could not read the %s config: %s", agentDisplayName(name), cfg.err))
+			out.Warnings = append(out.Warnings, fmt.Sprintf("could not read the %s config: %s", installer.AgentDisplayName(name), cfg.err))
 		}
 	}
 
@@ -294,13 +296,13 @@ func buildMcpList(ctx context.Context, profileName string) (mcpListOutput, error
 			switch {
 			case a == nil:
 			case !a.SupportsMCP():
-				out.Warnings = append(out.Warnings, fmt.Sprintf("MCP server %s: %s does not take MCP servers; remove drops this record", e.Name, agentDisplayName(agentName)))
+				out.Warnings = append(out.Warnings, fmt.Sprintf("MCP server %s: %s does not take MCP servers; remove drops this record", e.Name, installer.AgentDisplayName(agentName)))
 			default:
 				var err error
 				status, path, fix, err = agentStatus(ctx, files, e, a, checkedBinding(check))
 				// An error the entry check or the agent's config already reported is not warned about again.
 				if err != nil && !errors.Is(err, check.Err) && !errors.Is(err, files.current(ctx, a).err) {
-					out.Warnings = append(out.Warnings, fmt.Sprintf("MCP server %s: could not check %s: %s", e.Name, agentDisplayName(agentName), err))
+					out.Warnings = append(out.Warnings, fmt.Sprintf("MCP server %s: could not check %s: %s", e.Name, installer.AgentDisplayName(agentName), err))
 				}
 			}
 			s.Agents = append(s.Agents, mcpListAgent{
@@ -657,7 +659,7 @@ func recordedFor(state *mcp.State, agentName, serverName string) bool {
 func mcpAgentList(names []string) string {
 	display := make([]string, 0, len(names))
 	for _, name := range names {
-		display = append(display, agentDisplayName(name))
+		display = append(display, installer.AgentDisplayName(name))
 	}
 	return strings.Join(display, ", ")
 }
@@ -693,9 +695,9 @@ func renderMcpList(ctx context.Context, out mcpListOutput, profileName string) {
 			for _, a := range s.Agents {
 				switch a.Status {
 				case agentStatusModified:
-					cmdio.LogString(ctx, fmt.Sprintf("  changed outside this CLI in %s: %s", agentDisplayName(a.Name), a.fix))
+					cmdio.LogString(ctx, fmt.Sprintf("  changed outside this CLI in %s: %s", installer.AgentDisplayName(a.Name), a.fix))
 				case agentStatusChanged:
-					cmdio.LogString(ctx, fmt.Sprintf("  %s entry differs from what add writes: %s", agentDisplayName(a.Name), a.fix))
+					cmdio.LogString(ctx, fmt.Sprintf("  %s entry differs from what add writes: %s", installer.AgentDisplayName(a.Name), a.fix))
 				}
 			}
 		}
@@ -706,7 +708,7 @@ func renderMcpList(ctx context.Context, out mcpListOutput, profileName string) {
 		}
 		cmdio.LogString(ctx, "Unmanaged Databricks MCP entries (not changed by this command):")
 		for _, u := range out.Unmanaged {
-			cmdio.LogString(ctx, fmt.Sprintf("  %-14s %-20s %s", agentDisplayName(u.Agent), u.Name, unmanagedKindText(u.Kind)))
+			cmdio.LogString(ctx, fmt.Sprintf("  %-14s %-20s %s", installer.AgentDisplayName(u.Agent), u.Name, unmanagedKindText(u.Kind)))
 			if u.fix != "" {
 				cmdio.LogString(ctx, "    to adopt it, so that remove works, run `"+u.fix+"`")
 			}
@@ -820,7 +822,7 @@ func loginFile(ctx context.Context, p mcpListProfile, pinned bool) string {
 func listAgentsText(agentList []mcpListAgent) string {
 	parts := make([]string, 0, len(agentList))
 	for _, a := range agentList {
-		text := agentDisplayName(a.Name)
+		text := installer.AgentDisplayName(a.Name)
 		switch a.Status {
 		case agentStatusChanged:
 			text += " (changed)"

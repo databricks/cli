@@ -11,40 +11,31 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/log/handler"
-	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// updateGlobalSkills updates the global file-based skills installation directly
-// through UpdateSkills, keeping user-modified skills, refusing
-// downgrades, and running no agent CLI so the run fits installTimeout.
-func (u *AutoUpdater) updateGlobalSkills(ctx context.Context, globalDir string, before *InstallState) (autoResult, error) {
-	ctx = skills.WithLatestReleaseMemo(ctx)
-	if before == nil || len(before.Skills) > 0 {
-		installed := agents.DetectInstalled(ctx)
-		fileAgents, manifestPlugins := ExcludePluginAgents(ctx, ScopeGlobal, installed, before)
-		fileAgents, keptPlugins, err := ExcludeUnrecordedPluginAgents(ctx, ScopeGlobal, fileAgents, before, u.deps.pluginProbe())
-		if err != nil {
-			return autoResult{}, err
-		}
-		if before == nil || len(manifestPlugins)+len(keptPlugins) == 0 || len(fileAgents) > 0 {
-			opts := UpdateOptions{
-				Scope:        ScopeGlobal,
-				KeepModified: true,
-				NoDowngrade:  true,
-			}
-			if _, err := u.deps.UpdateSkills(ctx, &GitHubManifestSource{}, fileAgents, opts); err != nil {
-				return autoResult{}, err
-			}
-		}
+// updateGlobal updates the skill files of the installed global tools of plan,
+// keeping user-modified skills and refusing downgrades. It runs no agent CLI,
+// so the run fits the install timeout. The caller holds the run lock.
+func (u *AutoUpdater) updateGlobal(ctx context.Context, plan GlobalPlan) (autoResult, error) {
+	_, err := Updater{
+		Scopes:       []string{ScopeGlobal},
+		SkillsOnly:   true,
+		KeepModified: true,
+		NoDowngrade:  true,
+		Source:       &GitHubManifestSource{},
+		Deps:         u.deps,
+	}.update(ctx, true)
+	if err != nil {
+		return autoResult{}, err
 	}
-	after, err := LoadState(globalDir)
+	after, err := LoadState(plan.Dir)
 	if err != nil {
 		return autoResult{}, err
 	}
 	result := autoResult{outcome: protos.AitoolsAutoInstallOutcomeUpToDate, updated: true}
 	if after != nil {
-		result.agents = changedAgents(ctx, before, after)
+		result.agents = changedAgents(ctx, plan.Installed, after)
 	}
 	if len(result.agents) > 0 {
 		result.outcome = protos.AitoolsAutoInstallOutcomeInstalled
