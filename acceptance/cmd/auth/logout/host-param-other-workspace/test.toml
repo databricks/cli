@@ -1,0 +1,1 @@
+Badness = "auth logout with a host URL for workspace 1001 logs out and deletes a profile whose host URL names workspace 1002 with a trailing slash (?o=1002/), or names a workspace with an ID that is not a number (?o=ws-1002); expected an error listing the profiles of the host"

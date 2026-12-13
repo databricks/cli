@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "tokens": {
+    "slash": {
+      "access_token": "slash-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "word": {
+      "access_token": "word-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+sethome "./home"
+
+# Each section starts from the checked-in databrickscfg and token-cache.json.
+reset_home() {
+    mkdir -p "./home/.databricks"
+    cp databrickscfg "./home/.databrickscfg"
+    cp token-cache.json "./home/.databricks/token-cache.json"
+}
+
+reset_home
+title "The profile's host URL names workspace 1002 with a trailing slash; the URL asks for 1001"
+trace $CLI auth logout "https://slash.test/?o=1001" --auto-approve --delete
+
+title "The profile's host URL names a workspace with an ID that is not a number; the URL asks for 1001"
+trace $CLI auth logout "https://word.test/?o=1001" --auto-approve --delete
+
+title "Config after the logouts"
+cat "./home/.databrickscfg"
+
+title "Tokens left"
+jq -r '.tokens | keys[]' "./home/.databricks/token-cache.json"
+
+reset_home
+title "The profile's own workspace still finds it"
+trace $CLI auth logout "https://slash.test/?o=1002" --auto-approve --delete
