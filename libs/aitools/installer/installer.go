@@ -636,6 +636,11 @@ func InstallAfterAppsInitYes(ctx context.Context) error {
 		Source:         &GitHubManifestSource{},
 		Deps:           deps,
 	}.Run(ctx)
+	if errors.Is(err, ErrRunLocked) {
+		// Running apps init again would start another app, so the step names
+		// the command that installs the skills alone.
+		return errors.New("an automatic installation of Databricks AI tools is running; to install the skills when it finishes, run: databricks aitools install")
+	}
 	if errors.Is(err, ErrNoSkillsResolved) {
 		cmdio.LogString(ctx, NoSkillsResolvedMessage)
 		return nil

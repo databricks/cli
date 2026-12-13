@@ -1837,6 +1837,7 @@ func TestInstallAfterAppsInitYesFailsWhileAnAutomaticRunHoldsTheLock(t *testing.
 	t.Cleanup(unlock)
 
 	err := installer.InstallAfterAppsInitYes(ctx)
-	// The message is the behavior: it says why nothing was installed.
-	assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running")
+	// The message is the behavior: it says why nothing was installed, and
+	// names the command that installs the skills alone, not apps init.
+	assert.EqualError(t, err, "an automatic installation of Databricks AI tools is running; to install the skills when it finishes, run: databricks aitools install")
 }
