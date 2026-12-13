@@ -9,10 +9,16 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit both jobs remotely
 
->>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save
-Error: failed to generate YAML files: failed to parse file [TEST_TMP_DIR]/resources.py: yaml: line 5: mapping values are not allowed in this context
+=== Sync both jobs
 
-=== Configuration changes
+>>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[YAML_JOB_ID],jobs:[PY_JOB_ID]
+{
+  "status": "failed",
+  "error": "failed to generate YAML files: failed to parse file [TEST_TMP_DIR]/resources.py: yaml: line 5: mapping values are not allowed in this context",
+  "errorCode": "YAML_APPLY_FAILED",
+  "files": null,
+  "changes": {}
+}
 
 >>> diff.py databricks.yml.backup databricks.yml
 

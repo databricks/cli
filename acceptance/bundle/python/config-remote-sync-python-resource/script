@@ -10,11 +10,11 @@ edit_resource.py jobs $py_id <<PYEOF
 r["max_concurrent_runs"] = 3
 PYEOF
 
+# Run as the workspace UI runs it: the user sees only what the payload and the saved files say.
+title "Sync both jobs"
 cp databricks.yml databricks.yml.backup
 cp resources.py resources.py.backup
-musterr trace uv run $UV_ARGS -q $CLI bundle config-remote-sync --save
-
-title "Configuration changes"
+trace uv run $UV_ARGS -q $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$yaml_id,jobs:$py_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
 trace diff.py databricks.yml.backup databricks.yml
 trace diff.py resources.py.backup resources.py
 
