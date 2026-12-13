@@ -1,0 +1,13 @@
+check_recorder
+
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+trace fake $CLI bundle deployment auto-deploy create
+trace fake $CLI bundle deployment auto-deploy get
+trace fake $CLI bundle deployment auto-deploy list
+trace fake $CLI bundle deployment auto-deploy attempts
+trace fake $CLI bundle deployment auto-deploy delete --auto-approve
+trace fake $CLI bundle deployment auto-deploy list
+
+assert_no_requests

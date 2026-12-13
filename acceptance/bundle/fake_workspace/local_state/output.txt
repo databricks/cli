@@ -11,14 +11,6 @@ real jobs: ["myjob"]
 
 === Fake deploy leaves the real local state alone
 
->>> fake [CLI] bundle deploy
-Using fake workspace "internal" in place of [DATABRICKS_URL]
-Bundle "fake-workspace-local-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default/files...
-Created jobs.job
-Files: 4 uploaded, 0 deleted
-Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
-
 >>> diff before.sha256 after.sha256
 fake state files: 1
 real jobs: ["myjob"]
@@ -50,6 +42,6 @@ Error: this plan was not made in fake workspace mode and cannot be applied to fa
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default/files...
-Files: 7 uploaded, 0 deleted
+Files: 8 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 real jobs: ["myjob"]

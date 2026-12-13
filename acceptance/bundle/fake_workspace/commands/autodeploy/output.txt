@@ -1,0 +1,32 @@
+
+>>> fake [CLI] bundle deployment auto-deploy create
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Pushes to branch main now deploy target default as you.
+Trigger ID: [UUID][0]
+
+>>> fake [CLI] bundle deployment auto-deploy get
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Trigger ID: [UUID][0]
+Repository: https://github.com/acme/repo
+Bundle:     databricks.yml
+Target:     default
+Branch:     main
+Deploy as:  you or a user (not shown)
+
+>>> fake [CLI] bundle deployment auto-deploy list
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Target   Branch  Deploy as                  Trigger ID
+default  main    you or a user (not shown)  [UUID][0]
+
+>>> fake [CLI] bundle deployment auto-deploy attempts
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Attempt ID                            Status  Commit  Created
+[UUID][1]  QUEUED          [TIMESTAMP]
+
+>>> fake [CLI] bundle deployment auto-deploy delete --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Deleted the auto-deploy trigger of target default.
+
+>>> fake [CLI] bundle deployment auto-deploy list
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Target  Branch  Deploy as  Trigger ID

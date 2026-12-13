@@ -1,0 +1,150 @@
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-generate" path: /Workspace/Users/[USERNAME]/.bundle/fake-generate/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-generate/default/files...
+Created jobs.foo
+Created pipelines.bar
+Files: 5 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+=== generate job
+
+>>> fake [CLI] bundle generate job --existing-job-id [JOB_ID] --key job_copy --config-dir gen --source-dir gen/src/job_copy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+File successfully saved to gen/src/job_copy/notebook.py
+Job configuration successfully saved to gen/job_copy.job.yml
+Warning: Generated configuration is not included in the bundle
+
+The file gen/job_copy.job.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - gen/*.yml
+
+
+>>> cat gen/job_copy.job.yml
+resources:
+  jobs:
+    job_copy:
+      name: foo
+      tasks:
+        - task_key: t1
+          email_notifications: {}
+          notebook_task:
+            notebook_path: src/job_copy/notebook.py
+            source: WORKSPACE
+          run_if: ALL_SUCCESS
+          timeout_seconds: 0
+      edit_mode: UI_LOCKED
+      email_notifications: {}
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      timeout_seconds: 0
+      webhook_notifications: {}
+
+=== generate pipeline
+
+>>> fake [CLI] bundle generate pipeline --existing-pipeline-id [PIPELINE_ID] --key pipeline_copy --config-dir gen --source-dir gen/src/pipeline_copy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+File successfully saved to gen/src/pipeline_copy/notebook.py
+Pipeline configuration successfully saved to gen/pipeline_copy.pipeline.yml
+Warning: Generated configuration is not included in the bundle
+
+The file gen/pipeline_copy.pipeline.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - gen/*.yml
+
+
+>>> cat gen/pipeline_copy.pipeline.yml
+resources:
+  pipelines:
+    pipeline_copy:
+      name: bar
+      libraries:
+        - notebook:
+            path: src/pipeline_copy/notebook.py
+      channel: CURRENT
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+=== generate dashboard
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle generate dashboard --existing-id [DASHBOARD_ID] --key dash -d gen -s gen/src/dash
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Writing dashboard to gen/src/dash/dash.lvdash.json
+Writing configuration to gen/dash.dashboard.yml
+Warning: Generated configuration is not included in the bundle
+
+The file gen/dash.dashboard.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - gen/*.yml
+
+
+=== generate genie-space
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle generate genie-space --existing-id [GENIE_ID] --key genie -d gen -s gen/src/genie
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Writing genie space to gen/src/genie/genie.geniespace.json
+Writing configuration to gen/genie.genie_space.yml
+Warning: Generated configuration is not included in the bundle
+
+The file gen/genie.genie_space.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - gen/*.yml
+
+
+=== generate alert
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle generate alert --existing-id [ALERT_ID] --key alert --config-dir gen --source-dir gen/src/alert
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Alert configuration successfully saved to [TEST_TMP_DIR]/gen/alert.alert.yml
+Serialized alert definition to [TEST_TMP_DIR]/gen/src/alert/alert.dbalert.json
+Warning: Generated configuration is not included in the bundle
+
+The file gen/alert.alert.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - gen/*.yml
+
+
+=== generate app
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle generate app --existing-app-name my-app --key app --config-dir gen --source-dir gen/src/app
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Loading app 'my-app' configuration
+App configuration successfully saved to gen/app.app.yml
+Warning: Generated configuration is not included in the bundle
+
+The file gen/app.app.yml is not matched by any pattern in the 'include' section of databricks.yml,
+so it will not be deployed. Add a matching entry to the 'include' section, for example:
+
+include:
+  - gen/*.yml
+
+
+=== Generated files
+gen/alert.alert.yml
+gen/app.app.yml
+gen/dash.dashboard.yml
+gen/genie.genie_space.yml
+gen/job_copy.job.yml
+gen/pipeline_copy.pipeline.yml
+gen/src/alert/alert.dbalert.json
+gen/src/dash/dash.lvdash.json
+gen/src/genie/genie.geniespace.json
+gen/src/job_copy/notebook.py
+gen/src/pipeline_copy/notebook.py

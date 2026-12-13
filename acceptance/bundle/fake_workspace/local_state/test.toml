@@ -1,6 +1,14 @@
 # The real workspace is the harness's test server. The fake runs in the CLI's process.
 Ignore = [".databricks", "*.sha256", "plan-*.txt", "*.plan.json"]
 
+# A new fake is seeded from the real state only when the deployment records no history, so the
+# fake's first deploy has its own expected output in each variant. Everything else is shared: the
+# real state is left alone either way.
+EnvMatrix.SEEDING = ["seeded", "unseeded"]
+EnvMatrixExclude.seeded_with_history = ["DMS=true", "SEEDING=seeded"]
+EnvMatrixExclude.unseeded_without_history = ["DMS=", "SEEDING=unseeded"]
+EnvVaryOutput = "SEEDING"
+
 # The fake's directory is named after the host, which carries the test server's port.
 [[Repls]]
 Old = '127\.0\.0\.1_\d+'

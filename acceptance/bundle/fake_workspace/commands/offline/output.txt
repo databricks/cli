@@ -1,0 +1,49 @@
+
+=== bundle schema
+ok
+
+=== bundle debug refschema
+ok
+
+=== bundle debug list-targets
+
+>>> fake [CLI] bundle debug list-targets
+dev (default)
+prod
+
+=== bundle debug render-template-schema
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+ok
+
+=== bundle bitmap
+ok
+
+>>> fake [CLI] bundle bitmap bitmap
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+bm1.cnEKcWJgEM1iYGBgYGZAAw8YcAMmhlEwCqgPWBlgIAqfMsAA
+
+=== bundle validate
+
+>>> fake [CLI] bundle validate
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-offline
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-offline/dev
+
+Validation OK!
+
+=== A DATABRICKS_BUNDLE_TMP inside the fake's directory is refused
+
+>>> musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle validate
+Error: fake workspace mode: DATABRICKS_BUNDLE_TMP overlaps [TEST_TMP_DIR]/.databricks/fake-workspace, where the fake workspace keeps its state; unset it or point it elsewhere
+
+Name: fake-offline
+Target: dev
+
+Found 1 error
+
+>>> musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle generate job --existing-job-id 1
+Error: fake workspace mode: DATABRICKS_BUNDLE_TMP overlaps [TEST_TMP_DIR]/.databricks/fake-workspace, where the fake workspace keeps its state; unset it or point it elsewhere
+

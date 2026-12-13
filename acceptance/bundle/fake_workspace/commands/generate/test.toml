@@ -1,0 +1,1 @@
+Ignore = [".databricks", "*.out.json", "gen"]

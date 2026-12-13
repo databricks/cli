@@ -1,0 +1,44 @@
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-bind" path: /Workspace/Users/[USERNAME]/.bundle/fake-bind/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-bind/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+=== Unbind leaves the job in the fake and forgets it
+
+>>> fake [CLI] bundle deployment unbind foo
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle summary
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-bind
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-bind/default
+Resources:
+  Jobs:
+    foo:
+      Name: foo
+      URL:  (not deployed)
+
+=== Bind takes it back
+
+>>> fake [CLI] bundle deployment bind foo [JOB_ID] --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> fake [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== A job the fake does not hold cannot be bound
+
+>>> musterr fake [CLI] bundle deployment bind foo 999999999 --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: failed to fetch the resource, err: Job 999999999 does not exist.

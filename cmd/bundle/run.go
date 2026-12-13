@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/execv"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
@@ -205,6 +206,11 @@ Example usage:
 				}
 
 				runOptions.NoWait = noWait
+				if fakeworkspace.GetMode(ctx).Enabled {
+					// The fake reports runs as finished, so the output would otherwise read as if
+					// code ran. Written to stderr like the fake's own line, whatever the log level.
+					cmdio.LogString(ctx, "Warn: Fake workspace mode: the fake finishes runs without running any code, so the status and output below are made up.")
+				}
 				var runOutput output.RunOutput
 				if restart {
 					runOutput, err = runner.Restart(ctx, &runOptions)
