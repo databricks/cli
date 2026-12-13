@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
@@ -52,7 +53,9 @@ func TestRunCanceledContextBeforeGateDoesNotMutateState(t *testing.T) {
 }
 
 func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
-	t.Parallel()
+	// Run skips in CI, and useragent.CiCdProvider reads CI markers such as
+	// GITHUB_ACTIONS from the process environment, which ctx cannot override.
+	testutil.SetAgentEnv(t)
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor", "skills", "databricks-sql"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".cursor", "skills", "databricks-sql", "SKILL.md"), []byte("v1"), 0o644))
