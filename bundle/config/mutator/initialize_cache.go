@@ -29,6 +29,9 @@ func (m *initializeCache) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	if mode := fakeworkspace.GetMode(ctx); mode.Enabled {
 		dir := filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName, mode.Name, "_cache")
 		ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", dir)
+		// Who the fake answers as follows the command's identity and the seed, neither of
+		// which the cache's key, made with the fake's dummy token, can tell apart.
+		ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "false")
 	}
 
 	// Initialize cache with 30 minute expiry for user information
