@@ -11,7 +11,7 @@ real jobs: ["myjob"]
 
 === Fake deploy leaves the real local state alone
 
->>> DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle deploy
+>>> fake [CLI] bundle deploy
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Bundle "fake-workspace-local-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-local-state/default/files...
@@ -41,7 +41,7 @@ Error: this plan was made in fake workspace mode (fake "internal" standing in fo
 === A real plan is unmarked and refused by the fake
 null
 
->>> musterr env DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle deploy --plan real.plan.json
+>>> musterr fake [CLI] bundle deploy --plan real.plan.json
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Error: this plan was not made in fake workspace mode and cannot be applied to fake "internal" standing in for [DATABRICKS_URL]; run 'bundle plan' again
 

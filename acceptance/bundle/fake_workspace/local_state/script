@@ -13,7 +13,9 @@ $CLI bundle plan > plan-before.txt
 echo "real jobs: $(real_jobs)"
 
 title "Fake deploy leaves the real local state alone"
-trace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+trace fake $CLI bundle deploy
+assert_no_requests
 hash_real_state > after.sha256
 trace diff before.sha256 after.sha256
 echo "fake state files: $(find .databricks/fake-workspace -name resources.json | wc -l)"
@@ -25,7 +27,9 @@ trace diff plan-before.txt plan-after.txt
 cat plan-after.txt
 
 title "A fake plan is marked and refused for real"
-DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle plan -o json > fake.plan.json
+rm -f "$OUT_REQUESTS"
+fake $CLI bundle plan -o json > fake.plan.json
+assert_no_requests
 jq -c '.fake_workspace' fake.plan.json
 trace musterr $CLI bundle deploy --plan fake.plan.json
 hash_real_state > after-refused.sha256
@@ -34,7 +38,9 @@ trace diff before.sha256 after-refused.sha256
 title "A real plan is unmarked and refused by the fake"
 $CLI bundle plan -o json > real.plan.json
 jq -c '.fake_workspace' real.plan.json
-trace musterr env DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle deploy --plan real.plan.json
+rm -f "$OUT_REQUESTS"
+trace musterr fake $CLI bundle deploy --plan real.plan.json
+assert_no_requests
 
 title "Deploying for real again creates no second job"
 trace $CLI bundle deploy
