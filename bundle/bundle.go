@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -470,7 +472,36 @@ func (b *Bundle) fakeLocalStateDir(ctx context.Context) string {
 			panic(msg)
 		}
 	}
-	return b.fakeWorkspace.BundleStateDir(b.Config.Bundle.Target)
+	dir := b.fakeWorkspace.BundleStateDir(b.Config.Bundle.Target)
+	// A target name such as "../.." would otherwise lead out of the fake's directory, possibly
+	// into the real state.
+	targets := filepath.Dir(b.fakeWorkspace.BundleStateDir("x"))
+	if !isStrictlyWithin(targets, dir) {
+		panic(fmt.Sprintf("fake workspace mode: target %q leads out of the fake workspace's directory", b.Config.Bundle.Target))
+	}
+	// DATABRICKS_BUNDLE_TMP pointing into the fake's directory would mix the real state with the
+	// fake's state or world.
+	realDir := b.RealLocalStateDir(ctx)
+	fakeDir := b.fakeWorkspace.Dir()
+	if filepath.Clean(realDir) == filepath.Clean(fakeDir) || isStrictlyWithin(fakeDir, realDir) || isStrictlyWithin(realDir, fakeDir) {
+		panic(fmt.Sprintf("fake workspace mode: the local state of target %q would share %s with real deployments", b.Config.Bundle.Target, realDir))
+	}
+	return dir
+}
+
+// isStrictlyWithin reports whether path lies below root, after making both absolute. Symbolic links
+// are not resolved.
+func isStrictlyWithin(root, path string) bool {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // RealLocalStateRoots returns the directories that hold the local state of real deployments, for
@@ -520,7 +551,7 @@ func (b *Bundle) GetSyncFiles(ctx context.Context) ([]fileset.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.Config.Sync.Exclude)
+	list, err := libsync.NewFileList(ctx, b.WorktreeRoot, b.SyncRoot, b.Config.Sync.Paths, includes, b.GetSyncExcludePatterns(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -534,6 +565,49 @@ func (b *Bundle) RemoteFilePath() string {
 		return filepath.ToSlash(b.SyncRootPath)
 	}
 	return b.Config.Workspace.FilePath
+}
+
+// GetSyncExcludePatterns returns the user defined excludes plus the local state of the other mode:
+// the fake workspace's directory outside fake workspace mode, and the real local state inside it.
+// File sync never picks up .databricks on its own, but a user include such as ".databricks/**"
+// would, and excludes win over includes.
+func (b *Bundle) GetSyncExcludePatterns(ctx context.Context) []string {
+	var other []string
+	if fakeworkspace.GetMode(ctx).Enabled {
+		// The target's directory as well as the roots: DATABRICKS_BUNDLE_TMP may be the sync
+		// root itself, which cannot be left out as a whole.
+		other = append(b.RealLocalStateRoots(ctx), b.RealLocalStateDir(ctx))
+	} else {
+		other = []string{filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)}
+	}
+
+	excludes := slices.Clone(b.Config.Sync.Exclude)
+	syncRoot, err := filepath.Abs(b.SyncRootPath)
+	if err != nil {
+		return excludes
+	}
+	for _, dir := range other {
+		// A directory that does not exist holds nothing to leave out. Skipping it also spares
+		// real mode, where it usually does not exist, a walk of the tree for the exclude.
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
+		dir, err := filepath.Abs(dir)
+		if err != nil {
+			continue
+		}
+		if !isStrictlyWithin(syncRoot, dir) {
+			// Outside the sync root, so never synced; or the sync root itself, which cannot be
+			// left out.
+			continue
+		}
+		rel, err := filepath.Rel(syncRoot, dir)
+		if err != nil {
+			continue
+		}
+		excludes = append(excludes, filepath.ToSlash(rel))
+	}
+	return excludes
 }
 
 // GetSyncIncludePatterns returns a list of user defined includes

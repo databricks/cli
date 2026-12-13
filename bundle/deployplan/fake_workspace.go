@@ -2,8 +2,10 @@ package deployplan
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/databricks/cli/libs/fakeworkspace"
 )
@@ -31,6 +33,40 @@ func CurrentFakeWorkspaceMarker(ctx context.Context, s *fakeworkspace.Session) (
 		return nil, errors.New("fake workspace mode: the bundle has no fake workspace")
 	}
 	return &FakeWorkspaceMarker{Name: s.Mode.Name, Host: s.Identity.Host}, nil
+}
+
+// RefuseFakePlanFile rejects, outside fake workspace mode and before the bundle is loaded, a plan
+// file made in fake workspace mode. Loading the bundle runs its scripts, which could act on the
+// real workspace before a later refusal. Only the marker is read, so a plan that fails the full
+// load later (another plan version, an unknown field) is refused here too. Anything but a regular
+// file passes, as reading a pipe would consume it; so does a file that cannot be read, whose error
+// the full load reports where it always has. CheckFakeWorkspace checks everything else once the
+// plan is loaded.
+func RefuseFakePlanFile(ctx context.Context, path string) error {
+	if fakeworkspace.GetMode(ctx).Enabled {
+		return nil
+	}
+	return (&Plan{FakeWorkspace: readPlanFileMarker(path)}).CheckFakeWorkspace(nil)
+}
+
+// readPlanFileMarker returns the marker of the plan in a regular file, or nil when there is none or
+// the file cannot be read.
+func readPlanFileMarker(path string) *FakeWorkspaceMarker {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	buf, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var marked struct {
+		FakeWorkspace *FakeWorkspaceMarker `json:"fake_workspace"`
+	}
+	if json.Unmarshal(buf, &marked) != nil {
+		return nil
+	}
+	return marked.FakeWorkspace
 }
 
 // CheckFakeWorkspace rejects a plan that was not made where it is about to be applied. current is

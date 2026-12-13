@@ -51,7 +51,7 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 		LocalRoot:    b.SyncRoot,
 		Paths:        b.Config.Sync.Paths,
 		Include:      includes,
-		Exclude:      b.Config.Sync.Exclude,
+		Exclude:      b.GetSyncExcludePatterns(ctx),
 
 		ProtectedPaths: protectedSyncPaths(b),
 
