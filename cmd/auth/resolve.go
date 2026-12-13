@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,8 +64,12 @@ func resolvePositionalArg(ctx context.Context, arg string, profiler profile.Prof
 func resolveHostToProfile(ctx context.Context, host string, profiler profile.Profiler) (string, error) {
 	// A URL copied from the browser names the workspace (?o=) or account (?a=),
 	// which tells apart the profiles of a host shared by several workspaces.
-	// It is read as login reads it, so ?o=123/ names 123.
-	params := auth.ExtractHostQueryParams(trimLoginHost(host))
+	params := hostQueryParams(host)
+	if hasUnparsedWorkspaceID(host) || hasUnparsedAccountID(host) {
+		// Without the ID it names, the URL would match the profiles of every
+		// workspace or account of the host.
+		return "", fmt.Errorf("cannot read the workspace or account ID in %q. Pass the workspace ID as a number (?o=123) or pass a profile name", host)
+	}
 	if params.WorkspaceID == profile.WorkspaceIDNone {
 		params.WorkspaceID = ""
 	}
@@ -77,13 +82,7 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 	// rule already ruled out.
 	hostProfiles = profile.PreferSameHostSpelling(hostProfiles, canonicalHost)
 	hostMatches := hostProfiles.Names()
-	if hasUnparsedWorkspaceID(host) {
-		// Without the workspace it names, the URL would match the profiles of
-		// every workspace of the host.
-		hostProfiles = nil
-	} else {
-		hostProfiles = filterByHostParams(hostProfiles, params)
-	}
+	hostProfiles = filterByHostParams(hostProfiles, params)
 	if len(hostProfiles) == 0 && len(hostMatches) > 0 {
 		return "", fmt.Errorf("no profile for host %q has the workspace or account ID in %q. Profiles for this host: %s", canonicalHost, host, strings.Join(hostMatches, ", "))
 	}
@@ -136,8 +135,9 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 // no workspace_id is an account profile and doesn't match a workspace ID when
 // another profile of the host records one; otherwise it may be a workspace
 // profile with a leftover account_id. A profile whose host URL names a
-// workspace that can't be read (hasUnparsedWorkspaceID) records some other
-// workspace, so it matches no workspace ID.
+// workspace or account that can't be read (hasUnparsedWorkspaceID,
+// hasUnparsedAccountID) records some other one, so it is not kept as a
+// profile that records none.
 func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profile.Profiles {
 	if params.WorkspaceID != "" {
 		workspaceID := func(p profile.Profile) string { return comparableWorkspaceID(p, params.WorkspaceID) }
@@ -153,17 +153,18 @@ func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profi
 	if params.AccountID != "" {
 		profiles = filterByID(profiles, params.AccountID,
 			func(p profile.Profile) string { return profileHostParams(p).AccountID },
-			func(p profile.Profile) bool { return profileHostParams(p).AccountID == "" })
+			func(p profile.Profile) bool {
+				return profileHostParams(p).AccountID == "" && !hasUnparsedAccountID(p.Host)
+			})
 	}
 	return profiles
 }
 
 // profileHostParams returns the profile's IDs, taking those its host URL
 // carries (host = https://...?o=123) when the profile has no explicit field.
-// The host URL is read as login reads it, so ?o=123/ records 123. The
-// workspace_id sentinel "none" records no workspace.
+// The workspace_id sentinel "none" records no workspace.
 func profileHostParams(p profile.Profile) auth.HostParams {
-	fromHost := auth.ExtractHostQueryParams(trimLoginHost(p.Host))
+	fromHost := hostQueryParams(p.Host)
 	ids := auth.HostParams{
 		Host:        fromHost.Host,
 		WorkspaceID: cmp.Or(p.WorkspaceID, fromHost.WorkspaceID),
@@ -186,29 +187,41 @@ func comparableWorkspaceID(p profile.Profile, urlID string) string {
 	return id
 }
 
-// hasUnparsedWorkspaceID reports whether host names a workspace in its query
-// that ExtractHostQueryParams drops, such as a non-numeric ?o=, or has a query
-// that can't be parsed at all.
+// hostQueryParams returns the IDs in host's query, with host trimmed as login
+// trims it (?o=123/ names 123) and read as an https URL when it has no scheme
+// (10.0.0.1:8080/?o=123), as login checks it.
+func hostQueryParams(host string) auth.HostParams {
+	return auth.ExtractHostQueryParams(withHTTPSScheme(trimLoginHost(host)))
+}
+
+// hasUnparsedWorkspaceID reports whether host's query names a workspace that
+// hostQueryParams drops, such as a non-numeric or badly escaped ?o=, or one
+// behind an empty first value (?o=&o=123).
 func hasUnparsedWorkspaceID(host string) bool {
-	trimmed := trimLoginHost(host)
-	if auth.ExtractHostQueryParams(trimmed).WorkspaceID != "" {
+	return hostQueryParams(host).WorkspaceID == "" && hasQueryValue(host, "o", "w", "workspace_id")
+}
+
+// hasUnparsedAccountID is hasUnparsedWorkspaceID for the account ID.
+func hasUnparsedAccountID(host string) bool {
+	return hostQueryParams(host).AccountID == "" && hasQueryValue(host, "a", "account_id")
+}
+
+// hasQueryValue reports whether host's query has a non-empty value for one of
+// keys. It scans the pairs by hand: url.ParseQuery fails on a bad escape in
+// any pair, and Values.Get reads only the first value of a key.
+func hasQueryValue(host string, keys ...string) bool {
+	host, _, _ = strings.Cut(trimLoginHost(host), "#")
+	_, query, ok := strings.Cut(host, "?")
+	if !ok {
 		return false
 	}
-	u, err := url.Parse(trimmed)
-	if err != nil {
-		return true
-	}
-	// URL.Query drops pairs with invalid escaping, such as ?o=%zz.
-	q, err := url.ParseQuery(u.RawQuery)
-	if err != nil {
-		return true
-	}
-	// Every value counts: Get reads only the first, so ?o=&o=1002 would hide one.
-	for _, key := range []string{"o", "w", "workspace_id"} {
-		for _, v := range q[key] {
-			if v != "" {
-				return true
-			}
+	for pair := range strings.SplitSeq(query, "&") {
+		key, value, _ := strings.Cut(pair, "=")
+		if unescaped, err := url.QueryUnescape(key); err == nil {
+			key = unescaped
+		}
+		if value != "" && slices.Contains(keys, key) {
+			return true
 		}
 	}
 	return false

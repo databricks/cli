@@ -469,10 +469,10 @@ func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Pro
 // read as login reads it, and a workspace ID in it that login can't parse
 // counts as another workspace too.
 func isWorkspaceProfileFor(p profile.Profile, a *auth.AuthArguments) bool {
-	fromHost, err := parseLoginHost(p.Host)
-	if err != nil || hasUnparsedWorkspaceID(p.Host) {
+	if _, err := parseLoginHost(p.Host); err != nil || hasUnparsedWorkspaceID(p.Host) || hasUnparsedAccountID(p.Host) {
 		return false
 	}
+	fromHost := hostQueryParams(p.Host)
 	for _, id := range []string{p.WorkspaceID, fromHost.WorkspaceID} {
 		if id != "" && id != a.WorkspaceID {
 			return false
