@@ -1,0 +1,25 @@
+
+=== Real mode
+
+>>> musterr [CLI] bundle validate -p other
+Warn: [hostmetadata] failed to fetch host metadata for https://target-host.test, will skip for 1m0s
+Error: cannot resolve bundle auth configuration: the host in the profile (https://profile-host.test) doesn’t match the host configured in the bundle (https://target-host.test)
+
+Name: fake-host-mismatch
+Target: default
+Workspace:
+  Host: https://target-host.test
+
+Found 1 error
+
+=== Fake mode
+
+>>> musterr fake [CLI] bundle validate -p other
+Error: cannot resolve bundle auth configuration: the host in the profile (https://profile-host.test) doesn’t match the host configured in the bundle (https://target-host.test)
+
+Name: fake-host-mismatch
+Target: default
+Workspace:
+  Host: https://target-host.test
+
+Found 1 error

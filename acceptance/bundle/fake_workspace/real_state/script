@@ -1,0 +1,14 @@
+check_recorder
+
+title "A fake deploy keeps its state in the fake's directory"
+trace fake $CLI bundle deploy
+assert_no_requests
+trace find .databricks -maxdepth 1 | sort
+trace find .databricks/fake-workspace -name resources.json
+echo "job id in fake mode: $(fake $CLI bundle summary -o json 2> /dev/null | jq -r '.resources.jobs.foo.id != null')"
+assert_no_requests
+
+title "Real mode does not see the fake's deployment"
+# summary reads the local state, so it shows the fake's job ID if real mode reads the fake's state.
+echo "job id in real mode: $($CLI bundle summary -o json | jq -r '.resources.jobs.foo.id != null')"
+trace $CLI bundle plan

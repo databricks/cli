@@ -1,0 +1,13 @@
+# The harness's test server plays the real workspace the fake stands in for. Recording its
+# requests lets every test check that fake mode sends it none.
+RecordRequests = true
+
+# Job IDs come from the fake, which the harness does not know, so its ID replacements miss them.
+[[Repls]]
+Old = '/jobs/\d+'
+New = '/jobs/[JOB_ID]'
+
+# The fake's directory is named after the host, which carries the test server's port.
+[[Repls]]
+Old = '127\.0\.0\.1_\d+'
+New = '[HOST_KEY]'

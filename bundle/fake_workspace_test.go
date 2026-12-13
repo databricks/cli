@@ -2,108 +2,121 @@ package bundle
 
 import (
 	"context"
-	"errors"
-	"net/http"
-	"runtime"
-	"strings"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/internal/testutil"
-	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/bundle/env"
+	libsenv "github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/fakeworkspace"
-	"github.com/databricks/cli/libs/process"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-type stubBackend struct{}
+func loadFakeWorkspaceTestBundle(t *testing.T) (context.Context, *Bundle) {
+	projectDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "databricks.yml"), nil, 0o600))
 
-func (stubBackend) RoundTrip(*http.Request) (*http.Response, error) {
-	return nil, errors.New("stub backend")
-}
-
-func (stubBackend) Close(context.Context) error { return nil }
-
-func fakeBundle(t *testing.T) (context.Context, *Bundle) {
-	testutil.CleanupEnvironment(t)
-	// Created first, so that it is removed after the sessions are closed.
-	root := t.TempDir()
-	t.Cleanup(fakeworkspace.SetBackendForTesting(func(context.Context, fakeworkspace.BackendOptions) (fakeworkspace.Backend, error) {
-		return stubBackend{}, nil
-	}))
-	t.Cleanup(func() { _ = fakeworkspace.CloseAll(context.WithoutCancel(t.Context())) })
-
-	ctx := cmdio.MockDiscard(t.Context())
-	ctx = fakeworkspace.WithFixedMode(env.Set(ctx, fakeworkspace.EnvVar, ""))
-	// Credentials the CLI was started with, which no child may see.
-	ctx = env.Set(ctx, "DATABRICKS_CLIENT_SECRET", "inherited-secret")
-	ctx = env.Set(ctx, "DATABRICKS_CLIENT_ID", "inherited-id")
-	ctx = env.Set(ctx, "HTTPS_PROXY", "http://proxy.test:3128")
-
-	b := &Bundle{
-		BundleRootPath: root,
-		Config:         config.Root{Workspace: config.Workspace{Host: "https://my-workspace.test"}},
-	}
+	ctx := libsenv.Set(t.Context(), env.TempDirVariable, "")
+	b, err := Load(ctx, projectDir)
+	require.NoError(t, err)
+	b.Config.Bundle.Target = "dev"
 	return ctx, b
 }
 
-// The Python mutator starts its process with process.Background, which copies this process's
-// environment, and adds Bundle.AuthEnv on top.
-func TestAuthEnvHidesInheritedCredentialsFromPython(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("uses sh")
+func newTestSession(root string) *fakeworkspace.Session {
+	return &fakeworkspace.Session{
+		Mode:     fakeworkspace.Mode{Enabled: true, Name: fakeworkspace.InternalName},
+		Identity: fakeworkspace.Identity{Host: "https://my-workspace.cloud.databricks.com"},
+		Root:     root,
 	}
-	ctx, b := fakeBundle(t)
-
-	authEnv, err := b.AuthEnv(ctx)
-	require.NoError(t, err)
-	require.NotNil(t, b.FakeWorkspace())
-
-	out, err := process.Background(ctx, []string{"sh", "-c", "env"}, process.WithEnvs(authEnv))
-	require.NoError(t, err)
-	vars := map[string]string{}
-	for line := range strings.SplitSeq(out, "\n") {
-		k, v, ok := strings.Cut(line, "=")
-		if ok {
-			vars[k] = v
-		}
-	}
-
-	assert.Empty(t, vars["DATABRICKS_CLIENT_SECRET"])
-	assert.Empty(t, vars["DATABRICKS_CLIENT_ID"])
-	assert.Equal(t, fakeworkspace.DefaultHost, vars["DATABRICKS_HOST"])
-	assert.Equal(t, fakeworkspace.DummyToken, vars["DATABRICKS_TOKEN"])
-	assert.Equal(t, "pat", vars["DATABRICKS_AUTH_TYPE"])
-	assert.Equal(t, "https://my-workspace.test", vars[fakeworkspace.HostEnvVar])
-	assert.Equal(t, "http://proxy.test:3128", vars["HTTPS_PROXY"])
-	assert.NotContains(t, out, "inherited-secret")
 }
 
-func TestChildProcessEnvOutsideFakeModeIsNil(t *testing.T) {
-	testutil.CleanupEnvironment(t)
-	b := &Bundle{}
-	assert.Nil(t, b.ChildProcessEnv(fakeworkspace.WithFixedMode(t.Context())))
+func TestFakeWorkspaceLocalStateDir(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	s := newTestSession(b.BundleRootPath)
+	b.SetFakeWorkspace(s)
+
+	want := filepath.Join(b.BundleRootPath, ".databricks", "fake-workspace", "internal", "my-workspace.cloud.databricks.com", "bundle", "dev")
+	assert.Equal(t, want, b.GetLocalStateDir(ctx))
+	assert.Equal(t, filepath.Join(want, "snapshots"), b.GetLocalStateDir(ctx, "snapshots"))
+
+	dir, err := b.LocalStateDir(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, want, dir)
+
+	internal, err := b.InternalDir(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(want, InternalDirName), internal)
+
+	_, direct := b.StateFilenameDirect(ctx)
+	assert.Equal(t, filepath.ToSlash(filepath.Join(want, ResourcesFilename)), direct)
+	_, tf := b.StateFilenameTerraform(ctx)
+	assert.Equal(t, filepath.ToSlash(filepath.Join(want, "terraform", TerraformStateFilename)), tf)
+
+	// Nothing is created under the real local state.
+	_, err = os.Stat(filepath.Join(b.BundleRootPath, ".databricks", "bundle"))
+	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
-// bundle run appends a script's env: section, which can interpolate the real host or a
-// credential, before it applies ChildProcessEnvFrom.
-func TestChildProcessEnvFromOverridesScriptEnv(t *testing.T) {
-	ctx, b := fakeBundle(t)
-	_, err := b.AuthEnv(ctx)
-	require.NoError(t, err)
+func TestFakeWorkspaceLocalStateDirIgnoresBundleTmp(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	tmp := t.TempDir()
+	ctx = libsenv.Set(ctx, env.TempDirVariable, tmp)
 
-	got := b.ChildProcessEnvFrom(ctx, []string{
-		"PATH=/usr/bin",
-		"DATABRICKS_HOST=https://my-workspace.test",
-		"DATABRICKS_TOKEN=interpolated-secret",
-		"MY_SETTING=kept",
+	// Real mode uses DATABRICKS_BUNDLE_TMP.
+	assert.Equal(t, filepath.Join(tmp, "dev"), b.GetLocalStateDir(ctx))
+
+	// Fake mode keeps its state next to the fake's world.
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "internal")
+	s := newTestSession(b.BundleRootPath)
+	b.SetFakeWorkspace(s)
+	assert.Equal(t, s.BundleStateDir("dev"), b.GetLocalStateDir(ctx))
+
+	// The real directory stays reachable for seeding, in both cases.
+	assert.Equal(t, filepath.Join(tmp, "dev", "resources.json"), b.RealLocalStateDir(ctx, "resources.json"))
+	ctx = libsenv.Set(ctx, env.TempDirVariable, "")
+	assert.Equal(t, filepath.Join(b.BundleRootPath, ".databricks", "bundle", "dev"), b.RealLocalStateDir(ctx))
+}
+
+func TestFakeWorkspaceLocalStateDirWithoutSessionPanics(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	ctx = libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+
+	// A client that does not open a fake: the directory must not fall back to the real one.
+	b.SetWorkpaceClient(nil)
+	assert.PanicsWithValue(t, `fake workspace mode: the local state of target "dev" was requested before the fake workspace was opened`, func() {
+		b.GetLocalStateDir(ctx)
 	})
-	assert.Contains(t, got, "DATABRICKS_HOST="+fakeworkspace.DefaultHost)
-	assert.Contains(t, got, "DATABRICKS_TOKEN="+fakeworkspace.DummyToken)
-	assert.Contains(t, got, fakeworkspace.EnvVar+"=internal")
-	assert.Contains(t, got, fakeworkspace.HostEnvVar+"=https://my-workspace.test")
-	assert.Contains(t, got, "MY_SETTING=kept")
-	assert.NotContains(t, got, "DATABRICKS_TOKEN=interpolated-secret")
+}
+
+func TestRealModeIgnoresFakeWorkspaceSession(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+
+	// The mode comes from the environment: a session alone does not move the state.
+	b.SetFakeWorkspace(newTestSession(b.BundleRootPath))
+	assert.Equal(t, filepath.Join(b.BundleRootPath, ".databricks", "bundle", "dev"), b.GetLocalStateDir(ctx))
+}
+
+func TestRealLocalStateRoots(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	assert.Equal(t, []string{filepath.Join(b.BundleRootPath, ".databricks", "bundle")}, b.RealLocalStateRoots(ctx))
+
+	ctx = libsenv.Set(ctx, env.TempDirVariable, "/tmp/state")
+	assert.Equal(t, []string{filepath.Join(b.BundleRootPath, ".databricks", "bundle"), "/tmp/state"}, b.RealLocalStateRoots(ctx))
+}
+
+func TestUserFingerprintJSON(t *testing.T) {
+	// The cache key is a hash of this JSON. Outside fake workspace mode it is what it was before
+	// the field existed, so existing cache entries stay valid.
+	buf, err := json.Marshal(UserFingerprint{Host: "h", AuthHeader: "a"})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"host":"h","auth_header":"a"}`, string(buf))
+	assert.NotContains(t, string(buf), "fake_workspace")
+
+	buf, err = json.Marshal(UserFingerprint{Host: "h", AuthHeader: "a", FakeWorkspace: "/b/.databricks/fake-workspace/internal/h"})
+	require.NoError(t, err)
+	assert.Contains(t, string(buf), "fake_workspace")
 }

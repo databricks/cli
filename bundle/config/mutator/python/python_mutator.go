@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/yamlloader"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
@@ -373,8 +374,9 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 func createCacheDir(ctx context.Context) (string, func(), error) {
 	// b.LocalStateDir doesn't work because target isn't yet selected
 
-	// support the same env variable as in b.LocalStateDir
-	if tempDir, exists := env.TempDir(ctx); exists {
+	// support the same env variable as in b.LocalStateDir. Fake workspace mode does not use it
+	// there either: the directory holds the real deployment's state.
+	if tempDir, exists := env.TempDir(ctx); exists && !fakeworkspace.GetMode(ctx).Enabled {
 		// use 'default' as target name
 		cacheDir := filepath.Join(tempDir, "default", "python")
 

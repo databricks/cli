@@ -1,0 +1,5 @@
+bundle:
+  name: fake-host-mismatch
+
+workspace:
+  host: https://target-host.test

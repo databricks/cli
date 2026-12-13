@@ -1,0 +1,7 @@
+# The real workspace is the harness's test server. The fake runs in the CLI's process.
+Ignore = [".databricks", "*.sha256", "plan-*.txt", "*.plan.json"]
+
+# The fake's directory is named after the host, which carries the test server's port.
+[[Repls]]
+Old = '127\.0\.0\.1_\d+'
+New = '[HOST_KEY]'

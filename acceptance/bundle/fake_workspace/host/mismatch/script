@@ -1,0 +1,13 @@
+# A profile whose host disagrees with the target's fails in fake mode as it does in real mode.
+cat > "$DATABRICKS_CONFIG_FILE" <<EOF
+[other]
+host = https://profile-host.test
+token = dapi-not-a-real-token
+EOF
+
+title "Real mode"
+trace musterr $CLI bundle validate -p other
+
+title "Fake mode"
+trace musterr fake $CLI bundle validate -p other
+assert_no_requests

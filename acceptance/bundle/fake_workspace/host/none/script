@@ -1,0 +1,8 @@
+# No profile, no host and no auth variables: the fake stands in for its default host.
+trace fake $CLI bundle validate
+trace fake $CLI bundle plan
+trace fake $CLI bundle deploy
+assert_no_requests
+
+title "Real mode needs a host"
+trace musterr $CLI bundle validate
