@@ -3,6 +3,7 @@ package fakeworkspace
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/databricks-sdk-go/config"
 )
 
@@ -19,6 +21,10 @@ const DummyToken = "fake-workspace-token"
 // StateDirName is the directory, under the bundle root's .databricks directory, that holds
 // everything the fake workspace mode writes.
 const StateDirName = "fake-workspace"
+
+// retryTimeoutSeconds bounds how long the SDK retries a request the fake answers with a
+// retriable status. The fake answers at once, so waiting minutes would only hide its error.
+const retryTimeoutSeconds = 10
 
 // Session is the fake standing in for one workspace, for the length of this process.
 type Session struct {
@@ -30,15 +36,36 @@ type Session struct {
 	Root string
 
 	backend Backend
+	lock    *dirLock
 }
 
 var (
 	sessionsMu sync.Mutex
 	sessions   = map[string]*Session{}
+
+	// startBackend starts the backend of a session. Tests replace it with SetBackendForTesting.
+	startBackend = newBackend
 )
+
+// SetBackendForTesting makes Open start sessions with start instead of the backend the mode
+// selects. It returns a function that restores the previous behavior.
+func SetBackendForTesting(start func(ctx context.Context, opts BackendOptions) (Backend, error)) (restore func()) {
+	sessionsMu.Lock()
+	defer sessionsMu.Unlock()
+	prev := startBackend
+	startBackend = start
+	return func() {
+		sessionsMu.Lock()
+		defer sessionsMu.Unlock()
+		startBackend = prev
+	}
+}
 
 // Open returns the fake standing in for the workspace id, starting it on first use. Every
 // client of this process that targets the same workspace from the same root shares it.
+//
+// Starting a session takes the lock on its directory, so that one command at a time uses the
+// fake, and prints one line to stderr naming the host the fake stands in for.
 func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 	mode := GetMode(ctx)
 	if !mode.Enabled {
@@ -61,29 +88,46 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 		return existing, nil
 	}
 
-	backend, err := newBackend(ctx, BackendOptions{
+	lock, err := acquireDirLock(ctx, s.Dir())
+	if err != nil {
+		return nil, err
+	}
+
+	backend, err := startBackend(ctx, BackendOptions{
 		Name:     mode.Name,
 		Identity: id,
 		Dir:      s.BackendDir(),
 	})
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, lock.release())
 	}
 	s.backend = backend
+	s.lock = lock
 	sessions[key] = s
+
+	cmdio.LogString(ctx, Announcement(mode, id.Host))
 	return s, nil
 }
 
-// CloseAll closes every fake this process opened. A command calls it once, when it ends,
-// whether it succeeded or not: a failed deploy has still changed the fake.
+// Announcement is the line a command prints to stderr when it starts using a fake.
+func Announcement(mode Mode, host string) string {
+	return fmt.Sprintf("Using fake workspace %q in place of %s", mode.Name, host)
+}
+
+// CloseAll closes every fake this process opened and releases their locks. A command calls it
+// once, when it ends, whether it succeeded or not: a failed deploy has still changed the fake.
+// Calling it again does nothing.
 func CloseAll(ctx context.Context) error {
 	sessionsMu.Lock()
 	defer sessionsMu.Unlock()
 
 	var errs []error
 	for key, s := range sessions {
-		errs = append(errs, s.backend.Close(ctx))
 		delete(sessions, key)
+		if err := s.backend.Close(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("saving the fake workspace for %s: %w", s.Identity.Host, err))
+		}
+		errs = append(errs, s.lock.release())
 	}
 	return errors.Join(errs...)
 }
@@ -119,6 +163,8 @@ func (s *Session) NewConfig() *config.Config {
 		WorkspaceID: s.Identity.WorkspaceID,
 		Token:       DummyToken,
 		AuthType:    "pat",
+
+		RetryTimeoutSeconds: retryTimeoutSeconds,
 
 		// An empty list makes the SDK use its default loaders, which read the environment
 		// and .databrickscfg.
