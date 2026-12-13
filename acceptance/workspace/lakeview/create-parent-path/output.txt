@@ -1,0 +1,3 @@
+
+=== lakeview create --parent-path is not accepted
+Error: unknown flag: --parent-path

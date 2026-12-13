@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,8 +33,8 @@ func TestColorPin_Swatch(t *testing.T) {
 			if ce.name == "term-dumb" && runtime.GOOS == "windows" {
 				t.Skip("termenv ignores TERM on Windows")
 			}
-			tm := termtest.RunWith(t, termtest.Options{Env: ce.env, ColorFromEnv: true, MapNewline: true}, func(ctx context.Context) (struct{}, error) {
-				_, screen := termtest.Streams(ctx)
+			tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Env: ce.env, ColorFromEnv: true, MapNewline: true}, func(ctx context.Context) (struct{}, error) {
+				_, screen := cmdiotest.Streams(ctx)
 				r, color := cmdio.NewRenderer(ctx, screen)
 				cmdio.LogString(ctx, fmt.Sprintf("renderer color: %t", color))
 				cmdio.LogString(ctx, "helpers: "+cmdio.Red(ctx, "red")+" "+cmdio.Green(ctx, "green")+" "+cmdio.Blue(ctx, "blue")+" "+
@@ -46,7 +47,7 @@ func TestColorPin_Swatch(t *testing.T) {
 			})
 			_, err := tm.Result()
 			require.NoError(t, err)
-			tm.GoldenStyled("01-swatch")
+			goldenStyled(t, tm, "01-swatch")
 		})
 	}
 }
@@ -59,16 +60,16 @@ func TestColorPin_Select(t *testing.T) {
 		t.Run(ce.name, func(t *testing.T) {
 			t.Parallel()
 			skipIfTERMIgnored(t, ce)
-			tm := termtest.RunWith(t, termtest.Options{Env: ce.env, ColorFromEnv: true}, func(ctx context.Context) (string, error) {
+			tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Env: ce.env, ColorFromEnv: true}, func(ctx context.Context) (string, error) {
 				return cmdio.SelectOrdered(ctx, pinItems(), "Pick an item")
 			})
 			if !tm.WaitForOrExit("gamma") {
 				_, err := tm.Result()
-				termtest.GoldenText(t, "01-not-shown", fmt.Sprintf("err: %v", err))
+				goldenText(t, "01-not-shown", fmt.Sprintf("err: %v", err))
 				return
 			}
-			tm.GoldenStyled("01-initial")
-			tm.Type(termtest.KeyEnter)
+			goldenStyled(t, tm, "01-initial")
+			tm.Type(termemu.KeyEnter)
 			_, err := tm.Result()
 			require.NoError(t, err)
 		})
@@ -83,17 +84,17 @@ func TestColorPin_Prompt(t *testing.T) {
 		t.Run(ce.name, func(t *testing.T) {
 			t.Parallel()
 			skipIfTERMIgnored(t, ce)
-			tm := termtest.RunWith(t, termtest.Options{Env: ce.env, ColorFromEnv: true}, func(ctx context.Context) (string, error) {
+			tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Env: ce.env, ColorFromEnv: true}, func(ctx context.Context) (string, error) {
 				return cmdio.RunPrompt(ctx, cmdio.PromptOptions{Label: "Workspace name"})
 			})
 			if !tm.WaitForOrExit("Workspace name") {
 				_, err := tm.Result()
-				termtest.GoldenText(t, "01-not-shown", fmt.Sprintf("err: %v", err))
+				goldenText(t, "01-not-shown", fmt.Sprintf("err: %v", err))
 				return
 			}
 			typeKeys(tm, "dev")
-			tm.GoldenStyled("01-typed")
-			tm.Type(termtest.KeyEnter)
+			goldenStyled(t, tm, "01-typed")
+			tm.Type(termemu.KeyEnter)
 			_, err := tm.Result()
 			require.NoError(t, err)
 		})
@@ -112,7 +113,7 @@ func TestColorPin_Spinner(t *testing.T) {
 			stop := make(chan struct{})
 			stopOnce := sync.OnceFunc(func() { close(stop) })
 			t.Cleanup(stopOnce)
-			tm := termtest.RunWith(t, termtest.Options{Env: ce.env, ColorFromEnv: true, MapNewline: true, Normalize: blankSpinnerFrames}, func(ctx context.Context) (struct{}, error) {
+			tm := cmdiotest.StartOnPipetermWith(t, cmdiotest.Options{Env: ce.env, ColorFromEnv: true, MapNewline: true}, func(ctx context.Context) (struct{}, error) {
 				// The line comes before the spinner starts. A spinner frame drawn
 				// first leaves the line on the frame's row, and the spinner never
 				// redraws that row, so the golden could not converge.
@@ -123,8 +124,8 @@ func TestColorPin_Spinner(t *testing.T) {
 				sp.Close()
 				return struct{}{}, nil
 			})
-			tm.WaitFor("spinner started")
-			tm.GoldenStyled("01-running")
+			tm.WaitForScreen("spinner started")
+			golden(t, tm, "01-running.styled.golden", func(*termemu.Snapshot) string { return blankSpinnerFrames(tm.SnapshotStyled()) })
 			stopOnce()
 			_, err := tm.Result()
 			require.NoError(t, err)

@@ -82,6 +82,11 @@ func TestChildEnvironmentAppliesEnvLast(t *testing.T) {
 	assert.Equal(t, []string{"HOME=/home/u", "NO_COLOR=0", "TERM=dumb"}, got)
 }
 
+// The replay directory is the harness's instruction to ptytest, not to the program.
+func TestCanonicalEnvDropsReplayDir(t *testing.T) {
+	assert.Equal(t, []string{"HOME=/home/u"}, canonicalEnv([]string{replayDirEnv + "=/tmp/replay", "HOME=/home/u"}))
+}
+
 // The binary pins what termenv reads for color. FORCE_COLOR is not one of them:
 // termenv never reads it, and the harness removes it from its own environment.
 func TestCanonicalEnvKeepsForceColor(t *testing.T) {
@@ -172,4 +177,12 @@ func TestPinnedCIVarsMatchHarnessScript(t *testing.T) {
 	slices.Sort(pinnedCI)
 	slices.Sort(fromScript)
 	assert.Equal(t, pinnedCI, fromScript)
+}
+
+// The replay's title is the test's directory below the harness's replay root, even
+// when the test's own path holds "ptytest".
+func TestReplayTitleIsTestDirectory(t *testing.T) {
+	assert.Equal(t, "cmd/selftest/tui/spinner", replayTitle(filepath.FromSlash("/src/cli/acceptance/build/ptytest/cmd/selftest/tui/spinner")))
+	assert.Equal(t, "selftest/ptytest", replayTitle(filepath.FromSlash("/src/cli/acceptance/build/ptytest/selftest/ptytest")))
+	assert.Equal(t, "replays", replayTitle(filepath.FromSlash("/tmp/replays")))
 }

@@ -63,13 +63,23 @@
 // that kill (see package tape). A method's context bounds it: a canceled context
 // ends the step with the context's error, and the program keeps running.
 //
-// Esc. A write of a lone Esc, by Key or Type, is followed by EscDisambiguationDelay
-// (100ms) before the next write. That lowers the chance that the program reads the Esc and the next bytes
-// in one read, which bubbletea would decode as an Alt-modified key; it does not
-// prevent that read.
+// Esc. A write of a lone Esc, by Key or Type, is followed by
+// [termemu.EscDisambiguationDelay] before the next write; see the constant for its
+// value and why. That lowers the chance that the program reads the Esc and the
+// next bytes in one read, which bubbletea would decode as an Alt-modified key; it
+// does not prevent that read.
 //
 // Snapshot names. Snapshot is an immediate capture that commits the held run, as
 // the tape's snapshot --now does. SettleSnapshot settles first, as snapshot does.
 // Preview is an immediate capture that changes nothing, for a Go caller that reads
 // while the program may still write.
+//
+// Recording. Record subscribes to the screen for the whole run and collects a
+// Recording: the frames the screen showed at the points a wait would accept, and the
+// input, resizes, signals, exit and marks of the run in full. The Driver writes its
+// own steps to the Recorder in Options, and a Go caller or the tape runner stops it
+// after the output has drained. A frame is sampled at the default FrameGap (20ms),
+// whatever Options.FrameGap is, so a screen that changes without a 20ms pause has
+// no frame until it pauses; the recording never
+// renders, and the frames are copies taken under the screen's lock.
 package driver

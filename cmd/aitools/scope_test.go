@@ -291,7 +291,7 @@ func TestResolveScopeForUpdateBothFlagsBothInstalled(t *testing.T) {
 	installProjectState(t, projectDir)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal, installer.ScopeProject}, scopes)
 }
@@ -301,7 +301,7 @@ func TestResolveScopeForUpdateBothFlagsOnlyGlobalInstalled(t *testing.T) {
 	installGlobalState(t, globalDir)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
@@ -312,7 +312,7 @@ func TestResolveScopeForUpdateBothFlagsOnlyProjectInstalled(t *testing.T) {
 	ctx := nonInteractiveCtx(t)
 
 	// Only project is installed, so only project is returned.
-	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeProject}, scopes)
 }
@@ -322,7 +322,7 @@ func TestResolveScopeForUpdateBothFlagsNeitherInstalled(t *testing.T) {
 	ctx := nonInteractiveCtx(t)
 
 	// Neither installed: falls through to global for legacy detection.
-	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
@@ -332,7 +332,7 @@ func TestResolveScopeForUpdateProjectFlagWithState(t *testing.T) {
 	installProjectState(t, projectDir)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, true, false, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, true, false, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeProject}, scopes)
 }
@@ -342,7 +342,7 @@ func TestResolveScopeForUpdateGlobalFlagWithState(t *testing.T) {
 	installGlobalState(t, globalDir)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
@@ -351,7 +351,7 @@ func TestResolveScopeForUpdateProjectFlagNoInstall(t *testing.T) {
 	globalDir, projectDir := setupScopeTest(t)
 	ctx := nonInteractiveCtx(t)
 
-	_, err := resolveScopeForUpdate(ctx, true, false, globalDir, projectDir)
+	_, err := resolveScopeForUpdate(ctx, true, false, globalDir, projectDir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no project-scoped skills found")
 	assert.Contains(t, err.Error(), "install --scope=project")
@@ -364,7 +364,7 @@ func TestResolveScopeForUpdateGlobalFlagNoInstall(t *testing.T) {
 	ctx := nonInteractiveCtx(t)
 
 	// Global flag always passes through to installer layer (for legacy install detection).
-	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
@@ -374,7 +374,7 @@ func TestResolveScopeForUpdateNoFlagsGlobalOnly(t *testing.T) {
 	installGlobalState(t, globalDir)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
@@ -384,7 +384,7 @@ func TestResolveScopeForUpdateNoFlagsProjectOnly(t *testing.T) {
 	installProjectState(t, projectDir)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeProject}, scopes)
 }
@@ -395,7 +395,7 @@ func TestResolveScopeForUpdateNoFlagsBothNonInteractive(t *testing.T) {
 	installProjectState(t, projectDir)
 	ctx := nonInteractiveCtx(t)
 
-	_, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir)
+	_, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "skills are installed in both global and project scopes")
 	assert.Contains(t, err.Error(), "--scope=global")
@@ -419,7 +419,7 @@ func TestResolveScopeForUpdateNoFlagsBothInteractive(t *testing.T) {
 	ctx, done := interactiveCtx(t)
 	defer done()
 
-	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.True(t, promptCalled)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
@@ -442,7 +442,7 @@ func TestResolveScopeForUpdateNoFlagsBothAgentCaller(t *testing.T) {
 	}
 
 	ctx, stderr := interactiveCtxWithStderr(t)
-	_, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir)
+	_, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, nil)
 	require.EqualError(t, err, "skills are installed in both global and project scopes; use --scope=global, --scope=project, or --scope=both to specify which to update")
 	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, classifyInstallError(err))
 	assert.Equal(t, "No prompts shown because a coding agent (claude-code) was detected.\n", stderr.String())
@@ -453,9 +453,52 @@ func TestResolveScopeForUpdateNoFlagsNeitherInstalled(t *testing.T) {
 	ctx := nonInteractiveCtx(t)
 
 	// Falls through to global so the installer layer can handle legacy installs.
-	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
+}
+
+// The install state picks the scopes: a plugin installed outside aitools in
+// another scope does not make the choice ambiguous.
+func TestResolveScopeForUpdateUnrecordedScopesWithState(t *testing.T) {
+	globalDir, projectDir := setupScopeTest(t)
+	installProjectState(t, projectDir)
+	ctx := nonInteractiveCtx(t)
+
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, []string{installer.ScopeGlobal})
+	require.NoError(t, err)
+	assert.Equal(t, []string{installer.ScopeProject}, scopes)
+
+	// A scope flag still needs install state in a scope that has none.
+	globalDir, projectDir = setupScopeTest(t)
+	installGlobalState(t, globalDir)
+	_, err = resolveScopeForUpdate(ctx, true, false, globalDir, projectDir, []string{installer.ScopeProject})
+	assert.ErrorIs(t, err, installer.ErrNothingInstalled)
+}
+
+// Without install state, the scopes of the plugins installed outside aitools
+// are checked.
+func TestResolveScopeForUpdateUnrecordedScopesWithoutState(t *testing.T) {
+	tests := []struct {
+		name       string
+		project    bool
+		global     bool
+		unrecorded []string
+		want       []string
+	}{
+		{"project, no flags", false, false, []string{installer.ScopeProject}, []string{installer.ScopeProject}},
+		{"both, no flags", false, false, []string{installer.ScopeGlobal, installer.ScopeProject}, []string{installer.ScopeGlobal, installer.ScopeProject}},
+		{"project, project flag", true, false, []string{installer.ScopeProject}, []string{installer.ScopeProject}},
+		{"both, both flags", true, true, []string{installer.ScopeGlobal, installer.ScopeProject}, []string{installer.ScopeGlobal, installer.ScopeProject}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			globalDir, projectDir := setupScopeTest(t)
+			scopes, err := resolveScopeForUpdate(nonInteractiveCtx(t), tc.project, tc.global, globalDir, projectDir, tc.unrecorded)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, scopes)
+		})
+	}
 }
 
 // --- resolveScopeForUninstall tests ---
@@ -606,7 +649,7 @@ func TestResolveScopeForUpdateGlobalFlagLegacyInstall(t *testing.T) {
 	ctx := nonInteractiveCtx(t)
 
 	// Global flag should pass through to installer layer, not block on missing state.
-	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
@@ -633,7 +676,7 @@ func TestResolveScopeForUpdateBothFlagsLegacyGlobal(t *testing.T) {
 	ctx := nonInteractiveCtx(t)
 
 	// Legacy global has no state, so only project (which has state) is included.
-	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir)
+	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, projectDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeProject}, scopes)
 }
@@ -657,7 +700,7 @@ func TestResolveScopeForUpdateProjectFlagHintsUpdate(t *testing.T) {
 	ctx := nonInteractiveCtx(t)
 
 	// Project flag with no project state should hint about global using "update" verb.
-	_, err := resolveScopeForUpdate(ctx, true, false, globalDir, projectDir)
+	_, err := resolveScopeForUpdate(ctx, true, false, globalDir, projectDir, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "with --scope=global to update those")
 }
@@ -735,7 +778,7 @@ func TestResolveScopeForUpdateNoFlagsFromHomeDirInteractive(t *testing.T) {
 		return nil, nil
 	}
 
-	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, globalDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, false, globalDir, globalDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }
@@ -781,7 +824,7 @@ func TestResolveScopeForExplicitProjectFromHomeDirWithGlobalState(t *testing.T) 
 	installGlobalState(t, globalDir)
 	ctx := nonInteractiveCtx(t)
 
-	_, err := resolveScopeForUpdate(ctx, true, false, globalDir, globalDir)
+	_, err := resolveScopeForUpdate(ctx, true, false, globalDir, globalDir, nil)
 	require.ErrorIs(t, err, installer.ErrNothingInstalled)
 	assert.Contains(t, err.Error(), "Global skills are installed")
 
@@ -795,7 +838,7 @@ func TestResolveScopeForExplicitGlobalFromHomeDirWithProjectState(t *testing.T) 
 	installProjectState(t, globalDir)
 	ctx := nonInteractiveCtx(t)
 
-	_, err := resolveScopeForUpdate(ctx, false, true, globalDir, globalDir)
+	_, err := resolveScopeForUpdate(ctx, false, true, globalDir, globalDir, nil)
 	require.ErrorIs(t, err, installer.ErrNothingInstalled)
 	assert.Contains(t, err.Error(), "Project-scoped skills are installed")
 
@@ -808,7 +851,7 @@ func TestResolveScopeForExplicitGlobalFromHomeDirWithNoStateAllowsLegacy(t *test
 	globalDir, _ := setupScopeTest(t)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, globalDir)
+	scopes, err := resolveScopeForUpdate(ctx, false, true, globalDir, globalDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 
@@ -822,7 +865,7 @@ func TestResolveScopeForUpdateBothFlagsFromHomeDirUpdatesGlobalOnce(t *testing.T
 	installGlobalState(t, globalDir)
 	ctx := nonInteractiveCtx(t)
 
-	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, globalDir)
+	scopes, err := resolveScopeForUpdate(ctx, true, true, globalDir, globalDir, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{installer.ScopeGlobal}, scopes)
 }

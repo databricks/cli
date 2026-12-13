@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// defaultFrameGap is FrameGap when it is unset, and the gap a Recorder judges
+// frames by, so a recording keeps the frames a wait would accept.
+const defaultFrameGap = 20 * time.Millisecond
+
 // Options tunes a Driver. A zero duration selects the default shown on the field.
 // A negative duration is refused by New.
 type Options struct {
@@ -37,6 +41,10 @@ type Options struct {
 	// may be nil. It is an option rather than a Terminal method, which keeps the
 	// interface minimal: only failure reports use the bytes.
 	RawTail func() []byte
+	// Recorder, if set, receives the input, resizes, signals and exit this Driver
+	// performs, and the frames its captures return. The caller starts it with
+	// Record and stops it after the run's output has drained. It may be nil.
+	Recorder *Recorder
 }
 
 // validate refuses a negative duration. Zero is not refused: it selects the
@@ -65,7 +73,7 @@ func (o Options) withDefaults() Options {
 	o.SettleWindow = orDefault(o.SettleWindow, 300*time.Millisecond)
 	o.SettleMax = orDefault(o.SettleMax, 5*time.Second)
 	o.ExitTimeout = orDefault(o.ExitTimeout, 10*time.Second)
-	o.FrameGap = orDefault(o.FrameGap, 20*time.Millisecond)
+	o.FrameGap = orDefault(o.FrameGap, defaultFrameGap)
 	o.NoFrameTimeout = orDefault(o.NoFrameTimeout, 2*time.Second)
 	return o
 }
