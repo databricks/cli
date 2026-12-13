@@ -2528,31 +2528,34 @@ func TestNoAgentsMessageKeepsTheRunsScopeAndMode(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Install one, then re-run 'databricks aitools install --scope=project --skills-only'. To set up an agent that was not detected, name it: databricks aitools install --scope=project --skills-only --agents=<name>")
 }
 
-// Without an agent, --path is the way to get the skill files, so the message
-// suggests it.
-func TestNoAgentsMessageSuggestsPath(t *testing.T) {
+// An agent found but not usable in this scope is better served by another
+// scope than by --path, so the message does not suggest --path.
+func TestNoAgentsMessageSkipsPathWhenAnAgentIsFound(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeGlobal})
-	assert.Contains(t, stderr.String(), "To write the skill files to a directory instead, run: databricks aitools install --path=<dir>")
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeProject})
+	assert.Contains(t, stderr.String(), "Install one, then re-run")
+	assert.NotContains(t, stderr.String(), "--path")
 }
 
-// The --path command keeps only the flags --path uses: it ignores --scope and
-// rejects --skills-only.
-func TestNoAgentsMessagePathCommandKeepsOnlySkillsAndExperimental(t *testing.T) {
-	const prefix = "To write the skill files to a directory instead, run: "
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeProject, skillsOnly: true, skills: "databricks-zerobus-ingest", experimental: true})
-	assert.Contains(t, stderr.String(), prefix+"databricks aitools install --skills=databricks-zerobus-ingest --experimental --path=<dir>")
+// A --skills value that cannot be printed literally becomes a placeholder in
+// the --path command, which still leaves out --skills-only.
+func TestNoAgentsMessagePathCommandWithUnprintableSkills(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
 
-	var pathLine string
-	for line := range strings.SplitSeq(stderr.String(), "\n") {
-		if strings.HasPrefix(line, prefix) {
-			pathLine = line
-		}
-	}
-	require.NotEmpty(t, pathLine)
-	assert.NotContains(t, pathLine, "--skills-only")
-	assert.NotContains(t, pathLine, "--scope")
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeGlobal, skillsOnly: true, skills: "a\x01b", experimental: true})
+	assert.Contains(t, stderr.String(), "To write the skill files to a directory instead, run: databricks aitools install --experimental --skills=<names> --path=<dir>\n")
 }
 
 // --skills-only detects agents by their config dir, so the message must not

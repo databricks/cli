@@ -6,7 +6,7 @@ No supported coding agents found on PATH.
 
 Supported: Claude Code, Cursor, Codex CLI, OpenCode, GitHub Copilot, Antigravity, Pi, Gemini CLI, Goose, Kiro.
 Install one, then re-run 'databricks aitools install --scope=global'. To set up an agent that was not detected, name it: databricks aitools install --scope=global --agents=<name>
-To write the skill files to a directory instead, run: databricks aitools install --path=<dir>
+To write raw skill files to a directory instead of installing the plugin, run: databricks aitools install --path=<dir>
 Error: nothing was installed; follow the steps above
 
 Exit code: 1
