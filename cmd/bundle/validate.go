@@ -59,16 +59,12 @@ func renderHTMLOutput(cmd *cobra.Command, b *bundle.Bundle, plan *deployplan.Pla
 	if err != nil {
 		return err
 	}
-	data := canvas.Data{
+	return canvas.Render(cmd.OutOrStdout(), canvas.Data{
 		Command:    strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" "),
 		CLIVersion: build.GetInfo().Version,
 		Bundle:     config,
-	}
-	// A nil plan in the interface would be printed as "plan": null.
-	if plan != nil {
-		data.Plan = plan
-	}
-	return canvas.Render(cmd.OutOrStdout(), data)
+		Plan:       plan,
+	})
 }
 
 // checkIncludeReferences rejects --include-references for an output format

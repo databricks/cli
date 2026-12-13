@@ -2,7 +2,8 @@
 // between them as arrows, and an inspector for whatever is selected. Plain JavaScript, no dependencies.
 //
 // The input is the element #bundle-data: { command, cli_version, bundle, plan? }, where bundle is the output of
-// "bundle summary --output json --include-locations --include-references" and plan that of "bundle plan --output json".
+// "bundle summary --output json --include-locations --include-references", and plan holds, for each entry of the
+// deployment plan, its action and the fields that change.
 (() => {
   'use strict';
 

@@ -21,3 +21,18 @@ trace env DATABRICKS_OUTPUT_FORMAT=html $CLI bundle validate
 title "bundle plan adds the plan"
 $CLI bundle plan -o html > plan.html
 trace page_data plan.html | jq '{command, actions: (.plan.plan | map_values(.action))}'
+
+title "Of a plan entry, the page embeds only what it draws"
+trace page_data plan.html | jq -c '.plan.plan["resources.jobs.nightly"] | keys'
+
+title "A sensitive value is in neither page"
+cd sensitive
+export BUNDLE_VAR_api_key=value-that-must-stay-out
+# The page cannot count on the plan to redact: the plan's JSON holds the value.
+trace $CLI bundle plan -o json | jq -r '.plan["resources.secrets.api_key"].new_state.value.value'
+$CLI bundle summary -o html > page.html
+$CLI bundle plan -o html > plan.html
+trace contains.py '!value-that-must-stay-out' < page.html > /dev/null
+trace contains.py '!value-that-must-stay-out' < plan.html > /dev/null
+trace page_data page.html | jq '{variables: (.bundle.variables | map_values(.value)), secret: .bundle.resources.secrets.api_key.value}'
+trace page_data plan.html | jq -c '.plan.plan["resources.secrets.api_key"]'

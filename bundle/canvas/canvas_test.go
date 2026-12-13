@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,18 +50,66 @@ func TestRenderEmbedsData(t *testing.T) {
 	assert.NotContains(t, embeddedData(t, page), "<")
 }
 
-func TestRenderWithPlan(t *testing.T) {
-	var buf bytes.Buffer
-	err := Render(&buf, Data{
-		Command: "bundle plan",
-		Bundle:  map[string]any{},
-		Plan:    map[string]any{"plan": map[string]any{"resources.jobs.foo": map[string]any{"action": "create"}}},
-	})
-	require.NoError(t, err)
+// A plan can hold a sensitive value in plain text in the planned state, and
+// nothing guarantees that the values of a change are redacted. The page embeds
+// neither.
+func TestRenderWithPlanLeavesOutSensitiveValues(t *testing.T) {
+	plan := &deployplan.Plan{
+		Plan: map[string]*deployplan.PlanEntry{
+			"resources.secrets.api": {
+				Action:      deployplan.Update,
+				NewState:    &structvar.StructVarJSON{Value: json.RawMessage(`{"name":"api","value":"planned-secret"}`)},
+				RemoteState: map[string]any{"name": "api", "value": "remote-secret"},
+				Changes: deployplan.Changes{
+					"value":   {Action: deployplan.Update, Old: "old-secret", New: "new-secret", Remote: "remote-secret"},
+					"comment": {Action: deployplan.Update, Old: "before", New: "after"},
+				},
+			},
+			"resources.jobs.foo": {
+				Action:   deployplan.Create,
+				NewState: &structvar.StructVarJSON{Value: json.RawMessage(`{"name":"planned-job-name"}`)},
+			},
+		},
+	}
 
-	var got map[string]any
-	require.NoError(t, json.Unmarshal([]byte(embeddedData(t, buf.String())), &got))
-	assert.Contains(t, got, "plan")
+	var buf bytes.Buffer
+	require.NoError(t, Render(&buf, Data{Command: "bundle plan", Bundle: map[string]any{}, Plan: plan}))
+	page := buf.String()
+
+	for _, secret := range []string{"planned-secret", "remote-secret", "old-secret", "new-secret"} {
+		assert.NotContains(t, page, secret)
+	}
+	// The planned and the remote state are not drawn, so they are not embedded
+	// for any resource.
+	assert.NotContains(t, page, "planned-job-name")
+	assert.NotContains(t, page, "new_state")
+	assert.NotContains(t, page, "remote_state")
+
+	var got struct {
+		Plan struct {
+			Plan map[string]struct {
+				Action  string
+				Changes map[string]struct{ Action, Old, New, Remote string }
+			}
+		}
+	}
+	require.NoError(t, json.Unmarshal([]byte(embeddedData(t, page)), &got))
+	assert.Equal(t, "create", got.Plan.Plan["resources.jobs.foo"].Action)
+
+	secret := got.Plan.Plan["resources.secrets.api"]
+	assert.Equal(t, "update", secret.Action)
+	assert.Equal(t, "[redacted]", secret.Changes["value"].Old)
+	assert.Equal(t, "[redacted]", secret.Changes["value"].New)
+	assert.Equal(t, "[redacted]", secret.Changes["value"].Remote)
+	assert.Equal(t, "before", secret.Changes["comment"].Old)
+	assert.Equal(t, "after", secret.Changes["comment"].New)
+}
+
+func TestMaskKeepsWhatCarriesNoSecret(t *testing.T) {
+	assert.Nil(t, mask(nil))
+	assert.Empty(t, mask(""))
+	assert.Equal(t, "[redacted]", mask("value"))
+	assert.Equal(t, "[redacted]", mask(42))
 }
 
 // The page has to work from a file on a laptop without a network.

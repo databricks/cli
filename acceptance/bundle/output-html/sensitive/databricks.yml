@@ -1,0 +1,28 @@
+bundle:
+  name: sensitive_values
+
+variables:
+  catalog:
+    default: main
+  api_key:
+    description: Passed via BUNDLE_VAR_api_key. Sensitive, because it is the value of a secret.
+    sensitive: true
+  api_header:
+    description: A sensitive variable built from another one.
+    sensitive: true
+    default: "Bearer ${var.api_key}"
+
+resources:
+  schemas:
+    settings:
+      name: settings
+      catalog_name: ${var.catalog}
+
+  secrets:
+    # The reference to the schema matters: with it, the plan's JSON holds the
+    # secret's value in plain text in new_state.
+    api_key:
+      name: api_key
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.settings.name}
+      value: ${var.api_key}

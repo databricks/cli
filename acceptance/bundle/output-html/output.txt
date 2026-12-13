@@ -85,3 +85,30 @@ Validation OK!
     "resources.volumes.landing": "create"
   }
 }
+
+=== Of a plan entry, the page embeds only what it draws
+
+>>> page_data plan.html
+["action"]
+
+=== A sensitive value is in neither page
+
+>>> [CLI] bundle plan -o json
+value-that-must-stay-out
+
+>>> contains.py !value-that-must-stay-out
+
+>>> contains.py !value-that-must-stay-out
+
+>>> page_data page.html
+{
+  "variables": {
+    "api_header": "[redacted]",
+    "api_key": "[redacted]",
+    "catalog": "main"
+  },
+  "secret": "[redacted]"
+}
+
+>>> page_data plan.html
+{"action":"create"}
