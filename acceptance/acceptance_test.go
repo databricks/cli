@@ -54,6 +54,7 @@ var (
 	LogConfig        bool
 	UseVersion       string
 	CLIPath          string
+	WheelPath        string
 	WorkspaceTmpDir  bool
 	WorkspaceTmpRoot string
 	OnlyOutTestToml  bool
@@ -88,6 +89,7 @@ func init() {
 	flag.BoolVar(&LogConfig, "logconfig", false, "Log merged for each test case")
 	flag.StringVar(&UseVersion, "useversion", "", "Download previously released version of CLI and use it to run the tests")
 	flag.StringVar(&CLIPath, "clipath", "", "Use the CLI binary at this path instead of building from source (e.g. a CLI built from main for regression comparison)")
+	flag.StringVar(&WheelPath, "wheelpath", "", "Use the databricks-bundles wheel at this path instead of building it from python/ (e.g. a wheel built from main for regression comparison)")
 
 	// DABs in the workspace runs on the workspace file system. This flags does the same for acceptance tests
 	// to simulate an identical environment.
@@ -377,7 +379,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		})
 	}
 
-	vendoredPyPackages, err := filepath.Abs("../libs/vendored_py_packages")
+	vendoredPyPackages, err := filepath.Abs(filepath.Join("..", vendoredPyPackagesDir))
 	require.NoError(t, err)
 	t.Setenv("VENDORED_PY_PACKAGES", vendoredPyPackages)
 	repls.SetPath(vendoredPyPackages, "[VENDORED_PY_PACKAGES]")
@@ -386,8 +388,14 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	t.Setenv("UV_FIND_LINKS", vendoredPyPackages)
 	t.Setenv("UV_OFFLINE", "true")
 
+	// A prebuilt wheel (e.g. built from main) replaces the one built from python/ on this
+	// branch, as -clipath does for the CLI.
 	wheelPath := ""
-	if !skipToolBuilds {
+	if WheelPath != "" {
+		// Scripts read the path in the temporary directory of their test.
+		wheelPath, err = filepath.Abs(WheelPath)
+		require.NoError(t, err)
+	} else if !skipToolBuilds {
 		wheelPath = buildDatabricksBundlesWheel(t, buildDir)
 	}
 	if wheelPath != "" {
