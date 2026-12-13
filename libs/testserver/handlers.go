@@ -1430,6 +1430,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GroupsCreate(req)
 	})
 	addServicePrincipalHandlers(server)
+	addNotificationDestinationHandlers(server)
 
 	// Database Instances:
 

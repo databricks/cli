@@ -15,8 +15,10 @@ const (
 	AssumedInstancePool     = "instance_pool"
 	AssumedJob              = "job"
 	AssumedServicePrincipal = "service_principal"
-	AssumedVolume           = "volume"
-	AssumedWarehouse        = "warehouse"
+
+	AssumedNotificationDestination = "notification_destination"
+	AssumedVolume                  = "volume"
+	AssumedWarehouse               = "warehouse"
 )
 
 // ErrCannotAssume is returned for a kind of object Assume cannot make.
@@ -131,6 +133,23 @@ var assumables = map[string]assumable{
 			return s.ServicePrincipalsCreate(assumeRequest(map[string]any{
 				"displayName": name,
 				"active":      true,
+			})), nil
+		},
+	},
+	AssumedNotificationDestination: {
+		find: func(s *FakeWorkspace, name string) []string {
+			var ids []string
+			for id, d := range s.NotificationDestinations {
+				if d.DisplayName == name {
+					ids = append(ids, id)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.NotificationDestinationsCreate(assumeRequest(map[string]any{
+				"display_name": name,
+				"config":       map[string]any{"email": map[string]any{"addresses": []string{}}},
 			})), nil
 		},
 	},

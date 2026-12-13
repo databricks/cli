@@ -37,6 +37,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
@@ -352,6 +353,9 @@ type FakeWorkspace struct {
 
 	// ServicePrincipals are the workspace's SCIM service principals, by ID.
 	ServicePrincipals map[string]iam.ServicePrincipal
+
+	// NotificationDestinations are the workspace's notification destinations, by ID.
+	NotificationDestinations map[string]settings.NotificationDestination
 
 	Repos map[string]workspace.RepoInfo
 

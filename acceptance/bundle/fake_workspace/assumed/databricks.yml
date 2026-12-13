@@ -35,11 +35,17 @@ variables:
   deployer:
     lookup:
       service_principal: deploy-bot
+  on_call:
+    lookup:
+      notification_destination: on-call
 
 resources:
   jobs:
     foo:
       name: foo
+      webhook_notifications:
+        on_failure:
+          - id: ${var.on_call}
       tasks:
         - task_key: nb
           existing_cluster_id: ${var.cluster_id}

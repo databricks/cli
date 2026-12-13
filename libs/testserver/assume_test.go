@@ -11,13 +11,14 @@ import (
 
 func TestAssumeMakesEachKindOnce(t *testing.T) {
 	for kind, name := range map[string]string{
-		AssumedWarehouse:        "Shared Unity Catalog Serverless",
-		AssumedCluster:          "shared cluster",
-		AssumedClusterPolicy:    "a policy",
-		AssumedInstancePool:     "a pool",
-		AssumedJob:              "nightly",
-		AssumedServicePrincipal: "deploy-bot",
-		AssumedVolume:           "main.Default.My_Volume",
+		AssumedWarehouse:               "Shared Unity Catalog Serverless",
+		AssumedCluster:                 "shared cluster",
+		AssumedClusterPolicy:           "a policy",
+		AssumedInstancePool:            "a pool",
+		AssumedJob:                     "nightly",
+		AssumedServicePrincipal:        "deploy-bot",
+		AssumedNotificationDestination: "on-call",
+		AssumedVolume:                  "main.Default.My_Volume",
 	} {
 		t.Run(kind, func(t *testing.T) {
 			w := NewFakeWorkspace(embeddedTestHost, embeddedToken)
