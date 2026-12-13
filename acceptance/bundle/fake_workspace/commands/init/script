@@ -1,0 +1,17 @@
+check_recorder
+
+trace fake $CLI bundle init default-minimal --config-file ./input.json --output-dir project
+
+title "Requests init sent to the real workspace"
+# KNOWN LEAK: init's workspace client and telemetry do not go through the fake yet. Replace this
+# with assert_no_requests once they do.
+print_requests.py --get --summary
+rm -f "$OUT_REQUESTS"
+
+cd project/fake_init
+title "The new bundle validates and deploys against the fake"
+trace fake $CLI bundle validate -t dev
+trace fake $CLI bundle deploy -t dev
+cd ../..
+
+assert_no_requests

@@ -1,0 +1,17 @@
+bundle:
+  name: fake-generate
+
+resources:
+  jobs:
+    foo:
+      name: foo
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: ./src/notebook.py
+  pipelines:
+    bar:
+      name: bar
+      libraries:
+        - notebook:
+            path: ./src/notebook.py

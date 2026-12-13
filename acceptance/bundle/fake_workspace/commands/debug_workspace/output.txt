@@ -1,0 +1,22 @@
+
+=== debug fetch-repository-info
+
+>>> musterr fake [CLI] bundle debug fetch-repository-info --path /Workspace/Shared
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: file does not exist
+
+=== debug wsfs-extensions-filer
+
+>>> fake [CLI] bundle debug wsfs-extensions-filer /Workspace/Shared/filer mkdir sub
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle debug wsfs-extensions-filer /Workspace/Shared/filer write sub/nb.py --file nb.py --parents
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle debug wsfs-extensions-filer /Workspace/Shared/filer ls sub
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+nb.py FILE
+
+>>> fake [CLI] bundle debug wsfs-extensions-filer /Workspace/Shared/filer read sub/nb.py
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+print(1)

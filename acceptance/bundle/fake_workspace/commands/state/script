@@ -1,0 +1,14 @@
+check_recorder
+
+trace fake $CLI bundle deploy
+
+title "debug states lists the fake's state, not the real one"
+trace fake $CLI bundle debug states
+
+title "config-remote-sync: no change in the fake, so nothing to write"
+trace fake $CLI bundle config-remote-sync
+
+title "deployment migrate: the fake's state already uses the direct engine"
+trace musterr fake $CLI bundle deployment migrate
+
+assert_no_requests

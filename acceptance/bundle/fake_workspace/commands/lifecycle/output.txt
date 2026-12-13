@@ -1,0 +1,62 @@
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-lifecycle" path: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== bundle summary
+
+>>> fake [CLI] bundle summary
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-lifecycle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+Resources:
+  Jobs:
+    foo:
+      Name: foo
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+
+=== bundle run: the fake completes the run without running anything
+
+>>> fake [CLI] bundle run foo
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Warn: Fake workspace mode: the fake finishes runs without running any code, so the status and output below are made up.
+Run URL: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "foo" RUNNING
+[TIMESTAMP] "foo" TERMINATED SUCCESS
+
+=== bundle open prints the URL
+
+>>> fake [CLI] bundle open foo
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Opening browser at [DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+[DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+
+>>> fake [CLI] bundle destroy --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+
+Destroy: 1 deleted
+
+>>> fake [CLI] bundle summary
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-lifecycle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+Resources:
+  Jobs:
+    foo:
+      Name: foo
+      URL:  (not deployed)

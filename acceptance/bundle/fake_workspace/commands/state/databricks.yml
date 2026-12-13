@@ -1,0 +1,7 @@
+bundle:
+  name: fake-state
+
+resources:
+  jobs:
+    foo:
+      name: foo

@@ -1,0 +1,6 @@
+{
+    "display_name": "dash",
+    "warehouse_id": "w123",
+    "parent_path": "/Workspace/Shared/objects",
+    "serialized_dashboard": "{\"pages\":[{\"displayName\":\"dash page\",\"layout\":[],\"name\":\"12345678\"}]}"
+}

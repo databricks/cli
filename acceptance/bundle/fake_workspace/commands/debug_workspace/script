@@ -1,0 +1,14 @@
+check_recorder
+
+# Hidden commands that exist to test workspace APIs; they use the root command's client.
+title "debug fetch-repository-info"
+trace musterr fake $CLI bundle debug fetch-repository-info --path /Workspace/Shared
+
+title "debug wsfs-extensions-filer"
+echo "print(1)" > nb.py
+trace fake $CLI bundle debug wsfs-extensions-filer /Workspace/Shared/filer mkdir sub
+trace fake $CLI bundle debug wsfs-extensions-filer /Workspace/Shared/filer write sub/nb.py --file nb.py --parents
+trace fake $CLI bundle debug wsfs-extensions-filer /Workspace/Shared/filer ls sub
+trace fake $CLI bundle debug wsfs-extensions-filer /Workspace/Shared/filer read sub/nb.py
+
+assert_no_requests
