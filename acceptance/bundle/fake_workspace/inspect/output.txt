@@ -1,0 +1,26 @@
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-inspect" path: /Workspace/Users/[USERNAME]/.bundle/fake-inspect/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-inspect/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Workspace commands answer from the fake
+
+>>> fake [CLI] jobs get [JOB_ID]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+{
+  "job_id": [JOB_ID],
+  "name": "foo"
+}
+
+>>> fake [CLI] current-user me
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+[USERNAME]
+
+=== Account commands refuse
+
+>>> musterr fake [CLI] account users list
+Error: "databricks account users list" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): account-level commands are not supported

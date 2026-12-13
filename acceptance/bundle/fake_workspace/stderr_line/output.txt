@@ -1,0 +1,14 @@
+
+=== Once per command, on stderr only
+[CLI] bundle validate: exit=0 stderr=1 stdout=0
+[CLI] bundle validate -o json: exit=0 stderr=1 stdout=0 json_values=1 object=true
+[CLI] bundle plan -o json: exit=0 stderr=1 stdout=0 json_values=1 object=true
+[CLI] bundle deploy: exit=0 stderr=1 stdout=0
+[CLI] bundle summary -o json: exit=0 stderr=1 stdout=0 json_values=1 object=true
+[CLI] bundle run no_such_resource: exit=1 stderr=1 stdout=0
+
+=== An empty value selects the built-in fake
+
+>>> env DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE= [CLI] bundle validate -o json
+Using fake workspace "internal" in place of https://fake-workspace.test
+fake-stderr-line

@@ -1,0 +1,22 @@
+
+=== The volume exists in the fake
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-volume-upload" path: /Workspace/Users/[USERNAME]/.bundle/fake-volume-upload/default
+Uploading whl/my_package-0.1-py3-none-any.whl...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-volume-upload/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The wheel is in the fake's volume
+
+>>> fake [CLI] fs ls dbfs:/Volumes/main/default/artifacts/.internal
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+my_package-0.1-py3-none-any.whl
+
+>>> fake [CLI] fs cat dbfs:/Volumes/main/default/artifacts/.internal/my_package-0.1-py3-none-any.whl
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+wheel content
