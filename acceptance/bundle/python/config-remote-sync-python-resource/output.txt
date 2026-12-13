@@ -21,9 +21,18 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   ],
   "changes": {
     "resources.jobs.py_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
       "max_concurrent_runs": {
         "operation": "skip",
         "value": 3,
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
+      "name": {
+        "operation": "skip",
+        "value": "py-job-renamed",
         "reason": "defined outside the YAML configuration, such as by Python code"
       }
     },
@@ -45,7 +54,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -14,2 +14,3 @@
+@@ -16,2 +16,3 @@
            notebook_task:
              notebook_path: /Users/x/a
 +          timeout_seconds: 100

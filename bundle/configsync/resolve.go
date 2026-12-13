@@ -429,12 +429,14 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				skipped++
 				continue
 			}
-			// An unrouted change is written in the file its leaf or resource comes from. For
-			// a value Python code defines that is a .py file, or none at all, and failing to
-			// edit it would fail the whole sync.
+			// An unrouted change is written in the file its leaf or resource comes from. For a
+			// value Python code defines, that is a .py file or the virtual
+			// __generated_by_python__.yml; editing it as YAML would fail the whole sync, so the
+			// change is left unapplied. A removal of a field no file writes, such as a CLI
+			// default, writes nothing and keeps its own reason below.
 			if len(destinations) == 1 && destinations[0].block == nil {
 				file := resolved.leaf.Location().File
-				if file == "" {
+				if file == "" && configChange.Operation != OperationRemove {
 					file = b.Config.GetLocationOf(resourcePath).File
 				}
 				if file != "" && !configFiles[file] {
