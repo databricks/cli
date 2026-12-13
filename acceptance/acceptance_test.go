@@ -360,13 +360,15 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		// info is the correct version.
 		t.Setenv("ACC_INPROCESS_VERSION", build.GetInfo().Version)
 	}
-	cliPath := CLIPath
-	if cliPath != "" {
-		// Fixtures run from their own directory.
-		cliPath, err = filepath.Abs(cliPath)
-		require.NoError(t, err)
+	// Prebuilt artifacts that replace the ones the cli and wheel fixtures build.
+	for name, path := range map[string]string{"ACC_CLIPATH": CLIPath, "ACC_WHEELPATH": WheelPath} {
+		if path != "" {
+			// Fixtures run from their own directory.
+			path, err = filepath.Abs(path)
+			require.NoError(t, err)
+		}
+		t.Setenv(name, path)
 	}
-	t.Setenv("ACC_CLIPATH", cliPath)
 	useVersion := UseVersion
 	if useVersion == "latest" && !inprocessMode && CLIPath == "" {
 		useVersion = resolveLatestVersion(t, buildDir)

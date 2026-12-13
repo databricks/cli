@@ -496,8 +496,7 @@ func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
 // vendoredPyPackagesDir: the wheel is built with the build backend vendored at ref, which is
 // the one its pyproject.toml pins, as buildDatabricksBundlesWheel does for this branch.
 func buildWheelAtRef(src, ref string) (string, error) {
-	// Not next to the sources, and not in the build directory of the harness, where
-	// prepareWheelBuildDirectory keeps a single wheel.
+	// Not next to the sources, and not in the cache directory of the wheel fixture.
 	outDir := filepath.Join(src, "wheel")
 	build := exec.Command("uv", "build", "-q", "--wheel", "--no-index", "--out-dir", outDir)
 	build.Dir = filepath.Join(src, "python")
