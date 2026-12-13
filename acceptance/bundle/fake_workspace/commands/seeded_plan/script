@@ -1,7 +1,14 @@
-# NEEDS the seeding of a new fake from the real local state (stream E's branch).
+# Needs the seeding of a new fake from the real local state.
 #
 # A checkout that holds a real deployment's local state: the user edits the bundle and asks the fake,
 # not the real workspace, what the edit would do.
+
+# The action of each resource and, for each field the plan does not skip, its old, remote and new
+# value. Skipped fields such as a schema's schema_id are IDs the workspace assigns, which the fake
+# assigns on its own.
+plan_changes() {
+    jq -S '.plan | map_values({action, changes: ((.changes // {}) | with_entries(select(.value.action != "skip")))})'
+}
 
 title "Deploy for real"
 trace $CLI bundle deploy
@@ -16,17 +23,17 @@ EOF
 
 title "What real mode plans for the edit"
 trace $CLI bundle plan | tee plan-real.txt
-$CLI bundle plan -o json | jq -S '.plan | map_values(.action)' > actions-real.json
+$CLI bundle plan -o json | plan_changes > changes-real.json
 
 check_recorder
 
 title "What the fake plans for the same edit, seeded from the real deployment's state"
 trace fake $CLI bundle plan | tee plan-fake.txt
-fake $CLI bundle plan -o json | jq -S '.plan | map_values(.action)' > actions-fake.json
+fake $CLI bundle plan -o json | plan_changes > changes-fake.json
 
-title "The two plans are the same"
+title "The two plans are the same, down to the values of each change"
 trace diff plan-real.txt plan-fake.txt
-trace diff actions-real.json actions-fake.json
-cat actions-fake.json
+trace diff changes-real.json changes-fake.json
+jq -c 'to_entries[] | {key, action: .value.action, changes: (.value.changes | map_values({old, remote, new}))}' changes-fake.json
 
 assert_no_requests

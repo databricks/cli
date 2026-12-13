@@ -26,7 +26,10 @@ update-schema: ok
 
 >>> diff bitmap-schema.txt bitmap-merged.txt
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-decode: ok
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+decoded fields: 10
+
+>>> diff bitmap-text.txt bitmap-decoded.txt
 
 === bundle validate
 

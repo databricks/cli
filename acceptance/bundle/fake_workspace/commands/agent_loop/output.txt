@@ -9,20 +9,29 @@ Created jobs.first
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Round 2: rename the job and deploy
+>>> check_consistent
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+{"deployed":["first"],"not_deployed":[]}
 
->>> update_file.py databricks.yml name: first name: first renamed
+=== Round 2: rename the job and deploy; it keeps its ID
 
 >>> [CLI] bundle deploy
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
 Updated jobs.first
-Files: 1 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> check_consistent
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+{"deployed":["first"],"not_deployed":[]}
+same ID after the rename: true
 
 === Round 3: add two jobs, the second of which the fake rejects
 
@@ -37,17 +46,14 @@ HTTP Status: 400 Bad Request
 API error_code: INVALID_PARAMETER_VALUE
 API message: Missing trigger configuration
 
-Files: 1 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 
-=== The state after the failed deploy: good was created, second was not
+=== After the failed deploy, the state, the fake and the plan agree: good was created, second was not
 
->>> deployed
+>>> check_consistent
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-[{"key":"first","name":"first renamed","deployed":true},{"key":"good","name":"good","deployed":true},{"key":"second","name":"second","deployed":false}]
-
->>> fake_jobs
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-["first renamed","good"]
+{"deployed":["first","good"],"not_deployed":["second"]}
 
 >>> [CLI] bundle plan
 Using fake workspace "internal" in place of [DATABRICKS_URL]
@@ -56,11 +62,6 @@ create jobs.second
 Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Round 4: fix the trigger and deploy again
-
->>> update_file.py databricks.yml         pause_status: PAUSED         pause_status: PAUSED
-        periodic:
-          interval: 1
-          unit: DAYS
 
 >>> [CLI] bundle plan
 Using fake workspace "internal" in place of [DATABRICKS_URL]
@@ -72,45 +73,34 @@ Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
 Created jobs.second
-Files: 1 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
->>> deployed
+>>> check_consistent
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-[{"key":"first","name":"first renamed","deployed":true},{"key":"good","name":"good","deployed":true},{"key":"second","name":"second","deployed":true}]
-
->>> fake_jobs
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-["first renamed","good","second"]
+{"deployed":["first","good","second"],"not_deployed":[]}
 
 === Round 5: remove a job and deploy
-
->>> update_file.py databricks.yml     good:
-      name: good
- 
-
->>> update_file.py databricks.yml after ${resources.jobs.good.id} standalone
 
 >>> [CLI] bundle deploy
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
 Deleted jobs.good
 Updated jobs.second
-Files: 1 uploaded, 0 deleted
+Files: 4 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 1 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> deployed
+>>> check_consistent
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-[{"key":"first","name":"first renamed","deployed":true},{"key":"second","name":"second","deployed":true}]
-
->>> fake_jobs
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-["first renamed","second"]
+{"deployed":["first","second"],"not_deployed":[]}
+first still has its ID: true

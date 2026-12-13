@@ -1,29 +1,59 @@
 check_recorder
 
 # What an agent does: deploy, edit, deploy, ... against a fake, including a deploy that fails
-# part-way and the fix after it.
+# part-way and the fix after it. No credential is needed: the harness's token is dropped.
 export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+unset DATABRICKS_TOKEN
 
-deployed() {
-    $CLI bundle summary -o json | jq -c '.resources.jobs | to_entries | map({key, name: .value.name, deployed: (.value.id != null)}) | sort_by(.key)'
+# Each round writes the whole configuration. The jobs are listed in this order in every round.
+write_config() {
+    printf 'bundle:\n  name: fake-agent\n\nresources:\n  jobs:\n' > databricks.yml
+    cat >> databricks.yml
 }
 
-# What the fake itself holds, independent of the bundle's state.
-fake_jobs() {
-    $CLI jobs list -o json | jq -c '[.[].settings.name] | sort'
+# The bundle's view: each job's key, name and ID, or null before it is deployed.
+bundle_jobs() {
+    $CLI bundle summary -o json | jq -c '.resources.jobs | to_entries | map({key, name: .value.name, id: .value.id}) | sort_by(.key)'
+}
+
+# Checks that every job the bundle has deployed is in the fake under the same ID and name, and that
+# the fake holds no other job. Prints the deployed keys.
+check_consistent() {
+    bundle_jobs > bundle-jobs.json
+    $CLI jobs list -o json | jq -c 'map({id: (.job_id | tostring), name: .settings.name}) | sort_by(.id)' > fake-jobs.json
+    jq -c '[.[] | select(.id != null) | {id, name}] | sort_by(.id)' bundle-jobs.json > deployed-jobs.json
+    if ! diff deployed-jobs.json fake-jobs.json > /dev/null; then
+        echo "check_consistent: the bundle's state and the fake disagree" >&2
+        diff deployed-jobs.json fake-jobs.json >&2
+        exit 1
+    fi
+    jq -c '{deployed: [.[] | select(.id != null) | .key], not_deployed: [.[] | select(.id == null) | .key]}' bundle-jobs.json
 }
 
 title "Round 1: deploy"
+write_config <<EOF
+    first:
+      name: first
+EOF
 trace $CLI bundle deploy
+trace check_consistent
+first_id=$(jq -r '.[] | select(.key == "first") | .id' bundle-jobs.json)
 
-title "Round 2: rename the job and deploy"
-trace update_file.py databricks.yml "name: first" "name: first renamed"
+title "Round 2: rename the job and deploy; it keeps its ID"
+write_config <<EOF
+    first:
+      name: first renamed
+EOF
 trace $CLI bundle deploy
 trace $CLI bundle plan
+trace check_consistent
+echo "same ID after the rename: $(jq -r --arg id "$first_id" '.[] | select(.key == "first") | .id == $id' bundle-jobs.json)"
 
 title "Round 3: add two jobs, the second of which the fake rejects"
 # "second" refers to "good", so "good" is created first and the failure comes after it.
-cat >> databricks.yml <<EOF
+write_config <<EOF
+    first:
+      name: first renamed
     good:
       name: good
     second:
@@ -34,30 +64,46 @@ cat >> databricks.yml <<EOF
 EOF
 trace musterr $CLI bundle deploy
 
-title "The state after the failed deploy: good was created, second was not"
-trace deployed
-trace fake_jobs
+title "After the failed deploy, the state, the fake and the plan agree: good was created, second was not"
+trace check_consistent
 trace $CLI bundle plan
 
 title "Round 4: fix the trigger and deploy again"
-trace update_file.py databricks.yml "        pause_status: PAUSED" "        pause_status: PAUSED
+write_config <<EOF
+    first:
+      name: first renamed
+    good:
+      name: good
+    second:
+      name: second
+      description: after \${resources.jobs.good.id}
+      trigger:
+        pause_status: PAUSED
         periodic:
           interval: 1
-          unit: DAYS"
+          unit: DAYS
+EOF
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace $CLI bundle plan
-trace deployed
-trace fake_jobs
+trace check_consistent
 
 title "Round 5: remove a job and deploy"
-trace update_file.py databricks.yml "    good:
-      name: good
-" ""
-trace update_file.py databricks.yml "after \${resources.jobs.good.id}" "standalone"
+write_config <<EOF
+    first:
+      name: first renamed
+    second:
+      name: second
+      description: standalone
+      trigger:
+        pause_status: PAUSED
+        periodic:
+          interval: 1
+          unit: DAYS
+EOF
 trace $CLI bundle deploy
 trace $CLI bundle plan
-trace deployed
-trace fake_jobs
+trace check_consistent
+echo "first still has its ID: $(jq -r --arg id "$first_id" '.[] | select(.key == "first") | .id == $id' bundle-jobs.json)"
 
 assert_no_requests

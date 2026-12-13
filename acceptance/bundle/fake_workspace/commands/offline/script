@@ -20,7 +20,10 @@ trace fake $CLI bundle bitmap bitmap
 fake $CLI bundle bitmap update-schema --validate && echo "update-schema --validate: ok"
 fake $CLI bundle bitmap update-schema > bitmap-merged.txt && echo "update-schema: ok"
 trace diff bitmap-schema.txt bitmap-merged.txt
-fake $CLI bundle bitmap bitmap | fake $CLI bundle bitmap decode > bitmap-decoded.txt && echo "decode: ok"
+fake $CLI bundle bitmap bitmap -o text > bitmap-text.txt
+fake $CLI bundle bitmap bitmap | fake $CLI bundle bitmap decode -o text > bitmap-decoded.txt
+echo "decoded fields: $(wc -l < bitmap-decoded.txt | tr -d ' ')"
+trace diff bitmap-text.txt bitmap-decoded.txt
 
 title "bundle validate"
 trace fake $CLI bundle validate

@@ -1,1 +1,1 @@
-Ignore = [".databricks"]
+Ignore = [".databricks", "*-jobs.json"]
