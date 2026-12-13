@@ -376,8 +376,12 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 
 	// A prebuilt wheel (e.g. built from main) replaces the one built from python/ on this
 	// branch, as -clipath does for the CLI.
-	wheelPath := WheelPath
-	if wheelPath == "" && !skipToolBuilds {
+	wheelPath := ""
+	if WheelPath != "" {
+		// Scripts read the path in the temporary directory of their test.
+		wheelPath, err = filepath.Abs(WheelPath)
+		require.NoError(t, err)
+	} else if !skipToolBuilds {
 		wheelPath = buildDatabricksBundlesWheel(t, buildDir)
 	}
 	if wheelPath != "" {
