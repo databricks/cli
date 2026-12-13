@@ -58,11 +58,17 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 
 	target := b.Config.Bundle.Target
 	realPath := b.RealLocalStateDir(ctx, bundle.ResourcesFilename)
+	fakePath := filepath.Join(s.BundleStateDir(target), bundle.ResourcesFilename)
 
-	// The record is part of the world: a world that was not saved has none, and is seeded again.
+	// The record is part of the world, saved with it when the command ends, while the fake's
+	// state is written during the command. So every target the fake has seen has a record,
+	// even one that had no real deployment then, and a fake state without a record is left
+	// by a command whose world was not saved: the objects it names are gone.
+	record, recorded := world.Seeded(target)
+
 	// A seeded fake needs nothing from the real state, so a problem with it is not an error.
-	if record, ok := world.Seeded(target); ok {
-		if header, err := readHeader(realPath); err == nil && record.Skipped == "" && (record.Lineage != header.Lineage || record.Serial != header.Serial) {
+	if recorded && record.Skipped == "" {
+		if header, err := readHeader(realPath); err == nil && (record.Lineage != header.Lineage || record.Serial != header.Serial) {
 			cmdio.LogString(ctx, fmt.Sprintf("The real deployment of target %q changed since fake workspace %q was seeded from it; to seed it again, delete %s", target, s.Mode.Name, s.Dir()))
 		}
 		return nil
@@ -71,6 +77,9 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	// Read once: what is checked below is what is seeded.
 	data, err := os.ReadFile(realPath)
 	if errors.Is(err, fs.ErrNotExist) {
+		if !recorded {
+			world.SetSeeded(target, testserver.SeedRecord{Skipped: "there is no real deployment"})
+		}
 		return nil
 	}
 	if err != nil {
@@ -81,10 +90,28 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		return diag.Errorf("seeding the fake workspace: reading %s: %s", realPath, err)
 	}
 
+	// A skip holds until the real deployment changes; then its reason may be gone.
+	if recorded && record.Lineage == header.Lineage && record.Serial == header.Serial {
+		return nil
+	}
+
 	// The seed removes and writes files in the fake's directory. Through a symlink or
 	// DATABRICKS_BUNDLE_TMP, that could be the real state's.
 	if err := checkSeparate(filepath.Dir(realPath), s.Dir()); err != nil {
 		return diag.FromErr(err)
+	}
+	if !isWithin(fakePath, s.Dir()) {
+		return diag.Errorf("internal error: %s is outside %s", fakePath, s.Dir())
+	}
+
+	if !recorded {
+		// Left by a seed, or a fake deploy, whose world was not saved. The WAL is dropped too:
+		// what it logs was done to that world.
+		for _, p := range []string{fakePath, fakePath + ".wal"} {
+			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return diag.FromErr(err)
+			}
+		}
 	}
 
 	// A deployment the fake will not take is recorded too, so that the reason is given once.
@@ -107,9 +134,9 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		return nil
 	}
 
-	// The fake was deployed to before the real deployment existed: its state describes its own
-	// objects, which seeding would leave behind.
-	if _, err := os.Stat(filepath.Join(s.BundleStateDir(target), bundle.ResourcesFilename)); err == nil {
+	// The fake was deployed to since it was last seen without a real deployment: its state
+	// describes its own objects, which seeding would leave behind.
+	if _, err := os.Stat(fakePath); err == nil {
 		return skip("the fake already holds its own deployment of this target")
 	}
 
@@ -124,7 +151,7 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		}
 	}
 
-	source, err := loadSource(ctx, data)
+	source, err := loadSource(ctx, data, s.Dir())
 	if err != nil {
 		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
 	}
@@ -151,17 +178,7 @@ func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world
 		world.SetCurrentUser(iam.User{Id: testserver.UserID, UserName: userName})
 	}
 
-	fakeDir := s.BundleStateDir(target)
-	fakePath := filepath.Join(fakeDir, bundle.ResourcesFilename)
-	if !isWithin(fakePath, s.Dir()) {
-		return "", fmt.Errorf("internal error: %s is outside %s", fakePath, s.Dir())
-	}
-	// A WAL left by a fake command that did not finish has no state to belong to.
-	for _, p := range []string{fakePath + ".wal"} {
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return "", err
-		}
-	}
+	fakePath := filepath.Join(s.BundleStateDir(target), bundle.ResourcesFilename)
 
 	// The client is the fake's own: never the bundle's, so that a mistake elsewhere cannot
 	// make the seed create resources in a real workspace.
@@ -208,9 +225,11 @@ func seedLine(name, target string, seeded int, notSeeded []string, noUser, hostU
 }
 
 // loadSource reads the real state through the state code, so that old layouts are migrated
-// and unknown features refused, on a copy: opening the real file could write it.
-func loadSource(ctx context.Context, data []byte) (dstate.Database, error) {
-	tmp, err := os.MkdirTemp("", "seed-source-")
+// and unknown features refused, on a copy: opening the real file could write it. The copy
+// goes to dir, the fake's own directory, so that one left behind by a killed process stays
+// with the fake rather than in a system directory.
+func loadSource(ctx context.Context, data []byte, dir string) (dstate.Database, error) {
+	tmp, err := os.MkdirTemp(dir, "seed-source-")
 	if err != nil {
 		return dstate.Database{}, err
 	}
