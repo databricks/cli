@@ -424,20 +424,27 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 			return ErrAlreadyPrinted
 		}
 
+		if b != nil && fakeworkspace.GetMode(ctx).Enabled {
+			// The bundle's configuration names the real workspace, so it is not the config used.
+			client, err := b.WorkspaceClientE(ctx)
+			if err != nil {
+				return err
+			}
+			if b.FakeWorkspace() == nil {
+				return errBundleClientNotFake
+			}
+			ctx = cmdctx.SetConfigUsed(ctx, client.Config)
+			ctx = cmdctx.SetWorkspaceClient(ctx, client)
+			cmd.SetContext(ctx)
+			return nil
+		}
+
 		if b != nil {
 			ctx = cmdctx.SetConfigUsed(ctx, b.Config.Workspace.Config(ctx))
 			cmd.SetContext(ctx)
 			client, err := b.WorkspaceClientE(ctx)
 			if err != nil {
 				return err
-			}
-			if fakeworkspace.GetMode(ctx).Enabled {
-				if b.FakeWorkspace() == nil {
-					return errBundleClientNotFake
-				}
-				ctx = cmdctx.SetWorkspaceClient(ctx, client)
-				cmd.SetContext(ctx)
-				return nil
 			}
 			cfg = client.Config
 		}

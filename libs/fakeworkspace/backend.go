@@ -39,9 +39,6 @@ type BackendOptions struct {
 }
 
 func newBackend(ctx context.Context, opts BackendOptions) (Backend, error) {
-	if backendForTesting != nil {
-		return backendForTesting(ctx, opts)
-	}
 	if opts.Name == InternalName {
 		return newInternalBackend(ctx, opts)
 	}

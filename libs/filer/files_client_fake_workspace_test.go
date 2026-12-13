@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -76,4 +77,38 @@ func TestFilesClientTransferClientUsesFakeWorkspace(t *testing.T) {
 
 	// Outside the mode, the transfer client is the usual one.
 	assert.NotSame(t, backend, transferClientFor(t.Context(), cfg).Transport)
+}
+
+// The files filer sends presigned transfers through an HTTP client of its own. The fake
+// offers no presigned URLs, so a file goes to the workspace host through the session.
+func TestInternalBackendFilesThroughFiler(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	ctx := env.Set(t.Context(), fakeworkspace.EnvVar, "")
+	t.Cleanup(fakeworkspace.InstallBackstop())
+
+	s, err := fakeworkspace.Open(ctx, fakeworkspace.Identity{Host: "https://my-workspace.test"}, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fakeworkspace.CloseAll(ctx) })
+
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(s.NewConfig()))
+	require.NoError(t, err)
+
+	_, err = w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{
+		CatalogName: "main",
+		SchemaName:  "default",
+		Name:        "vol",
+		VolumeType:  catalog.VolumeTypeManaged,
+	})
+	require.NoError(t, err)
+
+	f, err := NewFilesClient(ctx, w, "/Volumes/main/default/vol")
+	require.NoError(t, err)
+	require.NoError(t, f.Write(ctx, "dir/hello.txt", strings.NewReader("hello"), CreateParentDirectories))
+
+	r, err := f.Read(ctx, "dir/hello.txt")
+	require.NoError(t, err)
+	defer r.Close()
+	data, err := io.ReadAll(r)
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(data))
 }

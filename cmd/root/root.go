@@ -170,6 +170,15 @@ func flagErrorFunc(c *cobra.Command, err error) error {
 	return fmt.Errorf("%w\n\n%s", err, c.UsageString())
 }
 
+// closeFakeWorkspaces saves and closes the fakes the command used. Outside fake workspace mode
+// it does nothing, so it cannot touch the sessions of another execution in the same process.
+func closeFakeWorkspaces(ctx context.Context) error {
+	if !fakeworkspace.GetMode(ctx).Enabled {
+		return nil
+	}
+	return fakeworkspace.CloseAll(ctx)
+}
+
 // execute runs cmd with args, which select the subcommand to run. Unlike
 // [cobra.Command.SetArgs], nil args mean no arguments rather than the process
 // arguments.
@@ -200,11 +209,22 @@ Stack Trace:
 %s`, version, r, string(trace))
 	}()
 
+	// The fake workspace mode is decided here, once, before anything (a bundle, for one) is loaded.
+	ctx = fakeworkspace.WithFixedMode(ctx)
+
 	// In fake workspace mode, a client that does not go through the fake fails instead of
 	// reaching the network.
 	if fakeworkspace.GetMode(ctx).Enabled {
 		defer fakeworkspace.InstallBackstop()()
 	}
+
+	// A panic skips the close after the command below, and a failed or panicked deploy has still
+	// changed the fake. Closing again after that close does nothing.
+	defer func() {
+		if closeErr := closeFakeWorkspaces(ctx); closeErr != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", closeErr)
+		}
+	}()
 
 	// Configure a telemetry logger and store it in the context.
 	ctx = telemetry.WithNewLogger(ctx)
@@ -234,6 +254,9 @@ Stack Trace:
 	// A command that hands the process to another program through execv never
 	// returns here, so its hint prints before the hand-off instead.
 	ctx = execv.WithBeforeHandOff(ctx, func() {
+		if closeErr := closeFakeWorkspaces(ctx); closeErr != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", closeErr)
+		}
 		if deferredHint != nil {
 			hint := deferredHint
 			deferredHint = nil
@@ -261,6 +284,15 @@ Stack Trace:
 
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
+	// Saves the fake's state before the command's outcome is reported, so that a failure to save
+	// fails the command.
+	if closeErr := closeFakeWorkspaces(ctx); closeErr != nil {
+		if err == nil {
+			err = closeErr
+		} else {
+			fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", closeErr)
+		}
+	}
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {

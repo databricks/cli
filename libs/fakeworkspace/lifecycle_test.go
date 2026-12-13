@@ -1,0 +1,203 @@
+package fakeworkspace
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// stubBackend counts how often it is closed and answers nothing.
+type stubBackend struct {
+	closed   atomic.Int64
+	closeErr error
+}
+
+func (b *stubBackend) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("stub backend")
+}
+
+func (b *stubBackend) Close(context.Context) error {
+	b.closed.Add(1)
+	return b.closeErr
+}
+
+func useStubBackend(t *testing.T) *stubBackend {
+	b := &stubBackend{}
+	restore := SetBackendForTesting(func(context.Context, BackendOptions) (Backend, error) {
+		return b, nil
+	})
+	t.Cleanup(restore)
+	t.Cleanup(func() { _ = CloseAll(context.Background()) })
+	return b
+}
+
+func TestOpenSharesSessionAndAnnouncesOnce(t *testing.T) {
+	useStubBackend(t)
+	ctx := env.Set(t.Context(), EnvVar, "")
+	ctx, stderr := cmdio.NewTestContextWithStderr(ctx)
+	root := t.TempDir()
+
+	s1, err := Open(ctx, Identity{Host: "https://my-workspace.test"}, root)
+	require.NoError(t, err)
+	s2, err := Open(ctx, Identity{Host: "https://MY-workspace.test/"}, root)
+	require.NoError(t, err)
+	assert.Same(t, s1, s2)
+
+	assert.Equal(t, "Using fake workspace \"internal\" in place of https://my-workspace.test\n", stderr.String())
+	assert.FileExists(t, filepath.Join(s1.Dir(), LockFileName))
+}
+
+func TestOpenDefaultHost(t *testing.T) {
+	useStubBackend(t)
+	ctx := env.Set(t.Context(), EnvVar, "")
+	ctx, stderr := cmdio.NewTestContextWithStderr(ctx)
+
+	s, err := Open(ctx, Identity{}, t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, DefaultHost, s.Identity.Host)
+	assert.Equal(t, "Using fake workspace \"internal\" in place of https://fake-workspace.test\n", stderr.String())
+}
+
+func TestOpenRefusedOutsideFakeMode(t *testing.T) {
+	useStubBackend(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	ctx = WithFixedMode(env.Set(ctx, EnvVar, ""))
+	assert.True(t, GetMode(ctx).Enabled)
+
+	ctx = WithFixedMode(cmdio.MockDiscard(t.Context()))
+	// The mode was fixed while the variable was unset; setting it later changes nothing.
+	_, err := Open(env.Set(ctx, EnvVar, ""), Identity{}, t.TempDir())
+	assert.ErrorContains(t, err, "not enabled")
+}
+
+func TestCloseAllClosesEachSessionOnce(t *testing.T) {
+	b := useStubBackend(t)
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	root := t.TempDir()
+
+	_, err := Open(ctx, Identity{Host: "https://a.test"}, root)
+	require.NoError(t, err)
+	_, err = Open(ctx, Identity{Host: "https://b.test"}, root)
+	require.NoError(t, err)
+
+	require.NoError(t, CloseAll(ctx))
+	require.NoError(t, CloseAll(ctx))
+	assert.Equal(t, int64(2), b.closed.Load())
+
+	// The lock is released: the next command opens the fake again.
+	_, err = Open(ctx, Identity{Host: "https://a.test"}, root)
+	require.NoError(t, err)
+}
+
+func TestCloseAllReportsSaveFailure(t *testing.T) {
+	b := useStubBackend(t)
+	b.closeErr = errors.New("disk full")
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+
+	_, err := Open(ctx, Identity{Host: "https://a.test"}, t.TempDir())
+	require.NoError(t, err)
+	assert.ErrorContains(t, CloseAll(ctx), "saving the fake workspace for https://a.test: disk full")
+}
+
+func TestOpenReleasesLockWhenBackendFails(t *testing.T) {
+	restore := SetBackendForTesting(func(context.Context, BackendOptions) (Backend, error) {
+		return nil, errors.New("cannot start")
+	})
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	root := t.TempDir()
+	_, err := Open(ctx, Identity{}, root)
+	assert.ErrorContains(t, err, "cannot start")
+	restore()
+
+	useStubBackend(t)
+	_, err = Open(ctx, Identity{}, root)
+	require.NoError(t, err)
+}
+
+func shortLockTimeout(t *testing.T) {
+	prevTimeout, prevPoll := lockTimeout, lockPollInterval
+	lockTimeout, lockPollInterval = 300*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { lockTimeout, lockPollInterval = prevTimeout, prevPoll })
+}
+
+const holdLockEnv = "FAKE_WORKSPACE_TEST_HOLD_LOCK"
+
+// TestHelperHoldLock is not a test: it is the process that holds a lock for the tests below.
+func TestHelperHoldLock(t *testing.T) {
+	dir := os.Getenv(holdLockEnv)
+	if dir == "" {
+		t.Skip("helper process only")
+	}
+	_, err := acquireDirLock(t.Context(), dir)
+	require.NoError(t, err)
+	os.Stdout.WriteString("locked\n")
+	time.Sleep(time.Minute)
+}
+
+// startLockHolder starts a process that locks dir and returns once it holds the lock.
+func startLockHolder(t *testing.T, dir string) *exec.Cmd {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperHoldLock$")
+	cmd.Env = append(os.Environ(), holdLockEnv+"="+dir)
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, "locked\n", line)
+	return cmd
+}
+
+func TestLockHeldByAnotherProcess(t *testing.T) {
+	useStubBackend(t)
+	shortLockTimeout(t)
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	root := t.TempDir()
+	id := Identity{Host: "https://my-workspace.test"}
+	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
+
+	holder := startLockHolder(t, dir)
+
+	start := time.Now()
+	_, err := Open(ctx, id, root)
+	assert.ErrorContains(t, err, "another command is using the fake workspace in "+dir)
+	assert.GreaterOrEqual(t, time.Since(start), lockTimeout)
+
+	// A process that dies without releasing the lock leaves only the file; the next
+	// command takes the lock.
+	require.NoError(t, holder.Process.Kill())
+	_ = holder.Wait()
+	_, err = Open(ctx, id, root)
+	require.NoError(t, err)
+}
+
+func TestLockWaitsForRelease(t *testing.T) {
+	useStubBackend(t)
+	shortLockTimeout(t)
+	lockTimeout = 5 * time.Second
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	root := t.TempDir()
+	id := Identity{Host: "https://my-workspace.test"}
+	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
+
+	holder := startLockHolder(t, dir)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		_ = holder.Process.Kill()
+	}()
+	_, err := Open(ctx, id, root)
+	require.NoError(t, err)
+}

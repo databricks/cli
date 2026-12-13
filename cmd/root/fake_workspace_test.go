@@ -1,6 +1,7 @@
 package root
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,8 +17,9 @@ import (
 )
 
 // setupFakeWorkspace turns fake workspace mode on with the built-in fake, in an empty working
-// directory, with the given .databrickscfg, and with every connection refused.
-func setupFakeWorkspace(t *testing.T, databricksCfg string) *cobra.Command {
+// directory, with the given .databrickscfg, and with every connection refused. It returns the
+// command and what the command writes to stderr.
+func setupFakeWorkspace(t *testing.T, databricksCfg string) (*cobra.Command, *bytes.Buffer) {
 	testutil.CleanupEnvironment(t)
 	// No helper such as az may run.
 	t.Setenv("PATH", "")
@@ -31,14 +33,13 @@ func setupFakeWorkspace(t *testing.T, databricksCfg string) *cobra.Command {
 
 	t.Cleanup(fakeworkspace.InstallBackstop())
 
-	ctx, tt := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
-	t.Cleanup(tt.Done)
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	t.Cleanup(func() { _ = fakeworkspace.CloseAll(ctx) })
-	return newRootCommand(ctx)
+	return newRootCommand(ctx), stderr
 }
 
 func TestFakeWorkspaceMustWorkspaceClientUsesProfileHost(t *testing.T) {
-	cmd := setupFakeWorkspace(t, `
+	cmd, stderr := setupFakeWorkspace(t, `
 [DEFAULT]
 host = https://my-workspace.cloud.databricks.test
 token = real-token
@@ -49,6 +50,7 @@ token = real-token
 	assert.Equal(t, "https://my-workspace.cloud.databricks.test", w.Config.Host)
 	assert.Equal(t, fakeworkspace.DummyToken, w.Config.Token)
 	assert.Same(t, w.Config, cmdctx.ConfigUsed(cmd.Context()))
+	assert.Equal(t, `Using fake workspace "internal" in place of https://my-workspace.cloud.databricks.test`+"\n", stderr.String())
 
 	// The fake answers, with the network refused.
 	me, err := w.CurrentUser.Me(cmd.Context(), iam.MeRequest{})
@@ -57,7 +59,7 @@ token = real-token
 }
 
 func TestFakeWorkspaceMustWorkspaceClientProfileFlag(t *testing.T) {
-	cmd := setupFakeWorkspace(t, `
+	cmd, _ := setupFakeWorkspace(t, `
 [DEFAULT]
 host = https://default.cloud.databricks.test
 token = real-token
@@ -74,7 +76,7 @@ host = https://other.cloud.databricks.test
 }
 
 func TestFakeWorkspaceMustWorkspaceClientWithoutHost(t *testing.T) {
-	cmd := setupFakeWorkspace(t, "")
+	cmd, _ := setupFakeWorkspace(t, "")
 
 	require.NoError(t, MustWorkspaceClient(cmd, nil))
 	w := cmdctx.WorkspaceClient(cmd.Context())
@@ -82,7 +84,7 @@ func TestFakeWorkspaceMustWorkspaceClientWithoutHost(t *testing.T) {
 }
 
 func TestFakeWorkspaceMustWorkspaceClientMissingProfile(t *testing.T) {
-	cmd := setupFakeWorkspace(t, "[DEFAULT]\nhost = https://my-workspace.cloud.databricks.test\n")
+	cmd, _ := setupFakeWorkspace(t, "[DEFAULT]\nhost = https://my-workspace.cloud.databricks.test\n")
 	require.NoError(t, cmd.Flag("profile").Value.Set("missing"))
 
 	// As in real mode.
@@ -91,7 +93,7 @@ func TestFakeWorkspaceMustWorkspaceClientMissingProfile(t *testing.T) {
 }
 
 func TestFakeWorkspaceMustWorkspaceClientAccountHost(t *testing.T) {
-	cmd := setupFakeWorkspace(t, `
+	cmd, _ := setupFakeWorkspace(t, `
 [DEFAULT]
 host = https://accounts.cloud.databricks.com
 account_id = 1111
@@ -103,7 +105,7 @@ token = real-token
 }
 
 func TestFakeWorkspaceMustAccountClientRefuses(t *testing.T) {
-	cmd := setupFakeWorkspace(t, `
+	cmd, _ := setupFakeWorkspace(t, `
 [DEFAULT]
 host = https://accounts.cloud.databricks.com
 account_id = 1111
@@ -117,7 +119,7 @@ token = real-token
 }
 
 func TestFakeWorkspaceMustAnyClientRefusesAccount(t *testing.T) {
-	cmd := setupFakeWorkspace(t, `
+	cmd, _ := setupFakeWorkspace(t, `
 [DEFAULT]
 host = https://accounts.cloud.databricks.com
 account_id = 1111
@@ -130,12 +132,41 @@ token = real-token
 }
 
 func TestFakeWorkspaceMustAnyClientWorkspace(t *testing.T) {
-	cmd := setupFakeWorkspace(t, "[DEFAULT]\nhost = https://my-workspace.cloud.databricks.test\n")
+	cmd, _ := setupFakeWorkspace(t, "[DEFAULT]\nhost = https://my-workspace.cloud.databricks.test\n")
 
 	isAccount, err := MustAnyClient(cmd, nil)
 	require.NoError(t, err)
 	assert.False(t, isAccount)
 	assert.Equal(t, fakeworkspace.DummyToken, cmdctx.WorkspaceClient(cmd.Context()).Config.Token)
+}
+
+func TestFakeWorkspaceMustWorkspaceClientInsideBundle(t *testing.T) {
+	cmd, _ := setupFakeWorkspace(t, `
+[DEFAULT]
+host = https://bundle-workspace.cloud.databricks.test
+token = real-token
+`)
+	require.NoError(t, os.WriteFile("databricks.yml", []byte(`
+bundle:
+  name: fake
+workspace:
+  host: https://bundle-workspace.cloud.databricks.test
+`), 0o600))
+
+	require.NoError(t, MustWorkspaceClient(cmd, nil))
+	w := cmdctx.WorkspaceClient(cmd.Context())
+	assert.Equal(t, "https://bundle-workspace.cloud.databricks.test", w.Config.Host)
+	assert.Equal(t, fakeworkspace.DummyToken, w.Config.Token)
+
+	// Nothing that holds the real profile's token is left as the config used: child processes
+	// and error messages read it.
+	used := cmdctx.ConfigUsed(cmd.Context())
+	assert.Same(t, w.Config, used)
+	assert.Equal(t, fakeworkspace.DummyToken, used.Token)
+
+	me, err := w.CurrentUser.Me(cmd.Context(), iam.MeRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, "tester@databricks.com", me.UserName)
 }
 
 func TestFakeWorkspaceRootIsBundleRoot(t *testing.T) {
