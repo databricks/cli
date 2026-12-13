@@ -21,6 +21,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/autoupdate"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -96,9 +97,9 @@ func runLoginSignalHelper() {
 	// The helper is a new process: it has the real clock, not the test's.
 	now = func() time.Time { return autoInstallTestNow }
 	autoinstall.AskAtLogin = AskAtLogin
-	autoinstall.Run = func(cmd *cobra.Command) os.Signal {
-		sig := AutoInstall(cmd)
-		for _, e := range telemetry.BufferedEvents(cmd.Context()) {
+	after := func(ctx context.Context, cmd *cobra.Command) os.Signal {
+		sig := autoUpdateAfterCommand(ctx, cmd)
+		for _, e := range telemetry.BufferedEvents(ctx) {
 			if c := e.AitoolsConsentEvent; c != nil {
 				fmt.Fprintf(os.Stderr, "consent event: %s %s %s\n", c.Occasion, c.Answer, c.Previous)
 			}
@@ -108,12 +109,16 @@ func runLoginSignalHelper() {
 	// TestMain has no *testing.T, so t.Context() is unavailable here.
 	//nolint:gocritic
 	ctx := context.Background()
-	cli := root.NewTree(ctx)
+	cli := root.NewTree(ctx, root.WithAfterCommand(after))
 	cli.Add(newLoginStandIn())
 	cli.SetIn(cmdio.FakeTTYReader(os.Stdin))
 	cli.SetOut(cmdio.FakeTTY(io.Discard))
 	cli.SetErr(cmdio.FakeTTY(os.Stderr))
-	_ = cli.Execute(ctx, []string{"auth", "login", "--log-level", "debug"})
+	if err := cli.Execute(ctx, []string{"auth", "login", "--log-level", "debug"}); err != nil {
+		if exit, ok := errors.AsType[*root.SignalExit](err); ok {
+			process.Raise(exit.Signal)
+		}
+	}
 }
 
 // Ctrl+C at the question of the login ends the CLI by the signal, only after
@@ -211,7 +216,7 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 
 			state, err := autoinstall.Load(t.Context())
 			require.NoError(t, err)
-			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: autoupdate.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 		})
 	}
 }

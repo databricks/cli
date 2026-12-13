@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -259,22 +258,11 @@ func TestExecuteRestoresStdLogOutput(t *testing.T) {
 	assert.Contains(t, out.String(), "after execute")
 }
 
-// A signal that auto-install caught ends the CLI only after the telemetry is
-// uploaded and the log file is closed.
-func TestExecuteRaisesTheSignalAutoInstallCaught(t *testing.T) {
+// A signal that AfterCommand caught is returned as *SignalExit only after the
+// telemetry is uploaded and the log file is closed.
+func TestExecuteReturnsSignalExitAfterCleanup(t *testing.T) {
 	keepDefaultLogger(t)
-	prevRun, prevRaise := autoinstall.Run, raise
-	t.Cleanup(func() { autoinstall.Run, raise = prevRun, prevRaise })
-	autoinstall.Run = func(*cobra.Command) os.Signal { return os.Interrupt }
 	logFile := filepath.Join(t.TempDir(), "run.log")
-	var raised []os.Signal
-	var logged string
-	raise = func(sig os.Signal) {
-		raised = append(raised, sig)
-		content, err := os.ReadFile(logFile)
-		require.NoError(t, err)
-		logged = string(content)
-	}
 
 	cmd := newRootCommand(t.Context())
 	cmd.AddCommand(&cobra.Command{
@@ -282,8 +270,14 @@ func TestExecuteRaisesTheSignalAutoInstallCaught(t *testing.T) {
 		RunE: func(*cobra.Command, []string) error { return nil },
 	})
 	cmd.SetErr(io.Discard)
-	require.NoError(t, execute(t.Context(), cmd, []string{"ok", "--log-file", logFile, "--log-level", "debug"}))
+	err := executeWith(t.Context(), cmd, []string{"ok", "--log-file", logFile, "--log-level", "debug"}, func(context.Context, *cobra.Command) os.Signal {
+		return os.Interrupt
+	})
 
-	assert.Equal(t, []os.Signal{os.Interrupt}, raised)
-	assert.Contains(t, logged, "no telemetry logs to upload", "the telemetry upload runs before the CLI ends")
+	exit, ok := errors.AsType[*SignalExit](err)
+	require.True(t, ok, "expected *SignalExit, got %v", err)
+	assert.Equal(t, os.Interrupt, exit.Signal)
+	content, readErr := os.ReadFile(logFile)
+	require.NoError(t, readErr)
+	assert.Contains(t, string(content), "no telemetry logs to upload", "the telemetry upload runs before the CLI ends")
 }

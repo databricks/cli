@@ -148,7 +148,7 @@ func printUnrecordedPluginLines(ctx context.Context, plugins []installer.Unrecor
 // not the skills release the CLI recorded. Only for agents with a manifest
 // reader (see agents.Agent.HasPluginManifestReader).
 func manifestPluginVersion(ctx context.Context, a *agents.Agent, scope string, rec installer.PluginRecord) (version string, found bool, err error) {
-	installs, err := manifestPluginInstalls(ctx, a, scope)
+	installs, err := installer.ManifestPluginInstalls(ctx, a, scope)
 	if err != nil {
 		return "", false, err
 	}

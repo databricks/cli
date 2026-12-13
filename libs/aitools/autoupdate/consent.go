@@ -1,4 +1,4 @@
-package aitools
+package autoupdate
 
 import (
 	"context"
@@ -11,9 +11,8 @@ import (
 
 // consentExistingInstall stores the consent of a machine whose user never
 // answered but has a global installation that the CLI made (see
-// existingInstallConsents). in is a run past CheckEnvironment. in.State gets
-// the stored consent.
-func consentExistingInstall(ctx context.Context, in *autoinstall.Inputs) {
+// existingInstallConsents). in.State gets the stored consent.
+func consentExistingInstall(ctx context.Context, in *inputs) {
 	if !existingInstallConsents(ctx, *in) {
 		return
 	}
@@ -34,12 +33,8 @@ func consentExistingInstall(ctx context.Context, in *autoinstall.Inputs) {
 
 // existingInstallConsents reports whether the run in counts a global
 // installation that the CLI made (one with install state) as the consent of a
-// user who never answered: the user installed the tools, so auto-install keeps
-// them up to date. Skills without install state may be the user's own copies,
-// and a project installation belongs to the project, so neither counts. A run
-// in CI or with auto-install turned off in the environment does not count it.
-// It only reads.
-func existingInstallConsents(ctx context.Context, in autoinstall.Inputs) bool {
+// user who never answered. It only reads.
+func existingInstallConsents(ctx context.Context, in inputs) bool {
 	if in.CI || in.EnvOptOut || in.State.Consent() != autoinstall.ConsentUnknown {
 		return false
 	}

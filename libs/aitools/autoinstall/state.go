@@ -280,10 +280,19 @@ func ChildEnv(environ []string) []string {
 	return environ
 }
 
-// updateState applies change to the stored state and saves it. Every read and
-// change of the state goes through the state lock, so that concurrent CLI
-// processes do not overwrite each other's changes.
-func updateState(ctx context.Context, change func(*State)) error {
+// UpdateState applies change to the stored state under the state lock and saves
+// it atomically. Every read and write of auto-install.json uses the state lock
+// (auto-install.json.lock) so concurrent CLI processes do not overwrite each
+// other's changes.
+//
+// Concurrency contract for callers (such as libs/aitools/autoupdate):
+//   - Lock ordering is strictly TryLock/Lock (auto-install.lock) before
+//     UpdateState/Load (auto-install.json.lock).
+//   - change must be a fast in-memory mutation; never perform network I/O,
+//     installation, prompts, or callbacks while UpdateState holds the state lock.
+//   - SetConsent is the sole exception that writes without the state lock when
+//     the filesystem does not support file locks; automatic runs skip there.
+func UpdateState(ctx context.Context, change func(*State)) error {
 	unlock, err := lock(ctx, stateLockFileName, stateLockWait)
 	if err != nil {
 		return err
@@ -295,6 +304,10 @@ func updateState(ctx context.Context, change func(*State)) error {
 	}
 	change(&s)
 	return save(ctx, s)
+}
+
+func updateState(ctx context.Context, change func(*State)) error {
+	return UpdateState(ctx, change)
 }
 
 // EnvOptedOut reports whether EnvVar turns auto-install off.

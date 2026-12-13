@@ -8,22 +8,13 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// setAutoInstallRun replaces autoinstall.Run for the test. The variable is
-// global, so tests that call it must not run in parallel.
-func setAutoInstallRun(t *testing.T, run func(*cobra.Command) os.Signal) {
-	prev := autoinstall.Run
-	autoinstall.Run = run
-	t.Cleanup(func() { autoinstall.Run = prev })
-}
-
-func newAutoInstallTestRoot(t *testing.T) *root.Tree {
-	r := root.NewTree(t.Context())
+func newAfterCommandTestRoot(t *testing.T, opts ...root.TreeOption) *root.Tree {
+	r := root.NewTree(t.Context(), opts...)
 	r.SetOut(io.Discard)
 	r.SetErr(io.Discard)
 	r.Add(root.CommandSpec{
@@ -37,33 +28,50 @@ func newAutoInstallTestRoot(t *testing.T) *root.Tree {
 	return r
 }
 
-func TestPostRunCallsAutoInstallWithTheCommand(t *testing.T) {
+func TestPostRunCallsAfterCommandWithTheCommand(t *testing.T) {
 	var ran []string
-	setAutoInstallRun(t, func(cmd *cobra.Command) os.Signal {
+	tree := newAfterCommandTestRoot(t, root.WithAfterCommand(func(_ context.Context, cmd *cobra.Command) os.Signal {
 		ran = append(ran, cmd.CommandPath())
 		return nil
-	})
+	}))
 
-	err := newAutoInstallTestRoot(t).Execute(t.Context(), []string{"jobs", "ok"})
+	err := tree.Execute(t.Context(), []string{"jobs", "ok"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"databricks jobs ok"}, ran)
 }
 
-func TestPostRunSkipsAutoInstallAfterAFailedCommand(t *testing.T) {
+func TestPostRunSkipsAfterCommandAfterAFailedCommand(t *testing.T) {
 	var ran []string
-	setAutoInstallRun(t, func(cmd *cobra.Command) os.Signal {
+	tree := newAfterCommandTestRoot(t, root.WithAfterCommand(func(_ context.Context, cmd *cobra.Command) os.Signal {
 		ran = append(ran, cmd.CommandPath())
 		return nil
-	})
+	}))
 
-	err := newAutoInstallTestRoot(t).Execute(t.Context(), []string{"jobs", "fail"})
+	err := tree.Execute(t.Context(), []string{"jobs", "fail"})
 	require.Error(t, err)
 	assert.Empty(t, ran)
 }
 
-func TestPostRunWithoutAutoInstall(t *testing.T) {
-	setAutoInstallRun(t, nil)
+func TestPostRunSkipsAfterCommandForHelpVersionAndParentCommands(t *testing.T) {
+	for _, args := range [][]string{
+		{"--help"},
+		{"jobs", "--help"},
+		{"--version"},
+		{"jobs"},
+	} {
+		var ran []string
+		tree := newAfterCommandTestRoot(t, root.WithAfterCommand(func(_ context.Context, cmd *cobra.Command) os.Signal {
+			ran = append(ran, cmd.CommandPath())
+			return nil
+		}))
 
-	err := newAutoInstallTestRoot(t).Execute(t.Context(), []string{"jobs", "ok"})
+		err := tree.Execute(t.Context(), args)
+		require.NoError(t, err, args)
+		assert.Empty(t, ran, args)
+	}
+}
+
+func TestPostRunWithoutAfterCommand(t *testing.T) {
+	err := newAfterCommandTestRoot(t).Execute(t.Context(), []string{"jobs", "ok"})
 	assert.NoError(t, err)
 }

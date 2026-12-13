@@ -1092,24 +1092,6 @@ func TestUpdateResolvesThePluginReleasePerScope(t *testing.T) {
 	assert.Equal(t, releases, updated)
 }
 
-func TestUpdateToolsFromHomeWithProjectState(t *testing.T) {
-	noTelemetryAuth(t)
-	home := setupTestAgents(t)
-	t.Chdir(home)
-	resetUpdatePluginSeams(t)
-
-	calls := setupUpdateMock(t)
-	globalDir := filepath.Join(home, ".databricks", "aitools", "skills")
-	installProjectState(t, globalDir)
-	before, err := installer.LoadState(globalDir)
-	require.NoError(t, err)
-
-	_, err = updateTools(cmdio.MockDiscard(t.Context()), globalDir, before)
-	require.NoError(t, err)
-	require.Len(t, *calls, 1)
-	assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, (*calls)[0])
-}
-
 // A check reports a plugin installed with the agent's own CLI instead of
 // failing because no install state records anything.
 func TestUpdateCheckReportsPluginInstalledOutsideAitools(t *testing.T) {

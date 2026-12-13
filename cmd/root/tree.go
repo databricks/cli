@@ -15,13 +15,18 @@ import (
 // only be added as specs and the tree can only run through [Tree.Execute],
 // which builds the commands that the args resolve to before running them.
 type Tree struct {
-	cmd     *cobra.Command
-	pending map[*cobra.Command]CommandSpec
+	cmd          *cobra.Command
+	pending      map[*cobra.Command]CommandSpec
+	afterCommand AfterCommand
 }
 
 // NewTree returns a tree with the CLI's root command and no subcommands.
-func NewTree(ctx context.Context) *Tree {
-	return &Tree{cmd: newRootCommand(ctx), pending: map[*cobra.Command]CommandSpec{}}
+func NewTree(ctx context.Context, opts ...TreeOption) *Tree {
+	t := &Tree{cmd: newRootCommand(ctx), pending: map[*cobra.Command]CommandSpec{}}
+	for _, opt := range opts {
+		opt(t)
+	}
+	return t
 }
 
 // Add adds top-level commands. Each is built when an invocation needs it.
@@ -62,7 +67,7 @@ func (t *Tree) SetIn(in io.Reader) { t.cmd.SetIn(in) }
 // Execute builds the commands that args resolve to and runs the command.
 func (t *Tree) Execute(ctx context.Context, args []string) error {
 	t.buildForArgs(ctx, args)
-	return execute(ctx, t.cmd, args)
+	return executeWith(ctx, t.cmd, args, t.afterCommand)
 }
 
 // buildAll builds every command and returns the root command.

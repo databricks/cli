@@ -1,6 +1,6 @@
 //go:build unix
 
-package autoinstall
+package autoupdate
 
 import (
 	"context"

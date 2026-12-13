@@ -1,4 +1,4 @@
-package aitools
+package autoupdate
 
 import (
 	"context"
@@ -21,7 +21,7 @@ func isUnfinishedFirstInstall(prior autoinstall.State, existing *installer.Insta
 	if existing == nil {
 		return true, nil
 	}
-	digest, err := installStateDigest(existing)
+	digest, err := InstallStateDigest(existing)
 	if err != nil {
 		return false, err
 	}
@@ -38,8 +38,6 @@ func installStateSaved(globalDir string) bool {
 // saveInstallStateDigest records the digest of the install state that a first
 // install saved, before it runs an agent CLI or when it did not finish, so
 // that a later run can tell it from install state that anything else wrote.
-// Without the digest, a later run updates that state instead of finishing the
-// install.
 func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	existing, err := installer.LoadState(globalDir)
 	if err == nil && existing == nil {
@@ -47,19 +45,19 @@ func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	}
 	var digest string
 	if err == nil {
-		digest, err = installStateDigest(existing)
+		digest, err = InstallStateDigest(existing)
 	}
 	if err == nil {
-		err = autoinstall.SaveInstallStateDigest(ctx, digest)
+		err = saveDigestState(context.WithoutCancel(ctx), digest)
 	}
 	if err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 	}
 }
 
-// installStateDigest returns a digest of the install state without its MCP
+// InstallStateDigest returns a digest of the install state without its MCP
 // section, which the mcp commands write.
-func installStateDigest(s *installer.InstallState) (string, error) {
+func InstallStateDigest(s *installer.InstallState) (string, error) {
 	c := *s
 	c.MCP = nil
 	data, err := json.Marshal(&c)

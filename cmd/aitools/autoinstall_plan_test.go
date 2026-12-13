@@ -447,25 +447,6 @@ func TestPlanToolsFinishesAnUnfinishedInstallThatGaveEveryPlugin(t *testing.T) {
 	assert.False(t, tools.fresh())
 }
 
-func TestChangedAgents(t *testing.T) {
-	home := autoInstallHome(t)
-	dir := saveGlobalState(t, map[string]string{"databricks-sql": "0.1.0"})
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "databricks-sql"), 0o755))
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor", "skills", "databricks-sql"), 0o755))
-	before, err := installer.LoadState(dir)
-	require.NoError(t, err)
-
-	// A new release in which every outdated skill was kept changed nothing.
-	after := *before
-	after.Release = "v0.3.0"
-	assert.Empty(t, changedAgents(t.Context(), before, &after))
-
-	// A changed skill names the agents with skills, not Claude Code, which
-	// has the plugin.
-	after.Skills = map[string]string{"databricks-sql": "0.2.0"}
-	assert.Equal(t, []string{"Cursor"}, changedAgents(t.Context(), before, &after))
-}
-
 func TestSkipsAutoInstall(t *testing.T) {
 	root := &cobra.Command{Use: "databricks"}
 	add := func(parent *cobra.Command, name string) *cobra.Command {
@@ -490,47 +471,4 @@ func TestSkipsAutoInstall(t *testing.T) {
 	for _, cmd := range []*cobra.Command{jobsList, authDescribe} {
 		assert.False(t, skipsAutoInstall(cmd), cmd.CommandPath())
 	}
-}
-
-// The update of auto-install runs no agent CLI and looks up no release: it
-// leaves the recorded plugins as they are. A refusal of the raw skills is returned, which
-// auto-install reports as kept.
-func TestUpdateToolsUpdatesNoPlugin(t *testing.T) {
-	autoInstallHome(t)
-	noTelemetryAuth(t)
-	t.Setenv("DATABRICKS_SKILLS_REF", "v0.3.0")
-	resetUpdatePluginSeams(t)
-	dir := saveGlobalState(t, map[string]string{"databricks-sql": "0.1.0"})
-	before, err := installer.LoadState(dir)
-	require.NoError(t, err)
-	require.NotEmpty(t, before.Plugins)
-
-	updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
-		t.Error("unexpected plugin update")
-		return nil, nil
-	}
-	// Without a plugin to update, the release lookup is not needed.
-	origResolve := updateResolveReleaseFn
-	t.Cleanup(func() { updateResolveReleaseFn = origResolve })
-	updateResolveReleaseFn = func(context.Context, ...string) (installer.Release, error) {
-		t.Error("unexpected release lookup")
-		return installer.Release{}, nil
-	}
-	origUpdateSkills := updateSkillsFn
-	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
-	var updateErr error
-	updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, _ []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
-		assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, opts)
-		return &installer.UpdateResult{}, updateErr
-	}
-	ctx := cmdio.MockDiscard(t.Context())
-
-	result, err := updateTools(ctx, dir, before)
-	require.NoError(t, err)
-	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, result.outcome)
-	assert.Empty(t, result.agents)
-
-	updateErr = &installer.RefusedError{Err: errors.New("keeping the installed skills")}
-	_, err = updateTools(ctx, dir, before)
-	assert.ErrorAs(t, err, new(*installer.RefusedError))
 }

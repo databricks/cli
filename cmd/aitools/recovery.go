@@ -534,7 +534,7 @@ func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) strin
 	if !a.HasPluginManifestReader() {
 		rec, recorded := installer.RecordedPlugin(ctx, scope, a.Name)
 		var own []string
-		marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
+		marketplaces, _ := installer.ConfigPluginMarketplaces(ctx, a, scope)
 		for _, marketplace := range marketplaces {
 			if recorded && marketplace == rec.Marketplace {
 				continue
@@ -558,7 +558,7 @@ func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) strin
 		}
 		return fmt.Sprintf("remove the plugin first with '%s'", commands)
 	}
-	installs, err := manifestPluginInstalls(ctx, a, scope)
+	installs, err := installer.ManifestPluginInstalls(ctx, a, scope)
 	isManaged := func(install agents.PluginInstall) bool { return install.Scope == agents.ClaudeScopeManaged }
 	managed := slices.ContainsFunc(installs, isManaged)
 	installs = slices.DeleteFunc(installs, isManaged)

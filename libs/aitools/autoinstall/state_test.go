@@ -104,8 +104,11 @@ func TestLoadStateOfEarlierVersions(t *testing.T) {
 			assert.Equal(t, want, s.Consent())
 
 			// A write keeps only the fields this CLI knows.
-			_, err = SaveID(ctx, "other")
-			require.NoError(t, err)
+			require.NoError(t, UpdateState(ctx, func(s *State) {
+				if s.ID == "" {
+					s.ID = "other"
+				}
+			}))
 			data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
 			require.NoError(t, err)
 			assert.NotContains(t, string(data), "accepted_version")
@@ -302,15 +305,12 @@ func TestConsentAskedSurvivesTheOtherChanges(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	_, err := MarkConsentAsked(ctx)
 	require.NoError(t, err)
-	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
 	for name, change := range map[string]func() error{
-		"SaveID":                 func() error { _, err := SaveID(ctx, "machine"); return err },
-		"Record":                 func() error { return Record(ctx, "1.30.0", 1, "machine", at) },
-		"StartAttempt":           func() error { _, err := StartAttempt(ctx, "1.30.0", 2, "machine", at); return err },
-		"MarkInstalling":         func() error { return MarkInstalling(ctx, []string{"claude-code"}) },
-		"SaveInstallStateDigest": func() error { return SaveInstallStateDigest(ctx, "digest") },
-		"GiveConsentIfUnknown":   func() error { _, err := GiveConsentIfUnknown(ctx); return err },
-		"SetConsent":             func() error { _, err := SetConsent(ctx, ConsentOptedOut); return err },
+		"UpdateState": func() error {
+			return UpdateState(ctx, func(s *State) { s.LastVersion = "1.30.0"; s.ID = "machine" })
+		},
+		"GiveConsentIfUnknown": func() error { _, err := GiveConsentIfUnknown(ctx); return err },
+		"SetConsent":           func() error { _, err := SetConsent(ctx, ConsentOptedOut); return err },
 		"Decline": func() error {
 			t.Cleanup(ResetDeclined)
 			_, err := Decline(ctx)
@@ -322,6 +322,41 @@ func TestConsentAskedSurvivesTheOtherChanges(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, s.ConsentAsked, "after %s", name)
 	}
+}
+
+func TestStateWireFormat(t *testing.T) {
+	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	full := State{
+		LastVersion:        "1.30.0",
+		Attempts:           2,
+		LastAttempt:        at,
+		LastRun:            at.Add(time.Hour),
+		OptedOut:           true,
+		Consented:          true,
+		ConsentAsked:       true,
+		Installing:         true,
+		PluginAgents:       []string{"claude-code"},
+		InstallStateDigest: "abc123",
+		ID:                 "machine-1",
+	}
+	data, err := json.MarshalIndent(full, "", "  ")
+	require.NoError(t, err)
+	const want = `{
+  "last_version": "1.30.0",
+  "attempts": 2,
+  "last_attempt": "2026-11-20T10:00:00Z",
+  "last_run": "2026-11-20T11:00:00Z",
+  "opted_out": true,
+  "consented": true,
+  "consent_asked": true,
+  "installing": true,
+  "plugin_agents": [
+    "claude-code"
+  ],
+  "install_state_digest": "abc123",
+  "id": "machine-1"
+}`
+	assert.Equal(t, want, string(data))
 }
 
 // A CLI from before the question at login reads a file that records it, and

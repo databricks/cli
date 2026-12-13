@@ -512,55 +512,15 @@ func mergeAgents(installed, project []*agents.Agent) []*agents.Agent {
 	return merged
 }
 
-// excludePluginAgents splits off agents that have the plugin in this scope, so
-// the file-skills reconcile never drops duplicate skill files onto a plugin
-// agent. That is an agent the CLI recorded a plugin install for, or one whose
-// own records show a plugin serving the scope (see agentRecordsPlugin) while its
-// CLI is missing: install keeps such a plugin, without recording it. With
-// the CLI on PATH, raw skills next to the plugin are the user's choice (an
-// install --skills-only from before it skipped an agent with the plugin, or
-// one run before the plugin was added), so they are refreshed as before.
-// manifestPlugins lists the agents excluded for their own records.
 func excludePluginAgents(ctx context.Context, scope string, installed []*agents.Agent, state *installer.InstallState) (fileAgents, manifestPlugins []*agents.Agent) {
-	fileAgents = make([]*agents.Agent, 0, len(installed))
-	for _, a := range installed {
-		if state != nil {
-			if _, isPlugin := state.Plugins[a.Name]; isPlugin {
-				continue
-			}
-		}
-		if !a.HasBinary(ctx) && agentRecordsPlugin(ctx, a, scope) {
-			manifestPlugins = append(manifestPlugins, a)
-			continue
-		}
-		fileAgents = append(fileAgents, a)
-	}
-	return fileAgents, manifestPlugins
+	return installer.ExcludePluginAgents(ctx, scope, installed, state)
 }
 
-// excludeUnrecordedPluginAgents splits off the agents that have the plugin in
-// this scope (see pluginAlreadyInstalled) and no skill files of ours, so that
-// an update writes no skill files next to a plugin. An agent with skill files
-// of ours keeps them up to date, and so does an agent the user put on raw
-// skills (install --skills-only), even when an edited skill means none of its
-// skill files count as ours. kept lists the agents split off.
 func excludeUnrecordedPluginAgents(ctx context.Context, scope string, fileAgents []*agents.Agent, state *installer.InstallState) (rest, kept []*agents.Agent, err error) {
-	rest = make([]*agents.Agent, 0, len(fileAgents))
-	for _, a := range fileAgents {
-		skillsOnly := state != nil && slices.Contains(state.SkillsOnlyAgents, a.Name)
-		if a.Plugin != nil && !skillsOnly && pluginAlreadyInstalledFn(ctx, a, scope) {
-			hasRawSkills, err := hasManagedRawSkillsForAgentFn(ctx, a, scope)
-			if err != nil {
-				return nil, nil, err
-			}
-			if !hasRawSkills {
-				kept = append(kept, a)
-				continue
-			}
-		}
-		rest = append(rest, a)
-	}
-	return rest, kept, nil
+	return installer.ExcludeUnrecordedPluginAgents(ctx, scope, fileAgents, state, installer.PluginProbe{
+		PluginInstalled:     pluginAlreadyInstalledFn,
+		HasManagedRawSkills: hasManagedRawSkillsForAgentFn,
+	})
 }
 
 // hasKnownPluginRecord reports whether state records a plugin for an agent this

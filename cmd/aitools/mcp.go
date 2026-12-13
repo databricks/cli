@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/aitools/mcp/agentconfig"
 	"github.com/databricks/cli/libs/auth"
@@ -62,8 +63,8 @@ func failureWithCause(category protos.AitoolsErrorCategory, cause error, format 
 // errorCategory classifies an error by its typed errors only, never by its text. Failures without a
 // category of their own fall through to the install classification, as in the other aitools commands.
 func errorCategory(err error) protos.AitoolsErrorCategory {
-	if ce, ok := errors.AsType[*categorizedError](err); ok {
-		return ce.category
+	if cat, ok := installer.TaggedErrorCategory(err); ok {
+		return cat
 	}
 	// An uncategorized binding failure falls through, so that its cause (a filesystem or network error) is classified.
 	if be, ok := errors.AsType[*mcp.BindError](err); ok && be.Category != mcp.BindUncategorized {

@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/autoupdate"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
@@ -89,7 +90,7 @@ func loginContext(t *testing.T, in io.Reader, term loginTerminal) (ctx context.C
 // lookups.
 func stubGate(t *testing.T, on bool, err error) *int {
 	lookups := 0
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = autoupdate.GateOn })
 	gateOn = func(ctx context.Context, version string) (bool, error) {
 		lookups++
 		assert.Equal(t, "1.30.0", version)
@@ -257,15 +258,15 @@ func TestAskAtLogin(t *testing.T) {
 
 			assert.Empty(t, stdout.String())
 			asked := tc.wantState != nil
-			assert.Equal(t, asked, got.asked)
+			assert.Equal(t, asked, got.Asked)
 			assert.Equal(t, asked, strings.Contains(ansi.Strip(stderr.String()), cursorQuestion), "prompted; stderr: %q", stderr.String())
 			if asked && tc.term == (loginTerminal{}) {
 				assert.Contains(t, stderr.String(), "\x1b[1m", "the card is styled on a terminal")
 			}
-			assert.Equal(t, tc.wantAnswer, got.answer)
-			assert.Equal(t, tc.wantAnswer != autoinstall.ConsentUnknown, got.stored, "the answer is stored")
-			assert.Equal(t, autoinstall.ConsentUnknown, got.previous)
-			assert.Nil(t, got.sig)
+			assert.Equal(t, tc.wantAnswer, got.Answer)
+			assert.Equal(t, tc.wantAnswer != autoinstall.ConsentUnknown, got.Stored, "the answer is stored")
+			assert.Equal(t, autoinstall.ConsentUnknown, got.Previous)
+			assert.Nil(t, got.Signal)
 			if tc.wantStderr != "" {
 				assert.Contains(t, ansi.Strip(stderr.String()), tc.wantStderr)
 			}
@@ -333,13 +334,13 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := setupAutoInstallHome(t, "{}")
 			stubGate(t, !tc.gateOff, tc.gateErr)
-			t.Cleanup(func() { newID = autoinstall.NewID })
+			t.Cleanup(func() { newID = autoupdate.NewID })
 			newID = func() string { return tc.drawn }
 			ctx, _, stderr := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
 
 			got := askAtLogin(ctx, false, "test")
 
-			assert.Equal(t, tc.wantAsked, got.asked)
+			assert.Equal(t, tc.wantAsked, got.Asked)
 			assert.Equal(t, tc.wantAsked, strings.Contains(ansi.Strip(stderr.String()), cursorQuestion))
 			if tc.wantState == nil {
 				assert.Equal(t, "{}", readState(t, home), "the state file is unchanged")
@@ -369,10 +370,10 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 
 	got := askConsent(ctx, []string{"Cursor"}, "test")
 
-	assert.True(t, got.asked)
-	assert.Equal(t, autoinstall.ConsentGiven, got.answer)
-	assert.Equal(t, autoinstall.ConsentOptedOut, got.previous)
-	assert.False(t, got.stored)
+	assert.True(t, got.Asked)
+	assert.Equal(t, autoinstall.ConsentGiven, got.Answer)
+	assert.Equal(t, autoinstall.ConsentOptedOut, got.Previous)
+	assert.False(t, got.Stored)
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)
@@ -420,8 +421,8 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 
 	got := askAtLogin(ctx, false, "test")
 
-	assert.True(t, got.asked)
-	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
+	assert.True(t, got.Asked)
+	assert.Equal(t, autoinstall.ConsentUnknown, got.Answer)
 	// Under load the timeout can end the wait before that goroutine printed.
 	select {
 	case <-stdin.read:
@@ -451,7 +452,7 @@ func TestAskAtLoginAsksOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, marked)
 
-	assert.False(t, askConsent(ctx, []string{"Cursor"}, "test").asked)
+	assert.False(t, askConsent(ctx, []string{"Cursor"}, "test").Asked)
 	assert.NotContains(t, stderr.String(), "Databricks AI tools for")
 }
 
@@ -467,7 +468,7 @@ func TestAskAtLoginNamesMixedAgents(t *testing.T) {
 
 	got := askAtLogin(ctx, false, "test")
 
-	assert.True(t, got.asked)
+	assert.True(t, got.Asked)
 	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor.\n")
 }
 
@@ -488,11 +489,11 @@ func newLoginStandIn() root.CommandSpec {
 	}
 }
 
-// wireAutoInstall sets the functions that main.go sets.
-func wireAutoInstall(t *testing.T) {
-	prevRun, prevAsk := autoinstall.Run, autoinstall.AskAtLogin
-	t.Cleanup(func() { autoinstall.Run, autoinstall.AskAtLogin = prevRun, prevAsk })
-	autoinstall.Run, autoinstall.AskAtLogin = AutoInstall, AskAtLogin
+// wireAskAtLogin sets the AskAtLogin hook that main.go sets.
+func wireAskAtLogin(t *testing.T) {
+	prevAsk := autoinstall.AskAtLogin
+	t.Cleanup(func() { autoinstall.AskAtLogin = prevAsk })
+	autoinstall.AskAtLogin = AskAtLogin
 }
 
 // After a "yes", the run that the root command starts after the same login
@@ -535,7 +536,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// started no install, so the yes still installs.
 			name:        "yes, after a failed gate lookup",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoupdate.MaxAttempts),
 			wantInstall: true,
 			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
@@ -545,7 +546,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// failed gate lookup started none. It is retried on a later run.
 			name:        "yes, after a failed gate lookup, and the install fails",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoupdate.MaxAttempts),
 			failInstall: true,
 			wantFailure: true,
 			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
@@ -599,11 +600,11 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 				require.True(t, ok)
 				t.Cleanup(unlock)
 			}
-			wireAutoInstall(t)
+			wireAskAtLogin(t)
 			// The gate is read from the cached manifest that
 			// setupAutoInstallHome writes.
 			var events []protos.AitoolsAutoInstallOutcome
-			cli := root.NewTree(t.Context())
+			cli := root.NewTree(t.Context(), root.WithAfterCommand(captureAutoInstallEvents(autoUpdateAfterCommand, &events)))
 			cli.Add(newLoginStandIn())
 			var stdout, stderr bytes.Buffer
 			cli.SetIn(cmdio.FakeTTYReader(strings.NewReader(tc.input)))
@@ -611,7 +612,6 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			cli.SetErr(cmdio.FakeTTY(&stderr))
 			// The run's telemetry is buffered on the context of the command;
 			// the upload at exit finds no workspace to send it to.
-			captureAutoInstallEvents(t, &events)
 
 			err := cli.Execute(t.Context(), []string{"auth", "login"})
 
@@ -642,14 +642,12 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 	}
 }
 
-// captureAutoInstallEvents appends the outcome of each auto-install event that
-// the run reports to events.
-func captureAutoInstallEvents(t *testing.T, events *[]protos.AitoolsAutoInstallOutcome) {
-	prev := autoinstall.Run
-	t.Cleanup(func() { autoinstall.Run = prev })
-	autoinstall.Run = func(cmd *cobra.Command) os.Signal {
-		sig := prev(cmd)
-		for _, e := range telemetry.BufferedEvents(cmd.Context()) {
+// captureAutoInstallEvents wraps after so the outcome of each auto-install
+// event buffered on the command context is appended to events.
+func captureAutoInstallEvents(after root.AfterCommand, events *[]protos.AitoolsAutoInstallOutcome) root.AfterCommand {
+	return func(ctx context.Context, cmd *cobra.Command) os.Signal {
+		sig := after(ctx, cmd)
+		for _, e := range telemetry.BufferedEvents(ctx) {
 			if e := e.AitoolsAutoInstallEvent; e != nil {
 				*events = append(*events, e.Outcome)
 			}
@@ -678,7 +676,7 @@ func TestAskAtLoginStopsWhenInterruptedAfterAnAnswer(t *testing.T) {
 	cmd.SetContext(ctx)
 
 	AskAtLogin(cmd, "test")
-	sig := AutoInstall(cmd)
+	sig := autoUpdateAfterCommand(cmd.Context(), cmd)
 
 	assert.Equal(t, []os.Signal{os.Interrupt}, caught)
 	assert.Equal(t, os.Interrupt, sig)
@@ -698,7 +696,7 @@ func TestAskAtLoginStopsWhenInterruptedAfterAnAnswer(t *testing.T) {
 // asked.
 func TestAskAtLoginRecoversFromAPanic(t *testing.T) {
 	home := setupAutoInstallHome(t, unaskedState)
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = autoupdate.GateOn })
 	gateOn = func(context.Context, string) (bool, error) { panic("boom") }
 	ctx, stdout, stderr := loginContext(t, strings.NewReader("\n"), loginTerminal{})
 	cmd := &cobra.Command{Use: "login"}
@@ -776,9 +774,9 @@ func TestAskConsentIgnoresAYesTypedBeforeASlowQuestion(t *testing.T) {
 
 	got := askConsent(ctx, []string{"Cursor"}, "test")
 
-	require.True(t, got.asked)
-	assert.Equal(t, autoinstall.ConsentUnknown, got.answer)
-	assert.False(t, got.stored)
+	require.True(t, got.Asked)
+	assert.Equal(t, autoinstall.ConsentUnknown, got.Answer)
+	assert.False(t, got.Stored)
 	// The "y" is discarded, and stdin ends at the question asked again. The
 	// card is shown once; only the line that takes the answer is asked again.
 	assert.Equal(t, cursorQuestion+"\n"+installQuestion+"\n", ansi.Strip(stderr.String()))

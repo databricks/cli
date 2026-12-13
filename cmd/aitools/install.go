@@ -38,7 +38,7 @@ var (
 	installPluginForAgentFn  = installer.InstallPluginForAgent
 	recordPluginInstallsFn   = installer.RecordPluginInstalls
 	cleanupLegacyFn          = installer.RemoveLegacyRawSkills
-	pluginAlreadyInstalledFn = pluginAlreadyInstalled
+	pluginAlreadyInstalledFn = installer.PluginAlreadyInstalled
 )
 
 // errNoAgentsSelected is returned when the picker is confirmed with nothing
@@ -777,78 +777,14 @@ func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly,
 // plugin for this install scope. The agent's own records decide, as in
 // agents.DatabricksTooling: its plugin manifest (Claude Code) or its config
 // (Codex, Copilot; see configPluginMarketplaces). They follow the agent's home
-// and cover a plugin installed or removed without the CLI. The CLI's install
-// state is machine-wide, so it counts only when those records cannot be read,
-// and for a project install by an agent without a manifest reader, where it is
-// the only record.
+// pluginAlreadyInstalled delegates to installer.PluginAlreadyInstalled.
 func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) bool {
-	if a.HasPluginManifestReader() {
-		active, err := manifestPluginActive(ctx, a, scope)
-		if err == nil {
-			return active
-		}
-		log.Debugf(ctx, "Could not read the plugin manifest of %s, using the install state: %v", a.DisplayName, err)
-	} else if scope == installer.ScopeGlobal {
-		return a.PluginConfiguredOrRecorded(ctx, func() bool {
-			return installer.PluginRecorded(ctx, scope, a.Name)
-		})
-	}
-	return installer.PluginRecorded(ctx, scope, a.Name)
+	return installer.PluginAlreadyInstalled(ctx, a, scope)
 }
 
-// configPluginMarketplaces returns the marketplaces of the databricks plugins
-// the agent's own config records (Codex, Copilot; see
-// agents.Agent.DatabricksPluginConfigured) that serve this install scope. Those
-// agents install plugins for the user only, so their plugin serves a global
-// install. A project install is shared through the repository, which a
-// personal plugin does not cover, as in manifestPluginActive. A config that
-// cannot be read has none, and its error is returned.
-func configPluginMarketplaces(ctx context.Context, a *agents.Agent, scope string) ([]string, error) {
-	if scope != installer.ScopeGlobal {
-		return nil, nil
-	}
-	marketplaces, err := a.DatabricksPluginConfigMarketplaces(ctx)
-	if err != nil {
-		log.Debugf(ctx, "Could not read the plugin config of %s: %v", a.DisplayName, err)
-	}
-	return marketplaces, err
-}
-
-// agentRecordsPlugin reports whether the agent's own records show a databricks
-// plugin that serves this install scope: its plugin manifest (see
-// manifestPluginActive) or, for Codex and Copilot, its config (see
-// configPluginMarketplaces). Unlike pluginAlreadyInstalled, the CLI's install
-// state does not count, as it outlives a removal with the agent's own CLI.
+// agentRecordsPlugin delegates to installer.AgentRecordsPlugin.
 func agentRecordsPlugin(ctx context.Context, a *agents.Agent, scope string) bool {
-	if active, err := manifestPluginActive(ctx, a, scope); err == nil && active {
-		return true
-	}
-	marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
-	return len(marketplaces) > 0
-}
-
-// manifestPluginActive reports whether the agent's own plugin manifest has a
-// databricks plugin that serves this install scope. A global install serves
-// every project, so only a machine-wide plugin covers it. A project install is
-// shared through the repository, so only a project-scope plugin of this project
-// covers it: a machine-wide or local plugin is personal, and teammates would
-// get neither the plugin nor the skill files.
-func manifestPluginActive(ctx context.Context, a *agents.Agent, scope string) (bool, error) {
-	installs, err := manifestPluginInstalls(ctx, a, scope)
-	return len(installs) > 0, err
-}
-
-// manifestPluginInstalls returns the databricks plugin records in the agent's
-// own manifest that manifestPluginActive counts for this install scope.
-func manifestPluginInstalls(ctx context.Context, a *agents.Agent, scope string) ([]agents.PluginInstall, error) {
-	if scope != installer.ScopeProject {
-		return a.DatabricksPluginInstallsIn(ctx, "")
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	return a.DatabricksProjectPluginInstallsIn(ctx, cwd)
+	return installer.AgentRecordsPlugin(ctx, a, scope)
 }
 
 // projectPluginActive reports whether the agent's own manifest has a databricks
