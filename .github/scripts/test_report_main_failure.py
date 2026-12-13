@@ -183,8 +183,9 @@ class MainHealthTest(unittest.TestCase):
         self.assertEqual(self.api.writes, [])
 
         self.api.runs["push.yml"].insert(0, run(102, "failure", age=12 * 60))
-        self.reconcile()
+        output = self.reconcile()
         self.assertEqual(self.api.writes, [])
+        self.assertIn("build: failure, 2 of 3", output)
 
         self.api.runs["push.yml"].insert(0, run(103, "failure", age=0))
         self.reconcile()
@@ -192,6 +193,22 @@ class MainHealthTest(unittest.TestCase):
         initial = self.api.issues[0]["body"].split(alert.STATUS_MARKER, 1)[0]
         for number in [103, 102, 101]:
             self.assertIn(f"run {number}, attempt 1", initial)
+
+    def test_streak_counts_a_retried_run_once_and_stops_at_the_third_run(self):
+        self.api.runs["push.yml"] = [
+            run(104, "failure"),
+            run(103, "failure", run_attempt=2),
+            run(102, "failure"),
+            run(101, "failure"),
+            run(100),
+        ]
+        self.api.attempts[103, 1] = run(103, "failure")
+        self.reconcile()
+        initial = self.api.issues[0]["body"].split(alert.STATUS_MARKER, 1)[0]
+        for link in ["run 104, attempt 1", "run 103, attempt 2", "run 102, attempt 1"]:
+            self.assertIn(link, initial)
+        for link in ["run 103, attempt 1", "run 101, attempt 1"]:
+            self.assertNotIn(link, initial)
 
     def test_refreshes_assignees_only_when_reopening_an_incident(self):
         self.fail_workflow()

@@ -13,8 +13,10 @@ ROOT = f"repos/{REPOSITORY}"
 LABEL = "main-failure"
 MARKER = "<!-- main-ci-health -->"
 STATUS_MARKER = "<!-- main-ci-health-status -->"
-# One red run is usually a flake that the next run clears, so only this many
-# consecutive failed runs of a workflow count as a broken main.
+# A single red run usually clears on the next run, so main counts as broken
+# only after this many consecutive failed runs of one workflow. Time plays no
+# part: a workflow that rarely runs on main (path-filtered `python build` and
+# `conftest`) alerts on its third failed run, however much later that is.
 FAILURE_STREAK = 3
 HISTORY_READ_LIMIT = 20
 # Share notification ownership with the scheduled dependency bumpers.
@@ -136,8 +138,11 @@ def workflow_health(workflow, name, api):
                     if not failures:
                         return Health(name, "success", attempt)
                     return Health(name, "failure", failures[0], failures)
-                # Retries share their run's ID and count once. A pending run
-                # neither extends nor breaks the streak: only success proves recovery.
+                # Retries share their run's ID, so a run counts once however many
+                # attempts failed, and still counts while a retry is in progress.
+                # A run with no definitive attempt (pending or inconclusive) yields
+                # nothing above, so it neither extends nor breaks the streak: only
+                # success proves recovery.
                 if not failures or failures[-1]["id"] != attempt["id"]:
                     failures.append(attempt)
                 if len(failures) >= FAILURE_STREAK:
@@ -178,7 +183,7 @@ def issue_body(health, issue, recovered):
             if len(h.failures) >= FAILURE_STREAK
         )
         initial = (
-            f"{prefix}{MARKER}\n\nA monitored workflow failed on {FAILURE_STREAK} consecutive main runs.\n\n"
+            f"{prefix}{MARKER}\n\nEach workflow below failed on {FAILURE_STREAK} consecutive main runs.\n\n"
             f"{failures}\n\n"
         )
     message = (
@@ -225,7 +230,8 @@ def reconcile(api=github_api, *, apply):
     health = [workflow_health(workflow, name, api) for workflow, name in WORKFLOWS.items()]
     issue = tracking_issue(api)
     for item in health:
-        print(f"{item.name}: {item.status}" + (f" ({run_link(item.run)})" if item.run else ""))
+        streak = f", {len(item.failures)} of {FAILURE_STREAK} consecutive failed runs" if item.failures else ""
+        print(f"{item.name}: {item.status}{streak}" + (f" ({run_link(item.run)})" if item.run else ""))
     sustained = any(len(item.failures) >= FAILURE_STREAK for item in health)
     recovered = all(item.status == "success" for item in health)
     if not sustained and (issue is None or issue["state"] == "closed"):
