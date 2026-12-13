@@ -15,7 +15,9 @@ EnvMatrix variants (path segments with "=") count separately but group with thei
 
 A failed test is labeled harness-only, with the reasons, when it depends on the harness's own
 test server: recorded requests, server stubs, faults, kills, hooks, a replayed Terraform state,
-curl or an old CLI release. A run in fake workspace mode cannot match such a test's output.
+curl or an old CLI release. A run in fake workspace mode cannot match such a test's output. The
+label comes from what the test's files use, not from its failure: a test that also fails for
+another reason is labeled the same, so read the failure before taking the label as its cause.
 """
 
 import argparse
@@ -39,7 +41,7 @@ HARNESS_MARKERS = {
     "kills": re.compile(r"kill_after\.py|kill_port\.py|KillCaller"),
     "hooks": re.compile(r"hook\.py"),
     "replayed Terraform state": re.compile(r"replay_tfstate\.py"),
-    "curl": re.compile(r"\bcurl\b|setup_custom_host"),
+    "curl": re.compile(r"\bcurl\s|setup_custom_host"),
     "old CLI": re.compile(r"\$\{?CLI_\d"),
 }
 

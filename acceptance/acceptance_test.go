@@ -1262,7 +1262,7 @@ func runTest(t *testing.T,
 		if _, ok := outputs[relPath]; ok {
 			continue
 		}
-		if ignoreFakeWorkspace && strings.HasPrefix(filepath.ToSlash(relPath), fakeWorkspaceStateDir) {
+		if ignoreFakeWorkspace && strings.Contains("/"+filepath.ToSlash(relPath), "/"+fakeWorkspaceStateDir) {
 			continue
 		}
 		if config.CompiledIgnoreObject.MatchesPath(relPath) && !strings.HasPrefix(relPath, "out") {
@@ -1298,6 +1298,7 @@ var fakeWorkspaceLine = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^Using fake workspace "[^"]*" in place of \S+$`)
 })
 
+// fakeWorkspaceStateDir is matched at any depth: a test may run a bundle in a subdirectory.
 const fakeWorkspaceStateDir = ".databricks/" + fakeworkspace.StateDirName + "/"
 
 // ignoresFakeWorkspace reports whether a -fakeworkspace run puts the test in dir in fake workspace
