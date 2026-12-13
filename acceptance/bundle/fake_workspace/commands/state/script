@@ -1,4 +1,5 @@
 # A real deployment's state next to the fake's, so that the commands below have both to choose from.
+# The new fake is seeded from it, so the fake's deploy finds the job already there.
 trace $CLI bundle deploy
 
 check_recorder

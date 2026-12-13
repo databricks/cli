@@ -10,8 +10,18 @@ trace fake $CLI bundle run foo
 title "The warning stays with a quieter log level"
 trace fake $CLI --log-level error bundle run foo
 
-title "bundle open prints the URL"
-BROWSER=echo_browser.py trace fake $CLI bundle open foo
+title "A named script sees only the fake's values"
+trace fake $CLI bundle run show_env
+
+title "So does a command after --"
+trace fake $CLI bundle run -- sh -c "env | grep -E '^DATABRICKS_(HOST|TOKEN|AUTH_TYPE|CLIENT_ID|CLIENT_SECRET|CONFIG_PROFILE|CONFIG_FILE|PASSWORD|EXPERIMENTAL_FAKE_WORKSPACE)=' | sort"
+
+title "bundle open prints the URL and starts no browser"
+# A browser started here would open the real workspace's page.
+printf '#!/bin/sh\necho "BROWSER STARTED: $1"\n' > browser.sh
+chmod +x browser.sh
+BROWSER=./browser.sh trace fake $CLI bundle open foo
+rm browser.sh
 
 trace fake $CLI bundle destroy --auto-approve
 trace fake $CLI bundle summary

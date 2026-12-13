@@ -1,5 +1,6 @@
 
 >>> fake [CLI] bundle init default-minimal --config-file ./input.json --output-dir project
+Using fake workspace "internal" in place of [DATABRICKS_URL]
 Welcome to the minimal Declarative Automation Bundle template!
 
 This template creates a minimal project structure without sample code, ideal for advanced users.
@@ -11,11 +12,6 @@ Your workspace at [DATABRICKS_URL] is used for initialization.
 ✨ Your new project has been created in the 'fake_init' directory!
 
 To get started, refer to the project README.md file and the documentation at https://docs.databricks.com/dev-tools/bundles/index.html.
-
-=== Requests init sent to the real workspace
-GET /api/2.1/unity-catalog/current-metastore-assignment
-GET /api/2.0/preview/scim/v2/Me
-POST /telemetry-ext
 
 === The new bundle validates and deploys against the fake
 

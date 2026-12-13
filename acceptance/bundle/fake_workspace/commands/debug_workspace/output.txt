@@ -20,3 +20,24 @@ nb.py FILE
 >>> fake [CLI] bundle debug wsfs-extensions-filer /Workspace/Shared/filer read sub/nb.py
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 print(1)
+
+=== Outside a bundle, with a profile that holds a working credential
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] -p real bundle debug wsfs-extensions-filer /Workspace/Shared/elsewhere mkdir sub
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] -p real bundle debug wsfs-extensions-filer /Workspace/Shared/elsewhere ls
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+sub DIRECTORY
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] -p real bundle debug fetch-repository-info --path /Workspace/Shared
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+{
+  "worktree_root": "",
+  "current_branch": "",
+  "latest_commit": "",
+  "origin_url": ""
+}
+
+>>> env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] -p real bundle debug render-template-schema default-minimal
+Using fake workspace "internal" in place of [DATABRICKS_URL]

@@ -42,11 +42,37 @@ Run URL: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
 [TIMESTAMP] "foo" RUNNING
 [TIMESTAMP] "foo" TERMINATED SUCCESS
 
-=== bundle open prints the URL
+=== A named script sees only the fake's values
+
+>>> fake [CLI] bundle run show_env
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+DATABRICKS_AUTH_TYPE=pat
+DATABRICKS_CLIENT_ID=
+DATABRICKS_CLIENT_SECRET=
+DATABRICKS_CONFIG_PROFILE=
+DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+DATABRICKS_HOST=https://fake-workspace.test
+DATABRICKS_PASSWORD=
+DATABRICKS_TOKEN=fake-workspace-token
+
+=== So does a command after --
+
+>>> fake [CLI] bundle run -- sh -c env | grep -E '^DATABRICKS_(HOST|TOKEN|AUTH_TYPE|CLIENT_ID|CLIENT_SECRET|CONFIG_PROFILE|CONFIG_FILE|PASSWORD|EXPERIMENTAL_FAKE_WORKSPACE)=' | sort
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+DATABRICKS_AUTH_TYPE=pat
+DATABRICKS_CLIENT_ID=
+DATABRICKS_CLIENT_SECRET=
+DATABRICKS_CONFIG_PROFILE=
+DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+DATABRICKS_HOST=https://fake-workspace.test
+DATABRICKS_PASSWORD=
+DATABRICKS_TOKEN=fake-workspace-token
+
+=== bundle open prints the URL and starts no browser
 
 >>> fake [CLI] bundle open foo
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Opening browser at [DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+A fake workspace is in use, so no browser is opened. This URL is on the real workspace:
 [DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
 
 >>> fake [CLI] bundle destroy --auto-approve

@@ -11,4 +11,21 @@ trace fake $CLI bundle debug wsfs-extensions-filer /Workspace/Shared/filer write
 trace fake $CLI bundle debug wsfs-extensions-filer /Workspace/Shared/filer ls sub
 trace fake $CLI bundle debug wsfs-extensions-filer /Workspace/Shared/filer read sub/nb.py
 
+title "Outside a bundle, with a profile that holds a working credential"
+# The profile names the harness's server, which records any request that reaches it.
+cat > profiles.cfg <<EOF
+[real]
+host = $DATABRICKS_HOST
+token = $DATABRICKS_TOKEN
+EOF
+mkdir -p elsewhere
+cd elsewhere
+export DATABRICKS_CONFIG_FILE=../profiles.cfg
+trace env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI -p real bundle debug wsfs-extensions-filer /Workspace/Shared/elsewhere mkdir sub
+trace env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI -p real bundle debug wsfs-extensions-filer /Workspace/Shared/elsewhere ls
+trace env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI -p real bundle debug fetch-repository-info --path /Workspace/Shared
+trace env -u DATABRICKS_HOST -u DATABRICKS_TOKEN DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI -p real bundle debug render-template-schema default-minimal > /dev/null
+cd ..
+unset DATABRICKS_CONFIG_FILE
+
 assert_no_requests

@@ -1,6 +1,10 @@
 bundle:
   name: fake-lifecycle
 
+scripts:
+  show_env:
+    content: env | grep -E '^DATABRICKS_(HOST|TOKEN|AUTH_TYPE|CLIENT_ID|CLIENT_SECRET|CONFIG_PROFILE|CONFIG_FILE|PASSWORD|EXPERIMENTAL_FAKE_WORKSPACE)=' | sort
+
 resources:
   jobs:
     foo:

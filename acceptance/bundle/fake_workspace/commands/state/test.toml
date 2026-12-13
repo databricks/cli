@@ -2,3 +2,7 @@ Ignore = [".databricks"]
 
 # config-remote-sync does not support Windows.
 GOOS.windows = false
+
+# A deployment that records deployment history is not seeded, so the fake's first deploy differs
+# between the two variants.
+EnvMatrix.DMS = [""]
