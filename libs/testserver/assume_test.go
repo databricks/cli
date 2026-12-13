@@ -19,6 +19,11 @@ func TestAssumeMakesEachKindOnce(t *testing.T) {
 		AssumedServicePrincipal:        "deploy-bot",
 		AssumedNotificationDestination: "on-call",
 		AssumedPipeline:                "ingest",
+		AssumedDashboard:               "sales",
+		AssumedAlert:                   "late data",
+		AssumedQuery:                   "daily totals",
+		AssumedMetastore:               "other-metastore",
+		AssumedUsagePolicy:             "team budget",
 		AssumedVolume:                  "main.Default.My_Volume",
 	} {
 		t.Run(kind, func(t *testing.T) {
@@ -63,7 +68,7 @@ func warehousesNamed(w *FakeWorkspace, name string) int {
 
 func TestAssumeUnknownKind(t *testing.T) {
 	w := NewFakeWorkspace(embeddedTestHost, embeddedToken)
-	_, _, err := w.Assume("metastore", "x")
+	_, _, err := w.Assume("catalog", "x")
 	assert.ErrorIs(t, err, ErrCannotAssume)
 }
 

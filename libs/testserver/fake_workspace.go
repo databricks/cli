@@ -357,6 +357,18 @@ type FakeWorkspace struct {
 	// NotificationDestinations are the workspace's notification destinations, by ID.
 	NotificationDestinations map[string]settings.NotificationDestination
 
+	// LegacyDashboards, SqlAlerts and SqlQueries are the workspace's objects of the SQL APIs
+	// that lookups list (/api/2.0/preview/sql/dashboards, /api/2.0/sql/alerts and
+	// /api/2.0/sql/queries), by ID. Only Assume makes them.
+	LegacyDashboards map[string]LegacyDashboard
+	SqlAlerts        map[string]sql.ListAlertsResponseAlert
+	SqlQueries       map[string]sql.ListQueryObjectsResponseQuery
+
+	// Metastores are metastores other than the one assigned to the workspace, and
+	// UsagePolicies the workspace's usage policies, by ID. Only Assume makes them.
+	Metastores    map[string]catalog.MetastoreInfo
+	UsagePolicies map[string]UsagePolicy
+
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance

@@ -18,6 +18,11 @@ const (
 
 	AssumedNotificationDestination = "notification_destination"
 	AssumedPipeline                = "pipeline"
+	AssumedDashboard               = "dashboard"
+	AssumedAlert                   = "alert"
+	AssumedQuery                   = "query"
+	AssumedMetastore               = "metastore"
+	AssumedUsagePolicy             = "usage_policy"
 	AssumedVolume                  = "volume"
 	AssumedWarehouse               = "warehouse"
 )
@@ -169,6 +174,81 @@ var assumables = map[string]assumable{
 				"name":       name,
 				"serverless": true,
 			})), nil
+		},
+	},
+	AssumedDashboard: {
+		find: func(s *FakeWorkspace, name string) []string {
+			var ids []string
+			for id, d := range s.LegacyDashboards {
+				if d.Name == name {
+					ids = append(ids, id)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.addLegacyDashboard(name), nil
+		},
+	},
+	AssumedAlert: {
+		find: func(s *FakeWorkspace, name string) []string {
+			var ids []string
+			for id, a := range s.SqlAlerts {
+				if a.DisplayName == name {
+					ids = append(ids, id)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.addSqlAlert(name), nil
+		},
+	},
+	AssumedQuery: {
+		find: func(s *FakeWorkspace, name string) []string {
+			var ids []string
+			for id, q := range s.SqlQueries {
+				if q.DisplayName == name {
+					ids = append(ids, id)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.addSqlQuery(name), nil
+		},
+	},
+	AssumedMetastore: {
+		find: func(s *FakeWorkspace, name string) []string {
+			var ids []string
+			// The metastore assigned to the workspace is listed too.
+			if name == testMetastoreName {
+				ids = append(ids, TestMetastore.MetastoreId)
+			}
+			for id, m := range s.Metastores {
+				if m.Name == name {
+					ids = append(ids, id)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.addMetastore(name), nil
+		},
+	},
+	AssumedUsagePolicy: {
+		find: func(s *FakeWorkspace, name string) []string {
+			// The lookup matches names case-insensitively, without surrounding spaces.
+			var ids []string
+			for id, p := range s.UsagePolicies {
+				if strings.EqualFold(strings.TrimSpace(p.PolicyName), strings.TrimSpace(name)) {
+					ids = append(ids, id)
+				}
+			}
+			return ids
+		},
+		create: func(s *FakeWorkspace, name string) (any, error) {
+			return s.addUsagePolicy(strings.TrimSpace(name)), nil
 		},
 	},
 	AssumedVolume: {

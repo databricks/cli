@@ -1434,6 +1434,9 @@ func AddDefaultHandlers(server *Server) {
 	})
 	addServicePrincipalHandlers(server)
 	addNotificationDestinationHandlers(server)
+	addLegacyDashboardHandlers(server)
+	addSqlAlertAndQueryHandlers(server)
+	addMetastoreAndPolicyHandlers(server)
 
 	// Database Instances:
 

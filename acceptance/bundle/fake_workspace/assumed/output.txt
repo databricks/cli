@@ -3,26 +3,36 @@
 
 >>> [CLI] bundle validate -o json
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 
 === Every command that relies on them says so again, and resolves the same IDs
 
 >>> [CLI] bundle deploy
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 Bundle "fake-assumed" path: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-assumed/default/files...
@@ -32,26 +42,36 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle validate -o json
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 
 >>> diff out.first.json out.second.json
 
 >>> [CLI] bundle destroy --auto-approve
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 The following resources will be deleted:
   delete resources.jobs.foo
@@ -64,13 +84,18 @@ Destroy: 1 deleted
 
 >>> [CLI] bundle deploy -t volume
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 Assuming volume "main.default.my_artifacts" exists in the fake workspace
 Bundle "fake-assumed" path: /Workspace/Users/[USERNAME]/.bundle/fake-assumed/volume
@@ -81,13 +106,18 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle destroy -t volume --auto-approve
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 The following resources will be deleted:
   delete resources.jobs.foo
@@ -100,13 +130,18 @@ Destroy: 1 deleted
 
 >>> [CLI] bundle deploy -t run_as
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 Warning: run_as identity "[UUID]" is not in bundle top-level permissions
   in databricks.yml:13:7
@@ -124,13 +159,18 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle summary -t run_as -o json
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 Warning: run_as identity "[UUID]" is not in bundle top-level permissions
   in databricks.yml:13:7
@@ -144,13 +184,18 @@ true
 
 >>> [CLI] bundle destroy -t run_as --auto-approve
 Using fake workspace "internal" in place of [DATABRICKS_URL]
+Assuming alert "late data" exists in the fake workspace
 Assuming cluster "shared cluster" exists in the fake workspace
+Assuming dashboard "sales" exists in the fake workspace
 Assuming service principal "deploy-bot" exists in the fake workspace
 Assuming pipeline "ingest" exists in the fake workspace
+Assuming metastore "other-metastore" exists in the fake workspace
 Assuming notification destination "on-call" exists in the fake workspace
 Assuming job "nightly" exists in the fake workspace
+Assuming usage policy "team budget" exists in the fake workspace
 Assuming cluster policy "a policy" exists in the fake workspace
 Assuming instance pool "a pool" exists in the fake workspace
+Assuming query "daily totals" exists in the fake workspace
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 Warning: run_as identity "[UUID]" is not in bundle top-level permissions
   in databricks.yml:13:7
