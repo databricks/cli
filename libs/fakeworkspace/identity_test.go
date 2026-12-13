@@ -138,6 +138,9 @@ func TestSentinelSeesAuthentication(t *testing.T) {
 	writeConfigFile(t, "[p]\nhost = "+s.server.URL+"\nclient_id = id\nclient_secret = secret\n")
 	cfg := &config.Config{Profile: "p", HTTPTimeoutSeconds: 5, RetryTimeoutSeconds: 1}
 	require.NoError(t, cfg.EnsureResolved())
+	// Resolving without the guards asks the host for its metadata; count only what
+	// authenticating sends.
+	s.hits.Store(0)
 	_ = cfg.Authenticate(&http.Request{Header: http.Header{}})
 	assert.NotZero(t, s.hits.Load())
 }

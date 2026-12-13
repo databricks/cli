@@ -80,6 +80,8 @@ type Executor struct {
 	stdoutToStderr bool
 	// noStdin gives the command no stdin when inheritOutput is set, instead of this process's stdin.
 	noStdin bool
+	// env is the command's environment. Nil means this process's environment.
+	env []string
 }
 
 // NewCommandExecutor creates an Executor with default output behavior (no inheritance)
@@ -112,6 +114,12 @@ func (e *Executor) WithoutStdin() {
 	e.noStdin = true
 }
 
+// WithEnv runs the command with env, in the form of [os.Environ], instead of this process's
+// environment.
+func (e *Executor) WithEnv(env []string) {
+	e.env = env
+}
+
 func NewCommandExecutorWithExecutable(dir string, execType ExecutableType) (*Executor, error) {
 	f, ok := finders[execType]
 	if !ok {
@@ -135,6 +143,7 @@ func (e *Executor) prepareCommand(ctx context.Context, command string) (*osexec.
 	}
 	cmd := osexec.CommandContext(ctx, ec.executable, ec.args...)
 	cmd.Dir = e.dir
+	cmd.Env = e.env
 	return cmd, ec, nil
 }
 

@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/databricks/cli/libs/env"
 )
 
 // LockFileName is the file in a session's directory that the command using the fake locks.
@@ -29,6 +32,25 @@ type dirLock struct {
 	f *os.File
 }
 
+// writeGitIgnore makes sure <root>/.databricks/.gitignore exists, so that git does not list
+// the fake's files. It writes what libs/sync.WriteGitIgnore writes, which a command outside the
+// bundle phases never calls; libs/sync cannot be imported here without an import cycle.
+func writeGitIgnore(root string) error {
+	dir := filepath.Join(root, ".databricks")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, ".gitignore"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString("*\n")
+	return errors.Join(err, f.Close())
+}
+
 func acquireDirLock(ctx context.Context, dir string) (*dirLock, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
@@ -45,6 +67,9 @@ func acquireDirLock(ctx context.Context, dir string) (*dirLock, error) {
 	}
 	_ = f.Close()
 	if errors.Is(err, errLockHeld) {
+		if env.Get(ctx, HostEnvVar) != "" {
+			return nil, fmt.Errorf("another command, likely the one that started this one, is using the fake workspace in %s: a command that a bundle script or build starts cannot use the fake workspace while the bundle command runs", dir)
+		}
 		return nil, fmt.Errorf("another command is using the fake workspace in %s; wait for it to finish and try again", dir)
 	}
 	return nil, fmt.Errorf("locking the fake workspace in %s: %w", dir, err)
