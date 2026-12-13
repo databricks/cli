@@ -7,6 +7,7 @@ import (
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/liteswap"
 	"github.com/databricks/databricks-sdk-go"
@@ -202,35 +203,7 @@ func (w *Workspace) NormalizeHostURL() {
 }
 
 func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, error) {
-	// Extract query parameters (?o=, ?a=) from the host URL before building
-	// the SDK config. This ensures workspace_id and account_id are available
-	// for profile resolution during EnsureResolved().
-	w.NormalizeHostURL()
-
-	cfg := w.Config(ctx)
-
-	switch {
-	case env.StrictProfileMatch(ctx) && (w.Host != "" || w.WorkspaceID != ""):
-		// The target's host and workspace ID must match a profile, even when
-		// auth env vars are set. A target with neither has nothing to match, so
-		// it resolves as without strict mode.
-		cfg.Loaders = databrickscfg.StrictProfileLoaders
-	case w.Profile != "":
-		// An explicit profile wins over auth env vars (#5096).
-		// ValidateConfigAndProfileHost below still checks host agreement.
-		cfg.Loaders = databrickscfg.ProfileAuthLoaders
-	case w.Host != "":
-		// If only the host is configured, we try and unambiguously match it to
-		// a profile in the user's databrickscfg file. Override the default loaders.
-		cfg.Loaders = []config.Loader{
-			// Load auth creds from env vars
-			config.ConfigAttributes,
-
-			// Our loader that resolves a profile from the host alone.
-			// This only kicks in if the above loaders don't configure auth.
-			databrickscfg.ResolveProfileFromHost,
-		}
-	}
+	cfg := w.unresolvedConfig(ctx)
 
 	// Resolve the configuration. This is done by [databricks.NewWorkspaceClient] as well, but here
 	// we need to verify that a profile, if loaded, matches the host configured in the bundle.
@@ -254,4 +227,67 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	httptransport.RetryReads(cfg)
 
 	return databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+}
+
+// FakeClient is [Workspace.Client] in fake workspace mode. It selects the workspace as Client
+// does, including the check of the profile's host, and returns a client of the fake that
+// stands in for it, keeping the fake's state under root. No request is sent and the
+// credential the selection reads is dropped: the client holds only a dummy token.
+func (w *Workspace) FakeClient(ctx context.Context, root string) (*databricks.WorkspaceClient, *fakeworkspace.Session, error) {
+	cfg := w.unresolvedConfig(ctx)
+	id, err := fakeworkspace.ResolveIdentity(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	if w.Host != "" && w.Profile != "" {
+		err := databrickscfg.ValidateConfigAndProfileHost(cfg, w.Profile)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+
+	session, err := fakeworkspace.Open(ctx, id, root)
+	if err != nil {
+		return nil, nil, err
+	}
+	client, err := databricks.NewWorkspaceClient((*databricks.Config)(session.NewConfig()))
+	if err != nil {
+		return nil, nil, err
+	}
+	return client, session, nil
+}
+
+// unresolvedConfig returns the SDK configuration of the bundle's workspace with the loaders
+// that select its profile, before they run.
+func (w *Workspace) unresolvedConfig(ctx context.Context) *config.Config {
+	// Extract query parameters (?o=, ?a=) from the host URL before building
+	// the SDK config. This ensures workspace_id and account_id are available
+	// for profile resolution during EnsureResolved().
+	w.NormalizeHostURL()
+
+	cfg := w.Config(ctx)
+
+	switch {
+	case env.StrictProfileMatch(ctx) && (w.Host != "" || w.WorkspaceID != ""):
+		// The target's host and workspace ID must match a profile, even when
+		// auth env vars are set. A target with neither has nothing to match, so
+		// it resolves as without strict mode.
+		cfg.Loaders = databrickscfg.StrictProfileLoaders
+	case w.Profile != "":
+		// An explicit profile wins over auth env vars (#5096).
+		// ValidateConfigAndProfileHost still checks host agreement after resolving.
+		cfg.Loaders = databrickscfg.ProfileAuthLoaders
+	case w.Host != "":
+		// If only the host is configured, we try and unambiguously match it to
+		// a profile in the user's databrickscfg file. Override the default loaders.
+		cfg.Loaders = []config.Loader{
+			// Load auth creds from env vars
+			config.ConfigAttributes,
+
+			// Our loader that resolves a profile from the host alone.
+			// This only kicks in if the above loaders don't configure auth.
+			databrickscfg.ResolveProfileFromHost,
+		}
+	}
+	return cfg
 }

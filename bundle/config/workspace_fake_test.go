@@ -1,0 +1,122 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+
+	bundleenv "github.com/databricks/cli/bundle/env"
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/fakeworkspace"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type stubBackend struct{}
+
+func (stubBackend) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("stub backend")
+}
+
+func (stubBackend) Close(context.Context) error { return nil }
+
+func setupFakeWorkspace(t *testing.T, configFile string) context.Context {
+	testutil.CleanupEnvironment(t)
+	if configFile != "" {
+		path := filepath.Join(t.TempDir(), ".databrickscfg")
+		require.NoError(t, os.WriteFile(path, []byte(configFile), 0o600))
+		t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	}
+	t.Cleanup(fakeworkspace.SetBackendForTesting(func(context.Context, fakeworkspace.BackendOptions) (fakeworkspace.Backend, error) {
+		return stubBackend{}, nil
+	}))
+	t.Cleanup(func() { _ = fakeworkspace.CloseAll(context.Background()) })
+	ctx := cmdio.MockDiscard(t.Context())
+	return fakeworkspace.WithFixedMode(env.Set(ctx, fakeworkspace.EnvVar, ""))
+}
+
+func TestFakeClientProfileAndTargetAgree(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "[p]\nhost = https://a.test\ntoken = dapi-secret\n")
+	w := &Workspace{Host: "https://a.test", Profile: "p"}
+
+	client, session, err := w.FakeClient(ctx, t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, "https://a.test", session.Identity.Host)
+	assert.Equal(t, "https://a.test", client.Config.Host)
+	assert.Equal(t, fakeworkspace.DummyToken, client.Config.Token)
+	assert.Equal(t, "https://a.test", w.Host)
+}
+
+func TestFakeClientProfileAndTargetDisagree(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "[p]\nhost = https://a.test\ntoken = dapi-secret\n")
+	w := &Workspace{Host: "https://b.test", Profile: "p"}
+
+	_, _, err := w.FakeClient(ctx, t.TempDir())
+	assert.ErrorContains(t, err, "doesn’t match the host configured in the bundle")
+}
+
+func TestFakeClientHostOnlyProfile(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "[p]\nhost = https://a.test\n")
+	w := &Workspace{Profile: "p"}
+
+	client, _, err := w.FakeClient(ctx, t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, "https://a.test", client.Config.Host)
+}
+
+func TestFakeClientHostMatchesProfile(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "[p]\nhost = https://a.test\ntoken = dapi-secret\n[q]\nhost = https://b.test\n")
+	w := &Workspace{Host: "https://b.test"}
+
+	client, _, err := w.FakeClient(ctx, t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, "https://b.test", client.Config.Host)
+	assert.Equal(t, fakeworkspace.DummyToken, client.Config.Token)
+}
+
+func TestFakeClientAmbiguousHost(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "[p]\nhost = https://a.test\n[q]\nhost = https://a.test\n")
+	w := &Workspace{Host: "https://a.test"}
+
+	_, _, err := w.FakeClient(ctx, t.TempDir())
+	require.Error(t, err)
+	names, ok := databrickscfg.AsMultipleProfiles(err)
+	assert.True(t, ok)
+	assert.Equal(t, []string{"p", "q"}, names)
+}
+
+func TestFakeClientNothingNamesAHost(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "")
+	w := &Workspace{}
+
+	client, session, err := w.FakeClient(ctx, t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, fakeworkspace.DefaultHost, session.Identity.Host)
+	assert.Equal(t, fakeworkspace.DefaultHost, client.Config.Host)
+}
+
+func TestFakeClientMissingProfile(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "[p]\nhost = https://a.test\n")
+	w := &Workspace{Profile: "missing"}
+
+	_, _, err := w.FakeClient(ctx, t.TempDir())
+	assert.ErrorContains(t, err, "has no missing profile configured")
+}
+
+func TestFakeClientStrictProfileMatch(t *testing.T) {
+	ctx := setupFakeWorkspace(t, "[p]\nhost = https://a.test\nworkspace_id = 1\n")
+	ctx = env.Set(ctx, bundleenv.StrictProfileMatchVariable, "true")
+
+	_, _, err := (&Workspace{Host: "https://a.test", WorkspaceID: "2"}).FakeClient(ctx, t.TempDir())
+	assert.ErrorContains(t, err, "no profile for host https://a.test has workspace_id 2")
+
+	client, _, err := (&Workspace{Host: "https://a.test?o=1"}).FakeClient(ctx, t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, "1", client.Config.WorkspaceID)
+}
