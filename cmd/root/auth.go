@@ -262,7 +262,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = pr
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
-	applyEnvLoaders(ctx, cfg)
+	ApplyEnvLoaders(ctx, cfg)
 
 	ctx = cmdctx.SetConfigUsed(ctx, cfg)
 	cmd.SetContext(ctx)
@@ -419,7 +419,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		cfg.Profile = profile
 	}
 	applyProfileAuthPrecedence(ctx, cfg, hasProfileFlag)
-	applyEnvLoaders(ctx, cfg)
+	ApplyEnvLoaders(ctx, cfg)
 	ResolveDefaultProfile(ctx, cfg)
 
 	_, isTargetFlagSet := targetFlagValue(cmd)
@@ -556,10 +556,10 @@ func renderError(ctx context.Context, cfg *config.Config, err error) error {
 	return err
 }
 
-// applyEnvLoaders makes cfg read env vars from ctx when ctx carries libs/env
+// ApplyEnvLoaders makes cfg read env vars from ctx when ctx carries libs/env
 // overrides or an isolated env, instead of falling back to os.Getenv via the
 // SDK's default ConfigAttributes loader.
-func applyEnvLoaders(ctx context.Context, cfg *config.Config) {
+func ApplyEnvLoaders(ctx context.Context, cfg *config.Config) {
 	if cfg.Loaders != nil {
 		return
 	}
