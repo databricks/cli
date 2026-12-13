@@ -346,7 +346,7 @@ class MainHealthTest(unittest.TestCase):
     def test_bounded_python_history_allows_alerts_but_cannot_prove_recovery(self):
         self.api.runs["python_push.yml"] = [run(i) for i in range(130, 99, -1)]
         self.api.jobs.update({(i, 1): python_jobs("skipped") for i in range(101, 131)})
-        with patch.object(alert, "HISTORY_READ_LIMIT", 5):
+        with patch.object(alert, "HISTORY_READ_LIMIT", 5), redirect_stdout(io.StringIO()):
             health = alert.workflow_health("python_push.yml", "python build", self.api)
             self.assertEqual(health.status, "unknown")
             self.assertEqual(len(self.api.reads), 5)
@@ -365,17 +365,19 @@ class MainHealthTest(unittest.TestCase):
     def test_history_budget_includes_prior_attempts_and_retains_known_failure(self):
         self.api.runs["push.yml"] = [run(100, "failure", run_attempt=10), run(99)]
         self.api.attempts.update({(100, i): run(100, "cancelled", run_attempt=i) for i in range(1, 10)})
-        with patch.object(alert, "HISTORY_READ_LIMIT", 3):
+        with patch.object(alert, "HISTORY_READ_LIMIT", 3), redirect_stdout(io.StringIO()) as output:
             health = alert.workflow_health("push.yml", "build", self.api)
         self.assertEqual(health.status, "failure")
         self.assertEqual([(failure["id"], failure["run_attempt"]) for failure in health.failures], [(100, 10)])
         self.assertEqual(len(self.api.reads), 3)
+        # A streak cut short by the budget cannot alert, so the log has to say it was cut short.
+        self.assertIn("build: main history scan stopped at the limit of 3 API reads", output.getvalue())
 
     def test_history_budget_includes_job_pages(self):
         self.api.jobs[100, 1] = [{"name": "changes", "conclusion": "success"}] * 300 + [
             {"name": "docs", "conclusion": "success"}
         ]
-        with patch.object(alert, "HISTORY_READ_LIMIT", 2):
+        with patch.object(alert, "HISTORY_READ_LIMIT", 2), redirect_stdout(io.StringIO()):
             health = alert.workflow_health("python_push.yml", "python build", self.api)
         self.assertEqual(health.status, "unknown")
         self.assertEqual(len(self.api.reads), 2)

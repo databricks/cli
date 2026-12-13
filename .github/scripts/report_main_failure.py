@@ -149,7 +149,11 @@ def workflow_health(workflow, name, api):
                     return Health(name, "failure", failures[0], failures)
     except HistoryLimitReached:
         # Keep known failures; incomplete history must never prove recovery.
-        pass
+        # A streak cut short here cannot reach FAILURE_STREAK, so the log says it was.
+        print(
+            f"{name}: main history scan stopped at the limit of {HISTORY_READ_LIMIT} API reads; "
+            "older runs are not counted."
+        )
     if failures:
         return Health(name, "failure", failures[0], failures)
     return Health(name, "pending", pending) if pending else Health(name, "unknown")
