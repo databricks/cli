@@ -32,6 +32,10 @@ type EmbeddedOptions struct {
 	// from it, and it is the host RoundTrip answers for.
 	Host string
 
+	// WorkspaceID is the ID of the workspace the server stands in for, which it reports
+	// wherever the real API reports one. Empty, or not a number, reports TestWorkspaceID.
+	WorkspaceID string
+
 	// Logf receives what the handlers log, including the errors they report. Optional.
 	Logf func(format string, args ...any)
 }
@@ -67,6 +71,11 @@ func NewEmbedded(ctx context.Context, opts EmbeddedOptions) (*Embedded, error) {
 	t := &embeddedT{ctx: ctx, logf: opts.Logf}
 	workspace := NewFakeWorkspace(host, embeddedToken)
 	workspace.noTaskExecution = true
+	// A configuration can also hold a sentinel or a UUID-style ID, which a client does not
+	// compare with what the workspace reports.
+	if id, err := strconv.ParseInt(opts.WorkspaceID, 10, 64); err == nil && id > 0 {
+		workspace.workspaceID = id
+	}
 	// Only Files API 2.0, at the workspace host. A client sends presigned URLs, which the
 	// default list offers, through a client of its own that does not use the fake's transport.
 	workspace.filesAPI.SetEndpoints([]string{filesapi.EndpointFilesAPI2})
@@ -99,7 +108,7 @@ func NewEmbedded(ctx context.Context, opts EmbeddedOptions) (*Embedded, error) {
 	s.HandleFallback("GET", "/.well-known/databricks-config", func(Request) any {
 		return map[string]any{
 			"oidc_endpoint": host + "/oidc",
-			"workspace_id":  strconv.Itoa(TestWorkspaceID),
+			"workspace_id":  strconv.FormatInt(workspace.WorkspaceID(), 10),
 		}
 	})
 	AddDefaultHandlers(s)

@@ -18,7 +18,8 @@ type internalBackend struct {
 // newInternalBackend starts the fake built into the CLI.
 func newInternalBackend(ctx context.Context, opts BackendOptions) (Backend, error) {
 	server, err := testserver.NewEmbedded(ctx, testserver.EmbeddedOptions{
-		Host: opts.Identity.Host,
+		Host:        opts.Identity.Host,
+		WorkspaceID: opts.Identity.WorkspaceID,
 		Logf: func(format string, args ...any) {
 			log.Debugf(ctx, "fake workspace: "+format, args...)
 		},

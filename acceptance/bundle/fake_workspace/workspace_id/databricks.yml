@@ -1,0 +1,7 @@
+bundle:
+  name: fake-workspace-id
+
+resources:
+  jobs:
+    foo:
+      name: foo
