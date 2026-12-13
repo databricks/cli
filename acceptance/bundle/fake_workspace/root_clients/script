@@ -9,7 +9,12 @@ title "Commands outside the bundle's own see what the deploy created"
 trace $CLI jobs get $job_id | jq -r .settings.name
 trace $CLI current-user me | jq -r .userName
 trace $CLI api get /api/2.2/jobs/get --json "{\"job_id\": $job_id}" | jq -r .settings.name
-trace $CLI bundle open foo
+
+# A browser started here would be a real workspace's page.
+printf '#!/bin/sh\necho "BROWSER STARTED: $1"\n' > browser.sh
+chmod +x browser.sh
+BROWSER=./browser.sh trace $CLI bundle open foo
+rm browser.sh
 
 title "Commands the fake does not stand in for refuse"
 trace musterr $CLI account users list
