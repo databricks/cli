@@ -78,7 +78,7 @@ func repeatCreate[T any](create func(ctx context.Context) (*T, error)) func(ctx 
 // resource either uses it, marks an idempotent create retrySafe, or is listed in
 // createRecoveryOptOut.
 func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], createErr error) (R, error) {
-	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, retry.MaxRetries, createErr)
+	return recoverCreateChecked(ctx, rc, rc.checkCreatedInWindow, false, createErr)
 }
 
 // recoverStampedCreate is recoverCreate for a resource whose create request marks it as this
@@ -88,62 +88,105 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 // clone deployed by the same user at the same time), are not checked, and rc.start,
 // rc.createTime and rc.createdByCaller are ignored.
 //
-// maxRepeats caps the repeated create requests. A resource whose name the API keeps unique can take
-// retry.MaxRetries, since a repeat after a lookup that missed the resource is rejected. Otherwise
-// each such repeat makes another resource, so 1 keeps the worst case at the one extra resource a
-// deploy without recovery leaves.
-func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], maxRepeats int, createErr error) (R, error) {
-	return recoverCreateChecked(ctx, rc, func(context.Context, *T, error) error { return nil }, maxRepeats, createErr)
+// repeatMayDuplicate is set when a repeated create request is not rejected for a resource that
+// exists, as for jobs, whose names are not unique. A repeat after a lookup that missed the resource
+// then makes a second one, so the request is repeated at most once, and only after a lookup made
+// after a pause, when a create behind a gateway timeout has had time to land. What is left: a create
+// that lands after the last lookup is in no state; when that is the repeat, the failed deploy leaves
+// both resources behind.
+func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R], repeatMayDuplicate bool, createErr error) (R, error) {
+	return recoverCreateChecked(ctx, rc, func(context.Context, *T, error) error { return nil }, repeatMayDuplicate, createErr)
 }
 
 // recoverCreateChecked implements recoverCreate. check returns nil if the found resource was
 // created by this deployment, and otherwise the error to return instead of using it. At most
 // maxRepeats create requests are repeated.
-func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, maxRepeats int, createErr error) (R, error) {
+func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, repeatMayDuplicate bool, createErr error) (R, error) {
 	var zero R
 	if ctx.Err() != nil || !isUncertainCreateError(ctx, createErr) {
 		return zero, createErr
 	}
 
-	lastErr := createErr
-	for attempt := 1; ; attempt++ {
+	// look returns done with the result or error to return, or not done when the resource is missing.
+	look := func() (R, bool, error) {
 		found, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (*T, error) {
 			return rc.get(ctx)
 		})
 		if ctx.Err() != nil {
-			return zero, ctx.Err()
+			return zero, true, ctx.Err()
 		}
 		if err == nil {
 			if err := check(ctx, found, createErr); err != nil {
-				return zero, err
+				return zero, true, err
 			}
 			result, err := rc.use(ctx, found)
 			if err != nil {
-				return zero, err
+				return zero, true, err
 			}
 			// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
 			log.Infof(ctx, "using %s, created despite the failed create request: %s", rc.name, strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
-			return result, nil
+			return result, true, nil
 		}
 		if !apierr.IsMissing(err) {
 			log.Warnf(ctx, "checking whether %s was created: %s", rc.name, err)
-			return zero, createErr
+			return zero, true, createErr
 		}
-		if attempt > maxRepeats {
-			return zero, lastErr
+		return zero, false, nil
+	}
+	// repeat sends the create request again. It returns done with the result or error to return, or
+	// not done with an error that leaves it unknown whether the resource exists.
+	repeat := func() (R, bool, error) {
+		finish, err := rc.create(ctx)
+		if err == nil {
+			result, err := finish()
+			return result, true, err
 		}
+		if !isUncertainCreateError(ctx, err) && !rc.alreadyExists(err) {
+			return zero, true, err
+		}
+		return zero, false, err
+	}
+
+	if result, done, err := look(); done {
+		return result, err
+	}
+	lastErr := createErr
+	if repeatMayDuplicate {
+		// A create behind a gateway timeout tends to land within a pause, so look again after one
+		// before the single repeat, and a last time after another before giving up.
 		if err := retry.Pause(ctx, lastErr); err != nil {
 			return zero, err
 		}
-		finish, err := rc.create(ctx)
-		if err == nil {
-			return finish()
+		if result, done, err := look(); done {
+			return result, err
 		}
-		if !isUncertainCreateError(ctx, err) && !rc.alreadyExists(err) {
-			return zero, err
+		result, done, err := repeat()
+		if done {
+			return result, err
 		}
 		lastErr = err
+		if err := retry.Pause(ctx, lastErr); err != nil {
+			return zero, err
+		}
+		if result, done, err := look(); done {
+			return result, err
+		}
+		return zero, lastErr
 	}
+	for range retry.MaxRetries {
+		if err := retry.Pause(ctx, lastErr); err != nil {
+			return zero, err
+		}
+		result, done, err := repeat()
+		if done {
+			return result, err
+		}
+		lastErr = err
+		if result, done, err := look(); done {
+			return result, err
+		}
+	}
+	return zero, lastErr
 }
 
 // checkCreatedInWindow is recoverCreate's check: found was created no earlier than the first
@@ -179,8 +222,9 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 //     (observed on AI Gateway creates, 2026-11). It may come before or after the request was
 //     handled.
 //
-// Recovery looks the resource up before repeating the request, so treating these as uncertain
-// cannot create a duplicate.
+// Recovery looks the resource up right before repeating the request, so treating these as uncertain
+// makes a duplicate only when the earlier request lands after that lookup, and not at all for a
+// resource whose name the API keeps unique.
 func isUncertainCreateError(ctx context.Context, err error) bool {
 	if retry.IsTransient(ctx, err) {
 		return true

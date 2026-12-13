@@ -9,7 +9,6 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
-	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
@@ -189,7 +188,7 @@ func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) 
 			alreadyExists: isPipelineNameTaken,
 			use:           useFound[pipelines.CreatePipelineResponse],
 			create:        repeatCreate(create),
-		}, pipelineMaxRepeats(config), err)
+		}, config.AllowDuplicateNames, err)
 		if err != nil {
 			return "", nil, err
 		}
@@ -202,16 +201,6 @@ func pipelineStamp(deployment *pipelines.PipelineDeployment) deploymentStamp {
 		return deploymentStamp{deploymentID: "", versionID: ""}
 	}
 	return deploymentStamp{deploymentID: deployment.DeploymentId, versionID: deployment.VersionId}
-}
-
-// pipelineMaxRepeats caps the repeated create requests of recovery. With allow_duplicate_names, a
-// repeat after a lookup that missed the pipeline is not rejected but makes a second one, so it is
-// repeated once, as a job is.
-func pipelineMaxRepeats(config *PipelineState) int {
-	if config.AllowDuplicateNames {
-		return 1
-	}
-	return retry.MaxRetries
 }
 
 // isPipelineNameTaken reports whether a pipeline create was rejected because another pipeline has

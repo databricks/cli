@@ -175,13 +175,11 @@ func (r *ResourceJob) DoCreate(ctx context.Context, config *jobs.JobSettings) (s
 			},
 			createTime:      nil,
 			createdByCaller: nil,
-			// Job names are not unique, so a repeated create request is never rejected. If the lookup
-			// misses a job the first request did create, the repeat makes a second one, as a deploy
-			// without recovery would on its next run; hence at most one repeat.
+			// Job names are not unique, so a repeated create request is never rejected.
 			alreadyExists: func(error) bool { return false },
 			use:           useFound[jobs.CreateResponse],
 			create:        repeatCreate(create),
-		}, 1, err)
+		}, true, err)
 		if err != nil {
 			return "", nil, err
 		}

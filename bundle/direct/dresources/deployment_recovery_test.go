@@ -24,6 +24,10 @@ type stampedCreateServer struct {
 	// staleLists is the number of pipeline list requests answered with no pipelines, as a list that
 	// does not yet show a pipeline just created.
 	staleLists int
+	// landsLate applies the first failed job create on the first job list request, after the list
+	// is answered: the backend was still working when the gateway timed out.
+	landsLate bool
+	pending   *testserver.Request
 }
 
 func (s *stampedCreateServer) client(t *testing.T) *databricks.WorkspaceClient {
@@ -36,6 +40,8 @@ func (s *stampedCreateServer) client(t *testing.T) *databricks.WorkspaceClient {
 			}
 			if s.applied {
 				handler(req)
+			} else if s.landsLate && s.pending == nil {
+				s.pending = &req
 			}
 			return featureTimeout
 		}
@@ -52,6 +58,14 @@ func (s *stampedCreateServer) client(t *testing.T) *databricks.WorkspaceClient {
 			return pipelines.ListPipelinesResponse{} //nolint:exhaustruct // an empty list
 		}
 		return req.Workspace.PipelineList(req)
+	})
+	server.Handle("GET", "/api/2.2/jobs/list", func(req testserver.Request) any {
+		resp := req.Workspace.JobsList(req)
+		if s.pending != nil {
+			req.Workspace.JobsCreate(*s.pending)
+			s.pending = nil
+		}
+		return resp
 	})
 	testserver.AddDefaultHandlers(server)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
@@ -117,6 +131,17 @@ func TestJobCreateRecoveryRepeatsOnce(t *testing.T) {
 	_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
 	requireStatus(t, err, 504)
 	assert.Equal(t, 2, s.creates)
+}
+
+// TestJobCreateRecoveryLooksAgainBeforeRepeating: the first create lands just after the first
+// lookup missed it. The lookup after the pause finds it, so the create is not repeated.
+func TestJobCreateRecoveryLooksAgainBeforeRepeating(t *testing.T) {
+	s := &stampedCreateServer{failCount: 1, landsLate: true}
+	client := s.client(t)
+	_, _, err := (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	require.NoError(t, err)
+	assert.Equal(t, 1, s.creates)
+	assert.Len(t, listJobIDs(t, client, "etl"), 1)
 }
 
 // TestJobCreateRecoveryIgnoresOtherDeployments covers jobs with the name that this deploy did not
