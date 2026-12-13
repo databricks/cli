@@ -205,11 +205,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		cmd.SetContext(ctx)
 	}
 
-	if err := b.CheckFakeLocalState(ctx); err != nil {
-		logdiag.LogError(ctx, err)
-		return b, nil, root.ErrAlreadyPrinted
-	}
-
 	// Reject an invalid or removed DATABRICKS_BUNDLE_ENGINE before initialization, so
 	// the removal error comes before any initialize-time validation (such as
 	// validate.TFOnlyReferences). A terraform bundle.engine is reported during

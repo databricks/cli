@@ -37,10 +37,13 @@ Validation OK!
 === A DATABRICKS_BUNDLE_TMP inside the fake's directory is refused
 
 >>> musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle validate
-Using fake workspace "internal" in place of [DATABRICKS_URL]
 Error: fake workspace mode: DATABRICKS_BUNDLE_TMP overlaps [TEST_TMP_DIR]/.databricks/fake-workspace, where the fake workspace keeps its state; unset it or point it elsewhere
 
 Name: fake-offline
 Target: dev
 
 Found 1 error
+
+>>> musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle generate job --existing-job-id 1
+Error: fake workspace mode: DATABRICKS_BUNDLE_TMP overlaps [TEST_TMP_DIR]/.databricks/fake-workspace, where the fake workspace keeps its state; unset it or point it elsewhere
+

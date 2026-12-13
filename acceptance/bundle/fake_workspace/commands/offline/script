@@ -23,5 +23,7 @@ trace fake $CLI bundle validate
 
 title "A DATABRICKS_BUNDLE_TMP inside the fake's directory is refused"
 trace musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle validate
+# Also by commands that load the bundle on their own.
+trace musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle generate job --existing-job-id 1
 
 assert_no_requests
