@@ -22,6 +22,7 @@ NOW = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
 
 
 def run(number=100, conclusion="success", age=30, **changes):
+    # The script ignores updated_at: `age` exists so a test can show that a run's age changes nothing.
     result = {
         "id": number,
         "event": "push",
