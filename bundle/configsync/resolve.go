@@ -437,8 +437,8 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				if file == "" {
 					file = b.Config.GetLocationOf(resourcePath).File
 				}
-				if file != "" && !slices.Contains(configFiles, file) {
-					leaveUnapplied(ctx, configChange, fullPath, "defined outside the YAML configuration, such as by Python code")
+				if file != "" && !configFiles[file] {
+					leaveUnapplied(ctx, configChange, fullPath, outsideConfigReason)
 					skipped++
 					continue
 				}
@@ -662,6 +662,8 @@ func sharedAlong(docs sourceDocs, blocks *blockResolver, target string, resolved
 	return false
 }
 
+const outsideConfigReason = "defined outside the YAML configuration, such as by Python code"
+
 const unresolvedLibraryReason = "the bundle build failed, so library paths in it were not resolved"
 
 // touchesFields reports whether a change at path, a merged-index path, writes into one of
@@ -842,16 +844,21 @@ func isContainer(value any) bool {
 	return false
 }
 
-// loadedConfigFiles returns the paths of the files the configuration was loaded from, the
-// way their locations name them: the root file and, after ProcessRootIncludes expanded
-// them, the included files.
-func loadedConfigFiles(b *bundle.Bundle) []string {
-	var files []string
+// loadedConfigFiles returns the files the configuration was loaded from, named the way
+// their locations name them: the root file and the included files. After
+// ProcessRootIncludes, Include starts with the expanded root includes. The include
+// entries of included files follow them unloaded; only a YAML or JSON one can name a
+// configuration file, as ProcessRootIncludes accepts no other.
+func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
+	files := map[string]bool{}
 	if root, err := config.FileNames.FindInPath(b.BundleRootPath); err == nil {
-		files = append(files, root)
+		files[root] = true
 	}
 	for _, include := range b.Config.Include {
-		files = append(files, filepath.Join(b.BundleRootPath, include))
+		switch filepath.Ext(include) {
+		case ".yml", ".yaml", ".json":
+			files[filepath.Join(b.BundleRootPath, include)] = true
+		}
 	}
 	return files
 }
