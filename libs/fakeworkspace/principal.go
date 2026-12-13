@@ -23,22 +23,38 @@ func setSessionUser(w *testserver.FakeWorkspace, id Identity) {
 //
 // It reads the secrets only to tell which credential the SDK would use, so it is called
 // before they are dropped. The client ID it returns is not a secret.
+//
+// Each case asks for what the SDK's strategy of that name needs before it applies. Without
+// an auth type, the CLI tries a token, a user name and password, then OAuth M2M, and only
+// after those a cached login (libs/auth/credentials.go), which fake workspace mode does not
+// read. So only M2M can be told apart then; a federated or Azure principal needs its auth
+// type set, and is otherwise taken for a user.
 func servicePrincipalOf(cfg *config.Config) string {
+	m2m := cfg.ClientID != "" && cfg.ClientSecret != ""
 	switch cfg.AuthType {
 	case "":
-		// The SDK tries a token before any client credential.
-		if cfg.Token != "" {
+		if cfg.Token != "" || (cfg.Username != "" && cfg.Password != "") || !m2m {
 			return ""
 		}
-	case "oauth-m2m", "azure-client-secret", "azure-msi":
-	default:
-		return ""
-	}
-	if cfg.ClientID != "" && cfg.ClientSecret != "" && (cfg.AuthType == "" || cfg.AuthType == "oauth-m2m") {
 		return cfg.ClientID
-	}
-	if cfg.AzureClientID != "" && (cfg.AzureClientSecret != "" || cfg.AzureUseMSI) && cfg.AuthType != "oauth-m2m" {
-		return cfg.AzureClientID
+	case "oauth-m2m":
+		if m2m {
+			return cfg.ClientID
+		}
+	case "github-oidc", "azure-devops-oidc", "env-oidc", "file-oidc":
+		// With a client ID the token is exchanged for that service principal's; without one
+		// the federation policy is account wide and names nobody here.
+		return cfg.ClientID
+	case "azure-client-secret":
+		if cfg.AzureClientID != "" && cfg.AzureClientSecret != "" && cfg.AzureTenantID != "" && cfg.IsAzure() {
+			return cfg.AzureClientID
+		}
+	case "azure-msi":
+		// A managed identity without a client ID is the system-assigned one, whose
+		// application ID only Azure knows.
+		if cfg.AzureClientID != "" && cfg.AzureUseMSI && cfg.IsAzure() {
+			return cfg.AzureClientID
+		}
 	}
 	return ""
 }

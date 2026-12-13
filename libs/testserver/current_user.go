@@ -49,6 +49,14 @@ func (s *FakeWorkspace) userOverride() (iam.User, bool) {
 	return iam.User{}, false
 }
 
+// userOr returns the name of the user that replaces the token's, or name when none does.
+func (s *FakeWorkspace) userOr(name string) string {
+	if user, ok := s.userOverride(); ok {
+		return user.UserName
+	}
+	return name
+}
+
 // callerFor returns the user a request with token acts as: the override, if one is set, or
 // the token's user.
 func (s *FakeWorkspace) callerFor(token string) iam.User {
