@@ -468,7 +468,7 @@ func (b *Bundle) CheckFakeLocalState(ctx context.Context) error {
 	}
 	fakeRoot := filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)
 	realDir := b.RealLocalStateDir(ctx)
-	if filepath.Clean(realDir) == filepath.Clean(fakeRoot) || isStrictlyWithin(fakeRoot, realDir) || isStrictlyWithin(realDir, fakeRoot) {
+	if pathsOverlap(realDir, fakeRoot) {
 		return fmt.Errorf("fake workspace mode: %s overlaps %s, where the fake workspace keeps its state; unset it or point it elsewhere", env.TempDirVariable, fakeRoot)
 	}
 	return nil
@@ -502,10 +502,23 @@ func (b *Bundle) fakeLocalStateDir(ctx context.Context) string {
 	// fake's state or world.
 	realDir := b.RealLocalStateDir(ctx)
 	fakeDir := b.fakeWorkspace.Dir()
-	if filepath.Clean(realDir) == filepath.Clean(fakeDir) || isStrictlyWithin(fakeDir, realDir) || isStrictlyWithin(realDir, fakeDir) {
+	if pathsOverlap(realDir, fakeDir) {
 		panic(fmt.Sprintf("fake workspace mode: the local state of target %q would share %s with real deployments", b.Config.Bundle.Target, realDir))
 	}
 	return dir
+}
+
+// pathsOverlap reports whether a and b are the same directory or one lies below the other, after
+// making both absolute, so that a relative and an absolute spelling of one path match. Symbolic links
+// are not resolved.
+func pathsOverlap(a, b string) bool {
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	if errA != nil || errB != nil {
+		// Cannot tell, so treat them as the same: this guards against mixing states.
+		return true
+	}
+	return absA == absB || isStrictlyWithin(absA, absB) || isStrictlyWithin(absB, absA)
 }
 
 // isStrictlyWithin reports whether path lies below root, after making both absolute. Symbolic links

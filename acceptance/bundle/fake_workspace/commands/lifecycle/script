@@ -7,6 +7,8 @@ trace fake $CLI bundle summary
 
 title "bundle run: the fake completes the run without running anything"
 trace fake $CLI bundle run foo
+title "The warning stays with a quieter log level"
+trace fake $CLI --log-level error bundle run foo
 
 title "bundle open prints the URL"
 BROWSER=echo_browser.py trace fake $CLI bundle open foo

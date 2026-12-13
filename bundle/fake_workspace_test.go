@@ -250,4 +250,9 @@ func TestCheckFakeLocalState(t *testing.T) {
 	assert.NoError(t, b.CheckFakeLocalState(dotDatabricks))
 	b.Config.Bundle.Target = fakeworkspace.StateDirName
 	assert.ErrorContains(t, b.CheckFakeLocalState(dotDatabricks), "overlaps")
+
+	// The same, spelled relative to the bundle root.
+	t.Chdir(b.BundleRootPath)
+	relative := libsenv.Set(fakeCtx, env.TempDirVariable, ".databricks")
+	assert.ErrorContains(t, b.CheckFakeLocalState(relative), "overlaps")
 }

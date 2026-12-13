@@ -1,0 +1,4 @@
+Ignore = [".databricks"]
+
+# config-remote-sync does not support Windows.
+GOOS.windows = false

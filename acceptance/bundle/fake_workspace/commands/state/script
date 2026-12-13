@@ -1,3 +1,6 @@
+# A real deployment's state next to the fake's, so that the commands below have both to choose from.
+trace $CLI bundle deploy
+
 check_recorder
 
 trace fake $CLI bundle deploy
@@ -12,3 +15,6 @@ title "deployment migrate: the fake's state already uses the direct engine"
 trace musterr fake $CLI bundle deployment migrate
 
 assert_no_requests
+
+title "Real mode still lists only the real state"
+trace $CLI bundle debug states

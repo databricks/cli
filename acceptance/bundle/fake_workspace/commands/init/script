@@ -5,7 +5,7 @@ trace fake $CLI bundle init default-minimal --config-file ./input.json --output-
 title "Requests init sent to the real workspace"
 # KNOWN LEAK: init's workspace client and telemetry do not go through the fake yet. Replace this
 # with assert_no_requests once they do.
-print_requests.py --get --summary
+print_requests.py --get --dms --summary
 rm -f "$OUT_REQUESTS"
 
 cd project/fake_init
