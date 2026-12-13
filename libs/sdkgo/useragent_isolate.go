@@ -4,15 +4,18 @@ import (
 	"context"
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/useragent"
 )
 
 type keyCaptureCtx struct {
-	context.Context
 	onValue func(any)
 }
 
+func (*keyCaptureCtx) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (*keyCaptureCtx) Done() <-chan struct{}       { return nil }
+func (*keyCaptureCtx) Err() error                  { return nil }
 func (c *keyCaptureCtx) Value(key any) any {
 	c.onValue(key)
 	return nil
@@ -21,7 +24,6 @@ func (c *keyCaptureCtx) Value(key any) any {
 var sdkUserAgentKeyOnce = sync.OnceValue(func() any {
 	var captured any
 	probe := &keyCaptureCtx{
-		Context: context.Background(),
 		onValue: func(k any) { captured = k },
 	}
 	_ = useragent.InContext(probe, "k", "v")
