@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoupdate"
+	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/spf13/cobra"
@@ -67,7 +67,7 @@ func TestAutoInstallsFor(t *testing.T) {
 				require.NoError(t, os.MkdirAll(dir, 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(dir, ".state.json"), []byte(tc.installState), 0o600))
 			}
-			t.Cleanup(func() { gateOn = autoupdate.GateOn })
+			t.Cleanup(func() { gateOn = autoupdater.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				t.Error("the gate was looked up")
 				return true, nil

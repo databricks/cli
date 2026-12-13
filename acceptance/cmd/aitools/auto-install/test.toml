@@ -1,4 +1,4 @@
-# On DBR the CLI skips auto-install (OnRuntime in cmd/aitools/autoinstall_run.go checks dbr.RunsOnRuntime).
+# On DBR the CLI skips auto-install (OnRuntime in libs/aitools/installer/autoupdater/updater.go checks dbr.RunsOnRuntime).
 RunsOnDbr = false
 
 # Automatic installation of Databricks AI tools on the first run of a new CLI

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -86,19 +86,19 @@ func setUpload(ctx context.Context, p *root.PendingAuth, wait bool) {
 
 type loginAnswer struct {
 	Asked    bool
-	Answer   autoinstall.Consent
-	Previous autoinstall.Consent
+	Answer   consent.Status
+	Previous consent.Status
 	Stored   bool
 	Signal   os.Signal
 }
 
 func logLoginAnswer(ctx context.Context, a *loginAnswer) {
-	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.Answer, a.Previous)
+	consent.Log(ctx, protos.AitoolsConsentOccasionAuthLoginQuestion, a.Answer, a.Previous)
 }
 
 // askConsent asks whether to install for the agents names and stores the answer.
 func askConsent(ctx context.Context, names []string, profile string) loginAnswer {
-	marked, err := autoinstall.MarkConsentAsked(ctx)
+	marked, err := consent.MarkAsked(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
 		return loginAnswer{}
@@ -127,18 +127,18 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	}
 	a.Answer = parseConsentAnswer(reply)
 	switch a.Answer {
-	case autoinstall.ConsentGiven:
-		a.Previous, err = autoinstall.GiveConsentIfUnknown(ctx)
+	case consent.Given:
+		a.Previous, err = consent.GiveIfUnknown(ctx)
 		switch {
 		case err != nil:
 			log.Warnf(ctx, "Could not save the answer: %v", err)
 			cmdio.LogString(ctx, skippedNotice)
-		case a.Previous == autoinstall.ConsentOptedOut:
+		case a.Previous == consent.OptedOut:
 			log.Debugf(ctx, "auto-install: kept the opt-out stored while the question waited")
 		default:
 			a.Stored = true
 		}
-	case autoinstall.ConsentOptedOut:
+	case consent.OptedOut:
 		a.Previous, a.Stored = decline(ctx)
 	default:
 		log.Debugf(ctx, "auto-install: the answer was neither yes nor no")
@@ -147,8 +147,8 @@ func askConsent(ctx context.Context, names []string, profile string) loginAnswer
 	return a
 }
 
-func decline(ctx context.Context) (previous autoinstall.Consent, stored bool) {
-	previous, err := autoinstall.Decline(ctx)
+func decline(ctx context.Context) (previous consent.Status, stored bool) {
+	previous, err := consent.Decline(ctx)
 	if err != nil {
 		log.Warnf(ctx, "Could not save the answer: %v", err)
 		cmdio.LogString(ctx, skippedNotice)
@@ -202,12 +202,12 @@ func askUntilReplied(ctx context.Context, question string) (string, error) {
 	}
 }
 
-func parseConsentAnswer(reply string) autoinstall.Consent {
+func parseConsentAnswer(reply string) consent.Status {
 	switch strings.ToLower(strings.TrimSpace(reply)) {
 	case "y", "yes":
-		return autoinstall.ConsentGiven
+		return consent.Given
 	case "n", "no":
-		return autoinstall.ConsentOptedOut
+		return consent.OptedOut
 	}
-	return autoinstall.ConsentUnknown
+	return consent.Unknown
 }

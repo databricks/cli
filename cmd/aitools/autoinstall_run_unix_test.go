@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
-	"github.com/databricks/cli/libs/aitools/autoupdate"
+	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -96,7 +96,7 @@ func runAutoInstallSignalHelper() os.Signal {
 func runLoginSignalHelper() {
 	// The helper is a new process: it has the real clock, not the test's.
 	now = func() time.Time { return autoInstallTestNow }
-	autoinstall.AskAtLogin = AskAtLogin
+	consent.AskAtLogin = AskAtLogin
 	after := func(ctx context.Context, cmd *cobra.Command) os.Signal {
 		sig := autoUpdateAfterCommand(ctx, cmd)
 		for _, e := range telemetry.BufferedEvents(ctx) {
@@ -171,9 +171,9 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 		t.Fatal("the signal did not end the helper")
 	}
 
-	state, err := autoinstall.Load(t.Context())
+	state, err := consent.Load(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{ConsentAsked: true, ID: "treatment-machine"}, state)
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
 	assert.Equal(t, []string{"consent AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN"}, eventKinds(ws.received()))
 }
@@ -214,9 +214,9 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 				t.Fatal("the signal did not end the helper")
 			}
 
-			state, err := autoinstall.Load(t.Context())
+			state, err := consent.Load(t.Context())
 			require.NoError(t, err)
-			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: autoupdate.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+			assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: autoupdater.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 		})
 	}
 }

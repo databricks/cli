@@ -1,13 +1,13 @@
-package autoupdate
+package autoupdater
 
 import (
 	"context"
 	"time"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 )
 
-func nextAttempt(prior autoinstall.State, version string, now time.Time) int {
+func nextAttempt(prior consent.State, version string, now time.Time) int {
 	if prior.LastVersion != version || prior.Attempts >= MaxAttempts {
 		return 1
 	}
@@ -19,7 +19,7 @@ func nextAttempt(prior autoinstall.State, version string, now time.Time) int {
 	return prior.Attempts + 1
 }
 
-func applyRecord(s *autoinstall.State, version string, attempts int, id string, now time.Time) {
+func applyRecord(s *consent.State, version string, attempts int, id string, now time.Time) {
 	s.LastVersion = version
 	s.Attempts = attempts
 	if attempts == 0 {
@@ -36,7 +36,7 @@ func applyRecord(s *autoinstall.State, version string, attempts int, id string, 
 	}
 }
 
-func applyStartAttempt(s *autoinstall.State, version string, attempt int, id string, now time.Time) bool {
+func applyStartAttempt(s *consent.State, version string, attempt int, id string, now time.Time) bool {
 	if s.OptedOut {
 		return false
 	}
@@ -44,57 +44,57 @@ func applyStartAttempt(s *autoinstall.State, version string, attempt int, id str
 	return true
 }
 
-func applyGateFailure(s *autoinstall.State, version, id string, now time.Time) {
+func applyGateFailure(s *consent.State, version, id string, now time.Time) {
 	applyRecord(s, version, MaxAttempts, id, time.Time{})
 	s.LastRun = now.UTC()
 }
 
-func applyUnfinished(s *autoinstall.State, version, id string, now time.Time) {
+func applyUnfinished(s *consent.State, version, id string, now time.Time) {
 	installing, pluginAgents, digest := s.Installing, s.PluginAgents, s.InstallStateDigest
 	applyRecord(s, version, 0, id, now)
 	s.Installing, s.PluginAgents, s.InstallStateDigest = installing, pluginAgents, digest
 }
 
 func settleState(ctx context.Context, version, id string, now time.Time) error {
-	return autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	return consent.UpdateState(ctx, func(s *consent.State) {
 		applyRecord(s, version, 0, id, now)
 	})
 }
 
 func startAttempt(ctx context.Context, version string, attempt int, id string, now time.Time) (started bool, err error) {
-	err = autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	err = consent.UpdateState(ctx, func(s *consent.State) {
 		started = applyStartAttempt(s, version, attempt, id, now)
 	})
 	return started, err
 }
 
 func recordGateFailure(ctx context.Context, version, id string, now time.Time) error {
-	return autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	return consent.UpdateState(ctx, func(s *consent.State) {
 		applyGateFailure(s, version, id, now)
 	})
 }
 
 func recordUnfinished(ctx context.Context, version, id string, now time.Time) error {
-	return autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	return consent.UpdateState(ctx, func(s *consent.State) {
 		applyUnfinished(s, version, id, now)
 	})
 }
 
 func markInstalling(ctx context.Context, pluginAgents []string) error {
-	return autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.Installing = true
 		s.PluginAgents = pluginAgents
 	})
 }
 
 func saveDigestState(ctx context.Context, digest string) error {
-	return autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.InstallStateDigest = digest
 	})
 }
 
 func saveID(ctx context.Context, id string) (string, error) {
-	err := autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	err := consent.UpdateState(ctx, func(s *consent.State) {
 		if s.ID == "" {
 			s.ID = id
 		}

@@ -1,11 +1,11 @@
-package autoupdate
+package autoupdater
 
 import (
 	"context"
 	"slices"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/skills"
 )
 
@@ -21,7 +21,7 @@ func (u *Updater) InstallsFor(ctx context.Context, exempt bool, agentName string
 		return false
 	}
 	var err error
-	in.State, err = autoinstall.Load(ctx)
+	in.State, err = consent.Load(ctx)
 	if err != nil {
 		return false
 	}

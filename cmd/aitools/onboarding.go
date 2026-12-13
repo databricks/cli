@@ -7,25 +7,25 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
-	"github.com/databricks/cli/libs/aitools/autoupdate"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// NewOnboarding returns the cmd/aitools implementation of autoupdate.Onboarding
+// NewOnboarding returns the cmd/aitools implementation of autoupdater.Onboarding
 // used for first-run installations and the login consent question.
-func NewOnboarding() autoupdate.Onboarding {
+func NewOnboarding() autoupdater.Onboarding {
 	return onboarding{}
 }
 
 type onboarding struct{}
 
-func (onboarding) AskConsent(ctx context.Context, names []string, profile string) autoupdate.LoginAnswer {
+func (onboarding) AskConsent(ctx context.Context, names []string, profile string) autoupdater.LoginAnswer {
 	a := askConsent(ctx, names, profile)
-	return autoupdate.LoginAnswer{
+	return autoupdater.LoginAnswer{
 		Asked:    a.Asked,
 		Answer:   a.Answer,
 		Previous: a.Previous,
@@ -34,10 +34,10 @@ func (onboarding) AskConsent(ctx context.Context, names []string, profile string
 	}
 }
 
-func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior autoinstall.State, unfinished, plugins bool) (autoupdate.FirstInstallPlan, error) {
+func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior consent.State, unfinished, plugins bool) (autoupdater.FirstInstallPlan, error) {
 	plan := buildPlan(ctx, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
 	if len(plan) == 0 {
-		return autoupdate.FirstInstallPlan{
+		return autoupdater.FirstInstallPlan{
 			Skip:    protos.AitoolsAutoInstallOutcomeSkippedNoAgents,
 			SkipWhy: "no supported coding agent has a config directory",
 		}, nil
@@ -55,7 +55,7 @@ func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior 
 		})
 	}
 	if unfinished && len(plan) == 0 {
-		return autoupdate.FirstInstallPlan{
+		return autoupdater.FirstInstallPlan{
 			Skip:    protos.AitoolsAutoInstallOutcomeUpToDate,
 			SkipWhy: "every agent got its tools before the install stopped, or is left for its plugin",
 		}, nil
@@ -68,12 +68,12 @@ func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior 
 		}
 	}
 	if !plugins && !slices.ContainsFunc(plan, func(it agentPlanItem) bool { return it.delivery == deliverySkills }) {
-		return autoupdate.FirstInstallPlan{
+		return autoupdater.FirstInstallPlan{
 			Skip:    protos.AitoolsAutoInstallOutcomeUpToDate,
 			SkipWhy: "every agent already has the databricks plugin",
 		}, nil
 	}
-	return autoupdate.FirstInstallPlan{
+	return autoupdater.FirstInstallPlan{
 		Run: &firstInstallRun{
 			globalDir:    globalDir,
 			plan:         plan,

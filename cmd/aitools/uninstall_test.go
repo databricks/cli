@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
@@ -155,24 +155,24 @@ func TestUninstallConfirmMessageMCPOnlyState(t *testing.T) {
 func TestUninstallLogsTheConsentEvent(t *testing.T) {
 	tests := []struct {
 		name    string
-		prior   autoinstall.Consent
+		prior   consent.Status
 		removed int
 		// wantPrevious is the previous consent of the event; empty when the
 		// run logs none.
 		wantPrevious protos.AitoolsStoredConsent
-		wantStored   autoinstall.Consent
+		wantStored   consent.Status
 	}{
-		{name: "the user never answered", removed: 1, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentOptedOut},
-		{name: "after a consent", prior: autoinstall.ConsentGiven, removed: 1, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentOptedOut},
-		{name: "after an opt-out", prior: autoinstall.ConsentOptedOut, removed: 1, wantStored: autoinstall.ConsentOptedOut},
-		{name: "nothing removed", prior: autoinstall.ConsentGiven, wantStored: autoinstall.ConsentGiven},
+		{name: "the user never answered", removed: 1, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: consent.OptedOut},
+		{name: "after a consent", prior: consent.Given, removed: 1, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: consent.OptedOut},
+		{name: "after an opt-out", prior: consent.OptedOut, removed: 1, wantStored: consent.OptedOut},
+		{name: "nothing removed", prior: consent.Given, wantStored: consent.Given},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			isolateCommandEnv(t)
 			saveGlobalSkill(t)
-			if tc.prior != autoinstall.ConsentUnknown {
-				_, err := autoinstall.SetConsent(t.Context(), tc.prior)
+			if tc.prior != consent.Unknown {
+				_, err := consent.Set(t.Context(), tc.prior)
 				require.NoError(t, err)
 			}
 			orig := uninstallSkillsFn
@@ -189,7 +189,7 @@ func TestUninstallLogsTheConsentEvent(t *testing.T) {
 				want = append(want, consentEvent(protos.AitoolsConsentOccasionUninstall, protos.AitoolsConsentAnswerOptedOut, tc.wantPrevious))
 			}
 			assert.Equal(t, want, consentEvents(ctx))
-			state, err := autoinstall.Load(ctx)
+			state, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantStored, state.Consent())
 		})

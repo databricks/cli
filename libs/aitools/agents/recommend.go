@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/libs/agent"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/log"
@@ -80,19 +80,19 @@ func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.C
 	logHintShown(ctx, protos.AitoolsHintKindAppsInitPrompt)
 	yes, err := cmdio.AskYesOrNo(ctx, "Coding agents detected without Databricks skills. Install skills now?")
 	if err != nil {
-		state, loadErr := autoinstall.Load(ctx)
+		state, loadErr := consent.Load(ctx)
 		if loadErr != nil {
 			log.Debugf(ctx, "Could not read the auto-install state: %v", loadErr)
 		}
 		// An unreadable state counts as no answer, as Decline counts it.
-		autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, autoinstall.ConsentUnknown, state.Consent())
+		consent.Log(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, consent.Unknown, state.Consent())
 		return err
 	}
 	if !yes {
 		// The automatic install after this command (and after later upgrades)
 		// must not install what the user just turned down.
-		previous, err := autoinstall.Decline(ctx)
-		autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, autoinstall.ConsentOptedOut, previous)
+		previous, err := consent.Decline(ctx)
+		consent.Log(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, consent.OptedOut, previous)
 		if err != nil {
 			log.Warnf(ctx, "Could not turn off the automatic installation of Databricks AI tools: %v", err)
 			return nil
@@ -104,8 +104,8 @@ func RecommendSkillsInstall(ctx context.Context, installedPlugins func(context.C
 
 	// The user asked for the tools, so the automatic install may keep them up to
 	// date, also when this install fails. An earlier opt-out stays.
-	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
-	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, autoinstall.ConsentGiven, previous)
+	previous, err := consent.GiveIfUnknown(ctx)
+	consent.Log(ctx, protos.AitoolsConsentOccasionAppsInitQuestion, consent.Given, previous)
 	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
 	}

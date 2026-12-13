@@ -112,16 +112,16 @@ linters:
             - pkg: "github.com/databricks/cli/libs/aitools/"
               desc: "aitools hooks belong in cmd/root/root.go only"
         # Only main.go wires the post-command AI tools updater; cmd/aitools/onboarding.go
-        # implements its transitional onboarding seam.
-        aitools-autoupdate-only-main:
+        # implements its onboarding seam.
+        aitools-autoupdater-only-main:
           files:
             - "${config-path}/**"
             - "!${config-path}/main.go"
-            - "!${config-path}/libs/aitools/autoupdate/**"
+            - "!${config-path}/libs/aitools/installer/autoupdater/**"
             - "!${config-path}/cmd/aitools/onboarding.go"
             - "!$test"
           deny:
-            - pkg: "github.com/databricks/cli/libs/aitools/autoupdate$"
+            - pkg: "github.com/databricks/cli/libs/aitools/installer/autoupdater$"
               desc: "only main.go wires the AI tools updater; cmd/aitools/onboarding.go implements its seam"
         no-legacy-rand:
           deny:

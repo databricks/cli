@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/agent"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -247,7 +247,7 @@ func MayHint(ctx context.Context) bool {
 // With skills.HintsEnabled, the hint depends on whether the command failed, so
 // MaybeHint returns a function to call with that once the command has ended.
 // Otherwise, when the auto-install after cmd may give the agent its tools (see
-// autoinstall.InstallsFor), the hint is withheld the same way: the function
+// consent.InstallsFor), the hint is withheld the same way: the function
 // prints it unless the tooling is installed or the tools were turned down by
 // then. A failed command, a gate that turns out off or a failed install then
 // still gets the hint. Otherwise it returns nil.
@@ -310,7 +310,7 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	// text must not ask for an install that run already makes, so both lines
 	// are withheld while it may install. No marker is written until the hint
 	// prints.
-	if autoinstall.InstallsFor != nil && autoinstall.InstallsFor(cmd, hint.agentName) {
+	if consent.InstallsFor != nil && consent.InstallsFor(cmd, hint.agentName) {
 		return func(bool) {
 			// The command may have turned the tools down (a "no" to the
 			// skills prompt of `apps init`).
@@ -325,15 +325,15 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 }
 
 // autoInstallOptedOut reports whether the user turned the Databricks AI tools
-// down: autoinstall.EnvVar turns auto-install off, a "no" was given earlier in
+// down: consent.EnvVar turns auto-install off, a "no" was given earlier in
 // this process, or the state stores an opt-out. Neither hint line then tells
 // the agent to install them. A state that cannot be read counts as no
 // opt-out, so the hint errs toward printing, as on other read failures here.
 func autoInstallOptedOut(ctx context.Context) bool {
-	if autoinstall.EnvOptedOut(ctx) || autoinstall.Declined() {
+	if consent.EnvOptedOut(ctx) || consent.Declined() {
 		return true
 	}
-	optedOut, err := autoinstall.StoredOptOut(ctx)
+	optedOut, err := consent.StoredOptOut(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not read the auto-install state for the install hint: %v", err)
 	}

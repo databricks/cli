@@ -1,11 +1,11 @@
-package autoupdate
+package autoupdater
 
 import (
 	"context"
 	"os"
 
 	"github.com/databricks/cli/libs/agent"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
@@ -60,12 +60,12 @@ func (u *Updater) askAtLogin(ctx context.Context, exempt bool, profile string) L
 	if !eligible(in) {
 		return LoginAnswer{}
 	}
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not asking: %v", err)
 		return LoginAnswer{}
 	}
-	if state.Consent() != autoinstall.ConsentUnknown || state.ConsentAsked {
+	if state.Consent() != consent.Unknown || state.ConsentAsked {
 		return LoginAnswer{}
 	}
 	tools, err := u.planTools(quietContext(ctx), state, true)

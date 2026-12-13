@@ -1,4 +1,4 @@
-package autoinstall
+package consent
 
 import (
 	"errors"
@@ -49,7 +49,7 @@ func TestUpdateStateKeepsConcurrentOptOut(t *testing.T) {
 		})
 	}
 	wg.Go(func() {
-		_, err := SetConsent(ctx, ConsentOptedOut)
+		_, err := Set(ctx, OptedOut)
 		assert.NoError(t, err)
 	})
 	wg.Wait()
@@ -119,7 +119,7 @@ func TestSetConsentWithoutLocks(t *testing.T) {
 	orig := tryLock
 	t.Cleanup(func() { tryLock = orig })
 	tryLock = func(*os.File) error { return errors.New("no locks here") }
-	_, err := SetConsent(ctx, ConsentOptedOut)
+	_, err := Set(ctx, OptedOut)
 	require.NoError(t, err)
 
 	s, err := load(ctx)
@@ -128,7 +128,7 @@ func TestSetConsentWithoutLocks(t *testing.T) {
 
 	// A lock another process holds is waited for, not skipped.
 	tryLock = func(*os.File) error { return errLockHeld }
-	_, err = SetConsent(ctx, ConsentGiven)
+	_, err = Set(ctx, Given)
 	assert.ErrorIs(t, err, errLockHeld)
 }
 

@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
-	"github.com/databricks/cli/libs/aitools/autoupdate"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/versioncheck"
@@ -19,22 +19,22 @@ import (
 const notInstalledAfterYes = "  Databricks AI tools were not installed. To install them, run: databricks aitools install"
 
 // Test-only seams shared by the cmd/aitools end-to-end auto-update tests.
-// Production wires autoupdate.New(aitools.NewOnboarding(), autoupdate.Options{})
+// Production wires autoupdater.New(aitools.NewOnboarding(), autoupdater.Options{})
 // directly in main.go with no package globals.
 var (
 	gateTimeout        = time.Second
 	installTimeout     = 60 * time.Second
 	installNoticeDelay = 2 * time.Second
-	gateOn             = autoupdate.GateOn
+	gateOn             = autoupdater.GateOn
 	now                = time.Now
-	rootInUserHome     = autoupdate.RootInUserHome
-	newID              = autoupdate.NewID
+	rootInUserHome     = autoupdater.RootInUserHome
+	newID              = autoupdater.NewID
 	agentCLIsStoppable = runtime.GOOS != "windows"
 )
 
-func testAutoUpdater() *autoupdate.Updater {
+func testAutoUpdater() *autoupdater.Updater {
 	stoppable := agentCLIsStoppable
-	return autoupdate.New(NewOnboarding(), autoupdate.Options{
+	return autoupdater.New(NewOnboarding(), autoupdater.Options{
 		Now:                now,
 		GateOn:             gateOn,
 		RootInUserHome:     rootInUserHome,
@@ -69,7 +69,7 @@ func AskAtLogin(cmd *cobra.Command, profile string) {
 	}
 }
 
-func askAtLogin(ctx context.Context, skippedCommand bool, profile string) autoupdate.LoginAnswer {
+func askAtLogin(ctx context.Context, skippedCommand bool, profile string) autoupdater.LoginAnswer {
 	_, a := testAutoUpdater().AskAtLogin(ctx, skippedCommand, profile)
 	return a
 }
@@ -82,7 +82,7 @@ func autoUpdateAfterCommand(ctx context.Context, cmd *cobra.Command) os.Signal {
 	if skipsAutoInstall(cmd) {
 		return nil
 	}
-	if sig := autoupdate.LoginInterrupt(ctx); sig != nil {
+	if sig := autoupdater.LoginInterrupt(ctx); sig != nil {
 		return sig
 	}
 	sigCtx, stop := notifyInterrupt(ctx, process.InterruptSignals()...)
@@ -91,7 +91,7 @@ func autoUpdateAfterCommand(ctx context.Context, cmd *cobra.Command) os.Signal {
 }
 
 func installStateDigest(s *installer.InstallState) (string, error) {
-	return autoupdate.InstallStateDigest(s)
+	return autoupdater.InstallStateDigest(s)
 }
 
 type toolsPlan struct {
@@ -142,7 +142,7 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	}, err
 }
 
-func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (toolsPlan, error) {
+func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPlan, error) {
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return toolsPlan{}, err
@@ -153,7 +153,7 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	}
 	unfinished := prior.Installing
 	if unfinished && existing != nil {
-		digest, err := autoupdate.InstallStateDigest(existing)
+		digest, err := autoupdater.InstallStateDigest(existing)
 		if err != nil {
 			return toolsPlan{}, err
 		}

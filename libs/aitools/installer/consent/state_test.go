@@ -1,4 +1,4 @@
-package autoinstall
+package consent
 
 import (
 	"encoding/json"
@@ -97,9 +97,9 @@ func TestLoadStateOfEarlierVersions(t *testing.T) {
 			s, err := Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, s)
-			want := ConsentUnknown
+			want := Unknown
 			if tc.want.OptedOut {
-				want = ConsentOptedOut
+				want = OptedOut
 			}
 			assert.Equal(t, want, s.Consent())
 
@@ -144,20 +144,20 @@ func TestOlderCLIReadsTheConsent(t *testing.T) {
 		return s
 	}
 
-	_, err := SetConsent(ctx, ConsentGiven)
+	_, err := Set(ctx, Given)
 	require.NoError(t, err)
 	assert.False(t, readOlder().OptedOut)
 
-	_, err = SetConsent(ctx, ConsentOptedOut)
+	_, err = Set(ctx, OptedOut)
 	require.NoError(t, err)
 	assert.True(t, readOlder().OptedOut)
 }
 
 func TestConsent(t *testing.T) {
-	assert.Equal(t, ConsentUnknown, State{}.Consent())
-	assert.Equal(t, ConsentGiven, State{Consented: true}.Consent())
-	assert.Equal(t, ConsentOptedOut, State{OptedOut: true}.Consent())
-	assert.Equal(t, ConsentOptedOut, State{OptedOut: true, Consented: true}.Consent(), "a hand-edited file with both is opted out")
+	assert.Equal(t, Unknown, State{}.Consent())
+	assert.Equal(t, Given, State{Consented: true}.Consent())
+	assert.Equal(t, OptedOut, State{OptedOut: true}.Consent())
+	assert.Equal(t, OptedOut, State{OptedOut: true, Consented: true}.Consent(), "a hand-edited file with both is opted out")
 }
 
 func TestSetConsentKeepsOtherFields(t *testing.T) {
@@ -165,15 +165,15 @@ func TestSetConsentKeepsOtherFields(t *testing.T) {
 	require.NoError(t, save(ctx, State{LastVersion: "1.2.3", Attempts: 2}))
 
 	for _, step := range []struct {
-		consent      Consent
-		wantPrevious Consent
+		consent      Status
+		wantPrevious Status
 		want         State
 	}{
-		{ConsentOptedOut, ConsentUnknown, State{LastVersion: "1.2.3", Attempts: 2, OptedOut: true}},
-		{ConsentGiven, ConsentOptedOut, State{LastVersion: "1.2.3", Attempts: 2, Consented: true}},
-		{ConsentOptedOut, ConsentGiven, State{LastVersion: "1.2.3", Attempts: 2, OptedOut: true}},
+		{OptedOut, Unknown, State{LastVersion: "1.2.3", Attempts: 2, OptedOut: true}},
+		{Given, OptedOut, State{LastVersion: "1.2.3", Attempts: 2, Consented: true}},
+		{OptedOut, Given, State{LastVersion: "1.2.3", Attempts: 2, OptedOut: true}},
 	} {
-		previous, err := SetConsent(ctx, step.consent)
+		previous, err := Set(ctx, step.consent)
 		require.NoError(t, err)
 		assert.Equal(t, step.wantPrevious, previous)
 		s, err := Load(ctx)
@@ -187,9 +187,9 @@ func TestSetConsentReplacesCorruptFile(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), home)
 	writeStateFile(t, home, "not json")
 
-	previous, err := SetConsent(ctx, ConsentOptedOut)
+	previous, err := Set(ctx, OptedOut)
 	require.NoError(t, err)
-	assert.Equal(t, ConsentUnknown, previous)
+	assert.Equal(t, Unknown, previous)
 	s, err := Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, State{OptedOut: true}, s)
@@ -209,7 +209,7 @@ func TestGiveConsentIfUnknown(t *testing.T) {
 			ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 			require.NoError(t, save(ctx, tc.state))
 
-			previous, err := GiveConsentIfUnknown(ctx)
+			previous, err := GiveIfUnknown(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.state.Consent(), previous)
 			s, err := Load(ctx)
@@ -226,7 +226,7 @@ func TestGiveConsentIfUnknownKeepsACorruptFile(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), home)
 	writeStateFile(t, home, "not json")
 
-	_, err := GiveConsentIfUnknown(ctx)
+	_, err := GiveIfUnknown(ctx)
 	assert.ErrorContains(t, err, "parse ")
 	data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
 	require.NoError(t, err)
@@ -275,7 +275,7 @@ func TestMarkConsentAsked(t *testing.T) {
 				writeStateFile(t, home, tc.data)
 			}
 
-			marked, err := MarkConsentAsked(ctx)
+			marked, err := MarkAsked(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantMarked, marked)
 			s, err := Load(ctx)
@@ -291,7 +291,7 @@ func TestMarkConsentAskedKeepsACorruptFile(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), home)
 	writeStateFile(t, home, "not json")
 
-	marked, err := MarkConsentAsked(ctx)
+	marked, err := MarkAsked(ctx)
 	assert.ErrorContains(t, err, "parse ")
 	assert.False(t, marked)
 	data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))
@@ -303,14 +303,14 @@ func TestMarkConsentAskedKeepsACorruptFile(t *testing.T) {
 // the rest of it, so it is never asked again.
 func TestConsentAskedSurvivesTheOtherChanges(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
-	_, err := MarkConsentAsked(ctx)
+	_, err := MarkAsked(ctx)
 	require.NoError(t, err)
 	for name, change := range map[string]func() error{
 		"UpdateState": func() error {
 			return UpdateState(ctx, func(s *State) { s.LastVersion = "1.30.0"; s.ID = "machine" })
 		},
-		"GiveConsentIfUnknown": func() error { _, err := GiveConsentIfUnknown(ctx); return err },
-		"SetConsent":           func() error { _, err := SetConsent(ctx, ConsentOptedOut); return err },
+		"GiveIfUnknown": func() error { _, err := GiveIfUnknown(ctx); return err },
+		"Set":           func() error { _, err := Set(ctx, OptedOut); return err },
 		"Decline": func() error {
 			t.Cleanup(ResetDeclined)
 			_, err := Decline(ctx)
@@ -364,9 +364,9 @@ func TestStateWireFormat(t *testing.T) {
 func TestOlderCLIReadsTheRecordOfTheQuestion(t *testing.T) {
 	home := t.TempDir()
 	ctx := env.WithUserHomeDir(t.Context(), home)
-	_, err := MarkConsentAsked(ctx)
+	_, err := MarkAsked(ctx)
 	require.NoError(t, err)
-	_, err = SetConsent(ctx, ConsentOptedOut)
+	_, err = Set(ctx, OptedOut)
 	require.NoError(t, err)
 
 	data, err := os.ReadFile(filepath.Join(home, ".databricks", "aitools", stateFileName))

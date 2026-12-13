@@ -1,4 +1,4 @@
-package autoupdate
+package autoupdater
 
 import (
 	"context"
@@ -6,15 +6,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/log"
 )
 
 // isUnfinishedFirstInstall reports whether prior represents an interrupted
 // auto-install first run whose partial global state has not been rewritten by
 // another command.
-func isUnfinishedFirstInstall(prior autoinstall.State, existing *installer.InstallState) (bool, error) {
+func isUnfinishedFirstInstall(prior consent.State, existing *installer.InstallState) (bool, error) {
 	if !prior.Installing {
 		return false, nil
 	}

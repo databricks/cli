@@ -10,8 +10,8 @@ import (
 	"github.com/databricks/cli/cmd/aitools"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
-	"github.com/databricks/cli/libs/aitools/autoupdate"
+	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/versioncheck"
 	"github.com/spf13/cobra"
@@ -32,14 +32,13 @@ func main() {
 		os.Setenv("DATABRICKS_CLI_PATH", arg0)
 	}
 
-	updater := autoupdate.New(aitools.NewOnboarding(), autoupdate.Options{})
-	// `auth login` and the pre-run agent hint cannot import cmd/aitools or
-	// autoupdate, so their transitional hooks stay wired here until follow-up
-	// PRs remove them.
-	autoinstall.InstallsFor = func(c *cobra.Command, agentName string) bool {
+	updater := autoupdater.New(aitools.NewOnboarding(), autoupdater.Options{})
+	// `auth login` and the pre-run agent hint cannot import cmd/aitools or the
+	// autoupdater, so main.go wires their hooks.
+	consent.InstallsFor = func(c *cobra.Command, agentName string) bool {
 		return updater.InstallsFor(c.Context(), isAutoUpdateExempt(c), agentName)
 	}
-	autoinstall.AskAtLogin = func(c *cobra.Command, profile string) {
+	consent.AskAtLogin = func(c *cobra.Command, profile string) {
 		if ctx, a := updater.AskAtLogin(c.Context(), isAutoUpdateExempt(c), profile); a.Asked {
 			c.SetContext(ctx)
 		}
@@ -51,7 +50,7 @@ func main() {
 			if isAutoUpdateExempt(c) {
 				return nil
 			}
-			if sig := autoupdate.LoginInterrupt(ctx); sig != nil {
+			if sig := autoupdater.LoginInterrupt(ctx); sig != nil {
 				return sig
 			}
 			sigCtx, stop := process.NotifyInterrupt(ctx, process.InterruptSignals()...)

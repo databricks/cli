@@ -1,6 +1,6 @@
 //go:build windows
 
-package autoupdate
+package autoupdater
 
 import "context"
 

@@ -1,11 +1,11 @@
-package autoupdate
+package autoupdater
 
 import (
 	"context"
 	"os"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
@@ -13,7 +13,7 @@ import (
 // installations and the login consent question (which depend on cmd/aitools
 // interactive install/UI code and cmd/root.PendingAuth).
 type Onboarding interface {
-	PlanFirstInstall(ctx context.Context, globalDir string, prior autoinstall.State, unfinished, plugins bool) (FirstInstallPlan, error)
+	PlanFirstInstall(ctx context.Context, globalDir string, prior consent.State, unfinished, plugins bool) (FirstInstallPlan, error)
 	AskConsent(ctx context.Context, agentNames []string, profile string) LoginAnswer
 }
 
@@ -37,12 +37,12 @@ type FirstInstall interface {
 // `databricks auth login`.
 type LoginAnswer struct {
 	Asked    bool
-	Answer   autoinstall.Consent
-	Previous autoinstall.Consent
+	Answer   consent.Status
+	Previous consent.Status
 	Stored   bool
 	Signal   os.Signal
 }
 
 func (a LoginAnswer) agreed() bool {
-	return a.Stored && a.Answer == autoinstall.ConsentGiven
+	return a.Stored && a.Answer == consent.Given
 }

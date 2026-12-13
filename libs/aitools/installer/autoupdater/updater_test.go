@@ -1,4 +1,4 @@
-package autoupdate
+package autoupdater
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
@@ -29,7 +29,7 @@ func TestRunCanceledContextBeforeGateDoesNotMutateState(t *testing.T) {
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
 
-	_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentGiven)
+	_, err := consent.Set(ctx, consent.Given)
 	require.NoError(t, err)
 
 	// Case 1: already canceled before Run starts.
@@ -46,9 +46,9 @@ func TestRunCanceledContextBeforeGateDoesNotMutateState(t *testing.T) {
 	err = u.Run(canceled)
 	assert.ErrorIs(t, err, errInterrupted)
 	assert.False(t, gateCalled)
-	s, err := autoinstall.Load(ctx)
+	s, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{Consented: true}, s, "pre-canceled run must not mutate state")
+	assert.Equal(t, consent.State{Consented: true}, s, "pre-canceled run must not mutate state")
 	assert.Empty(t, telemetry.BufferedEvents(ctx))
 }
 
@@ -74,7 +74,7 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 		Skills:        map[string]string{"databricks-sql": "0.1.0"},
 		Plugins:       map[string]installer.PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
 	}))
-	require.NoError(t, autoinstall.UpdateState(ctx, func(s *autoinstall.State) {
+	require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) {
 		s.ID = "treatment-machine"
 	}))
 
@@ -99,9 +99,9 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 	assert.Equal(t, installer.UpdateOptions{Scope: installer.ScopeGlobal, KeepModified: true, NoDowngrade: true}, gotOpts)
 	assert.Contains(t, stderr.String(), "Updated Databricks AI tools for Cursor.")
 
-	s, err := autoinstall.Load(ctx)
+	s, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{
+	assert.Equal(t, consent.State{
 		LastVersion: "1.30.0",
 		LastRun:     at,
 		Consented:   true,

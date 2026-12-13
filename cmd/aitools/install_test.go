@@ -24,8 +24,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/cli/libs/flags"
@@ -2646,20 +2646,20 @@ func TestTopLevelFailureKeepsErrorsOutsideAgents(t *testing.T) {
 func TestInstallStoresTheConsent(t *testing.T) {
 	tests := []struct {
 		name    string
-		consent autoinstall.Consent
+		consent consent.Status
 		args    []string
 		// failSkills makes the skills install fail, so no agent is set up.
 		failSkills bool
-		want       autoinstall.Consent
+		want       consent.Status
 		// wantEvent is set when the run logs the consent event: only a run
 		// that stores the consent does.
 		wantEvent bool
 	}{
-		{name: "global install", args: []string{"--scope=global"}, want: autoinstall.ConsentGiven, wantEvent: true},
-		{name: "an opt-out stays", consent: autoinstall.ConsentOptedOut, args: []string{"--scope=global"}, want: autoinstall.ConsentOptedOut},
-		{name: "a consent stays", consent: autoinstall.ConsentGiven, args: []string{"--scope=global"}, want: autoinstall.ConsentGiven},
-		{name: "project install", args: []string{"--scope=project"}, want: autoinstall.ConsentUnknown},
-		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: autoinstall.ConsentUnknown},
+		{name: "global install", args: []string{"--scope=global"}, want: consent.Given, wantEvent: true},
+		{name: "an opt-out stays", consent: consent.OptedOut, args: []string{"--scope=global"}, want: consent.OptedOut},
+		{name: "a consent stays", consent: consent.Given, args: []string{"--scope=global"}, want: consent.Given},
+		{name: "project install", args: []string{"--scope=project"}, want: consent.Unknown},
+		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: consent.Unknown},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2673,14 +2673,14 @@ func TestInstallStoresTheConsent(t *testing.T) {
 				}
 			}
 			ctx := cmdio.MockDiscard(t.Context())
-			if tc.consent != autoinstall.ConsentUnknown {
-				_, err := autoinstall.SetConsent(ctx, tc.consent)
+			if tc.consent != consent.Unknown {
+				_, err := consent.Set(ctx, tc.consent)
 				require.NoError(t, err)
 			}
 
 			ctx, err := runInstall(t, ctx, append(tc.args, "--skills-only")...)
 			assert.Equal(t, tc.failSkills, err != nil, "install fails: %v", err)
-			state, err := autoinstall.Load(ctx)
+			state, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, state.Consent())
 			var want []protos.DatabricksCliLog

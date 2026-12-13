@@ -1,4 +1,4 @@
-package autoinstall
+package consent
 
 import (
 	"os"

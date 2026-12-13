@@ -1,4 +1,4 @@
-package autoupdate
+package autoupdater
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/env"
 	"golang.org/x/mod/semver"
@@ -69,7 +69,7 @@ type inputs struct {
 	CacheDisabled  bool
 	Version        string
 	RootInUserHome bool
-	State          autoinstall.State
+	State          consent.State
 	Now            time.Time
 	CI             bool
 	EnvOptOut      bool
@@ -125,15 +125,15 @@ func checkState(in inputs) stateDecision {
 	switch {
 	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !gateLookupFailed(in.State, in.Version)):
 		return stateDecision{Action: actionSkip, Reason: reasonRetriesExhausted}
-	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (inCycle(in.State, in.Version, in.Now) || in.CI || in.EnvOptOut || in.State.Consent() == autoinstall.ConsentOptedOut):
+	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (inCycle(in.State, in.Version, in.Now) || in.CI || in.EnvOptOut || in.State.Consent() == consent.OptedOut):
 		return stateDecision{Action: actionSkip, Reason: reasonAlreadyRan}
 	case in.State.LastVersion != "" && semver.Compare("v"+in.Version, "v"+in.State.LastVersion) < 0:
 		return stateDecision{Action: actionSkip, Reason: reasonAlreadyRan}
 	case in.CI:
 		return stateDecision{Action: actionSettle, Reason: reasonSkippedCI}
-	case in.EnvOptOut, in.State.Consent() == autoinstall.ConsentOptedOut:
+	case in.EnvOptOut, in.State.Consent() == consent.OptedOut:
 		return stateDecision{Action: actionSettle, Reason: reasonSkippedOptOut}
-	case in.State.Consent() == autoinstall.ConsentUnknown:
+	case in.State.Consent() == consent.Unknown:
 		return stateDecision{Action: actionSkip, Reason: reasonNoConsent}
 	// Attempts > 0 is load-bearing: with AgreedNow, a settled cycle
 	// (Attempts == 0) gets past reasonAlreadyRan, and retryDue shifts by
@@ -160,15 +160,15 @@ func checkRollout(gateOn bool, b int) rolloutAction {
 // eligible reports whether a run with in may auto-update at all, ignoring
 // in.State, the gate, and the holdout.
 func eligible(in inputs) bool {
-	in.State = autoinstall.State{}
+	in.State = consent.State{}
 	return checkState(in).Reason == reasonNoConsent
 }
 
-func inCycle(s autoinstall.State, version string, now time.Time) bool {
+func inCycle(s consent.State, version string, now time.Time) bool {
 	return s.LastVersion == version && !waited(lastActivity(s), now, CheckInterval)
 }
 
-func lastActivity(s autoinstall.State) time.Time {
+func lastActivity(s consent.State) time.Time {
 	if !s.LastAttempt.IsZero() {
 		return s.LastAttempt
 	}
@@ -184,11 +184,11 @@ func waited(ref, now time.Time, d time.Duration) bool {
 	return since < 0 || since >= d
 }
 
-func retryDue(s autoinstall.State, now time.Time) bool {
+func retryDue(s consent.State, now time.Time) bool {
 	return waited(s.LastAttempt, now, firstRetryDelay<<(s.Attempts-1))
 }
 
-func gateLookupFailed(s autoinstall.State, version string) bool {
+func gateLookupFailed(s consent.State, version string) bool {
 	return s.LastVersion == version && s.Attempts >= MaxAttempts && s.LastAttempt.IsZero()
 }
 

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
@@ -32,21 +32,21 @@ import (
 // askedMarker is what stubAskAtLogin prints when the login asks.
 const askedMarker = "<asked about Databricks AI tools>"
 
-// askCalls records the calls of the stub of autoinstall.AskAtLogin.
+// askCalls records the calls of the stub of consent.AskAtLogin.
 type askCalls struct {
 	// profiles are the profiles that the calls named, one per call.
 	profiles []string
 }
 
-// stubAskAtLogin replaces autoinstall.AskAtLogin, which main.go sets and
+// stubAskAtLogin replaces consent.AskAtLogin, which main.go sets and
 // cmd/aitools implements, with one that prints askedMarker, and returns its
 // calls. The variable is global, so tests that call it must not run in
 // parallel.
 func stubAskAtLogin(t *testing.T) *askCalls {
 	calls := &askCalls{}
-	prev := autoinstall.AskAtLogin
-	t.Cleanup(func() { autoinstall.AskAtLogin = prev })
-	autoinstall.AskAtLogin = func(cmd *cobra.Command, profile string) {
+	prev := consent.AskAtLogin
+	t.Cleanup(func() { consent.AskAtLogin = prev })
+	consent.AskAtLogin = func(cmd *cobra.Command, profile string) {
 		calls.profiles = append(calls.profiles, profile)
 		cmdio.LogString(cmd.Context(), askedMarker)
 	}
@@ -252,9 +252,9 @@ func TestLoginDeviceCodeWithoutATerminalDoesNotAsk(t *testing.T) {
 // Without the function that main.go sets, as in tests, the login asks nothing.
 func TestLoginWithoutAskAtLogin(t *testing.T) {
 	skipAfterAPromptOnWindows(t)
-	prev := autoinstall.AskAtLogin
-	t.Cleanup(func() { autoinstall.AskAtLogin = prev })
-	autoinstall.AskAtLogin = nil
+	prev := consent.AskAtLogin
+	t.Cleanup(func() { consent.AskAtLogin = prev })
+	consent.AskAtLogin = nil
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL)
 	tm.WaitForScreen("Databricks profile name")

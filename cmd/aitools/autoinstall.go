@@ -7,7 +7,7 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/agent"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -41,7 +41,7 @@ login' asks once, or when it finds a global installation that the CLI made.
 It stays off after 'databricks aitools auto-install disable', a global-scope
 'databricks aitools uninstall', or a "no" to that prompt or that question,
 until 'databricks aitools auto-install enable'. Setting
-` + autoinstall.EnvVar + ` to anything but a true value (true, 1, yes, on) turns
+` + consent.EnvVar + ` to anything but a true value (true, 1, yes, on) turns
 it off in that environment. Setting ` + skills.AgentFeaturesDisabledEnv + `
 to a true value (true, 1, yes, on) also turns it off, along with the skills and
 the aitools hints.`,
@@ -55,10 +55,10 @@ the aitools hints.`,
 // newAutoInstallToggleCmd returns `auto-install enable` or `auto-install disable`.
 func newAutoInstallToggleCmd(enable bool) *cobra.Command {
 	use, short := "disable", "Turn off the automatic installation of Databricks AI tools"
-	consent, occasion := autoinstall.ConsentOptedOut, protos.AitoolsConsentOccasionAutoInstallDisable
+	status, occasion := consent.OptedOut, protos.AitoolsConsentOccasionAutoInstallDisable
 	if enable {
 		use, short = "enable", "Turn on the automatic installation of Databricks AI tools"
-		consent, occasion = autoinstall.ConsentGiven, protos.AitoolsConsentOccasionAutoInstallEnable
+		status, occasion = consent.Given, protos.AitoolsConsentOccasionAutoInstallEnable
 	}
 	return uploadsTelemetry(&cobra.Command{
 		Use:   use,
@@ -66,11 +66,11 @@ func newAutoInstallToggleCmd(enable bool) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			previous, err := autoinstall.SetConsent(ctx, consent)
+			previous, err := consent.Set(ctx, status)
 			if err != nil {
 				return fmt.Errorf("failed to save the auto-install setting: %w", err)
 			}
-			autoinstall.LogConsent(ctx, occasion, consent, previous)
+			consent.Log(ctx, occasion, status, previous)
 			// A run that logged nothing does not wait (see pendingAuth.apply).
 			waitForTelemetryAuth(ctx)
 			printAutoInstallSetting(ctx, enable)
@@ -89,8 +89,8 @@ func printAutoInstallSetting(ctx context.Context, enabled bool) {
 	cmdio.LogString(ctx, "Automatic installation of Databricks AI tools is enabled.")
 	// One warning covers both variables, so unsetting only one is not taken for a fix.
 	var overrides []string
-	if autoinstall.EnvOptedOut(ctx) {
-		overrides = append(overrides, autoinstall.EnvVar)
+	if consent.EnvOptedOut(ctx) {
+		overrides = append(overrides, consent.EnvVar)
 	}
 	if skills.AgentFeaturesDisabled(ctx) {
 		overrides = append(overrides, skills.AgentFeaturesDisabledEnv)

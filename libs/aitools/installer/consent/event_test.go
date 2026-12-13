@@ -1,4 +1,4 @@
-package autoinstall
+package consent
 
 import (
 	"testing"
@@ -14,14 +14,14 @@ import (
 // that turn auto-install on or off log where they changed the consent.
 func TestLogConsent(t *testing.T) {
 	const (
-		unknown   = ConsentUnknown
-		consented = ConsentGiven
-		optedOut  = ConsentOptedOut
+		unknown   = Unknown
+		consented = Given
+		optedOut  = OptedOut
 	)
 	tests := []struct {
 		occasion protos.AitoolsConsentOccasion
-		answer   Consent
-		previous Consent
+		answer   Status
+		previous Status
 		logged   bool
 	}{
 		{protos.AitoolsConsentOccasionAuthLoginQuestion, consented, unknown, true},
@@ -57,12 +57,12 @@ func TestLogConsent(t *testing.T) {
 		{protos.AitoolsConsentOccasionUninstall, optedOut, consented, true},
 		{protos.AitoolsConsentOccasionUninstall, optedOut, optedOut, false},
 	}
-	answers := map[Consent]protos.AitoolsConsentAnswer{
+	answers := map[Status]protos.AitoolsConsentAnswer{
 		consented: protos.AitoolsConsentAnswerConsented,
 		optedOut:  protos.AitoolsConsentAnswerOptedOut,
 		unknown:   protos.AitoolsConsentAnswerUnanswered,
 	}
-	stored := map[Consent]protos.AitoolsStoredConsent{
+	stored := map[Status]protos.AitoolsStoredConsent{
 		consented: protos.AitoolsStoredConsentConsented,
 		optedOut:  protos.AitoolsStoredConsentOptedOut,
 		unknown:   protos.AitoolsStoredConsentUnknown,
@@ -70,7 +70,7 @@ func TestLogConsent(t *testing.T) {
 	for _, tc := range tests {
 		ctx := telemetry.WithNewLogger(t.Context())
 
-		LogConsent(ctx, tc.occasion, tc.answer, tc.previous)
+		Log(ctx, tc.occasion, tc.answer, tc.previous)
 
 		msg := []any{"%s, answer %d, previous %d", tc.occasion, tc.answer, tc.previous}
 		if !tc.logged {

@@ -1,7 +1,4 @@
-// Package autoinstall holds what the CLI remembers about installing and
-// updating Databricks AI tools automatically (at most once a day, or on the
-// first run of a new CLI version).
-package autoinstall
+package consent
 
 import (
 	"context"
@@ -38,15 +35,15 @@ type State struct {
 	Attempts int `json:"attempts,omitempty"`
 
 	// LastAttempt is when the last of Attempts started. The next attempt
-	// waits until a delay after it has passed (see Decide). It is zero once
-	// LastVersion is settled, and when no install started (a failed gate
-	// lookup uses up the attempts for the day without one).
+	// waits until a delay after it has passed (see the autoupdater package).
+	// It is zero once LastVersion is settled, and when no install started (a
+	// failed gate lookup uses up the attempts for the day without one).
 	LastAttempt time.Time `json:"last_attempt,omitzero"`
 
 	// LastRun is when the last settled run or failed gate lookup occurred.
-	// Auto-install runs again on the same CLI version once CheckInterval has
-	// passed since LastRun. A zero value (a state written by an older CLI)
-	// is due immediately.
+	// Auto-install runs again on the same CLI version once
+	// autoupdater.CheckInterval has passed since LastRun. A zero value (a
+	// state written by an older CLI) is due immediately.
 	LastRun time.Time `json:"last_run,omitzero"`
 
 	// OptedOut turns auto-install off for every later version. It is set by
@@ -74,9 +71,9 @@ type State struct {
 
 	// Installing is set while auto-install makes a first install, and stays
 	// set when the install did not finish, including one that was refused
-	// the skills (see RecordUnfinished). The skills such an install left
-	// have no install state, like the ones the user put there, so a later run
-	// uses it to finish the install instead of leaving the skills alone.
+	// the skills. The skills such an install left have no install state, like
+	// the ones the user put there, so a later run uses it to finish the
+	// install instead of leaving the skills alone.
 	Installing bool `json:"installing,omitempty"`
 
 	// PluginAgents names, with Installing, the agents that the first install
@@ -98,8 +95,8 @@ type State struct {
 	InstallStateDigest string `json:"install_state_digest,omitempty"`
 
 	// ID is a random per-machine identifier, created on the first run that
-	// decides anything. Only its Bucket is used, and it never leaves the
-	// machine. The CLI has no other stable machine identifier.
+	// decides anything. Only its holdout bucket is used, and it never leaves
+	// the machine. The CLI has no other stable machine identifier.
 	ID string `json:"id,omitempty"`
 }
 
@@ -161,48 +158,48 @@ func save(ctx context.Context, s State) error {
 	return atomicfile.Write(path, append(data, '\n'), 0o600, atomicfile.MkDir(0o755))
 }
 
-// Consent is the user's answer to installing Databricks AI tools and keeping
+// Status is the user's answer to installing Databricks AI tools and keeping
 // them up to date. It is one answer per machine, for every CLI version.
-type Consent int
+type Status int
 
 const (
-	// ConsentUnknown is a machine whose user never answered.
-	ConsentUnknown Consent = iota
-	// ConsentGiven is a machine whose user agreed.
-	ConsentGiven
-	// ConsentOptedOut is a machine whose user refused.
-	ConsentOptedOut
+	// Unknown is a machine whose user never answered.
+	Unknown Status = iota
+	// Given is a machine whose user agreed.
+	Given
+	// OptedOut is a machine whose user refused.
+	OptedOut
 )
 
 // Consent returns the stored answer. A state with both OptedOut and Consented
 // set, which only a hand edit makes, is opted out.
-func (s State) Consent() Consent {
+func (s State) Consent() Status {
 	switch {
 	case s.OptedOut:
-		return ConsentOptedOut
+		return OptedOut
 	case s.Consented:
-		return ConsentGiven
+		return Given
 	}
-	return ConsentUnknown
+	return Unknown
 }
 
-// setConsent stores c in s, clearing the other answer.
-func setConsent(s *State, c Consent) {
-	s.OptedOut = c == ConsentOptedOut
-	s.Consented = c == ConsentGiven
+// setStatus stores c in s, clearing the other answer.
+func setStatus(s *State, c Status) {
+	s.OptedOut = c == OptedOut
+	s.Consented = c == Given
 }
 
-// SetConsent stores the user's answer c, keeping the rest of the state, and
+// Set stores the user's answer c, keeping the rest of the state, and
 // returns the answer stored before. A state file that cannot be read is
 // replaced: the user's explicit choice matters more than a broken record.
 // Where the state lock cannot be taken at all (a filesystem without locks),
 // it writes without it: auto-install cannot run there, so nothing else writes
 // the state.
-func SetConsent(ctx context.Context, c Consent) (previous Consent, err error) {
+func Set(ctx context.Context, c Status) (previous Status, err error) {
 	unlock, err := lock(ctx, stateLockFileName, stateLockWait)
 	switch {
 	case errors.Is(err, errLockHeld):
-		return ConsentUnknown, err
+		return Unknown, err
 	case err != nil:
 		log.Debugf(ctx, "Saving the auto-install state without its lock: %v", err)
 	default:
@@ -214,32 +211,32 @@ func SetConsent(ctx context.Context, c Consent) (previous Consent, err error) {
 		s = State{}
 	}
 	previous = s.Consent()
-	setConsent(&s, c)
+	setStatus(&s, c)
 	return previous, save(ctx, s)
 }
 
-// GiveConsentIfUnknown stores ConsentGiven unless the user answered already,
+// GiveIfUnknown stores Given unless the user answered already,
 // and returns the answer stored before. It is for actions that count as
 // consent without asking for it, such as an install, so an earlier opt-out
 // stays. For the same reason it fails on a state file it cannot read, rather
 // than replacing it: the file may hold an opt-out.
-func GiveConsentIfUnknown(ctx context.Context) (previous Consent, err error) {
-	err = updateState(ctx, func(s *State) {
+func GiveIfUnknown(ctx context.Context) (previous Status, err error) {
+	err = UpdateState(ctx, func(s *State) {
 		previous = s.Consent()
-		if previous == ConsentUnknown {
-			setConsent(s, ConsentGiven)
+		if previous == Unknown {
+			setStatus(s, Given)
 		}
 	})
 	return previous, err
 }
 
-// MarkConsentAsked sets State.ConsentAsked, unless the user answered already
+// MarkAsked sets State.ConsentAsked, unless the user answered already
 // or was asked before, and reports whether it did. The question is asked only
 // when it did, so that of two CLI processes that would ask at once, one does.
 // It fails rather than replace a state file it cannot read.
-func MarkConsentAsked(ctx context.Context) (marked bool, err error) {
-	err = updateState(ctx, func(s *State) {
-		if s.Consent() == ConsentUnknown && !s.ConsentAsked {
+func MarkAsked(ctx context.Context) (marked bool, err error) {
+	err = UpdateState(ctx, func(s *State) {
+		if s.Consent() == Unknown && !s.ConsentAsked {
 			s.ConsentAsked = true
 			marked = true
 		}
@@ -254,9 +251,9 @@ var declined atomic.Bool
 // this process at once, and for later ones through the stored opt-out. It
 // returns the answer stored before. The error is that of storing the opt-out;
 // this process honors the answer either way.
-func Decline(ctx context.Context) (previous Consent, err error) {
+func Decline(ctx context.Context) (previous Status, err error) {
 	declined.Store(true)
-	return SetConsent(ctx, ConsentOptedOut)
+	return Set(ctx, OptedOut)
 }
 
 // Declined reports whether Decline ran in this process.
@@ -285,12 +282,12 @@ func ChildEnv(environ []string) []string {
 // (auto-install.json.lock) so concurrent CLI processes do not overwrite each
 // other's changes.
 //
-// Concurrency contract for callers (such as libs/aitools/autoupdate):
+// Concurrency contract for callers (such as libs/aitools/installer/autoupdater):
 //   - Lock ordering is strictly TryLock/Lock (auto-install.lock) before
 //     UpdateState/Load (auto-install.json.lock).
 //   - change must be a fast in-memory mutation; never perform network I/O,
 //     installation, prompts, or callbacks while UpdateState holds the state lock.
-//   - SetConsent is the sole exception that writes without the state lock when
+//   - Set is the sole exception that writes without the state lock when
 //     the filesystem does not support file locks; automatic runs skip there.
 func UpdateState(ctx context.Context, change func(*State)) error {
 	unlock, err := lock(ctx, stateLockFileName, stateLockWait)
@@ -304,10 +301,6 @@ func UpdateState(ctx context.Context, change func(*State)) error {
 	}
 	change(&s)
 	return save(ctx, s)
-}
-
-func updateState(ctx context.Context, change func(*State)) error {
-	return UpdateState(ctx, change)
 }
 
 // EnvOptedOut reports whether EnvVar turns auto-install off.

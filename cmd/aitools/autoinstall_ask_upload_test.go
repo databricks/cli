@@ -18,8 +18,8 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
-	"github.com/databricks/cli/libs/aitools/autoupdate"
+	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/telemetry"
@@ -116,7 +116,7 @@ type loginRun struct {
 // wires it, with input on a terminal, and returns what it printed and its
 // error.
 func runLoginStandIn(t *testing.T, input string, stdinPiped bool) (loginRun, error) {
-	t.Cleanup(autoinstall.ResetDeclined)
+	t.Cleanup(consent.ResetDeclined)
 	wireAskAtLogin(t)
 	cli := root.NewTree(t.Context(), root.WithAfterCommand(autoUpdateAfterCommand))
 	cli.Add(newLoginStandIn())
@@ -351,9 +351,9 @@ func TestAskAtLoginResolvesTheUploadConfigWhileTheQuestionWaits(t *testing.T) {
 
 	AskAtLogin(cmd, "test")
 
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.ConsentGiven, state.Consent())
+	assert.Equal(t, consent.Given, state.Consent())
 	cfg, ok := telemetry.UploadConfig(ctx)
 	require.True(t, ok, "the run uploads the event")
 	assert.Same(t, resolved, cfg)
@@ -380,7 +380,7 @@ func TestAskAtLoginInterruptedDoesNotWaitForTheUploadConfig(t *testing.T) {
 
 	AskAtLogin(cmd, "test")
 
-	assert.Equal(t, os.Interrupt, autoupdate.LoginInterrupt(cmd.Context()))
+	assert.Equal(t, os.Interrupt, autoupdater.LoginInterrupt(cmd.Context()))
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
 	}, telemetry.BufferedEvents(ctx))

@@ -1,7 +1,7 @@
 # The skill file of slow-ref takes 3 s, longer than the 2 s after which the
-# install after a command says what it does (installNoticeDelay in
-# cmd/aitools/autoinstall_run.go). test-ref of the parent directory answers
-# at once.
+# install after a command says what it does (defaultInstallNoticeDelay in
+# libs/aitools/installer/autoupdater/updater.go). test-ref of the parent
+# directory answers at once.
 Ignore = ["fast-home"]
 
 [[Server]]

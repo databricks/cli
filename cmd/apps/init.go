@@ -18,8 +18,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/apps/generator"
 	"github.com/databricks/cli/libs/apps/initializer"
 	"github.com/databricks/cli/libs/apps/manifest"
@@ -1968,7 +1968,7 @@ func runPostCreateDeploy(ctx context.Context, profile string) error {
 // coding-agent hint (the parent's output already has one), and it does not
 // auto-install when the user turned the tools down in this process.
 func selfExecEnv(environ []string) []string {
-	return agents.SelfExecEnv(autoinstall.ChildEnv(environ))
+	return agents.SelfExecEnv(consent.ChildEnv(environ))
 }
 
 // runPostCreateDev runs the dev or dev-remote command in the current directory.

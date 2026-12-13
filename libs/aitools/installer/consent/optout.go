@@ -1,4 +1,4 @@
-package autoinstall
+package consent
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 // creates nothing where there is no state file: taking the lock makes the
 // directory and the lock file, which under sudo would be root's in the user's
 // home. Where the lock file cannot be opened (a read-only home), it reads
-// without the lock, as SetConsent writes then: nothing can replace the file
+// without the lock, as Set writes then: nothing can replace the file
 // there.
 func StoredOptOut(ctx context.Context) (bool, error) {
 	path, err := statePath(ctx)
@@ -37,5 +37,5 @@ func StoredOptOut(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return s.Consent() == ConsentOptedOut, nil
+	return s.Consent() == OptedOut, nil
 }

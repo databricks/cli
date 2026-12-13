@@ -1,4 +1,10 @@
-package autoupdate
+// Package autoupdater installs and updates Databricks AI tools after a CLI
+// command succeeds. Run checks the environment, the stored consent, the daily
+// schedule, the remote gate and the holdout, then updates the skills of the
+// global installation, finishes a first install that did not finish, or makes
+// the first install. Only main.go wires it; a depguard rule keeps other
+// packages from importing it.
+package autoupdater
 
 import (
 	"context"
@@ -10,8 +16,8 @@ import (
 
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/log"
@@ -140,7 +146,7 @@ func (u *Updater) collectInputs(ctx context.Context, skippedCommand bool) inputs
 		Version:        cliVersion(ctx),
 		RootInUserHome: u.rootInUserHome(ctx),
 		CI:             agents.InCI(ctx),
-		EnvOptOut:      autoinstall.EnvOptedOut(ctx) || autoinstall.Declined(),
+		EnvOptOut:      consent.EnvOptedOut(ctx) || consent.Declined(),
 		AgreedNow:      loginAnswerOf(ctx).agreed(),
 		Now:            u.now(),
 	}
@@ -171,7 +177,7 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	var err error
-	in.State, err = autoinstall.Load(ctx)
+	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
 		return false, err
@@ -193,14 +199,14 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		return false, errInterrupted
 	}
 
-	unlock, ok := autoinstall.TryLock(ctx)
+	unlock, ok := consent.TryLock(ctx)
 	if !ok {
 		log.Debugf(ctx, "auto-install: skipped: another CLI process is running it")
 		return false, nil
 	}
 	defer unlock()
 
-	in.State, err = autoinstall.Load(ctx)
+	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
 		return false, err
@@ -320,7 +326,7 @@ func (t toolsPlan) installingNotice() string {
 	return "Installing Databricks AI tools for " + joinWithAnd(t.newAgentDisplayNames()) + "..."
 }
 
-func (u *Updater) planTools(ctx context.Context, prior autoinstall.State, plugins bool) (toolsPlan, error) {
+func (u *Updater) planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPlan, error) {
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return toolsPlan{}, err
@@ -372,7 +378,7 @@ func (u *Updater) executeTools(ctx context.Context, t toolsPlan) (installResult,
 	}, err
 }
 
-func (r updateRun) attempt(ctx context.Context, prior autoinstall.State) (bool, error) {
+func (r updateRun) attempt(ctx context.Context, prior consent.State) (bool, error) {
 	attempt := nextAttempt(prior, r.version, r.now)
 	qctx := quietContext(ctx)
 	tools, err := r.updater.planTools(qctx, prior, r.afterYes)
