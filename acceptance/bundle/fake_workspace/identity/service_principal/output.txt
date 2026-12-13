@@ -34,6 +34,35 @@ Workspace:
 
 Found 1 recommendation
 
+=== A principal's session leaves no home behind
+
+>>> env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=[UUID] DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] current-user me
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+{
+  "id": "[USERID]",
+  "userName": "[UUID]"
+}
+
+>>> musterr fake [CLI] workspace get-status /Workspace/Users/[UUID]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: Path (/Workspace/Users/[UUID]) doesn't exist.
+
+=== The principal deploys to the fake without a home made in advance
+
+>>> env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=[UUID] DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Recommendation: target with 'mode: production' should set 'workspace.root_path' to make sure only one copy is deployed
+
+A common practice is to use a username or principal name in this path, i.e. use
+
+  root_path: /Workspace/Users/[UUID]/.bundle/${bundle.name}/${bundle.target}
+
+Bundle "fake-workspace-identity" path: /Workspace/Users/[UUID]/.bundle/fake-workspace-identity/prod
+Uploading bundle files to /Workspace/Users/[UUID]/.bundle/fake-workspace-identity/prod/files...
+Created jobs.job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
 === Fake mode again, with a token: the principal is not kept for the next command
 
 >>> musterr fake [CLI] bundle validate

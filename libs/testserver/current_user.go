@@ -17,14 +17,14 @@ func (s *FakeWorkspace) SetCurrentUser(user iam.User) {
 }
 
 // SetSessionUser makes user the caller of every request in this process, unless
-// SetCurrentUser set one, and gives it a home directory. Unlike SetCurrentUser it is not
-// saved with the workspace: it follows the identity of the command that runs.
+// SetCurrentUser set one. Unlike SetCurrentUser it is not saved with the workspace: it
+// follows the identity of the command that runs. So it adds no home directory either, which
+// would be saved and outlive it; a deploy creates the folders under the home it uses.
 func (s *FakeWorkspace) SetSessionUser(user iam.User) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.sessionUser = &user
-	s.addHomeLocked(user.UserName)
 }
 
 func (s *FakeWorkspace) addHomeLocked(userName string) {

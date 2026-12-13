@@ -7,6 +7,16 @@ rm -f "$OUT_REQUESTS"
 trace env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle validate
 assert_no_requests
 
+# The test server has a home for its own service principal from the start; this one has none.
+title "A principal's session leaves no home behind"
+trace env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=11111111-2222-4333-8444-555555555555 DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI current-user me
+trace musterr fake $CLI workspace get-status /Workspace/Users/11111111-2222-4333-8444-555555555555
+assert_no_requests
+
+title "The principal deploys to the fake without a home made in advance"
+trace env -u DATABRICKS_TOKEN DATABRICKS_CLIENT_ID=11111111-2222-4333-8444-555555555555 DATABRICKS_CLIENT_SECRET=not-a-secret DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle deploy
+assert_no_requests
+
 title "Fake mode again, with a token: the principal is not kept for the next command"
 rm -f "$OUT_REQUESTS"
 trace musterr fake $CLI bundle validate

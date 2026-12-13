@@ -9,11 +9,11 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 === is seeded once it exists
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Seeded fake workspace "internal" from the local state of target "default": 1 resources
+Seeded fake workspace "internal" from the local state of target "default": 1 resource
 resources.jobs.foo: skip
 
 === A seed whose world was not saved is done again
 1
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Seeded fake workspace "internal" from the local state of target "default": 1 resources
+Seeded fake workspace "internal" from the local state of target "default": 1 resource
 resources.jobs.foo: skip
