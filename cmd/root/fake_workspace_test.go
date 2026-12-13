@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/fakeworkspace"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -195,4 +196,19 @@ func TestRefuseInFakeWorkspace(t *testing.T) {
 
 	t.Setenv(fakeworkspace.EnvVar, "")
 	assert.EqualError(t, RefuseInFakeWorkspace(cmd, ""), `"databricks" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)`)
+}
+
+func TestFakeWorkspaceRealClientConstructorsRefuse(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	t.Setenv(fakeworkspace.EnvVar, "")
+	ctx := t.Context()
+	cfg := &config.Config{Host: "https://my-workspace.cloud.databricks.test", Token: "real-token", HTTPTransport: noNetworkTransport}
+
+	w, err := workspaceClientOrPrompt(ctx, cfg, false)
+	assert.Nil(t, w)
+	assert.ErrorIs(t, err, errRealClientInFakeWorkspace)
+
+	a, err := accountClientOrPrompt(ctx, cfg, false)
+	assert.Nil(t, a)
+	assert.ErrorIs(t, err, errRealClientInFakeWorkspace)
 }

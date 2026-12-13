@@ -79,6 +79,10 @@ func checkFakeWorkspaceCommand(cmd *cobra.Command) error {
 	return RefuseInFakeWorkspace(cmd, "")
 }
 
+// errRealClientInFakeWorkspace guards the constructors of real clients: in fake workspace mode
+// every path to them returns earlier, so reaching one is a bug that must not reach the network.
+var errRealClientInFakeWorkspace = errors.New("internal error: a client for a real workspace or account was requested in fake workspace mode")
+
 // errBundleClientNotFake guards against a bundle whose client was built outside the fake.
 var errBundleClientNotFake = errors.New("fake workspace mode: the bundle's workspace client is not on the fake workspace")
 

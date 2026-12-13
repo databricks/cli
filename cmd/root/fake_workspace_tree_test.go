@@ -77,6 +77,19 @@ func TestFakeWorkspaceCommandsOutsideTheSeam(t *testing.T) {
 	assert.Equal(t, string(want), got, "the commands that run in fake workspace mode outside root.MustWorkspaceClient changed; check that each new one goes through the fake or refuses, then run with UPDATE_FAKE_WORKSPACE_COMMANDS=1")
 }
 
+// The default deny runs in the root's PersistentPreRunE. Cobra runs only the nearest persistent
+// pre-run hook, so a command with one of its own would skip it.
+func TestFakeWorkspaceNoCommandSkipsRootHook(t *testing.T) {
+	cli := root.BuildAll(t.Context(), cmd.New(t.Context()))
+	queue := cli.Commands()
+	for len(queue) > 0 {
+		c := queue[0]
+		queue = append(queue[1:], c.Commands()...)
+		assert.Nil(t, c.PersistentPreRun, "%s has its own PersistentPreRun", c.CommandPath())
+		assert.Nil(t, c.PersistentPreRunE, "%s has its own PersistentPreRunE", c.CommandPath())
+	}
+}
+
 func TestFakeWorkspaceRefusedCommands(t *testing.T) {
 	for _, args := range [][]string{
 		{"auth", "login", "--host", "https://my-workspace.test"},

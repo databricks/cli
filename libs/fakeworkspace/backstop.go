@@ -18,11 +18,14 @@ var ErrConnectionRefused = errors.New("fake workspace mode: refusing to open a n
 // It replaces http.DefaultTransport with a transport that refuses every connection and uses no
 // proxy, which catches http.DefaultClient, http.Get and clones of http.DefaultTransport made
 // later. It replaces net.DefaultResolver with one that refuses to reach a DNS server, which
-// makes every dial by host name fail, whatever transport or dialer makes it, unless the name is
-// in the hosts file. It does not catch a dial to a literal IP address through a transport or
-// dialer of its own, which includes a proxy given as an IP address in HTTPS_PROXY. It does not
-// apply to child processes, which keep their network access. On Windows, Go may resolve names
-// without net.DefaultResolver.
+// makes every dial by host name fail, whatever transport or dialer makes it.
+//
+// It does not catch: a name the hosts file answers, as the resolver still reads it; a dial to a
+// literal IP address through a transport or dialer of its own, which includes a proxy given as
+// an IP address in HTTPS_PROXY, such as a local egress proxy, which then resolves the real host
+// itself; or a child process, which keeps its network access. On Windows Go may resolve names
+// without net.DefaultResolver, and on macOS the resolver is unverified. The constructors of
+// real clients in cmd/root refuse in fake workspace mode, which covers the proxy case for them.
 func InstallBackstop() (restore func()) {
 	prevTransport := http.DefaultTransport
 	prevResolver := net.DefaultResolver

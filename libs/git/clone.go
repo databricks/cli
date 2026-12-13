@@ -7,7 +7,9 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/process"
+	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 )
 
 type cloneOptions struct {
@@ -36,8 +38,15 @@ func (opts cloneOptions) args() []string {
 }
 
 func (opts cloneOptions) clone(ctx context.Context) error {
-	// start and wait for git clone to complete
-	_, err := process.Background(ctx, append([]string{"git"}, opts.args()...))
+	// start and wait for git clone to complete. In fake workspace mode git gets no Databricks
+	// credential: the clone is not workspace traffic, and no session exists yet to pass on.
+	args := append([]string{"git"}, opts.args()...)
+	var err error
+	if fakeworkspace.GetMode(ctx).Enabled {
+		_, err = process.Background(ctx, args, process.WithEnvs(fakeworkspace.ChildEnv(&sdkconfig.Config{})))
+	} else {
+		_, err = process.Background(ctx, args)
+	}
 	if errors.Is(err, exec.ErrNotFound) {
 		return fmt.Errorf("please install git CLI to clone a repository: %w", err)
 	}
