@@ -123,6 +123,10 @@ func TestFakeWorkspaceRefusedCommands(t *testing.T) {
 			require.ErrorAs(t, err, &fakeworkspace.NotSupportedError{})
 			assert.Contains(t, stderr.String(), "is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)")
 			assert.Empty(t, stdout.String())
+
+			// A refused command opens no fake: it prints only its refusal and writes nothing.
+			assert.NotContains(t, stderr.String(), "Using fake workspace")
+			assert.NoDirExists(t, ".databricks")
 		})
 	}
 }
