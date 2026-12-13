@@ -20,6 +20,7 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/workspaceurls"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -60,6 +61,7 @@ const enrollmentCheckTimeout = 5 * time.Second
 // by default. A workspace the service does not serve reads as not enrolled; any other failure is
 // reported for the caller to handle.
 func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan HistoryDecision {
+	ctx = sdkgo.IsolateUserAgent(ctx)
 	result := make(chan HistoryDecision, 1)
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, timeout)
