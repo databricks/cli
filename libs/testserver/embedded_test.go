@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -191,6 +192,54 @@ func TestEmbeddedBodyReadErrorFailsRequest(t *testing.T) {
 	}
 	assert.ErrorContains(t, err, "disk on fire")
 	assert.Empty(t, e.Workspace().Jobs)
+}
+
+func TestEmbeddedStopWaitsForRequestsInFlight(t *testing.T) {
+	e := newTestEmbedded(t)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	e.server.Handle("GET", "/api/2.0/slow", func(Request) any {
+		close(entered)
+		<-release
+		return map[string]string{}
+	})
+
+	slow, err := http.NewRequestWithContext(t.Context(), http.MethodGet, embeddedTestHost+"/api/2.0/slow", nil)
+	require.NoError(t, err)
+	done := make(chan int)
+	go func() {
+		resp, err := e.RoundTrip(slow)
+		if err != nil {
+			done <- 0
+			return
+		}
+		resp.Body.Close()
+		done <- resp.StatusCode
+	}()
+	<-entered
+
+	stopped := make(chan struct{})
+	go func() {
+		e.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+		t.Fatal("Stop returned while a request was being handled")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(release)
+	assert.Equal(t, http.StatusOK, <-done)
+	<-stopped
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, embeddedTestHost+"/api/2.0/preview/scim/v2/Me", nil)
+	require.NoError(t, err)
+	resp, err := e.RoundTrip(req)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	assert.ErrorContains(t, err, "the built-in fake workspace is closed")
 }
 
 func jsonNumber(n int64) string {

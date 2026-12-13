@@ -49,6 +49,11 @@ type Embedded struct {
 
 	mu    sync.Mutex
 	hosts map[string]*Router
+
+	// stopped refuses new requests; inflight counts the requests being handled. mu guards
+	// stopped and every inflight.Add.
+	stopped  bool
+	inflight sync.WaitGroup
 }
 
 // NewEmbedded builds an embedded server for the workspace at opts.Host.
@@ -114,6 +119,15 @@ func (e *Embedded) RoundTrip(req *http.Request) (*http.Response, error) {
 		defer req.Body.Close()
 	}
 
+	e.mu.Lock()
+	if e.stopped {
+		e.mu.Unlock()
+		return nil, fmt.Errorf("the built-in fake workspace is closed: %s %s was not handled", req.Method, req.URL.Path)
+	}
+	e.inflight.Add(1)
+	e.mu.Unlock()
+	defer e.inflight.Done()
+
 	router, ok := e.routerFor(req.URL.Host)
 	if !ok {
 		return nil, fmt.Errorf("the built-in fake workspace does not answer requests to %s", req.URL.Host)
@@ -162,8 +176,18 @@ func (e *Embedded) handle(router *Router, r *http.Request) (rec *httptest.Respon
 
 // Close releases what the handlers hold, such as temporary directories.
 func (e *Embedded) Close() {
+	e.Stop()
 	e.workspace.Cleanup()
 	e.t.cleanup()
+}
+
+// Stop refuses new requests and waits for the ones being handled, after which the workspace no
+// longer changes and can be saved. Stopping twice is fine.
+func (e *Embedded) Stop() {
+	e.mu.Lock()
+	e.stopped = true
+	e.mu.Unlock()
+	e.inflight.Wait()
 }
 
 func (e *Embedded) routerFor(host string) (*Router, bool) {
