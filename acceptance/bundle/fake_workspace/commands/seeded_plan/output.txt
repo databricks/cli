@@ -37,14 +37,12 @@ update schemas.raw
 Plan: 1 to add, 2 to change, 0 to delete, 1 unchanged
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 
-=== The two plans are the same
+=== The two plans are the same, down to the values of each change
 
 >>> diff plan-real.txt plan-fake.txt
 
->>> diff actions-real.json actions-fake.json
-{
-  "resources.jobs.etl": "update",
-  "resources.jobs.report": "create",
-  "resources.pipelines.ingest": "skip",
-  "resources.schemas.raw": "update"
-}
+>>> diff changes-real.json changes-fake.json
+{"key":"resources.jobs.etl","action":"update","changes":{"name":{"old":"etl","remote":"etl","new":"etl nightly"}}}
+{"key":"resources.jobs.report","action":"create","changes":{}}
+{"key":"resources.pipelines.ingest","action":"skip","changes":{}}
+{"key":"resources.schemas.raw","action":"update","changes":{"comment":{"old":"raw data","remote":"raw data","new":"raw landing data"}}}

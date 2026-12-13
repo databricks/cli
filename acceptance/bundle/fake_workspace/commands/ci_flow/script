@@ -1,8 +1,10 @@
 check_recorder
 
 # What a CI job does for a pull request: deploy main to a fake once, then plan the pull request
-# against it. No workspace and no credential are needed.
+# against it. No workspace and no credential are needed: the harness's token is dropped, and only
+# its host remains to name the workspace the fake stands in for.
 export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+unset DATABRICKS_TOKEN
 
 git-repo-init
 

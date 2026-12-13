@@ -1,0 +1,2 @@
+IncludeRequestHeaders = ["Authorization", "X-Databricks-Azure-SP-Management-Token", "X-Databricks-GCP-SA-Access-Token"]
+Ignore = [".databricks", ".git", "*.plan.json", ".databrickscfg", "requests.jsonl"]

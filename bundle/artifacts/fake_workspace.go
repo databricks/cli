@@ -32,7 +32,7 @@ func checkFakeWorkspaceOutputs(ctx context.Context, b *bundle.Bundle) error {
 			}
 			for _, root := range roots {
 				if isWithin(root, p) {
-					return fmt.Errorf("fake workspace mode: artifact %q uses %s, inside %s, which holds the local state of real deployments", name, p, root)
+					return fmt.Errorf("fake workspace mode: artifact %q uses %s, inside %s, which holds the local state of real deployments; move the artifact's path out of it", name, p, root)
 				}
 			}
 		}

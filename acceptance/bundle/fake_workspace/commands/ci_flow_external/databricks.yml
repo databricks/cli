@@ -1,0 +1,14 @@
+bundle:
+  name: fake-ci-external
+
+workspace:
+  host: https://my-workspace.test
+
+resources:
+  jobs:
+    keep:
+      name: keep
+    renamed:
+      name: old name
+    removed:
+      name: removed

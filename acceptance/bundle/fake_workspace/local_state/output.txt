@@ -25,7 +25,7 @@ Using fake workspace "internal" in place of [DATABRICKS_URL]
 {"name":"internal","host":"[DATABRICKS_URL]"}
 
 >>> musterr [CLI] bundle deploy --plan fake.plan.json
-Error: this plan was made in fake workspace mode (fake "internal" standing in for [DATABRICKS_URL]) and cannot be applied to a real workspace
+Error: this plan was made in fake workspace mode (fake workspace "internal" in place of [DATABRICKS_URL]) and cannot be applied to a real workspace; run 'bundle plan' without DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE
 
 
 >>> diff before.sha256 after-refused.sha256
@@ -35,7 +35,7 @@ null
 
 >>> musterr fake [CLI] bundle deploy --plan real.plan.json
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Error: this plan was not made in fake workspace mode and cannot be applied to fake "internal" standing in for [DATABRICKS_URL]; run 'bundle plan' again
+Error: this plan was not made in fake workspace mode and cannot be applied to fake workspace "internal" in place of [DATABRICKS_URL]; run 'bundle plan' again
 
 
 === Deploying for real again creates no second job

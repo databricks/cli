@@ -1,0 +1,10 @@
+bundle:
+  name: fake-agent-external
+
+workspace:
+  host: https://my-workspace.test
+
+resources:
+  jobs:
+    first:
+      name: first

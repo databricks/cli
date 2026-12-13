@@ -256,3 +256,24 @@ func TestCheckFakeLocalState(t *testing.T) {
 	relative := libsenv.Set(fakeCtx, env.TempDirVariable, ".databricks")
 	assert.ErrorContains(t, b.CheckFakeLocalState(relative), "overlaps")
 }
+
+// In fake workspace mode the CLI's config file is not uploaded, even inside the bundle: it holds
+// credentials and the fake may be a server of its own.
+func TestFakeWorkspaceSyncExcludesConfigFile(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	b.SyncRootPath = b.BundleRootPath
+	b.SyncRoot = b.BundleRoot
+	b.WorktreeRoot = b.BundleRoot
+	b.Config.Sync.Paths = []string{"."}
+	cfgFile := filepath.Join(b.BundleRootPath, "profiles.cfg")
+	writeTestFile(t, cfgFile)
+	ctx = libsenv.Set(ctx, "DATABRICKS_CONFIG_FILE", cfgFile)
+
+	// Real mode is unchanged: the file is bundle content like any other.
+	assert.Contains(t, syncedFiles(t, ctx, b), "profiles.cfg")
+
+	fakeCtx := libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+	b.SetFakeWorkspace(newTestSession(b.BundleRootPath))
+	assert.NotContains(t, syncedFiles(t, fakeCtx, b), "profiles.cfg")
+	assert.Contains(t, syncedFiles(t, fakeCtx, b), "databricks.yml")
+}

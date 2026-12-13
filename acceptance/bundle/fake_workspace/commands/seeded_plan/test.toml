@@ -1,5 +1,5 @@
-# Needs the seeding of a new fake from the real local state (stream E).
-Ignore = [".databricks", "plan-*.txt", "actions-*.json"]
+# Needs the seeding of a new fake from the real local state.
+Ignore = [".databricks", "plan-*.txt", "changes-*.json"]
 
 # A deployment that records deployment history is not seeded.
 EnvMatrix.DMS = [""]

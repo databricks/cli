@@ -1,0 +1,114 @@
+
+=== Round 1: deploy
+
+>>> [CLI] bundle deploy
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Bundle "fake-agent-external" path: /Workspace/Users/[USERNAME]/.bundle/fake-agent-external/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent-external/default/files...
+Created jobs.first
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> check_consistent
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Using fake workspace "my-fake" in place of https://my-workspace.test
+{"deployed":["first"],"not_deployed":[]}
+
+=== Round 2: rename the job and deploy; it keeps its ID
+
+>>> [CLI] bundle deploy
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent-external/default/files...
+Updated jobs.first
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> check_consistent
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Using fake workspace "my-fake" in place of https://my-workspace.test
+{"deployed":["first"],"not_deployed":[]}
+same ID after the rename: true
+
+=== Round 3: add two jobs, the second of which the fake rejects
+
+>>> musterr [CLI] bundle deploy
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent-external/default/files...
+Created jobs.good
+Error: cannot create resources.jobs.second: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST https://my-workspace.test/api/2.2/jobs/create
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Missing trigger configuration
+
+Files: 4 uploaded, 0 deleted
+
+=== After the failed deploy, the state, the fake and the plan agree: good was created, second was not
+
+>>> check_consistent
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Using fake workspace "my-fake" in place of https://my-workspace.test
+{"deployed":["first","good"],"not_deployed":["second"]}
+
+>>> [CLI] bundle plan
+Using fake workspace "my-fake" in place of https://my-workspace.test
+create jobs.second
+
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Round 4: fix the trigger and deploy again
+
+>>> [CLI] bundle plan
+Using fake workspace "my-fake" in place of https://my-workspace.test
+create jobs.second
+
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent-external/default/files...
+Created jobs.second
+Files: 4 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> check_consistent
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Using fake workspace "my-fake" in place of https://my-workspace.test
+{"deployed":["first","good","second"],"not_deployed":[]}
+
+=== Round 5: remove a job and deploy
+
+>>> [CLI] bundle deploy
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent-external/default/files...
+Deleted jobs.good
+Updated jobs.second
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 1 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> check_consistent
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Using fake workspace "my-fake" in place of https://my-workspace.test
+{"deployed":["first","second"],"not_deployed":[]}
+first still has its ID: true
+
+=== The job operations reached the external fake
+/api/2.2/jobs/create: 4
+/api/2.2/jobs/delete: 1
+/api/2.2/jobs/reset: 2
+
+=== Credentials the external fake received
+Authorization: Bearer fake-workspace-token
