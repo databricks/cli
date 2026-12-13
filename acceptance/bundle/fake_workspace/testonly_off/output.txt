@@ -16,8 +16,9 @@ INJECT_ERROR
 === The test server's control routes are not there
 
 >>> musterr fake [CLI] api post /__testserver/kill --json {}
-null
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: the built-in fake workspace does not model POST /__testserver/kill
 
-Unexpected success
-
-Exit code: 1
+>>> musterr fake [CLI] api post /__testserver/fault --json {}
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: the built-in fake workspace does not model POST /__testserver/fault

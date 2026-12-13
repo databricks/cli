@@ -2,8 +2,7 @@
 === Logging in refuses
 
 >>> refuses [CLI] auth login --host https://another-workspace.test
-Warn: [hostmetadata] failed to fetch host metadata for https://another-workspace.test, will skip for 1m0s
-Error: fetching oauth config: fetching OAuth endpoints: failed to get OAuth endpoints: Get "https://another-workspace.test/oidc/.well-known/oauth-authorization-server": Bad Request
-refuses: [CLI] auth login --host https://another-workspace.test did not refuse in fake workspace mode
+Error: "databricks auth login" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
 
-Exit code: 1
+>>> refuses [CLI] auth token --host https://another-workspace.test
+Error: "databricks auth token" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
