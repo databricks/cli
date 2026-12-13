@@ -865,7 +865,9 @@ func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 // inside keeps its YAML location, so its own location alone would send a replace to YAML,
 // where the mutator overrides it again. A removal is still written: removing the YAML
 // definition, such as a task whose fields a mutator changes, removes what the mutator
-// would have changed.
+// would have changed. Locations cannot tell that from a value the mutator sets again
+// whatever YAML holds, such as a list it always replaces; removing that one is written
+// too, and the next deploy brings the value back.
 func definedOutsideConfig(root dyn.Value, path *structpath.PatternNode, operation OperationType, configFiles map[string]bool) bool {
 	if file := sourceFile(root, path, operation); file != "" && !configFiles[file] {
 		return true
