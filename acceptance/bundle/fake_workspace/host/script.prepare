@@ -1,0 +1,8 @@
+check_recorder
+
+# Only the bundle and the test's own config file name a host. The harness's test server still
+# records any request that reaches it.
+export REAL_HOST=$DATABRICKS_HOST
+unset DATABRICKS_HOST DATABRICKS_TOKEN
+export DATABRICKS_CONFIG_FILE=$TEST_TMP_DIR/.databrickscfg
+touch "$DATABRICKS_CONFIG_FILE"

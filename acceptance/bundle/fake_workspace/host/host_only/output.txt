@@ -1,0 +1,27 @@
+
+>>> fake [CLI] bundle validate -p only_host
+Using fake workspace "internal" in place of https://only-host.test
+Name: fake-host-only
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-host-only/default
+
+Validation OK!
+
+>>> fake [CLI] bundle plan -p only_host
+Using fake workspace "internal" in place of https://only-host.test
+create jobs.foo
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> fake [CLI] bundle deploy -p only_host
+Using fake workspace "internal" in place of https://only-host.test
+Bundle "fake-host-only" path: /Workspace/Users/[USERNAME]/.bundle/fake-host-only/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-host-only/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> find .databricks/fake-workspace/internal -mindepth 1 -maxdepth 1 -not -name _cache
+.databricks/fake-workspace/internal/only-host.test
