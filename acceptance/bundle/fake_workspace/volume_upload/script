@@ -1,0 +1,17 @@
+check_recorder
+
+# The upload to a volume goes through the Files API client, which has a transport of its own.
+mkdir -p whl
+echo "wheel content" > whl/my_package-0.1-py3-none-any.whl
+
+title "The volume exists in the fake"
+fake $CLI volumes create main default artifacts MANAGED > /dev/null
+assert_no_requests
+
+trace fake $CLI bundle deploy
+assert_no_requests
+
+title "The wheel is in the fake's volume"
+trace fake $CLI fs ls dbfs:/Volumes/main/default/artifacts/.internal
+trace fake $CLI fs cat dbfs:/Volumes/main/default/artifacts/.internal/my_package-0.1-py3-none-any.whl
+assert_no_requests
