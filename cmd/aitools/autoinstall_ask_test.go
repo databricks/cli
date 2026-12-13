@@ -593,7 +593,8 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 			// The gate is read from the cached manifest that
 			// setupAutoInstallHome writes.
 			var events []protos.AitoolsAutoInstallOutcome
-			cli := root.NewTree(t.Context(), root.WithAfterCommand(captureAutoInstallEvents(autoUpdateAfterCommand, &events)), root.WithAfterLogin(AskAtLogin))
+			var consents []protos.AitoolsConsentEvent
+			cli := root.NewTree(t.Context(), root.WithAfterCommand(captureConsentEvents(captureAutoInstallEvents(autoUpdateAfterCommand, &events), &consents)), root.WithAfterLogin(AskAtLogin))
 			cli.Add(newLoginStandIn())
 			var stdout, stderr bytes.Buffer
 			cli.SetIn(cmdio.FakeTTYReader(strings.NewReader(tc.input)))
@@ -627,7 +628,34 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantState, s)
 			assert.Equal(t, tc.wantOutcome, events)
+			// Each login logs one consent event: the question logs a "no" or
+			// no answer, the install after a "yes" logs the "yes", also when
+			// it installs nothing.
+			wantAnswer := map[string]protos.AitoolsConsentAnswer{
+				"y\n": protos.AitoolsConsentAnswerConsented,
+				"n\n": protos.AitoolsConsentAnswerOptedOut,
+				"":    protos.AitoolsConsentAnswerUnanswered,
+			}[tc.input]
+			assert.Equal(t, []protos.AitoolsConsentEvent{{
+				Occasion: protos.AitoolsConsentOccasionAuthLoginQuestion,
+				Answer:   wantAnswer,
+				Previous: protos.AitoolsStoredConsentUnknown,
+			}}, consents)
 		})
+	}
+}
+
+// captureConsentEvents wraps after so each consent event buffered on the
+// command context is appended to events.
+func captureConsentEvents(after root.AfterCommand, events *[]protos.AitoolsConsentEvent) root.AfterCommand {
+	return func(ctx context.Context, cmd *cobra.Command) os.Signal {
+		sig := after(ctx, cmd)
+		for _, e := range telemetry.BufferedEvents(ctx) {
+			if e := e.AitoolsConsentEvent; e != nil {
+				*events = append(*events, *e)
+			}
+		}
+		return sig
 	}
 }
 
