@@ -1,1 +1,0 @@
-* Add a hidden `--include-references` flag to `bundle validate` and `bundle summary` that lists in the JSON output which configuration fields held variable and resource references. ([#8691](https://github.com/databricks/cli/pull/8691))
