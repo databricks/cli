@@ -39,7 +39,7 @@ func useStubBackend(t *testing.T) *stubBackend {
 		return b, nil
 	})
 	t.Cleanup(restore)
-	t.Cleanup(func() { _ = CloseAll(context.Background()) })
+	t.Cleanup(func() { _ = CloseAll(context.WithoutCancel(t.Context())) })
 	return b
 }
 
