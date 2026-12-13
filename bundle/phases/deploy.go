@@ -361,6 +361,11 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
+	plan.FakeWorkspace, err = deployplan.CurrentFakeWorkspaceMarker(ctx, b.FakeWorkspace())
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
+	}
 	if len(b.Select) > 0 {
 		if err := plan.FilterToSelected(ctx, b.Select); err != nil {
 			logdiag.LogError(ctx, err)

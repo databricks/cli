@@ -1,0 +1,11 @@
+bundle:
+  name: fake-workspace-local-state
+
+resources:
+  jobs:
+    job:
+      name: myjob
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: ./notebook.py
