@@ -1,0 +1,35 @@
+
+>>> [CLI] bundle validate
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Name: fake-workspace-external
+Target: default
+Workspace:
+  Host: https://my-workspace.test
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-external/default
+
+Validation OK!
+
+>>> [CLI] bundle deploy
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Bundle "fake-workspace-external" path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-external/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-external/default/files...
+Created jobs.hello
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "my-fake" in place of https://my-workspace.test
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+Using fake workspace "my-fake" in place of https://my-workspace.test
+The following resources will be deleted:
+  delete resources.jobs.hello
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-external/default
+
+Destroy: 1 deleted
+
+=== Authorization headers the fake received
+Bearer fake-workspace-token

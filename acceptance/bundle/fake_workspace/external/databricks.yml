@@ -1,0 +1,10 @@
+bundle:
+  name: fake-workspace-external
+
+workspace:
+  host: https://my-workspace.test
+
+resources:
+  jobs:
+    hello:
+      name: hello
