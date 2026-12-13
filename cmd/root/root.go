@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/execv"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
@@ -114,8 +115,9 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		cmdio.Wait(cmd.Context())
 
 		// On the first run of a new CLI version, install Databricks AI tools.
-		// Cobra runs post-run hooks only when the command succeeded.
-		if autoinstall.Run != nil {
+		// Cobra runs post-run hooks only when the command succeeded. Fake workspace
+		// mode makes no background requests.
+		if autoinstall.Run != nil && !fakeworkspace.GetMode(cmd.Context()).Enabled {
 			sig := autoinstall.Run(cmd)
 			// Commands run without execute have no slot, and then the CLI does
 			// not end by the signal.
@@ -197,6 +199,12 @@ Panic Payload: %v
 Stack Trace:
 %s`, version, r, string(trace))
 	}()
+
+	// In fake workspace mode, a client that does not go through the fake fails instead of
+	// reaching the network.
+	if fakeworkspace.GetMode(ctx).Enabled {
+		defer fakeworkspace.InstallBackstop()()
+	}
 
 	// Configure a telemetry logger and store it in the context.
 	ctx = telemetry.WithNewLogger(ctx)
@@ -297,9 +305,12 @@ Stack Trace:
 
 	ctx = cmd.Context()
 
-	telemetryErr := telemetry.Upload(cmd.Context(), TelemetryExecutionContext(cmd, startTime, exitCode))
-	if telemetryErr != nil {
-		log.Infof(ctx, "telemetry upload failed: %s", telemetryErr)
+	// Fake workspace mode makes no background requests.
+	if !fakeworkspace.GetMode(ctx).Enabled {
+		telemetryErr := telemetry.Upload(cmd.Context(), TelemetryExecutionContext(cmd, startTime, exitCode))
+		if telemetryErr != nil {
+			log.Infof(ctx, "telemetry upload failed: %s", telemetryErr)
+		}
 	}
 
 	return err
