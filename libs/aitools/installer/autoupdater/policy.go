@@ -1,17 +1,10 @@
 package autoupdater
 
 import (
-	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/binary"
-	"encoding/hex"
 	"time"
 
-	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
-	"github.com/databricks/cli/libs/clicompat"
-	"github.com/databricks/cli/libs/env"
 	"golang.org/x/mod/semver"
 )
 
@@ -28,19 +21,6 @@ const (
 	// next one. It doubles with each failed attempt, so the last of
 	// MaxAttempts comes about 15 minutes after the first.
 	firstRetryDelay = 5 * time.Minute
-
-	// holdoutPercent is the share of machines (by holdoutBucket) that never
-	// auto-install/update, so the rate can be compared with a control group.
-	holdoutPercent = 10
-
-	// versionEnv sets the CLI version auto-update sees. Acceptance tests use it
-	// to simulate releases and upgrades: their binaries are development builds,
-	// which never auto-update. Not a documented, user-facing setting.
-	versionEnv = "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION"
-
-	// cacheEnabledEnv mirrors libs/cache's env knob: with the cache turned off,
-	// auto-update does nothing.
-	cacheEnabledEnv = "DATABRICKS_CACHE_ENABLED"
 )
 
 // reason explains why checkEnvironment or checkState stopped before the remote
@@ -49,9 +29,6 @@ type reason string
 
 const (
 	reasonSkippedCommand   reason = "skipped_command"
-	reasonOnRuntime        reason = "on_runtime"
-	reasonCacheDisabled    reason = "cache_disabled"
-	reasonDevelopmentBuild reason = "development_build"
 	reasonRootInUserHome   reason = "root_in_user_home"
 	reasonAlreadyRan       reason = "already_ran"
 	reasonRetriesExhausted reason = "retries_exhausted"
@@ -64,15 +41,10 @@ const (
 )
 
 type inputs struct {
+	installer.Environment
 	SkippedCommand bool
-	OnRuntime      bool
-	CacheDisabled  bool
-	Version        string
-	RootInUserHome bool
 	State          consent.State
 	Now            time.Time
-	CI             bool
-	EnvOptOut      bool
 	AgreedNow      bool
 }
 
@@ -101,19 +73,10 @@ const (
 // disk I/O nor the remote gate. It returns the skip reason, or "" when the
 // invocation may proceed to state checks.
 func checkEnvironment(in inputs) reason {
-	switch {
-	case in.SkippedCommand:
+	if in.SkippedCommand {
 		return reasonSkippedCommand
-	case in.OnRuntime:
-		return reasonOnRuntime
-	case in.CacheDisabled:
-		return reasonCacheDisabled
-	case build.IsDevelopmentVersion(in.Version):
-		return reasonDevelopmentBuild
-	case in.RootInUserHome:
-		return reasonRootInUserHome
 	}
-	return ""
+	return reason(in.Ineligible())
 }
 
 // checkState evaluates environment, persisted state, consent, and retry backoff
@@ -125,13 +88,13 @@ func checkState(in inputs) stateDecision {
 	switch {
 	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !gateLookupFailed(in.State, in.Version)):
 		return stateDecision{Action: actionSkip, Reason: reasonRetriesExhausted}
-	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (inCycle(in.State, in.Version, in.Now) || in.CI || in.EnvOptOut || in.State.Consent() == consent.OptedOut):
+	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (inCycle(in.State, in.Version, in.Now) || in.CI || in.OptedOut || in.State.Consent() == consent.OptedOut):
 		return stateDecision{Action: actionSkip, Reason: reasonAlreadyRan}
 	case in.State.LastVersion != "" && semver.Compare("v"+in.Version, "v"+in.State.LastVersion) < 0:
 		return stateDecision{Action: actionSkip, Reason: reasonAlreadyRan}
 	case in.CI:
 		return stateDecision{Action: actionSettle, Reason: reasonSkippedCI}
-	case in.EnvOptOut, in.State.Consent() == consent.OptedOut:
+	case in.OptedOut, in.State.Consent() == consent.OptedOut:
 		return stateDecision{Action: actionSettle, Reason: reasonSkippedOptOut}
 	case in.State.Consent() == consent.Unknown:
 		return stateDecision{Action: actionSkip, Reason: reasonNoConsent}
@@ -144,14 +107,14 @@ func checkState(in inputs) stateDecision {
 	return stateDecision{Action: actionNeedsGate}
 }
 
-// checkRollout evaluates the remote gate and holdout bucket once checkState
+// checkRollout evaluates the remote gate and the holdout once checkState
 // returned actionNeedsGate. The gate is checked before the holdout because the
 // holdout arm only exists once the feature is on.
-func checkRollout(gateOn bool, b int) rolloutAction {
+func checkRollout(gateOn, inHoldout bool) rolloutAction {
 	if !gateOn {
 		return rolloutGateOff
 	}
-	if inHoldout(b) {
+	if inHoldout {
 		return rolloutHoldout
 	}
 	return rolloutRun
@@ -190,43 +153,4 @@ func retryDue(s consent.State, now time.Time) bool {
 
 func gateLookupFailed(s consent.State, version string) bool {
 	return s.LastVersion == version && s.Attempts >= MaxAttempts && s.LastAttempt.IsZero()
-}
-
-func cliVersion(ctx context.Context) string {
-	if v := env.Get(ctx, versionEnv); v != "" {
-		return v
-	}
-	return build.GetInfo().Version
-}
-
-func cacheDisabled(ctx context.Context) bool {
-	enabled, ok := env.GetBool(ctx, cacheEnabledEnv)
-	return ok && !enabled
-}
-
-// GateOn reports whether the compatibility manifest turns auto-install on for
-// version. It fails when the manifest could not be fetched: the gate is then
-// unknown, not off.
-func GateOn(ctx context.Context, version string) (bool, error) {
-	return clicompat.ResolveAutoInstall(ctx, version)
-}
-
-// NewID returns a random per-machine identifier for State.ID.
-func NewID() string {
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
-func holdoutBucket(id string) int {
-	sum := sha256.Sum256([]byte("aitools-auto-install:" + id))
-	return int(binary.BigEndian.Uint64(sum[:8]) % 100)
-}
-
-func inHoldout(b int) bool {
-	return b < holdoutPercent
-}
-
-func machineInHoldout(id string) bool {
-	return inHoldout(holdoutBucket(id))
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/libs/aitools/agents"
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/skills"
 )
@@ -31,7 +32,7 @@ func (u *Updater) InstallsFor(ctx context.Context, exempt bool, agentName string
 	if checkState(in).Action != actionNeedsGate {
 		return false
 	}
-	if in.State.ID != "" && machineInHoldout(in.State.ID) {
+	if in.State.ID != "" && installer.InHoldout(in.State.ID) {
 		return false
 	}
 	tools, err := u.planTools(quietContext(ctx), in.State, false)

@@ -25,10 +25,10 @@ var (
 	gateTimeout        = time.Second
 	installTimeout     = 60 * time.Second
 	installNoticeDelay = 2 * time.Second
-	gateOn             = autoupdater.GateOn
+	gateOn             = installer.GateOn
 	now                = time.Now
-	rootInUserHome     = autoupdater.RootInUserHome
-	newID              = autoupdater.NewID
+	rootInUserHome     = installer.RootInUserHome
+	newID              = installer.NewID
 	agentCLIsStoppable = runtime.GOOS != "windows"
 )
 

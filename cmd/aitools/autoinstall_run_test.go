@@ -250,7 +250,7 @@ func TestAutoInstallWithoutConsent(t *testing.T) {
 				require.NoError(t, os.Remove(stateFile))
 			}
 			before, _ := os.ReadFile(stateFile)
-			t.Cleanup(func() { gateOn = autoupdater.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				t.Error("the gate was looked up")
 				return true, nil
@@ -301,7 +301,7 @@ func TestAutoInstallAfterConsentOnTheSameVersion(t *testing.T) {
 func TestAutoInstallLooksTheGateUpOncePerDay(t *testing.T) {
 	setupAutoInstallHome(t, "")
 	lookups := 0
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		lookups++
 		return false, errors.New("the compatibility manifest could not be fetched")
@@ -341,7 +341,7 @@ func TestAutoInstallStopsWhenTheGateLookupIsInterrupted(t *testing.T) {
 	ctx = telemetry.WithNewLogger(ctx)
 	origNotify := notifyInterrupt
 	t.Cleanup(func() {
-		gateOn = autoupdater.GateOn
+		gateOn = installer.GateOn
 		notifyInterrupt = origNotify
 	})
 	var caught []os.Signal
@@ -1004,7 +1004,7 @@ func failedAttempts(attempts int, elapsed time.Duration) consent.State {
 func TestAutoInstallSkipsTheGateLookup(t *testing.T) {
 	home := setupAutoInstallHome(t, "")
 	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
@@ -1032,7 +1032,7 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 			agentEnv := append([]string{"CLAUDECODE", "1"}, tc.disabled...)
 			home := setupAutoInstallHome(t, "", agentEnv...)
 			lookups := 0
-			t.Cleanup(func() { gateOn = autoupdater.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				lookups++
 				return true, nil
@@ -1059,7 +1059,7 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 // installs, and it does not look the gate up.
 func TestAutoInstallSkipsUnderNotAnAgent(t *testing.T) {
 	home := setupAutoInstallHome(t, "", "CLAUDECODE", "1")
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
@@ -1103,10 +1103,10 @@ func runRootInUserHome(t *testing.T, rootInHome bool) (ctx context.Context, home
 		// the run creates.
 		require.NoError(t, os.RemoveAll(filepath.Join(home, ".databricks")))
 	}
-	t.Cleanup(func() { rootInUserHome = autoupdater.RootInUserHome })
+	t.Cleanup(func() { rootInUserHome = installer.RootInUserHome })
 	rootInUserHome = func(context.Context) bool { return rootInHome }
 	lookups = new(int)
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		*lookups++
 		return true, nil
@@ -1121,7 +1121,7 @@ func runRootInUserHome(t *testing.T, rootInHome bool) (ctx context.Context, home
 // run looks the gate up stops the install.
 func TestAutoInstallStopsAtAnOptOutStoredWhileItDecides(t *testing.T) {
 	home := setupAutoInstallHome(t, "")
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(ctx context.Context, _ string) (bool, error) {
 		_, err := consent.Set(ctx, consent.OptedOut)
 		require.NoError(t, err)
@@ -1170,7 +1170,7 @@ func TestUninstallFailsWhileAnAutoInstallRuns(t *testing.T) {
 		return cmd.Execute()
 	}
 
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	// The run holds the auto-install lock while it looks the gate up.
 	gateOn = func(context.Context, string) (bool, error) {
 		err := uninstall()
@@ -1249,7 +1249,7 @@ func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Join(globalDir, "databricks-test"), 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(globalDir, "databricks-test", "SKILL.md"), []byte("mine"), 0o644))
 			}
-			t.Cleanup(func() { gateOn = autoupdater.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				t.Error("the gate was looked up")
 				return true, nil

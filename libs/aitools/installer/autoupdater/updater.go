@@ -19,7 +19,6 @@ import (
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
@@ -94,13 +93,13 @@ func New(onboarding Onboarding, opts Options) *Updater {
 		u.now = time.Now
 	}
 	if u.gateOn == nil {
-		u.gateOn = GateOn
+		u.gateOn = installer.GateOn
 	}
 	if u.rootInUserHome == nil {
-		u.rootInUserHome = RootInUserHome
+		u.rootInUserHome = installer.RootInUserHome
 	}
 	if u.newID == nil {
-		u.newID = NewID
+		u.newID = installer.NewID
 	}
 	if u.gateTimeout == 0 {
 		u.gateTimeout = defaultGateTimeout
@@ -140,13 +139,8 @@ func (u *Updater) Run(ctx context.Context) (err error) {
 
 func (u *Updater) collectInputs(ctx context.Context, skippedCommand bool) inputs {
 	return inputs{
+		Environment:    installer.ReadEnvironment(ctx, u.rootInUserHome),
 		SkippedCommand: skippedCommand,
-		OnRuntime:      dbr.RunsOnRuntime(ctx),
-		CacheDisabled:  cacheDisabled(ctx),
-		Version:        cliVersion(ctx),
-		RootInUserHome: u.rootInUserHome(ctx),
-		CI:             agents.InCI(ctx),
-		EnvOptOut:      consent.EnvOptedOut(ctx) || consent.Declined(),
 		AgreedNow:      loginAnswerOf(ctx).agreed(),
 		Now:            u.now(),
 	}
@@ -214,19 +208,19 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 	in.Now = u.now()
 	id := in.State.ID
 	if id == "" {
-		id, err = saveID(ctx, u.newID())
+		id, err = consent.EnsureID(ctx, u.newID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
 			return false, err
 		}
 	}
-	bucket := holdoutBucket(id)
+	inHoldout := installer.InHoldout(id)
 
 	run := updateRun{
 		updater:     u,
 		version:     version,
 		id:          id,
-		arm:         holdoutArm(bucket),
+		arm:         holdoutArm(inHoldout),
 		interactive: cmdio.HasTerminal(ctx) && useragent.AgentProvider() == "",
 		afterYes:    in.AgreedNow,
 		now:         in.Now,
@@ -253,7 +247,7 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		}
 		return false, err
 	}
-	switch checkRollout(on, bucket) {
+	switch checkRollout(on, inHoldout) {
 	case rolloutGateOff:
 		log.Debugf(ctx, "auto-install: skipped: %s", reasonGateOff)
 		if recErr := settleState(context.WithoutCancel(ctx), version, id, in.Now); recErr != nil {
@@ -517,8 +511,8 @@ func (r updateRun) report(ctx context.Context, outcome protos.AitoolsAutoInstall
 	})
 }
 
-func holdoutArm(b int) protos.AitoolsHoldoutArm {
-	if inHoldout(b) {
+func holdoutArm(inHoldout bool) protos.AitoolsHoldoutArm {
+	if inHoldout {
 		return protos.AitoolsHoldoutArmHoldout
 	}
 	return protos.AitoolsHoldoutArmTreatment

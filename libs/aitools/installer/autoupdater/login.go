@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/databricks/cli/libs/agent"
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
@@ -78,7 +79,7 @@ func (u *Updater) askAtLogin(ctx context.Context, exempt bool, profile string) L
 		log.Debugf(ctx, "auto-install: not asking: a first install would give no coding agent the tools")
 		return LoginAnswer{}
 	}
-	if state.ID != "" && machineInHoldout(state.ID) {
+	if state.ID != "" && installer.InHoldout(state.ID) {
 		log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
 		return LoginAnswer{}
 	}
@@ -94,12 +95,12 @@ func (u *Updater) askAtLogin(ctx context.Context, exempt bool, profile string) L
 		return LoginAnswer{}
 	}
 	if state.ID == "" {
-		id, err := saveID(ctx, u.newID())
+		id, err := consent.EnsureID(ctx, u.newID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: not asking: could not save the state: %v", err)
 			return LoginAnswer{}
 		}
-		if machineInHoldout(id) {
+		if installer.InHoldout(id) {
 			log.Debugf(ctx, "auto-install: not asking: the machine is in the holdout")
 			return LoginAnswer{}
 		}

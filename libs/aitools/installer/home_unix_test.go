@@ -1,6 +1,6 @@
 //go:build unix
 
-package autoupdater
+package installer
 
 import (
 	"os"

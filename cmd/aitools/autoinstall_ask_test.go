@@ -90,7 +90,7 @@ func loginContext(t *testing.T, in io.Reader, term loginTerminal) (ctx context.C
 // lookups.
 func stubGate(t *testing.T, on bool, err error) *int {
 	lookups := 0
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(ctx context.Context, version string) (bool, error) {
 		lookups++
 		assert.Equal(t, "1.30.0", version)
@@ -334,7 +334,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home := setupAutoInstallHome(t, "{}")
 			stubGate(t, !tc.gateOff, tc.gateErr)
-			t.Cleanup(func() { newID = autoupdater.NewID })
+			t.Cleanup(func() { newID = installer.NewID })
 			newID = func() string { return tc.drawn }
 			ctx, _, stderr := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
 
@@ -696,7 +696,7 @@ func TestAskAtLoginStopsWhenInterruptedAfterAnAnswer(t *testing.T) {
 // asked.
 func TestAskAtLoginRecoversFromAPanic(t *testing.T) {
 	home := setupAutoInstallHome(t, unaskedState)
-	t.Cleanup(func() { gateOn = autoupdater.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) { panic("boom") }
 	ctx, stdout, stderr := loginContext(t, strings.NewReader("\n"), loginTerminal{})
 	cmd := &cobra.Command{Use: "login"}

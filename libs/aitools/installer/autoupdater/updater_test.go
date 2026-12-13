@@ -25,7 +25,7 @@ func TestRunCanceledContextBeforeGateDoesNotMutateState(t *testing.T) {
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
 	ctx := env.WithUserHomeDir(t.Context(), home)
-	ctx = env.Set(ctx, versionEnv, "1.30.0")
+	ctx = env.Set(ctx, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
 
@@ -61,7 +61,7 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".cursor", "skills", "databricks-sql", "SKILL.md"), []byte("v1"), 0o644))
 
 	ctx := env.WithUserHomeDir(t.Context(), home)
-	ctx = env.Set(ctx, versionEnv, "1.30.0")
+	ctx = env.Set(ctx, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	ctx, stderr := cmdio.NewTestContextWithStderr(ctx)
 	ctx = telemetry.WithNewLogger(ctx)

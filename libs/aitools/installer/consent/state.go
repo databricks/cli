@@ -303,6 +303,19 @@ func UpdateState(ctx context.Context, change func(*State)) error {
 	return save(ctx, s)
 }
 
+// EnsureID stores id as the machine identifier unless one is stored already,
+// and returns the stored identifier. Callers that draw an ID save it before
+// using it, so concurrent CLI processes agree on the machine's holdout bucket.
+func EnsureID(ctx context.Context, id string) (string, error) {
+	err := UpdateState(ctx, func(s *State) {
+		if s.ID == "" {
+			s.ID = id
+		}
+		id = s.ID
+	})
+	return id, err
+}
+
 // EnvOptedOut reports whether EnvVar turns auto-install off.
 func EnvOptedOut(ctx context.Context) bool {
 	enabled, ok := env.GetBool(ctx, EnvVar)

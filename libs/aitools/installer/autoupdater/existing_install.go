@@ -35,7 +35,7 @@ func consentExistingInstall(ctx context.Context, in *inputs) {
 // installation that the CLI made (one with install state) as the consent of a
 // user who never answered. It only reads.
 func existingInstallConsents(ctx context.Context, in inputs) bool {
-	if in.CI || in.EnvOptOut || in.State.Consent() != consent.Unknown {
+	if in.CI || in.OptedOut || in.State.Consent() != consent.Unknown {
 		return false
 	}
 	globalDir, err := installer.GlobalSkillsDir(ctx)

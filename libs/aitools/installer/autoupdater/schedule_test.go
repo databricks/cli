@@ -52,12 +52,8 @@ func TestSchedulePersistence(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("UTC+2", 2*60*60))
 
-	id, err := saveID(ctx, "first")
+	_, err := consent.EnsureID(ctx, "first")
 	require.NoError(t, err)
-	assert.Equal(t, "first", id)
-	id, err = saveID(ctx, "second")
-	require.NoError(t, err)
-	assert.Equal(t, "first", id)
 
 	require.NoError(t, markInstalling(ctx, []string{"claude-code"}))
 	require.NoError(t, saveDigestState(ctx, "digest"))

@@ -376,3 +376,18 @@ func TestOlderCLIReadsTheRecordOfTheQuestion(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &s))
 	assert.True(t, s.OptedOut)
 }
+
+func TestEnsureIDKeepsTheFirstID(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+
+	id, err := EnsureID(ctx, "first")
+	require.NoError(t, err)
+	assert.Equal(t, "first", id)
+	id, err = EnsureID(ctx, "second")
+	require.NoError(t, err)
+	assert.Equal(t, "first", id, "the stored ID is returned")
+
+	s, err := Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, State{ID: "first"}, s, "no version is settled")
+}

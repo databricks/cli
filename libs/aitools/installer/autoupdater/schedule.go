@@ -92,13 +92,3 @@ func saveDigestState(ctx context.Context, digest string) error {
 		s.InstallStateDigest = digest
 	})
 }
-
-func saveID(ctx context.Context, id string) (string, error) {
-	err := consent.UpdateState(ctx, func(s *consent.State) {
-		if s.ID == "" {
-			s.ID = id
-		}
-		id = s.ID
-	})
-	return id, err
-}
