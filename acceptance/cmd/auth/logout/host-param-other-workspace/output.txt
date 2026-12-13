@@ -11,11 +11,30 @@ Logged out of and deleted profile "slash".
 Warn: [hostmetadata] failed to fetch host metadata for https://word.test, will skip for 1m0s
 Logged out of and deleted profile "word".
 
+=== The URL names workspace 1002 with a trailing slash; two-a (1001) is the default profile
+
+>>> [CLI] auth logout https://two.test/?o=1002/ --auto-approve --delete
+Warn: [hostmetadata] failed to fetch host metadata for https://two.test, will skip for 1m0s
+Logged out of and deleted profile "two-a".
+
+=== The URL names a workspace with an ID that is not a number; the profile's host URL names 1001
+
+>>> [CLI] auth logout https://plain.test/?o=ws-1002 --auto-approve --delete
+Warn: [hostmetadata] failed to fetch host metadata for https://plain.test, will skip for 1m0s
+Logged out of and deleted profile "plain".
+
 === Config after the logouts
 ; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
 [DEFAULT]
 
+[__settings__]
+
+[two-b]
+host      = https://two.test/?o=1002
+auth_type = databricks-cli
+
 === Tokens left
+two-b
 
 === The profile's own workspace still finds it
 

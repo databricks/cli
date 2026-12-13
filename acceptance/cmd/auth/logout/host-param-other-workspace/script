@@ -14,6 +14,12 @@ trace $CLI auth logout "https://slash.test/?o=1001" --auto-approve --delete
 title "The profile's host URL names a workspace with an ID that is not a number; the URL asks for 1001"
 trace $CLI auth logout "https://word.test/?o=1001" --auto-approve --delete
 
+title "The URL names workspace 1002 with a trailing slash; two-a (1001) is the default profile"
+trace $CLI auth logout "https://two.test/?o=1002/" --auto-approve --delete
+
+title "The URL names a workspace with an ID that is not a number; the profile's host URL names 1001"
+trace $CLI auth logout "https://plain.test/?o=ws-1002" --auto-approve --delete
+
 title "Config after the logouts"
 cat "./home/.databrickscfg"
 
