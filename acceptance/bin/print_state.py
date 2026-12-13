@@ -25,23 +25,39 @@ def print_file(filename):
         print()
 
 
-def get_state_files(target, backup):
-    default_target_dir = ".databricks/bundle/default"
+def state_roots():
+    """Return the directories that hold the bundle's local state, one subdirectory per target.
 
+    In fake workspace mode the CLI keeps it in the fake's directory,
+    .databricks/fake-workspace/<name>/<host>/bundle, which is looked in first.
+    """
+    roots = []
+    if "DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE" in os.environ:
+        roots += sorted(glob.glob(".databricks/fake-workspace/*/*/bundle"))
+    roots.append(".databricks/bundle")
+    return roots
+
+
+def get_target_dir(root, target):
+    """Return the state directory of target under root, of the only target there if target is
+    not given, or None if root holds no such state."""
     if target:
-        target_dir = f".databricks/bundle/{target}"
-        if not os.path.exists(target_dir):
-            raise SystemExit(f"Invalid target {target!r}: {target_dir} does not exist")
-    elif os.path.exists(default_target_dir):
-        target_dir = default_target_dir
-    else:
-        targets = glob.glob(".databricks/bundle/*")
-        if not targets:
-            return
-        targets = [os.path.basename(x) for x in targets]
-        if len(targets) > 1:
-            raise SystemExit("Many targets found, specify one to use with -t: " + ", ".join(sorted(targets)))
-        target_dir = ".databricks/bundle/" + targets[0]
+        target_dir = f"{root}/{target}"
+        return target_dir if os.path.exists(target_dir) else None
+    if os.path.exists(f"{root}/default"):
+        return f"{root}/default"
+    targets = [os.path.basename(x) for x in glob.glob(f"{root}/*")]
+    if len(targets) > 1:
+        raise SystemExit("Many targets found, specify one to use with -t: " + ", ".join(sorted(targets)))
+    return f"{root}/{targets[0]}" if targets else None
+
+
+def get_state_files(target, backup):
+    target_dir = next(filter(None, (get_target_dir(root, target) for root in state_roots())), None)
+    if target_dir is None:
+        if target:
+            raise SystemExit(f"Invalid target {target!r}: .databricks/bundle/{target} does not exist")
+        return
 
     result = []
 
