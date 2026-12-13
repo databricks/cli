@@ -9,7 +9,6 @@ import (
 
 	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/process"
-	sdkconfig "github.com/databricks/databricks-sdk-go/config"
 )
 
 type cloneOptions struct {
@@ -43,7 +42,7 @@ func (opts cloneOptions) clone(ctx context.Context) error {
 	args := append([]string{"git"}, opts.args()...)
 	var err error
 	if fakeworkspace.GetMode(ctx).Enabled {
-		_, err = process.Background(ctx, args, process.WithEnvs(fakeworkspace.ChildEnv(&sdkconfig.Config{})))
+		_, err = process.Background(ctx, args, process.WithEnvs(fakeworkspace.ChildEnv(fakeworkspace.GetMode(ctx), fakeworkspace.Identity{})))
 	} else {
 		_, err = process.Background(ctx, args)
 	}
