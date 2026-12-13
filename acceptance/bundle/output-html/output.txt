@@ -1,0 +1,87 @@
+
+=== The page is a single HTML document that links to nothing
+
+>>> head -n 1 page.html
+<!doctype html>
+
+>>> contains.py !src="http !href="http !<link  !@import !url(http
+
+=== It embeds the configuration with its references and locations
+
+>>> page_data page.html
+{
+  "command": "bundle summary",
+  "resources": {
+    "apps": "portal",
+    "cluster_policies": "standard",
+    "clusters": "adhoc",
+    "dashboards": "revenue",
+    "experiments": "churn_runs",
+    "jobs": "nightly retrain",
+    "model_serving_endpoints": "churn_api",
+    "pipelines": "ingest",
+    "registered_models": "churn",
+    "schemas": "orders",
+    "secret_scopes": "portal_settings",
+    "sql_warehouses": "reporting",
+    "volumes": "landing"
+  },
+  "referenced": {
+    "resources.cluster_policies.standard": 5,
+    "resources.dashboards.revenue": 1,
+    "resources.experiments.churn_runs": 1,
+    "resources.jobs.nightly": 2,
+    "resources.model_serving_endpoints.churn_api": 1,
+    "resources.pipelines.ingest": 1,
+    "resources.registered_models.churn": 2,
+    "resources.schemas.orders": 3,
+    "resources.secret_scopes.portal_settings": 1,
+    "resources.sql_warehouses.reporting": 3,
+    "resources.volumes.landing": 1
+  },
+  "located": 1,
+  "plan": false
+}
+
+=== Other commands reject the format
+
+>>> musterr [CLI] bundle validate -o html
+Error: --output html is not supported by "databricks bundle validate": accepted values are text and json
+
+>>> musterr [CLI] current-user me -o html
+Error: --output html is not supported by "databricks current-user me": accepted values are text and json
+
+=== The format cannot be made the default
+
+>>> env DATABRICKS_OUTPUT_FORMAT=html [CLI] bundle validate
+Name: orders_analytics
+Target: dev
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/orders_analytics/dev
+
+Validation OK!
+
+=== bundle plan adds the plan
+
+>>> page_data plan.html
+{
+  "command": "bundle plan",
+  "actions": {
+    "resources.apps.portal": "create",
+    "resources.cluster_policies.standard": "create",
+    "resources.clusters.adhoc": "create",
+    "resources.dashboards.revenue": "create",
+    "resources.experiments.churn_runs": "create",
+    "resources.jobs.nightly": "create",
+    "resources.jobs.retrain": "create",
+    "resources.model_serving_endpoints.churn_api": "create",
+    "resources.pipelines.ingest": "create",
+    "resources.registered_models.churn": "create",
+    "resources.schemas.orders": "create",
+    "resources.secret_scopes.portal_settings": "create",
+    "resources.secret_scopes.portal_settings.permissions": "create",
+    "resources.sql_warehouses.reporting": "create",
+    "resources.volumes.landing": "create"
+  }
+}

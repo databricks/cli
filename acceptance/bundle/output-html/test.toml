@@ -1,0 +1,3 @@
+RecordRequests = false
+
+Ignore = [".databricks", "page.html", "plan.html"]

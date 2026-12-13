@@ -4,31 +4,45 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/canvas"
+	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/render"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
 )
 
+// configForOutput returns the configuration of b as the JSON output shows it:
+// with sensitive values redacted.
+func configForOutput(b *bundle.Bundle) (any, error) {
+	redactedRoot, err := dresources.RedactSensitiveConfigValues(&b.Config)
+	if err != nil {
+		return nil, err
+	}
+	converted, err := convert.FromTyped(redactedRoot, b.Config.Value())
+	if err != nil {
+		return nil, err
+	}
+	return converted.AsAny(), nil
+}
+
 func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
 	if b == nil {
 		return nil
 	}
-	redactedRoot, err := dresources.RedactSensitiveConfigValues(&b.Config)
+	config, err := configForOutput(b)
 	if err != nil {
 		return err
 	}
-	converted, err := convert.FromTyped(redactedRoot, b.Config.Value())
-	if err != nil {
-		return err
-	}
-	buf, err := json.MarshalIndent(converted.AsAny(), "", "  ")
+	buf, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -38,10 +52,29 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
 	return nil
 }
 
+// renderHTMLOutput prints the canvas of b: a self-contained page that draws
+// the configuration, and plan if the command computed one.
+func renderHTMLOutput(cmd *cobra.Command, b *bundle.Bundle, plan *deployplan.Plan) error {
+	config, err := configForOutput(b)
+	if err != nil {
+		return err
+	}
+	data := canvas.Data{
+		Command:    strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()+" "),
+		CLIVersion: build.GetInfo().Version,
+		Bundle:     config,
+	}
+	// A nil plan in the interface would be printed as "plan": null.
+	if plan != nil {
+		data.Plan = plan
+	}
+	return canvas.Render(cmd.OutOrStdout(), data)
+}
+
 // checkIncludeReferences rejects --include-references for an output format
 // that has no place to show them.
 func checkIncludeReferences(cmd *cobra.Command, includeReferences bool) error {
-	if includeReferences && root.OutputType(cmd) != flags.OutputJSON {
+	if includeReferences && root.OutputType(cmd) == flags.OutputText {
 		return errors.New("--include-references requires --output json")
 	}
 	return nil

@@ -27,17 +27,21 @@ Useful after deployment to see what was created and where to find it.`,
 	cmd.Flags().MarkHidden("include-locations")
 	cmd.Flags().BoolVar(&includeReferences, "include-references", false, "Include information about ${...} references in the JSON output")
 	cmd.Flags().MarkHidden("include-references")
+	root.SupportHTMLOutput(cmd)
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if err := checkIncludeReferences(cmd, includeReferences); err != nil {
 			return err
 		}
 
+		// The page draws references as arrows and shows where things are defined.
+		html := root.OutputType(cmd) == flags.OutputHTML
+
 		b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
 			ReadState:         true,
 			AlwaysPull:        forcePull,
-			IncludeLocations:  includeLocations,
-			IncludeReferences: includeReferences,
+			IncludeLocations:  includeLocations || html,
+			IncludeReferences: includeReferences || html,
 			InitIDs:           true,
 			// Let users inspect a bundle that pins the removed Terraform engine, or one
 			// with a "*" resource key (its ID is needed to bind it again under a new key).
@@ -65,11 +69,13 @@ Useful after deployment to see what was created and where to find it.`,
 }
 
 func showSummary(cmd *cobra.Command, b *bundle.Bundle) error {
-	if root.OutputType(cmd) == flags.OutputText {
+	switch root.OutputType(cmd) {
+	case flags.OutputText:
 		return render.RenderSummary(cmd.Context(), cmd.OutOrStdout(), b)
-	}
-	if root.OutputType(cmd) == flags.OutputJSON {
+	case flags.OutputJSON:
 		return renderJsonOutput(cmd, b)
+	case flags.OutputHTML:
+		return renderHTMLOutput(cmd, b, nil)
 	}
 	return nil
 }

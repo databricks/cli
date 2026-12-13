@@ -14,6 +14,11 @@ type Output string
 const (
 	OutputText Output = "text"
 	OutputJSON Output = "json"
+
+	// OutputHTML is a self-contained HTML page. Only a few commands have one, so
+	// the flag accepts the value without advertising it, and the root command
+	// rejects it for every command that did not opt in.
+	OutputHTML Output = "html"
 )
 
 func (f *Output) String() string {
@@ -23,7 +28,7 @@ func (f *Output) String() string {
 func (f *Output) Set(s string) error {
 	lower := strings.ToLower(s)
 	switch lower {
-	case `json`, `text`:
+	case `json`, `text`, `html`:
 		*f = Output(lower)
 	default:
 		return errors.New("accepted arguments are json and text")

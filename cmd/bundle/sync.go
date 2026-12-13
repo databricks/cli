@@ -37,6 +37,8 @@ func (f *syncFlags) syncOptionsFromBundle(ctx context.Context, output flags.Outp
 		outputFunc = sync.TextOutput
 	case flags.OutputJSON:
 		outputFunc = sync.JsonOutput
+	case flags.OutputHTML:
+		// Not reached: the root command rejects HTML for a command without it.
 	}
 	if outputFunc != nil {
 		opts.OutputHandler = func(ctx context.Context, c <-chan sync.Event) {

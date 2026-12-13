@@ -38,12 +38,19 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 	cmd.Flags().MarkDeprecated("compute-id", "use --cluster-id instead")
 	cmd.Flags().StringSliceVar(&selectResources, "select", nil, "Plan only the specified resource (e.g. 'my_job' or 'jobs.my_job') or the resources matching a pattern (e.g. 'jobs.*' or 'etl_*'). Can be repeated or comma-separated.")
 
+	root.SupportHTMLOutput(cmd)
+
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		// The page draws references as arrows and shows where things are defined.
+		html := root.OutputType(cmd) == flags.OutputHTML
+
 		opts := utils.ProcessOptions{
-			AlwaysPull:      true,
-			FastValidate:    true,
-			Build:           true,
-			PreDeployChecks: true,
+			AlwaysPull:        true,
+			FastValidate:      true,
+			Build:             true,
+			PreDeployChecks:   true,
+			IncludeLocations:  html,
+			IncludeReferences: html,
 			InitFunc: func(b *bundle.Bundle) {
 				b.Config.Bundle.Force = force
 				b.Select = selectResources
@@ -118,6 +125,10 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 				return root.ErrAlreadyPrinted
 			}
 			return nil
+		case flags.OutputHTML:
+			if err := renderHTMLOutput(cmd, b, plan); err != nil {
+				return err
+			}
 		}
 
 		if logdiag.HasError(ctx) {

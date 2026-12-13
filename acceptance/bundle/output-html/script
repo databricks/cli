@@ -1,0 +1,23 @@
+# Prints what the page embeds: the JSON on the line after the element that holds it.
+page_data() {
+  grep -A1 'id="bundle-data"' "$1" | tail -n 1
+}
+
+title "The page is a single HTML document that links to nothing"
+$CLI bundle summary -o html > page.html
+trace head -n 1 page.html
+trace contains.py '!src="http' '!href="http' '!<link ' '!@import' '!url(http' < page.html > /dev/null
+
+title "It embeds the configuration with its references and locations"
+trace page_data page.html | jq '{command, resources: (.bundle.resources | map_values(keys | join(" "))), referenced: (.bundle.__references.resources | map_values(length)), located: (.bundle.__locations.locations["resources.jobs.nightly"] | length), plan: has("plan")}'
+
+title "Other commands reject the format"
+trace musterr $CLI bundle validate -o html
+trace musterr $CLI current-user me -o html
+
+title "The format cannot be made the default"
+trace env DATABRICKS_OUTPUT_FORMAT=html $CLI bundle validate
+
+title "bundle plan adds the plan"
+$CLI bundle plan -o html > plan.html
+trace page_data plan.html | jq '{command, actions: (.plan.plan | map_values(.action))}'

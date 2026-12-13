@@ -1,0 +1,180 @@
+bundle:
+  name: orders_analytics
+
+variables:
+  catalog:
+    description: Catalog that holds the bundle's schema.
+    default: main
+  warehouse_size:
+    description: Size of the reporting warehouse.
+    default: Small
+  notify:
+    description: Who hears about failed runs.
+    type: complex
+    default:
+      - ${workspace.current_user.userName}
+  job_cluster:
+    description: Cluster of the nightly job.
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 2
+      policy_id: ${resources.cluster_policies.standard.id}
+
+targets:
+  dev:
+    default: true
+    mode: development
+  prod:
+    variables:
+      catalog: prod
+      warehouse_size: Large
+
+resources:
+  schemas:
+    orders:
+      name: orders
+      catalog_name: ${var.catalog}
+      comment: Orders, cleaned and aggregated.
+
+  volumes:
+    landing:
+      name: landing
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.orders.name}
+      comment: Raw files as they arrive.
+
+  registered_models:
+    churn:
+      name: churn
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.orders.name}
+
+  pipelines:
+    ingest:
+      name: ingest
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.orders.name}
+      configuration:
+        landing_path: ${resources.volumes.landing.volume_path}
+      libraries:
+        - file:
+            path: ./src/ingest.sql
+
+  experiments:
+    churn_runs:
+      name: /Workspace/Users/${workspace.current_user.userName}/churn_runs
+
+  jobs:
+    nightly:
+      name: nightly
+      description: Ingests new orders, scores churn and refreshes the dashboard.
+      email_notifications:
+        on_failure: ${var.notify}
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster: ${var.job_cluster}
+      tasks:
+        - task_key: ingest
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.ingest.id}
+        - task_key: score
+          depends_on:
+            - task_key: ingest
+          job_cluster_key: main
+          spark_python_task:
+            python_file: ./src/score.py
+            parameters:
+              - --model
+              - ${resources.registered_models.churn.full_name}
+        - task_key: report
+          depends_on:
+            - task_key: score
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.revenue.id}
+            warehouse_id: ${resources.sql_warehouses.reporting.id}
+
+    retrain:
+      name: retrain
+      tasks:
+        - task_key: train
+          job_cluster_key: main
+          spark_python_task:
+            python_file: ./src/train.py
+            parameters:
+              - --experiment
+              - ${resources.experiments.churn_runs.name}
+        - task_key: rescore
+          depends_on:
+            - task_key: train
+          run_job_task:
+            job_id: ${resources.jobs.nightly.id}
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster: ${var.job_cluster}
+
+  model_serving_endpoints:
+    churn_api:
+      name: churn-api
+      config:
+        served_entities:
+          - entity_name: ${resources.registered_models.churn.full_name}
+            entity_version: "1"
+            workload_size: Small
+            scale_to_zero_enabled: true
+
+  dashboards:
+    revenue:
+      display_name: Revenue
+      file_path: ./src/revenue.lvdash.json
+      warehouse_id: ${resources.sql_warehouses.reporting.id}
+
+  sql_warehouses:
+    reporting:
+      name: reporting
+      cluster_size: ${var.warehouse_size}
+      max_num_clusters: 1
+      auto_stop_mins: 10
+
+  cluster_policies:
+    standard:
+      name: standard
+      definition: '{"autotermination_minutes": {"type": "fixed", "value": 30}}'
+
+  clusters:
+    adhoc:
+      cluster_name: adhoc
+      spark_version: 15.4.x-scala2.12
+      node_type_id: i3.xlarge
+      num_workers: 1
+      autotermination_minutes: 30
+      policy_id: ${resources.cluster_policies.standard.id}
+
+  secret_scopes:
+    portal_settings:
+      name: portal-settings
+
+  apps:
+    portal:
+      name: orders-portal
+      description: Lets the sales team look up an order and its churn score.
+      source_code_path: ./app
+      resources:
+        - name: warehouse
+          sql_warehouse:
+            id: ${resources.sql_warehouses.reporting.id}
+            permission: CAN_USE
+        - name: churn
+          serving_endpoint:
+            name: ${resources.model_serving_endpoints.churn_api.name}
+            permission: CAN_QUERY
+        - name: nightly
+          job:
+            id: ${resources.jobs.nightly.id}
+            permission: CAN_MANAGE_RUN
+        - name: settings
+          secret:
+            scope: ${resources.secret_scopes.portal_settings.name}
+            key: api_key
+            permission: READ

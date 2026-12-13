@@ -66,6 +66,8 @@ func (f *syncFlags) syncOptionsFromArgs(ctx context.Context, output flags.Output
 		outputFunc = sync.TextOutput
 	case flags.OutputJSON:
 		outputFunc = sync.JsonOutput
+	case flags.OutputHTML:
+		// Not reached: the root command rejects HTML for a command without it.
 	}
 
 	var outputHandler sync.OutputHandler

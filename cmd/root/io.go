@@ -2,6 +2,7 @@ package root
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -21,13 +22,29 @@ func initOutputFlag(cmd *cobra.Command) *outputFlag {
 	}
 
 	// Configure defaults from environment, if applicable.
-	// If the provided value is invalid it is ignored.
+	// If the provided value is invalid it is ignored. HTML is the output of a
+	// few commands, never a default for all of them, so it is ignored as well.
 	if v, ok := env.Lookup(cmd.Context(), envOutputFormat); ok {
-		f.output.Set(v) //nolint:errcheck
+		var fromEnv flags.Output
+		if err := fromEnv.Set(v); err == nil && fromEnv != flags.OutputHTML {
+			f.output = fromEnv
+		}
 	}
 
 	cmd.PersistentFlags().VarP(&f.output, "output", "o", "output type: text or json")
 	return &f
+}
+
+// annotationHTMLOutput marks a command that can print "--output html".
+const annotationHTMLOutput = "output-html"
+
+// SupportHTMLOutput lets cmd accept "--output html". Every other command
+// rejects it before it runs.
+func SupportHTMLOutput(cmd *cobra.Command) {
+	if cmd.Annotations == nil {
+		cmd.Annotations = map[string]string{}
+	}
+	cmd.Annotations[annotationHTMLOutput] = "true"
 }
 
 func OutputType(cmd *cobra.Command) flags.Output {
@@ -40,6 +57,10 @@ func OutputType(cmd *cobra.Command) flags.Output {
 }
 
 func (f *outputFlag) initializeIO(ctx context.Context, cmd *cobra.Command) (context.Context, error) {
+	if f.output == flags.OutputHTML && cmd.Annotations[annotationHTMLOutput] == "" {
+		return ctx, fmt.Errorf("--output html is not supported by %q: accepted values are text and json", cmd.CommandPath())
+	}
+
 	var headerTemplate, template string
 	if cmd.Annotations != nil {
 		// rely on zeroval being an empty string
