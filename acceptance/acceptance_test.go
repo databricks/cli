@@ -1237,7 +1237,7 @@ func runTest(t *testing.T,
 	suppressLines := compileSuppressLines(t, config)
 	ignoreFakeWorkspace := ignoresFakeWorkspace(dir)
 	if ignoreFakeWorkspace {
-		suppressLines = append(suppressLines, fakeWorkspaceLine())
+		suppressLines = append(suppressLines, fakeWorkspaceLines()...)
 	}
 
 	// output.txt lives in outputDir, not tmpDir, so the bundle sync never uploads it;
@@ -1270,7 +1270,7 @@ func runTest(t *testing.T,
 		if _, ok := outputs[relPath]; ok {
 			continue
 		}
-		if ignoreFakeWorkspace && strings.Contains("/"+filepath.ToSlash(relPath), "/"+fakeWorkspaceStateDir) {
+		if ignoreFakeWorkspace && isFakeWorkspaceFile(relPath) {
 			continue
 		}
 		if config.CompiledIgnoreObject.MatchesPath(relPath) && !strings.HasPrefix(relPath, "out") {
@@ -1301,20 +1301,43 @@ func runTest(t *testing.T,
 	}
 }
 
-// The line fake workspace mode prints for each command, and where it keeps its state.
-var fakeWorkspaceLine = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^Using fake workspace "[^"]*" in place of \S+$`)
+// fakeWorkspaceLines match the lines fake workspace mode adds to a command's output: the line it
+// prints for every command, the lines about seeding the fake from the real local state, an object
+// the fake assumes exists, and the warning that a run's status is made up, in its old and new
+// wording.
+var fakeWorkspaceLines = sync.OnceValue(func() []*regexp.Regexp {
+	return []*regexp.Regexp{
+		regexp.MustCompile(`^Using fake workspace "[^"]*" in place of \S+$`),
+		regexp.MustCompile(`^Seeded fake workspace "[^"]*" from the local state of target "[^"]*": .*$`),
+		regexp.MustCompile(`^Not seeding fake workspace "[^"]*" from target "[^"]*": .*$`),
+		regexp.MustCompile(`^The real deployment of target "[^"]*" changed since fake workspace "[^"]*" was seeded from it; .*$`),
+		regexp.MustCompile(`^Assuming .+ ".*" exists in the fake workspace$`),
+		regexp.MustCompile(`^Warn: (Fake workspace mode: the fake|the fake workspace) finishes runs without running any code, so the status and output below are made up\.$`),
+	}
 })
 
-// fakeWorkspaceStateDir is matched at any depth: a test may run a bundle in a subdirectory.
-const fakeWorkspaceStateDir = ".databricks/" + fakeworkspace.StateDirName + "/"
+// isFakeWorkspaceFile reports whether fake workspace mode wrote the file at relPath: its state, or
+// the .gitignore of the .databricks directory it creates for that state, which a command that
+// fails early in real mode never creates. Matched at any depth: a test may run a bundle in a
+// subdirectory.
+func isFakeWorkspaceFile(relPath string) bool {
+	p := "/" + filepath.ToSlash(relPath)
+	return strings.Contains(p, "/.databricks/"+fakeworkspace.StateDirName+"/") || strings.HasSuffix(p, "/.databricks/.gitignore")
+}
+
+// modeChoosingTests switch fake workspace mode on and off themselves: the tests of the mode, and
+// the invariant that compares a real deployment with a fake seeded from it.
+var modeChoosingTests = []string{"bundle/fake_workspace/", "bundle/invariant/fake_seed/"}
 
 // ignoresFakeWorkspace reports whether a -fakeworkspace run puts the test in dir in fake workspace
 // mode and compares it without the line and the state of the mode, which every test would
-// otherwise show as a difference. The tests of the mode itself, under bundle/fake_workspace,
-// choose the mode themselves and assert both.
+// otherwise show as a difference. The modeChoosingTests keep their own choice and assert both.
 func ignoresFakeWorkspace(dir string) bool {
-	return FakeWorkspace && !strings.HasPrefix(filepath.ToSlash(dir)+"/", "bundle/fake_workspace/")
+	if !FakeWorkspace {
+		return false
+	}
+	d := filepath.ToSlash(dir) + "/"
+	return !slices.ContainsFunc(modeChoosingTests, func(prefix string) bool { return strings.HasPrefix(d, prefix) })
 }
 
 // truncateLines keeps at most maxLines lines of s, appending a note about how many were
