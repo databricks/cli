@@ -1,0 +1,6 @@
+# config-remote-sync does not support Windows.
+GOOS.windows = false
+
+Ignore = ["__pycache__", "databricks.yml.backup", "resources.py.backup"]
+
+Badness = "Remote edits of a job that Python code defines make config-remote-sync fail on parsing resources.py as YAML, so the edit of the YAML-defined job is not saved either. Expected: the changes to the Python-defined job are skipped with a reason, like a change to a Python-defined task, and the YAML change is saved."

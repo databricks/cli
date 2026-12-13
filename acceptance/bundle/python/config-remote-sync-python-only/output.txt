@@ -1,0 +1,22 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "crs_python_only" path: /Workspace/Users/[USERNAME]/.bundle/crs_python_only/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/crs_python_only/default/files...
+Created jobs.py_job
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit the task and remove a CLI default remotely
+
+=== Sync the job
+
+>>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[PY_JOB_ID]
+{
+  "status": "failed",
+  "error": "failed to generate YAML files: failed to parse file [TEST_TMP_DIR]/resources.py: yaml: line 5: mapping values are not allowed in this context",
+  "errorCode": "YAML_APPLY_FAILED",
+  "files": null,
+  "changes": {}
+}
+
+>>> diff.py resources.py.backup resources.py
