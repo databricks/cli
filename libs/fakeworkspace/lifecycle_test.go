@@ -14,6 +14,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -315,4 +316,25 @@ func TestOpenWritesGitIgnore(t *testing.T) {
 	data, err = os.ReadFile(filepath.Join(root, ".databricks", ".gitignore"))
 	require.NoError(t, err)
 	assert.Equal(t, "custom\n", string(data))
+}
+
+func TestIsFakeConfig(t *testing.T) {
+	useStubBackend(t)
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	s, err := Open(ctx, Identity{Host: "https://a.test"}, newRoot(t))
+	require.NoError(t, err)
+
+	cfg := s.NewConfig()
+	assert.True(t, IsFakeConfig(cfg))
+	require.NoError(t, cfg.EnsureResolved())
+	assert.True(t, IsFakeConfig(cfg), "still fake once resolved")
+
+	unusable, err := UnusableHostConfig("${var.host}")
+	require.NoError(t, err)
+	assert.True(t, IsFakeConfig(unusable))
+
+	assert.False(t, IsFakeConfig(nil))
+	assert.False(t, IsFakeConfig(&config.Config{Host: "https://a.test", Token: "dapi-real"}))
+	// The dummy token alone is not enough: default loaders read the environment and profiles.
+	assert.False(t, IsFakeConfig(&config.Config{Host: "https://a.test", Token: DummyToken}))
 }

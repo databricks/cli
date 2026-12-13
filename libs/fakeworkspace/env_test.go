@@ -1,9 +1,14 @@
 package fakeworkspace
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
@@ -20,6 +25,7 @@ func TestChildEnviron(t *testing.T) {
 		"DATABRICKS_CONFIG_PROFILE=prod",
 		"DATABRICKS_OIDC_TOKEN=oidc-secret",
 		"DATABRICKS_CLI_PATH=/bin/databricks",
+		"DATABRICKS_CONFIG_FILE=/home/me/custom.databrickscfg",
 		"ARM_CLIENT_SECRET=registry-secret",
 		"GOOGLE_CREDENTIALS={}",
 		"ACTIONS_ID_TOKEN_REQUEST_TOKEN=gh-token",
@@ -42,6 +48,7 @@ func TestChildEnviron(t *testing.T) {
 	assert.NotContains(t, got, "DATABRICKS_CLIENT_SECRET=secret")
 	assert.NotContains(t, got, "DATABRICKS_OIDC_TOKEN=oidc-secret")
 	assert.Contains(t, got, "DATABRICKS_CLI_PATH=/bin/databricks")
+	assert.Contains(t, got, "DATABRICKS_CONFIG_FILE=/home/me/custom.databrickscfg")
 	// Cloud-generic variables serve builds and hooks too.
 	assert.Contains(t, got, "ARM_CLIENT_SECRET=registry-secret")
 	assert.Contains(t, got, "GOOGLE_CREDENTIALS={}")
@@ -120,4 +127,41 @@ func TestNormalizeHost(t *testing.T) {
 	}
 	_, err := NormalizeHost("https://")
 	assert.Error(t, err)
+}
+
+// envContext returns a context whose environment is environ, as a child started with it sees.
+func envContext(t *testing.T, environ []string) context.Context {
+	testutil.CleanupEnvironment(t)
+	ctx := t.Context()
+	for _, kv := range environ {
+		k, v, _ := strings.Cut(kv, "=")
+		ctx := env.Set(ctx, k, v)
+	}
+	return ctx
+}
+
+// A CLI that a child of a command on an external fake starts uses the same fake: the same
+// mode, the same host, and the fake's profile from the same custom config file.
+func TestNestedCLIFindsSameExternalFake(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "custom.databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[my-fake]\nhost = http://127.0.0.1:8080\n"), 0o600))
+
+	parentMode := Mode{Enabled: true, Name: "my-fake"}
+	parent := &Session{Mode: parentMode, Identity: Identity{Host: "https://ws.test", WorkspaceID: "7"}, Root: "/bundle"}
+	environ := ChildEnviron([]string{"PATH=/usr/bin", "DATABRICKS_CONFIG_FILE=" + path}, parentMode, parent.Identity)
+	assert.Contains(t, environ, "DATABRICKS_CONFIG_FILE="+path)
+
+	ctx := envContext(t, environ)
+	assert.Equal(t, parentMode, GetMode(ctx))
+
+	id, err := ResolveIdentity(ctx, &config.Config{})
+	require.NoError(t, err)
+	assert.Equal(t, parent.Identity, id)
+	assert.Equal(t, parent.Dir(), (&Session{Mode: GetMode(ctx), Identity: id, Root: "/bundle"}).Dir())
+
+	// The external backend reads where the fake listens from this profile.
+	profiles, err := profile.GetProfiler(ctx).LoadProfiles(ctx, profile.WithName("my-fake"))
+	require.NoError(t, err)
+	require.Len(t, profiles, 1)
+	assert.Equal(t, "http://127.0.0.1:8080", profiles[0].Host)
 }

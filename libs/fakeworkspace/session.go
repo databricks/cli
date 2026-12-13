@@ -236,6 +236,17 @@ func UnusableHostConfig(host string) (*config.Config, error) {
 	return cfg, nil
 }
 
+// IsFakeConfig reports whether cfg is a configuration of fake workspace mode: one from
+// [Session.NewConfig] or [UnusableHostConfig]. A client on any other configuration would
+// authenticate to and reach a real workspace.
+func IsFakeConfig(cfg *config.Config) bool {
+	if cfg == nil || cfg.Token != DummyToken || len(cfg.Loaders) != 1 {
+		return false
+	}
+	_, ok := cfg.Loaders[0].(noopLoader)
+	return ok
+}
+
 type noopLoader struct{}
 
 func (noopLoader) Name() string                   { return "fake-workspace" }

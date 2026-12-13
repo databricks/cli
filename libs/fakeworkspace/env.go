@@ -15,7 +15,10 @@ const HostEnvVar = "DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE_HOST"
 
 // childEnvPassThrough are the SDK attributes that neither select a workspace nor
 // authenticate, so a child inherits them. DATABRICKS_CLI_PATH lets a script run this CLI.
+// DATABRICKS_CONFIG_FILE is a path: a CLI the child starts finds an external fake's profile
+// in the same file, and with the dummy PAT the child's SDK uses no credential from it.
 var childEnvPassThrough = map[string]bool{
+	"config_file":           true,
 	"cluster_id":            true,
 	"warehouse_id":          true,
 	"serverless_compute_id": true,
