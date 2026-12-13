@@ -6,7 +6,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/settings"
@@ -103,34 +102,21 @@ func (s *FakeWorkspace) NotificationDestinationsDelete(id string) Response {
 // NotificationDestinationsList answers a page of the list, in the order of the IDs. The page
 // token is the index of the page's first destination.
 func (s *FakeWorkspace) NotificationDestinationsList(req Request) Response {
-	query := req.URL.Query()
-	size := 20
-	if v, err := strconv.Atoi(query.Get("page_size")); err == nil && v > 0 {
-		size = v
-	}
-	start := 0
-	if token := query.Get("page_token"); token != "" {
-		v, err := strconv.Atoi(token)
-		if err != nil || v < 0 {
-			return notificationDestinationError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "invalid page_token")
-		}
-		start = v
-	}
-
 	defer s.LockUnlock()()
 
 	ids := slices.Sorted(maps.Keys(s.NotificationDestinations))
-	var resp settings.ListNotificationDestinationsResponse
-	for _, id := range ids[min(start, len(ids)):min(start+size, len(ids))] {
+	start, end, next, bad := tokenPage(req.URL.Query(), len(ids), "page_size", 20)
+	if bad != nil {
+		return *bad
+	}
+	resp := settings.ListNotificationDestinationsResponse{NextPageToken: next}
+	for _, id := range ids[start:end] {
 		d := s.NotificationDestinations[id]
 		resp.Results = append(resp.Results, settings.ListNotificationDestinationsResult{
 			Id:              d.Id,
 			DisplayName:     d.DisplayName,
 			DestinationType: d.DestinationType,
 		})
-	}
-	if start+size < len(ids) {
-		resp.NextPageToken = strconv.Itoa(start + size)
 	}
 	return Response{Body: resp}
 }

@@ -752,6 +752,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.0/pipelines", func(req Request) any {
 		return req.Workspace.PipelineCreate(req)
 	})
+	server.Handle("GET", "/api/2.0/pipelines", func(req Request) any {
+		return req.Workspace.PipelinesList(req)
+	})
 
 	server.Handle("PUT", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {
 		return req.Workspace.PipelineUpdate(req, req.Vars["pipeline_id"])
@@ -1431,6 +1434,9 @@ func AddDefaultHandlers(server *Server) {
 	})
 	addServicePrincipalHandlers(server)
 	addNotificationDestinationHandlers(server)
+	addLegacyDashboardHandlers(server)
+	addSqlAlertAndQueryHandlers(server)
+	addMetastoreAndPolicyHandlers(server)
 
 	// Database Instances:
 

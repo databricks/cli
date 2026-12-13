@@ -38,6 +38,24 @@ variables:
   on_call:
     lookup:
       notification_destination: on-call
+  ingest_id:
+    lookup:
+      pipeline: ingest
+  dashboard_id:
+    lookup:
+      dashboard: sales
+  alert_id:
+    lookup:
+      alert: late data
+  query_id:
+    lookup:
+      query: daily totals
+  metastore_id:
+    lookup:
+      metastore: other-metastore
+  policy:
+    lookup:
+      usage_policy: team budget
 
 resources:
   jobs:
@@ -54,3 +72,6 @@ resources:
         - task_key: run_other
           run_job_task:
             job_id: ${var.other_job_id}
+        - task_key: refresh
+          pipeline_task:
+            pipeline_id: ${var.ingest_id}
