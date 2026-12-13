@@ -99,8 +99,9 @@ func recoverStampedCreate[T, R any](ctx context.Context, rc createRecovery[T, R]
 }
 
 // recoverCreateChecked implements recoverCreate. check returns nil if the found resource was
-// created by this deployment, and otherwise the error to return instead of using it. At most
-// maxRepeats create requests are repeated.
+// created by this deployment, and otherwise the error to return instead of using it. The create
+// request is repeated once when repeatMayDuplicate is set (see recoverStampedCreate), and otherwise
+// up to retry.MaxRetries times.
 func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R], check func(ctx context.Context, found *T, createErr error) error, repeatMayDuplicate bool, createErr error) (R, error) {
 	var zero R
 	if ctx.Err() != nil || !isUncertainCreateError(ctx, createErr) {
