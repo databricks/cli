@@ -97,3 +97,15 @@ func TestSshTunnelEventEncodesExtensionInstallFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(b), `"ssh_extension_install_failure":"NETWORK"`)
 }
+
+// The server-start failure step applies only to SERVER_START_TIMEOUT events, so it is absent from
+// every other event. This pins both that and its wire name.
+func TestSshTunnelEventEncodesServerStartFailure(t *testing.T) {
+	b, err := json.Marshal(SshTunnelEvent{})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "server_start_failure")
+
+	b, err = json.Marshal(SshTunnelEvent{ServerStartFailure: SshTunnelServerStartFailureTaskStartTimeout})
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"server_start_failure":"TASK_START_TIMEOUT"`)
+}

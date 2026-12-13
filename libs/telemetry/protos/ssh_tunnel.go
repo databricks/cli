@@ -83,7 +83,8 @@ const (
 	SshTunnelErrorCategoryBinaryUploadFailed SshTunnelErrorCategory = "BINARY_UPLOAD_FAILED"
 
 	// The SSH server never became reachable: the bootstrap job failed to start, died, or
-	// its metadata never appeared before the timeout.
+	// its metadata never appeared before the timeout. SshTunnelEvent.ServerStartFailure says
+	// which step failed.
 	SshTunnelErrorCategoryServerStartTimeout SshTunnelErrorCategory = "SERVER_START_TIMEOUT"
 
 	// An administrator turned off port forwarding to serverless compute
@@ -157,6 +158,43 @@ const (
 	SshTunnelExtensionInstallFailureOther SshTunnelExtensionInstallFailure = "OTHER"
 )
 
+// SshTunnelServerStartFailure is the step of getting the SSH server running that failed. It tells
+// compute that was slow to start or had no capacity apart from a bootstrap run that died and from
+// a server that ran but never answered. Set only on SERVER_START_TIMEOUT events.
+type SshTunnelServerStartFailure string
+
+const (
+	// The --base-environment value could not be resolved or validated.
+	SshTunnelServerStartFailureBaseEnvironmentFailed SshTunnelServerStartFailure = "BASE_ENVIRONMENT_FAILED"
+
+	// Looking up the server failed in a way that says nothing about whether one is running
+	// (offline, a deadline, or an unexpected error such as an auth error). Either the lookup for
+	// an already running server failed, so no new one was submitted, or the last lookup after
+	// a submit failed when the wait for the new server ended.
+	SshTunnelServerStartFailureLookupFailed SshTunnelServerStartFailure = "LOOKUP_FAILED"
+
+	// Preparing the workspace content directory, uploading the bootstrap notebook or submitting
+	// the bootstrap job failed.
+	SshTunnelServerStartFailureSubmitFailed SshTunnelServerStartFailure = "SUBMIT_FAILED"
+
+	// The status of the submitted bootstrap run could not be read.
+	SshTunnelServerStartFailureRunStatusFailed SshTunnelServerStartFailure = "RUN_STATUS_FAILED"
+
+	// The bootstrap task did not reach RUNNING within the task startup timeout: compute was slow
+	// to provision or had no capacity.
+	SshTunnelServerStartFailureTaskStartTimeout SshTunnelServerStartFailure = "TASK_START_TIMEOUT"
+
+	// The bootstrap run terminated before its task reached RUNNING.
+	SshTunnelServerStartFailureRunFailedBeforeStart SshTunnelServerStartFailure = "RUN_FAILED_BEFORE_START"
+
+	// The bootstrap run terminated after its task reached RUNNING, before the server answered.
+	SshTunnelServerStartFailureRunFailedAfterStart SshTunnelServerStartFailure = "RUN_FAILED_AFTER_START"
+
+	// The bootstrap task was running, but the server published no acceptable metadata or did
+	// not pass its health check before the timeout.
+	SshTunnelServerStartFailureServerNotReady SshTunnelServerStartFailure = "SERVER_NOT_READY"
+)
+
 // SshTunnelEvent is emitted when a user establishes an SSH tunnel connection
 // via the Databricks CLI.
 //
@@ -225,6 +263,10 @@ type SshTunnelEvent struct {
 	// IDE_SSH_EXTENSION_INSTALL_FAILED, so omitempty: an absent value means "not an install
 	// failure". Every such event sets a value, falling back to OTHER.
 	SshExtensionInstallFailure SshTunnelExtensionInstallFailure `json:"ssh_extension_install_failure,omitempty"`
+
+	// Which step of getting the SSH server running failed. Set only when ErrorCategory is
+	// SERVER_START_TIMEOUT, so omitempty: an absent value means "not a server start failure".
+	ServerStartFailure SshTunnelServerStartFailure `json:"server_start_failure,omitempty"`
 
 	// The local ssh client on PATH, probed when the event is logged. Omitted when nothing
 	// could be learned about it.

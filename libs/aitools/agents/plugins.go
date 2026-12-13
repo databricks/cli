@@ -67,6 +67,24 @@ type PluginInstall struct {
 	ProjectPath string
 }
 
+// IsProjectOnly reports whether the install applies only inside one project:
+// Claude Code's project and local scopes.
+func (p PluginInstall) IsProjectOnly() bool {
+	return p.Scope == claudeScopeProject || p.Scope == claudeScopeLocal
+}
+
+// HighestPluginVersion returns the highest version among installs, compared as
+// semver (versions are unprefixed, e.g. "0.2.9"), or "" when none has one.
+func HighestPluginVersion(installs []PluginInstall) string {
+	best := ""
+	for _, install := range installs {
+		if install.Version != "" && (best == "" || semver.Compare("v"+install.Version, "v"+best) > 0) {
+			best = install.Version
+		}
+	}
+	return best
+}
+
 // IsForProject reports whether the install is a project or local one recorded
 // for the project at dir itself, not for a project dir is nested in. Two
 // spellings of one directory (a symlink, a different case on a

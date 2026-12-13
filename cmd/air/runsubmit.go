@@ -122,13 +122,27 @@ func buildSubmitPayload(cfg *runConfig, commandPath, dlImage, usagePolicyID stri
 	// slices, so a no-deps run omits the key.
 	envSpec := buildRunEnvironment(dlImage, deps)
 
+	// Plain env vars ride the inline entry only under jobs_api delivery: the
+	// scheduler reads AI Runtime native ingress only from task env. Jobs-API
+	// delivery suppresses the plain sidecar, so the complete set is sent
+	// (validated at load); secrets keep flowing via secret_env_vars.json.
+	var inlineEnvVars []jobs.JobEnvironmentVariables
+	if cfg.deliversEnvVariablesInline() {
+		st.EnvironmentVariablesKey = aiRuntimeEnvironmentKey
+		inlineEnvVars = []jobs.JobEnvironmentVariables{{
+			EnvironmentVariablesKey: aiRuntimeEnvironmentKey,
+			Spec:                    &jobs.JobEnvironmentVariablesSpec{Variables: cfg.EnvVariables},
+		}}
+	}
+
 	return jobs.SubmitRun{
 		RunName: cfg.ExperimentName,
 		// budget_policy_id matches what the Python CLI and `ssh connect` send;
 		// usage_policy_id is the newer alias for the same thing on SubmitRun.
-		BudgetPolicyId: usagePolicyID,
-		TimeoutSeconds: cfg.timeoutSeconds(),
-		Tasks:          []jobs.SubmitTask{st},
+		BudgetPolicyId:       usagePolicyID,
+		TimeoutSeconds:       cfg.timeoutSeconds(),
+		Tasks:                []jobs.SubmitTask{st},
+		EnvironmentVariables: inlineEnvVars,
 		Environments: []jobs.JobEnvironment{{
 			EnvironmentKey: aiRuntimeEnvironmentKey,
 			Spec:           envSpec,

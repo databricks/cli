@@ -923,7 +923,10 @@ func TestUpdateFunnelWhenPluginsFail(t *testing.T) {
 		check     bool
 		refErr    error
 		checkErr  error
-		want      string
+		// outside is a plugin installed outside aitools in the global
+		// scope, which a check reports without comparing its version.
+		outside bool
+		want    string
 		// exit0 marks a FAILURE that still exits 0.
 		exit0 bool
 	}{
@@ -939,6 +942,7 @@ func TestUpdateFunnelWhenPluginsFail(t *testing.T) {
 		{name: "check, plugins checked", check: true, want: "FINISHED:SUCCESS:"},
 		{name: "check, latest release unknown, plugins checked", check: true, refErr: context.DeadlineExceeded, want: "FINISHED:SUCCESS:"},
 		{name: "check, skills manifest fetch failed", skills: map[string]string{"databricks": "0.2.6"}, noPlugins: true, check: true, checkErr: fmt.Errorf("fetch manifest: %w", context.DeadlineExceeded), want: "FINISHED:FAILURE:TIMEOUT"},
+		{name: "check, skills manifest fetch failed, plugin installed outside aitools", skills: map[string]string{"databricks": "0.2.6"}, noPlugins: true, outside: true, check: true, checkErr: fmt.Errorf("fetch manifest: %w", context.DeadlineExceeded), want: "FINISHED:FAILURE:TIMEOUT"},
 		{name: "check, skills manifest fetch failed, plugins checked", skills: map[string]string{"databricks": "0.2.6"}, check: true, checkErr: fmt.Errorf("fetch manifest: %w", context.DeadlineExceeded), want: "FINISHED:SUCCESS:"},
 	}
 	for _, tc := range cases {
@@ -950,8 +954,16 @@ func TestUpdateFunnelWhenPluginsFail(t *testing.T) {
 				require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: 2, Release: "v0.2.6", Skills: tc.skills}))
 			}
 			resetUpdatePluginSeams(t)
-			origRef, origUpdateSkills := updateResolveReleaseFn, updateSkillsFn
-			t.Cleanup(func() { updateResolveReleaseFn, updateSkillsFn = origRef, origUpdateSkills })
+			origRef, origUpdateSkills, origUnrecorded := updateResolveReleaseFn, updateSkillsFn, unrecordedPluginsFn
+			t.Cleanup(func() {
+				updateResolveReleaseFn, updateSkillsFn, unrecordedPluginsFn = origRef, origUpdateSkills, origUnrecorded
+			})
+			unrecordedPluginsFn = func(context.Context) []installer.UnrecordedPlugin {
+				if !tc.outside {
+					return nil
+				}
+				return []installer.UnrecordedPlugin{{Agent: agents.Registry[0], Scope: installer.ScopeGlobal, Version: "0.2.9"}}
+			}
 
 			// A failed lookup of the latest release resolves the fallback release.
 			updateResolveReleaseFn = func(context.Context, ...string) (installer.Release, error) {
