@@ -21,6 +21,12 @@ ok
 >>> fake [CLI] bundle bitmap bitmap
 Using fake workspace "internal" in place of [DATABRICKS_URL]
 bm1.cnEKcWJgEM1iYGBgYGZAAw8YcAMmhlEwCqgPWBlgIAqfMsAA
+update-schema --validate: ok
+update-schema: ok
+
+>>> diff bitmap-schema.txt bitmap-merged.txt
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+decode: ok
 
 === bundle validate
 

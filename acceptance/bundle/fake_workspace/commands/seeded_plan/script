@@ -1,0 +1,32 @@
+# NEEDS the seeding of a new fake from the real local state (stream E's branch).
+#
+# A checkout that holds a real deployment's local state: the user edits the bundle and asks the fake,
+# not the real workspace, what the edit would do.
+
+title "Deploy for real"
+trace $CLI bundle deploy
+
+title "Edit: rename the job, change the schema's comment, add a job"
+trace update_file.py databricks.yml "name: etl" "name: etl nightly"
+trace update_file.py databricks.yml "comment: raw data" "comment: raw landing data"
+cat >> databricks.yml <<EOF
+    report:
+      name: report
+EOF
+
+title "What real mode plans for the edit"
+trace $CLI bundle plan | tee plan-real.txt
+$CLI bundle plan -o json | jq -S '.plan | map_values(.action)' > actions-real.json
+
+check_recorder
+
+title "What the fake plans for the same edit, seeded from the real deployment's state"
+trace fake $CLI bundle plan | tee plan-fake.txt
+fake $CLI bundle plan -o json | jq -S '.plan | map_values(.action)' > actions-fake.json
+
+title "The two plans are the same"
+trace diff plan-real.txt plan-fake.txt
+trace diff actions-real.json actions-fake.json
+cat actions-fake.json
+
+assert_no_requests

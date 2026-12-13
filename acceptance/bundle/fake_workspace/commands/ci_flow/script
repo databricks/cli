@@ -1,0 +1,43 @@
+check_recorder
+
+# What a CI job does for a pull request: deploy main to a fake once, then plan the pull request
+# against it. No workspace and no credential are needed.
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+
+git-repo-init
+
+# The pull request renames a job, adds one and removes one.
+git checkout -qb pr
+cat > databricks.yml <<EOF
+bundle:
+  name: fake-ci
+
+resources:
+  jobs:
+    keep:
+      name: keep
+    renamed:
+      name: new name
+    added:
+      name: added
+EOF
+git commit -qam 'Rename a job, add one, remove one'
+git checkout -q main
+
+title "Deploy main to the fake"
+trace $CLI bundle deploy
+
+title "The fake's state is ignored by git, so it survives the checkout"
+trace git status --porcelain --ignored .databricks
+trace git checkout -q pr
+
+title "Validate and plan the pull request against what main deployed"
+trace $CLI bundle validate
+trace $CLI bundle plan
+
+title "The same plan as an automation would read it"
+$CLI bundle plan -o json > pr.plan.json
+trace jq -c '.fake_workspace' pr.plan.json
+trace jq -c '.plan | to_entries | map({key, action: .value.action}) | sort_by(.key)' pr.plan.json
+
+assert_no_requests

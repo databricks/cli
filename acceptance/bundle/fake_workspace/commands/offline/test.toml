@@ -1,1 +1,1 @@
-Ignore = ["refschema.txt", "template-schema.json", "bitmap-schema.txt"]
+Ignore = ["refschema.txt", "template-schema.json", "bitmap-schema.txt", "bitmap-merged.txt", "bitmap-decoded.txt"]
