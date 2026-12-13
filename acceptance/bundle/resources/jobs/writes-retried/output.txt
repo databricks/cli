@@ -1,0 +1,55 @@
+
+=== A permissions create that keeps failing is sent three times
+
+>>> musterr deploy
+Bundle "jobs-writes-retried-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Error: cannot create resources.jobs.foo.permissions: Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/jobs/[JOB_ID]
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Files: 2 uploaded, 0 deleted
+
+>>> permission_puts
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+
+=== A permissions update that keeps failing is sent three times
+
+>>> musterr deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Warn: deploying resources.jobs.foo.permissions: retrying after 500 Internal Server Error from PUT /api/2.0/permissions/jobs/[JOB_ID]
+Error: cannot update resources.jobs.foo.permissions: updating id=/jobs/[JOB_ID]: Fault injected by test. (500 INTERNAL_ERROR)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/jobs/[JOB_ID]
+HTTP Status: 500 Internal Server Error
+API error_code: INTERNAL_ERROR
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+
+>>> permission_puts
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+PUT /api/2.0/permissions/jobs/[JOB_ID]
+
+=== A job update whose response is cut off is repeated
+
+>>> deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/jobs-writes-retried-[UNIQUE_NAME]/default/files...
+Warn: deploying resources.jobs.foo: retrying after response body: unexpected EOF
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --get //jobs/reset --del-field headers --del-field body --oneline
+{"method": "POST", "path": "/api/2.2/jobs/reset"}
+{"method": "POST", "path": "/api/2.2/jobs/reset"}

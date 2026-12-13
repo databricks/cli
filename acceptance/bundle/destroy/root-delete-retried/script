@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+root_deletes() {
+    print_requests.py --get //workspace/delete --del-field headers --oneline | jq -c 'select(.body.recursive == true) | .body.path'
+}
+
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+
+# Destroy deletes the bundle's root directory last. The delete lands but its answer is a 504; the
+# retry finds the directory gone, which counts as deleted.
+title "A 504 after the root directory was deleted"
+fault.py --after-handler --body-contains '"recursive":true' "POST /api/2.0/workspace/delete" 504 0 1
+trace $CLI bundle destroy --auto-approve
+# The delete that landed and the retry.
+trace root_deletes
+
+# The transport leaves a 408 alone, so only destroy's own retry of the delete recovers from it.
+title "A 408 after the root directory was deleted"
+trace $CLI bundle deploy > /dev/null 2>&1
+rm -f "$OUT_REQUESTS"
+fault.py --after-handler --body-contains '"recursive":true' "POST /api/2.0/workspace/delete" 408 0 1
+trace $CLI bundle destroy --auto-approve
+trace root_deletes

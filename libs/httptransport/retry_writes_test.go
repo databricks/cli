@@ -89,6 +89,22 @@ func TestRetryReadsRepeatsIdempotentWrites(t *testing.T) {
 			attempts: 1,
 		},
 		{
+			name:     "a delete that returns an operation is not repeated",
+			method:   http.MethodDelete,
+			path:     "/api/2.0/postgres/projects/x",
+			statuses: []int{500},
+			want:     500,
+			attempts: 1,
+		},
+		{
+			name:     "a listed delete is repeated",
+			method:   http.MethodDelete,
+			path:     "/api/2.1/unity-catalog/schemas/main.s",
+			statuses: []int{502, 200},
+			want:     200,
+			attempts: 2,
+		},
+		{
 			name:     "a permissions update is not repeated",
 			method:   http.MethodPatch,
 			path:     "/api/2.0/permissions/jobs/123",

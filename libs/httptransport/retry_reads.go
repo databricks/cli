@@ -339,14 +339,23 @@ func isRetriableRead(r *http.Request) bool {
 	return r.Body == nil || r.Body == http.NoBody
 }
 
+// retriedDeletes are the path prefixes of the DELETEs isRetriableWrite repeats. Each answers
+// with an empty body, so the empty answer of a retry that finds the target gone stands in for it.
+var retriedDeletes = []string{
+	"/api/2.1/unity-catalog/schemas/",
+	"/api/2.0/repos/",
+	"/api/2.0/alerts/",
+}
+
 // isRetriableWrite reports whether r is a write that leaves the same result however many times
 // it is applied, so that a failed attempt the backend may have applied can be sent again. Its
 // body must be replayable (GetBody), which the SDK gives every request whose body it holds in
 // memory.
 //
 // The writes are listed one by one rather than by method, since a POST or PATCH may add to what
-// is there. A DELETE is idempotent by definition; a retried one that finds the target gone
-// succeeds through [RetriedDelete].
+// is there. So are the DELETEs: a retried one that finds the target gone succeeds with an empty
+// answer, which is wrong for a DELETE that returns a long-running operation to wait on, such as
+// the postgres deletes.
 func isRetriableWrite(r *http.Request) bool {
 	if r.Body != nil && r.Body != http.NoBody && r.GetBody == nil {
 		return false
@@ -354,7 +363,7 @@ func isRetriableWrite(r *http.Request) bool {
 	path := r.URL.Path
 	switch r.Method {
 	case http.MethodDelete:
-		return true
+		return slices.ContainsFunc(retriedDeletes, func(prefix string) bool { return strings.HasPrefix(path, prefix) })
 	case http.MethodPut:
 		// Both replace what is there: an object's whole access control list, and the webhook
 		// trigger named in the body (an upsert).
