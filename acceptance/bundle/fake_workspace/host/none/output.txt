@@ -1,0 +1,34 @@
+
+>>> fake [CLI] bundle validate
+Using fake workspace "internal" in place of https://fake-workspace.test
+Name: fake-host-none
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-host-none/default
+
+Validation OK!
+
+>>> fake [CLI] bundle plan
+Using fake workspace "internal" in place of https://fake-workspace.test
+create jobs.foo
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of https://fake-workspace.test
+Bundle "fake-host-none" path: /Workspace/Users/[USERNAME]/.bundle/fake-host-none/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-host-none/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Real mode needs a host
+
+>>> musterr [CLI] bundle validate
+Error: failed during request visitor: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: config_file=[TEST_TMP_DIR]/.databrickscfg, databricks_cli_path=[CLI]. Env: DATABRICKS_CONFIG_FILE, DATABRICKS_CLI_PATH
+
+Name: fake-host-none
+Target: default
+
+Found 1 error

@@ -1,0 +1,7 @@
+bundle:
+  name: fake-host-none
+
+resources:
+  jobs:
+    foo:
+      name: foo
