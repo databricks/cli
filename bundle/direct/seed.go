@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/atomicfile"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structaccess"
@@ -99,16 +100,24 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 	for _, key := range order {
 		entry := source.State[key]
 
-		// A resource that cannot be created keeps its entry under its source ID. The target has
-		// nothing there, so the plan creates it if the config still has it and deletes it if not,
-		// as it would for a resource that is gone from the real workspace.
+		// An entry without an ID is a resource a recreate deleted and did not create again: the
+		// plan creates it, with or without the entry.
+		if entry.ID == "" {
+			continue
+		}
+
+		// A resource that cannot be created keeps its entry under its source ID, without its
+		// secrets. The target has nothing there, so the plan creates it if the config still has
+		// it and deletes it if not, as it would for a resource that is gone from the real
+		// workspace. An entry that cannot be read cannot be redacted, and is left out.
+		var redacted any
 		fail := func(err error) {
 			log.Warnf(ctx, "Seeding %s: %s", key, err)
 			report.Failed = append(report.Failed, SeedFailure{Key: key, Err: err})
-			if b.StateDB.GetResourceID(key) != "" || entry.ID == "" || seedDropsOnFailure[config.GetResourceTypeFromKey(key)] {
+			if redacted == nil || b.StateDB.GetResourceID(key) != "" || seedDropsOnFailure[config.GetResourceTypeFromKey(key)] {
 				return
 			}
-			if err := b.StateDB.SaveState(ctx, key, entry.ID, entry.State, entry.DependsOn); err != nil {
+			if err := b.StateDB.SaveState(ctx, key, entry.ID, redacted, entry.DependsOn); err != nil {
 				log.Warnf(ctx, "Seeding %s: keeping the source entry: %s", key, err)
 			}
 		}
@@ -124,6 +133,9 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 			continue
 		}
 		sourceStates[key] = sourceState
+		if kept, err := parseState(adapter.StateType(), entry.State); err == nil && zeroSensitiveFields(adapter, kept) == nil {
+			redacted = kept
+		}
 
 		addDependencyFields(ctx, report.IDs, entry, created, sourceStates)
 
@@ -164,8 +176,20 @@ func Seed(ctx context.Context, client *databricks.WorkspaceClient, source dstate
 		}
 	}
 
-	_, err = b.StateDB.Finalize(ctx)
-	return report, err
+	if _, err := b.StateDB.Finalize(ctx); err != nil {
+		return report, err
+	}
+
+	// A WAL without entries writes no file. The state of a seed that created nothing still
+	// carries the source's lineage and serial.
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		data, err := json.Marshal(dstate.NewDatabase(source.Lineage, source.Serial))
+		if err != nil {
+			return report, err
+		}
+		return report, atomicfile.Write(path, data, 0o600, atomicfile.MkDir(0o700))
+	}
+	return report, nil
 }
 
 // seedDropsOnFailure are the resource types whose entry is left out when their create fails.
@@ -179,7 +203,7 @@ var seedDropsOnFailure = map[string]bool{
 
 // minTranslatedIDLength keeps short IDs out of the translation: replacing "1" would also
 // replace a "1" that is data. IDs a workspace hands out are much longer.
-const minTranslatedIDLength = 6
+const minTranslatedIDLength = 10
 
 func addID(ids map[string]string, from, to string) {
 	if len(from) < minTranslatedIDLength || to == "" || from == to {

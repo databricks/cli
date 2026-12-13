@@ -14,6 +14,8 @@ compare_real_and_fake() {
     $CLI bundle plan -o json > LOG.real.json 2> LOG.real.err
     cat LOG.real.err | contains.py '!panic:' '!internal error' > /dev/null
 
+    # Cleared first, so that only check_recorder's own request can pass its check.
+    rm -f "$OUT_REQUESTS"
     check_recorder
     fake $CLI bundle plan -o json > LOG.fake.json 2> LOG.fake.err
     cat LOG.fake.err | contains.py '!panic:' '!internal error' > /dev/null

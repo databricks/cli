@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Compare two plans written by "bundle plan -o json": each resource must have the same action
-and the same set of changed field paths (changes whose action is not "skip").
+Compare two plans written by "bundle plan -o json": they must name the same resources, and
+each resource must have the same action, the same "gone" and "state_only" flags, and the same
+changed field paths with the same per-field actions (changes whose action is not "skip").
 
 Usage: compare_plans.py A.json B.json
 """
@@ -16,8 +17,11 @@ def load(path):
     result = {}
     for key, value in data["plan"].items():
         changes = value.get("changes") or {}
-        paths = sorted(p for p, c in changes.items() if (c or {}).get("action") not in (None, "skip"))
-        result[key] = (value.get("action"), paths)
+        fields = sorted(
+            (p, c.get("action")) for p, c in changes.items() if (c or {}).get("action") not in (None, "skip")
+        )
+        flags = {"gone": bool(value.get("gone")), "state_only": bool(value.get("state_only"))}
+        result[key] = (value.get("action"), fields, flags)
     return result
 
 
@@ -36,6 +40,9 @@ def main():
             diffs += 1
         if a[key][1] != b[key][1]:
             print(f"{key}: changed fields {a[key][1]} in {a_path}, {b[key][1]} in {b_path}")
+            diffs += 1
+        if a[key][2] != b[key][2]:
+            print(f"{key}: flags {a[key][2]} in {a_path}, {b[key][2]} in {b_path}")
             diffs += 1
     if diffs:
         sys.exit(1)

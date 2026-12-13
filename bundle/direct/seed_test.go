@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"math"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -136,10 +138,11 @@ func TestSeedReportsFailures(t *testing.T) {
 	assert.Len(t, report.Seeded, 3)
 
 	// What could not be created stays in the state under its source ID, so that a plan
-	// deletes it when the config no longer has it.
+	// deletes it when the config no longer has it. An entry of a type this CLI does not know
+	// cannot be redacted, and is left out.
 	state := readSeedTestState(t, path).State
-	assert.Len(t, state, 5)
-	assert.Equal(t, "x", state["resources.unknown_type.x"].ID)
+	assert.Len(t, state, 4)
+	assert.NotContains(t, state, "resources.unknown_type.x")
 	assert.Equal(t, "9876543210987", state["resources.job_runs.orphan"].ID)
 }
 
@@ -197,4 +200,37 @@ func TestSeedOrder(t *testing.T) {
 	state["resources.c"] = dstate.ResourceEntry{DependsOn: []deployplan.DependsOnEntry{{Node: "resources.a"}}}
 	_, err = seedOrder(state)
 	require.ErrorContains(t, err, "cycle")
+}
+
+func TestSeedLeavesOutFailedDashboard(t *testing.T) {
+	ctx := t.Context()
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	client := newSeedTestClient(t, server, "seed-dashboard")
+
+	// A file holds the dashboard's path, so the create fails. A check before planning reads
+	// every dashboard in the state and fails on a missing one, so the entry is left out and the
+	// plan creates the dashboard instead.
+	require.NoError(t, client.Workspace.MkdirsByPath(ctx, "/Workspace/Shared"))
+	require.NoError(t, client.Workspace.Import(ctx, workspace.Import{
+		Path:      "/Workspace/Shared/d.lvdash.json",
+		Content:   base64.StdEncoding.EncodeToString([]byte("{}")),
+		Format:    workspace.ImportFormatAuto,
+		Overwrite: true,
+	}))
+	source := dstate.NewDatabase("lineage", 1)
+	source.State["resources.dashboards.d"] = dstate.ResourceEntry{
+		ID:    "0123456789abcdef0123456789abcdef",
+		State: json.RawMessage(`{"display_name":"d","parent_path":"/Workspace/Shared","serialized_dashboard":"{}"}`),
+	}
+
+	path := filepath.Join(t.TempDir(), "resources.json")
+	report, err := Seed(ctx, client, source, path)
+	require.NoError(t, err)
+	require.Len(t, report.Failed, 1)
+	assert.Equal(t, "resources.dashboards.d", report.Failed[0].Key)
+	state := readSeedTestState(t, path)
+	assert.Empty(t, state.State)
+	assert.Equal(t, "lineage", state.Lineage)
+	assert.Equal(t, 1, state.Serial)
 }

@@ -13,6 +13,8 @@ find .databricks/bundle -type f -exec sha256sum {} + | sort > LOG.real_before
 DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE= $CLI bundle plan -o json > LOG.fake_plan.json 2>LOG.fake_plan.err
 cat LOG.fake_plan.err | contains.py '!panic:' '!internal error' 'Seeded fake workspace' > /dev/null
 verify_no_drift.py LOG.fake_plan.json
+# Also the same resources: a fake plan that leaves one out has no drift either.
+compare_plans.py LOG.planjson LOG.fake_plan.json
 
 if grep -q '# CAN_REMOVE' databricks.yml; then
     grep -v '# CAN_REMOVE' databricks.yml > databricks.yml.new

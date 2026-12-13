@@ -58,6 +58,17 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 
 	target := b.Config.Bundle.Target
 	realPath := b.RealLocalStateDir(ctx, bundle.ResourcesFilename)
+
+	// The record is part of the world: a world that was not saved has none, and is seeded again.
+	// A seeded fake needs nothing from the real state, so a problem with it is not an error.
+	if record, ok := world.Seeded(target); ok {
+		if header, err := readHeader(realPath); err == nil && record.Skipped == "" && (record.Lineage != header.Lineage || record.Serial != header.Serial) {
+			cmdio.LogString(ctx, fmt.Sprintf("The real deployment of target %q changed since fake workspace %q was seeded from it; to seed it again, delete %s", target, s.Mode.Name, s.Dir()))
+		}
+		return nil
+	}
+
+	// Read once: what is checked below is what is seeded.
 	data, err := os.ReadFile(realPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -70,12 +81,10 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		return diag.Errorf("seeding the fake workspace: reading %s: %s", realPath, err)
 	}
 
-	// The record is part of the world: a world that was not saved has none, and is seeded again.
-	if record, ok := world.Seeded(target); ok {
-		if record.Skipped == "" && (record.Lineage != header.Lineage || record.Serial != header.Serial) {
-			cmdio.LogString(ctx, fmt.Sprintf("The real deployment of target %q changed since fake workspace %q was seeded from it; to seed it again, delete %s", target, s.Mode.Name, s.Dir()))
-		}
-		return nil
+	// The seed removes and writes files in the fake's directory. Through a symlink or
+	// DATABRICKS_BUNDLE_TMP, that could be the real state's.
+	if err := checkSeparate(filepath.Dir(realPath), s.Dir()); err != nil {
+		return diag.FromErr(err)
 	}
 
 	// A deployment the fake will not take is recorded too, so that the reason is given once.
@@ -115,7 +124,15 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		}
 	}
 
-	msg, err := seed(ctx, b, s, world, realPath, evidence)
+	source, err := loadSource(ctx, data)
+	if err != nil {
+		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
+	}
+	if len(source.State) == 0 {
+		return skip("its local state holds no resources")
+	}
+
+	msg, err := seed(ctx, b, s, world, source, evidence)
 	if err != nil {
 		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
 	}
@@ -123,13 +140,8 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	return nil
 }
 
-func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world *testserver.FakeWorkspace, realPath string, evidence snapshotEvidence) (string, error) {
+func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world *testserver.FakeWorkspace, source dstate.Database, evidence snapshotEvidence) (string, error) {
 	target := b.Config.Bundle.Target
-
-	source, err := loadSource(ctx, realPath)
-	if err != nil {
-		return "", err
-	}
 
 	userName := evidence.userName
 	if userName == "" {
@@ -197,11 +209,7 @@ func seedLine(name, target string, seeded int, notSeeded []string, noUser, hostU
 
 // loadSource reads the real state through the state code, so that old layouts are migrated
 // and unknown features refused, on a copy: opening the real file could write it.
-func loadSource(ctx context.Context, realPath string) (dstate.Database, error) {
-	data, err := os.ReadFile(realPath)
-	if err != nil {
-		return dstate.Database{}, err
-	}
+func loadSource(ctx context.Context, data []byte) (dstate.Database, error) {
 	tmp, err := os.MkdirTemp("", "seed-source-")
 	if err != nil {
 		return dstate.Database{}, err
@@ -269,4 +277,31 @@ func userFromPaths(source dstate.Database) string {
 func isWithin(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func readHeader(path string) (dstate.Header, error) {
+	var header dstate.Header
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return header, err
+	}
+	err = json.Unmarshal(data, &header)
+	return header, err
+}
+
+// checkSeparate refuses a real state directory and a fake directory that are, once symlinks
+// are resolved, the same or one inside the other.
+func checkSeparate(realDir, fakeDir string) error {
+	realResolved, err := filepath.EvalSymlinks(realDir)
+	if err != nil {
+		return err
+	}
+	fakeResolved, err := filepath.EvalSymlinks(fakeDir)
+	if err != nil {
+		return err
+	}
+	if isWithin(realResolved, fakeResolved) || isWithin(fakeResolved, realResolved) {
+		return fmt.Errorf("fake workspace mode: the real local state %s and the fake's directory %s overlap; refusing to seed", realDir, fakeDir)
+	}
+	return nil
 }
