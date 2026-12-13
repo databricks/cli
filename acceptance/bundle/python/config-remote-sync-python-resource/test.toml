@@ -1,0 +1,5 @@
+EnvMatrix.PYDAB_VERSION = ["current"]
+# config-remote-sync does not support Windows.
+GOOS.windows = false
+
+Badness = "A remote edit of a field that Python code defines makes config-remote-sync fail on parsing resources.py as YAML, so the edit of the YAML-defined job is not saved either. Expected: the Python-defined change is skipped with a reason, like a change to a Python-defined task, and the YAML change is saved."

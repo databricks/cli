@@ -1,0 +1,15 @@
+bundle:
+  name: crs_python_resource
+
+python:
+  resources:
+    - "resources:load_resources"
+
+resources:
+  jobs:
+    yaml_job:
+      name: yaml-job
+      tasks:
+        - task_key: a
+          notebook_task:
+            notebook_path: /Users/x/a
