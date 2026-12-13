@@ -1,0 +1,18 @@
+envsubst < .databrickscfg > out && mv out .databrickscfg
+
+export DATABRICKS_CONFIG_FILE=.databrickscfg
+unset DATABRICKS_HOST
+unset DATABRICKS_TOKEN
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=my-fake
+
+trace $CLI bundle validate
+trace $CLI bundle deploy
+
+# The external fake keeps its state: a second command sees the job.
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
+
+# Every request the fake got carried the dummy token, never the profile's.
+title "Authorization headers the fake received"
+print_requests.py --get --dms --oneline // | jq -r '.headers.Authorization[]' | sort -u
