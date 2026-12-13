@@ -1,0 +1,20 @@
+bundle:
+  name: crs_python_mutator
+
+sync: {paths: []}
+
+python:
+  mutators:
+    - "mutators:tweak"
+
+resources:
+  jobs:
+    yaml_job:
+      name: yaml-job
+      description: defined in YAML
+      max_concurrent_runs: 2
+      tasks:
+        - task_key: a
+          timeout_seconds: 5
+          notebook_task:
+            notebook_path: /Users/x/a

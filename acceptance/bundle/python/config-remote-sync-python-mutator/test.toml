@@ -1,0 +1,6 @@
+# config-remote-sync does not support Windows.
+GOOS.windows = false
+
+Ignore = ["__pycache__", "databricks.yml.backup", "mutators.py.backup"]
+
+Badness = "Remote edits of fields that a Python mutator sets make config-remote-sync fail on parsing mutators.py as YAML, or write the edit into YAML where the mutator overrides it on the next deploy. Expected: those changes are skipped with a reason, and the edit of the field only YAML defines is saved."

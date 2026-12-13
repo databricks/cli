@@ -1,0 +1,20 @@
+trace uv run $UV_ARGS -q $CLI bundle deploy
+job_id="$(uv run $UV_ARGS -q read_id.py yaml_job)"
+
+# The mutator sets max_concurrent_runs, the task's timeout_seconds and email_notifications; only
+# description is YAML's alone.
+title "Edit the job remotely"
+edit_resource.py jobs $job_id <<PYEOF
+r["description"] = "edited remotely"
+r["max_concurrent_runs"] = 6
+r["tasks"][0]["timeout_seconds"] = 20
+r["email_notifications"]["on_success"] = ["b@example.com"]
+PYEOF
+
+# Run as the workspace UI runs it: the user sees only what the payload and the saved files say.
+title "Sync the job"
+cp databricks.yml databricks.yml.backup
+cp mutators.py mutators.py.backup
+trace uv run $UV_ARGS -q $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$job_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
+trace diff.py databricks.yml.backup databricks.yml
+trace diff.py mutators.py.backup mutators.py
