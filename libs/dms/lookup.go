@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"strconv"
+	"time"
 
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
@@ -26,8 +27,14 @@ import (
 // TODO: ask the service for a lookup by state path, so this is one round trip rather than two - a
 // workspace lookup to turn the node into an id, then a get by that id.
 func FetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePath string) (string, *bundledeployments.Deployment, error) {
+	return FetchDeploymentWithPause(ctx, w, statePath, retry.DefaultInterval)
+}
+
+// FetchDeploymentWithPause is FetchDeployment with pause between the attempts of each read, for a
+// caller whose failure only turns history off, such as BestEffortRetryPause's users.
+func FetchDeploymentWithPause(ctx context.Context, w *databricks.WorkspaceClient, statePath string, pause time.Duration) (string, *bundledeployments.Deployment, error) {
 	nodePath := path.Join(statePath, DeploymentNodeName)
-	obj, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*workspace.ObjectInfo, error) {
+	obj, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (*workspace.ObjectInfo, error) {
 		return w.Workspace.GetStatusByPath(ctx, nodePath)
 	})
 	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
@@ -37,7 +44,7 @@ func FetchDeployment(ctx context.Context, w *databricks.WorkspaceClient, statePa
 		return "", nil, fmt.Errorf("looking up deployment at %s: %w", nodePath, err)
 	}
 	deploymentID := strconv.FormatInt(obj.ObjectId, 10)
-	deployment, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*bundledeployments.Deployment, error) {
+	deployment, err := retry.WithPause(ctx, pause, retry.IsTransientRead, func(ctx context.Context) (*bundledeployments.Deployment, error) {
 		return w.BundleDeployments.GetDeployment(ctx, bundledeployments.GetDeploymentRequest{
 			Name: DeploymentName(deploymentID),
 		})

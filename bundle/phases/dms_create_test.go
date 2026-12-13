@@ -25,8 +25,11 @@ func TestCreateDeploymentRetriesShortlyWhenHistoryIsNotAuthoritative(t *testing.
 		creates++
 		return testserver.Response{StatusCode: http.StatusBadGateway, Body: "upstream connect error"}
 	})
+	// The lookup after each failed create fails too, so its retries also take the short pause.
+	lookups := 0
 	server.Handle("GET", "/api/2.0/workspace/get-status", func(testserver.Request) any {
-		return testserver.Response{StatusCode: http.StatusNotFound, Body: map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST"}}
+		lookups++
+		return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]string{"error_code": "INTERNAL_ERROR"}}
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
@@ -37,5 +40,6 @@ func TestCreateDeploymentRetriesShortlyWhenHistoryIsNotAuthoritative(t *testing.
 	_, err = createDeployment(t.Context(), b, dms.Metadata{})
 	require.Error(t, err)
 	assert.Equal(t, 1+retry.MaxRetries, creates)
+	assert.Positive(t, lookups)
 	assert.Less(t, time.Since(start), retry.DefaultInterval)
 }
