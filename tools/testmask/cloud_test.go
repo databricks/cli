@@ -14,36 +14,43 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// NeedsCloudRun repeats which tests the selection picks for the cloud run and which of them
+// the harness runs there. The selection is tested on the same cases
+// (TestFromDiffAgreesWithTestmask in acceptance/internal/selection), so a rule that changes
+// on one side fails the test of the other.
+func TestNeedsCloudRunAgreesWithTheSelection(t *testing.T) {
+	var shared struct {
+		Files map[string]string
+		Cases []struct {
+			Name     string
+			Changed  []string
+			CloudRun bool
+		}
+	}
+	_, err := toml.DecodeFile(filepath.Join("..", "..", "acceptance", "internal", "selection", "testdata", "cloud_run.toml"), &shared)
+	require.NoError(t, err)
+	require.NotEmpty(t, shared.Cases)
+
+	t.Chdir(t.TempDir())
+	for name, contents := range shared.Files {
+		writeFile(t, name, contents)
+	}
+
+	for _, tc := range shared.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			assert.Equal(t, tc.CloudRun, NeedsCloudRun(".", tc.Changed))
+		})
+	}
+}
+
+// What the selection does not decide: the cloud run also starts for a change to what it goes
+// through, and whenever the test.toml files do not say which tests it would run.
 func TestNeedsCloudRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	writeFile(t, "acceptance/bundle/cloud/script", "")
-	writeFile(t, "acceptance/bundle/cloud/test.toml", "Cloud = true\n")
-	writeFile(t, "acceptance/bundle/cloud/nested-local/script", "")
-	writeFile(t, "acceptance/bundle/cloud/nested-local/test.toml", "Cloud = false\n")
-
-	// A directory named script does not make a test, so its files belong to the test above.
-	writeFile(t, "acceptance/bundle/cloud/not-a-test/script/input.txt", "")
-	writeFile(t, "acceptance/bundle/cloud/not-a-test/test.toml", "Cloud = false\n")
-
 	writeFile(t, "acceptance/bundle/local/script", "")
-	writeFile(t, "acceptance/bundle/local/nested-cloud/script", "")
-	writeFile(t, "acceptance/bundle/local/nested-cloud/test.toml", "Cloud = true\n")
-
-	writeFile(t, "acceptance/bundle/enabled/test.toml", "Cloud = true\n")
-	writeFile(t, "acceptance/bundle/enabled/inherits/script", "")
-	writeFile(t, "acceptance/bundle/enabled/inherits/test.toml", "Badness = \"sets no Cloud\"\n")
-	writeFile(t, "acceptance/bundle/enabled/opted-out/script", "")
-	writeFile(t, "acceptance/bundle/enabled/opted-out/test.toml", "Cloud = false\n")
-
-	// The harness goes by test.toml, so an out.test.toml that was not regenerated is ignored.
-	writeFile(t, "acceptance/bundle/stale/script", "")
-	writeFile(t, "acceptance/bundle/stale/test.toml", "Cloud = true\n")
-	writeFile(t, "acceptance/bundle/stale/out.test.toml", "Cloud = false\n")
 
 	// The harness matches keys in any case; with two spellings in a file, either can win.
-	writeFile(t, "acceptance/bundle/lower-case/script", "")
-	writeFile(t, "acceptance/bundle/lower-case/test.toml", "cloud = true\n")
 	writeFile(t, "acceptance/bundle/two-spellings/script", "")
 	writeFile(t, "acceptance/bundle/two-spellings/test.toml", "Cloud = false\ncloud = true\n")
 
@@ -59,59 +66,11 @@ func TestNeedsCloudRun(t *testing.T) {
 	// Go code below acceptance/internal is the harness even in a directory that has a script.
 	writeFile(t, "acceptance/internal/fixture/script", "")
 
-	writeFile(t, "acceptance/bundle/script.prepare", "")
-	writeFile(t, "acceptance/bin/helper.py", "")
-
 	tests := []struct {
 		name  string
 		files []string
 		want  bool
 	}{
-		{
-			name:  "file of a cloud test",
-			files: []string{"acceptance/bundle/cloud/databricks.yml"},
-			want:  true,
-		},
-		{
-			name:  "file in a subdirectory of a cloud test",
-			files: []string{"acceptance/bundle/cloud/src/main.py"},
-			want:  true,
-		},
-		{
-			name:  "file below a directory named script",
-			files: []string{"acceptance/bundle/cloud/not-a-test/input.txt"},
-			want:  true,
-		},
-		{
-			name:  "file deleted from a cloud test",
-			files: []string{"acceptance/bundle/cloud/deleted.txt"},
-			want:  true,
-		},
-		{
-			name:  "cloud test among local-only ones",
-			files: []string{"acceptance/bundle/local/output.txt", "acceptance/bundle/cloud/output.txt"},
-			want:  true,
-		},
-		{
-			name:  "cloud test nested in a local-only one",
-			files: []string{"acceptance/bundle/local/nested-cloud/output.txt"},
-			want:  true,
-		},
-		{
-			name:  "test.toml above the test enables the cloud run",
-			files: []string{"acceptance/bundle/enabled/inherits/output.txt"},
-			want:  true,
-		},
-		{
-			name:  "test.toml enables the cloud run, out.test.toml is stale",
-			files: []string{"acceptance/bundle/stale/output.txt"},
-			want:  true,
-		},
-		{
-			name:  "test.toml spells Cloud in lower case",
-			files: []string{"acceptance/bundle/lower-case/output.txt"},
-			want:  true,
-		},
 		{
 			name:  "test.toml spells Cloud in two ways",
 			files: []string{"acceptance/bundle/two-spellings/output.txt"},
@@ -130,11 +89,6 @@ func TestNeedsCloudRun(t *testing.T) {
 		{
 			name:  "Cloud setting above a local-only test is not a boolean",
 			files: []string{"acceptance/bundle/not-a-boolean/local/output.txt"},
-			want:  true,
-		},
-		{
-			name:  "invariant config",
-			files: []string{"acceptance/bundle/invariant/configs/job.yml.tmpl"},
 			want:  true,
 		},
 		{
@@ -175,33 +129,6 @@ func TestNeedsCloudRun(t *testing.T) {
 		{
 			name:  "Go file of a local-only test",
 			files: []string{"acceptance/bundle/local/main.go"},
-		},
-		{
-			name:  "test.toml turns off the cloud run that one above it enables",
-			files: []string{"acceptance/bundle/enabled/opted-out/output.txt"},
-		},
-		{
-			name:  "file of a local-only test",
-			files: []string{"acceptance/bundle/local/output.txt"},
-		},
-		{
-			name:  "local-only test nested in a cloud one",
-			files: []string{"acceptance/bundle/cloud/nested-local/output.txt"},
-		},
-		{
-			name:  "file of a deleted test",
-			files: []string{"acceptance/bundle/deleted/script", "acceptance/bundle/deleted/test.toml"},
-		},
-		{
-			name:  "files shared by tests",
-			files: []string{"acceptance/bundle/script.prepare", "acceptance/bundle/test.toml", "acceptance/bin/helper.py", "acceptance/README.md", "acceptance/internal/ptytest/README.md"},
-		},
-		{
-			name:  "files outside acceptance",
-			files: []string{"bundle/config/root.go", "libs/acceptance/script", "tools/testmask/cloud.go"},
-		},
-		{
-			name: "no files",
 		},
 	}
 

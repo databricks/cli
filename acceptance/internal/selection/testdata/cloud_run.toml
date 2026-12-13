@@ -1,0 +1,135 @@
+# The PR cloud run takes the tests the selection picks (FromDiff) and runs those enabled for
+# cloud. tools/testmask skips the run when that would leave it no test, and tells by rules of
+# its own, since it cannot import this package. Both are tested on these cases, so a rule
+# that changes on one side fails the test of the other.
+#
+# Files is the checkout, by path from the repository root. A case lists the files that differ
+# from main and says whether the cloud run has a test to run.
+
+[Files]
+"acceptance/bundle/cloud/script" = ""
+"acceptance/bundle/cloud/test.toml" = "Cloud = true"
+"acceptance/bundle/cloud/nested-local/script" = ""
+"acceptance/bundle/cloud/nested-local/test.toml" = "Cloud = false"
+
+# A directory named script does not make a test, so its files belong to the test above.
+"acceptance/bundle/cloud/not-a-test/script/input.txt" = ""
+"acceptance/bundle/cloud/not-a-test/test.toml" = "Cloud = false"
+
+"acceptance/bundle/local/script" = ""
+"acceptance/bundle/local/nested-cloud/script" = ""
+"acceptance/bundle/local/nested-cloud/test.toml" = "Cloud = true"
+
+"acceptance/bundle/enabled/test.toml" = "Cloud = true"
+"acceptance/bundle/enabled/inherits/script" = ""
+"acceptance/bundle/enabled/inherits/test.toml" = 'Badness = "sets no Cloud"'
+"acceptance/bundle/enabled/opted-out/script" = ""
+"acceptance/bundle/enabled/opted-out/test.toml" = "Cloud = false"
+
+# The harness goes by test.toml, so an out.test.toml that was not regenerated is ignored.
+"acceptance/bundle/stale/script" = ""
+"acceptance/bundle/stale/test.toml" = "Cloud = true"
+"acceptance/bundle/stale/out.test.toml" = "Cloud = false"
+
+# The harness matches keys in any case.
+"acceptance/bundle/lower-case/script" = ""
+"acceptance/bundle/lower-case/test.toml" = "cloud = true"
+
+# An invariant test runs the configs its out.test.toml lists.
+"acceptance/bundle/invariant/test.toml" = "Cloud = true"
+"acceptance/bundle/invariant/no_drift/script" = ""
+"acceptance/bundle/invariant/no_drift/out.test.toml" = 'EnvMatrix.INPUT_CONFIG = ["job.yml.tmpl"]'
+
+"acceptance/bundle/script.prepare" = ""
+"acceptance/bin/helper.py" = ""
+
+[[Cases]]
+Name = "file of a cloud test"
+Changed = ["acceptance/bundle/cloud/databricks.yml"]
+CloudRun = true
+
+[[Cases]]
+Name = "file in a subdirectory of a cloud test"
+Changed = ["acceptance/bundle/cloud/src/main.py"]
+CloudRun = true
+
+[[Cases]]
+Name = "file next to a directory named script"
+Changed = ["acceptance/bundle/cloud/not-a-test/input.txt"]
+CloudRun = true
+
+[[Cases]]
+Name = "file deleted from a cloud test"
+Changed = ["acceptance/bundle/cloud/deleted.txt"]
+CloudRun = true
+
+[[Cases]]
+Name = "cloud test among local-only ones"
+Changed = ["acceptance/bundle/local/output.txt", "acceptance/bundle/cloud/output.txt"]
+CloudRun = true
+
+[[Cases]]
+Name = "cloud test nested in a local-only one"
+Changed = ["acceptance/bundle/local/nested-cloud/output.txt"]
+CloudRun = true
+
+[[Cases]]
+Name = "test.toml above the test enables the cloud run"
+Changed = ["acceptance/bundle/enabled/inherits/output.txt"]
+CloudRun = true
+
+[[Cases]]
+Name = "test.toml enables the cloud run, out.test.toml is stale"
+Changed = ["acceptance/bundle/stale/output.txt"]
+CloudRun = true
+
+[[Cases]]
+Name = "test.toml spells Cloud in lower case"
+Changed = ["acceptance/bundle/lower-case/output.txt"]
+CloudRun = true
+
+[[Cases]]
+Name = "invariant config"
+Changed = ["acceptance/bundle/invariant/configs/job.yml.tmpl"]
+CloudRun = true
+
+[[Cases]]
+Name = "test.toml turns off the cloud run that one above it enables"
+Changed = ["acceptance/bundle/enabled/opted-out/output.txt"]
+CloudRun = false
+
+[[Cases]]
+Name = "file of a local-only test"
+Changed = ["acceptance/bundle/local/output.txt"]
+CloudRun = false
+
+[[Cases]]
+Name = "local-only test nested in a cloud one"
+Changed = ["acceptance/bundle/cloud/nested-local/output.txt"]
+CloudRun = false
+
+[[Cases]]
+Name = "file of a deleted test"
+Changed = ["acceptance/bundle/deleted/script", "acceptance/bundle/deleted/test.toml"]
+CloudRun = false
+
+[[Cases]]
+Name = "files shared by tests"
+Changed = [
+  "acceptance/bundle/script.prepare",
+  "acceptance/bundle/test.toml",
+  "acceptance/bin/helper.py",
+  "acceptance/README.md",
+  "acceptance/internal/ptytest/README.md",
+]
+CloudRun = false
+
+[[Cases]]
+Name = "files outside acceptance"
+Changed = ["bundle/config/root.go", "libs/acceptance/script", "tools/testmask/cloud.go"]
+CloudRun = false
+
+[[Cases]]
+Name = "no files"
+Changed = []
+CloudRun = false

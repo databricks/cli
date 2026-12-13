@@ -1,15 +1,18 @@
 package selection_test
 
 import (
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 )
 
@@ -344,6 +347,59 @@ func TestFromDiffTiesAreAlphabetical(t *testing.T) {
 			names = append(names, test.Name())
 		}
 		assert.Equal(t, expected, names)
+	}
+}
+
+// tools/testmask skips the PR cloud run when the selection leaves it no test enabled for
+// cloud, and it tells by rules of its own. Its tests take the same cases
+// (TestNeedsCloudRunAgreesWithTheSelection): a case changed to fit a new rule here fails
+// there until tools/testmask/cloud.go follows.
+func TestFromDiffAgreesWithTestmask(t *testing.T) {
+	var shared struct {
+		Files map[string]string
+		Cases []struct {
+			Name     string
+			Changed  []string
+			CloudRun bool
+		}
+	}
+	_, err := toml.DecodeFile(filepath.Join("testdata", "cloud_run.toml"), &shared)
+	require.NoError(t, err)
+	require.NotEmpty(t, shared.Cases)
+
+	repo := t.TempDir()
+	for name, contents := range shared.Files {
+		path := filepath.Join(repo, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
+	}
+	// The harness finds the tests and loads their test.toml files from the acceptance directory.
+	t.Chdir(filepath.Join(repo, "acceptance"))
+	found, err := selection.FindTestDirs(".")
+	require.NoError(t, err)
+	dirs := map[string]bool{}
+	for _, dir := range found {
+		dirs[dir] = true
+	}
+
+	for _, tc := range shared.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			var lines []string
+			for _, file := range tc.Changed {
+				lines = append(lines, "M\t"+file)
+			}
+			result := selection.FromDiff(".", diffLines(lines...), dirs, math.MaxInt)
+
+			// On cloud, the harness skips a selected test unless its test.toml files set Cloud.
+			var cloud []string
+			for _, test := range result.Selected {
+				config, _ := internal.LoadConfig(t, test.Dir)
+				if config.Cloud != nil && *config.Cloud {
+					cloud = append(cloud, test.Name())
+				}
+			}
+			assert.Equal(t, tc.CloudRun, len(cloud) > 0, "cloud tests selected: %v", cloud)
+		})
 	}
 }
 

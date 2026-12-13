@@ -512,8 +512,8 @@ func markChanged(dirs changedDirs, dir, path string) *changedDir {
 // acceptance directory, read for the variants each test dir runs.
 //
 // tools/testmask/cloud.go repeats which files select a test, to skip the PR cloud run when it
-// has no test to run. A file that selects a test here must select one there too; keep the
-// two in sync.
+// has no test to run. A file that selects a test here must select one there too. Both are
+// tested on the cases in testdata/cloud_run.toml; add one for a new rule.
 func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 	dirs := changedDirs{}
 
