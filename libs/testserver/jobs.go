@@ -559,7 +559,9 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 			var notebookResult *string
 			var err error
 
-			if t.PythonWheelTask != nil {
+			if s.noTaskExecution {
+				err = errNoCodeInWorkspace
+			} else if t.PythonWheelTask != nil {
 				// Apply python_params override from RunNow request if provided
 				taskToExecute := t
 				if len(request.PythonParams) > 0 {
