@@ -1,6 +1,7 @@
 package direct
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config"
@@ -308,7 +308,7 @@ func seedOrder(state map[string]dstate.ResourceEntry) ([]string, error) {
 				deps = append(deps, dep.Node)
 			}
 		}
-		sort.Strings(deps)
+		slices.Sort(deps)
 		for _, dep := range deps {
 			if err := visit(dep); err != nil {
 				return err
@@ -335,11 +335,11 @@ func replaceIDs(raw json.RawMessage, ids map[string]string) json.RawMessage {
 	}
 	// Longest first: an ID that contains another is replaced as a whole.
 	from := slices.Collect(maps.Keys(ids))
-	sort.Slice(from, func(i, j int) bool {
-		if len(from[i]) != len(from[j]) {
-			return len(from[i]) > len(from[j])
+	slices.SortFunc(from, func(a, b string) int {
+		if len(a) != len(b) {
+			return cmp.Compare(len(b), len(a))
 		}
-		return from[i] < from[j]
+		return cmp.Compare(a, b)
 	})
 
 	out := make([]byte, 0, len(raw))

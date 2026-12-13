@@ -147,7 +147,7 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	hostKey := fakeworkspace.HostKey(s.Identity.Host)
 	for _, h := range evidence.hosts {
 		if fakeworkspace.HostKey(h) != hostKey {
-			return skip(fmt.Sprintf("its local state was deployed to %s", h))
+			return skip("its local state was deployed to " + h)
 		}
 	}
 
