@@ -31,6 +31,10 @@ type Plan struct {
 	// deploy --plan rejects a plan whose features differ from the target's (see process.go).
 	Features map[string]struct{} `json:"features,omitempty"`
 
+	// FakeWorkspace is set when the plan was made in fake workspace mode. Lineage and serial do not
+	// tell a fake from a real target (both are empty before a first deploy), so this does.
+	FakeWorkspace *FakeWorkspaceMarker `json:"fake_workspace,omitempty"`
+
 	Plan map[string]*PlanEntry `json:"plan,omitzero"`
 
 	// NotSelected is the number of resources removed by FilterToSelected via the

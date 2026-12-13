@@ -8,6 +8,10 @@ import (
 type UserFingerprint struct {
 	Host       string `json:"host"`
 	AuthHeader string `json:"auth_header"`
+
+	// FakeWorkspace is the fake's directory in fake workspace mode. A fake has the host of the
+	// workspace it stands in for, so without it real and fake entries would differ only by token.
+	FakeWorkspace string `json:"fake_workspace,omitempty"`
 }
 
 func (f *UserFingerprint) IsEmpty() bool {
@@ -15,10 +19,14 @@ func (f *UserFingerprint) IsEmpty() bool {
 }
 
 func (b *Bundle) GetUserFingerprint(ctx context.Context) UserFingerprint {
-	return UserFingerprint{
+	f := UserFingerprint{
 		Host:       b.WorkspaceClient(ctx).Config.Host,
 		AuthHeader: b.getAuthorizationHeader(ctx),
 	}
+	if b.fakeWorkspace != nil {
+		f.FakeWorkspace = b.fakeWorkspace.Dir()
+	}
+	return f
 }
 
 // getAuthorizationHeader extracts the Authorization header from the workspace client configuration.

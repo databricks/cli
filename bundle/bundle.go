@@ -403,6 +403,22 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 		panic("target not set")
 	}
 
+	// The mode comes from the environment, not from whether a session is set: a directory asked
+	// for before the session exists must not be the real one.
+	if fakeworkspace.GetMode(ctx).Enabled {
+		return filepath.Join(append([]string{b.fakeLocalStateDir(ctx)}, paths...)...)
+	}
+	return b.RealLocalStateDir(ctx, paths...)
+}
+
+// RealLocalStateDir returns the target's local state directory of real deployments, whatever the
+// mode: what GetLocalStateDir returns outside fake workspace mode. In fake workspace mode it is used
+// only to read, and only to seed a new fake from a real deployment's state; nothing writes there.
+func (b *Bundle) RealLocalStateDir(ctx context.Context, paths ...string) string {
+	if b.Config.Bundle.Target == "" {
+		panic("target not set")
+	}
+
 	cacheDirName, exists := env.TempDir(ctx)
 	if !exists || cacheDirName == "" {
 		cacheDirName = filepath.Join(
@@ -427,6 +443,36 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 	// Make directory if it doesn't exist yet.
 	dir := filepath.Join(parts...)
 	return dir
+}
+
+// fakeLocalStateDir is the target's local state directory in fake workspace mode. It belongs to
+// the fake the bundle's client talks to, so the client is built first if it has not been yet.
+// DATABRICKS_BUNDLE_TMP is not used: the state stays next to the fake's world, which also keeps
+// it apart from the real state that variable points to.
+func (b *Bundle) fakeLocalStateDir(ctx context.Context) string {
+	if b.fakeWorkspace == nil {
+		_, err := b.WorkspaceClientE(ctx)
+		if b.fakeWorkspace == nil {
+			// There is no error to return here, and falling back to the real directory would
+			// mix the fake's state with the real deployment's.
+			msg := fmt.Sprintf("fake workspace mode: the local state of target %q was requested before the fake workspace was opened", b.Config.Bundle.Target)
+			if err != nil {
+				msg += ": " + err.Error()
+			}
+			panic(msg)
+		}
+	}
+	return b.fakeWorkspace.BundleStateDir(b.Config.Bundle.Target)
+}
+
+// RealLocalStateRoots returns the directories that hold the local state of real deployments, for
+// every target: what RealLocalStateDir uses, without the target.
+func (b *Bundle) RealLocalStateRoots(ctx context.Context) []string {
+	roots := []string{filepath.Join(b.BundleRootPath, ".databricks", "bundle")}
+	if dir, ok := env.TempDir(ctx); ok && dir != "" {
+		roots = append(roots, dir)
+	}
+	return roots
 }
 
 // LocalStateDir returns directory to use for temporary files for this bundle.
