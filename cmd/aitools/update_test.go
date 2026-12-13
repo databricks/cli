@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1190,4 +1191,30 @@ func TestUpdateCheckScopesPluginInstalledOutsideAitools(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A global update never runs while an automatic run installs or updates the
+// same tools: it fails at once. A check writes nothing, so it still runs.
+func TestUpdateGlobalFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
+	noTelemetryAuth(t)
+	setupTestAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	calls := setupUpdateMock(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	unlock, ok := consent.TryLock(ctx)
+	require.True(t, ok)
+	t.Cleanup(unlock)
+
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "global"})
+	err := cmd.Execute()
+	// The message is the behavior: it tells the user what to do.
+	assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running; run this command again when it finishes")
+	assert.Empty(t, *calls)
+
+	check := NewUpdateCmd()
+	check.SetContext(ctx)
+	check.SetArgs([]string{"--scope", "global", "--check"})
+	assert.NoError(t, check.Execute())
 }

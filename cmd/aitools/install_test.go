@@ -2719,3 +2719,23 @@ func TestInstallRejectsGlobalOverProjectStateInHomeDir(t *testing.T) {
 		})
 	}
 }
+
+// A global install never runs while an automatic run installs or updates the
+// same tools: it fails at once and stores no consent.
+func TestInstallGlobalFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
+	isolateAgents(t, "CURSOR_AGENT", "1")
+	setupTestAgents(t)
+	t.Chdir(t.TempDir())
+	setupInstallMock(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	unlock, ok := consent.TryLock(ctx)
+	require.True(t, ok)
+	t.Cleanup(unlock)
+
+	ctx, err := runInstall(t, ctx, "--scope=global", "--skills-only")
+	// The message is the behavior: it tells the user what to do.
+	assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running; run this command again when it finishes")
+	state, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.Unknown, state.Consent())
+}

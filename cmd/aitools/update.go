@@ -144,6 +144,14 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		dir := globalDir
 		if scope == installer.ScopeProject {
 			dir = projectDir
+		} else if !f.check {
+			// Never update while an automatic run installs or updates the same
+			// tools. A check writes nothing, so it does not wait for one.
+			unlock, err := lockAutoInstall(ctx)
+			if err != nil {
+				return err
+			}
+			defer unlock()
 		}
 		state, err := installer.LoadState(dir)
 		if err != nil {

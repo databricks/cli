@@ -412,6 +412,13 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// the install starts, as after a "yes" at login or at apps init. The
 			// auto-updater keeps only the global scope up to date.
 			if scope == installer.ScopeGlobal {
+				// Never install while an automatic run installs or updates the
+				// same tools.
+				unlock, err := lockAutoInstall(ctx)
+				if err != nil {
+					return err
+				}
+				defer unlock()
 				storeInstallConsent(ctx)
 			}
 			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)

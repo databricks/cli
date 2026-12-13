@@ -1909,7 +1909,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 		if !agents.HasDatabricksToolingInstalled(ctx, installer.InstalledPluginAgents) {
 			agents.PrintSkillsTip(ctx)
 		}
-	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installer.InstallAllSkills); err != nil {
+	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installSkillsLocked); err != nil {
 		log.Warnf(ctx, "Skills recommendation failed: %v", err)
 	}
 
@@ -2349,4 +2349,15 @@ func isTextFile(path string) bool {
 		return true
 	}
 	return textBaseNames[filepath.Base(path)]
+}
+
+// installSkillsLocked installs the skills for every detected agent unless an
+// automatic run installs or updates the same tools, which holds the lock.
+func installSkillsLocked(ctx context.Context) error {
+	unlock, err := consent.Lock(ctx)
+	if err != nil {
+		return fmt.Errorf("an automatic installation of Databricks AI tools is running: %w", err)
+	}
+	defer unlock()
+	return installer.InstallAllSkills(ctx)
 }
