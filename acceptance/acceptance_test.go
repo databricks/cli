@@ -1226,6 +1226,10 @@ func runTest(t *testing.T,
 	pathFilter := preparePathFilter(config, customEnv)
 	sortLines := compileSortLines(t, config)
 	suppressLines := compileSuppressLines(t, config)
+	ignoreFakeWorkspace := ignoresFakeWorkspace(dir)
+	if ignoreFakeWorkspace {
+		suppressLines = append(suppressLines, fakeWorkspaceLine)
+	}
 
 	// output.txt lives in outputDir, not tmpDir, so the bundle sync never uploads it;
 	// compare it from there. Every run produces it, so compare it explicitly rather
@@ -1257,6 +1261,9 @@ func runTest(t *testing.T,
 		if _, ok := outputs[relPath]; ok {
 			continue
 		}
+		if ignoreFakeWorkspace && strings.HasPrefix(filepath.ToSlash(relPath), fakeWorkspaceStateDir) {
+			continue
+		}
 		if config.CompiledIgnoreObject.MatchesPath(relPath) && !strings.HasPrefix(relPath, "out") {
 			continue
 		}
@@ -1283,6 +1290,18 @@ func runTest(t *testing.T,
 	if len(unexpected) > 0 {
 		t.Error("Test produced unexpected files:\n" + strings.Join(unexpected, "\n"))
 	}
+}
+
+// The line fake workspace mode prints for each command, and where it keeps its state.
+var fakeWorkspaceLine = regexp.MustCompile(`^Using fake workspace "[^"]*" in place of \S+$`)
+
+const fakeWorkspaceStateDir = ".databricks/" + fakeworkspace.StateDirName + "/"
+
+// ignoresFakeWorkspace reports whether a -fakeworkspace run compares the test in dir without the
+// line and the state of fake workspace mode, which every test would otherwise show as a
+// difference. The tests of the mode itself, under bundle/fake_workspace, keep both.
+func ignoresFakeWorkspace(dir string) bool {
+	return FakeWorkspace && !strings.HasPrefix(filepath.ToSlash(dir)+"/", "bundle/fake_workspace/")
 }
 
 // truncateLines keeps at most maxLines lines of s, appending a note about how many were

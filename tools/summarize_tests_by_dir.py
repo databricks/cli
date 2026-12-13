@@ -12,14 +12,70 @@ Reads go test -json output (one event per line), for example from
 and prints one line per directory, cut to --depth path segments below TestAccept, then
 the failed tests. Only leaf tests count: a parent fails whenever one of its subtests does.
 EnvMatrix variants (path segments with "=") count separately but group with their directory.
+
+A failed test is labeled harness-only, with the reasons, when it depends on the harness's own
+test server: recorded requests, server stubs, faults, kills, hooks, a replayed Terraform state,
+curl or an old CLI release. A run in fake workspace mode cannot match such a test's output.
 """
 
 import argparse
+import re
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from summarize_failed_tests import last_action_by_key, load_events
 
 PREFIX = "TestAccept/"
+
+ACCEPTANCE_DIR = Path(__file__).resolve().parent.parent / "acceptance"
+
+# Found in a test's script, its script.prepare files or its test.toml files. The root
+# script.prepare only defines helpers, so calls to the ones that read the recording or reach the
+# server count instead.
+HARNESS_MARKERS = {
+    "recorded requests": re.compile(r"print_requests\.py|OUT_REQUESTS|print_telemetry_(events|bool_values)"),
+    "server stubs": re.compile(r"^\s*\[\[Server\]\]", re.MULTILINE),
+    "faults": re.compile(r"fault\.py|INJECT_ERROR"),
+    "kills": re.compile(r"kill_after\.py|kill_port\.py|KillCaller"),
+    "hooks": re.compile(r"hook\.py"),
+    "replayed Terraform state": re.compile(r"replay_tfstate\.py"),
+    "curl": re.compile(r"\bcurl\b|setup_custom_host"),
+    "old CLI": re.compile(r"\$\{?CLI_\d"),
+}
+
+# The tests of fake workspace mode itself: they use the recording to check the mode.
+FAKE_WORKSPACE_TESTS = "bundle/fake_workspace"
+
+RECORD_REQUESTS = re.compile(r"^\s*RecordRequests\s*=\s*(true|false)", re.MULTILINE)
+
+
+def harness_reasons(test_dir, root=ACCEPTANCE_DIR):
+    """Return why the test in test_dir (relative to root) depends on the harness's server.
+
+    RecordRequests is inherited, so the nearest test.toml that sets it decides.
+    """
+    if (test_dir + "/").startswith(FAKE_WORKSPACE_TESTS + "/"):
+        return []
+    reasons = set()
+    record_requests = None
+    path = root / test_dir
+    while True:
+        for name in ("script", "script.prepare", "test.toml"):
+            f = path / name
+            if not f.is_file() or (path == root and name == "script.prepare"):
+                continue
+            text = f.read_text(encoding="utf-8", errors="replace")
+            reasons.update(reason for reason, pattern in HARNESS_MARKERS.items() if pattern.search(text))
+            if name == "test.toml" and record_requests is None:
+                match = RECORD_REQUESTS.search(text)
+                if match:
+                    record_requests = match.group(1) == "true"
+        if path == root or root not in path.parents:
+            break
+        path = path.parent
+    if record_requests:
+        reasons.add("recorded requests")
+    return sorted(reasons)
 
 
 def leaf_results(events):
@@ -114,6 +170,24 @@ def render(counts, failed):
     return "\n".join(lines)
 
 
+def label_failed(failed, reasons_of):
+    """Label each failed test that depends on the harness's server, and count them.
+
+    >>> reasons = {"bundle/a": ["curl"], "bundle/b": []}
+    >>> label_failed(["bundle/a/DMS=true", "bundle/b"], lambda d: reasons[d])
+    (['bundle/a/DMS=true  [harness-only: curl]', 'bundle/b'], 1)
+    """
+    labeled = []
+    harness_only = 0
+    for name in failed:
+        reasons = reasons_of(directory_of(name, len(name)))
+        if reasons:
+            harness_only += 1
+            name += f"  [harness-only: {', '.join(reasons)}]"
+        labeled.append(name)
+    return labeled, harness_only
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("jsonfile", help="Path to the go test -json output")
@@ -123,7 +197,10 @@ def main():
     events = list(load_events(args.jsonfile))
     results = leaf_results(events)
     failed = sorted(name for name, action in results.items() if action == "fail")
-    print(render(summarize(results, args.depth), failed))
+    labeled, harness_only = label_failed(failed, harness_reasons)
+    print(render(summarize(results, args.depth), labeled))
+    if failed:
+        print(f"\n{len(failed)} failed, {harness_only} of them harness-only, {len(failed) - harness_only} other")
     others = failures_without_leaf(events, results)
     if others:
         print("\nFailed without a failed test (build error, panic or harness check):")
