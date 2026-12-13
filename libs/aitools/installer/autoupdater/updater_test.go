@@ -121,3 +121,31 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 	assert.Equal(t, []protos.AitoolsConsentOccasion{protos.AitoolsConsentOccasionExistingInstall}, consentOccasions)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
 }
+
+// A first install that ran in this process, such as the one after a "yes" at
+// `auth login`, is as fresh as it gets, and one that failed was just reported:
+// the run after the same command does nothing.
+func TestRunDoesNothingAfterAFirstInstallInThisProcess(t *testing.T) {
+	testutil.SetAgentEnv(t)
+	t.Cleanup(installer.ResetFirstInstallStarted)
+	home := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
+	ctx := env.WithUserHomeDir(t.Context(), home)
+	ctx = env.Set(ctx, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
+	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
+	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
+	_, err := consent.Set(ctx, consent.Given)
+	require.NoError(t, err)
+	require.NoError(t, installer.MarkInstalling(ctx, nil))
+
+	u := New(nil, Options{GateOn: func(context.Context, string) (bool, error) {
+		t.Error("the gate was looked up")
+		return true, nil
+	}})
+	require.NoError(t, u.Run(ctx))
+
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.State{Consented: true, Installing: true}, s)
+	assert.Empty(t, telemetry.BufferedEvents(ctx))
+}

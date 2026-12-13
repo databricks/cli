@@ -51,16 +51,6 @@ func TestCheckState(t *testing.T) {
 			in.State.LastVersion = "1.30.0"
 			in.State.LastRun = in.Now.Add(time.Minute)
 		}, want: needsGate},
-		{name: "same version, settled before the user agreed", modify: func(in *inputs) {
-			in.State.LastVersion = "1.30.0"
-			in.State.LastRun = in.Now
-			in.AgreedNow = true
-		}, want: needsGate},
-		{name: "older CLI after a newer one ran, the user agreed", modify: func(in *inputs) {
-			in.State.LastVersion = "1.31.0"
-			in.State.LastRun = in.Now.Add(-2 * CheckInterval)
-			in.AgreedNow = true
-		}, want: skip(reasonAlreadyRan)},
 		{name: "same version, failed before", modify: func(in *inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1}
 		}, want: needsGate},
@@ -82,14 +72,6 @@ func TestCheckState(t *testing.T) {
 		{name: "same version, retry due", modify: func(in *inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now.Add(-firstRetryDelay)}
 		}, want: needsGate},
-		{name: "same version, gate lookup failed before the user agreed", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: in.Now}
-			in.AgreedNow = true
-		}, want: needsGate},
-		{name: "same version, retries exhausted before the user agreed", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now.Add(-time.Hour)}
-			in.AgreedNow = true
-		}, want: skip(reasonRetriesExhausted)},
 		{name: "same version, retries exhausted while waiting", modify: func(in *inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now}
 		}, want: skip(reasonRetriesExhausted)},
@@ -204,36 +186,4 @@ func TestRetryDue(t *testing.T) {
 	}
 
 	assert.True(t, retryDue(consent.State{Attempts: 3}, last))
-}
-
-func TestEligible(t *testing.T) {
-	t.Parallel()
-	base := inputs{Version: "1.30.0", Now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
-	tests := []struct {
-		name   string
-		modify func(in *inputs)
-		want   bool
-	}{
-		{name: "eligible", modify: func(in *inputs) {}, want: true},
-		{name: "skipped command", modify: func(in *inputs) { in.SkippedCommand = true }},
-		{name: "Databricks Runtime", modify: func(in *inputs) { in.OnRuntime = true }},
-		{name: "cache disabled", modify: func(in *inputs) { in.CacheDisabled = true }},
-		{name: "development build", modify: func(in *inputs) { in.Version = "1.30.0-dev+abcdef123456" }},
-		{name: "root in a user's home", modify: func(in *inputs) { in.RootInUserHome = true }},
-		{name: "CI", modify: func(in *inputs) { in.CI = true }},
-		{name: "opt-out in the environment", modify: func(in *inputs) { in.OptedOut = true }},
-		{name: "stored consent", modify: func(in *inputs) { in.State.Consented = true }, want: true},
-		{name: "stored opt-out", modify: func(in *inputs) { in.State.OptedOut = true }, want: true},
-		{name: "settled version", modify: func(in *inputs) { in.State.LastVersion = "1.30.0" }, want: true},
-		{name: "newer version ran", modify: func(in *inputs) { in.State.LastVersion = "1.31.0" }, want: true},
-		{name: "retries used up", modify: func(in *inputs) { in.State = consent.State{LastVersion: "1.30.0", Attempts: MaxAttempts} }, want: true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			in := base
-			tc.modify(&in)
-			assert.Equal(t, tc.want, eligible(in))
-		})
-	}
 }

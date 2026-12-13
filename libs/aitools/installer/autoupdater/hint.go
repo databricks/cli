@@ -35,7 +35,7 @@ func (u *Updater) InstallsFor(ctx context.Context, exempt bool, agentName string
 	if in.State.ID != "" && installer.InHoldout(in.State.ID) {
 		return false
 	}
-	tools, err := u.planTools(quietContext(ctx), in.State, false)
+	tools, err := u.planTools(quietContext(ctx), in.State)
 	if err != nil {
 		return false
 	}

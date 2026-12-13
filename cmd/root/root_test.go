@@ -270,9 +270,9 @@ func TestExecuteReturnsSignalExitAfterCleanup(t *testing.T) {
 		RunE: func(*cobra.Command, []string) error { return nil },
 	})
 	cmd.SetErr(io.Discard)
-	err := executeWith(t.Context(), cmd, []string{"ok", "--log-file", logFile, "--log-level", "debug"}, func(context.Context, *cobra.Command) os.Signal {
+	err := executeWith(t.Context(), cmd, []string{"ok", "--log-file", logFile, "--log-level", "debug"}, hooks{afterCommand: func(context.Context, *cobra.Command) os.Signal {
 		return os.Interrupt
-	})
+	}})
 
 	exit, ok := errors.AsType[*SignalExit](err)
 	require.True(t, ok, "expected *SignalExit, got %v", err)

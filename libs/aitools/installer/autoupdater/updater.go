@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"runtime"
 	"strings"
 	"time"
 
@@ -31,7 +30,6 @@ const (
 	defaultInstallTimeout     = 60 * time.Second
 	defaultInstallNoticeDelay = 2 * time.Second
 
-	notInstalledAfterYes      = "  Databricks AI tools were not installed. To install them, run: databricks aitools install"
 	autoInstallNoticeCommands = "Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall"
 )
 
@@ -52,7 +50,6 @@ type Options struct {
 	GateTimeout        time.Duration
 	InstallTimeout     time.Duration
 	InstallNoticeDelay time.Duration
-	AgentCLIsStoppable *bool
 	UpdateSkills       func(ctx context.Context, src installer.ManifestSource, installed []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error)
 	PluginProbe        installer.PluginProbe
 }
@@ -69,7 +66,6 @@ type Updater struct {
 	gateTimeout        time.Duration
 	installTimeout     time.Duration
 	installNoticeDelay time.Duration
-	agentCLIsStoppable bool
 	updateSkills       func(ctx context.Context, src installer.ManifestSource, installed []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error)
 	pluginProbe        installer.PluginProbe
 }
@@ -85,7 +81,6 @@ func New(onboarding Onboarding, opts Options) *Updater {
 		gateTimeout:        opts.GateTimeout,
 		installTimeout:     opts.InstallTimeout,
 		installNoticeDelay: opts.InstallNoticeDelay,
-		agentCLIsStoppable: runtime.GOOS != "windows",
 		updateSkills:       opts.UpdateSkills,
 		pluginProbe:        opts.PluginProbe,
 	}
@@ -110,9 +105,6 @@ func New(onboarding Onboarding, opts Options) *Updater {
 	if u.installNoticeDelay == 0 {
 		u.installNoticeDelay = defaultInstallNoticeDelay
 	}
-	if opts.AgentCLIsStoppable != nil {
-		u.agentCLIsStoppable = *opts.AgentCLIsStoppable
-	}
 	if u.updateSkills == nil {
 		u.updateSkills = installer.UpdateSkills
 	}
@@ -134,33 +126,24 @@ func (u *Updater) Run(ctx context.Context) (err error) {
 			err = fmt.Errorf("auto-install: panic: %v", r)
 		}
 	}()
-	return u.run(ctx)
+	return u.runOnce(ctx)
 }
 
 func (u *Updater) collectInputs(ctx context.Context, skippedCommand bool) inputs {
 	return inputs{
 		Environment:    installer.ReadEnvironment(ctx, u.rootInUserHome),
 		SkippedCommand: skippedCommand,
-		AgreedNow:      loginAnswerOf(ctx).agreed(),
 		Now:            u.now(),
 	}
 }
 
-func (u *Updater) run(ctx context.Context) error {
-	agreed := loginAnswerOf(ctx).agreed()
-	if agreed {
-		cmdio.LogString(ctx, "")
-	}
-	installed, err := u.runOnce(ctx)
-	if ctx.Err() == nil && !installed && agreed {
-		cmdio.LogString(ctx, notInstalledAfterYes)
-	}
-	return err
-}
-
-func (u *Updater) runOnce(ctx context.Context) (bool, error) {
+func (u *Updater) runOnce(ctx context.Context) error {
 	if ctx.Err() != nil {
-		return false, errInterrupted
+		return errInterrupted
+	}
+	if installer.FirstInstallStarted() {
+		log.Debugf(ctx, "auto-install: skipped: a first install ran in this process")
+		return nil
 	}
 	in := u.collectInputs(ctx, false)
 	version := in.Version
@@ -168,42 +151,42 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		if r == reasonRootInUserHome {
 			log.Debugf(ctx, "auto-install: skipped: %s", r)
 		}
-		return false, nil
+		return nil
 	}
 	var err error
 	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
-		return false, err
+		return err
 	}
 	consentExistingInstall(ctx, &in)
 	decision := checkState(in)
 	if decision.Action == actionSkip {
 		log.Debugf(ctx, "auto-install: skipped: %s", decision.Reason)
-		return false, nil
+		return nil
 	}
 	if decision.Action == actionNeedsGate {
-		tools, err := u.planTools(quietContext(ctx), in.State, in.AgreedNow)
+		tools, err := u.planTools(quietContext(ctx), in.State)
 		if err == nil && tools.skip == protos.AitoolsAutoInstallOutcomeSkippedNoAgents {
 			log.Debugf(ctx, "auto-install: skipped: %s", tools.skipWhy)
-			return false, nil
+			return nil
 		}
 	}
 	if ctx.Err() != nil {
-		return false, errInterrupted
+		return errInterrupted
 	}
 
 	unlock, ok := consent.TryLock(ctx)
 	if !ok {
 		log.Debugf(ctx, "auto-install: skipped: another CLI process is running it")
-		return false, nil
+		return nil
 	}
 	defer unlock()
 
 	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
-		return false, err
+		return err
 	}
 	in.Now = u.now()
 	id := in.State.ID
@@ -211,7 +194,7 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		id, err = consent.EnsureID(ctx, u.newID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
-			return false, err
+			return err
 		}
 	}
 	inHoldout := installer.InHoldout(id)
@@ -222,21 +205,20 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		id:          id,
 		arm:         holdoutArm(inHoldout),
 		interactive: cmdio.HasTerminal(ctx) && useragent.AgentProvider() == "",
-		afterYes:    in.AgreedNow,
 		now:         in.Now,
 	}
 
 	decision = checkState(in)
 	if decision.Action == actionSkip {
 		log.Debugf(ctx, "auto-install: skipped: %s", decision.Reason)
-		return false, nil
+		return nil
 	}
 	if decision.Action == actionSettle {
 		run.settle(ctx, skipOutcomes[decision.Reason])
-		return false, nil
+		return nil
 	}
 	if ctx.Err() != nil {
-		return false, errInterrupted
+		return errInterrupted
 	}
 
 	on, err := u.lookupGate(ctx, version)
@@ -245,7 +227,7 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		if recErr := recordGateFailure(context.WithoutCancel(ctx), version, id, in.Now); recErr != nil {
 			log.Debugf(ctx, "auto-install: could not save the state: %v", recErr)
 		}
-		return false, err
+		return err
 	}
 	switch checkRollout(on, inHoldout) {
 	case rolloutGateOff:
@@ -253,10 +235,10 @@ func (u *Updater) runOnce(ctx context.Context) (bool, error) {
 		if recErr := settleState(context.WithoutCancel(ctx), version, id, in.Now); recErr != nil {
 			log.Debugf(ctx, "auto-install: could not save the state: %v", recErr)
 		}
-		return false, nil
+		return nil
 	case rolloutHoldout:
 		run.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedHoldout)
-		return false, nil
+		return nil
 	default:
 		return run.attempt(ctx, in.State)
 	}
@@ -278,7 +260,6 @@ type updateRun struct {
 	id          string
 	arm         protos.AitoolsHoldoutArm
 	interactive bool
-	afterYes    bool
 	now         time.Time
 }
 
@@ -320,39 +301,32 @@ func (t toolsPlan) installingNotice() string {
 	return "Installing Databricks AI tools for " + joinWithAnd(t.newAgentDisplayNames()) + "..."
 }
 
-func (u *Updater) planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPlan, error) {
-	globalDir, err := installer.GlobalSkillsDir(ctx)
+// planTools plans what a run does with the global installation: update it,
+// finish a first install that stopped partway, or make the first install of a
+// machine whose user consented with nothing installed. A run never installs a
+// plugin: it runs no agent CLI.
+func (u *Updater) planTools(ctx context.Context, prior consent.State) (toolsPlan, error) {
+	global, err := installer.FindGlobalTools(ctx, prior)
 	if err != nil {
 		return toolsPlan{}, err
 	}
-	existing, err := installer.LoadState(globalDir)
-	if err != nil {
-		return toolsPlan{}, err
+	if global.Installed != nil {
+		return toolsPlan{globalDir: global.Dir, existing: global.Installed}, nil
 	}
-	unfinished, err := isUnfinishedFirstInstall(prior, existing)
-	if err != nil {
-		return toolsPlan{}, err
-	}
-	if !u.agentCLIsStoppable {
-		plugins = false
-	}
-	if existing != nil && !unfinished {
-		return toolsPlan{globalDir: globalDir, existing: existing}, nil
-	}
-	if !unfinished && installer.HasUntrackedSkills(ctx, installer.ScopeGlobal) {
+	if global.Untracked {
 		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk"}, nil
 	}
 	if u.onboarding == nil {
 		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeSkippedNoAgents, skipWhy: "no first-install planner configured"}, nil
 	}
-	plan, err := u.onboarding.PlanFirstInstall(ctx, globalDir, prior, unfinished, plugins)
+	plan, err := u.onboarding.PlanFirstInstall(ctx, global.Dir, prior, global.Unfinished, false)
 	if err != nil {
 		return toolsPlan{}, err
 	}
 	if plan.Run == nil {
 		return toolsPlan{skip: plan.Skip, skipWhy: plan.SkipWhy}, nil
 	}
-	return toolsPlan{globalDir: globalDir, first: plan.Run}, nil
+	return toolsPlan{globalDir: global.Dir, first: plan.Run}, nil
 }
 
 func (u *Updater) executeTools(ctx context.Context, t toolsPlan) (installResult, error) {
@@ -363,7 +337,7 @@ func (u *Updater) executeTools(ctx context.Context, t toolsPlan) (installResult,
 	if t.existing != nil {
 		return u.updateGlobalSkills(ctx, t.globalDir, t.existing)
 	}
-	saveDigest := func() { saveInstallStateDigest(ctx, t.globalDir) }
+	saveDigest := func() { installer.SaveInstallStateDigest(ctx, t.globalDir) }
 	names, unfinished, err := t.first.Install(ctx, saveDigest)
 	return installResult{
 		outcome:    protos.AitoolsAutoInstallOutcomeInstalled,
@@ -372,43 +346,35 @@ func (u *Updater) executeTools(ctx context.Context, t toolsPlan) (installResult,
 	}, err
 }
 
-func (r updateRun) attempt(ctx context.Context, prior consent.State) (bool, error) {
+func (r updateRun) attempt(ctx context.Context, prior consent.State) error {
 	attempt := nextAttempt(prior, r.version, r.now)
 	qctx := quietContext(ctx)
-	tools, err := r.updater.planTools(qctx, prior, r.afterYes)
+	tools, err := r.updater.planTools(qctx, prior)
 	if ctx.Err() != nil {
-		return false, errInterrupted
+		return errInterrupted
 	}
 	started, recErr := startAttempt(ctx, r.version, attempt, r.id, r.now)
 	if recErr != nil {
 		log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", recErr)
-		return false, recErr
+		return recErr
 	}
 	if !started {
 		r.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedOptOut)
-		return false, nil
+		return nil
 	}
 	if err == nil && tools.fresh() {
-		err = markInstalling(ctx, tools.first.PluginAgents())
+		err = installer.MarkInstalling(ctx, tools.first.PluginAgents())
 	}
 	var result installResult
 	if err == nil {
-		if r.afterYes {
-			result, err = r.updater.installAfterLogin(ctx, qctx, tools)
-		} else {
-			result, err = r.updater.installAfterCommand(ctx, qctx, tools)
-		}
+		result, err = r.updater.installAfterCommand(ctx, qctx, tools)
 		if tools.fresh() && (err != nil || result.unfinished) {
-			saveInstallStateDigest(ctx, tools.globalDir)
+			installer.SaveInstallStateDigest(ctx, tools.globalDir)
 		}
-	}
-	reported, anyInstalled := false, false
-	if r.afterYes && tools.fresh() && ctx.Err() == nil {
-		reported, anyInstalled = tools.first.ReportAfterYes(ctx, err)
 	}
 	if _, refused := errors.AsType[*installer.RefusedError](err); refused {
 		log.Debugf(ctx, "auto-install: kept the installed tools: %v", err)
-		unfinished := tools.fresh() && (prior.Installing || installStateSaved(tools.globalDir))
+		unfinished := tools.fresh() && (prior.Installing || installer.InstallStateSaved(tools.globalDir))
 		result, err = installResult{outcome: protos.AitoolsAutoInstallOutcomeKept, unfinished: unfinished}, nil
 	}
 	if err != nil {
@@ -418,35 +384,17 @@ func (r updateRun) attempt(ctx context.Context, prior consent.State) (bool, erro
 		}
 		log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", attempt, MaxAttempts, err)
 		r.report(ctx, outcome, installer.ErrorCategory(err))
-		return anyInstalled, err
+		return err
 	}
 	if result.unfinished {
 		r.settleUnfinished(ctx, result.outcome)
 	} else {
 		r.settle(ctx, result.outcome)
 	}
-	if reported {
-		return anyInstalled, nil
-	}
 	if result.outcome == protos.AitoolsAutoInstallOutcomeInstalled && len(result.agents) > 0 {
 		printInstallNotice(ctx, result)
-		return true, nil
 	}
-	return false, nil
-}
-
-func (u *Updater) installAfterLogin(ctx, qctx context.Context, tools toolsPlan) (installResult, error) {
-	sp := cmdio.NewSpinner(ctx)
-	stopClose := context.AfterFunc(ctx, sp.Close)
-	defer stopClose()
-	defer sp.Close()
-	sp.Update(tools.installingNotice())
-	result, err := u.executeTools(qctx, tools)
-	sp.Close()
-	if ctx.Err() != nil && err == nil {
-		err = installer.WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
-	}
-	return result, err
+	return nil
 }
 
 func (u *Updater) installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installResult, error) {

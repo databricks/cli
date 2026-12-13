@@ -162,10 +162,10 @@ func flagErrorFunc(c *cobra.Command, err error) error {
 // [cobra.Command.SetArgs], nil args mean no arguments rather than the process
 // arguments.
 func execute(ctx context.Context, cmd *cobra.Command, args []string) error {
-	return executeWith(ctx, cmd, args, nil)
+	return executeWith(ctx, cmd, args, hooks{})
 }
 
-func executeWith(ctx context.Context, cmd *cobra.Command, args []string, after AfterCommand) (err error) {
+func executeWith(ctx context.Context, cmd *cobra.Command, args []string, hooks hooks) (err error) {
 	defer func() {
 		r := recover()
 
@@ -217,6 +217,8 @@ Stack Trace:
 	ctx = context.WithValue(ctx, ranCommandKey{}, &ran)
 	var deferredHint func(failed bool)
 	ctx = context.WithValue(ctx, deferredHintKey{}, &deferredHint)
+	login := &afterLoginSlot{fn: hooks.afterLogin}
+	ctx = context.WithValue(ctx, afterLoginKey{}, login)
 	// A command that hands the process to another program through execv never
 	// returns here, so its hint prints before the hand-off instead.
 	ctx = execv.WithBeforeHandOff(ctx, func() {
@@ -255,9 +257,11 @@ Stack Trace:
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
 	}
 
-	var caught os.Signal
-	if err == nil && ran && after != nil {
-		caught = after(cmd.Context(), cmd)
+	// A signal that stopped the AfterLogin hook ends the CLI without the
+	// post-command hook.
+	caught := login.signal
+	if err == nil && ran && hooks.afterCommand != nil && caught == nil {
+		caught = hooks.afterCommand(cmd.Context(), cmd)
 	}
 
 	// After the post-command hook, which runs only when the command succeeded,
@@ -294,9 +298,9 @@ Stack Trace:
 		log.Infof(ctx, "telemetry upload failed: %s", telemetryErr)
 	}
 
-	// The post-command hook caught a signal after the command succeeded. Return
-	// it as *SignalExit so main ends the CLI by it once deferred cleanup closes
-	// the log file.
+	// A hook caught a signal after the command succeeded. Return it as
+	// *SignalExit so main ends the CLI by it once deferred cleanup closes the
+	// log file.
 	if err == nil && caught != nil {
 		return &SignalExit{Signal: caught}
 	}

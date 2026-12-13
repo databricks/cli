@@ -38,11 +38,6 @@ func main() {
 	consent.InstallsFor = func(c *cobra.Command, agentName string) bool {
 		return updater.InstallsFor(c.Context(), isAutoUpdateExempt(c), agentName)
 	}
-	consent.AskAtLogin = func(c *cobra.Command, profile string) {
-		if ctx, a := updater.AskAtLogin(c.Context(), isAutoUpdateExempt(c), profile); a.Asked {
-			c.SetContext(ctx)
-		}
-	}
 
 	ctx := context.Background()
 	err := cmd.New(ctx,
@@ -50,13 +45,11 @@ func main() {
 			if isAutoUpdateExempt(c) {
 				return nil
 			}
-			if sig := autoupdater.LoginInterrupt(ctx); sig != nil {
-				return sig
-			}
 			sigCtx, stop := process.NotifyInterrupt(ctx, process.InterruptSignals()...)
 			_ = updater.Run(sigCtx)
 			return stop()
 		}),
+		root.WithAfterLogin(aitools.AskAtLogin),
 	).Execute(ctx, os.Args[1:])
 	if exit, ok := errors.AsType[*root.SignalExit](err); ok {
 		process.Raise(exit.Signal)

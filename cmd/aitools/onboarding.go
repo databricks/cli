@@ -15,24 +15,13 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// NewOnboarding returns the cmd/aitools implementation of autoupdater.Onboarding
-// used for first-run installations and the login consent question.
+// NewOnboarding returns the cmd/aitools implementation of autoupdater.Onboarding,
+// the first-install planning of a repair.
 func NewOnboarding() autoupdater.Onboarding {
 	return onboarding{}
 }
 
 type onboarding struct{}
-
-func (onboarding) AskConsent(ctx context.Context, names []string, profile string) autoupdater.LoginAnswer {
-	a := askConsent(ctx, names, profile)
-	return autoupdater.LoginAnswer{
-		Asked:    a.Asked,
-		Answer:   a.Answer,
-		Previous: a.Previous,
-		Stored:   a.Stored,
-		Signal:   a.Signal,
-	}
-}
 
 func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior consent.State, unfinished, plugins bool) (autoupdater.FirstInstallPlan, error) {
 	plan := buildPlan(ctx, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)

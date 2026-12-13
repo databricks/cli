@@ -55,8 +55,11 @@ func TestSchedulePersistence(t *testing.T) {
 	_, err := consent.EnsureID(ctx, "first")
 	require.NoError(t, err)
 
-	require.NoError(t, markInstalling(ctx, []string{"claude-code"}))
-	require.NoError(t, saveDigestState(ctx, "digest"))
+	require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) {
+		s.Installing = true
+		s.PluginAgents = []string{"claude-code"}
+		s.InstallStateDigest = "digest"
+	}))
 	started, err := startAttempt(ctx, "1.30.0", 1, "first", at)
 	require.NoError(t, err)
 	assert.True(t, started)
@@ -75,7 +78,6 @@ func TestSchedulePersistence(t *testing.T) {
 	s, err = consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: at.UTC(), ID: "first"}, s)
-	assert.True(t, gateLookupFailed(s, "1.30.0"))
 
 	_, err = consent.Set(ctx, consent.OptedOut)
 	require.NoError(t, err)

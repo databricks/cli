@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
@@ -32,21 +31,21 @@ import (
 // askedMarker is what stubAskAtLogin prints when the login asks.
 const askedMarker = "<asked about Databricks AI tools>"
 
-// askCalls records the calls of the stub of consent.AskAtLogin.
+// askCalls records the calls of the stub of askAboutAITools.
 type askCalls struct {
 	// profiles are the profiles that the calls named, one per call.
 	profiles []string
 }
 
-// stubAskAtLogin replaces consent.AskAtLogin, which main.go sets and
-// cmd/aitools implements, with one that prints askedMarker, and returns its
-// calls. The variable is global, so tests that call it must not run in
-// parallel.
+// stubAskAtLogin replaces askAboutAITools, which runs the root.AfterLogin
+// hook that main.go registers and cmd/aitools implements, with one that prints
+// askedMarker, and returns its calls. The variable is global, so tests that
+// call it must not run in parallel.
 func stubAskAtLogin(t *testing.T) *askCalls {
 	calls := &askCalls{}
-	prev := consent.AskAtLogin
-	t.Cleanup(func() { consent.AskAtLogin = prev })
-	consent.AskAtLogin = func(cmd *cobra.Command, profile string) {
+	prev := askAboutAITools
+	t.Cleanup(func() { askAboutAITools = prev })
+	askAboutAITools = func(cmd *cobra.Command, profile string) {
 		calls.profiles = append(calls.profiles, profile)
 		cmdio.LogString(cmd.Context(), askedMarker)
 	}
@@ -249,12 +248,10 @@ func TestLoginDeviceCodeWithoutATerminalDoesNotAsk(t *testing.T) {
 	assert.Empty(t, calls.profiles)
 }
 
-// Without the function that main.go sets, as in tests, the login asks nothing.
+// Without the hook that main.go registers, as in tests, the login asks
+// nothing.
 func TestLoginWithoutAskAtLogin(t *testing.T) {
 	skipAfterAPromptOnWindows(t)
-	prev := consent.AskAtLogin
-	t.Cleanup(func() { consent.AskAtLogin = prev })
-	consent.AskAtLogin = nil
 	server := newDeviceCodeServer(t)
 	tm := startDeviceCodeLogin(t, "", "--host", server.URL)
 	tm.WaitForScreen("Databricks profile name")

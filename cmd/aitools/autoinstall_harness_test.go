@@ -3,7 +3,6 @@ package aitools
 import (
 	"context"
 	"os"
-	"runtime"
 	"time"
 
 	"github.com/databricks/cli/libs/aitools/agents"
@@ -16,24 +15,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const notInstalledAfterYes = "  Databricks AI tools were not installed. To install them, run: databricks aitools install"
-
-// Test-only seams shared by the cmd/aitools end-to-end auto-update tests.
-// Production wires autoupdater.New(aitools.NewOnboarding(), autoupdater.Options{})
-// directly in main.go with no package globals.
+// Test-only seams of the auto-updater that the cmd/aitools end-to-end tests
+// build. Production wires autoupdater.New(aitools.NewOnboarding(),
+// autoupdater.Options{}) in main.go; the seams of the question and of the
+// install after a "yes" are in login.go.
 var (
-	gateTimeout        = time.Second
 	installTimeout     = 60 * time.Second
 	installNoticeDelay = 2 * time.Second
-	gateOn             = installer.GateOn
 	now                = time.Now
-	rootInUserHome     = installer.RootInUserHome
-	newID              = installer.NewID
-	agentCLIsStoppable = runtime.GOOS != "windows"
 )
 
 func testAutoUpdater() *autoupdater.Updater {
-	stoppable := agentCLIsStoppable
 	return autoupdater.New(NewOnboarding(), autoupdater.Options{
 		Now:                now,
 		GateOn:             gateOn,
@@ -42,7 +34,6 @@ func testAutoUpdater() *autoupdater.Updater {
 		GateTimeout:        gateTimeout,
 		InstallTimeout:     installTimeout,
 		InstallNoticeDelay: installNoticeDelay,
-		AgentCLIsStoppable: &stoppable,
 		UpdateSkills:       updateSkillsFn,
 		PluginProbe: installer.PluginProbe{
 			PluginInstalled:     pluginAlreadyInstalledFn,
@@ -63,15 +54,14 @@ func skipsAutoInstall(c *cobra.Command) bool {
 	return false
 }
 
-func AskAtLogin(cmd *cobra.Command, profile string) {
-	if ctx, a := testAutoUpdater().AskAtLogin(cmd.Context(), skipsAutoInstall(cmd), profile); a.Asked {
-		cmd.SetContext(ctx)
+// askAtLogin runs the question of AskAtLogin without the install after a
+// "yes".
+func askAtLogin(ctx context.Context, profile string) loginAnswer {
+	tools, ok := loginOffer(ctx)
+	if !ok {
+		return loginAnswer{}
 	}
-}
-
-func askAtLogin(ctx context.Context, skippedCommand bool, profile string) autoupdater.LoginAnswer {
-	_, a := testAutoUpdater().AskAtLogin(ctx, skippedCommand, profile)
-	return a
+	return askConsent(ctx, tools.newAgents(), profile)
 }
 
 func AutoInstallsFor(cmd *cobra.Command, agentName string) bool {
@@ -82,16 +72,13 @@ func autoUpdateAfterCommand(ctx context.Context, cmd *cobra.Command) os.Signal {
 	if skipsAutoInstall(cmd) {
 		return nil
 	}
-	if sig := autoupdater.LoginInterrupt(ctx); sig != nil {
-		return sig
-	}
 	sigCtx, stop := notifyInterrupt(ctx, process.InterruptSignals()...)
 	_ = testAutoUpdater().Run(sigCtx)
 	return stop()
 }
 
 func installStateDigest(s *installer.InstallState) (string, error) {
-	return autoupdater.InstallStateDigest(s)
+	return installer.InstallStateDigest(s)
 }
 
 type toolsPlan struct {
@@ -143,42 +130,14 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 }
 
 func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPlan, error) {
-	globalDir, err := installer.GlobalSkillsDir(ctx)
+	g, err := planGlobalTools(ctx, prior, plugins)
 	if err != nil {
 		return toolsPlan{}, err
 	}
-	existing, err := installer.LoadState(globalDir)
-	if err != nil {
-		return toolsPlan{}, err
+	tools := toolsPlan{globalDir: g.globalDir, existing: g.existing, skip: g.skip, skipWhy: g.skipWhy}
+	if g.run != nil {
+		tools.plan = g.run.plan
+		tools.pluginAgents = g.run.pluginAgents
 	}
-	unfinished := prior.Installing
-	if unfinished && existing != nil {
-		digest, err := autoupdater.InstallStateDigest(existing)
-		if err != nil {
-			return toolsPlan{}, err
-		}
-		unfinished = digest == prior.InstallStateDigest
-	}
-	if !agentCLIsStoppable {
-		plugins = false
-	}
-	if existing != nil && !unfinished {
-		return toolsPlan{globalDir: globalDir, existing: existing}, nil
-	}
-	if !unfinished && installer.HasUntrackedSkills(ctx, installer.ScopeGlobal) {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk"}, nil
-	}
-	planned, err := NewOnboarding().PlanFirstInstall(ctx, globalDir, prior, unfinished, plugins)
-	if err != nil {
-		return toolsPlan{}, err
-	}
-	if planned.Run == nil {
-		return toolsPlan{skip: planned.Skip, skipWhy: planned.SkipWhy}, nil
-	}
-	run := planned.Run.(*firstInstallRun)
-	return toolsPlan{
-		globalDir:    globalDir,
-		plan:         run.plan,
-		pluginAgents: run.pluginAgents,
-	}, nil
+	return tools, nil
 }

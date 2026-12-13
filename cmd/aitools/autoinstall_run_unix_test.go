@@ -96,10 +96,11 @@ func runAutoInstallSignalHelper() os.Signal {
 func runLoginSignalHelper() {
 	// The helper is a new process: it has the real clock, not the test's.
 	now = func() time.Time { return autoInstallTestNow }
-	consent.AskAtLogin = AskAtLogin
-	after := func(ctx context.Context, cmd *cobra.Command) os.Signal {
-		sig := autoUpdateAfterCommand(ctx, cmd)
-		for _, e := range telemetry.BufferedEvents(ctx) {
+	// A signal at the question ends the run before the post-command hook, so
+	// the login hook prints the consent events.
+	login := func(cmd *cobra.Command, profile string) os.Signal {
+		sig := AskAtLogin(cmd, profile)
+		for _, e := range telemetry.BufferedEvents(cmd.Context()) {
 			if c := e.AitoolsConsentEvent; c != nil {
 				fmt.Fprintf(os.Stderr, "consent event: %s %s %s\n", c.Occasion, c.Answer, c.Previous)
 			}
@@ -109,7 +110,7 @@ func runLoginSignalHelper() {
 	// TestMain has no *testing.T, so t.Context() is unavailable here.
 	//nolint:gocritic
 	ctx := context.Background()
-	cli := root.NewTree(ctx, root.WithAfterCommand(after))
+	cli := root.NewTree(ctx, root.WithAfterCommand(autoUpdateAfterCommand), root.WithAfterLogin(login))
 	cli.Add(newLoginStandIn())
 	cli.SetIn(cmdio.FakeTTYReader(os.Stdin))
 	cli.SetOut(cmdio.FakeTTY(io.Discard))

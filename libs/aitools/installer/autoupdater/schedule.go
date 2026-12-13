@@ -79,16 +79,3 @@ func recordUnfinished(ctx context.Context, version, id string, now time.Time) er
 		applyUnfinished(s, version, id, now)
 	})
 }
-
-func markInstalling(ctx context.Context, pluginAgents []string) error {
-	return consent.UpdateState(ctx, func(s *consent.State) {
-		s.Installing = true
-		s.PluginAgents = pluginAgents
-	})
-}
-
-func saveDigestState(ctx context.Context, digest string) error {
-	return consent.UpdateState(ctx, func(s *consent.State) {
-		s.InstallStateDigest = digest
-	})
-}

@@ -2,19 +2,17 @@ package autoupdater
 
 import (
 	"context"
-	"os"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// Onboarding is the narrow seam implemented by cmd/aitools for first-run
-// installations and the login consent question (which depend on cmd/aitools
-// interactive install/UI code and cmd/root.PendingAuth).
+// Onboarding is the seam cmd/aitools implements for the first-install planning
+// of a repair, which uses its install engine. A repair never installs a
+// plugin: it passes plugins=false.
 type Onboarding interface {
 	PlanFirstInstall(ctx context.Context, globalDir string, prior consent.State, unfinished, plugins bool) (FirstInstallPlan, error)
-	AskConsent(ctx context.Context, agentNames []string, profile string) LoginAnswer
 }
 
 // FirstInstallPlan is the result of planning a first-time global install.
@@ -30,19 +28,4 @@ type FirstInstall interface {
 	Agents() []*agents.Agent
 	PluginAgents() []string
 	Install(ctx context.Context, saveDigest func()) (installed []string, unfinished bool, err error)
-	ReportAfterYes(ctx context.Context, installErr error) (reported, anyInstalled bool)
-}
-
-// LoginAnswer is the result of showing the one-time consent question during
-// `databricks auth login`.
-type LoginAnswer struct {
-	Asked    bool
-	Answer   consent.Status
-	Previous consent.Status
-	Stored   bool
-	Signal   os.Signal
-}
-
-func (a LoginAnswer) agreed() bool {
-	return a.Stored && a.Answer == consent.Given
 }

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/databricks/cli/libs/aitools/installer/consent"
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
@@ -665,13 +665,10 @@ func loginAsksAboutAITools(namedProfile string, nonInteractive bool) bool {
 }
 
 // askAboutAITools asks the user about installing Databricks AI tools, where
-// that question applies. A login that showed it uploads its telemetry with
-// profile, the profile it saved (see consent.AskAtLogin). It never fails.
-func askAboutAITools(cmd *cobra.Command, profile string) {
-	if consent.AskAtLogin != nil {
-		consent.AskAtLogin(cmd, profile)
-	}
-}
+// that question applies, through the root.AfterLogin hook that main.go
+// registers. A login that showed it uploads its telemetry with profile, the
+// profile it saved. It never fails. Tests replace it.
+var askAboutAITools = root.RunAfterLogin
 
 // shouldPromptWorkspace reports whether the login flow should ask the user to
 // pick a workspace. We prompt when we have an account_id but no workspace_id

@@ -18,7 +18,6 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/installer/autoupdater"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
@@ -117,8 +116,7 @@ type loginRun struct {
 // error.
 func runLoginStandIn(t *testing.T, input string, stdinPiped bool) (loginRun, error) {
 	t.Cleanup(consent.ResetDeclined)
-	wireAskAtLogin(t)
-	cli := root.NewTree(t.Context(), root.WithAfterCommand(autoUpdateAfterCommand))
+	cli := root.NewTree(t.Context(), root.WithAfterCommand(autoUpdateAfterCommand), root.WithAfterLogin(AskAtLogin))
 	cli.Add(newLoginStandIn())
 	var out, errOut bytes.Buffer
 	in := strings.NewReader(input)
@@ -221,7 +219,7 @@ func TestAskAtLoginUploadsWithTheSavedProfile(t *testing.T) {
 			input, wantEvents := tc.input, tc.wantEvents
 			if input == "" {
 				input = "y\n"
-				wantEvents = []string{"consent AUTH_LOGIN_QUESTION CONSENTED UNKNOWN", "install AUTO_FIRST_RUN", "auto-install INSTALLED"}
+				wantEvents = []string{"consent AUTH_LOGIN_QUESTION CONSENTED UNKNOWN", "install AUTO_FIRST_RUN"}
 			}
 
 			run, err := runLoginStandIn(t, input, false)
@@ -378,9 +376,9 @@ func TestAskAtLoginInterruptedDoesNotWaitForTheUploadConfig(t *testing.T) {
 	cmd := &cobra.Command{Use: "login"}
 	cmd.SetContext(ctx)
 
-	AskAtLogin(cmd, "test")
+	sig := AskAtLogin(cmd, "test")
 
-	assert.Equal(t, os.Interrupt, autoupdater.LoginInterrupt(cmd.Context()))
+	assert.Equal(t, os.Interrupt, sig)
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerUnanswered, protos.AitoolsStoredConsentUnknown),
 	}, telemetry.BufferedEvents(ctx))

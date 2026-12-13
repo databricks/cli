@@ -45,7 +45,6 @@ type inputs struct {
 	SkippedCommand bool
 	State          consent.State
 	Now            time.Time
-	AgreedNow      bool
 }
 
 type stateAction int
@@ -86,9 +85,9 @@ func checkState(in inputs) stateDecision {
 		return stateDecision{Action: actionSkip, Reason: r}
 	}
 	switch {
-	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !gateLookupFailed(in.State, in.Version)):
+	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts >= MaxAttempts:
 		return stateDecision{Action: actionSkip, Reason: reasonRetriesExhausted}
-	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (inCycle(in.State, in.Version, in.Now) || in.CI || in.OptedOut || in.State.Consent() == consent.OptedOut):
+	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && (inCycle(in.State, in.Version, in.Now) || in.CI || in.OptedOut || in.State.Consent() == consent.OptedOut):
 		return stateDecision{Action: actionSkip, Reason: reasonAlreadyRan}
 	case in.State.LastVersion != "" && semver.Compare("v"+in.Version, "v"+in.State.LastVersion) < 0:
 		return stateDecision{Action: actionSkip, Reason: reasonAlreadyRan}
@@ -98,9 +97,8 @@ func checkState(in inputs) stateDecision {
 		return stateDecision{Action: actionSettle, Reason: reasonSkippedOptOut}
 	case in.State.Consent() == consent.Unknown:
 		return stateDecision{Action: actionSkip, Reason: reasonNoConsent}
-	// Attempts > 0 is load-bearing: with AgreedNow, a settled cycle
-	// (Attempts == 0) gets past reasonAlreadyRan, and retryDue shifts by
-	// Attempts-1, which panics when negative.
+	// Attempts > 0 is load-bearing: retryDue shifts by Attempts-1, which
+	// panics when negative.
 	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts > 0 && !retryDue(in.State, in.Now):
 		return stateDecision{Action: actionSkip, Reason: reasonRetryNotDue}
 	}
@@ -118,13 +116,6 @@ func checkRollout(gateOn, inHoldout bool) rolloutAction {
 		return rolloutHoldout
 	}
 	return rolloutRun
-}
-
-// eligible reports whether a run with in may auto-update at all, ignoring
-// in.State, the gate, and the holdout.
-func eligible(in inputs) bool {
-	in.State = consent.State{}
-	return checkState(in).Reason == reasonNoConsent
 }
 
 func inCycle(s consent.State, version string, now time.Time) bool {
@@ -149,8 +140,4 @@ func waited(ref, now time.Time, d time.Duration) bool {
 
 func retryDue(s consent.State, now time.Time) bool {
 	return waited(s.LastAttempt, now, firstRetryDelay<<(s.Attempts-1))
-}
-
-func gateLookupFailed(s consent.State, version string) bool {
-	return s.LastVersion == version && s.Attempts >= MaxAttempts && s.LastAttempt.IsZero()
 }
