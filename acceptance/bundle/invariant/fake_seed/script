@@ -1,0 +1,33 @@
+# Invariant to test: a fake workspace seeded from the local state of a deployment plans what the
+# deployment plans: no changes after deploy, and the same actions after a field is removed. The
+# real local state is not changed by fake workspace mode.
+
+invariant_setup
+
+invariant_deploy LOG.deploy $CLI bundle deploy
+
+invariant_verify_no_drift
+
+find .databricks/bundle -type f -exec sha256sum {} + | sort > LOG.real_before
+
+DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE= $CLI bundle plan -o json > LOG.fake_plan.json 2>LOG.fake_plan.err
+cat LOG.fake_plan.err | contains.py '!panic:' '!internal error' 'Seeded fake workspace' > /dev/null
+verify_no_drift.py LOG.fake_plan.json
+# Also the same resources: a fake plan that leaves one out has no drift either.
+compare_plans.py LOG.planjson LOG.fake_plan.json
+
+if grep -q '# CAN_REMOVE' databricks.yml; then
+    grep -v '# CAN_REMOVE' databricks.yml > databricks.yml.new
+    mv databricks.yml.new databricks.yml
+
+    $CLI bundle plan -o json > LOG.real_removed.json 2>LOG.real_removed.err
+    cat LOG.real_removed.err | contains.py '!panic:' '!internal error' > /dev/null
+
+    DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE= $CLI bundle plan -o json > LOG.fake_removed.json 2>LOG.fake_removed.err
+    cat LOG.fake_removed.err | contains.py '!panic:' '!internal error' > /dev/null
+
+    compare_plans.py LOG.real_removed.json LOG.fake_removed.json
+fi
+
+find .databricks/bundle -type f -exec sha256sum {} + | sort > LOG.real_after
+diff LOG.real_before LOG.real_after

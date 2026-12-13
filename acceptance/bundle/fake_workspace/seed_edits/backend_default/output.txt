@@ -1,0 +1,6 @@
+
+=== edit: set backend_type to the backend's default
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "default": 2 resources
+resources.secret_scopes.foo.permissions: skip
+resources.secret_scopes.foo: skip

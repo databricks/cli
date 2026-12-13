@@ -1,0 +1,13 @@
+# A fake deployed to before the real deployment existed keeps its own deployment: it is not
+# seeded over it.
+envsubst < databricks.yml.tmpl > databricks.yml
+trap seed_edits_cleanup EXIT
+
+title "deploy to the fake"
+trace fake $CLI bundle deploy
+
+title "deploy for real"
+$CLI bundle deploy &> LOG.deploy
+
+title "plan against the fake"
+trace fake $CLI bundle plan

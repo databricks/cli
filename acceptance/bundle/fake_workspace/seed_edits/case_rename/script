@@ -1,0 +1,8 @@
+# The backend stores UC names in lower case; lowering the name in the config changes nothing.
+envsubst < databricks.yml.tmpl > databricks.yml
+trap seed_edits_cleanup EXIT
+$CLI bundle deploy &> LOG.deploy
+
+title "edit: lower the case of the schema name"
+update_file.py databricks.yml MySCHEMA myschema
+compare_real_and_fake

@@ -13,6 +13,7 @@ import (
 	pythonmutator "github.com/databricks/cli/bundle/config/mutator/python"
 	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/deploy/metadata"
+	"github.com/databricks/cli/bundle/direct/dseed"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/trampoline"
@@ -60,6 +61,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Updates (typed): b.Cache (initializes cache for API responses)
 		// Initialize cache before any mutator that might need it
 		mutator.InitializeCache(),
+
+		// Reads (env): DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE (does nothing when unset)
+		// Seeds a new built-in fake workspace from the target's real local state, and makes it
+		// answer with the real deployment's user, so this runs before PopulateCurrentUser.
+		dseed.SeedFakeWorkspace(),
 
 		// Reads (typed): b.Config.Workspace.CurrentUser (checks if it's already set)
 		// Reads (typed): b.Cache (uses cache for current user API call)
