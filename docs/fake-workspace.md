@@ -51,7 +51,7 @@ Each workspace host has its own fake, kept in a directory under the bundle root:
 
 `<name>` is `internal` for the built-in fake. Outside a bundle, the directory is under the bundle root above the working directory, or under the working directory if there is none. Inside it, `world/` holds what the fake workspace contains and `bundle/<target>/` holds the bundle's local deployment state for this fake.
 
-The real local state in `.databricks/bundle/<target>/` is never written in this mode, and the normal mode never reads the fake's state.
+The real local state in `.databricks/bundle/<target>/` is never written in this mode, and the normal mode never reads the fake's state. If the CLI's config file lies inside the bundle's sync root, file sync does not upload it in this mode.
 
 To start over with an empty fake, delete its directory:
 
@@ -67,7 +67,7 @@ Only one command at a time can use a fake. A second command waits up to 10 secon
 
 These commands work against the fake:
 
-* `bundle` and `pipelines` commands. `bundle open` and `pipelines open` print the URL, which points at the real workspace, instead of opening a browser.
+* `bundle` and `pipelines` commands. `bundle open` and `pipelines open` print the URL instead of opening a browser: it is on the host the fake is used in place of, which need not exist.
 * The workspace API commands, such as `databricks jobs get`, `databricks current-user me` and `databricks workspace list`.
 * `fs`.
 * `api`, for workspace-level calls. Account-level calls, `--account`, and a path that names a host refuse.
@@ -79,17 +79,17 @@ Every other command refuses, with an error that names the command and the variab
 Error: "databricks auth login" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
 ```
 
-Among them: `account` commands, `auth`, `configure`, `sync`, `labs`, `ssh`, `psql`, the local development commands of `apps` (such as `apps init`, `apps logs`, `apps run-local`), `genie ask`, `version --check`, `bundle init` with the `app-appkit` template, and shell completion of command arguments. `apps deploy` in a project directory refuses unless `--skip-validation` is given, because its validation runs the project's build outside the fake.
+Among them: `account` commands, `auth`, `configure`, `sync`, `labs`, `ssh`, `psql`, the local development commands of `apps` (such as `apps init`, `apps logs`, `apps run-local`), `genie ask`, `version --check`, `bundle init` with the `app-appkit` template, and shell completion of command arguments.
 
 The CLI also sends no telemetry and does not install or recommend AI tools in this mode.
 
 ## Child processes
 
-Bundle scripts, artifact builds and the bundle's Python code run as usual and keep their network access, so that builds can download dependencies. Their environment is changed so that they cannot reach a real workspace with a credential the CLI was started with:
+Bundle scripts, artifact builds, the bundle's Python code and the project validation of `apps deploy` run as usual and keep their network access, so that builds can download dependencies. Their environment is changed so that they cannot reach a real workspace with a credential the CLI was started with:
 
 * `DATABRICKS_HOST` is `https://fake-workspace.test`, `DATABRICKS_TOKEN` is a dummy token and `DATABRICKS_AUTH_TYPE` is `pat`.
 * Every other `DATABRICKS_*` variable that selects or authenticates a workspace is empty.
-* `DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE` and `DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE_HOST` are passed on, so that a `databricks` command started by the child would use the same fake. It cannot do so while the command that started it is still running, because only one command at a time can use a fake.
+* `DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE` and `DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE_HOST` are passed on, and, when the fake answers as a service principal, `DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE_PRINCIPAL` with its application ID, so that a `databricks` command started by the child would use the same fake as the same identity. It cannot do so while the command that started it is still running, because only one command at a time can use a fake.
 * Variables that are not specific to Databricks, such as `ARM_*` or `GOOGLE_CREDENTIALS`, and `DATABRICKS_CONFIG_FILE` are left as they are.
 
 A template that `bundle init` fetches with `git` is fetched over the network as usual, without Databricks credentials.
