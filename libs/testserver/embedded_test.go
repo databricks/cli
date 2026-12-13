@@ -244,6 +244,36 @@ func TestEmbeddedStopWaitsForRequestsInFlight(t *testing.T) {
 	assert.ErrorContains(t, err, "the built-in fake workspace is closed")
 }
 
+func TestEmbeddedReportsTheWorkspaceID(t *testing.T) {
+	for _, tc := range []struct {
+		configured, want string
+	}{
+		{"1234567890123456", "1234567890123456"},
+		{"", "900800700600"},
+		{"none", "900800700600"},
+		{"0d2a2b6e-1b0c-4a5e-9a0e-3c1f2f4e5d6c", "900800700600"},
+	} {
+		t.Run(tc.configured, func(t *testing.T) {
+			e, err := NewEmbedded(t.Context(), EmbeddedOptions{Host: embeddedTestHost, WorkspaceID: tc.configured, Logf: t.Logf})
+			require.NoError(t, err)
+			t.Cleanup(e.Close)
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, embeddedTestHost+"/api/2.0/preview/scim/v2/Me", nil)
+			require.NoError(t, err)
+			resp, err := e.RoundTrip(req)
+			require.NoError(t, err)
+			resp.Body.Close()
+			assert.Equal(t, tc.want, resp.Header.Get("X-Databricks-Org-Id"))
+
+			_, body := call(t, e, http.MethodGet, embeddedTestHost+"/api/2.1/unity-catalog/current-metastore-assignment", "", "")
+			assert.Contains(t, body, `"workspace_id": `+tc.want)
+
+			_, body = call(t, e, http.MethodGet, embeddedTestHost+"/.well-known/databricks-config", "", "")
+			assert.Contains(t, body, `"workspace_id": "`+tc.want+`"`)
+		})
+	}
+}
+
 func jsonNumber(n int64) string {
 	data, _ := json.Marshal(n)
 	return string(data)

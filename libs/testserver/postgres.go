@@ -1368,7 +1368,7 @@ func (s *FakeWorkspace) withDataApiURLLocked(dataApi postgres.DataApi) postgres.
 	database := s.PostgresDatabases[dataApi.Parent]
 
 	status := *dataApi.Status
-	status.Url = fmt.Sprintf("https://%s/api/2.0/workspace/%d/rest/%s", endpoint.Status.Hosts.Host, TestWorkspaceID, database.Status.PostgresDatabase)
+	status.Url = fmt.Sprintf("https://%s/api/2.0/workspace/%d/rest/%s", endpoint.Status.Hosts.Host, s.WorkspaceID(), database.Status.PostgresDatabase)
 	dataApi.Status = &status
 	return dataApi
 }

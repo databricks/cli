@@ -1,0 +1,23 @@
+check_recorder
+
+# The fake reports the workspace ID the configuration names, as the workspace it stands in
+# for would, so that the check of the configured ID against the connected workspace passes.
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+
+title "Workspace ID from the environment"
+export DATABRICKS_WORKSPACE_ID=1234567890123456
+trace $CLI bundle deploy
+trace $CLI bundle summary -o json | jq -r '.resources.jobs.foo.url'
+
+title "Workspace ID from ?o= in the host"
+unset DATABRICKS_WORKSPACE_ID
+export DATABRICKS_HOST="$DATABRICKS_HOST/?o=2345678901234567"
+trace $CLI bundle summary -o json | jq -r '.resources.jobs.foo.url'
+
+title "No workspace ID: the test value"
+export DATABRICKS_HOST="${DATABRICKS_HOST%/?o=*}"
+trace $CLI bundle summary -o json | jq -r '.resources.jobs.foo.url'
+
+trace $CLI bundle destroy --auto-approve
+
+assert_no_requests
