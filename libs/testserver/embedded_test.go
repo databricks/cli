@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -167,6 +168,29 @@ func TestEmbeddedRoundTripKeepsRequest(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, "/api/2.0/workspace/get-status", req.URL.RawPath)
 	assert.Same(t, req, resp.Request)
+}
+
+func TestEmbeddedFilesEndpointsOfferNoPresignedURLs(t *testing.T) {
+	e := newTestEmbedded(t)
+	status, body := call(t, e, http.MethodGet, embeddedTestHost+"/api/2.0/fs/endpoints", "", "")
+	require.Equal(t, http.StatusOK, status, body)
+	assert.JSONEq(t, `{"endpoints": [{"api": "FILES_API", "api_version": "2.0", "multipart_upload_supported": false, "scheme": "https", "hostname": "my-workspace.test"}]}`, body)
+}
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("disk on fire") }
+
+func TestEmbeddedBodyReadErrorFailsRequest(t *testing.T) {
+	e := newTestEmbedded(t)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, embeddedTestHost+"/api/2.2/jobs/create", failingReader{})
+	require.NoError(t, err)
+	resp, err := e.RoundTrip(req)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	assert.ErrorContains(t, err, "disk on fire")
+	assert.Empty(t, e.Workspace().Jobs)
 }
 
 func jsonNumber(n int64) string {
