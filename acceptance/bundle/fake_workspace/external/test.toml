@@ -1,0 +1,4 @@
+Cloud = false
+RecordRequests = true
+IncludeRequestHeaders = ["Authorization"]
+Ignore = [".databricks"]

@@ -1,0 +1,11 @@
+# A profile with only a host and no token anywhere is enough.
+cat > "$DATABRICKS_CONFIG_FILE" <<EOF
+[only_host]
+host = https://only-host.test
+EOF
+
+trace fake $CLI bundle validate -p only_host
+trace fake $CLI bundle plan -p only_host
+trace fake $CLI bundle deploy -p only_host
+assert_no_requests
+trace find .databricks/fake-workspace/internal -mindepth 1 -maxdepth 1 -not -name _cache

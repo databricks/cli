@@ -284,7 +284,7 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req Request) any {
 		return Response{
-			Headers: map[string][]string{"X-Databricks-Org-Id": {strconv.Itoa(TestWorkspaceID)}},
+			Headers: map[string][]string{"X-Databricks-Org-Id": {strconv.FormatInt(req.Workspace.WorkspaceID(), 10)}},
 			Body:    req.Workspace.MeUser(req.Token),
 		}
 	})
@@ -503,7 +503,9 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.1/unity-catalog/current-metastore-assignment", func(req Request) any {
-		return TestMetastore
+		assignment := TestMetastore
+		assignment.WorkspaceId = req.Workspace.WorkspaceID()
+		return assignment
 	})
 
 	server.Handle("GET", "/api/2.1/unity-catalog/metastore_summary", func(req Request) any {
