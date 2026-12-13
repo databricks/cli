@@ -23,4 +23,4 @@ Using fake workspace "internal" in place of [DATABRICKS_URL]
 === Account commands refuse
 
 >>> musterr fake [CLI] account users list
-Error: "databricks account users list" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): account-level commands are not supported
+Error: "databricks account users list" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
