@@ -1,0 +1,1 @@
+* The skills install after a "yes" at `databricks apps init` now skips an agent that already has the databricks plugin, instead of showing every skill twice, and prints the same steps as `databricks aitools install` for an agent that did not get the skills. ([#8801](https://github.com/databricks/cli/pull/8801))

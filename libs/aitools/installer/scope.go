@@ -12,7 +12,7 @@ const (
 	AgentScopeProject = "project"
 )
 
-// mapAgentScope maps the CLI scope (global/project) to an agent's own plugin
+// MapAgentScope maps the CLI scope (global/project) to an agent's own plugin
 // scope. CLI global maps to the agent's user scope. CLI project maps to the
 // agent's project scope only when its plugin supports it (Claude today); other
 // agents are skipped with a reason rather than silently falling back to user

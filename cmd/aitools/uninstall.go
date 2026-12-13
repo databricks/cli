@@ -159,7 +159,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 				}
 				if len(failures) > 0 {
 					// Only unknown-agent records: warned about above.
-					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ClassifyInstallError(failures[0]))
+					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ErrorCategory(failures[0]))
 					return nil
 				}
 				// E.g. --agents names agents that have none of the skills.

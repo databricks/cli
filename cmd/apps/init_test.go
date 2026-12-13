@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/apps/manifest"
 	"github.com/databricks/cli/libs/apps/pkgmanager"
@@ -1829,13 +1830,13 @@ func TestSelfExecEnvCarriesBothMarkers(t *testing.T) {
 
 // The skills install of apps init never runs while an automatic run installs
 // or updates the same tools: it fails at once.
-func TestInstallSkillsAfterYesFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
+func TestInstallAfterAppsInitYesFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
 	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 	unlock, ok := consent.TryLock(ctx)
 	require.True(t, ok)
 	t.Cleanup(unlock)
 
-	err := installSkillsAfterYes(ctx)
+	err := installer.InstallAfterAppsInitYes(ctx)
 	// The message is the behavior: it says why nothing was installed.
 	assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running")
 }

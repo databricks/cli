@@ -2,6 +2,7 @@ package installer
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"maps"
@@ -15,8 +16,9 @@ import (
 )
 
 // updateGlobal updates the skill files of the installed global tools of plan,
-// keeping user-modified skills and refusing downgrades. It runs no agent CLI,
-// so the run fits the install timeout. The caller holds the run lock.
+// keeping user-modified skills and refusing downgrades: a refused update keeps
+// the installed tools. It runs no agent CLI, so the run fits the install
+// timeout. The caller holds the run lock.
 func (u *AutoUpdater) updateGlobal(ctx context.Context, plan GlobalPlan) (autoResult, error) {
 	_, err := Updater{
 		Scopes:       []string{ScopeGlobal},
@@ -26,6 +28,10 @@ func (u *AutoUpdater) updateGlobal(ctx context.Context, plan GlobalPlan) (autoRe
 		Source:       &GitHubManifestSource{},
 		Deps:         u.deps,
 	}.update(ctx, true)
+	if _, refused := errors.AsType[*RefusedError](err); refused {
+		log.Debugf(ctx, "auto-install: kept the installed tools: %v", err)
+		return autoResult{outcome: protos.AitoolsAutoInstallOutcomeKept}, nil
+	}
 	if err != nil {
 		return autoResult{}, err
 	}

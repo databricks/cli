@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"golang.org/x/mod/semver"
 	"golang.org/x/sync/errgroup"
 )
@@ -619,33 +620,27 @@ func resolveSkills(ctx context.Context, manifestSkills map[string]SkillMeta, opt
 	return result, nil
 }
 
-// InstallAllSkills fetches the manifest and installs all skills for detected agents.
-// The signature is func(context.Context) error to satisfy the callback in cmd/apps/init.go.
-// Agents that did not get the skills are printed with a step to fix them,
-// not returned.
-func InstallAllSkills(ctx context.Context) error {
-	installed := agents.DetectInstalled(ctx)
-	if len(installed) == 0 {
-		printNoAgentsDetected(ctx)
-		return nil
-	}
-
-	PrintInstallingFor(ctx, installed)
-	src := &GitHubManifestSource{}
-	err := InstallSkillsForAgents(ctx, src, installed, InstallOptions{})
-	// An optional setup step (apps init) has nothing to install; that is no
-	// failure for it.
+// InstallAfterAppsInitYes gives skill files to every detected agent after a
+// "yes" at the question of `apps init`, and stores the consent to keep the
+// tools up to date. Installing the skills is an optional step of apps init, so
+// a run that installed nothing and printed why, such as a release without a
+// skill this CLI can install, is no failure.
+func InstallAfterAppsInitYes(ctx context.Context) error {
+	deps := DefaultDeps()
+	_, err := Installer{
+		Plan:           BuildPlan(ctx, deps, agents.DetectInstalled(ctx), ScopeGlobal, true, false),
+		Options:        InstallOptions{Scope: ScopeGlobal},
+		Rerun:          InstallInvocation{Scope: ScopeGlobal, SkillsOnly: true},
+		Occasion:       protos.AitoolsConsentOccasionAppsInitQuestion,
+		NoInstallEvent: true,
+		Source:         &GitHubManifestSource{},
+		Deps:           deps,
+	}.Run(ctx)
 	if errors.Is(err, ErrNoSkillsResolved) {
 		cmdio.LogString(ctx, NoSkillsResolvedMessage)
 		return nil
 	}
-	// The caller's warning would name no agent and no step, so each agent
-	// that did not get the skills is reported here with its own step.
-	if agentsErr, ok := errors.AsType[*AgentSkillsError](err); ok {
-		for _, f := range agentsErr.Failures {
-			cmdio.LogString(ctx, cmdio.Yellow(ctx, f.Notice()))
-			cmdio.LogString(ctx, fmt.Sprintf("  Fix the error above, then run 'databricks aitools install --scope=global --agents=%s --skills-only'.", f.Agent.Name))
-		}
+	if _, ok := errors.AsType[*AgentErrors](err); ok {
 		return nil
 	}
 	return err
@@ -658,13 +653,6 @@ func PrintInstallingFor(ctx context.Context, targetAgents []*agents.Agent) {
 		names[i] = a.DisplayName
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Installing Databricks skills for %s...", strings.Join(names, ", ")))
-}
-
-func printNoAgentsDetected(ctx context.Context) {
-	cmdio.LogString(ctx, cmdio.Yellow(ctx, "No supported coding agents detected."))
-	cmdio.LogString(ctx, "")
-	cmdio.LogString(ctx, "Supported agents: "+strings.Join(agents.SupportedNames(), ", "))
-	cmdio.LogString(ctx, "Please install at least one coding agent first.")
 }
 
 // hasSkillsOnDisk checks if a directory contains subdirectories starting with "databricks".

@@ -1166,7 +1166,7 @@ func TestExecutePlanNoSkillsToInstall(t *testing.T) {
 	assert.Equal(t, agents.NameCursor, outcomes[1].Agent.Name)
 	assert.Equal(t, installer.OutcomeSkipped, outcomes[1].Status)
 	// Same category the run's error gets when no plugin was installed.
-	assert.Equal(t, installer.ClassifyInstallError(installer.ErrNoSkillsResolved), outcomes[1].ErrorCategory)
+	assert.Equal(t, installer.ErrorCategory(installer.ErrNoSkillsResolved), outcomes[1].ErrorCategory)
 	assert.NotEmpty(t, outcomes[1].ErrorCategory)
 	assert.Contains(t, stderr.String(), "Skipped Cursor: no skills to install")
 	assert.Contains(t, stderr.String(), "  No skill in this release can be installed by this CLI.")
@@ -1578,7 +1578,7 @@ func TestExecutePlanSkillsAndStateWriteFailuresAreJoined(t *testing.T) {
 	assert.Equal(t, skillsErr.Error()+"\n"+stateErr.Error(), err.Error())
 	// The category is picked by error type, not by order: the typed state
 	// error outranks the untyped skills error.
-	assert.Equal(t, protos.AitoolsErrorCategoryStateInvalid, installer.ClassifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryStateInvalid, installer.ErrorCategory(err))
 }
 
 // --- RunE: skills-only path (config-dir detection, no plugin) ---

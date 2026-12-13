@@ -46,9 +46,11 @@ func TestUpdateGlobalSkillsRespectsOptionsAndRefusal(t *testing.T) {
 	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, result.outcome)
 	assert.Empty(t, result.agents)
 
+	// A refused update keeps the installed tools.
 	updateErr = &RefusedError{Err: errors.New("keeping the installed skills")}
-	_, err = u.updateGlobal(ctx, GlobalPlan{Dir: globalDir, Installed: before})
-	assert.ErrorAs(t, err, new(*RefusedError))
+	result, err = u.updateGlobal(ctx, GlobalPlan{Dir: globalDir, Installed: before})
+	require.NoError(t, err)
+	assert.Equal(t, protos.AitoolsAutoInstallOutcomeKept, result.outcome)
 }
 
 func TestUpdateGlobalSkillsFromHomeWithProjectState(t *testing.T) {

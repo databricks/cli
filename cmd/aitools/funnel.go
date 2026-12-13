@@ -84,7 +84,7 @@ func (f *commandFunnel) finish(ctx context.Context, err error) {
 	case errors.Is(err, installer.ErrNoAgentsSelected):
 		f.finishWith(ctx, protos.AitoolsCommandOutcomeCancelled, protos.AitoolsErrorCategoryUnspecified)
 	default:
-		f.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ClassifyInstallError(err))
+		f.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ErrorCategory(err))
 	}
 }
 

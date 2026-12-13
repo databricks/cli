@@ -122,7 +122,11 @@ func (u *AutoUpdater) Run(ctx context.Context) (err error) {
 		return err
 	}
 	defer r.unlock()
-	return r.attempt(ctx)
+	plan, due, err := r.check(ctx)
+	if !due {
+		return err
+	}
+	return r.update(ctx, plan)
 }
 
 func (u *AutoUpdater) collectInputs(ctx context.Context, skippedCommand bool) inputs {
@@ -225,6 +229,7 @@ func (u *AutoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, erro
 	case actionSettle:
 		r.settle(ctx, skipOutcomes[decision.Reason])
 		return nil, nil
+	case actionNeedsGate:
 	}
 	if ctx.Err() != nil {
 		return nil, errInterrupted
@@ -247,6 +252,7 @@ func (u *AutoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, erro
 	case rolloutHoldout:
 		r.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedHoldout)
 		return nil, nil
+	case rolloutRun:
 	}
 	return r, nil
 }
@@ -272,9 +278,11 @@ type autoRun struct {
 	// prior is the state read under the run lock.
 	prior  consent.State
 	unlock func()
+	// attempt is the number of the attempt that check records.
+	attempt int
 }
 
-// autoResult is what the update phase did.
+// autoResult is what the update phase of a run did.
 type autoResult struct {
 	outcome    protos.AitoolsAutoInstallOutcome
 	updated    bool
@@ -282,37 +290,43 @@ type autoResult struct {
 	unfinished bool
 }
 
-// attempt runs the second and third phases of a run, as one attempt. The
-// check finds what the global installation needs: nothing, a repair when it
-// is broken (nothing installed, or a first install that stopped partway), or
-// an update. The update phase then gives it that.
-func (r *autoRun) attempt(ctx context.Context) error {
-	attempt := nextAttempt(r.prior, r.version, r.now)
-	qctx := quietContext(ctx)
-	plan, planErr := PlanGlobal(qctx, r.updater.deps, r.prior, false)
+// check is the second phase of a run: it finds what the global installation
+// needs, and records the run as an attempt. due is false when the
+// installation needs nothing, which settles the run, or when the check
+// failed.
+func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool, err error) {
+	r.attempt = nextAttempt(r.prior, r.version, r.now)
+	plan, planErr := PlanGlobal(quietContext(ctx), r.updater.deps, r.prior, false)
 	if ctx.Err() != nil {
-		return errInterrupted
+		return GlobalPlan{}, false, errInterrupted
 	}
-	started, err := startAttempt(ctx, r.version, attempt, r.id, r.now)
+	started, err := startAttempt(ctx, r.version, r.attempt, r.id, r.now)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
-		return err
+		return GlobalPlan{}, false, err
 	}
 	if !started {
 		r.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedOptOut)
-		return nil
+		return GlobalPlan{}, false, nil
 	}
 	if planErr != nil {
-		return r.fail(ctx, attempt, planErr)
+		return GlobalPlan{}, false, r.fail(ctx, planErr)
 	}
 	if plan.Skip != "" {
 		log.Debugf(ctx, "auto-install: nothing to do: %s", plan.SkipWhy)
 		r.settle(ctx, plan.Skip)
-		return nil
+		return GlobalPlan{}, false, nil
 	}
-	result, err := r.updater.update(ctx, qctx, plan)
+	return plan, true, nil
+}
+
+// update is the third phase of a run: it repairs the broken global
+// installation of plan (nothing installed, or a first install that stopped
+// partway), or updates the installed one, and settles the run.
+func (r *autoRun) update(ctx context.Context, plan GlobalPlan) error {
+	result, err := r.updater.repairOrUpdate(ctx, quietContext(ctx), plan)
 	if err != nil {
-		return r.fail(ctx, attempt, err)
+		return r.fail(ctx, err)
 	}
 	if result.unfinished {
 		r.settleUnfinished(ctx, result.outcome)
@@ -325,22 +339,21 @@ func (r *autoRun) attempt(ctx context.Context) error {
 	return nil
 }
 
-// fail reports attempt as failed with err.
-func (r *autoRun) fail(ctx context.Context, attempt int, err error) error {
+// fail reports the attempt of r as failed with err.
+func (r *autoRun) fail(ctx context.Context, err error) error {
 	outcome := protos.AitoolsAutoInstallOutcomeFailed
-	if attempt >= MaxAttempts {
+	if r.attempt >= MaxAttempts {
 		outcome = protos.AitoolsAutoInstallOutcomeRetriesExhausted
 	}
-	log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", attempt, MaxAttempts, err)
+	log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", r.attempt, MaxAttempts, err)
 	r.report(ctx, outcome, ErrorCategory(err))
 	return err
 }
 
-// update is the third phase of a run: it repairs the broken global
-// installation of plan, or updates the installed one, within the install
-// timeout, and prints a notice on ctx when that takes long. qctx is ctx with
-// the output discarded.
-func (u *AutoUpdater) update(ctx, qctx context.Context, plan GlobalPlan) (autoResult, error) {
+// repairOrUpdate repairs the broken global installation of plan, or updates
+// the installed one, within the install timeout, and prints a notice on ctx
+// when that takes long. qctx is ctx with the output discarded.
+func (u *AutoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan) (autoResult, error) {
 	runCtx, cancel := context.WithTimeout(qctx, u.installTimeout)
 	defer cancel()
 	stopNotice := noticeAfter(ctx, u.installNoticeDelay, installingNotice(plan))

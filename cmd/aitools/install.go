@@ -731,7 +731,7 @@ func buildInstallOutput(ctx context.Context, rerun installer.InstallInvocation, 
 	// agents entries above and are not repeated here.
 	if e := installer.TopLevelFailure(runErr); e != nil {
 		out.Error = e.Error()
-		out.ErrorCategory = string(installer.ClassifyInstallError(e))
+		out.ErrorCategory = string(installer.ErrorCategory(e))
 		out.Recovery = installer.InstallRecovery(ctx, rerun, e)
 	}
 	return out

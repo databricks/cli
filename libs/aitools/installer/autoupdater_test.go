@@ -137,7 +137,7 @@ func TestRunDoesNothingAfterAFirstInstallInThisProcess(t *testing.T) {
 	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
 	_, err := consent.Set(ctx, consent.Given)
 	require.NoError(t, err)
-	require.NoError(t, MarkInstalling(ctx, nil))
+	require.NoError(t, markInstalling(ctx, nil))
 
 	u := NewAutoUpdater(AutoUpdaterOptions{GateOn: func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")

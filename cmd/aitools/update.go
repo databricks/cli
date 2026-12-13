@@ -123,7 +123,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	if summary.UnknownAgentErr != nil {
 		// Only records of agents this CLI does not know failed: they were
 		// warned about, but the run did not fail to do what it could.
-		funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ClassifyInstallError(summary.UnknownAgentErr))
+		funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ErrorCategory(summary.UnknownAgentErr))
 	}
 	return err
 }

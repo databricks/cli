@@ -4,7 +4,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// versionToken renders a skills/plugin version for output: the "latest"
+// VersionToken renders a skills/plugin version for output: the "latest"
 // sentinel is explicit about tracking main; a concrete version gets a leading "v".
 func VersionToken(v string) string {
 	if v == "" {

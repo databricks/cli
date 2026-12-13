@@ -6,7 +6,7 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// firstFailureCategory returns the category of the first agent that failed or
+// FirstFailureCategory returns the category of the first agent that failed or
 // was skipped, or UNCATEGORIZED when none carries one.
 func FirstFailureCategory(outcomes []AgentOutcome) protos.AitoolsErrorCategory {
 	for _, o := range outcomes {
@@ -17,7 +17,7 @@ func FirstFailureCategory(outcomes []AgentOutcome) protos.AitoolsErrorCategory {
 	return protos.AitoolsErrorCategoryUncategorized
 }
 
-// topLevelFailure returns the errors of runErr that have no per-agent entry, joined, or nil when every
+// TopLevelFailure returns the errors of runErr that have no per-agent entry, joined, or nil when every
 // error is a per-agent failure. A per-agent failure is reported in its agent entry and is not repeated in the
 // top-level error and errorCategory fields.
 func TopLevelFailure(runErr error) error {

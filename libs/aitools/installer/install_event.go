@@ -12,7 +12,7 @@ import (
 
 // installOpts is the subset of install options telemetry records, kept narrow
 // so every field that leaves the machine is visible here.
-type InstallOpts struct {
+type installOpts struct {
 	Scope        string
 	Experimental bool
 	Trigger      protos.AitoolsInstallTrigger
@@ -23,7 +23,7 @@ type InstallOpts struct {
 // the failure is reported per agent), and outcomes carries the per-agent results
 // so a skipped-with-warning failure is still recorded even when the command
 // exits 0.
-func LogInstallEvent(ctx context.Context, plan []AgentPlanItem, opts InstallOpts, errCategory protos.AitoolsErrorCategory, outcomes []AgentOutcome) {
+func logInstallEvent(ctx context.Context, plan []AgentPlanItem, opts installOpts, errCategory protos.AitoolsErrorCategory, outcomes []AgentOutcome) {
 	telemetry.Log(ctx, protos.DatabricksCliLog{
 		AitoolsInstallEvent: &protos.AitoolsInstallEvent{
 			Agents:        AgentsField(plan),
@@ -36,7 +36,7 @@ func LogInstallEvent(ctx context.Context, plan []AgentPlanItem, opts InstallOpts
 	})
 }
 
-// agentResultsField returns the per-agent failure/skip categories, one entry per
+// AgentResultsField returns the per-agent failure/skip categories, one entry per
 // non-successful agent, sorted by agent enum for stable output. Successful
 // agents produce no entry.
 func AgentResultsField(outcomes []AgentOutcome) []protos.AitoolsAgentResult {
@@ -59,7 +59,7 @@ func AgentResultsField(outcomes []AgentOutcome) []protos.AitoolsAgentResult {
 	return out
 }
 
-// agentsField returns the deduped agent enums from the plan, sorted so the
+// AgentsField returns the deduped agent enums from the plan, sorted so the
 // same set of agents always produces the same array on the analytics side.
 func AgentsField(plan []AgentPlanItem) []protos.AitoolsAgentType {
 	targets := make([]*agents.Agent, 0, len(plan))
@@ -69,7 +69,7 @@ func AgentsField(plan []AgentPlanItem) []protos.AitoolsAgentType {
 	return AgentTypes(targets)
 }
 
-// agentTypes returns the deduped, sorted agent enums of targets.
+// AgentTypes returns the deduped, sorted agent enums of targets.
 func AgentTypes(targets []*agents.Agent) []protos.AitoolsAgentType {
 	if len(targets) == 0 {
 		return nil
@@ -91,7 +91,7 @@ func AgentTypes(targets []*agents.Agent) []protos.AitoolsAgentType {
 	return out
 }
 
-// scopeType maps a resolved install scope to its telemetry enum.
+// ScopeType maps a resolved install scope to its telemetry enum.
 func ScopeType(scope string) protos.AitoolsInstallScope {
 	switch scope {
 	case ScopeGlobal:

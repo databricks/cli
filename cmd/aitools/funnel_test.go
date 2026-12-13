@@ -783,7 +783,7 @@ func TestUninstallSkillsNamingNoSkillIsRejected(t *testing.T) {
 	cmd.SetArgs([]string{"--skills", ","})
 	err := cmd.Execute()
 	require.EqualError(t, err, "--skills names no skill; pass one or more skill names, or omit --skills to remove every skill")
-	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, installer.ClassifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, installer.ErrorCategory(err))
 	assert.Empty(t, *calls)
 }
 

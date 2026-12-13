@@ -115,7 +115,7 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 		// The digest tells the install state this install saved from one that
 		// another command wrote, also when an agent CLI hangs and the process
 		// is killed.
-		saveDigest := func() { SaveInstallStateDigest(ctx, first.dir) }
+		saveDigest := func() { saveInstallStateDigest(ctx, first.dir) }
 		opts.AfterSave = saveDigest
 		beforePlugins = saveDigest
 	}
@@ -136,8 +136,8 @@ func (i Installer) logEvent(ctx context.Context, outcomes []AgentOutcome, err er
 	if i.NoInstallEvent {
 		return
 	}
-	opts := InstallOpts{Scope: i.Options.Scope, Experimental: i.Options.IncludeExperimental, Trigger: i.Trigger}
-	LogInstallEvent(ctx, i.Plan, opts, ClassifyInstallError(TopLevelFailure(err)), outcomes)
+	opts := installOpts{Scope: i.Options.Scope, Experimental: i.Options.IncludeExperimental, Trigger: i.Trigger}
+	logInstallEvent(ctx, i.Plan, opts, ErrorCategory(TopLevelFailure(err)), outcomes)
 }
 
 // storeConsent records a global install as the user's consent to installing
@@ -151,7 +151,7 @@ func storeConsent(ctx context.Context, occasion protos.AitoolsConsentOccasion) {
 	consent.Log(ctx, occasion, consent.Given, previous)
 }
 
-// anyInstalled reports whether at least one agent was set up: installed, or
+// AnyInstalled reports whether at least one agent was set up: installed, or
 // left with the databricks plugin it already had.
 func AnyInstalled(outcomes []AgentOutcome) bool {
 	return slices.ContainsFunc(outcomes, func(o AgentOutcome) bool {
@@ -159,20 +159,20 @@ func AnyInstalled(outcomes []AgentOutcome) bool {
 	})
 }
 
-// errNoAgentsSelected is returned when the picker is confirmed with nothing
+// ErrNoAgentsSelected is returned when the picker is confirmed with nothing
 // checked. The funnel reports it as CANCELLED: the user chose to act on nothing.
 var ErrNoAgentsSelected = errors.New("at least one agent must be selected")
 
-// delivery is how the databricks tools are delivered to one agent.
+// Delivery is how the databricks tools are delivered to one agent.
 type Delivery int
 
 const (
-	// deliveryPlugin installs the databricks plugin through the agent's own CLI.
+	// DeliveryPlugin installs the databricks plugin through the agent's own CLI.
 	DeliveryPlugin Delivery = iota
-	// deliverySkills copies raw skill files (agents with no headless plugin
+	// DeliverySkills copies raw skill files (agents with no headless plugin
 	// install: OpenCode, Antigravity, Cursor; or any agent under --skills-only).
 	DeliverySkills
-	// deliverySkip does nothing for the agent and explains why.
+	// DeliverySkip does nothing for the agent and explains why.
 	DeliverySkip
 )
 
@@ -191,7 +191,7 @@ func (d Delivery) String() string {
 	}
 }
 
-// agentPlanItem is the resolved plan for one agent: what we'll do and why.
+// AgentPlanItem is the resolved plan for one agent: what we'll do and why.
 type AgentPlanItem struct {
 	Agent             *agents.Agent
 	Delivery          Delivery
@@ -199,16 +199,16 @@ type AgentPlanItem struct {
 	Reason            string                      // why the agent is skipped (deliverySkip only)
 	SkipErrorCategory protos.AitoolsErrorCategory // error category for the skip (deliverySkip only)
 	Explicit          bool                        // named via --agents (blocking it is an error)
-	// cliMissing marks a detected plugin agent whose CLI is not on PATH, so the
+	// CliMissing marks a detected plugin agent whose CLI is not on PATH, so the
 	// plugin cannot be installed: it gets skill files instead (deliverySkills),
 	// or keeps the plugin it already has (deliveryPlugin, nothing is installed).
 	CliMissing bool
-	// projectPlugin marks a skills fallback in a directory where the agent
+	// ProjectPlugin marks a skills fallback in a directory where the agent
 	// already loads a databricks plugin that does not cover the install scope:
 	// a project or local plugin for a global install, or a personal (user or
 	// local) plugin for a project install. That directory sees both.
 	ProjectPlugin bool
-	// pluginRemoval is set for a plugin agent skipped under --skills-only
+	// PluginRemoval is set for a plugin agent skipped under --skills-only
 	// because it already has the databricks plugin (deliverySkip only): the
 	// step that removes the plugin, so the agent can get skill files instead.
 	// Unless the agent was named via --agents, it counts as set up: it keeps
@@ -216,7 +216,7 @@ type AgentPlanItem struct {
 	PluginRemoval string
 }
 
-// buildPlan resolves the per-agent delivery and scope. Plugin-first: an agent
+// BuildPlan resolves the per-agent delivery and scope. Plugin-first: an agent
 // with a headless plugin install gets the plugin; --skills-only gives skills
 // to every agent except one that already has the plugin, which is skipped;
 // agents with no plugin always get skills.
@@ -228,7 +228,7 @@ func BuildPlan(ctx context.Context, deps Deps, targetAgents []*agents.Agent, sco
 	return plan
 }
 
-// planItemFor resolves the delivery and scope for a single agent in the given
+// PlanItemFor resolves the delivery and scope for a single agent in the given
 // install scope. It is shared by buildPlan and the interactive picker so the
 // picker and the plan agree on what an agent will (or won't) do.
 func PlanItemFor(ctx context.Context, deps Deps, a *agents.Agent, scope string, skillsOnly, explicit bool) AgentPlanItem {
@@ -277,7 +277,7 @@ func PlanItemFor(ctx context.Context, deps Deps, a *agents.Agent, scope string, 
 				// scope) or the project's teammates (project scope), but a
 				// plugin that does not cover this scope and applies here shows
 				// every skill twice in this directory.
-				item.ProjectPlugin = ProjectPluginActive(ctx, a)
+				item.ProjectPlugin = projectPluginActive(ctx, a)
 			}
 		default:
 			item.Delivery = DeliveryPlugin
@@ -293,7 +293,7 @@ func PlanItemFor(ctx context.Context, deps Deps, a *agents.Agent, scope string, 
 // unlike manifestPluginActive for a project install, a local plugin counts,
 // since its user sees both. An unreadable manifest or working directory
 // reports false.
-func ProjectPluginActive(ctx context.Context, a *agents.Agent) bool {
+func projectPluginActive(ctx context.Context, a *agents.Agent) bool {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return false
@@ -302,7 +302,7 @@ func ProjectPluginActive(ctx context.Context, a *agents.Agent) bool {
 	return err == nil && active
 }
 
-// agentOutcome is one agent's result after executePlan: how the databricks
+// AgentOutcome is one agent's result after executePlan: how the databricks
 // tools were delivered (or attempted), and, when the agent did not succeed, the
 // failure category and a human-readable message for --output json. The category
 // is what telemetry records; the message is local-only and never sent.
@@ -321,23 +321,23 @@ const (
 	OutcomeInstalled OutcomeStatus = "installed"
 	OutcomeSkipped   OutcomeStatus = "skipped"
 	OutcomeFailed    OutcomeStatus = "failed"
-	// outcomeKept is an agent that already has the plugin and keeps it, because
+	// OutcomeKept is an agent that already has the plugin and keeps it, because
 	// its CLI is missing or --skills-only would put skill files next to it: it
 	// is set up, though nothing was installed.
 	OutcomeKept OutcomeStatus = "kept"
 )
 
-// errNoAgentSetUp is returned when no agent was set up: none was detected, or
+// ErrNoAgentSetUp is returned when no agent was set up: none was detected, or
 // every agent in the plan was skipped or failed. The reason and recovery step
 // are printed above it, so the message only has to make the exit code non-zero.
 var ErrNoAgentSetUp = errors.New("nothing was installed; follow the steps above")
 
-// errAgentsPartlySetUp is returned instead of errNoAgentSetUp when an agent
+// ErrAgentsPartlySetUp is returned instead of errNoAgentSetUp when an agent
 // that failed still got some of the skills, so the message does not claim that
 // nothing was installed.
 var ErrAgentsPartlySetUp = errors.New("some skills were not installed; follow the steps above")
 
-// agentErrors wraps failures that are already reported in the per-agent
+// AgentErrors wraps failures that are already reported in the per-agent
 // outcomes: those of agents named via --agents, and errNoAgentSetUp when no
 // detected agent was set up. Wrapping lets the JSON and telemetry
 // layers tell a per-agent failure apart from a top-level failure that has no
@@ -350,13 +350,13 @@ func (e *AgentErrors) Unwrap() error { return e.Err }
 
 // cliMissingOutcome is the plugin outcome of an agent whose CLI is not on PATH:
 // failed when it got skill files instead, kept when it already has the plugin.
-func CliMissingOutcome(it AgentPlanItem, status OutcomeStatus) AgentOutcome {
+func cliMissingOutcome(it AgentPlanItem, status OutcomeStatus) AgentOutcome {
 	return AgentOutcome{
 		Agent:         it.Agent,
 		Delivery:      DeliveryPlugin,
 		Status:        status,
 		ErrorCategory: protos.AitoolsErrorCategoryCLINotOnPath,
-		Message:       CliMissingReason(it),
+		Message:       cliMissingReason(it),
 	}
 }
 
@@ -365,7 +365,7 @@ func CliMissingOutcome(it AgentPlanItem, status OutcomeStatus) AgentOutcome {
 // picker selection). Re-running with that agent named would try its plugin,
 // since --agents never changes delivery, so it re-runs the skills agents with
 // --skills-only instead. ok is false when rerun already retries the batch.
-func SkillsBatchRerun(rerun InstallInvocation, skillsAgents []*agents.Agent, fallbackItems []AgentPlanItem) (InstallInvocation, bool) {
+func skillsBatchRerun(rerun InstallInvocation, skillsAgents []*agents.Agent, fallbackItems []AgentPlanItem) (InstallInvocation, bool) {
 	if rerun.Agents == "" || len(fallbackItems) == 0 {
 		return rerun, false
 	}
@@ -377,8 +377,8 @@ func SkillsBatchRerun(rerun InstallInvocation, skillsAgents []*agents.Agent, fal
 // skillsBatchError attaches the skillsBatchRerun recovery step to a failed
 // skills batch. When there is no such step, the error is returned as is, and
 // the caller attaches the step for the whole run.
-func SkillsBatchError(ctx context.Context, rerun InstallInvocation, skillsAgents []*agents.Agent, fallbackItems []AgentPlanItem, err error) error {
-	batchRerun, ok := SkillsBatchRerun(rerun, skillsAgents, fallbackItems)
+func skillsBatchError(ctx context.Context, rerun InstallInvocation, skillsAgents []*agents.Agent, fallbackItems []AgentPlanItem, err error) error {
+	batchRerun, ok := skillsBatchRerun(rerun, skillsAgents, fallbackItems)
 	if !ok {
 		return err
 	}
@@ -397,7 +397,7 @@ func SkillsBatchError(ctx context.Context, rerun InstallInvocation, skillsAgents
 // in that home can add skill files next to its plugin because the skills-only
 // choice is also machine-wide. The skills are already
 // installed, so a failure here is only a warning.
-func ForgetStalePluginRecords(ctx context.Context, scope string, items []AgentPlanItem) {
+func forgetStalePluginRecords(ctx context.Context, scope string, items []AgentPlanItem) {
 	if len(items) == 0 {
 		return
 	}
@@ -410,7 +410,7 @@ func ForgetStalePluginRecords(ctx context.Context, scope string, items []AgentPl
 	}
 }
 
-// executePlan carries out the plan and returns each agent's outcome. Skills
+// ExecutePlan carries out the plan and returns each agent's outcome. Skills
 // installs, including those of agents whose CLI is missing, go through the
 // existing skills path as one group. An agent whose plugin or skill files
 // could not be installed is a warning, unless the agent was explicitly named
@@ -457,10 +457,10 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 		if !quiet {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, SkillsFallbackText(rerun, it)))
 			if it.ProjectPlugin {
-				cmdio.LogString(ctx, cmdio.Yellow(ctx, ProjectPluginWarning(opts.Scope, it)))
+				cmdio.LogString(ctx, cmdio.Yellow(ctx, projectPluginWarning(opts.Scope, it)))
 			}
 		}
-		outcomes = append(outcomes, CliMissingOutcome(it, OutcomeFailed))
+		outcomes = append(outcomes, cliMissingOutcome(it, OutcomeFailed))
 	}
 
 	for _, it := range keptItems {
@@ -479,7 +479,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 				log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", it.Agent.DisplayName, err)
 			}
 		}
-		outcomes = append(outcomes, CliMissingOutcome(it, OutcomeKept))
+		outcomes = append(outcomes, cliMissingOutcome(it, OutcomeKept))
 	}
 
 	// A skills install runs as a group; its failure is the command's top-level
@@ -507,7 +507,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 					continue
 				}
 				reason := f.Reason()
-				recovery := InstallRecovery(ctx, SkillsAgentRerun(rerun, it), f.Err)
+				recovery := InstallRecovery(ctx, skillsAgentRerun(rerun, it), f.Err)
 				if !quiet {
 					cmdio.LogString(ctx, cmdio.Yellow(ctx, f.Notice()))
 					cmdio.LogString(ctx, "  "+recovery)
@@ -516,7 +516,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 					Agent:         it.Agent,
 					Delivery:      DeliverySkills,
 					Status:        OutcomeFailed,
-					ErrorCategory: ClassifyInstallError(f.Err),
+					ErrorCategory: ErrorCategory(f.Err),
 					Message:       reason,
 					Recovery:      recovery,
 				})
@@ -527,7 +527,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 			}
 			// A failed agent has no plugin either, and keeping its record would
 			// keep update from refreshing the skill files it did get.
-			ForgetStalePluginRecords(ctx, opts.Scope, staleRecordItems)
+			forgetStalePluginRecords(ctx, opts.Scope, staleRecordItems)
 		}
 	}
 
@@ -564,7 +564,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 					Agent:         it.Agent,
 					Delivery:      DeliveryPlugin,
 					Status:        OutcomeFailed,
-					ErrorCategory: ClassifyInstallError(err),
+					ErrorCategory: ErrorCategory(err),
 					Message:       err.Error(),
 					Recovery:      recovery,
 				})
@@ -614,7 +614,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 				if errors.Is(skillsErr, ErrNoSkillsResolved) {
 					return outcomes, err
 				}
-				return outcomes, errors.Join(SkillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr), err)
+				return outcomes, errors.Join(skillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr), err)
 			}
 			pluginsRecorded = true
 		}
@@ -661,12 +661,12 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 	// without install state are on disk): update and uninstall could not
 	// manage them.
 	if errors.Is(skillsErr, ErrNoSkillsResolved) && (len(pluginItems) > 0 || len(keptItems) > 0) && (pluginCount == 0 || pluginsRecorded) {
-		batchRerun, _ := SkillsBatchRerun(rerun, skillsAgents, fallbackItems)
+		batchRerun, _ := skillsBatchRerun(rerun, skillsAgents, fallbackItems)
 		recovery := InstallRecovery(ctx, batchRerun, skillsErr)
 		names := make([]string, len(skillsAgents))
 		for i, a := range skillsAgents {
 			names[i] = a.DisplayName
-			outcomes = append(outcomes, AgentOutcome{Agent: a, Delivery: DeliverySkills, Status: OutcomeSkipped, ErrorCategory: ClassifyInstallError(skillsErr), Message: skillsErr.Error(), Recovery: recovery})
+			outcomes = append(outcomes, AgentOutcome{Agent: a, Delivery: DeliverySkills, Status: OutcomeSkipped, ErrorCategory: ErrorCategory(skillsErr), Message: skillsErr.Error(), Recovery: recovery})
 		}
 		if !quiet {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, "Skipped "+strings.Join(names, ", ")+": "+skillsErr.Error()))
@@ -681,7 +681,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 	// The skills error has no per-agent entry, so it stays the top-level error;
 	// explicit per-agent failures are already in their outcomes.
 	if skillsErr != nil {
-		return outcomes, SkillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr)
+		return outcomes, skillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr)
 	}
 	if len(explicitErrs) > 0 {
 		return outcomes, &AgentErrors{Err: errors.Join(explicitErrs...)}
@@ -695,7 +695,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 	return outcomes, nil
 }
 
-// joinAgentNames is the --agents value that names targetAgents.
+// JoinAgentNames is the --agents value that names targetAgents.
 func JoinAgentNames(targetAgents []*agents.Agent) string {
 	names := make([]string, len(targetAgents))
 	for i, a := range targetAgents {

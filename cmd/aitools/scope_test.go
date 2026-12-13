@@ -444,7 +444,7 @@ func TestResolveScopeForUpdateNoFlagsBothAgentCaller(t *testing.T) {
 	ctx, stderr := interactiveCtxWithStderr(t)
 	_, err := resolveScopeForUpdate(ctx, false, false, globalDir, projectDir, nil)
 	require.EqualError(t, err, "skills are installed in both global and project scopes; use --scope=global, --scope=project, or --scope=both to specify which to update")
-	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, installer.ClassifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, installer.ErrorCategory(err))
 	assert.Equal(t, "No prompts shown because a coding agent (claude-code) was detected.\n", stderr.String())
 }
 
@@ -625,7 +625,7 @@ func TestResolveScopeForUninstallNoFlagsBothAgentCaller(t *testing.T) {
 	ctx, stderr := interactiveCtxWithStderr(t)
 	_, err := resolveScopeForUninstall(ctx, false, false, globalDir, projectDir)
 	require.EqualError(t, err, "skills are installed in both global and project scopes; use --scope=global or --scope=project to specify which to uninstall")
-	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, installer.ClassifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryInvalidFlags, installer.ErrorCategory(err))
 	assert.Equal(t, "No prompts shown because a coding agent (codex) was detected.\n", stderr.String())
 }
 

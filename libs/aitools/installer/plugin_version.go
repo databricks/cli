@@ -7,7 +7,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/agents"
 )
 
-// manifestPluginVersion returns the version that the agent's own plugin
+// ManifestPluginVersion returns the version that the agent's own plugin
 // manifest records for the install rec names in scope (same marketplace and
 // native scope, see manifestPluginInstalls and installer.RecordedMarketplace),
 // and whether the manifest has that install. For the project scope, the
@@ -39,13 +39,13 @@ func ManifestPluginVersion(ctx context.Context, a *agents.Agent, scope string, r
 	return "", false, nil
 }
 
-// notInAgentText is shown for a plugin the CLI's state records but the agent's
+// NotInAgentText is shown for a plugin the CLI's state records but the agent's
 // own manifest no longer has (e.g. removed with the agent's own CLI).
 func NotInAgentText(a *agents.Agent) string {
 	return "not installed in " + a.DisplayName
 }
 
-// agentDisplayName returns the agent's display name, falling back to its
+// AgentDisplayName returns the agent's display name, falling back to its
 // registry name when it isn't a known agent.
 func AgentDisplayName(name string) string {
 	if agent := agents.ByName(name); agent != nil {

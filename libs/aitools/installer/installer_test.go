@@ -1687,12 +1687,6 @@ func TestCorruptStateRecoveryNeedsFullInstall(t *testing.T) {
 	assert.Len(t, state.Skills, 2)
 }
 
-func TestInstallAllSkillsSignaturePreserved(t *testing.T) {
-	// Compile-time check that InstallAllSkills satisfies func(context.Context) error.
-	callback := func(fn func(context.Context) error) { _ = fn }
-	callback(InstallAllSkills)
-}
-
 // --- Project scope tests ---
 
 func testProjectAgent(tmpHome string) *agents.Agent {
@@ -2295,7 +2289,7 @@ func TestInstallSkillsForAgentsWithNoSkillToInstall(t *testing.T) {
 
 // apps init installs skills as an optional step, so a release with no skill
 // this CLI can install is nothing to do for it, not a failure.
-func TestInstallAllSkillsWithNoSkillToInstall(t *testing.T) {
+func TestInstallAfterAppsInitYesWithNoSkillToInstall(t *testing.T) {
 	tmp := setupTestHome(t)
 	clearAgentDirOverrides(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
@@ -2311,14 +2305,14 @@ func TestInstallAllSkillsWithNoSkillToInstall(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
 
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	require.NoError(t, InstallAllSkills(ctx))
+	require.NoError(t, InstallAfterAppsInitYes(ctx))
 	assert.Contains(t, stderr.String(), NoSkillsResolvedMessage)
 }
 
 // apps init prints each agent that did not get the skills with a step to fix
 // it, after the summary of the agents that got them, instead of a warning that
 // names neither.
-func TestInstallAllSkillsReportsAgentThatGotNoSkills(t *testing.T) {
+func TestInstallAfterAppsInitYesReportsAgentThatGotNoSkills(t *testing.T) {
 	tmp := setupTestHome(t)
 	clearAgentDirOverrides(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
@@ -2337,13 +2331,15 @@ func TestInstallAllSkillsReportsAgentThatGotNoSkills(t *testing.T) {
 	setupFetchMock(t)
 
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	require.NoError(t, InstallAllSkills(ctx))
+	require.NoError(t, InstallAfterAppsInitYes(ctx))
 
 	assert.FileExists(t, filepath.Join(tmp, ".claude", "skills", "databricks-sql", "SKILL.md"))
 	out := stderr.String()
 	assert.Contains(t, out, "Installed 1 skill in ")
 	assert.Contains(t, out, "Skipped Cursor: could not install 1 skill: ")
-	assert.Contains(t, out, "  Fix the error above, then run 'databricks aitools install --scope=global --agents=cursor --skills-only'.")
+	// The step is the one `databricks aitools install` prints: it re-runs the
+	// install for that agent.
+	assert.Contains(t, out, "install --scope=global --agents=cursor --skills-only")
 	assert.Less(t, strings.Index(out, "Installed 1 skill in "), strings.Index(out, "Skipped Cursor: "))
 }
 

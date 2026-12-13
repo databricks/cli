@@ -42,7 +42,7 @@ type GlobalPlan struct {
 // finishes a first install leaves out the agents it gave their tools, and,
 // without plugins, those it planned a plugin for. prior is the stored state.
 func PlanGlobal(ctx context.Context, deps Deps, prior consent.State, plugins bool) (GlobalPlan, error) {
-	global, err := FindGlobalTools(ctx, prior)
+	global, err := findGlobalTools(ctx, prior)
 	if err != nil {
 		return GlobalPlan{}, err
 	}
@@ -131,7 +131,7 @@ func startFirstInstall(ctx context.Context, plan []AgentPlanItem) *firstInstall 
 		log.Debugf(ctx, "auto-install: not recording the install: %v", err)
 		return nil
 	}
-	global, err := FindGlobalTools(ctx, prior)
+	global, err := findGlobalTools(ctx, prior)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: not recording the install: %v", err)
 		return nil
@@ -150,7 +150,7 @@ func startFirstInstall(ctx context.Context, plan []AgentPlanItem) *firstInstall 
 			pluginAgents = append(pluginAgents, it.Agent.Name)
 		}
 	}
-	if err := MarkInstalling(ctx, pluginAgents); err != nil {
+	if err := markInstalling(ctx, pluginAgents); err != nil {
 		log.Debugf(ctx, "auto-install: not recording the install: could not save the state: %v", err)
 		return nil
 	}
@@ -162,13 +162,13 @@ func startFirstInstall(ctx context.Context, plan []AgentPlanItem) *firstInstall 
 // left.
 func (f *firstInstall) finish(ctx context.Context, err error, outcomes []AgentOutcome) (unfinished bool) {
 	_, refused := errors.AsType[*RefusedError](err)
-	if err != nil && (!refused || f.wasInstalling || AnyInstalled(outcomes) || InstallStateSaved(f.dir)) {
-		SaveInstallStateDigest(ctx, f.dir)
+	if err != nil && (!refused || f.wasInstalling || AnyInstalled(outcomes) || installStateSaved(f.dir)) {
+		saveInstallStateDigest(ctx, f.dir)
 		return true
 	}
 	// Done, or refused before it installed or saved anything: nothing is left
 	// to finish.
-	if err := ClearInstalling(context.WithoutCancel(ctx)); err != nil {
+	if err := clearInstalling(context.WithoutCancel(ctx)); err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 	}
 	return false
@@ -177,9 +177,9 @@ func (f *firstInstall) finish(ctx context.Context, err error, outcomes []AgentOu
 // firstInstallStarted is set once a first install starts in this process.
 var firstInstallStarted atomic.Bool
 
-// MarkInstalling records that a first install of the global tools starts,
+// markInstalling records that a first install of the global tools starts,
 // with the agents it gives their plugin, before it installs anything.
-func MarkInstalling(ctx context.Context, pluginAgents []string) error {
+func markInstalling(ctx context.Context, pluginAgents []string) error {
 	firstInstallStarted.Store(true)
 	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.Installing = true
@@ -201,9 +201,9 @@ func ResetFirstInstallStarted() {
 	firstInstallStarted.Store(false)
 }
 
-// ClearInstalling records that the first install finished for every agent it
+// clearInstalling records that the first install finished for every agent it
 // planned.
-func ClearInstalling(ctx context.Context) error {
+func clearInstalling(ctx context.Context) error {
 	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.Installing = false
 		s.PluginAgents = nil
@@ -211,9 +211,9 @@ func ClearInstalling(ctx context.Context) error {
 	})
 }
 
-// GlobalTools is what the global installation holds, as a first install sees
+// globalTools is what the global installation holds, as a first install sees
 // it.
-type GlobalTools struct {
+type globalTools struct {
 	Dir string
 	// Installed is the install state to update. It is nil when a first install
 	// is to be made or finished.
@@ -226,22 +226,22 @@ type GlobalTools struct {
 	Untracked bool
 }
 
-// FindGlobalTools reads the global installation. prior is the stored state,
+// findGlobalTools reads the global installation. prior is the stored state,
 // whose markers tell an unfinished first install apart.
-func FindGlobalTools(ctx context.Context, prior consent.State) (GlobalTools, error) {
+func findGlobalTools(ctx context.Context, prior consent.State) (globalTools, error) {
 	dir, err := GlobalSkillsDir(ctx)
 	if err != nil {
-		return GlobalTools{}, err
+		return globalTools{}, err
 	}
 	existing, err := LoadState(dir)
 	if err != nil {
-		return GlobalTools{}, err
+		return globalTools{}, err
 	}
-	unfinished, err := Unfinished(prior, existing)
+	unfinished, err := unfinishedFirstInstall(prior, existing)
 	if err != nil {
-		return GlobalTools{}, err
+		return globalTools{}, err
 	}
-	t := GlobalTools{Dir: dir, Unfinished: unfinished}
+	t := globalTools{Dir: dir, Unfinished: unfinished}
 	if existing != nil && !unfinished {
 		t.Installed = existing
 		return t, nil
@@ -250,9 +250,9 @@ func FindGlobalTools(ctx context.Context, prior consent.State) (GlobalTools, err
 	return t, nil
 }
 
-// Unfinished reports whether prior represents an interrupted first install
+// unfinishedFirstInstall reports whether prior represents an interrupted first install
 // whose partial global state has not been rewritten by another command.
-func Unfinished(prior consent.State, existing *InstallState) (bool, error) {
+func unfinishedFirstInstall(prior consent.State, existing *InstallState) (bool, error) {
 	if !prior.Installing {
 		return false, nil
 	}
@@ -266,17 +266,17 @@ func Unfinished(prior consent.State, existing *InstallState) (bool, error) {
 	return digest == prior.InstallStateDigest, nil
 }
 
-// InstallStateSaved reports whether the global directory has install state.
+// installStateSaved reports whether the global directory has install state.
 // State that cannot be read counts as saved: something wrote it.
-func InstallStateSaved(globalDir string) bool {
+func installStateSaved(globalDir string) bool {
 	existing, err := LoadState(globalDir)
 	return err != nil || existing != nil
 }
 
-// SaveInstallStateDigest records the digest of the install state that a first
+// saveInstallStateDigest records the digest of the install state that a first
 // install saved, before it runs an agent CLI or when it did not finish, so
 // that a later run can tell it from install state that anything else wrote.
-func SaveInstallStateDigest(ctx context.Context, globalDir string) {
+func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	existing, err := LoadState(globalDir)
 	if err == nil && existing == nil {
 		return

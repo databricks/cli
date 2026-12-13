@@ -35,14 +35,14 @@ type State struct {
 	Attempts int `json:"attempts,omitempty"`
 
 	// LastAttempt is when the last of Attempts started. The next attempt
-	// waits until a delay after it has passed (see the autoupdater package).
+	// waits until a delay after it has passed (see installer.AutoUpdater).
 	// It is zero once LastVersion is settled, and when no install started (a
 	// failed gate lookup uses up the attempts for the day without one).
 	LastAttempt time.Time `json:"last_attempt,omitzero"`
 
 	// LastRun is when the last settled run or failed gate lookup occurred.
 	// Auto-install runs again on the same CLI version once
-	// autoupdater.CheckInterval has passed since LastRun. A zero value (a
+	// installer.CheckInterval has passed since LastRun. A zero value (a
 	// state written by an older CLI) is due immediately.
 	LastRun time.Time `json:"last_run,omitzero"`
 
@@ -54,10 +54,11 @@ type State struct {
 
 	// Consented records that the user agreed to installing the tools and
 	// keeping them up to date. It is set by `databricks aitools auto-install
-	// enable`, when a global-scope `databricks aitools install` starts, by a
-	// "yes" to the skills prompt of `databricks apps init` or to the question
-	// of `databricks auth login`, and by a run that finds a global
-	// installation made by the CLI. It is never set together with OptedOut
+	// enable`, when a global install starts (`databricks aitools install`, or
+	// the install after a "yes" to the skills prompt of `databricks apps
+	// init` or to the question of `databricks auth login`; see
+	// installer.Installer), and by a run that finds a global installation made
+	// by the CLI. It is never set together with OptedOut
 	// (see Consent), so a CLI that knows only OptedOut still reads an opt-out
 	// as one.
 	Consented bool `json:"consented,omitempty"`
@@ -69,15 +70,16 @@ type State struct {
 	// it rewrites the state; the question can then be asked once more.
 	ConsentAsked bool `json:"consent_asked,omitempty"`
 
-	// Installing is set while auto-install makes a first install, and stays
-	// set when the install did not finish, including one that was refused
-	// the skills. The skills such an install left have no install state, like
-	// the ones the user put there, so a later run uses it to finish the
-	// install instead of leaving the skills alone.
+	// Installing is set while a global install runs on a machine without a
+	// global installation, and stays set when the install did not finish,
+	// including one that was refused the skills. The skills such an install
+	// left have no install state, like the ones the user put there, so a
+	// later run of the auto-updater uses it to finish the install instead of
+	// leaving the skills alone.
 	Installing bool `json:"installing,omitempty"`
 
 	// PluginAgents names, with Installing, the agents that the first install
-	// after a yes at login planned to give their plugin. A later run that
+	// planned to give their plugin. A later run of the auto-updater that
 	// finishes the install runs no agent CLI, so it gives them nothing:
 	// neither the plugin nor skill files instead of it. A later `databricks
 	// aitools install` gives them the plugin. Every other agent gets skill
@@ -282,7 +284,7 @@ func ChildEnv(environ []string) []string {
 // (auto-install.json.lock) so concurrent CLI processes do not overwrite each
 // other's changes.
 //
-// Concurrency contract for callers (such as libs/aitools/installer/autoupdater):
+// Concurrency contract for callers (such as installer.AutoUpdater):
 //   - Lock ordering is strictly TryLock/Lock (auto-install.lock) before
 //     UpdateState/Load (auto-install.json.lock).
 //   - change must be a fast in-memory mutation; never perform network I/O,

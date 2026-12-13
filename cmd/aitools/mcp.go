@@ -76,7 +76,7 @@ func errorCategory(err error) protos.AitoolsErrorCategory {
 	case errors.Is(err, agentconfig.ErrNotOwned):
 		return protos.AitoolsErrorCategoryMCPNameConflict
 	}
-	return installer.ClassifyInstallError(err)
+	return installer.ErrorCategory(err)
 }
 
 // resolveProfile picks the profile a non-interactive command binds to: the
