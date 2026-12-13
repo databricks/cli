@@ -79,7 +79,7 @@ Every other command refuses, with an error that names the command and the variab
 Error: "databricks auth login" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
 ```
 
-Among them: `account` commands, `auth`, `configure`, `sync`, `labs`, `ssh`, `psql`, the local development commands of `apps` (such as `apps init`, `apps logs`, `apps run-local`), `genie ask`, `version --check`, `bundle init` with the `app-appkit` template, and shell completion of command arguments.
+Among them: `account` commands, `auth`, `configure`, `sync`, `labs`, `ssh`, `psql`, the local development commands of `apps` (such as `apps init`, `apps logs`, `apps run-local`), `genie ask`, `version --check`, `bundle init` with the `app-appkit` template, and shell completion of command arguments. `apps deploy` in a project directory refuses unless `--skip-validation` is given, because its validation runs the project's build outside the fake.
 
 The CLI also sends no telemetry and does not install or recommend AI tools in this mode.
 
@@ -130,13 +130,23 @@ An empty fake has no warehouses, clusters or service principals. When the CLI lo
 Assuming warehouse "Shared Unity Catalog Serverless" exists in the fake workspace
 ```
 
-This happens for `lookup` variables (of a warehouse, cluster, cluster policy, instance pool, job, service principal or notification destination) and for a `workspace.artifact_path` in a volume the bundle does not define. The object is kept, so later commands resolve the name to the same ID. A misspelled name is accepted too, which is why the line is printed every time.
+This happens for `lookup` variables of every kind (alert, cluster, cluster policy, dashboard, instance pool, job, metastore, notification destination, pipeline, query, service principal, usage policy and warehouse) and for a `workspace.artifact_path` in a volume the bundle does not define. The object is kept, so later commands resolve the name to the same ID. A misspelled name is accepted too, which is why the line is printed every time.
 
 Objects referred to by ID, such as an `existing_cluster_id` or a `warehouse_id`, and principals in permissions and grants, are accepted without a check and without a line.
 
 ## The fake's user
 
-The fake answers as a built-in test user, `tester@databricks.com`, unless it was seeded from a real deployment, in which case it answers with the user name found there.
+The fake answers as:
+
+1. the user found in a real deployment's local state, if the fake was seeded from one;
+2. otherwise, if the configuration the command resolves names a service principal, that service principal, with its application ID as the user name, for that command only;
+3. otherwise the built-in test user `tester@databricks.com`.
+
+A configuration names a service principal when, without `auth_type`, it has a client ID and a client secret and no token or basic credentials (OAuth M2M). With `auth_type` set, it does for `oauth-m2m`, for `azure-client-secret` and `azure-msi` on an Azure host, and for the OIDC kinds when a client ID is set. The secret is only checked for presence and is never used.
+
+This matters because some checks differ by identity. For example, a `mode: production` target without `workspace.root_path` is an error for a user and a recommendation for a service principal.
+
+A service principal's display name is not known without the network, so development mode names use the application ID. On a CI runner that authenticates as a service principal through GitHub OIDC, an Azure client secret or a managed identity, without `auth_type` set, the fake answers as the test user; set `auth_type` to get the service principal's behavior. A Google service account is always taken for a user.
 
 ## Known limitations
 
