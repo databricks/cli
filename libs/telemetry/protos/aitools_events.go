@@ -165,9 +165,8 @@ type AitoolsCommandEvent struct {
 	Scope AitoolsInstallScope `json:"scope,omitempty"`
 }
 
-// AitoolsAutoInstallOutcome mirrors AitoolsAutoInstallOutcome.Type: how the
-// automatic installation of Databricks AI tools on the first run of a new CLI
-// version ended.
+// AitoolsAutoInstallOutcome mirrors AitoolsAutoInstallOutcome.Type: how an
+// automatic installation or update check for Databricks AI tools ended.
 type AitoolsAutoInstallOutcome string
 
 const (
@@ -207,7 +206,7 @@ const (
 	// The attempt failed or timed out; a later run of the same version
 	// retries.
 	AitoolsAutoInstallOutcomeFailed AitoolsAutoInstallOutcome = "FAILED"
-	// The attempt failed and was the last one this CLI version gets.
+	// The attempt failed and exhausted the retry budget for this daily cycle.
 	AitoolsAutoInstallOutcomeRetriesExhausted AitoolsAutoInstallOutcome = "RETRIES_EXHAUSTED"
 )
 

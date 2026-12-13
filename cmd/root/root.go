@@ -113,7 +113,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// Wait for any active Bubble Tea programs to finish and restore terminal state
 		cmdio.Wait(cmd.Context())
 
-		// On the first run of a new CLI version, install Databricks AI tools.
+		// Install or update Databricks AI tools when a daily or new-version check is due.
 		// Cobra runs post-run hooks only when the command succeeded.
 		if autoinstall.Run != nil {
 			sig := autoinstall.Run(cmd)
