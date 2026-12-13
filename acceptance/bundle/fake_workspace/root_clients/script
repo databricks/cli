@@ -23,7 +23,6 @@ trace musterr $CLI api get /api/2.0/accounts/123/scim/v2/Users
 trace musterr $CLI api get --account /api/2.0/preview/scim/v2/Me
 trace musterr $CLI sync . /Workspace/Users/x
 trace musterr $CLI version --check
-trace musterr $CLI apps deploy
 
 trace $CLI bundle destroy --auto-approve
 

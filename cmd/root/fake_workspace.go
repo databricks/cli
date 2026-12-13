@@ -84,7 +84,7 @@ func checkFakeWorkspaceCommand(cmd *cobra.Command) error {
 var errRealClientInFakeWorkspace = errors.New("internal error: a client for a real workspace or account was requested in fake workspace mode")
 
 // errBundleClientNotFake guards against a bundle whose client was built outside the fake.
-var errBundleClientNotFake = errors.New("fake workspace mode: the bundle's workspace client is not on the fake workspace")
+var errBundleClientNotFake = errors.New("internal error: the bundle's workspace client is not on the fake workspace")
 
 // fakeWorkspaceClient builds the workspace client of a command outside a bundle in fake
 // workspace mode. cfg says which workspace the command targets, as in real mode; only that

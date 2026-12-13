@@ -103,7 +103,7 @@ func (v *ValidationNodeJs) Validate(ctx context.Context, workDir string, opts Va
 		spinner := cmdio.NewSpinner(ctx)
 		spinner.Update(step.displayName + "...")
 
-		stepErr = runValidationCommand(ctx, workDir, command)
+		stepErr = runValidationCommand(ctx, workDir, command, opts.Env)
 
 		spinner.Close()
 		stepDuration := time.Since(stepStart)
@@ -138,8 +138,9 @@ func hasNodeModules(workDir string) bool {
 	return err == nil && info.IsDir()
 }
 
-// runValidationCommand executes a shell command in the specified directory.
-func runValidationCommand(ctx context.Context, workDir, command string) *ValidationDetail {
+// runValidationCommand executes a shell command in the specified directory, with env as its
+// environment, or this process's if env is nil.
+func runValidationCommand(ctx context.Context, workDir, command string, env []string) *ValidationDetail {
 	executor, err := exec.NewCommandExecutor(workDir)
 	if err != nil {
 		return &ValidationDetail{
@@ -147,6 +148,7 @@ func runValidationCommand(ctx context.Context, workDir, command string) *Validat
 			Stderr:   fmt.Sprintf("Failed to create command executor: %v", err),
 		}
 	}
+	executor.WithEnv(env)
 
 	output, err := executor.ExecAndCapture(ctx, command)
 	if err != nil {
