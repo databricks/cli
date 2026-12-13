@@ -29,6 +29,31 @@ var worldSkippedFields = map[string]string{
 	"url":                 "an argument of NewFakeWorkspace, which the loading process passes",
 	"isServicePrincipal":  "derived by NewFakeWorkspace from the loading process's token",
 	"eventualConsistency": "derived by NewFakeWorkspace from the loading process's token",
+	"noTaskExecution":     "set by the loading process for itself (see NewEmbedded)",
+}
+
+// worldProcessSettings are settings inside saved fields that belong to the process, not
+// to the world: LoadWorld leaves them as the loading process set them. Each is a path of
+// field names from FakeWorkspace; pointers on the way are followed.
+var worldProcessSettings = [][]string{
+	// The endpoints the Files API offers, which an embedded server restricts.
+	{"filesAPI", "endpoints"},
+	// The dashboards' copy of eventualConsistency.
+	{"Dashboards", "eventualConsistency"},
+}
+
+// fieldAt returns the field at path below v, or false when a pointer on the way is nil.
+func fieldAt(v reflect.Value, path []string) (reflect.Value, bool) {
+	for _, name := range path {
+		for v.Kind() == reflect.Pointer {
+			if v.IsNil() {
+				return reflect.Value{}, false
+			}
+			v = v.Elem()
+		}
+		v = writable(v.FieldByName(name))
+	}
+	return v, true
 }
 
 // worldCounters are the package-level counters the fake hands out IDs and timestamps
@@ -172,17 +197,21 @@ func LoadWorld(w *FakeWorkspace, dir string) (bool, error) {
 	defer w.LockUnlock()()
 	dst := reflect.ValueOf(w).Elem()
 	src := reflect.ValueOf(loaded).Elem()
+	for _, path := range worldProcessSettings {
+		setting, ok := fieldAt(dst, path)
+		if !ok {
+			continue
+		}
+		if loadedSetting, ok := fieldAt(src, path); ok {
+			loadedSetting.Set(setting)
+		}
+	}
 	for i := range dst.NumField() {
 		// A field the file does not have was added to the fake after the world was
 		// saved, and keeps the value NewFakeWorkspace gave it.
 		if name := dst.Type().Field(i).Name; present[name] {
 			writable(dst.Field(i)).Set(writable(src.Field(i)))
 		}
-	}
-	// The dashboards keep their own copy of the consistency mode, which is the loading
-	// process's, like the workspace's.
-	if w.Dashboards != nil {
-		w.Dashboards.eventualConsistency = w.eventualConsistency
 	}
 	raiseCounters(counters)
 	return true, nil

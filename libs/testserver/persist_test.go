@@ -244,6 +244,64 @@ func TestLoadWorldRestoresClockCounters(t *testing.T) {
 	assert.Greater(t, nextTreenodeID()-4_000_000_000_000_000, saved.TreenodeID)
 }
 
+// setEndpoints and endpoints reach the Files API's endpoint list, which is unexported in
+// another package.
+func setEndpoints(w *FakeWorkspace, names ...string) {
+	field, _ := fieldAt(reflect.ValueOf(w).Elem(), []string{"filesAPI", "endpoints"})
+	field.Set(reflect.ValueOf(names))
+}
+
+func endpoints(w *FakeWorkspace) []string {
+	field, _ := fieldAt(reflect.ValueOf(w).Elem(), []string{"filesAPI", "endpoints"})
+	return field.Interface().([]string)
+}
+
+func TestLoadWorldKeepsProcessSettings(t *testing.T) {
+	server, client := newPersistServer(t)
+	buildWorld(client)
+	client.do("PUT", "/api/2.0/fs/files/Volumes/main/schema1/volume1/uploaded.txt", "volume content")
+	w := server.getWorkspaceForToken(persistTestToken)
+	setEndpoints(w, "saved")
+	dir := t.TempDir()
+	require.NoError(t, SaveWorld(w, dir))
+
+	loaded := NewFakeWorkspace("http://loader.test", "dbapi3-loader")
+	loaded.noTaskExecution = true
+	setEndpoints(loaded, "loader")
+	_, err := LoadWorld(loaded, dir)
+	require.NoError(t, err)
+
+	assert.Equal(t, "http://loader.test", loaded.url)
+	assert.True(t, loaded.noTaskExecution)
+	assert.True(t, loaded.eventualConsistency)
+	assert.True(t, loaded.Dashboards.eventualConsistency)
+	assert.Equal(t, []string{"loader"}, endpoints(loaded))
+	assert.Equal(t, "volume content", string(loaded.files["/Volumes/main/schema1/volume1/uploaded.txt"].Data))
+}
+
+// LoadWorld replaces everything that is saved: what the workspace held before is gone.
+func TestLoadWorldReplacesContent(t *testing.T) {
+	server, client := newPersistServer(t)
+	client.do("POST", "/api/2.2/jobs/create", `{"name": "saved"}`)
+	w := server.getWorkspaceForToken(persistTestToken)
+	dir := t.TempDir()
+	require.NoError(t, SaveWorld(w, dir))
+
+	other, otherClient := newPersistServer(t)
+	otherClient.do("POST", "/api/2.2/jobs/create", `{"name": "before load"}`)
+	otherClient.do("POST", "/api/2.0/workspace/mkdirs", `{"path": "`+home+`/before-load"}`)
+	target := other.getWorkspaceForToken(persistTestToken)
+	_, err := LoadWorld(target, dir)
+	require.NoError(t, err)
+
+	require.Len(t, target.Jobs, 1)
+	for _, job := range target.Jobs {
+		assert.Equal(t, "saved", job.Settings.Name)
+	}
+	assert.NotContains(t, target.directories, home+"/before-load")
+	assert.Empty(t, worldDiff(w, target))
+}
+
 // A project's create and update time are one pointer; a handler that changes one in
 // place would change both, so the loaded world must share it too.
 func TestWorldKeepsSharedPointers(t *testing.T) {
