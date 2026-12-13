@@ -383,7 +383,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// __generated_by_python__.yml, and Python sets it again on the next load. Editing
 			// that file as YAML would fail the whole sync, and writing the value into a YAML
 			// block would not take effect, so the change is left unapplied.
-			if file := sourceFile(b.Config.Value(), mergedIndexPath, configChange.Operation); file != "" && !configFiles[file] {
+			if definedOutsideConfig(b.Config.Value(), mergedIndexPath, configChange.Operation, configFiles) {
 				leaveUnapplied(ctx, configChange, fullPath, outsideConfigReason)
 				skipped++
 				continue
@@ -858,6 +858,33 @@ func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 		}
 	}
 	return files
+}
+
+// definedOutsideConfig reports whether the value at path, or anything under it, comes from
+// a file the configuration was not loaded from. A map or list a Python mutator changes
+// inside keeps its YAML location, so its own location alone would send a replace to YAML,
+// where the mutator overrides it again. A removal is still written: removing the YAML
+// definition, such as a task whose fields a mutator changes, removes what the mutator
+// would have changed.
+func definedOutsideConfig(root dyn.Value, path *structpath.PatternNode, operation OperationType, configFiles map[string]bool) bool {
+	if file := sourceFile(root, path, operation); file != "" && !configFiles[file] {
+		return true
+	}
+	if operation != OperationReplace {
+		return false
+	}
+	value, ok := preResolvedValueAt(root, path.String())
+	if !ok {
+		return false
+	}
+	outside := false
+	_ = dyn.WalkReadOnly(value, func(_ dyn.Path, v dyn.Value) error {
+		if file := v.Location().File; file != "" && !configFiles[file] {
+			outside = true
+		}
+		return nil
+	})
+	return outside
 }
 
 // sourceFile returns the file the value at path was written in: its own location, or for
