@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/log"
@@ -207,6 +208,9 @@ type Bundle struct {
 	// Returns the workspace client, initializing it on first call.
 	getClient func() (*databricks.WorkspaceClient, error)
 
+	// fakeWorkspace is the fake standing in for the workspace, in fake workspace mode.
+	fakeWorkspace *fakeworkspace.Session
+
 	// Files that are synced to the workspace.file_path
 	Files []fileset.File
 
@@ -379,6 +383,17 @@ func (b *Bundle) SetWorkpaceClient(w *databricks.WorkspaceClient) {
 // WorkspaceClientE() to attempt client creation again on the next call.
 func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
+}
+
+// FakeWorkspace returns the fake standing in for the bundle's workspace, or nil outside fake
+// workspace mode. It is set when the workspace client is built.
+func (b *Bundle) FakeWorkspace() *fakeworkspace.Session {
+	return b.fakeWorkspace
+}
+
+// SetFakeWorkspace sets the fake standing in for the bundle's workspace.
+func (b *Bundle) SetFakeWorkspace(s *fakeworkspace.Session) {
+	b.fakeWorkspace = s
 }
 
 // LocalStateDir returns directory to use for temporary files for this bundle without creating
