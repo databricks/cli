@@ -203,7 +203,15 @@ func hasUnparsedWorkspaceID(host string) bool {
 	if err != nil {
 		return true
 	}
-	return q.Get("o") != "" || q.Get("w") != "" || q.Get("workspace_id") != ""
+	// Every value counts: Get reads only the first, so ?o=&o=1002 would hide one.
+	for _, key := range []string{"o", "w", "workspace_id"} {
+		for _, v := range q[key] {
+			if v != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isNumericID(id string) bool {

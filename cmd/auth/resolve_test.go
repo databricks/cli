@@ -506,6 +506,18 @@ func TestResolveHostToProfileReadsProfileHostAsLogin(t *testing.T) {
 			wantErr:     true,
 		},
 		{
+			name:        "repeated parameter hides the workspace in the profile host",
+			profileHost: "https://h.test/?o=&o=1002/",
+			host:        "https://h.test/?o=1001",
+			wantErr:     true,
+		},
+		{
+			name:        "repeated parameter hides the workspace in the URL",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?o=&o=ws-1002",
+			wantErr:     true,
+		},
+		{
 			name:        "no workspace in the profile host",
 			profileHost: "https://h.test",
 			host:        "https://h.test/?o=1001",
