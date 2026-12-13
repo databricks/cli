@@ -4,7 +4,7 @@ Status: Experimental. The behavior described here can change or be removed in an
 
 ## What it is
 
-With the environment variable `DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE` set, the CLI runs against a fake workspace built into the CLI instead of a real one. A command sends no request over the network and needs no credential. What a command creates in the fake, such as the jobs of a `bundle deploy`, is kept on disk, so the next command sees it.
+With the environment variable `DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE` set, the CLI runs against a fake workspace built into the CLI instead of a real one. The CLI itself sends no request to a workspace or account and needs no credential. Programs it starts, such as bundle scripts and builds, keep their network access (see [Child processes](#child-processes)). What a command creates in the fake, such as the jobs of a `bundle deploy`, is kept on disk, so the next command sees it.
 
 This lets you, or a coding agent, run `bundle validate`, `bundle plan`, `bundle deploy` and inspect the result with commands such as `databricks jobs get`, without access to a workspace.
 
@@ -25,7 +25,7 @@ databricks bundle deploy
 
 * Unset: off. The CLI behaves as it does without this feature.
 * Set to an empty value or to `internal`: the fake built into the CLI.
-* Set to any other value: the name of a profile in `~/.databrickscfg` whose `host` is a fake workspace server that runs on this machine, such as `http://127.0.0.1:8080`. Only loopback addresses are accepted.
+* Set to any other value: the name of a profile in `~/.databrickscfg` whose `host` is a fake workspace server that runs on this machine, such as `http://127.0.0.1:8080`. Only loopback addresses are accepted. Requests still name the workspace being stood in for as their host, so the server has to answer for that host. The only credential it ever receives is a dummy token.
 
 A command that uses the fake prints one line on stderr, for example:
 
@@ -58,6 +58,8 @@ To start over with an empty fake, delete its directory:
 ```
 rm -r .databricks/fake-workspace
 ```
+
+Deleting `.databricks` deletes the fake as well. This is unlike a real workspace, whose resources are still there after the local state is removed.
 
 Only one command at a time can use a fake. A second command waits up to 10 seconds and then fails with a message that another command is using it.
 
@@ -141,5 +143,9 @@ The fake answers as a built-in test user, `tester@databricks.com`, unless it was
 * The fake models the APIs that bundle deployments use; other APIs fail with a "does not model" error.
 * The fake has one user, and one workspace per host: two workspaces on the same host share one fake.
 * A job run or pipeline update starts but does not execute anything.
+* Interrupting a command, for example with Ctrl-C, loses what that command changed in the fake.
+* A `databricks` command that a bundle script starts while the bundle command runs cannot use the fake.
+* Build outputs in the source tree, such as `dist/` and `build/`, are shared with the normal mode.
+* `bundle generate` writes configuration for objects that exist only in the fake.
 * The checks that keep a command off the network are best effort. Child processes keep their network access.
 * Commands are refused by default; a command that is not listed above refuses even when it would make no request.
