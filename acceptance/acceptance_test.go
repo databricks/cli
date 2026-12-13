@@ -1159,11 +1159,6 @@ func runTestOnce(t *testing.T,
 	// User replacements:
 	repls.Repls = append(repls.Repls, config.Repls...)
 
-	if faultRun != nil {
-		faultRepls := repls.Clone()
-		faultRun.Arm(faultRepls.Replace)
-	}
-
 	// Save replacements so that they can be read by the scripts (diff.py, sort_lines.py).
 	// One JSON object per line, because scripts append their own replacements to this file.
 	var replsLines strings.Builder
@@ -1175,6 +1170,10 @@ func runTestOnce(t *testing.T,
 	}
 	testutil.WriteFile(t, replsPath, replsLines.String())
 	replsWritten := len(repls.Repls)
+
+	if faultRun != nil {
+		faultRun.Arm(newLiveReplacements(t, repls.Clone(), replsPath, replsWritten).Replace)
+	}
 
 	if coverDir != "" {
 		// Creating individual coverage directory for each test, because writing to the same one
@@ -2076,12 +2075,44 @@ func getNodeTypeID(cloudEnv string) string {
 	}
 }
 
+// liveReplacements applies the test's replacements together with those the script has appended to
+// replsPath so far (add_repl), so fault mode names a request that carries an id the script
+// registered, such as a sandbox id the CLI generates, the same way in every run.
+type liveReplacements struct {
+	t         *testing.T
+	replsPath string
+	offset    int
+
+	mu    sync.Mutex
+	size  int64
+	repls testdiff.ReplacementsContext
+}
+
+func newLiveReplacements(t *testing.T, repls testdiff.ReplacementsContext, replsPath string, offset int) *liveReplacements {
+	return &liveReplacements{t: t, replsPath: replsPath, offset: offset, repls: repls}
+}
+
+func (l *liveReplacements) Replace(s string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if info, err := os.Stat(l.replsPath); err == nil && info.Size() != l.size {
+		l.size = info.Size()
+		l.repls.Repls = l.repls.Repls[:l.offset]
+		loadScriptReplacements(l.t, &l.repls, l.replsPath, l.offset)
+	}
+	return l.repls.Replace(s)
+}
+
 // loadScriptReplacements adds the replacements appended to replsPath by the scripts.
 // The first offset lines were written by the harness itself and are already in repls.
 func loadScriptReplacements(t *testing.T, repls *testdiff.ReplacementsContext, replsPath string, offset int) {
 	b, err := os.ReadFile(replsPath)
 	require.NoError(t, err)
 	lines := strings.Split(string(b), "\n")
+	if !strings.HasSuffix(string(b), "\n") {
+		// The last line may still be being appended.
+		lines = lines[:len(lines)-1]
+	}
 	for _, line := range lines[min(offset, len(lines)):] {
 		line = strings.TrimSpace(line)
 		if len(line) == 0 {
