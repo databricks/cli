@@ -407,11 +407,14 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				}, classifyInstallError(topLevelFailure(runErr)), outcomes)
 			}()
 
-			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
-			// Auto-install keeps only the global scope up to date.
-			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
+			// A global install is the consent to keep the tools up to date, also
+			// when it fails: the auto-updater then repairs it. It is stored when
+			// the install starts, as after a "yes" at login or at apps init. The
+			// auto-updater keeps only the global scope up to date.
+			if scope == installer.ScopeGlobal {
 				storeInstallConsent(ctx)
 			}
+			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
 			for _, s := range deliverySteps(outcomes) {
 				funnel.step(ctx, s)
 			}

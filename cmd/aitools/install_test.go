@@ -2641,8 +2641,9 @@ func TestTopLevelFailureKeepsErrorsOutsideAgents(t *testing.T) {
 	assert.Equal(t, signInErr.Error(), top.Error())
 }
 
-// A global install that set an agent up is the user's consent to keeping the
-// tools up to date, unless the user answered before.
+// A global install is the user's consent to keeping the tools up to date,
+// unless the user answered before. It is stored when the install starts, so a
+// global install that fails is consent too: the auto-updater repairs it.
 func TestInstallStoresTheConsent(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -2659,7 +2660,7 @@ func TestInstallStoresTheConsent(t *testing.T) {
 		{name: "an opt-out stays", consent: consent.OptedOut, args: []string{"--scope=global"}, want: consent.OptedOut},
 		{name: "a consent stays", consent: consent.Given, args: []string{"--scope=global"}, want: consent.Given},
 		{name: "project install", args: []string{"--scope=project"}, want: consent.Unknown},
-		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: consent.Unknown},
+		{name: "a global install that set no agent up", args: []string{"--scope=global"}, failSkills: true, want: consent.Given, wantEvent: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

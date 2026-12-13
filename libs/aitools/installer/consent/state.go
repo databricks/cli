@@ -54,9 +54,9 @@ type State struct {
 
 	// Consented records that the user agreed to installing the tools and
 	// keeping them up to date. It is set by `databricks aitools auto-install
-	// enable`, by a global-scope `databricks aitools install` that set an agent
-	// up, by a "yes" to the skills prompt of `databricks apps init` or to the
-	// question of `databricks auth login`, and by a run that finds a global
+	// enable`, when a global-scope `databricks aitools install` starts, by a
+	// "yes" to the skills prompt of `databricks apps init` or to the question
+	// of `databricks auth login`, and by a run that finds a global
 	// installation made by the CLI. It is never set together with OptedOut
 	// (see Consent), so a CLI that knows only OptedOut still reads an opt-out
 	// as one.
