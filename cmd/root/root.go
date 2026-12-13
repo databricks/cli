@@ -219,6 +219,11 @@ Stack Trace:
 
 	// The fake workspace mode is decided here, once, before anything (a bundle, for one) is loaded.
 	ctx = fakeworkspace.WithFixedMode(ctx)
+	// An unusable value stops the command here, before a bundle is loaded and its scripts run.
+	if err := fakeworkspace.GetMode(ctx).Validate(); err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err)
+		return err
+	}
 
 	// In fake workspace mode, a client that does not go through the fake fails instead of
 	// reaching the network.
