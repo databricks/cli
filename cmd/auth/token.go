@@ -465,9 +465,9 @@ func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Pro
 // workspace. An account profile (workspace_id = none, or an account_id
 // without a workspace ID) is not, nor is one that records another workspace
 // or account in its fields or its host URL; a workspace ID of the other kind
-// (connection-style or numeric) counts as another workspace. The host URL is
-// read as login reads it, and a workspace ID in it that login can't parse
-// counts as another workspace too.
+// (connection-style or numeric) counts as another workspace. The IDs in the
+// host URL are read by hostQueryParams, and an ID in it that can't be read
+// (hasUnparsedWorkspaceID, hasUnparsedAccountID) counts as another one too.
 func isWorkspaceProfileFor(p profile.Profile, a *auth.AuthArguments) bool {
 	if _, err := parseLoginHost(p.Host); err != nil || hasUnparsedWorkspaceID(p.Host) || hasUnparsedAccountID(p.Host) {
 		return false
