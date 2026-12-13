@@ -1,0 +1,14 @@
+trace uv run $UV_ARGS -q $CLI bundle deploy
+py_id="$(uv run $UV_ARGS -q read_id.py py_job)"
+
+title "Edit the task and remove a CLI default remotely"
+edit_resource.py jobs $py_id <<PYEOF
+r["tasks"][0]["timeout_seconds"] = 77
+del r["max_concurrent_runs"]
+PYEOF
+
+# Run as the workspace UI runs it: the user sees only what the payload and the saved files say.
+title "Sync the job"
+cp resources.py resources.py.backup
+trace uv run $UV_ARGS -q $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$py_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
+trace diff.py resources.py.backup resources.py

@@ -1,6 +1,8 @@
 bundle:
   name: crs_python_resource
 
+sync: {paths: []}
+
 python:
   resources:
     - "resources:load_resources"

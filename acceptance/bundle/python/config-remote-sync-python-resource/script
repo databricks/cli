@@ -1,13 +1,16 @@
 trace uv run $UV_ARGS -q $CLI bundle deploy
-yaml_id="$(read_id.py yaml_job)"
-py_id="$(read_id.py py_job)"
+yaml_id="$(uv run $UV_ARGS -q read_id.py yaml_job)"
+py_id="$(uv run $UV_ARGS -q read_id.py py_job)"
 
 title "Edit both jobs remotely"
 edit_resource.py jobs $yaml_id <<PYEOF
 r["tasks"][0]["timeout_seconds"] = 100
 PYEOF
+# name is set in resources.py, max_concurrent_runs is a CLI default, description is removed.
 edit_resource.py jobs $py_id <<PYEOF
+r["name"] = "py-job-renamed"
 r["max_concurrent_runs"] = 3
+del r["description"]
 PYEOF
 
 # Run as the workspace UI runs it: the user sees only what the payload and the saved files say.
@@ -17,5 +20,3 @@ cp resources.py resources.py.backup
 trace uv run $UV_ARGS -q $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$yaml_id,jobs:$py_id" | jq 'del(.files[]?.originalContent, .files[]?.modifiedContent)'
 trace diff.py databricks.yml.backup databricks.yml
 trace diff.py resources.py.backup resources.py
-
-rm -fr .databricks __pycache__ databricks.yml.backup resources.py.backup
