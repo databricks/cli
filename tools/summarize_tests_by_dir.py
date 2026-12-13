@@ -29,7 +29,7 @@ PREFIX = "TestAccept/"
 
 ACCEPTANCE_DIR = Path(__file__).resolve().parent.parent / "acceptance"
 
-# Found in a test's script, its script.prepare files or its test.toml files. The root
+# Found in a test's script, its test.toml or the script.prepare files above it. The root
 # script.prepare only defines helpers, so calls to the ones that read the recording or reach the
 # server count instead.
 HARNESS_MARKERS = {
@@ -46,35 +46,45 @@ HARNESS_MARKERS = {
 # The tests of fake workspace mode itself: they use the recording to check the mode.
 FAKE_WORKSPACE_TESTS = "bundle/fake_workspace"
 
-RECORD_REQUESTS = re.compile(r"^\s*RecordRequests\s*=\s*(true|false)", re.MULTILINE)
+
+def harness_files(test_dir):
+    """Return the files, relative to the acceptance directory, that show whether the test in
+    test_dir depends on the harness's server: its script and test.toml, and the script.prepare
+    of each directory above it, which is prepended to the script. The test.toml of a parent is
+    not read: a stub or RecordRequests there is shared by every test below it, and a failing
+    test that records requests without reading them failed for another reason.
+
+    >>> harness_files("bundle/resources/jobs")
+    ['bundle/resources/jobs/script', 'bundle/resources/jobs/test.toml', 'bundle/script.prepare', 'bundle/resources/script.prepare', 'bundle/resources/jobs/script.prepare']
+    """
+    segments = test_dir.split("/")
+    prepares = ["/".join(segments[:i] + ["script.prepare"]) for i in range(1, len(segments) + 1)]
+    return [test_dir + "/script", test_dir + "/test.toml", *prepares]
 
 
 def harness_reasons(test_dir, root=ACCEPTANCE_DIR):
     """Return why the test in test_dir (relative to root) depends on the harness's server.
 
-    RecordRequests is inherited, so the nearest test.toml that sets it decides.
+    >>> import tempfile
+    >>> root = Path(tempfile.mkdtemp())
+    >>> (root / "bundle/a").mkdir(parents=True)
+    >>> _ = (root / "bundle/a/script").write_text("trace $CLI bundle deploy\\nprint_requests.py //jobs\\n")
+    >>> _ = (root / "bundle/test.toml").write_text("RecordRequests = true\\n[[Server]]\\n")
+    >>> harness_reasons("bundle/a", root)
+    ['recorded requests']
+    >>> (root / "bundle/b").mkdir()
+    >>> _ = (root / "bundle/b/script").write_text("trace $CLI bundle deploy\\n")
+    >>> harness_reasons("bundle/b", root)
+    []
     """
     if (test_dir + "/").startswith(FAKE_WORKSPACE_TESTS + "/"):
         return []
     reasons = set()
-    record_requests = None
-    path = root / test_dir
-    while True:
-        for name in ("script", "script.prepare", "test.toml"):
-            f = path / name
-            if not f.is_file() or (path == root and name == "script.prepare"):
-                continue
+    for name in harness_files(test_dir):
+        f = root / name
+        if f.is_file():
             text = f.read_text(encoding="utf-8", errors="replace")
             reasons.update(reason for reason, pattern in HARNESS_MARKERS.items() if pattern.search(text))
-            if name == "test.toml" and record_requests is None:
-                match = RECORD_REQUESTS.search(text)
-                if match:
-                    record_requests = match.group(1) == "true"
-        if path == root or root not in path.parents:
-            break
-        path = path.parent
-    if record_requests:
-        reasons.add("recorded requests")
     return sorted(reasons)
 
 
