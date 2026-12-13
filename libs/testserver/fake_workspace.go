@@ -93,6 +93,7 @@ func userForToken(token string) iam.User {
 // MeUser returns the /Me identity for a token. Only the guest SP carries a
 // display name, so single-identity SP tests are unaffected.
 func (s *FakeWorkspace) MeUser(token string) iam.User {
+	// A request without a bearer token (basic auth) has no workspace: userOverride allows for it.
 	if user, ok := s.userOverride(); ok {
 		return user
 	}
@@ -405,9 +406,10 @@ type FakeWorkspace struct {
 	sshTunnelHostPublicKey []byte
 }
 
-// WorkspaceID is the ID the workspace reports wherever the real API reports one.
+// WorkspaceID is the ID the workspace reports wherever the real API reports one. A request
+// without a bearer token, such as one with basic auth, has no workspace.
 func (s *FakeWorkspace) WorkspaceID() int64 {
-	if s.workspaceID != 0 {
+	if s != nil && s.workspaceID != 0 {
 		return s.workspaceID
 	}
 	return TestWorkspaceID

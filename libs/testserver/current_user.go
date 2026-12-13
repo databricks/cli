@@ -83,6 +83,9 @@ func (s *FakeWorkspace) SetSeeded(target string, record SeedRecord) {
 
 // Seeded returns what SetSeeded recorded for target.
 func (s *FakeWorkspace) Seeded(target string) (SeedRecord, bool) {
+	if s == nil {
+		return SeedRecord{}, false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
