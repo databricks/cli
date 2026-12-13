@@ -28,6 +28,8 @@ func (stubBackend) Close(context.Context) error { return nil }
 
 func fakeBundle(t *testing.T) (context.Context, *Bundle) {
 	testutil.CleanupEnvironment(t)
+	// Created first, so that it is removed after the sessions are closed.
+	root := t.TempDir()
 	t.Cleanup(fakeworkspace.SetBackendForTesting(func(context.Context, fakeworkspace.BackendOptions) (fakeworkspace.Backend, error) {
 		return stubBackend{}, nil
 	}))
@@ -41,7 +43,7 @@ func fakeBundle(t *testing.T) (context.Context, *Bundle) {
 	ctx = env.Set(ctx, "HTTPS_PROXY", "http://proxy.test:3128")
 
 	b := &Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: root,
 		Config:         config.Root{Workspace: config.Workspace{Host: "https://my-workspace.test"}},
 	}
 	return ctx, b
@@ -83,4 +85,25 @@ func TestChildProcessEnvOutsideFakeModeIsNil(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	b := &Bundle{}
 	assert.Nil(t, b.ChildProcessEnv(fakeworkspace.WithFixedMode(t.Context())))
+}
+
+// bundle run appends a script's env: section, which can interpolate the real host or a
+// credential, before it applies ChildProcessEnvFrom.
+func TestChildProcessEnvFromOverridesScriptEnv(t *testing.T) {
+	ctx, b := fakeBundle(t)
+	_, err := b.AuthEnv(ctx)
+	require.NoError(t, err)
+
+	got := b.ChildProcessEnvFrom(ctx, []string{
+		"PATH=/usr/bin",
+		"DATABRICKS_HOST=https://my-workspace.test",
+		"DATABRICKS_TOKEN=interpolated-secret",
+		"MY_SETTING=kept",
+	})
+	assert.Contains(t, got, "DATABRICKS_HOST="+fakeworkspace.DefaultHost)
+	assert.Contains(t, got, "DATABRICKS_TOKEN="+fakeworkspace.DummyToken)
+	assert.Contains(t, got, fakeworkspace.EnvVar+"=internal")
+	assert.Contains(t, got, fakeworkspace.HostEnvVar+"=https://my-workspace.test")
+	assert.Contains(t, got, "MY_SETTING=kept")
+	assert.NotContains(t, got, "DATABRICKS_TOKEN=interpolated-secret")
 }

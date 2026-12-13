@@ -315,6 +315,11 @@ func executeScript(script config.Script, cmd *cobra.Command, b *bundle.Bundle) e
 	for _, name := range slices.Sorted(maps.Keys(script.Env)) {
 		env = append(env, name+"="+script.Env[name])
 	}
+	// In fake workspace mode the Databricks authentication variables win over the env: section
+	// too, which can interpolate the real host or a credential into them.
+	if fakeEnv := b.ChildProcessEnvFrom(cmd.Context(), env); fakeEnv != nil {
+		env = fakeEnv
+	}
 	return execv.Shell(cmd.Context(), script.Content, b.BundleRootPath, env)
 }
 

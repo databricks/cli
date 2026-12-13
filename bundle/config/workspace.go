@@ -239,7 +239,8 @@ func (w *Workspace) FakeClient(ctx context.Context, root string) (*databricks.Wo
 	if err != nil {
 		return nil, nil, err
 	}
-	if w.Host != "" && w.Profile != "" {
+	// An inherited host is used without selecting a profile, so there is none to check.
+	if w.Host != "" && w.Profile != "" && fakeworkspace.InheritedHost(ctx) == "" {
 		err := databrickscfg.ValidateConfigAndProfileHost(cfg, w.Profile)
 		if err != nil {
 			return nil, nil, err

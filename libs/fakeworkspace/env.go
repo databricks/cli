@@ -30,9 +30,11 @@ var childEnvPassThrough = map[string]bool{
 // artifact build or the bundle's Python code, in fake workspace mode. Every variable the SDK
 // reads for authentication is set to empty, except a dummy PAT for DefaultHost, so that an SDK
 // call made by the child fails instead of reaching the real workspace or picking up a profile
-// from .databrickscfg. host, the host the fake stands in for, goes into HostEnvVar; when it is
-// empty, the variable is left as the child inherits it. EnvVar itself is inherited.
-func ChildEnv(host string) map[string]string {
+// from .databrickscfg; with auth_type pat it uses no other credential the child may inherit.
+// EnvVar is set to the command's mode, so a CLI the child starts uses the same fake, and host,
+// the host the fake stands in for, goes into HostEnvVar. When host is empty, HostEnvVar is left
+// as the child inherits it.
+func ChildEnv(mode Mode, host string) map[string]string {
 	out := make(map[string]string)
 	for i := range config.ConfigAttributes {
 		if childEnvPassThrough[config.ConfigAttributes[i].Name] {
@@ -42,19 +44,22 @@ func ChildEnv(host string) map[string]string {
 			out[name] = ""
 		}
 	}
+	// The SDK reads it directly; it is not among the attributes.
+	out["DATABRICKS_OIDC_TOKEN"] = ""
 	out["DATABRICKS_HOST"] = DefaultHost
 	out["DATABRICKS_TOKEN"] = DummyToken
 	out["DATABRICKS_AUTH_TYPE"] = "pat"
+	out[EnvVar] = mode.Name
 	if host != "" {
 		out[HostEnvVar] = host
 	}
 	return out
 }
 
-// ChildEnviron applies ChildEnv(host) to base, an environment in the form of [os.Environ]. It
+// ChildEnviron applies ChildEnv(mode, host) to base, an environment in the form of [os.Environ]. It
 // changes only the Databricks authentication variables and keeps the rest, proxies included.
-func ChildEnviron(base []string, host string) []string {
-	overrides := ChildEnv(host)
+func ChildEnviron(base []string, mode Mode, host string) []string {
+	overrides := ChildEnv(mode, host)
 	out := make([]string, 0, len(base)+len(overrides))
 	for _, kv := range base {
 		k, _, _ := strings.Cut(kv, "=")

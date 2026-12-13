@@ -520,7 +520,7 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 	}
 
 	if b.fakeWorkspace != nil {
-		return fakeworkspace.ChildEnv(b.fakeWorkspace.Identity.Host), nil
+		return fakeworkspace.ChildEnv(fakeworkspace.GetMode(ctx), b.fakeWorkspace.Identity.Host), nil
 	}
 	return auth.Env(w.Config), nil
 }
@@ -530,10 +530,16 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 // not nil: the Databricks authentication variables then point at no real workspace (see
 // [fakeworkspace.ChildEnv]).
 func (b *Bundle) ChildProcessEnv(ctx context.Context) []string {
-	if !fakeworkspace.GetMode(ctx).Enabled {
+	return b.ChildProcessEnvFrom(ctx, os.Environ())
+}
+
+// ChildProcessEnvFrom is ChildProcessEnv for a process whose environment would be base.
+func (b *Bundle) ChildProcessEnvFrom(ctx context.Context, base []string) []string {
+	mode := fakeworkspace.GetMode(ctx)
+	if !mode.Enabled {
 		return nil
 	}
-	return fakeworkspace.ChildEnviron(os.Environ(), fakeworkspace.ChildHost(b.fakeWorkspace))
+	return fakeworkspace.ChildEnviron(base, mode, fakeworkspace.ChildHost(b.fakeWorkspace))
 }
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state

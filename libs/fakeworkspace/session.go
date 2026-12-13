@@ -83,6 +83,11 @@ func Open(ctx context.Context, id Identity, root string) (*Session, error) {
 		return nil, err
 	}
 	id.Host = host
+	// A relative root would move with the working directory, which a script hand-off changes.
+	root, err = filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
 
 	s := &Session{Mode: mode, Identity: id, Root: root}
 

@@ -18,13 +18,15 @@ func TestChildEnviron(t *testing.T) {
 		"DATABRICKS_TOKEN=dapi-secret",
 		"DATABRICKS_CLIENT_SECRET=secret",
 		"DATABRICKS_CONFIG_PROFILE=prod",
+		"DATABRICKS_OIDC_TOKEN=oidc-secret",
+		"DATABRICKS_CLI_PATH=/bin/databricks",
 		EnvVar + "=",
 	}
-	got := ChildEnviron(base, "https://real.test")
+	got := ChildEnviron(base, Mode{Enabled: true, Name: InternalName}, "https://real.test")
 
 	assert.Contains(t, got, "PATH=/usr/bin")
 	assert.Contains(t, got, "HTTPS_PROXY=http://proxy.test:3128")
-	assert.Contains(t, got, EnvVar+"=")
+	assert.Contains(t, got, EnvVar+"=internal")
 	assert.Contains(t, got, "DATABRICKS_HOST="+DefaultHost)
 	assert.Contains(t, got, "DATABRICKS_TOKEN="+DummyToken)
 	assert.Contains(t, got, "DATABRICKS_AUTH_TYPE=pat")
@@ -34,6 +36,8 @@ func TestChildEnviron(t *testing.T) {
 	assert.NotContains(t, got, "DATABRICKS_HOST=https://real.test")
 	assert.NotContains(t, got, "DATABRICKS_TOKEN=dapi-secret")
 	assert.NotContains(t, got, "DATABRICKS_CLIENT_SECRET=secret")
+	assert.NotContains(t, got, "DATABRICKS_OIDC_TOKEN=oidc-secret")
+	assert.Contains(t, got, "DATABRICKS_CLI_PATH=/bin/databricks")
 
 	// Each variable appears once, so the child cannot pick an earlier value.
 	seen := map[string]bool{}
@@ -45,12 +49,12 @@ func TestChildEnviron(t *testing.T) {
 }
 
 func TestChildEnvironWithoutHostKeepsInheritedHost(t *testing.T) {
-	got := ChildEnviron([]string{HostEnvVar + "=https://parent.test"}, "")
+	got := ChildEnviron([]string{HostEnvVar + "=https://parent.test"}, Mode{Enabled: true, Name: InternalName}, "")
 	assert.Contains(t, got, HostEnvVar+"=https://parent.test")
 }
 
 func TestChildEnvBlanksEverySDKVariable(t *testing.T) {
-	got := ChildEnv("https://real.test")
+	got := ChildEnv(Mode{Enabled: true, Name: InternalName}, "https://real.test")
 	for _, attr := range config.ConfigAttributes {
 		for _, name := range attr.EnvVars {
 			v, ok := got[name]
@@ -82,6 +86,10 @@ func TestResolveIdentityHonorsHostVariable(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Identity{Host: "https://parent.test"}, id)
 	s.assertUntouched(t)
+
+	id, err = ResolveIdentity(env.Set(env.Set(ctx, HostEnvVar, "Parent.test/x"), EnvVar, ""), &config.Config{})
+	require.NoError(t, err)
+	assert.Equal(t, Identity{Host: "https://parent.test"}, id)
 
 	// Outside fake workspace mode the variable means nothing.
 	id, err = ResolveIdentity(ctx, &config.Config{Profile: "p"})

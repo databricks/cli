@@ -33,6 +33,14 @@ func (b *stubBackend) Close(context.Context) error {
 	return b.closeErr
 }
 
+// newRoot returns a directory to keep fakes under. The sessions are closed before it is
+// removed, as Windows does not remove a directory with an open lock file.
+func newRoot(t *testing.T) string {
+	root := t.TempDir()
+	t.Cleanup(func() { _ = CloseAll(context.WithoutCancel(t.Context())) })
+	return root
+}
+
 func useStubBackend(t *testing.T) *stubBackend {
 	b := &stubBackend{}
 	restore := SetBackendForTesting(func(context.Context, BackendOptions) (Backend, error) {
@@ -47,7 +55,7 @@ func TestOpenSharesSessionAndAnnouncesOnce(t *testing.T) {
 	useStubBackend(t)
 	ctx := env.Set(t.Context(), EnvVar, "")
 	ctx, stderr := cmdio.NewTestContextWithStderr(ctx)
-	root := t.TempDir()
+	root := newRoot(t)
 
 	s1, err := Open(ctx, Identity{Host: "https://my-workspace.test"}, root)
 	require.NoError(t, err)
@@ -64,7 +72,7 @@ func TestOpenDefaultHost(t *testing.T) {
 	ctx := env.Set(t.Context(), EnvVar, "")
 	ctx, stderr := cmdio.NewTestContextWithStderr(ctx)
 
-	s, err := Open(ctx, Identity{}, t.TempDir())
+	s, err := Open(ctx, Identity{}, newRoot(t))
 	require.NoError(t, err)
 	assert.Equal(t, DefaultHost, s.Identity.Host)
 	assert.Equal(t, "Using fake workspace \"internal\" in place of https://fake-workspace.test\n", stderr.String())
@@ -78,14 +86,14 @@ func TestOpenRefusedOutsideFakeMode(t *testing.T) {
 
 	ctx = WithFixedMode(cmdio.MockDiscard(t.Context()))
 	// The mode was fixed while the variable was unset; setting it later changes nothing.
-	_, err := Open(env.Set(ctx, EnvVar, ""), Identity{}, t.TempDir())
+	_, err := Open(env.Set(ctx, EnvVar, ""), Identity{}, newRoot(t))
 	assert.ErrorContains(t, err, "not enabled")
 }
 
 func TestCloseAllClosesEachSessionOnce(t *testing.T) {
 	b := useStubBackend(t)
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
-	root := t.TempDir()
+	root := newRoot(t)
 
 	_, err := Open(ctx, Identity{Host: "https://a.test"}, root)
 	require.NoError(t, err)
@@ -106,7 +114,7 @@ func TestCloseAllReportsSaveFailure(t *testing.T) {
 	b.closeErr = errors.New("disk full")
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
 
-	_, err := Open(ctx, Identity{Host: "https://a.test"}, t.TempDir())
+	_, err := Open(ctx, Identity{Host: "https://a.test"}, newRoot(t))
 	require.NoError(t, err)
 	assert.ErrorContains(t, CloseAll(ctx), "saving the fake workspace for https://a.test: disk full")
 }
@@ -116,7 +124,7 @@ func TestOpenReleasesLockWhenBackendFails(t *testing.T) {
 		return nil, errors.New("cannot start")
 	})
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
-	root := t.TempDir()
+	root := newRoot(t)
 	_, err := Open(ctx, Identity{}, root)
 	assert.ErrorContains(t, err, "cannot start")
 	restore()
@@ -165,7 +173,7 @@ func TestLockHeldByAnotherProcess(t *testing.T) {
 	useStubBackend(t)
 	shortLockTimeout(t)
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
-	root := t.TempDir()
+	root := newRoot(t)
 	id := Identity{Host: "https://my-workspace.test"}
 	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
 
@@ -189,7 +197,7 @@ func TestLockWaitsForRelease(t *testing.T) {
 	shortLockTimeout(t)
 	lockTimeout = 5 * time.Second
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
-	root := t.TempDir()
+	root := newRoot(t)
 	id := Identity{Host: "https://my-workspace.test"}
 	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
 
@@ -234,7 +242,7 @@ func (b *orderBackend) Close(ctx context.Context) error {
 // starts, the command, and the save when it closes.
 func TestLockCoversLoadAndSave(t *testing.T) {
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
-	root := t.TempDir()
+	root := newRoot(t)
 	id := Identity{Host: "https://my-workspace.test"}
 	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
 
@@ -264,12 +272,12 @@ func TestOpenNormalizesHost(t *testing.T) {
 		return &stubBackend{}, nil
 	}))
 
-	s, err := Open(ctx, Identity{Host: "My-Workspace.test/"}, t.TempDir())
+	s, err := Open(ctx, Identity{Host: "My-Workspace.test/"}, newRoot(t))
 	require.NoError(t, err)
 	assert.Equal(t, "https://my-workspace.test", s.Identity.Host)
 	assert.Equal(t, "https://my-workspace.test", got.Identity.Host)
 
-	_, err = Open(ctx, Identity{Host: "https://"}, t.TempDir())
+	_, err = Open(ctx, Identity{Host: "https://"}, newRoot(t))
 	assert.ErrorContains(t, err, "invalid host")
 }
 
@@ -278,7 +286,7 @@ func TestLockHeldByParentCommand(t *testing.T) {
 	shortLockTimeout(t)
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
 	ctx = env.Set(ctx, HostEnvVar, "https://my-workspace.test")
-	root := t.TempDir()
+	root := newRoot(t)
 	id := Identity{Host: "https://my-workspace.test"}
 	dir := (&Session{Mode: GetMode(ctx), Identity: id, Root: root}).Dir()
 
@@ -291,7 +299,7 @@ func TestOpenWritesGitIgnore(t *testing.T) {
 	useStubBackend(t)
 	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
 
-	root := t.TempDir()
+	root := newRoot(t)
 	_, err := Open(ctx, Identity{Host: "https://a.test"}, root)
 	require.NoError(t, err)
 	data, err := os.ReadFile(filepath.Join(root, ".databricks", ".gitignore"))
@@ -299,7 +307,7 @@ func TestOpenWritesGitIgnore(t *testing.T) {
 	assert.Equal(t, "*\n", string(data))
 
 	// An existing file is left as it is.
-	root = t.TempDir()
+	root = newRoot(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(root, ".databricks"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, ".databricks", ".gitignore"), []byte("custom\n"), 0o644))
 	_, err = Open(ctx, Identity{Host: "https://a.test"}, root)

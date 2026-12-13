@@ -178,7 +178,8 @@ func tarballFromGit(ctx context.Context, b *bundle.Bundle, a *config.Artifact, w
 	// after an older ref) succeeds with an empty archive, so check that it exists.
 	// Only once the ref resolves: otherwise git archive below reports git's own error
 	// (unknown ref, not a git repository).
-	if gitVerify(ctx, a.Path, ref+"^{commit}") && !gitVerify(ctx, a.Path, ref+":./") {
+	env := b.ChildProcessEnv(ctx)
+	if gitVerify(ctx, env, a.Path, ref+"^{commit}") && !gitVerify(ctx, env, a.Path, ref+":./") {
 		return fmt.Errorf("git artifact: %s is not in the tree of %s; commit it or pick a ref that contains it", a.Path, ref)
 	}
 	// Ask git for an uncompressed tar and gzip it ourselves with pgzip: git's
@@ -193,6 +194,7 @@ func tarballFromGit(ctx context.Context, b *bundle.Bundle, a *config.Artifact, w
 		return err
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Env = env
 	cmd.Stdout = gzw
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -203,9 +205,12 @@ func tarballFromGit(ctx context.Context, b *bundle.Bundle, a *config.Artifact, w
 	return gzw.Close()
 }
 
-// gitVerify reports whether rev resolves when git runs in dir.
-func gitVerify(ctx context.Context, dir, rev string) bool {
-	return exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--verify", "--quiet", rev).Run() == nil
+// gitVerify reports whether rev resolves when git runs in dir with env (nil for this
+// process's environment).
+func gitVerify(ctx context.Context, env []string, dir, rev string) bool {
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--verify", "--quiet", rev)
+	cmd.Env = env
+	return cmd.Run() == nil
 }
 
 // addFileToTarball writes f (a sync-root-relative file) to the archive under a name

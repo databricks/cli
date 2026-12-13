@@ -23,8 +23,12 @@ import (
 // any request on the client the SDK prepares for token refresh.
 func ResolveIdentity(ctx context.Context, cfg *config.Config) (Identity, error) {
 	// A CLI started by a command in fake workspace mode uses the fake that command uses.
-	if host := env.Get(ctx, HostEnvVar); host != "" && GetMode(ctx).Enabled {
-		return Identity{Host: host}, nil
+	if host := InheritedHost(ctx); host != "" {
+		normalized, err := NormalizeHost(host)
+		if err != nil {
+			return Identity{}, fmt.Errorf("%s: %w", HostEnvVar, err)
+		}
+		return Identity{Host: normalized}, nil
 	}
 
 	cfg.HostMetadataResolver = func(context.Context, string) (*config.HostMetadata, error) {
@@ -50,6 +54,16 @@ func ResolveIdentity(ctx context.Context, cfg *config.Config) (Identity, error) 
 		WorkspaceID: cfg.WorkspaceID,
 		AccountID:   cfg.AccountID,
 	}, nil
+}
+
+// InheritedHost returns the host that a command in fake workspace mode passed to this process
+// through HostEnvVar, or "" if there is none or the mode is off. ResolveIdentity then uses it
+// without resolving anything, so there is no selected profile to check either.
+func InheritedHost(ctx context.Context) string {
+	if !GetMode(ctx).Enabled {
+		return ""
+	}
+	return env.Get(ctx, HostEnvVar)
 }
 
 // dropSecrets clears every attribute the SDK marks as sensitive.
