@@ -18,7 +18,6 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fakeworkspace"
@@ -43,7 +42,6 @@ func (*seedFakeWorkspace) Name() string {
 	return "SeedFakeWorkspace"
 }
 
-
 func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if !fakeworkspace.GetMode(ctx).Enabled {
 		return nil
@@ -59,7 +57,7 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	}
 
 	target := b.Config.Bundle.Target
-	realPath := filepath.Join(realLocalStateDir(ctx, b), bundle.ResourcesFilename)
+	realPath := b.RealLocalStateDir(ctx, bundle.ResourcesFilename)
 	data, err := os.ReadFile(realPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -74,9 +72,16 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 
 	// The record is part of the world: a world that was not saved has none, and is seeded again.
 	if record, ok := world.Seeded(target); ok {
-		if record.Lineage != header.Lineage || record.Serial != header.Serial {
+		if record.Skipped == "" && (record.Lineage != header.Lineage || record.Serial != header.Serial) {
 			cmdio.LogString(ctx, fmt.Sprintf("The real deployment of target %q changed since fake workspace %q was seeded from it; to seed it again, delete %s", target, s.Mode.Name, s.Dir()))
 		}
+		return nil
+	}
+
+	// A deployment the fake will not take is recorded too, so that the reason is given once.
+	skip := func(reason string) diag.Diagnostics {
+		world.SetSeeded(target, testserver.SeedRecord{Lineage: header.Lineage, Serial: header.Serial, Skipped: reason})
+		cmdio.LogString(ctx, fmt.Sprintf("Not seeding fake workspace %q from target %q: %s", s.Mode.Name, target, reason))
 		return nil
 	}
 
@@ -85,15 +90,26 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	_, history := header.Features[dstate.FeatureDeploymentHistory]
 	_, shadow := header.Features[dstate.FeatureDeploymentHistoryShadow]
 	if history || shadow {
-		cmdio.LogString(ctx, fmt.Sprintf("Not seeding fake workspace %q: the deployment of target %q records deployment history", s.Mode.Name, target))
-		return nil
+		return skip("the deployment records deployment history")
 	}
 	if _, err := os.Stat(realPath + ".wal"); err == nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Not seeding fake workspace %q: the local state of target %q has an unfinished deployment", s.Mode.Name, target))
+		// Not recorded: once the deployment finishes, the next command seeds from it.
+		cmdio.LogString(ctx, fmt.Sprintf("Not seeding fake workspace %q from target %q: its local state has an unfinished deployment", s.Mode.Name, target))
 		return nil
 	}
 
-	msg, err := seed(ctx, b, s, world, realPath)
+	evidence, err := readSnapshots(filepath.Dir(realPath))
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	hostKey := fakeworkspace.HostKey(s.Identity.Host)
+	for _, h := range evidence.hosts {
+		if fakeworkspace.HostKey(h) != hostKey {
+			return skip(fmt.Sprintf("its local state was deployed to %s", h))
+		}
+	}
+
+	msg, err := seed(ctx, b, s, world, realPath, evidence)
 	if err != nil {
 		return diag.Errorf("seeding the fake workspace from %s: %s", realPath, err)
 	}
@@ -101,24 +117,12 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 	return nil
 }
 
-func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world *testserver.FakeWorkspace, realPath string) (string, error) {
+func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world *testserver.FakeWorkspace, realPath string, evidence snapshotEvidence) (string, error) {
 	target := b.Config.Bundle.Target
-	realDir := filepath.Dir(realPath)
 
 	source, err := loadSource(ctx, realPath)
 	if err != nil {
 		return "", err
-	}
-
-	evidence, err := readSnapshots(realDir)
-	if err != nil {
-		return "", err
-	}
-	hostKey := fakeworkspace.HostKey(s.Identity.Host)
-	for _, h := range evidence.hosts {
-		if fakeworkspace.HostKey(h) != hostKey {
-			return fmt.Sprintf("Not seeding fake workspace %q: the local state of target %q was deployed to %s, not %s", s.Mode.Name, target, h, s.Identity.Host), nil
-		}
 	}
 
 	userName := evidence.userName
@@ -183,16 +187,6 @@ func seedLine(name, target string, seeded int, notSeeded []string, noUser, hostU
 		sb.WriteString("; no user name found in the state, so paths and development-mode names show as changed")
 	}
 	return sb.String()
-}
-
-// realLocalStateDir is the target's local state directory of real deployments, as
-// GetLocalStateDir computes it outside fake workspace mode.
-func realLocalStateDir(ctx context.Context, b *bundle.Bundle) string {
-	dir, ok := env.TempDir(ctx)
-	if !ok || dir == "" {
-		dir = filepath.Join(b.BundleRootPath, ".databricks", "bundle")
-	}
-	return filepath.Join(dir, b.Config.Bundle.Target)
 }
 
 // loadSource reads the real state through the state code, so that old layouts are migrated
@@ -265,10 +259,6 @@ func userFromPaths(source dstate.Database) string {
 	}
 	return ""
 }
-
-
-
-
 
 func isWithin(path, dir string) bool {
 	rel, err := filepath.Rel(dir, path)

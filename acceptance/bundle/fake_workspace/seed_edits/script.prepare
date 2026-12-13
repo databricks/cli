@@ -3,17 +3,24 @@
 
 seed_edits_cleanup() {
     $CLI bundle destroy --auto-approve &> LOG.destroy || true
+    # Real-mode requests are not what these tests check.
+    rm -f "$OUT_REQUESTS"
 }
 
 # Prints the actions of the plan against the fake and fails when they or the changed fields
-# differ from the plan against the deployment.
+# differ from the plan against the deployment, or when the plan against the fake sent a request
+# to the workspace.
 compare_real_and_fake() {
     $CLI bundle plan -o json > LOG.real.json 2> LOG.real.err
     cat LOG.real.err | contains.py '!panic:' '!internal error' > /dev/null
 
-    DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE= $CLI bundle plan -o json > LOG.fake.json 2> LOG.fake.err
-    cat LOG.fake.err | contains.py '!panic:' '!internal error' 'Seeded fake workspace' > /dev/null
+    check_recorder
+    fake $CLI bundle plan -o json > LOG.fake.json 2> LOG.fake.err
+    cat LOG.fake.err | contains.py '!panic:' '!internal error' > /dev/null
+    assert_no_requests
 
+    # The first plan seeds the fake; later ones find the saved world.
+    cat LOG.fake.err
     jq -r '.plan | to_entries[] | "\(.key): \(.value.action)"' LOG.fake.json | sort
     compare_plans.py LOG.real.json LOG.fake.json
 }

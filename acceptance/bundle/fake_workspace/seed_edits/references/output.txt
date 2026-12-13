@@ -1,0 +1,29 @@
+
+=== edit: rename the job
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "default": 4 resources
+resources.jobs.j: update
+resources.pipelines.p: skip
+resources.schemas.s: skip
+resources.volumes.v: skip
+
+=== edit: change the pipeline's storage, which recreates it
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+resources.jobs.j: update
+resources.pipelines.p: recreate
+resources.schemas.s: skip
+resources.volumes.v: skip
+
+=== edit: remove the volume
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+resources.jobs.j: skip
+resources.pipelines.p: skip
+resources.schemas.s: skip
+resources.volumes.v: delete
+
+=== edit: take a job parameter from another resource
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+resources.jobs.j: skip
+resources.pipelines.p: skip
+resources.schemas.s: skip
+resources.volumes.v: skip

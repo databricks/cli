@@ -26,6 +26,9 @@ type SeedRecord struct {
 	Serial    int      `json:"serial"`
 	Seeded    []string `json:"seeded,omitempty"`
 	NotSeeded []string `json:"not_seeded,omitempty"`
+
+	// Skipped says why the workspace was not seeded from that deployment, if it was not.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // SetSeeded records that the workspace was seeded for target. It is kept with the rest of

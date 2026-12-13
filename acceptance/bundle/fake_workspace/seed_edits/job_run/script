@@ -1,6 +1,5 @@
 # A job run that succeeded is not run again.
 envsubst < databricks.yml.tmpl > databricks.yml
-echo 'print("hi")' > job_run.py
 trap seed_edits_cleanup EXIT
 $CLI bundle deploy &> LOG.deploy
 

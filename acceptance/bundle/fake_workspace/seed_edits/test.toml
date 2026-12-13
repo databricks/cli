@@ -1,6 +1,3 @@
-# The fake workspace runs in the CLI's process; there is nothing to run on a cloud.
-Cloud = false
-
 Env.DATABRICKS_BUNDLE_ENGINE = "direct"
 
 # A deployment that records deployment history is not seeded.
