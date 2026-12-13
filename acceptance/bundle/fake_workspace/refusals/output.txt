@@ -1,0 +1,8 @@
+
+=== Logging in refuses
+
+>>> refuses [CLI] auth login --host https://another-workspace.test
+Error: "databricks auth login" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
+
+>>> refuses [CLI] auth token --host https://another-workspace.test
+Error: "databricks auth token" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
