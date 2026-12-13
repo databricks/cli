@@ -145,6 +145,7 @@ The fake answers as a built-in test user, `tester@databricks.com`, unless it was
 * A job run or pipeline update starts but does not execute anything.
 * Interrupting a command, for example with Ctrl-C, loses what that command changed in the fake.
 * A `databricks` command that a bundle script starts while the bundle command runs cannot use the fake.
+* A `preinit` script runs before the bundle's host is known, so a `databricks` command it starts would use a fake for `https://fake-workspace.test`, not the bundle's.
 * Build outputs in the source tree, such as `dist/` and `build/`, are shared with the normal mode.
 * `bundle generate` writes configuration for objects that exist only in the fake.
 * The checks that keep a command off the network are best effort. Child processes keep their network access.
