@@ -36,7 +36,7 @@ func setupFakeWorkspace(t *testing.T, configFile string) context.Context {
 	t.Cleanup(fakeworkspace.SetBackendForTesting(func(context.Context, fakeworkspace.BackendOptions) (fakeworkspace.Backend, error) {
 		return stubBackend{}, nil
 	}))
-	t.Cleanup(func() { _ = fakeworkspace.CloseAll(context.Background()) })
+	t.Cleanup(func() { _ = fakeworkspace.CloseAll(context.WithoutCancel(t.Context())) })
 	ctx := cmdio.MockDiscard(t.Context())
 	return fakeworkspace.WithFixedMode(env.Set(ctx, fakeworkspace.EnvVar, ""))
 }
