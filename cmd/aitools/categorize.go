@@ -12,10 +12,6 @@ func withCategory(err error, category protos.AitoolsErrorCategory) error {
 	return installer.WithErrorCategory(err, category)
 }
 
-func classifyInstallError(err error) protos.AitoolsErrorCategory {
-	return installer.ErrorCategory(err)
-}
-
 // promptError tags a non-nil prompt failure. A user abort (Ctrl-C) keeps its own
 // classification so the funnel reports it as CANCELLED, not as a failure.
 // Any other error of a prompt step is PROMPT_FAILED, even one with an OS

@@ -12,7 +12,7 @@ import (
 func TestAgentsField(t *testing.T) {
 	cases := []struct {
 		name string
-		plan []agentPlanItem
+		plan []installer.AgentPlanItem
 		want []protos.AitoolsAgentType
 	}{
 		{
@@ -22,15 +22,15 @@ func TestAgentsField(t *testing.T) {
 		},
 		{
 			name: "single agent",
-			plan: []agentPlanItem{{agent: &agents.Agent{Name: agents.NameClaudeCode}}},
+			plan: []installer.AgentPlanItem{{Agent: &agents.Agent{Name: agents.NameClaudeCode}}},
 			want: []protos.AitoolsAgentType{protos.AitoolsAgentTypeClaudeCode},
 		},
 		{
 			name: "multiple agents are sorted",
-			plan: []agentPlanItem{
-				{agent: &agents.Agent{Name: agents.NameCursor}},
-				{agent: &agents.Agent{Name: agents.NameClaudeCode}},
-				{agent: &agents.Agent{Name: agents.NameCodex}},
+			plan: []installer.AgentPlanItem{
+				{Agent: &agents.Agent{Name: agents.NameCursor}},
+				{Agent: &agents.Agent{Name: agents.NameClaudeCode}},
+				{Agent: &agents.Agent{Name: agents.NameCodex}},
 			},
 			want: []protos.AitoolsAgentType{
 				protos.AitoolsAgentTypeClaudeCode,
@@ -40,38 +40,38 @@ func TestAgentsField(t *testing.T) {
 		},
 		{
 			name: "duplicates are deduplicated",
-			plan: []agentPlanItem{
-				{agent: &agents.Agent{Name: agents.NameClaudeCode}},
-				{agent: &agents.Agent{Name: agents.NameClaudeCode}},
+			plan: []installer.AgentPlanItem{
+				{Agent: &agents.Agent{Name: agents.NameClaudeCode}},
+				{Agent: &agents.Agent{Name: agents.NameClaudeCode}},
 			},
 			want: []protos.AitoolsAgentType{protos.AitoolsAgentTypeClaudeCode},
 		},
 		{
 			name: "nil agent entries are skipped",
-			plan: []agentPlanItem{
-				{agent: nil},
-				{agent: &agents.Agent{Name: agents.NameCursor}},
+			plan: []installer.AgentPlanItem{
+				{Agent: nil},
+				{Agent: &agents.Agent{Name: agents.NameCursor}},
 			},
 			want: []protos.AitoolsAgentType{protos.AitoolsAgentTypeCursor},
 		},
 		{
 			name: "unknown agent maps to unspecified",
-			plan: []agentPlanItem{{agent: &agents.Agent{Name: "future-agent"}}},
+			plan: []installer.AgentPlanItem{{Agent: &agents.Agent{Name: "future-agent"}}},
 			want: []protos.AitoolsAgentType{protos.AitoolsAgentTypeUnspecified},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := agentsField(tc.plan)
+			got := installer.AgentsField(tc.plan)
 			assert.Equal(t, tc.want, got)
 		})
 	}
 }
 
 func TestScopeType(t *testing.T) {
-	assert.Equal(t, protos.AitoolsInstallScopeGlobal, scopeType(installer.ScopeGlobal))
-	assert.Equal(t, protos.AitoolsInstallScopeProject, scopeType(installer.ScopeProject))
-	assert.Equal(t, protos.AitoolsInstallScopeUnspecified, scopeType(""))
+	assert.Equal(t, protos.AitoolsInstallScopeGlobal, installer.ScopeType(installer.ScopeGlobal))
+	assert.Equal(t, protos.AitoolsInstallScopeProject, installer.ScopeType(installer.ScopeProject))
+	assert.Equal(t, protos.AitoolsInstallScopeUnspecified, installer.ScopeType(""))
 }
 
 func TestAgentResultsField(t *testing.T) {
@@ -79,11 +79,11 @@ func TestAgentResultsField(t *testing.T) {
 	codex := &agents.Agent{Name: agents.NameCodex}
 	cursor := &agents.Agent{Name: agents.NameCursor}
 
-	outcomes := []agentOutcome{
+	outcomes := []installer.AgentOutcome{
 		// Successful agents produce no entry; production leaves errorCategory unset.
-		{agent: cursor, status: outcomeInstalled},
-		{agent: codex, status: outcomeFailed, errorCategory: protos.AitoolsErrorCategoryPluginInstallFailed},
-		{agent: claude, status: outcomeSkipped, errorCategory: protos.AitoolsErrorCategoryUnsupportedScope},
+		{Agent: cursor, Status: installer.OutcomeInstalled},
+		{Agent: codex, Status: installer.OutcomeFailed, ErrorCategory: protos.AitoolsErrorCategoryPluginInstallFailed},
+		{Agent: claude, Status: installer.OutcomeSkipped, ErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope},
 	}
 
 	// Sorted by agent enum, only non-successful agents included.
@@ -91,7 +91,7 @@ func TestAgentResultsField(t *testing.T) {
 		{Agent: protos.AitoolsAgentTypeClaudeCode, ErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope},
 		{Agent: protos.AitoolsAgentTypeCodex, ErrorCategory: protos.AitoolsErrorCategoryPluginInstallFailed},
 	}
-	assert.Equal(t, want, agentResultsField(outcomes))
+	assert.Equal(t, want, installer.AgentResultsField(outcomes))
 
-	assert.Nil(t, agentResultsField(nil))
+	assert.Nil(t, installer.AgentResultsField(nil))
 }

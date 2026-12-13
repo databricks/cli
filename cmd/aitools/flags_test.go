@@ -3,6 +3,8 @@ package aitools
 import (
 	"testing"
 
+	"github.com/databricks/cli/libs/aitools/installer"
+
 	"github.com/stretchr/testify/assert"
 )
 
@@ -21,7 +23,7 @@ func TestSplitAndTrim(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, splitAndTrim(tt.input))
+			assert.Equal(t, tt.expected, installer.SplitAndTrim(tt.input))
 		})
 	}
 }

@@ -44,7 +44,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 			}
 			// A value that names no skill, such as ",", must not widen the
 			// removal to every skill.
-			skills := splitAndTrim(skillsFlag)
+			skills := installer.SplitAndTrim(skillsFlag)
 			if cmd.Flags().Changed("skills") && len(skills) == 0 {
 				return failure(protos.AitoolsErrorCategoryInvalidFlags, "--skills names no skill; pass one or more skill names, or omit --skills to remove every skill")
 			}
@@ -159,7 +159,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 				}
 				if len(failures) > 0 {
 					// Only unknown-agent records: warned about above.
-					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, classifyInstallError(failures[0]))
+					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ClassifyInstallError(failures[0]))
 					return nil
 				}
 				// E.g. --agents names agents that have none of the skills.

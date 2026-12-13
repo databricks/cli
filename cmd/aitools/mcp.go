@@ -57,7 +57,7 @@ func withAgentsHint(err error, agent string) error {
 // failureWithCause is failure for a message that does not repeat its cause. cause is kept for errors.Is and errors.As
 // but is not printed.
 func failureWithCause(category protos.AitoolsErrorCategory, cause error, format string, args ...any) error {
-	return withCategory(&displayError{msg: fmt.Sprintf(format, args...), err: cause}, category)
+	return withCategory(&installer.DisplayError{Msg: fmt.Sprintf(format, args...), Err: cause}, category)
 }
 
 // errorCategory classifies an error by its typed errors only, never by its text. Failures without a
@@ -76,7 +76,7 @@ func errorCategory(err error) protos.AitoolsErrorCategory {
 	case errors.Is(err, agentconfig.ErrNotOwned):
 		return protos.AitoolsErrorCategoryMCPNameConflict
 	}
-	return classifyInstallError(err)
+	return installer.ClassifyInstallError(err)
 }
 
 // resolveProfile picks the profile a non-interactive command binds to: the

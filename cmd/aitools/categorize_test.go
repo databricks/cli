@@ -160,7 +160,7 @@ func TestClassifyInstallError(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, classifyInstallError(tc.err))
+			assert.Equal(t, tc.want, installer.ClassifyInstallError(tc.err))
 		})
 	}
 }
@@ -204,7 +204,7 @@ func TestClassifyInstallErrorGenericCauses(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, classifyInstallError(tc.err))
+			assert.Equal(t, tc.want, installer.ClassifyInstallError(tc.err))
 		})
 	}
 }
@@ -223,7 +223,7 @@ func TestClassifyInstallErrorCorruptStateIsStateInvalid(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".state.json"), []byte("{not json"), 0o600))
 	_, err := installer.LoadState(dir)
 	require.Error(t, err)
-	assert.Equal(t, protos.AitoolsErrorCategoryStateInvalid, classifyInstallError(fmt.Errorf("failed to load install state: %w", err)))
+	assert.Equal(t, protos.AitoolsErrorCategoryStateInvalid, installer.ClassifyInstallError(fmt.Errorf("failed to load install state: %w", err)))
 }
 
 // readMissingFile returns the error the OS gives for a missing file, so the
@@ -247,7 +247,7 @@ func TestClassifyCanceledManifestFetchIsCommandInterrupted(t *testing.T) {
 
 	_, err := (&installer.GitHubManifestSource{}).FetchManifest(ctx, "v1")
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Equal(t, protos.AitoolsErrorCategoryCommandInterrupted, classifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryCommandInterrupted, installer.ClassifyInstallError(err))
 }
 
 // A response whose body stalls or is cut off by a reset is a transport
@@ -273,17 +273,17 @@ func TestClassifyManifestBodyTransportFailure(t *testing.T) {
 		defer cancel()
 		_, err := (&installer.GitHubManifestSource{}).FetchManifest(ctx, "v1")
 		require.Error(t, err)
-		assert.Equal(t, protos.AitoolsErrorCategoryTimeout, classifyInstallError(err))
+		assert.Equal(t, protos.AitoolsErrorCategoryTimeout, installer.ClassifyInstallError(err))
 	})
 
 	t.Run("reset mid-body", func(t *testing.T) {
 		err := &installer.FetchError{Stage: installer.FetchStageManifest, StatusCode: http.StatusOK, Err: fmt.Errorf("failed to read manifest: %w", &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)})}
-		assert.Equal(t, protos.AitoolsErrorCategoryNetwork, classifyInstallError(err))
+		assert.Equal(t, protos.AitoolsErrorCategoryNetwork, installer.ClassifyInstallError(err))
 	})
 
 	t.Run("release body timeout", func(t *testing.T) {
 		err := &installer.FetchError{Stage: installer.FetchStageRelease, StatusCode: http.StatusOK, Err: fmt.Errorf("parse latest skills release: %w", os.ErrDeadlineExceeded)}
-		assert.Equal(t, protos.AitoolsErrorCategoryTimeout, classifyInstallError(err))
+		assert.Equal(t, protos.AitoolsErrorCategoryTimeout, installer.ClassifyInstallError(err))
 	})
 }
 
@@ -323,7 +323,7 @@ func TestClassifyRealManifestFetchErrors(t *testing.T) {
 
 			_, err := (&installer.GitHubManifestSource{}).FetchManifest(t.Context(), "v1")
 			require.Error(t, err)
-			assert.Equal(t, tc.want, classifyInstallError(err))
+			assert.Equal(t, tc.want, installer.ClassifyInstallError(err))
 		})
 	}
 }
@@ -340,10 +340,10 @@ func TestClassifyUnsafeManifestPath(t *testing.T) {
 
 	_, _, err := installer.FetchSkillsManifestWithFallback(t.Context(), &installer.GitHubManifestSource{}, "v1", false)
 	require.ErrorIs(t, err, installer.ErrUnsafeManifestPath)
-	assert.Equal(t, protos.AitoolsErrorCategoryManifestInvalid, classifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryManifestInvalid, installer.ClassifyInstallError(err))
 }
 
 func TestClassifyUnportableSkill(t *testing.T) {
 	err := &installer.SkillError{Skill: "Databricks_Core", Reason: installer.ReasonUnportableSkill}
-	assert.Equal(t, protos.AitoolsErrorCategoryManifestInvalid, classifyInstallError(err))
+	assert.Equal(t, protos.AitoolsErrorCategoryManifestInvalid, installer.ClassifyInstallError(err))
 }

@@ -3,7 +3,6 @@ package aitools
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/agents"
@@ -48,15 +47,17 @@ func (f *commandFunnel) setScope(scope string) {
 		f.scope = ""
 		return
 	}
-	f.scope = scopeType(scope)
+	f.scope = installer.ScopeType(scope)
 }
 
 // setAgents records the plan's agents, reported on the FINISHED event.
-func (f *commandFunnel) setAgents(plan []agentPlanItem) { f.agents = agentsField(plan) }
+func (f *commandFunnel) setAgents(plan []installer.AgentPlanItem) {
+	f.agents = installer.AgentsField(plan)
+}
 
 // setTargets records agents known before the plan is built (named via
 // --agents), so a run that stops at the scope prompt still reports them.
-func (f *commandFunnel) setTargets(targets []*agents.Agent) { f.agents = agentTypes(targets) }
+func (f *commandFunnel) setTargets(targets []*agents.Agent) { f.agents = installer.AgentTypes(targets) }
 
 // step logs a STEP_COMPLETED event.
 func (f *commandFunnel) step(ctx context.Context, s protos.AitoolsCommandStep) {
@@ -80,10 +81,10 @@ func (f *commandFunnel) finish(ctx context.Context, err error) {
 		f.finishWith(ctx, protos.AitoolsCommandOutcomeNothingToDo, protos.AitoolsErrorCategoryUnspecified)
 	case errors.Is(err, huh.ErrUserAborted):
 		f.finishWith(ctx, protos.AitoolsCommandOutcomeCancelled, protos.AitoolsErrorCategoryUserAborted)
-	case errors.Is(err, errNoAgentsSelected):
+	case errors.Is(err, installer.ErrNoAgentsSelected):
 		f.finishWith(ctx, protos.AitoolsCommandOutcomeCancelled, protos.AitoolsErrorCategoryUnspecified)
 	default:
-		f.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, classifyInstallError(err))
+		f.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ClassifyInstallError(err))
 	}
 }
 
@@ -156,15 +157,15 @@ func installModeType(skillsOnly bool, path string) protos.AitoolsInstallMode {
 // PLUGINS_INSTALLED when at least one plugin installed. Events are
 // uploaded together at exit, so logging them after executePlan returns yields
 // the same payload as logging them inside it.
-func deliverySteps(outcomes []agentOutcome) []protos.AitoolsCommandStep {
+func deliverySteps(outcomes []installer.AgentOutcome) []protos.AitoolsCommandStep {
 	var skills, plugins bool
 	for _, o := range outcomes {
-		switch o.delivery {
-		case deliverySkills:
-			skills = skills || o.status == outcomeInstalled
-		case deliveryPlugin:
-			plugins = plugins || o.status == outcomeInstalled
-		case deliverySkip:
+		switch o.Delivery {
+		case installer.DeliverySkills:
+			skills = skills || o.Status == installer.OutcomeInstalled
+		case installer.DeliveryPlugin:
+			plugins = plugins || o.Status == installer.OutcomeInstalled
+		case installer.DeliverySkip:
 		}
 	}
 	var steps []protos.AitoolsCommandStep
@@ -177,26 +178,18 @@ func deliverySteps(outcomes []agentOutcome) []protos.AitoolsCommandStep {
 	return steps
 }
 
-// anyInstalled reports whether at least one agent was set up: installed, or
-// left with the databricks plugin it already had.
-func anyInstalled(outcomes []agentOutcome) bool {
-	return slices.ContainsFunc(outcomes, func(o agentOutcome) bool {
-		return o.status == outcomeInstalled || o.status == outcomeKept
-	})
-}
-
 // onlyKeptPlugins reports whether a run installed nothing and failed for no
 // agent, because each agent it set up kept the plugin it already had. The
 // funnel records such a run as NOTHING_TO_DO rather than SUCCESS.
-func onlyKeptPlugins(outcomes []agentOutcome) bool {
+func onlyKeptPlugins(outcomes []installer.AgentOutcome) bool {
 	kept := false
 	for _, o := range outcomes {
-		switch o.status {
-		case outcomeInstalled, outcomeFailed:
+		switch o.Status {
+		case installer.OutcomeInstalled, installer.OutcomeFailed:
 			return false
-		case outcomeKept:
+		case installer.OutcomeKept:
 			kept = true
-		case outcomeSkipped:
+		case installer.OutcomeSkipped:
 		}
 	}
 	return kept
@@ -204,10 +197,10 @@ func onlyKeptPlugins(outcomes []agentOutcome) bool {
 
 // firstFailureCategory returns the category of the first agent that failed or
 // was skipped, or UNCATEGORIZED when none carries one.
-func firstFailureCategory(outcomes []agentOutcome) protos.AitoolsErrorCategory {
+func firstFailureCategory(outcomes []installer.AgentOutcome) protos.AitoolsErrorCategory {
 	for _, o := range outcomes {
-		if o.status != outcomeInstalled && o.errorCategory != "" && o.errorCategory != protos.AitoolsErrorCategoryUnspecified {
-			return o.errorCategory
+		if o.Status != installer.OutcomeInstalled && o.ErrorCategory != "" && o.ErrorCategory != protos.AitoolsErrorCategoryUnspecified {
+			return o.ErrorCategory
 		}
 	}
 	return protos.AitoolsErrorCategoryUncategorized

@@ -232,8 +232,8 @@ Supported agents: ` + strings.Join(mcpAgentNames(), ", "),
 // Without --names, in a terminal, the services are picked from the workspace, so the workspace is read before the
 // plan. The services named with --names are planned first, and the workspace is read after that.
 func runMcpAdd(ctx context.Context, cmd *cobra.Command, f mcpAddFlags, jsonMode bool, out *addOutput) error {
-	names := splitAndTrim(f.names)
-	agentNames := splitAndTrim(f.agents)
+	names := installer.SplitAndTrim(f.names)
+	agentNames := installer.SplitAndTrim(f.agents)
 	if err := validateMCPAddFlags(ctx, f, names, agentNames, jsonMode); err != nil {
 		return err
 	}
@@ -1388,7 +1388,7 @@ func recordServer(ctx context.Context, state *mcp.State, req addRequest, plan ad
 		entry.Agents = map[string]mcp.AgentRecord{}
 	}
 	for agent, path := range paths {
-		entry.Agents[agent] = mcp.AgentRecord{Path: path, Scope: agentScopeUser}
+		entry.Agents[agent] = mcp.AgentRecord{Path: path, Scope: installer.AgentScopeUser}
 	}
 	return nil
 }
@@ -1413,7 +1413,7 @@ func agentFailureError(req addRequest, servers []addServerOutput) error {
 	if len(errs) == 0 || !fail {
 		return nil
 	}
-	return &agentErrors{err: errors.Join(errs...)}
+	return &installer.AgentErrors{Err: errors.Join(errs...)}
 }
 
 // printAddHeader prints the profile and host that the servers bind to, unless the output is JSON.

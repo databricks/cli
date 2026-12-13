@@ -99,7 +99,7 @@ type agentEntry struct {
 // (as opposed to raw skill files).
 func (a agentEntry) hasPluginInstall() bool {
 	for _, info := range a.Installed {
-		if info.Delivery == deliveryPlugin.String() {
+		if info.Delivery == installer.DeliveryPlugin.String() {
 			return true
 		}
 	}
@@ -272,7 +272,7 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 		for scope, st := range states {
 			if rec, ok := st.Plugins[a.Name]; ok {
 				entry.Installed[scope] = installInfo{
-					Delivery:    deliveryPlugin.String(),
+					Delivery:    installer.DeliveryPlugin.String(),
 					Version:     rec.Version,
 					NativeScope: rec.Scope,
 				}
@@ -284,7 +284,7 @@ func buildAgentEntries(ctx context.Context, states map[string]*installer.Install
 			// --skills-only, which are otherwise indistinguishable here.
 			if installer.AgentHasSkills(ctx, a, scope) {
 				entry.Installed[scope] = installInfo{
-					Delivery: deliverySkills.String(),
+					Delivery: installer.DeliverySkills.String(),
 					Version:  installer.DisplaySkillsVersion(st.Release),
 				}
 			}
@@ -374,7 +374,7 @@ func renderListText(ctx context.Context, out listOutput, scope string) {
 		cmdio.LogString(ctx, "")
 	}
 
-	cmdio.LogString(ctx, "Available raw skill directories ("+versionToken(out.Release)+"):")
+	cmdio.LogString(ctx, "Available raw skill directories ("+installer.VersionToken(out.Release)+"):")
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, renderSkillTable(stable, bothScopes))
 
@@ -413,7 +413,7 @@ func agentStatusLabel(a agentEntry, release string, scopeReleases map[string]str
 	version, picked, upToDate := "", false, true
 	for _, scope := range []string{installer.ScopeProject, installer.ScopeGlobal} {
 		info, ok := a.Installed[scope]
-		if !ok || info.Delivery != deliveryPlugin.String() {
+		if !ok || info.Delivery != installer.DeliveryPlugin.String() {
 			continue
 		}
 		want := release
@@ -430,9 +430,9 @@ func agentStatusLabel(a agentEntry, release string, scopeReleases map[string]str
 	}
 
 	if upToDate {
-		return "databricks plugin · " + versionToken(version) + " · up to date"
+		return "databricks plugin · " + installer.VersionToken(version) + " · up to date"
 	}
-	return "databricks plugin · " + versionToken(version) + " · update available"
+	return "databricks plugin · " + installer.VersionToken(version) + " · update available"
 }
 
 func installedStatusFromEntry(s skillEntry, bothScopes bool) string {

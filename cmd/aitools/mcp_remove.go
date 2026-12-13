@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/aitools/installer"
+
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/mcp"
@@ -178,8 +180,8 @@ func logRemoveEvent(ctx context.Context, out *removeOutput) {
 // before a state failure is returned. An agent failure fails the command when --agents named the agent, or when a
 // selected server was removed from no agent; otherwise it is reported in skipped.
 func runMcpRemove(ctx context.Context, cmd *cobra.Command, f mcpRemoveFlags, jsonMode bool, out *removeOutput) error {
-	names := splitAndTrim(f.names)
-	agentNames := splitAndTrim(f.agents)
+	names := installer.SplitAndTrim(f.names)
+	agentNames := installer.SplitAndTrim(f.agents)
 	profileName := profileFlag(cmd)
 	// A value that names nothing, such as ",", must not widen the removal to every server or agent.
 	if cmd.Flags().Changed("names") && len(names) == 0 {
@@ -353,7 +355,7 @@ func runMcpRemove(ctx context.Context, cmd *cobra.Command, f mcpRemoveFlags, jso
 		return saveErr
 	}
 	if len(agentErrs) > 0 {
-		return &agentErrors{err: errors.Join(agentErrs...)}
+		return &installer.AgentErrors{Err: errors.Join(agentErrs...)}
 	}
 	return nil
 }

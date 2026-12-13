@@ -246,9 +246,9 @@ func TestUpdateMigratesManagedRawSkillsToPlugins(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 
 	assert.Equal(t, []pluginCall{
-		{agent: agents.NameClaudeCode, scope: agentScopeUser},
-		{agent: agents.NameCodex, scope: agentScopeUser},
-		{agent: agents.NameCopilot, scope: agentScopeUser},
+		{agent: agents.NameClaudeCode, scope: installer.AgentScopeUser},
+		{agent: agents.NameCodex, scope: installer.AgentScopeUser},
+		{agent: agents.NameCopilot, scope: installer.AgentScopeUser},
 	}, installed)
 	assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCodex, agents.NameCopilot}, cleaned)
 	assert.Equal(t, []string{agents.NameCursor}, rawUpdateAgents)

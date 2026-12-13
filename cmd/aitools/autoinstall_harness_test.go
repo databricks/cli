@@ -80,7 +80,7 @@ func installStateDigest(s *installer.InstallState) (string, error) {
 type toolsPlan struct {
 	globalDir    string
 	existing     *installer.InstallState
-	plan         []agentPlanItem
+	plan         []installer.AgentPlanItem
 	pluginAgents []string
 	skip         protos.AitoolsAutoInstallOutcome
 	skipWhy      string

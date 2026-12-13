@@ -125,7 +125,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 
 	installed := agents.DetectInstalled(ctx)
 	src := &installer.GitHubManifestSource{}
-	skillNames := splitAndTrim(f.skills)
+	skillNames := installer.SplitAndTrim(f.skills)
 
 	// A failed or skipped plugin update, or a check whose manifest could
 	// not be fetched, is only a warning, unless every attempt failed and
@@ -218,7 +218,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 					continue
 				}
 				updatedAnything = true
-				cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", pu.Agent, versionToken(pu.Version)))
+				cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", pu.Agent, installer.VersionToken(pu.Version)))
 			}
 
 			migrated, err := migrateLegacyRawSkillsToPlugins(ctx, scope, ref, migrationCandidates)
@@ -323,7 +323,7 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		if firstAttemptErr == nil {
 			// Only unknown-agent records: warned about above, but not a run
 			// that failed to do what it could.
-			funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, classifyInstallError(firstErr))
+			funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ClassifyInstallError(firstErr))
 			return nil
 		}
 		if f.check {
@@ -349,7 +349,7 @@ func pluginMigrationCandidatesForScope(ctx context.Context, scope string, state 
 				continue
 			}
 		}
-		nativeScope, ok, _ := mapAgentScope(agent, scope)
+		nativeScope, ok, _ := installer.MapAgentScope(agent, scope)
 		if !ok {
 			continue
 		}
@@ -406,7 +406,7 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 		if err := updateCleanupLegacyFn(ctx, result.agent, scope); err != nil {
 			log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", result.agent.DisplayName, err)
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", result.agent.DisplayName, versionToken(result.record.Version)))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", result.agent.DisplayName, installer.VersionToken(result.record.Version)))
 	}
 	return true, nil
 }
@@ -415,7 +415,7 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 // with the agent's own CLI, which no install state records.
 func printUnrecordedPluginCheckResults(ctx context.Context, plugins []installer.UnrecordedPlugin) {
 	for _, p := range plugins {
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (installed outside aitools)", p.Agent.DisplayName, versionToken(p.Version)))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (installed outside aitools)", p.Agent.DisplayName, installer.VersionToken(p.Version)))
 	}
 }
 
@@ -432,7 +432,7 @@ func printPluginCheckResults(ctx context.Context, scope string, state *installer
 			cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", a.DisplayName, manifestPluginCheckResult(ctx, a, scope, rec, latest)))
 			continue
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), versionToken(rec.Version), pluginUpdateStatus(rec.Version, latest)))
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (%s)", agentDisplayName(name), installer.VersionToken(rec.Version), pluginUpdateStatus(rec.Version, latest)))
 	}
 }
 
@@ -467,7 +467,7 @@ func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope strin
 	}
 	marketplace := installer.RecordedMarketplace(a, rec)
 	if !a.Plugin.Shared || marketplace != a.Plugin.Marketplace {
-		return fmt.Sprintf("%s (%s)", versionToken(version), pluginUpdateStatus(version, latest))
+		return fmt.Sprintf("%s (%s)", installer.VersionToken(version), pluginUpdateStatus(version, latest))
 	}
 	var status string
 	switch {
@@ -476,9 +476,9 @@ func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope strin
 	case version != "" && version == latest:
 		status = "up to date"
 	default:
-		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", versionToken(latest), marketplace, a.DisplayName)
+		status = fmt.Sprintf("latest skills release %s; the %s marketplace decides which version %s installs", installer.VersionToken(latest), marketplace, a.DisplayName)
 	}
-	return fmt.Sprintf("%s (%s)", versionToken(version), status)
+	return fmt.Sprintf("%s (%s)", installer.VersionToken(version), status)
 }
 
 // projectUpdateAgents returns the agents a project-scope update reconciles skill

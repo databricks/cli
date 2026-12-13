@@ -40,18 +40,18 @@ func setAgentCLIsStoppable(t *testing.T, v bool) {
 	agentCLIsStoppable = v
 }
 
-func planAgentNames(plan []agentPlanItem) []string {
+func planAgentNames(plan []installer.AgentPlanItem) []string {
 	var names []string
 	for _, it := range plan {
-		names = append(names, it.agent.DisplayName)
+		names = append(names, it.Agent.DisplayName)
 	}
 	return names
 }
 
-func planDeliveries(plan []agentPlanItem) []delivery {
-	var deliveries []delivery
+func planDeliveries(plan []installer.AgentPlanItem) []installer.Delivery {
+	var deliveries []installer.Delivery
 	for _, it := range plan {
-		deliveries = append(deliveries, it.delivery)
+		deliveries = append(deliveries, it.Delivery)
 	}
 	return deliveries
 }
@@ -65,20 +65,20 @@ func TestPlanToolsInstallsPluginsOnlyAfterAYes(t *testing.T) {
 	tools, err := planTools(t.Context(), consent.State{}, true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliveryPlugin, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliveryPlugin, installer.DeliverySkills}, planDeliveries(tools.plan))
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, tools.newAgents())
 
 	tools, err = planTools(t.Context(), consent.State{}, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkills, installer.DeliverySkills}, planDeliveries(tools.plan))
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, tools.newAgents())
 
 	// Skill files next to the plugin would show every skill twice.
 	stubPluginAlreadyInstalled(t, true)
 	tools, err = planTools(t.Context(), consent.State{}, false)
 	require.NoError(t, err)
-	assert.Equal(t, []delivery{deliverySkip, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkip, installer.DeliverySkills}, planDeliveries(tools.plan))
 	assert.Equal(t, []string{"Cursor"}, tools.newAgents())
 
 	// An existing installation is updated either way.
@@ -102,7 +102,7 @@ func TestPlanToolsInstallsNoPluginWhereAgentCLIsCannotBeStopped(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, tools.pluginAgents)
 		assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-		assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
+		assert.Equal(t, []installer.Delivery{installer.DeliverySkills, installer.DeliverySkills}, planDeliveries(tools.plan))
 	}
 }
 
@@ -122,13 +122,13 @@ func TestPlanToolsFinishingAnInstallAfterAYesLeavesItsPluginAgents(t *testing.T)
 	assert.True(t, tools.fresh())
 	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents, "kept for a later run that finishes the install")
 	assert.Equal(t, []string{"Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkills}, planDeliveries(tools.plan))
 
 	// Claude Code was not set up when the install stopped.
 	tools, err = planTools(t.Context(), consent.State{Installing: true}, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkills, installer.DeliverySkills}, planDeliveries(tools.plan))
 
 	// With only the agent left for its plugin, nothing is left to do.
 	require.NoError(t, os.RemoveAll(filepath.Join(os.Getenv("HOME"), ".cursor")))
@@ -316,8 +316,8 @@ enabled = true
 			tools, err = planTools(t.Context(), consent.State{}, true)
 			require.NoError(t, err)
 			require.Len(t, tools.plan, 1)
-			assert.Equal(t, deliveryPlugin, tools.plan[0].delivery)
-			assert.True(t, tools.plan[0].cliMissing)
+			assert.Equal(t, installer.DeliveryPlugin, tools.plan[0].Delivery)
+			assert.True(t, tools.plan[0].CliMissing)
 			assert.Empty(t, tools.newAgents())
 
 			// Raw skills an earlier run gave the agent would show every skill
@@ -333,7 +333,7 @@ enabled = true
 			require.NoError(t, err)
 			assert.Equal(t, protos.AitoolsAutoInstallOutcomeInstalled, result.outcome)
 			assert.Empty(t, result.agents)
-			assert.Equal(t, []string{tools.plan[0].agent.Name + " " + installer.ScopeGlobal}, cleaned)
+			assert.Equal(t, []string{tools.plan[0].Agent.Name + " " + installer.ScopeGlobal}, cleaned)
 		})
 	}
 }
@@ -376,8 +376,8 @@ enabled = true
 			tools, err := planTools(t.Context(), consent.State{}, false)
 			require.NoError(t, err)
 			require.Len(t, tools.plan, 1)
-			assert.Equal(t, tt.agent, tools.plan[0].agent.Name)
-			assert.Equal(t, deliverySkills, tools.plan[0].delivery)
+			assert.Equal(t, tt.agent, tools.plan[0].Agent.Name)
+			assert.Equal(t, installer.DeliverySkills, tools.plan[0].Delivery)
 		})
 	}
 }

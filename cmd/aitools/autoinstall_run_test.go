@@ -1279,10 +1279,10 @@ func TestToolsPlanNewAgents(t *testing.T) {
 	claude := &agents.Agent{DisplayName: "Claude Code"}
 	cursor := &agents.Agent{DisplayName: "Cursor"}
 	codex := &agents.Agent{DisplayName: "Codex CLI"}
-	plan := []agentPlanItem{
-		{agent: claude, delivery: deliveryPlugin},
-		{agent: cursor, delivery: deliverySkills},
-		{agent: codex, delivery: deliveryPlugin, cliMissing: true},
+	plan := []installer.AgentPlanItem{
+		{Agent: claude, Delivery: installer.DeliveryPlugin},
+		{Agent: cursor, Delivery: installer.DeliverySkills},
+		{Agent: codex, Delivery: installer.DeliveryPlugin, CliMissing: true},
 	}
 
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, toolsPlan{plan: plan}.newAgents())

@@ -24,7 +24,7 @@ func NewOnboarding() autoupdater.Onboarding {
 type onboarding struct{}
 
 func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior consent.State, unfinished, plugins bool) (autoupdater.FirstInstallPlan, error) {
-	plan := buildPlan(ctx, installDeps(), agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
+	plan := installer.BuildPlan(ctx, installDeps(), agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
 	if len(plan) == 0 {
 		return autoupdater.FirstInstallPlan{
 			Skip:    protos.AitoolsAutoInstallOutcomeSkippedNoAgents,
@@ -34,13 +34,13 @@ func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior 
 	var pluginAgents []string
 	switch {
 	case unfinished && plugins:
-		plan = slices.DeleteFunc(plan, func(it agentPlanItem) bool {
-			return it.delivery == deliveryPlugin && pluginAlreadyInstalledFn(ctx, it.agent, installer.ScopeGlobal)
+		plan = slices.DeleteFunc(plan, func(it installer.AgentPlanItem) bool {
+			return it.Delivery == installer.DeliveryPlugin && pluginAlreadyInstalledFn(ctx, it.Agent, installer.ScopeGlobal)
 		})
 	case unfinished:
 		pluginAgents = prior.PluginAgents
-		plan = slices.DeleteFunc(plan, func(it agentPlanItem) bool {
-			return slices.Contains(pluginAgents, it.agent.Name)
+		plan = slices.DeleteFunc(plan, func(it installer.AgentPlanItem) bool {
+			return slices.Contains(pluginAgents, it.Agent.Name)
 		})
 	}
 	if unfinished && len(plan) == 0 {
@@ -51,12 +51,12 @@ func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior 
 	}
 	if plugins {
 		for _, it := range plan {
-			if it.delivery == deliveryPlugin {
-				pluginAgents = append(pluginAgents, it.agent.Name)
+			if it.Delivery == installer.DeliveryPlugin {
+				pluginAgents = append(pluginAgents, it.Agent.Name)
 			}
 		}
 	}
-	if !plugins && !slices.ContainsFunc(plan, func(it agentPlanItem) bool { return it.delivery == deliverySkills }) {
+	if !plugins && !slices.ContainsFunc(plan, func(it installer.AgentPlanItem) bool { return it.Delivery == installer.DeliverySkills }) {
 		return autoupdater.FirstInstallPlan{
 			Skip:    protos.AitoolsAutoInstallOutcomeUpToDate,
 			SkipWhy: "every agent already has the databricks plugin",
@@ -73,15 +73,15 @@ func (onboarding) PlanFirstInstall(ctx context.Context, globalDir string, prior 
 
 type firstInstallRun struct {
 	globalDir    string
-	plan         []agentPlanItem
+	plan         []installer.AgentPlanItem
 	pluginAgents []string
-	outcomes     []agentOutcome
+	outcomes     []installer.AgentOutcome
 }
 
-func (f *firstInstallRun) newItems() []agentPlanItem {
-	var items []agentPlanItem
+func (f *firstInstallRun) newItems() []installer.AgentPlanItem {
+	var items []installer.AgentPlanItem
 	for _, it := range f.plan {
-		if it.delivery == deliverySkills || (it.delivery == deliveryPlugin && !it.cliMissing) {
+		if it.Delivery == installer.DeliverySkills || (it.Delivery == installer.DeliveryPlugin && !it.CliMissing) {
 			items = append(items, it)
 		}
 	}
@@ -92,7 +92,7 @@ func (f *firstInstallRun) Agents() []*agents.Agent {
 	items := f.newItems()
 	out := make([]*agents.Agent, 0, len(items))
 	for _, it := range items {
-		out = append(out, it.agent)
+		out = append(out, it.Agent)
 	}
 	return out
 }
@@ -108,17 +108,17 @@ func (f *firstInstallRun) Install(ctx context.Context, saveDigest func()) ([]str
 		KeepModified:         true,
 		AfterSave:            saveDigest,
 	}
-	outcomes, err := executePlan(ctx, installDeps(), &installer.GitHubManifestSource{}, f.plan, opts, installInvocation{scope: installer.ScopeGlobal}, true, saveDigest)
+	outcomes, err := installer.ExecutePlan(ctx, installDeps(), &installer.GitHubManifestSource{}, f.plan, opts, installer.InstallInvocation{Scope: installer.ScopeGlobal}, true, saveDigest)
 	f.outcomes = outcomes
 	topErr := topLevelFailure(err)
-	logInstallEvent(ctx, f.plan, installOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, classifyInstallError(topErr), outcomes)
+	installer.LogInstallEvent(ctx, f.plan, installer.InstallOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, installer.ClassifyInstallError(topErr), outcomes)
 	if err != nil && topErr == nil {
 		err = withCategory(err, firstFailureCategory(outcomes))
 	}
 	var names []string
 	for _, o := range outcomes {
-		if o.status == outcomeInstalled {
-			names = append(names, o.agent.DisplayName)
+		if o.Status == installer.OutcomeInstalled {
+			names = append(names, o.Agent.DisplayName)
 		}
 	}
 	if _, refused := errors.AsType[*installer.RefusedError](err); refused && len(names) > 0 {
@@ -135,7 +135,7 @@ func (f *firstInstallRun) ReportAfterYes(ctx context.Context, installErr error) 
 	return true, reportAfterYes(ctx, f.globalDir, f.newItems(), f.outcomes, topLevelFailure(installErr) == nil)
 }
 
-func reportAfterYes(ctx context.Context, globalDir string, items []agentPlanItem, outcomes []agentOutcome, finished bool) bool {
+func reportAfterYes(ctx context.Context, globalDir string, items []installer.AgentPlanItem, outcomes []installer.AgentOutcome, finished bool) bool {
 	state, err := installer.LoadState(globalDir)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: could not read the install state: %v", err)
@@ -149,16 +149,16 @@ func reportAfterYes(ctx context.Context, globalDir string, items []agentPlanItem
 	width := 0
 	installed, failed := false, false
 	for _, it := range items {
-		r := row{name: it.agent.DisplayName, detail: "not installed"}
+		r := row{name: it.Agent.DisplayName, detail: "not installed"}
 		for _, o := range outcomes {
-			if o.agent != it.agent || o.delivery != it.delivery {
+			if o.Agent != it.Agent || o.Delivery != it.Delivery {
 				continue
 			}
-			r.ok = o.status == outcomeInstalled
+			r.ok = o.Status == installer.OutcomeInstalled
 			if r.ok {
 				r.detail = installedDetail(state, it)
 			} else {
-				log.Debugf(ctx, "auto-install: %s: %s: %s", it.agent.Name, o.status, o.message)
+				log.Debugf(ctx, "auto-install: %s: %s: %s", it.Agent.Name, o.Status, o.Message)
 			}
 		}
 		installed = installed || r.ok
@@ -182,13 +182,13 @@ func reportAfterYes(ctx context.Context, globalDir string, items []agentPlanItem
 	return installed
 }
 
-func installedDetail(state *installer.InstallState, it agentPlanItem) string {
-	if it.delivery == deliveryPlugin {
+func installedDetail(state *installer.InstallState, it installer.AgentPlanItem) string {
+	if it.Delivery == installer.DeliveryPlugin {
 		version := ""
 		if state != nil {
-			version = state.Plugins[it.agent.Name].Version
+			version = state.Plugins[it.Agent.Name].Version
 		}
-		return "databricks plugin " + versionToken(version)
+		return "databricks plugin " + installer.VersionToken(version)
 	}
 	n := 0
 	if state != nil {
