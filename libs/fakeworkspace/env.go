@@ -27,8 +27,8 @@ var childEnvPassThrough = map[string]bool{
 }
 
 // ChildEnv returns the variables that configure a child process, such as a bundle script, an
-// artifact build or the bundle's Python code, in fake workspace mode. Every variable the SDK
-// reads for authentication is set to empty, except a dummy PAT for DefaultHost, so that an SDK
+// artifact build or the bundle's Python code, in fake workspace mode. Every DATABRICKS_ variable
+// the SDK reads for authentication is set to empty, except a dummy PAT for DefaultHost, so that an SDK
 // call made by the child fails instead of reaching the real workspace or picking up a profile
 // from .databrickscfg; with auth_type pat it uses no other credential the child may inherit.
 // EnvVar is set to the command's mode, so a CLI the child starts uses the same fake, and the
@@ -42,7 +42,12 @@ func ChildEnv(mode Mode, id Identity) map[string]string {
 			continue
 		}
 		for _, name := range config.ConfigAttributes[i].EnvVars {
-			out[name] = ""
+			// Cloud-generic variables, such as ARM_CLIENT_SECRET or GOOGLE_CREDENTIALS, also
+			// serve builds and hooks for things other than Databricks, and with auth_type pat
+			// the child's SDK does not read them.
+			if strings.HasPrefix(name, "DATABRICKS_") {
+				out[name] = ""
+			}
 		}
 	}
 	// The SDK reads it directly; it is not among the attributes.

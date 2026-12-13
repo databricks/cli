@@ -20,6 +20,9 @@ func TestChildEnviron(t *testing.T) {
 		"DATABRICKS_CONFIG_PROFILE=prod",
 		"DATABRICKS_OIDC_TOKEN=oidc-secret",
 		"DATABRICKS_CLI_PATH=/bin/databricks",
+		"ARM_CLIENT_SECRET=registry-secret",
+		"GOOGLE_CREDENTIALS={}",
+		"ACTIONS_ID_TOKEN_REQUEST_TOKEN=gh-token",
 		EnvVar + "=",
 	}
 	got := ChildEnviron(base, Mode{Enabled: true, Name: InternalName}, Identity{Host: "https://real.test", WorkspaceID: "42"})
@@ -39,6 +42,10 @@ func TestChildEnviron(t *testing.T) {
 	assert.NotContains(t, got, "DATABRICKS_CLIENT_SECRET=secret")
 	assert.NotContains(t, got, "DATABRICKS_OIDC_TOKEN=oidc-secret")
 	assert.Contains(t, got, "DATABRICKS_CLI_PATH=/bin/databricks")
+	// Cloud-generic variables serve builds and hooks too.
+	assert.Contains(t, got, "ARM_CLIENT_SECRET=registry-secret")
+	assert.Contains(t, got, "GOOGLE_CREDENTIALS={}")
+	assert.Contains(t, got, "ACTIONS_ID_TOKEN_REQUEST_TOKEN=gh-token")
 
 	// Each variable appears once, so the child cannot pick an earlier value.
 	seen := map[string]bool{}
@@ -59,8 +66,8 @@ func TestChildEnvBlanksEverySDKVariable(t *testing.T) {
 	for _, attr := range config.ConfigAttributes {
 		for _, name := range attr.EnvVars {
 			v, ok := got[name]
-			if childEnvPassThrough[attr.Name] {
-				assert.False(t, ok, "%s is not an auth variable and is inherited", name)
+			if childEnvPassThrough[attr.Name] || !strings.HasPrefix(name, "DATABRICKS_") {
+				assert.False(t, ok, "%s is inherited", name)
 				continue
 			}
 			require.True(t, ok, name)
