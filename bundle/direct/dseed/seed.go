@@ -98,6 +98,12 @@ func (*seedFakeWorkspace) Apply(ctx context.Context, b *bundle.Bundle) diag.Diag
 		return nil
 	}
 
+	// The fake was deployed to before the real deployment existed: its state describes its own
+	// objects, which seeding would leave behind.
+	if _, err := os.Stat(filepath.Join(s.BundleStateDir(target), bundle.ResourcesFilename)); err == nil {
+		return skip("the fake already holds its own deployment of this target")
+	}
+
 	evidence, err := readSnapshots(filepath.Dir(realPath))
 	if err != nil {
 		return diag.FromErr(err)
@@ -138,8 +144,8 @@ func seed(ctx context.Context, b *bundle.Bundle, s *fakeworkspace.Session, world
 	if !isWithin(fakePath, s.Dir()) {
 		return "", fmt.Errorf("internal error: %s is outside %s", fakePath, s.Dir())
 	}
-	// A state the fake holds without a world is stale: the objects it names are gone.
-	for _, p := range []string{fakePath, fakePath + ".wal"} {
+	// A WAL left by a fake command that did not finish has no state to belong to.
+	for _, p := range []string{fakePath + ".wal"} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return "", err
 		}
