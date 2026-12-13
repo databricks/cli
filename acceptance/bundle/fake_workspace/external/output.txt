@@ -15,7 +15,7 @@ Using fake workspace "my-fake" in place of https://my-workspace.test
 Bundle "fake-workspace-external" path: /Workspace/Users/[USERNAME]/.bundle/fake-workspace-external/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-workspace-external/default/files...
 Created jobs.hello
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan

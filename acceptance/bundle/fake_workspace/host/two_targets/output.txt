@@ -4,7 +4,7 @@ Using fake workspace "internal" in place of https://one.test
 Bundle "fake-two-targets" path: /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/a
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/a/files...
 Created jobs.foo
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> fake [CLI] bundle deploy -t b
@@ -12,7 +12,7 @@ Using fake workspace "internal" in place of https://one.test
 Bundle "fake-two-targets" path: /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/b
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/b/files...
 Created jobs.foo
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> fake [CLI] bundle deploy -t c
@@ -20,7 +20,7 @@ Using fake workspace "internal" in place of https://two.test
 Bundle "fake-two-targets" path: /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/c
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-two-targets/c/files...
 Created jobs.foo
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === One world per host

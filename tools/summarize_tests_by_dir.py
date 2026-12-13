@@ -60,7 +60,7 @@ def harness_files(test_dir):
     ['bundle/resources/jobs/script', 'bundle/resources/jobs/test.toml', 'bundle/script.prepare', 'bundle/resources/script.prepare', 'bundle/resources/jobs/script.prepare']
     """
     segments = test_dir.split("/")
-    prepares = ["/".join(segments[:i] + ["script.prepare"]) for i in range(1, len(segments) + 1)]
+    prepares = ["/".join([*segments[:i], "script.prepare"]) for i in range(1, len(segments) + 1)]
     return [test_dir + "/script", test_dir + "/test.toml", *prepares]
 
 

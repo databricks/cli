@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> fake [CLI] bundle deploy
 Using fake workspace "internal" in place of [DATABRICKS_URL]
-Seeded fake workspace "internal" from the local state of target "default": 1 resources
+Seeded fake workspace "internal" from the local state of target "default": 1 resource
 Bundle "fake-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-state/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-state/default/files...
 Files: 1 uploaded, 0 deleted

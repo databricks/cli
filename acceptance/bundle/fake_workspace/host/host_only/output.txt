@@ -20,7 +20,7 @@ Using fake workspace "internal" in place of https://only-host.test
 Bundle "fake-host-only" path: /Workspace/Users/[USERNAME]/.bundle/fake-host-only/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-host-only/default/files...
 Created jobs.foo
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> find .databricks/fake-workspace/internal -mindepth 1 -maxdepth 1 -not -name _cache

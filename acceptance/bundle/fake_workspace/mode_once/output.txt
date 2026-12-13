@@ -2,13 +2,4 @@
 === An invalid name stops the command before the bundle loads
 
 >>> musterr env DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=not a name [CLI] bundle validate
-Executing 'preinit' script
-Error: cannot resolve bundle auth configuration: DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE: invalid name "not a name": use letters, digits, '.', '_' and '-'
-
-Name: fake-mode-once
-Target: default
-
-Found 1 error
-mode_once: the preinit script ran before the invalid name was refused
-
-Exit code: 1
+Error: DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE: invalid name "not a name": use letters, digits, '.', '_' and '-'
