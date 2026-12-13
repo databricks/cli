@@ -1,0 +1,7 @@
+bundle:
+  name: root-clients
+
+resources:
+  jobs:
+    foo:
+      name: foo

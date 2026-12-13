@@ -67,6 +67,11 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 	cmd.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		var err error
 
+		// In fake workspace mode, only the commands known to go through the fake run.
+		if err := checkFakeWorkspaceCommand(cmd); err != nil {
+			return err
+		}
+
 		ctx := cmd.Context()
 
 		// Configure command IO
@@ -105,8 +110,11 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
 		// global install state is read, as for the calling-agent User-Agent.
-		slot, _ := ctx.Value(deferredHintKey{}).(*func(failed bool))
-		startAgentHint(ctx, cmd, slot)
+		// In fake workspace mode the hint is noise for the agents that loop on a bundle.
+		if !fakeworkspace.GetMode(ctx).Enabled {
+			slot, _ := ctx.Value(deferredHintKey{}).(*func(failed bool))
+			startAgentHint(ctx, cmd, slot)
+		}
 		return nil
 	}
 

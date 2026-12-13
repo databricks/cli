@@ -68,6 +68,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		if check {
+			if err := root.RefuseInFakeWorkspace(cmd, "--check looks up the latest release on the network"); err != nil {
+				return err
+			}
 			return renderUpdateCheck(ctx, versioncheck.Check(ctx), root.OutputType(cmd))
 		}
 		return cmdio.Render(ctx, build.GetInfo())
