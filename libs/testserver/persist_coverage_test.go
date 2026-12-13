@@ -42,6 +42,7 @@ var worldSavedFields = []string{
 	"postgresImplicitBranches", "postgresImplicitEndpoints",
 	"DmsDeployments", "DmsDeploymentNodes", "GitWebhookTriggers",
 	"sshTunnelHostKeyPEM", "sshTunnelHostPublicKey",
+	"Assumed", "ServicePrincipals", "NotificationDestinations",
 }
 
 // unsavableFields walks the types reachable from FakeWorkspace and returns, as

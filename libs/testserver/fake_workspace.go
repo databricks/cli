@@ -37,6 +37,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
@@ -251,6 +252,13 @@ type FakeWorkspace struct {
 	// (see WorkspaceID). Zero reports TestWorkspaceID.
 	workspaceID int64
 
+	// assumeMu makes Assume's check and creation one step (see Assume).
+	assumeMu sync.Mutex
+
+	// Assumed are the objects Assume made because a bundle expected them to exist, by kind and
+	// then name. A command that relies on one says so, however long ago it was made.
+	Assumed map[string]map[string]bool
+
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
@@ -343,6 +351,12 @@ type FakeWorkspace struct {
 
 	Groups map[string]iam.Group
 
+	// ServicePrincipals are the workspace's SCIM service principals, by ID.
+	ServicePrincipals map[string]iam.ServicePrincipal
+
+	// NotificationDestinations are the workspace's notification destinations, by ID.
+	NotificationDestinations map[string]settings.NotificationDestination
+
 	Repos map[string]workspace.RepoInfo
 
 	DatabaseInstances    map[string]database.DatabaseInstance
@@ -392,7 +406,7 @@ type FakeWorkspace struct {
 }
 
 // WorkspaceID is the ID the workspace reports wherever the real API reports one. A request
-// without a bearer token, such as one with basic auth, has no workspace.
+// without a bearer token, such as one with basic auth, has no workspace: it gets the test value.
 func (s *FakeWorkspace) WorkspaceID() int64 {
 	if s != nil && s.workspaceID != 0 {
 		return s.workspaceID
