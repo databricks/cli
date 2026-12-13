@@ -1,0 +1,164 @@
+package direct
+
+import (
+	"encoding/json"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dstate"
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func newSeedTestClient(t *testing.T, server *testserver.Server, token string) *databricks.WorkspaceClient {
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:               server.URL,
+		Token:              token,
+		RateLimitPerSecond: math.MaxInt,
+	})
+	require.NoError(t, err)
+	return client
+}
+
+func readSeedTestState(t *testing.T, path string) dstate.Database {
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var db dstate.Database
+	require.NoError(t, json.Unmarshal(data, &db))
+	return db
+}
+
+// sourceState is a deployment of a job with permissions and a run, as it would be recorded
+// in resources.json, with an ID the workspaces in the test do not know.
+func sourceState() dstate.Database {
+	db := dstate.NewDatabase("source-lineage", 3)
+	dep := []deployplan.DependsOnEntry{{Node: "resources.jobs.foo", Label: "${resources.jobs.foo.id}"}}
+	db.State["resources.jobs.foo"] = dstate.ResourceEntry{
+		ID:    "1",
+		State: json.RawMessage(`{"name":"seed-job","max_concurrent_runs":1,"format":"MULTI_TASK"}`),
+	}
+	db.State["resources.jobs.foo.permissions"] = dstate.ResourceEntry{
+		ID:        "/jobs/1",
+		State:     json.RawMessage(`{"object_id":"/jobs/1","__embed__":[{"level":"CAN_VIEW","user_name":"viewer@example.com"},{"level":"IS_OWNER","user_name":"owner@example.com"}]}`),
+		DependsOn: dep,
+	}
+	db.State["resources.job_runs.run"] = dstate.ResourceEntry{
+		ID:        "2",
+		State:     json.RawMessage(`{"job_id":1}`),
+		DependsOn: dep,
+	}
+	return db
+}
+
+func TestSeedTranslatesIDs(t *testing.T) {
+	ctx := t.Context()
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+
+	// Token A plays the real workspace, token B the new fake: two empty workspaces.
+	realClient := newSeedTestClient(t, server, "seed-real")
+	fakeClient := newSeedTestClient(t, server, "seed-fake")
+	dir := t.TempDir()
+
+	realPath := filepath.Join(dir, "real", "resources.json")
+	realReport, err := Seed(ctx, realClient, sourceState(), realPath)
+	require.NoError(t, err)
+	require.Empty(t, realReport.Failed)
+	real := readSeedTestState(t, realPath)
+	realBytes, err := os.ReadFile(realPath)
+	require.NoError(t, err)
+
+	fakePath := filepath.Join(dir, "fake", "resources.json")
+	report, err := Seed(ctx, fakeClient, real, fakePath)
+	require.NoError(t, err)
+	require.Empty(t, report.Failed)
+	assert.Equal(t, []string{"resources.jobs.foo", "resources.job_runs.run", "resources.jobs.foo.permissions"}, report.Seeded)
+
+	fake := readSeedTestState(t, fakePath)
+	assert.Equal(t, real.Lineage, fake.Lineage)
+	assert.Equal(t, real.Serial, fake.Serial)
+	require.Len(t, fake.State, len(real.State))
+
+	realJobID := real.State["resources.jobs.foo"].ID
+	fakeJobID := fake.State["resources.jobs.foo"].ID
+	assert.NotEqual(t, realJobID, fakeJobID)
+	assert.Equal(t, fakeJobID, report.IDs[realJobID])
+	assert.Equal(t, "/jobs/"+fakeJobID, fake.State["resources.jobs.foo.permissions"].ID)
+	assert.JSONEq(t, `{"object_id":"/jobs/`+fakeJobID+`","__embed__":[{"level":"CAN_VIEW","user_name":"viewer@example.com"},{"level":"IS_OWNER","user_name":"owner@example.com"}]}`,
+		string(fake.State["resources.jobs.foo.permissions"].State))
+
+	// The fake holds the job under its own ID, and the run belongs to it.
+	jobID, err := strconv.ParseInt(fakeJobID, 10, 64)
+	require.NoError(t, err)
+	job, err := fakeClient.Jobs.GetByJobId(ctx, jobID)
+	require.NoError(t, err)
+	assert.Equal(t, "seed-job", job.Settings.Name)
+	runID, err := strconv.ParseInt(fake.State["resources.job_runs.run"].ID, 10, 64)
+	require.NoError(t, err)
+	run, err := fakeClient.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+	require.NoError(t, err)
+	assert.Equal(t, jobID, run.JobId)
+
+	// Seeding reads the source only.
+	after, err := os.ReadFile(realPath)
+	require.NoError(t, err)
+	assert.Equal(t, realBytes, after)
+}
+
+func TestSeedReportsFailures(t *testing.T) {
+	ctx := t.Context()
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	client := newSeedTestClient(t, server, "seed-failures")
+
+	source := sourceState()
+	source.State["resources.unknown_type.x"] = dstate.ResourceEntry{ID: "x", State: json.RawMessage(`{}`)}
+	source.State["resources.jobs.broken"] = dstate.ResourceEntry{ID: "9", State: json.RawMessage(`{"name":`)}
+
+	path := filepath.Join(t.TempDir(), "resources.json")
+	report, err := Seed(ctx, client, source, path)
+	require.NoError(t, err)
+
+	var failed []string
+	for _, f := range report.Failed {
+		failed = append(failed, f.Key)
+	}
+	assert.ElementsMatch(t, []string{"resources.unknown_type.x", "resources.jobs.broken"}, failed)
+	assert.Len(t, report.Seeded, 3)
+	assert.Len(t, readSeedTestState(t, path).State, 3)
+}
+
+func TestSeedRefusesExistingPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resources.json")
+	require.NoError(t, os.WriteFile(path, []byte("{}"), 0o600))
+	_, err := Seed(t.Context(), nil, sourceState(), path)
+	require.ErrorContains(t, err, "exists")
+}
+
+func TestReplaceIDs(t *testing.T) {
+	ids := map[string]string{"12": "99", "123": "777"}
+	got := replaceIDs(json.RawMessage(`{"a":"/jobs/123","b":12,"c":"x12","d":"12.5","e":1234,"f":[12]}`), ids)
+	assert.Equal(t, `{"a":"/jobs/777","b":99,"c":"x12","d":"12.5","e":1234,"f":[99]}`, string(got))
+}
+
+func TestSeedOrder(t *testing.T) {
+	state := map[string]dstate.ResourceEntry{
+		"resources.b": {DependsOn: []deployplan.DependsOnEntry{{Node: "resources.c"}}},
+		"resources.a": {DependsOn: []deployplan.DependsOnEntry{{Node: "resources.b"}, {Node: "resources.missing"}}},
+		"resources.c": {},
+	}
+	order, err := seedOrder(state)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"resources.c", "resources.b", "resources.a"}, order)
+
+	state["resources.c"] = dstate.ResourceEntry{DependsOn: []deployplan.DependsOnEntry{{Node: "resources.a"}}}
+	_, err = seedOrder(state)
+	require.ErrorContains(t, err, "cycle")
+}
