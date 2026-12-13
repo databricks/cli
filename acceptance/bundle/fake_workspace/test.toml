@@ -6,3 +6,8 @@ RecordRequests = true
 [[Repls]]
 Old = '/jobs/\d+'
 New = '/jobs/[JOB_ID]'
+
+# The fake's directory is named after the host, which carries the test server's port.
+[[Repls]]
+Old = '127\.0\.0\.1_\d+'
+New = '[HOST_KEY]'
