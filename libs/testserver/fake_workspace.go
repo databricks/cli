@@ -401,9 +401,10 @@ type FakeWorkspace struct {
 	sshTunnelHostPublicKey []byte
 }
 
-// WorkspaceID is the ID the workspace reports wherever the real API reports one.
+// WorkspaceID is the ID the workspace reports wherever the real API reports one. A request
+// without a bearer token, such as one with basic auth, has no workspace.
 func (s *FakeWorkspace) WorkspaceID() int64 {
-	if s.workspaceID != 0 {
+	if s != nil && s.workspaceID != 0 {
 		return s.workspaceID
 	}
 	return TestWorkspaceID

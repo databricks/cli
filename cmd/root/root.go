@@ -115,8 +115,9 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		cmdio.Wait(cmd.Context())
 
 		// On the first run of a new CLI version, install Databricks AI tools.
-		// Cobra runs post-run hooks only when the command succeeded.
-		if autoinstall.Run != nil {
+		// Cobra runs post-run hooks only when the command succeeded. Fake workspace
+		// mode makes no background requests.
+		if autoinstall.Run != nil && !fakeworkspace.GetMode(cmd.Context()).Enabled {
 			sig := autoinstall.Run(cmd)
 			// Commands run without execute have no slot, and then the CLI does
 			// not end by the signal.
@@ -210,6 +211,12 @@ Stack Trace:
 
 	// The fake workspace mode is decided here, once, before anything (a bundle, for one) is loaded.
 	ctx = fakeworkspace.WithFixedMode(ctx)
+
+	// In fake workspace mode, a client that does not go through the fake fails instead of
+	// reaching the network.
+	if fakeworkspace.GetMode(ctx).Enabled {
+		defer fakeworkspace.InstallBackstop()()
+	}
 
 	// A panic skips the close after the command below, and a failed or panicked deploy has still
 	// changed the fake. Closing again after that close does nothing.
