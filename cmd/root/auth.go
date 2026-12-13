@@ -245,7 +245,7 @@ func setRetriedDeleteTransport(cfg *config.Config) {
 }
 
 func MustAccountClient(cmd *cobra.Command, args []string) error {
-	if err := refuseInFakeWorkspace(cmd, "account-level commands are not supported"); err != nil {
+	if err := RefuseInFakeWorkspace(cmd, "account-level commands are not supported"); err != nil {
 		return err
 	}
 

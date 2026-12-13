@@ -2,10 +2,13 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	aircmd "github.com/databricks/cli/cmd/air"
 	aitoolscmd "github.com/databricks/cli/cmd/aitools"
+	appscmd "github.com/databricks/cli/cmd/apps"
+	environmentscmd "github.com/databricks/cli/cmd/environments"
 	"github.com/databricks/cli/cmd/psql"
 	sandboxssh "github.com/databricks/cli/experimental/ssh/sandbox"
 	ssh "github.com/databricks/cli/libs/ssh/cmd"
@@ -97,6 +100,44 @@ func New(ctx context.Context) *root.Tree {
 	return cli
 }
 
+// runsInFakeWorkspace returns spec with a Build that marks the command as running in fake
+// workspace mode, and the subcommands that refused names as refusing to run in it.
+func runsInFakeWorkspace(spec root.CommandSpec, refused func() []string) root.CommandSpec {
+	build := spec.Build
+	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
+		build(ctx, cmd)
+		root.RunsInFakeWorkspace(cmd)
+		if refused == nil {
+			return
+		}
+		for _, name := range refused() {
+			sub, _, err := cmd.Find([]string{name})
+			if err != nil || sub == cmd {
+				panic(fmt.Sprintf("cmd: %s has no subcommand %q", cmd.Name(), name))
+			}
+			root.RefusesInFakeWorkspace(sub)
+		}
+	}
+	return spec
+}
+
+// commandNames returns the names of cmds.
+func commandNames(cmds []*cobra.Command) []string {
+	names := make([]string, len(cmds))
+	for i, c := range cmds {
+		names[i] = c.Name()
+	}
+	return names
+}
+
+// refusedInFakeWorkspace names, per generated workspace command, the hand-written subcommands
+// that refuse to run in fake workspace mode. They open connections or start programs of their
+// own, which the fake does not stand in for.
+var refusedInFakeWorkspace = map[string]func() []string{
+	"apps":         func() []string { return commandNames(appscmd.Commands()) },
+	"environments": func() []string { return commandNames(environmentscmd.Commands()) },
+}
+
 func sandboxSpec() root.CommandSpec {
 	spec := sandbox.Spec
 	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
@@ -113,20 +154,20 @@ func topLevelSpecs() []root.CommandSpec {
 		withGroups(account.Spec, account.Groups()),
 		aircmd.Spec,
 		aitoolscmd.Spec,
-		api.Spec,
+		runsInFakeWorkspace(api.Spec, nil),
 		auth.Spec,
-		completion.Spec,
-		bundle.Spec,
+		runsInFakeWorkspace(completion.Spec, nil),
+		runsInFakeWorkspace(bundle.Spec, nil),
 		cache.Spec,
 		experimental.Spec,
 		feedback.Spec,
 		psql.Spec,
 		configure.Spec,
-		fs.Spec,
+		runsInFakeWorkspace(fs.Spec, nil),
 		labs.Spec,
 		sandboxSpec(),
 		sync.Spec,
-		version.Spec,
+		runsInFakeWorkspace(version.Spec, nil),
 		quickstart.Spec,
 		selftest.Spec,
 		ssh.Spec,
@@ -139,7 +180,7 @@ func topLevelSpecs() []root.CommandSpec {
 	}
 	for _, spec := range workspace.All() {
 		if !replaced[spec.Name()] {
-			specs = append(specs, workspaceSpec(spec))
+			specs = append(specs, runsInFakeWorkspace(workspaceSpec(spec), refusedInFakeWorkspace[spec.Name()]))
 		}
 	}
 	return specs

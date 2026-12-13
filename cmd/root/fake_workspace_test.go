@@ -191,8 +191,8 @@ func TestFakeWorkspaceRootIsBundleRoot(t *testing.T) {
 func TestRefuseInFakeWorkspace(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	cmd := newRootCommand(t.Context())
-	assert.NoError(t, RefuseInFakeWorkspace(cmd))
+	assert.NoError(t, RefuseInFakeWorkspace(cmd, ""))
 
 	t.Setenv(fakeworkspace.EnvVar, "")
-	assert.EqualError(t, RefuseInFakeWorkspace(cmd), `"databricks" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)`)
+	assert.EqualError(t, RefuseInFakeWorkspace(cmd, ""), `"databricks" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)`)
 }

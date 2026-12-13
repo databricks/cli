@@ -16,15 +16,67 @@ import (
 
 // RefuseInFakeWorkspace returns an error naming cmd if fake workspace mode is on, and nil
 // otherwise. A command calls it when it would reach something the fake does not stand in for.
-func RefuseInFakeWorkspace(cmd *cobra.Command) error {
-	return refuseInFakeWorkspace(cmd, "")
-}
-
-func refuseInFakeWorkspace(cmd *cobra.Command, reason string) error {
+// reason, if not empty, says what.
+func RefuseInFakeWorkspace(cmd *cobra.Command, reason string) error {
 	if !fakeworkspace.GetMode(cmd.Context()).Enabled {
 		return nil
 	}
 	return fakeworkspace.NotSupportedError{Command: cmd.CommandPath(), Reason: reason}
+}
+
+// fakeWorkspaceAnnotation says whether a command, and the commands below it, run in fake
+// workspace mode. A command with no such mark on it or above it refuses to run in the mode.
+const fakeWorkspaceAnnotation = "fake_workspace"
+
+const (
+	fakeWorkspaceRuns    = "runs"
+	fakeWorkspaceRefuses = "refuses"
+)
+
+// RunsInFakeWorkspace marks cmd and the commands below it as running in fake workspace mode:
+// their clients come from MustWorkspaceClient or the bundle, which go through the fake. Mark a
+// command only once every command below it does that or is marked with RefusesInFakeWorkspace.
+func RunsInFakeWorkspace(cmd *cobra.Command) {
+	setFakeWorkspaceAnnotation(cmd, fakeWorkspaceRuns)
+}
+
+// RefusesInFakeWorkspace marks cmd and the commands below it as refusing to run in fake
+// workspace mode, inside a command marked with RunsInFakeWorkspace.
+func RefusesInFakeWorkspace(cmd *cobra.Command) {
+	setFakeWorkspaceAnnotation(cmd, fakeWorkspaceRefuses)
+}
+
+func setFakeWorkspaceAnnotation(cmd *cobra.Command, value string) {
+	if cmd.Annotations == nil {
+		cmd.Annotations = map[string]string{}
+	}
+	cmd.Annotations[fakeWorkspaceAnnotation] = value
+}
+
+// RunsInFakeWorkspaceMode reports whether cmd runs in fake workspace mode: the nearest mark on
+// it or above it says so.
+func RunsInFakeWorkspaceMode(cmd *cobra.Command) bool {
+	// Cobra adds its help command to the root when the CLI runs. It only prints help.
+	if cmd.Name() == "help" && cmd.HasParent() && !cmd.Parent().HasParent() {
+		return true
+	}
+	for c := cmd; c != nil; c = c.Parent() {
+		switch c.Annotations[fakeWorkspaceAnnotation] {
+		case fakeWorkspaceRuns:
+			return true
+		case fakeWorkspaceRefuses:
+			return false
+		}
+	}
+	return false
+}
+
+// checkFakeWorkspaceCommand refuses cmd in fake workspace mode unless it is marked to run in it.
+func checkFakeWorkspaceCommand(cmd *cobra.Command) error {
+	if RunsInFakeWorkspaceMode(cmd) {
+		return nil
+	}
+	return RefuseInFakeWorkspace(cmd, "")
 }
 
 // errBundleClientNotFake guards against a bundle whose client was built outside the fake.
@@ -36,6 +88,24 @@ var errBundleClientNotFake = errors.New("fake workspace mode: the bundle's works
 // workspace and holds no credential, so there is nothing to authenticate and no profile to
 // prompt for.
 func fakeWorkspaceClient(ctx context.Context, cfg *config.Config) (*databricks.WorkspaceClient, error) {
+	fakeCfg, err := FakeWorkspaceConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return databricks.NewWorkspaceClient((*databricks.Config)(fakeCfg))
+}
+
+// TargetsAccount reports whether err, from FakeWorkspaceConfig, says that the configuration
+// targets an account rather than a workspace.
+func TargetsAccount(err error) bool {
+	_, accountOnly := errors.AsType[ErrAccountOnlyProfile](err)
+	return accountOnly || errors.Is(err, errNotWorkspaceClient)
+}
+
+// FakeWorkspaceConfig returns the configuration of a client on the fake standing in for the
+// workspace that cfg targets, in fake workspace mode. cfg is resolved as in real mode, without
+// the network, and only the workspace's identity is taken from it.
+func FakeWorkspaceConfig(ctx context.Context, cfg *config.Config) (*config.Config, error) {
 	id, err := fakeworkspace.ResolveIdentity(ctx, cfg)
 	if err != nil {
 		return nil, err
@@ -63,7 +133,7 @@ func fakeWorkspaceClient(ctx context.Context, cfg *config.Config) (*databricks.W
 	fakeCfg := s.NewConfig()
 	setRetriedDeleteTransport(fakeCfg)
 	httptransport.RetryReads(fakeCfg)
-	return databricks.NewWorkspaceClient((*databricks.Config)(fakeCfg))
+	return fakeCfg, nil
 }
 
 // fakeWorkspaceRoot is the directory a command outside a bundle keeps its fake under: the
