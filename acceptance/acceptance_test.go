@@ -1262,7 +1262,7 @@ func runTest(t *testing.T,
 		if _, ok := outputs[relPath]; ok {
 			continue
 		}
-		if ignoreFakeWorkspace && strings.Contains("/"+filepath.ToSlash(relPath), "/"+fakeWorkspaceStateDir) {
+		if ignoreFakeWorkspace && isFakeWorkspaceFile(relPath) {
 			continue
 		}
 		if config.CompiledIgnoreObject.MatchesPath(relPath) && !strings.HasPrefix(relPath, "out") {
@@ -1298,15 +1298,28 @@ var fakeWorkspaceLine = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^Using fake workspace "[^"]*" in place of \S+$`)
 })
 
-// fakeWorkspaceStateDir is matched at any depth: a test may run a bundle in a subdirectory.
-const fakeWorkspaceStateDir = ".databricks/" + fakeworkspace.StateDirName + "/"
+// isFakeWorkspaceFile reports whether fake workspace mode wrote the file at relPath: its state, or
+// the .gitignore of the .databricks directory it creates for that state, which a command that
+// fails early in real mode never creates. Matched at any depth: a test may run a bundle in a
+// subdirectory.
+func isFakeWorkspaceFile(relPath string) bool {
+	p := "/" + filepath.ToSlash(relPath)
+	return strings.Contains(p, "/.databricks/"+fakeworkspace.StateDirName+"/") || strings.HasSuffix(p, "/.databricks/.gitignore")
+}
+
+// modeChoosingTests switch fake workspace mode on and off themselves: the tests of the mode, and
+// the invariant that compares a real deployment with a fake seeded from it.
+var modeChoosingTests = []string{"bundle/fake_workspace/", "bundle/invariant/fake_seed/"}
 
 // ignoresFakeWorkspace reports whether a -fakeworkspace run puts the test in dir in fake workspace
 // mode and compares it without the line and the state of the mode, which every test would
-// otherwise show as a difference. The tests of the mode itself, under bundle/fake_workspace,
-// choose the mode themselves and assert both.
+// otherwise show as a difference. The modeChoosingTests keep their own choice and assert both.
 func ignoresFakeWorkspace(dir string) bool {
-	return FakeWorkspace && !strings.HasPrefix(filepath.ToSlash(dir)+"/", "bundle/fake_workspace/")
+	if !FakeWorkspace {
+		return false
+	}
+	d := filepath.ToSlash(dir) + "/"
+	return !slices.ContainsFunc(modeChoosingTests, func(prefix string) bool { return strings.HasPrefix(d, prefix) })
 }
 
 // truncateLines keeps at most maxLines lines of s, appending a note about how many were
