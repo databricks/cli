@@ -242,6 +242,11 @@ type FakeWorkspace struct {
 	// recreates without polling) keep immediate deletion.
 	eventualConsistency bool
 
+	// noTaskExecution makes a job run succeed without running its tasks' code, which this server
+	// otherwise runs in local Python environments it creates with uv. An embedded server sets it:
+	// in the CLI's own process that would install packages and start programs.
+	noTaskExecution bool
+
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
 	repoIdByPath map[string]int64
