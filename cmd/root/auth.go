@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	envlib "github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/liteswap"
 	"github.com/databricks/cli/libs/log"
@@ -244,6 +245,10 @@ func setRetriedDeleteTransport(cfg *config.Config) {
 }
 
 func MustAccountClient(cmd *cobra.Command, args []string) error {
+	if err := refuseInFakeWorkspace(cmd, "account-level commands are not supported"); err != nil {
+		return err
+	}
+
 	cfg := &config.Config{}
 	ctx := cmd.Context()
 	if shouldSkipTokenRefresh(ctx) {
@@ -426,8 +431,27 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 			if err != nil {
 				return err
 			}
+			if fakeworkspace.GetMode(ctx).Enabled {
+				if b.FakeWorkspace() == nil {
+					return errBundleClientNotFake
+				}
+				ctx = cmdctx.SetWorkspaceClient(ctx, client)
+				cmd.SetContext(ctx)
+				return nil
+			}
 			cfg = client.Config
 		}
+	}
+
+	if fakeworkspace.GetMode(ctx).Enabled {
+		w, err := fakeWorkspaceClient(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		ctx = cmdctx.SetConfigUsed(ctx, w.Config)
+		ctx = cmdctx.SetWorkspaceClient(ctx, w)
+		cmd.SetContext(ctx)
+		return nil
 	}
 
 	setRetriedDeleteTransport(cfg)

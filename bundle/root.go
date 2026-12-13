@@ -70,6 +70,12 @@ func mustGetRoot(ctx context.Context) (string, diag.Diagnostics) {
 	return getRootWithTraversal()
 }
 
+// TryGetRoot returns the bundle root that a bundle command would use, or an empty string if
+// there is none. It loads nothing.
+func TryGetRoot(ctx context.Context) (string, diag.Diagnostics) {
+	return tryGetRoot(ctx)
+}
+
 // tryGetRoot returns a bundle root or an empty string if one cannot be found.
 func tryGetRoot(ctx context.Context) (string, diag.Diagnostics) {
 	// Note: an invalid value in the environment variable is still an error.
