@@ -16,6 +16,10 @@ type Identity struct {
 
 	WorkspaceID string
 	AccountID   string
+
+	// ServicePrincipal is the application ID of the service principal the command
+	// authenticates as, or "" for a user or when the configuration does not say.
+	ServicePrincipal string
 }
 
 // Backend answers the API requests addressed to one workspace.

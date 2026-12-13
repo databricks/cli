@@ -27,6 +27,7 @@ func ResolveIdentity(ctx context.Context, cfg *config.Config) (Identity, error) 
 	cfg.HTTPTransport = refusingTransport{}
 
 	err := cfg.EnsureResolved()
+	servicePrincipal := servicePrincipalOf(cfg)
 	// The caller may keep cfg to check the profile it selected; it must not keep a secret.
 	dropSecrets(cfg)
 	if err != nil {
@@ -40,9 +41,10 @@ func ResolveIdentity(ctx context.Context, cfg *config.Config) (Identity, error) 
 	}
 
 	return Identity{
-		Host:        cfg.Host,
-		WorkspaceID: cfg.WorkspaceID,
-		AccountID:   cfg.AccountID,
+		Host:             cfg.Host,
+		WorkspaceID:      cfg.WorkspaceID,
+		AccountID:        cfg.AccountID,
+		ServicePrincipal: servicePrincipal,
 	}, nil
 }
 

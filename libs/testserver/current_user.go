@@ -13,11 +13,49 @@ func (s *FakeWorkspace) SetCurrentUser(user iam.User) {
 	defer s.mu.Unlock()
 
 	s.currentUser = &user
-	for _, dir := range []string{"/Users/" + user.UserName, "/Workspace/Users/" + user.UserName} {
+	s.addHomeLocked(user.UserName)
+}
+
+// SetSessionUser makes user the caller of every request in this process, unless
+// SetCurrentUser set one, and gives it a home directory. Unlike SetCurrentUser it is not
+// saved with the workspace: it follows the identity of the command that runs.
+func (s *FakeWorkspace) SetSessionUser(user iam.User) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.sessionUser = &user
+	s.addHomeLocked(user.UserName)
+}
+
+func (s *FakeWorkspace) addHomeLocked(userName string) {
+	for _, dir := range []string{"/Users/" + userName, "/Workspace/Users/" + userName} {
 		if _, ok := s.directories[dir]; !ok {
 			s.directories[dir] = workspace.ObjectInfo{ObjectType: "DIRECTORY", Path: dir, ObjectId: nextTreenodeID()}
 		}
 	}
+}
+
+// userOverride returns the user that replaces the token's. It does not lock: handlers call
+// it while they hold the lock.
+func (s *FakeWorkspace) userOverride() (iam.User, bool) {
+	switch {
+	case s == nil:
+		return iam.User{}, false
+	case s.currentUser != nil:
+		return *s.currentUser, true
+	case s.sessionUser != nil:
+		return *s.sessionUser, true
+	}
+	return iam.User{}, false
+}
+
+// callerFor returns the user a request with token acts as: the override, if one is set, or
+// the token's user.
+func (s *FakeWorkspace) callerFor(token string) iam.User {
+	if user, ok := s.userOverride(); ok {
+		return user
+	}
+	return userForToken(token)
 }
 
 // SeedRecord is the deployment a workspace was seeded from for one bundle target.

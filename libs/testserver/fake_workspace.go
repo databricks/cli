@@ -93,8 +93,8 @@ func userForToken(token string) iam.User {
 // MeUser returns the /Me identity for a token. Only the guest SP carries a
 // display name, so single-identity SP tests are unaffected.
 func (s *FakeWorkspace) MeUser(token string) iam.User {
-	if s.currentUser != nil {
-		return *s.currentUser
+	if user, ok := s.userOverride(); ok {
+		return user
 	}
 	user := userForToken(token)
 	if isGuestToken(token) {
@@ -252,6 +252,10 @@ type FakeWorkspace struct {
 
 	// currentUser replaces the token's user as the caller, when set (see SetCurrentUser).
 	currentUser *iam.User
+
+	// sessionUser replaces the token's user as the caller for this process, when set and
+	// currentUser is not (see SetSessionUser).
+	sessionUser *iam.User
 
 	// seeded records, per bundle target, the deployment this workspace was seeded from (see
 	// SetSeeded).
@@ -707,8 +711,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 }
 
 func (s *FakeWorkspace) CurrentUser() iam.User {
-	if s != nil && s.currentUser != nil {
-		return *s.currentUser
+	if user, ok := s.userOverride(); ok {
+		return user
 	}
 	if s != nil && s.isServicePrincipal {
 		return TestUserSP

@@ -31,6 +31,7 @@ func newInternalBackend(ctx context.Context, opts BackendOptions) (Backend, erro
 		server.Close()
 		return nil, fmt.Errorf("loading the fake workspace from %s: %w", opts.Dir, err)
 	}
+	setSessionUser(server.Workspace(), opts.Identity)
 	return &internalBackend{server: server, dir: opts.Dir}, nil
 }
 

@@ -52,7 +52,7 @@ func (s *FakeWorkspace) SqlWarehousesUpsert(req Request, warehouseId string) Res
 		warehouse.Name = warehouseId
 	}
 	warehouse.State = sql.StateRunning
-	sqlWarehouseFixUps(&warehouse, userForToken(req.Token).UserName)
+	sqlWarehouseFixUps(&warehouse, s.callerFor(req.Token).UserName)
 	s.SqlWarehouses[warehouseId] = warehouse
 
 	return Response{

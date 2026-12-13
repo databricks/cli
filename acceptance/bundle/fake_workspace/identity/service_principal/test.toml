@@ -1,0 +1,3 @@
+# Real mode runs as the test server's service principal, whose application ID the fake-mode
+# command passes as its client ID.
+IsServicePrincipal = true

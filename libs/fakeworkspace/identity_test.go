@@ -93,6 +93,8 @@ func TestResolveIdentityProfilesTouchNothing(t *testing.T) {
 				cfg := &config.Config{Profile: "p", Loaders: loaders.loaders}
 				id, err := ResolveIdentity(t.Context(), cfg)
 				require.NoError(t, err)
+				// Which credentials name a service principal is checked in principal_test.go.
+				id.ServicePrincipal = ""
 				assert.Equal(t, Identity{Host: s.server.URL}, id)
 				s.assertUntouched(t)
 
@@ -125,6 +127,8 @@ func TestResolveIdentityEnvironmentTouchesNothing(t *testing.T) {
 
 			id, err := ResolveIdentity(t.Context(), &config.Config{})
 			require.NoError(t, err)
+			// Which credentials name a service principal is checked in principal_test.go.
+			id.ServicePrincipal = ""
 			assert.Equal(t, Identity{Host: s.server.URL, WorkspaceID: "123"}, id)
 			s.assertUntouched(t)
 		})
