@@ -27,6 +27,11 @@ const StateDirName = "fake-workspace"
 // retriable status. The fake answers at once, so waiting minutes would only hide its error.
 const retryTimeoutSeconds = 10
 
+// rateLimitPerSecond is high enough to never hold a request back. The SDK otherwise allows 15
+// requests a second, which protects a real workspace and only slows a fake down: a deploy of
+// 100 resources spends seconds waiting for it.
+const rateLimitPerSecond = 1_000_000
+
 // Session is the fake standing in for one workspace, for the length of this process.
 type Session struct {
 	Mode     Mode
@@ -198,6 +203,7 @@ func (s *Session) NewConfig() *config.Config {
 		AuthType:    "pat",
 
 		RetryTimeoutSeconds: retryTimeoutSeconds,
+		RateLimitPerSecond:  rateLimitPerSecond,
 
 		// An empty list makes the SDK use its default loaders, which read the environment
 		// and .databrickscfg.

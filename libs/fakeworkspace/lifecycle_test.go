@@ -4,16 +4,19 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -337,4 +340,45 @@ func TestIsFakeConfig(t *testing.T) {
 	assert.False(t, IsFakeConfig(&config.Config{Host: "https://a.test", Token: "dapi-real"}))
 	// The dummy token alone is not enough: default loaders read the environment and profiles.
 	assert.False(t, IsFakeConfig(&config.Config{Host: "https://a.test", Token: DummyToken}))
+}
+
+// okBackend answers every request at once with an empty JSON object.
+type okBackend struct {
+	stubBackend
+	requests atomic.Int64
+}
+
+func (b *okBackend) RoundTrip(req *http.Request) (*http.Response, error) {
+	b.requests.Add(1)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader("{}")),
+		Request:    req,
+	}, nil
+}
+
+// A client of a fake is not rate-limited: the SDK's default of 15 requests a second would make
+// these 200 requests take some 13 seconds.
+func TestFakeClientIsNotRateLimited(t *testing.T) {
+	b := &okBackend{}
+	t.Cleanup(SetBackendForTesting(func(context.Context, BackendOptions) (Backend, error) {
+		return b, nil
+	}))
+	ctx := cmdio.MockDiscard(env.Set(t.Context(), EnvVar, ""))
+	s, err := Open(ctx, Identity{Host: "https://a.test"}, newRoot(t))
+	require.NoError(t, err)
+
+	api, err := client.New(s.NewConfig())
+	require.NoError(t, err)
+
+	const n = 200
+	start := time.Now()
+	for range n {
+		var out map[string]any
+		require.NoError(t, api.Do(ctx, http.MethodGet, "/api/2.0/clusters/list", nil, nil, nil, &out))
+	}
+	elapsed := time.Since(start)
+	assert.Equal(t, int64(n), b.requests.Load())
+	assert.Less(t, elapsed, 2*time.Second, "%d requests took %s", n, elapsed)
 }
