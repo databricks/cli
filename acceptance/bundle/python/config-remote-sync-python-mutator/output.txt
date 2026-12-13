@@ -12,13 +12,81 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[YAML_JOB_ID]
 {
-  "status": "failed",
-  "error": "failed to generate YAML files: failed to parse file [TEST_TMP_DIR]/mutators.py: yaml: line 8: mapping values are not allowed in this context",
-  "errorCode": "YAML_APPLY_FAILED",
-  "files": null,
-  "changes": {}
+  "status": "partial",
+  "files": [
+    {
+      "path": "[TEST_TMP_DIR]/databricks.yml"
+    }
+  ],
+  "changes": {
+    "resources.jobs.yaml_job": {
+      "description": {
+        "operation": "replace",
+        "value": "edited remotely"
+      },
+      "email_notifications.on_failure": {
+        "operation": "skip",
+        "value": [
+          "c@example.com",
+          "d@example.com"
+        ],
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
+      "email_notifications.on_success": {
+        "operation": "add",
+        "value": [
+          "b@example.com"
+        ]
+      },
+      "max_concurrent_runs": {
+        "operation": "skip",
+        "value": 6,
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
+      "notification_settings.no_alert_for_canceled_runs": {
+        "operation": "skip",
+        "value": true,
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
+      "tasks[task_key='a'].timeout_seconds": {
+        "operation": "skip",
+        "value": 20,
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
+      "tasks[task_key='b']": {
+        "operation": "remove"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.yaml_job",
+      "reason": "unapplied_changes"
+    }
+  ]
 }
 
 >>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -12,9 +12,11 @@
+     yaml_job:
+       name: yaml-job
+-      description: defined in YAML
++      description: edited remotely
+       max_concurrent_runs: 2
+       email_notifications:
+         on_failure:
+           - x@example.com
++        on_success:
++          - b@example.com
+       tasks:
+         - task_key: a
+@@ -22,5 +24,2 @@
+           notebook_task:
+             notebook_path: /Users/x/a
+-        - task_key: b
+-          notebook_task:
+-            notebook_path: /Users/x/b
 
 >>> diff.py mutators.py.backup mutators.py

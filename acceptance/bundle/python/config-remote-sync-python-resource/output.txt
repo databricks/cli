@@ -13,13 +13,50 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[YAML_JOB_ID],jobs:[PY_JOB_ID]
 {
-  "status": "failed",
-  "error": "failed to generate YAML files: failed to parse file [TEST_TMP_DIR]/resources.py: yaml: line 5: mapping values are not allowed in this context",
-  "errorCode": "YAML_APPLY_FAILED",
-  "files": null,
-  "changes": {}
+  "status": "partial",
+  "files": [
+    {
+      "path": "[TEST_TMP_DIR]/databricks.yml"
+    }
+  ],
+  "changes": {
+    "resources.jobs.py_job": {
+      "description": {
+        "operation": "skip",
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
+      "max_concurrent_runs": {
+        "operation": "skip",
+        "value": 3,
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      },
+      "name": {
+        "operation": "skip",
+        "value": "py-job-renamed",
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      }
+    },
+    "resources.jobs.yaml_job": {
+      "tasks[task_key='a'].timeout_seconds": {
+        "operation": "add",
+        "value": 100
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.py_job",
+      "reason": "unapplied_changes"
+    }
+  ]
 }
 
 >>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -16,2 +16,3 @@
+           notebook_task:
+             notebook_path: /Users/x/a
++          timeout_seconds: 100
 
 >>> diff.py resources.py.backup resources.py

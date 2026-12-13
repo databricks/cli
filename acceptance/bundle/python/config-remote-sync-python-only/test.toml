@@ -2,5 +2,3 @@
 GOOS.windows = false
 
 Ignore = ["__pycache__", "resources.py.backup"]
-
-Badness = "With no resources in YAML, a remote edit of a task that Python code defines makes config-remote-sync fail on parsing resources.py as YAML. Expected: the change is skipped with a reason, and the removal of a CLI default is reported as before."
