@@ -3,6 +3,8 @@ package variable
 import (
 	"context"
 	"errors"
+	"reflect"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go"
 )
@@ -103,6 +105,25 @@ func (l *Lookup) Resolve(ctx context.Context, w *databricks.WorkspaceClient) (st
 	}
 
 	return r.Resolve(ctx, w)
+}
+
+// KindAndName returns the kind of object the lookup finds, as its field is named in the
+// configuration (such as "warehouse"), and the name it looks for. Both are empty unless
+// exactly one field is set.
+func (l *Lookup) KindAndName() (kind, name string) {
+	v := reflect.ValueOf(*l)
+	for i := range v.NumField() {
+		value := v.Field(i).String()
+		if value == "" {
+			continue
+		}
+		if kind != "" {
+			return "", ""
+		}
+		kind, _, _ = strings.Cut(v.Type().Field(i).Tag.Get("json"), ",")
+		name = value
+	}
+	return kind, name
 }
 
 func (l *Lookup) String() string {

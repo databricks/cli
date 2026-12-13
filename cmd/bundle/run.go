@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/execv"
+	"github.com/databricks/cli/libs/fakeworkspace"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
@@ -205,6 +206,11 @@ Example usage:
 				}
 
 				runOptions.NoWait = noWait
+				if fakeworkspace.GetMode(ctx).Enabled {
+					// The fake reports runs as finished, so the output would otherwise read as if
+					// code ran. Written to stderr like the fake's own line, whatever the log level.
+					cmdio.LogString(ctx, "Warn: Fake workspace mode: the fake finishes runs without running any code, so the status and output below are made up.")
+				}
 				var runOutput output.RunOutput
 				if restart {
 					runOutput, err = runner.Restart(ctx, &runOptions)
@@ -278,6 +284,15 @@ Example usage:
 }
 
 func scriptEnv(cmd *cobra.Command, b *bundle.Bundle) []string {
+	// In fake workspace mode the child gets no credential and no profile, and a CLI it starts
+	// finds the fake through the environment.
+	if childEnv := b.ChildProcessEnv(cmd.Context()); childEnv != nil {
+		if b.Config.Bundle.Target != "" {
+			childEnv = append(childEnv, env.TargetVariable+"="+b.Config.Bundle.Target)
+		}
+		return childEnv
+	}
+
 	out := auth.ProcessEnv(cmdctx.ConfigUsed(cmd.Context()))
 
 	// If user has specified a target, pass it to the child command.
@@ -305,6 +320,11 @@ func executeScript(script config.Script, cmd *cobra.Command, b *bundle.Bundle) e
 	// precedence on collision (os/exec uses the last value for a duplicate key).
 	for _, name := range slices.Sorted(maps.Keys(script.Env)) {
 		env = append(env, name+"="+script.Env[name])
+	}
+	// In fake workspace mode the Databricks authentication variables win over the env: section
+	// too, which can interpolate the real host or a credential into them.
+	if fakeEnv := b.ChildProcessEnvFrom(cmd.Context(), env); fakeEnv != nil {
+		env = fakeEnv
 	}
 	return execv.Shell(cmd.Context(), script.Content, b.BundleRootPath, env)
 }

@@ -1,0 +1,7 @@
+bundle:
+  name: fake-autodeploy
+
+resources:
+  jobs:
+    foo:
+      name: foo

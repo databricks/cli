@@ -12,14 +12,82 @@ Reads go test -json output (one event per line), for example from
 and prints one line per directory, cut to --depth path segments below TestAccept, then
 the failed tests. Only leaf tests count: a parent fails whenever one of its subtests does.
 EnvMatrix variants (path segments with "=") count separately but group with their directory.
+
+A failed test is labeled harness-only, with the reasons, when it depends on the harness's own
+test server: recorded requests, server stubs, faults, kills, hooks, a replayed Terraform state,
+curl or an old CLI release. A run in fake workspace mode cannot match such a test's output. The
+label comes from what the test's files use, not from its failure: a test that also fails for
+another reason is labeled the same, so read the failure before taking the label as its cause.
 """
 
 import argparse
+import re
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from summarize_failed_tests import last_action_by_key, load_events
 
 PREFIX = "TestAccept/"
+
+ACCEPTANCE_DIR = Path(__file__).resolve().parent.parent / "acceptance"
+
+# Found in a test's script, its test.toml or the script.prepare files above it. The root
+# script.prepare only defines helpers, so calls to the ones that read the recording or reach the
+# server count instead.
+HARNESS_MARKERS = {
+    "recorded requests": re.compile(r"print_requests\.py|OUT_REQUESTS|print_telemetry_(events|bool_values)"),
+    "server stubs": re.compile(r"^\s*\[\[Server\]\]", re.MULTILINE),
+    "faults": re.compile(r"fault\.py|INJECT_ERROR"),
+    "kills": re.compile(r"kill_after\.py|kill_port\.py|KillCaller"),
+    "hooks": re.compile(r"hook\.py"),
+    "replayed Terraform state": re.compile(r"replay_tfstate\.py"),
+    "curl": re.compile(r"\bcurl\s|setup_custom_host"),
+    "old CLI": re.compile(r"\$\{?CLI_\d"),
+}
+
+# The tests of fake workspace mode itself: they use the recording to check the mode.
+FAKE_WORKSPACE_TESTS = "bundle/fake_workspace"
+
+
+def harness_files(test_dir):
+    """Return the files, relative to the acceptance directory, that show whether the test in
+    test_dir depends on the harness's server: its script and test.toml, and the script.prepare
+    of each directory above it, which is prepended to the script. The test.toml of a parent is
+    not read: a stub or RecordRequests there is shared by every test below it, and a failing
+    test that records requests without reading them failed for another reason.
+
+    >>> harness_files("bundle/resources/jobs")
+    ['bundle/resources/jobs/script', 'bundle/resources/jobs/test.toml', 'bundle/script.prepare', 'bundle/resources/script.prepare', 'bundle/resources/jobs/script.prepare']
+    """
+    segments = test_dir.split("/")
+    prepares = ["/".join(segments[:i] + ["script.prepare"]) for i in range(1, len(segments) + 1)]
+    return [test_dir + "/script", test_dir + "/test.toml", *prepares]
+
+
+def harness_reasons(test_dir, root=ACCEPTANCE_DIR):
+    """Return why the test in test_dir (relative to root) depends on the harness's server.
+
+    >>> import tempfile
+    >>> root = Path(tempfile.mkdtemp())
+    >>> (root / "bundle/a").mkdir(parents=True)
+    >>> _ = (root / "bundle/a/script").write_text("trace $CLI bundle deploy\\nprint_requests.py //jobs\\n")
+    >>> _ = (root / "bundle/test.toml").write_text("RecordRequests = true\\n[[Server]]\\n")
+    >>> harness_reasons("bundle/a", root)
+    ['recorded requests']
+    >>> (root / "bundle/b").mkdir()
+    >>> _ = (root / "bundle/b/script").write_text("trace $CLI bundle deploy\\n")
+    >>> harness_reasons("bundle/b", root)
+    []
+    """
+    if (test_dir + "/").startswith(FAKE_WORKSPACE_TESTS + "/"):
+        return []
+    reasons = set()
+    for name in harness_files(test_dir):
+        f = root / name
+        if f.is_file():
+            text = f.read_text(encoding="utf-8", errors="replace")
+            reasons.update(reason for reason, pattern in HARNESS_MARKERS.items() if pattern.search(text))
+    return sorted(reasons)
 
 
 def leaf_results(events):
@@ -114,6 +182,24 @@ def render(counts, failed):
     return "\n".join(lines)
 
 
+def label_failed(failed, reasons_of):
+    """Label each failed test that depends on the harness's server, and count them.
+
+    >>> reasons = {"bundle/a": ["curl"], "bundle/b": []}
+    >>> label_failed(["bundle/a/DMS=true", "bundle/b"], lambda d: reasons[d])
+    (['bundle/a/DMS=true  [harness-only: curl]', 'bundle/b'], 1)
+    """
+    labeled = []
+    harness_only = 0
+    for name in failed:
+        reasons = reasons_of(directory_of(name, len(name)))
+        if reasons:
+            harness_only += 1
+            name += f"  [harness-only: {', '.join(reasons)}]"
+        labeled.append(name)
+    return labeled, harness_only
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("jsonfile", help="Path to the go test -json output")
@@ -123,7 +209,10 @@ def main():
     events = list(load_events(args.jsonfile))
     results = leaf_results(events)
     failed = sorted(name for name, action in results.items() if action == "fail")
-    print(render(summarize(results, args.depth), failed))
+    labeled, harness_only = label_failed(failed, harness_reasons)
+    print(render(summarize(results, args.depth), labeled))
+    if failed:
+        print(f"\n{len(failed)} failed, {harness_only} of them harness-only, {len(failed) - harness_only} other")
     others = failures_without_leaf(events, results)
     if others:
         print("\nFailed without a failed test (build error, panic or harness check):")

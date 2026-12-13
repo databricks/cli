@@ -1,0 +1,47 @@
+check_recorder
+
+# generate reads objects the fake holds: a deploy puts a job and a pipeline there.
+trace fake $CLI bundle deploy
+job_id=$(fake $CLI bundle summary -o json | jq -r '.resources.jobs.foo.id')
+add_repl "$job_id" JOB_ID
+pipeline_id=$(fake $CLI bundle summary -o json | jq -r '.resources.pipelines.bar.id')
+add_repl "$pipeline_id" PIPELINE_ID
+
+title "generate job"
+trace fake $CLI bundle generate job --existing-job-id "$job_id" --key job_copy --config-dir gen --source-dir gen/src/job_copy
+trace cat gen/job_copy.job.yml
+
+title "generate pipeline"
+trace fake $CLI bundle generate pipeline --existing-pipeline-id "$pipeline_id" --key pipeline_copy --config-dir gen --source-dir gen/src/pipeline_copy
+trace cat gen/pipeline_copy.pipeline.yml
+
+# The other kinds are made with workspace-level commands, which talk to the same fake from inside
+# the bundle.
+fake $CLI workspace mkdirs /Workspace/Shared/objects
+
+title "generate dashboard"
+fake $CLI lakeview create --json @dashboard.json > dashboard.out.json
+dashboard_id=$(jq -r '.dashboard_id' dashboard.out.json)
+add_repl "$dashboard_id" DASHBOARD_ID
+trace fake $CLI bundle generate dashboard --existing-id "$dashboard_id" --key dash -d gen -s gen/src/dash
+
+title "generate genie-space"
+fake $CLI genie create-space --json @genie_space.json > genie.out.json
+genie_id=$(jq -r '.space_id' genie.out.json)
+add_repl "$genie_id" GENIE_ID
+trace fake $CLI bundle generate genie-space --existing-id "$genie_id" --key genie -d gen -s gen/src/genie
+
+title "generate alert"
+fake $CLI alerts-v2 create-alert --json @alert.json > alert.out.json
+alert_id=$(jq -r '.id' alert.out.json)
+add_repl "$alert_id" ALERT_ID
+trace fake $CLI bundle generate alert --existing-id "$alert_id" --key alert --config-dir gen --source-dir gen/src/alert
+
+title "generate app"
+fake $CLI apps create my-app --no-compute --no-wait > app.out.json
+trace fake $CLI bundle generate app --existing-app-name my-app --key app --config-dir gen --source-dir gen/src/app
+
+title "Generated files"
+find gen -type f | sort
+
+assert_no_requests

@@ -1,0 +1,31 @@
+check_recorder
+
+export DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+
+trace $CLI bundle deploy
+job_id=$($CLI bundle summary -o json | jq -r '.resources.jobs.foo.id')
+
+title "Commands outside the bundle's own see what the deploy created"
+trace $CLI jobs get $job_id | jq -r .settings.name
+trace $CLI current-user me | jq -r .userName
+trace $CLI api get /api/2.2/jobs/get --json "{\"job_id\": $job_id}" | jq -r .settings.name
+
+# A browser started here would be a real workspace's page.
+printf '#!/bin/sh\necho "BROWSER STARTED: $1"\n' > browser.sh
+chmod +x browser.sh
+BROWSER=./browser.sh trace $CLI bundle open foo
+rm browser.sh
+
+title "Commands the fake does not stand in for refuse"
+trace musterr $CLI account users list
+trace musterr $CLI auth login --host https://my-workspace.test
+trace musterr $CLI api get /api/2.0/accounts/123/scim/v2/Users
+trace musterr $CLI api get --account /api/2.0/preview/scim/v2/Me
+trace musterr $CLI sync . /Workspace/Users/x
+trace musterr $CLI version --check
+trace musterr $CLI apps deploy
+
+trace $CLI bundle destroy --auto-approve
+
+# Nothing reached the harness's server, telemetry included.
+assert_no_requests

@@ -1,0 +1,6 @@
+
+=== edit: lower the case of the schema name
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "default": 2 resources
+resources.schemas.foo.grants: skip
+resources.schemas.foo: skip

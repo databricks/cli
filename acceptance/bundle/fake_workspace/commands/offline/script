@@ -1,0 +1,33 @@
+check_recorder
+
+# These read only the configuration or the binary. Their output is long and changes with the CLI,
+# so only whether they succeed is recorded.
+title "bundle schema"
+fake $CLI bundle schema | jq -e '.type' > /dev/null && echo "ok"
+
+title "bundle debug refschema"
+fake $CLI bundle debug refschema > refschema.txt && echo "ok"
+
+title "bundle debug list-targets"
+trace fake $CLI bundle debug list-targets
+
+title "bundle debug render-template-schema"
+fake $CLI bundle debug render-template-schema default-minimal > template-schema.json && echo "ok"
+
+title "bundle bitmap"
+fake $CLI bundle bitmap schema > bitmap-schema.txt && echo "ok"
+trace fake $CLI bundle bitmap bitmap
+fake $CLI bundle bitmap update-schema --validate && echo "update-schema --validate: ok"
+fake $CLI bundle bitmap update-schema > bitmap-merged.txt && echo "update-schema: ok"
+trace diff bitmap-schema.txt bitmap-merged.txt
+fake $CLI bundle bitmap bitmap | fake $CLI bundle bitmap decode > bitmap-decoded.txt && echo "decode: ok"
+
+title "bundle validate"
+trace fake $CLI bundle validate
+
+title "A DATABRICKS_BUNDLE_TMP inside the fake's directory is refused"
+trace musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle validate
+# Also by commands that load the bundle on their own.
+trace musterr env DATABRICKS_BUNDLE_TMP=.databricks/fake-workspace DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal $CLI bundle generate job --existing-job-id 1
+
+assert_no_requests

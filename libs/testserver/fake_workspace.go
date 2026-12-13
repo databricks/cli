@@ -37,6 +37,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
@@ -93,6 +94,10 @@ func userForToken(token string) iam.User {
 // MeUser returns the /Me identity for a token. Only the guest SP carries a
 // display name, so single-identity SP tests are unaffected.
 func (s *FakeWorkspace) MeUser(token string) iam.User {
+	// A request without a bearer token (basic auth) has no workspace.
+	if s != nil && s.currentUser != nil {
+		return *s.currentUser
+	}
 	user := userForToken(token)
 	if isGuestToken(token) {
 		user.DisplayName = guestServicePrincipalDisplayName
@@ -247,9 +252,23 @@ type FakeWorkspace struct {
 	// in the CLI's own process that would install packages and start programs.
 	noTaskExecution bool
 
+	// currentUser replaces the token's user as the caller, when set (see SetCurrentUser).
+	currentUser *iam.User
+
+	// seeded records, per bundle target, the deployment this workspace was seeded from (see
+	// SetSeeded).
+	seeded map[string]SeedRecord
+
 	// workspaceID is the ID the workspace reports, when it stands in for a workspace with one
 	// (see WorkspaceID). Zero reports TestWorkspaceID.
 	workspaceID int64
+
+	// assumeMu makes Assume's check and creation one step (see Assume).
+	assumeMu sync.Mutex
+
+	// Assumed are the objects Assume made because a bundle expected them to exist, by kind and
+	// then name. A command that relies on one says so, however long ago it was made.
+	Assumed map[string]map[string]bool
 
 	directories  map[string]workspace.ObjectInfo
 	files        map[string]FileEntry
@@ -342,6 +361,24 @@ type FakeWorkspace struct {
 	Permissions map[string]iam.ObjectPermissions
 
 	Groups map[string]iam.Group
+
+	// ServicePrincipals are the workspace's SCIM service principals, by ID.
+	ServicePrincipals map[string]iam.ServicePrincipal
+
+	// NotificationDestinations are the workspace's notification destinations, by ID.
+	NotificationDestinations map[string]settings.NotificationDestination
+
+	// LegacyDashboards, SqlAlerts and SqlQueries are the workspace's objects of the SQL APIs
+	// that lookups list (/api/2.0/preview/sql/dashboards, /api/2.0/sql/alerts and
+	// /api/2.0/sql/queries), by ID. Only Assume makes them.
+	LegacyDashboards map[string]LegacyDashboard
+	SqlAlerts        map[string]sql.ListAlertsResponseAlert
+	SqlQueries       map[string]sql.ListQueryObjectsResponseQuery
+
+	// Metastores are metastores other than the one assigned to the workspace, and
+	// UsagePolicies the workspace's usage policies, by ID. Only Assume makes them.
+	Metastores    map[string]catalog.MetastoreInfo
+	UsagePolicies map[string]UsagePolicy
 
 	Repos map[string]workspace.RepoInfo
 
@@ -698,6 +735,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 }
 
 func (s *FakeWorkspace) CurrentUser() iam.User {
+	if s != nil && s.currentUser != nil {
+		return *s.currentUser
+	}
 	if s != nil && s.isServicePrincipal {
 		return TestUserSP
 	} else {

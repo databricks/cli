@@ -108,8 +108,9 @@ func isLoopbackHost(host string) bool {
 
 // RoundTrip sends a request addressed to the workspace to the fake, still addressed to the
 // workspace in its Host header, with the dummy token as its only credential. A request the
-// fake addressed to itself, such as one to a URL it handed out, goes there as it is. Any other
-// request is refused without being sent.
+// fake addressed to itself, at exactly the scheme, host and port of its profile, such as one to
+// a URL it handed out, goes there as it is. Any other request is refused without being sent,
+// also one to another loopback port: a local port can be a tunnel to a real workspace.
 func (b *externalBackend) RoundTrip(req *http.Request) (*http.Response, error) {
 	out := req.Clone(req.Context())
 	switch {
@@ -117,7 +118,7 @@ func (b *externalBackend) RoundTrip(req *http.Request) (*http.Response, error) {
 		out.URL.Scheme = b.fake.Scheme
 		out.URL.Host = b.fake.Host
 		out.Host = req.URL.Host
-	case isLoopbackHost(req.URL.Hostname()):
+	case req.URL.Scheme == b.fake.Scheme && strings.EqualFold(req.URL.Host, b.fake.Host):
 	default:
 		if req.Body != nil {
 			req.Body.Close()

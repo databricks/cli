@@ -14,7 +14,8 @@ echo "real jobs: $(real_jobs)"
 
 title "Fake deploy leaves the real local state alone"
 rm -f "$OUT_REQUESTS"
-trace fake $CLI bundle deploy
+# Seeded from the real state or not, depending on deployment history: see test.toml.
+trace fake $CLI bundle deploy &> out.fake-deploy.$SEEDING.txt
 assert_no_requests
 hash_real_state > after.sha256
 trace diff before.sha256 after.sha256

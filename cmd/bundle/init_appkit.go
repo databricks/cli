@@ -58,7 +58,17 @@ func readAppKitInitConfig(path string) (appKitInitConfig, error) {
 	return config, nil
 }
 
+// refuseAppKitInFakeWorkspace refuses the app-appkit template in fake workspace mode: it runs
+// apps init, which refuses in that mode.
+func refuseAppKitInFakeWorkspace(cmd *cobra.Command) error {
+	return root.RefuseInFakeWorkspace(cmd, "the app-appkit template runs apps init")
+}
+
 func runAppKitInit(cmd *cobra.Command, opts appKitInitOptions) error {
+	// A template picked at the prompt is known only here.
+	if err := refuseAppKitInFakeWorkspace(cmd); err != nil {
+		return err
+	}
 	if opts.templateDir != "" {
 		return errors.New("--template-dir is not supported for app-appkit; use databricks apps init --template for a custom AppKit template")
 	}

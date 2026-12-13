@@ -1,0 +1,18 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+# Development mode prefixes names with the user's short name, and the default paths carry the
+# user: both change unless the fake answers as the user that deployed.
+targets:
+  dev:
+    mode: development
+    default: true
+
+resources:
+  jobs:
+    foo:
+      name: test-job-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: ./notebook.py

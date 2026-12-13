@@ -1,0 +1,116 @@
+
+=== Round 1: deploy
+
+>>> [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-agent" path: /Workspace/Users/[USERNAME]/.bundle/fake-agent/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
+Created jobs.first
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Round 2: rename the job and deploy
+
+>>> update_file.py databricks.yml name: first name: first renamed
+
+>>> [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
+Updated jobs.first
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Round 3: add two jobs, the second of which the fake rejects
+
+>>> musterr [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
+Created jobs.good
+Error: cannot create resources.jobs.second: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Missing trigger configuration
+
+Files: 1 uploaded, 0 deleted
+
+=== The state after the failed deploy: good was created, second was not
+
+>>> deployed
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+[{"key":"first","name":"first renamed","deployed":true},{"key":"good","name":"good","deployed":true},{"key":"second","name":"second","deployed":false}]
+
+>>> fake_jobs
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+["first renamed","good"]
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+create jobs.second
+
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== Round 4: fix the trigger and deploy again
+
+>>> update_file.py databricks.yml         pause_status: PAUSED         pause_status: PAUSED
+        periodic:
+          interval: 1
+          unit: DAYS
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+create jobs.second
+
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
+Created jobs.second
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> deployed
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+[{"key":"first","name":"first renamed","deployed":true},{"key":"good","name":"good","deployed":true},{"key":"second","name":"second","deployed":true}]
+
+>>> fake_jobs
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+["first renamed","good","second"]
+
+=== Round 5: remove a job and deploy
+
+>>> update_file.py databricks.yml     good:
+      name: good
+ 
+
+>>> update_file.py databricks.yml after ${resources.jobs.good.id} standalone
+
+>>> [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-agent/default/files...
+Deleted jobs.good
+Updated jobs.second
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 1 deleted, 1 unchanged
+
+>>> [CLI] bundle plan
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> deployed
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+[{"key":"first","name":"first renamed","deployed":true},{"key":"second","name":"second","deployed":true}]
+
+>>> fake_jobs
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+["first renamed","second"]

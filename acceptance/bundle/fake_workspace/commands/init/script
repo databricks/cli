@@ -1,0 +1,12 @@
+check_recorder
+
+trace fake $CLI bundle init default-minimal --config-file ./input.json --output-dir project
+assert_no_requests
+
+cd project/fake_init
+title "The new bundle validates and deploys against the fake"
+trace fake $CLI bundle validate -t dev
+trace fake $CLI bundle deploy -t dev
+cd ../..
+
+assert_no_requests

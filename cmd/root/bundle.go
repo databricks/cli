@@ -166,6 +166,12 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 		return
 	}
 
+	// Before the fake is opened, which would otherwise be the first to find these.
+	if err := b.CheckFakeLocalState(ctx); err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
+
 	// Configure the workspace profile if the flag has been set.
 	configureProfile(cmd, b)
 

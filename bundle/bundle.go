@@ -455,6 +455,25 @@ func (b *Bundle) RealLocalStateDir(ctx context.Context, paths ...string) string 
 	return dir
 }
 
+// CheckFakeLocalState reports, in fake workspace mode, a target or DATABRICKS_BUNDLE_TMP that would
+// mix the fake's local state with the real one. It needs no fake, so a command can call it as soon
+// as the target is selected and fail with an error instead of the panic in fakeLocalStateDir.
+func (b *Bundle) CheckFakeLocalState(ctx context.Context) error {
+	if !fakeworkspace.GetMode(ctx).Enabled {
+		return nil
+	}
+	target := b.Config.Bundle.Target
+	if !isStrictlyWithin("bundle", filepath.Join("bundle", target)) {
+		return fmt.Errorf("fake workspace mode: target name %q leads out of the fake workspace's directory", target)
+	}
+	fakeRoot := filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)
+	realDir := b.RealLocalStateDir(ctx)
+	if pathsOverlap(realDir, fakeRoot) {
+		return fmt.Errorf("fake workspace mode: %s overlaps %s, where the fake workspace keeps its state; unset it or point it elsewhere", env.TempDirVariable, fakeRoot)
+	}
+	return nil
+}
+
 // fakeLocalStateDir is the target's local state directory in fake workspace mode. It belongs to
 // the fake the bundle's client talks to, so the client is built first if it has not been yet.
 // DATABRICKS_BUNDLE_TMP is not used: the state stays next to the fake's world, which also keeps
@@ -483,10 +502,23 @@ func (b *Bundle) fakeLocalStateDir(ctx context.Context) string {
 	// fake's state or world.
 	realDir := b.RealLocalStateDir(ctx)
 	fakeDir := b.fakeWorkspace.Dir()
-	if filepath.Clean(realDir) == filepath.Clean(fakeDir) || isStrictlyWithin(fakeDir, realDir) || isStrictlyWithin(realDir, fakeDir) {
+	if pathsOverlap(realDir, fakeDir) {
 		panic(fmt.Sprintf("fake workspace mode: the local state of target %q would share %s with real deployments", b.Config.Bundle.Target, realDir))
 	}
 	return dir
+}
+
+// pathsOverlap reports whether a and b are the same directory or one lies below the other, after
+// making both absolute, so that a relative and an absolute spelling of one path match. Symbolic links
+// are not resolved.
+func pathsOverlap(a, b string) bool {
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	if errA != nil || errB != nil {
+		// Cannot tell, so treat them as the same: this guards against mixing states.
+		return true
+	}
+	return absA == absB || isStrictlyWithin(absA, absB) || isStrictlyWithin(absB, absA)
 }
 
 // isStrictlyWithin reports whether path lies below root, after making both absolute. Symbolic links
@@ -639,10 +671,27 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 
-	if b.fakeWorkspace != nil {
-		return fakeworkspace.ChildEnv(w.Config), nil
+	if mode := fakeworkspace.GetMode(ctx); mode.Enabled {
+		return fakeworkspace.ChildEnv(mode, fakeworkspace.ChildIdentity(b.fakeWorkspace)), nil
 	}
 	return auth.Env(w.Config), nil
+}
+
+// ChildProcessEnv returns the environment of a process the bundle starts, such as a script or
+// an artifact build, or nil for this process's environment. Only in fake workspace mode is it
+// not nil: the Databricks authentication variables then point at no real workspace (see
+// [fakeworkspace.ChildEnv]).
+func (b *Bundle) ChildProcessEnv(ctx context.Context) []string {
+	return b.ChildProcessEnvFrom(ctx, os.Environ())
+}
+
+// ChildProcessEnvFrom is ChildProcessEnv for a process whose environment would be base.
+func (b *Bundle) ChildProcessEnvFrom(ctx context.Context, base []string) []string {
+	mode := fakeworkspace.GetMode(ctx)
+	if !mode.Enabled {
+		return nil
+	}
+	return fakeworkspace.ChildEnviron(base, mode, fakeworkspace.ChildIdentity(b.fakeWorkspace))
 }
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state

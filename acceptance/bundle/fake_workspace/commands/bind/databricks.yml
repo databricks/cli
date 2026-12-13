@@ -1,0 +1,7 @@
+bundle:
+  name: fake-bind
+
+resources:
+  jobs:
+    foo:
+      name: foo

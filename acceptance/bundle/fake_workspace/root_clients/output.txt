@@ -1,0 +1,61 @@
+
+>>> [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "root-clients" path: /Workspace/Users/[USERNAME]/.bundle/root-clients/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/root-clients/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+
+=== Commands outside the bundle's own see what the deploy created
+
+>>> [CLI] jobs get [JOB_ID]
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+foo
+
+>>> [CLI] current-user me
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+[USERNAME]
+
+>>> [CLI] api get /api/2.2/jobs/get --json {"job_id": [JOB_ID]}
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+foo
+
+>>> [CLI] bundle open foo
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+A fake workspace is in use, so no browser is opened. This URL is on the real workspace:
+[DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+
+=== Commands the fake does not stand in for refuse
+
+>>> musterr [CLI] account users list
+Error: "databricks account users list" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
+
+>>> musterr [CLI] auth login --host https://my-workspace.test
+Error: "databricks auth login" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
+
+>>> musterr [CLI] api get /api/2.0/accounts/123/scim/v2/Users
+Error: "databricks api get" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): account-level calls are not supported
+
+>>> musterr [CLI] api get --account /api/2.0/preview/scim/v2/Me
+Error: "databricks api get" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): account-level calls are not supported
+
+>>> musterr [CLI] sync . /Workspace/Users/x
+Error: "databricks sync" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set)
+
+>>> musterr [CLI] version --check
+Error: "databricks version" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): --check looks up the latest release on the network
+
+>>> musterr [CLI] apps deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: "databricks apps deploy" is not available in fake workspace mode (DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE is set): validating a project runs its build outside the fake workspace; pass --skip-validation
+
+>>> [CLI] bundle destroy --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/root-clients/default
+
+Destroy: 1 deleted

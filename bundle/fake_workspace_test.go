@@ -223,3 +223,36 @@ func TestFakeWorkspaceSyncFiles(t *testing.T) {
 	b.Config.Sync.Include = []string{".databricks/**"}
 	assert.ElementsMatch(t, []string{"databricks.yml", "src.py", ".databricks/.gitignore", rel(realInternal), rel(realState)}, syncedFiles(t, ctx, b))
 }
+
+func TestCheckFakeLocalState(t *testing.T) {
+	ctx, b := loadFakeWorkspaceTestBundle(t)
+	fakeCtx := libsenv.Set(ctx, fakeworkspace.EnvVar, "")
+
+	assert.NoError(t, b.CheckFakeLocalState(fakeCtx))
+
+	for _, target := range []string{"..", ".", "../../x"} {
+		b.Config.Bundle.Target = target
+		assert.ErrorContains(t, b.CheckFakeLocalState(fakeCtx), "leads out of the fake workspace's directory", target)
+		// Real mode is unchanged.
+		assert.NoError(t, b.CheckFakeLocalState(ctx), target)
+	}
+	b.Config.Bundle.Target = "dev"
+
+	fakeRoot := filepath.Join(b.BundleRootPath, ".databricks", fakeworkspace.StateDirName)
+	for _, tmp := range []string{fakeRoot, filepath.Join(fakeRoot, "internal")} {
+		tmpCtx := libsenv.Set(fakeCtx, env.TempDirVariable, tmp)
+		assert.ErrorContains(t, b.CheckFakeLocalState(tmpCtx), "overlaps", tmp)
+	}
+	assert.NoError(t, b.CheckFakeLocalState(libsenv.Set(fakeCtx, env.TempDirVariable, t.TempDir())))
+
+	// Next to the fake's directory is fine, unless the target's name is that directory's.
+	dotDatabricks := libsenv.Set(fakeCtx, env.TempDirVariable, filepath.Join(b.BundleRootPath, ".databricks"))
+	assert.NoError(t, b.CheckFakeLocalState(dotDatabricks))
+	b.Config.Bundle.Target = fakeworkspace.StateDirName
+	assert.ErrorContains(t, b.CheckFakeLocalState(dotDatabricks), "overlaps")
+
+	// The same, spelled relative to the bundle root.
+	t.Chdir(b.BundleRootPath)
+	relative := libsenv.Set(fakeCtx, env.TempDirVariable, ".databricks")
+	assert.ErrorContains(t, b.CheckFakeLocalState(relative), "overlaps")
+}

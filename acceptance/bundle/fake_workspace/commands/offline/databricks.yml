@@ -1,0 +1,12 @@
+bundle:
+  name: fake-offline
+
+targets:
+  dev:
+    default: true
+  prod: {}
+
+resources:
+  jobs:
+    foo:
+      name: foo

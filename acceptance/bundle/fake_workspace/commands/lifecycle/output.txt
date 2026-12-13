@@ -1,0 +1,98 @@
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Bundle "fake-lifecycle" path: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default/files...
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== bundle summary
+
+>>> fake [CLI] bundle summary
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-lifecycle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+Resources:
+  Jobs:
+    foo:
+      Name: foo
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+
+=== bundle run: the fake completes the run without running anything
+
+>>> fake [CLI] bundle run foo
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Warn: Fake workspace mode: the fake finishes runs without running any code, so the status and output below are made up.
+Run URL: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "foo" RUNNING
+[TIMESTAMP] "foo" TERMINATED SUCCESS
+
+=== The warning stays with a quieter log level
+
+>>> fake [CLI] --log-level error bundle run foo
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Warn: Fake workspace mode: the fake finishes runs without running any code, so the status and output below are made up.
+Run URL: [DATABRICKS_URL]/jobs/[JOB_ID]/runs/[RUN_ID]?o=[WORKSPACE_ID]
+
+[TIMESTAMP] "foo" RUNNING
+[TIMESTAMP] "foo" TERMINATED SUCCESS
+
+=== A named script sees only the fake's values
+
+>>> fake [CLI] bundle run show_env
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+DATABRICKS_AUTH_TYPE=pat
+DATABRICKS_CLIENT_ID=
+DATABRICKS_CLIENT_SECRET=
+DATABRICKS_CONFIG_PROFILE=
+DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+DATABRICKS_HOST=https://fake-workspace.test
+DATABRICKS_PASSWORD=
+DATABRICKS_TOKEN=fake-workspace-token
+
+=== So does a command after --
+
+>>> fake [CLI] bundle run -- sh -c env | grep -E '^DATABRICKS_(HOST|TOKEN|AUTH_TYPE|CLIENT_ID|CLIENT_SECRET|CONFIG_PROFILE|CONFIG_FILE|PASSWORD|EXPERIMENTAL_FAKE_WORKSPACE)=' | sort
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+DATABRICKS_AUTH_TYPE=pat
+DATABRICKS_CLIENT_ID=
+DATABRICKS_CLIENT_SECRET=
+DATABRICKS_CONFIG_PROFILE=
+DATABRICKS_EXPERIMENTAL_FAKE_WORKSPACE=internal
+DATABRICKS_HOST=https://fake-workspace.test
+DATABRICKS_PASSWORD=
+DATABRICKS_TOKEN=fake-workspace-token
+
+=== bundle open prints the URL and starts no browser
+
+>>> fake [CLI] bundle open foo
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+A fake workspace is in use, so no browser is opened. This URL is on the real workspace:
+[DATABRICKS_URL]/jobs/[JOB_ID]?w=[WORKSPACE_ID]
+
+>>> fake [CLI] bundle destroy --auto-approve
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+
+Destroy: 1 deleted
+
+>>> fake [CLI] bundle summary
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Name: fake-lifecycle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/fake-lifecycle/default
+Resources:
+  Jobs:
+    foo:
+      Name: foo
+      URL:  (not deployed)

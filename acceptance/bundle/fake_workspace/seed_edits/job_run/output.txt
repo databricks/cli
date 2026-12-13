@@ -1,0 +1,6 @@
+
+=== no edit
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "default": 2 resources
+resources.job_runs.foo_run: skip
+resources.jobs.foo: skip

@@ -1,0 +1,40 @@
+
+>>> [CLI] bundle deploy
+Bundle "fake-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-state/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-state/default/files...
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> fake [CLI] bundle deploy
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Seeded fake workspace "internal" from the local state of target "default": 1 resources
+Bundle "fake-state" path: /Workspace/Users/[USERNAME]/.bundle/fake-state/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/fake-state/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== debug states lists the fake's state, not the real one
+
+>>> fake [CLI] bundle debug states
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+[TEST_TMP_DIR]/.databricks/fake-workspace/internal/[HOST_KEY]/bundle/default/resources.json: local direct state serial=1 lineage="[UUID]"
+
+=== config-remote-sync: no change in the fake, so nothing to write
+
+>>> fake [CLI] bundle config-remote-sync
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+No changes detected.
+
+
+=== deployment migrate: the fake's state already uses the direct engine
+
+>>> musterr fake [CLI] bundle deployment migrate
+Using fake workspace "internal" in place of [DATABRICKS_URL]
+Error: already using direct engine
+Details: [TEST_TMP_DIR]/.databricks/fake-workspace/internal/[HOST_KEY]/bundle/default/resources.json: local direct state serial=1 lineage="[UUID]"
+
+=== Real mode still lists only the real state
+
+>>> [CLI] bundle debug states
+[TEST_TMP_DIR]/.databricks/bundle/default/resources.json: local direct state serial=1 lineage="[UUID]"
