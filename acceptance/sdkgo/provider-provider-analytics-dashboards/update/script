@@ -6,5 +6,6 @@ rm -f "$OUT_REQUESTS"
 # update it.
 trace musterr $CLI provider-provider-analytics-dashboards update $ID --version 5
 
+# KD-20: a request body that is the whole request also holds the path parameters.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-provider
+print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

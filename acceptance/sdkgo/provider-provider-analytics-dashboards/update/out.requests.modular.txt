@@ -1,0 +1,8 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/analytics_dashboard/[UUID]",
+  "body": {
+    "id": "[UUID]",
+    "version": 5
+  }
+}

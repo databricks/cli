@@ -1,5 +1,6 @@
 title "get before the dashboard exists, which the API answers with an empty body"
-trace $CLI provider-provider-analytics-dashboards get
+# KD-14: the response {} leaves out the required dashboard_id and id.
+trace $CLI provider-provider-analytics-dashboards get &> out.get-empty.$DATABRICKS_CLI_GO_SDK.txt
 trace print_requests.py --get //marketplace-provider
 
 $CLI provider-provider-analytics-dashboards create > LOG.create

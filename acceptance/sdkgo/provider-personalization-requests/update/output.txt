@@ -54,25 +54,3 @@
 }
 
 === Recorded requests
-
->>> print_requests.py --get //marketplace-provider
-{
-  "method": "PUT",
-  "path": "/api/2.0/marketplace-provider/listings/weather-listing/personalization-requests/[UUID][0]/request-status",
-  "body": {
-    "reason": "Shared the full data set",
-    "share": {
-      "name": "weather_share",
-      "type": "FULL"
-    },
-    "status": "FULFILLED"
-  }
-}
-{
-  "method": "PUT",
-  "path": "/api/2.0/marketplace-provider/listings/weather-listing/personalization-requests/[UUID][0]/request-status",
-  "body": {
-    "reason": "Contract ended",
-    "status": "DENIED"
-  }
-}

@@ -6,5 +6,6 @@ rm -f "$OUT_REQUESTS"
 trace $CLI provider-personalization-requests update weather-listing $ID --reason "Shared the full data set" --json '{"status": "FULFILLED", "share": {"name": "weather_share", "type": "FULL"}}'
 trace $CLI provider-personalization-requests update weather-listing $ID DENIED --reason "Contract ended"
 
+# KD-20: a request body that is the whole request also holds the path parameters.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-provider
+print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

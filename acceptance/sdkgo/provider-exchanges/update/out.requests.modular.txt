@@ -1,0 +1,11 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-exchange/exchanges/[UUID]",
+  "body": {
+    "exchange": {
+      "comment": "Listings for our partners and resellers",
+      "name": "partners-renamed"
+    },
+    "id": "[UUID]"
+  }
+}

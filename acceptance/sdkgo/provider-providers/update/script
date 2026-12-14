@@ -5,5 +5,6 @@ rm -f "$OUT_REQUESTS"
 # Update replaces the whole profile, so the description that it leaves out is gone.
 trace $CLI provider-providers update $ID --json '{"provider": {"name": "acme-renamed", "business_contact_email": "business@acme.test", "support_contact_email": "support@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}'
 
+# KD-20: a request body that is the whole request also holds the path parameters.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-provider
+print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

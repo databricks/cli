@@ -6,5 +6,6 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI provider-exchange-filters update $ID --json '{"filter": {"exchange_id": "'$EXCHANGE_ID'", "name": "partner-metastore", "filter_type": "GLOBAL_METASTORE_ID", "filter_value": "azure:westus:66666666-7777-8888-9999-000000000000"}}'
 
+# KD-20: a request body that is the whole request also holds the path parameters.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-exchange
+print_requests.py --get //marketplace-exchange &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

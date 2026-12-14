@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/files",
+  "q": {
+    "page_size": "1"
+  }
+}

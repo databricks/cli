@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/marketplaces` v0.9.0, used by the `provider-exchange-filters`, `provider-exchanges`, `provider-files`, `provider-personalization-requests`, `provider-provider-analytics-dashboards` and `provider-providers` commands with `DATABRICKS_CLI_GO_SDK=modular`.

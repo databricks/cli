@@ -1,0 +1,12 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-exchange/filters/[UUID][0]",
+  "body": {
+    "filter": {
+      "exchange_id": "[UUID][1]",
+      "filter_type": "GLOBAL_METASTORE_ID",
+      "filter_value": "azure:westus:[UUID][2]",
+      "name": "partner-metastore"
+    }
+  }
+}

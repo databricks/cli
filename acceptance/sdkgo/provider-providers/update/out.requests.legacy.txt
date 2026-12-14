@@ -1,0 +1,13 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/providers/[UUID]",
+  "body": {
+    "provider": {
+      "business_contact_email": "business@acme.test",
+      "name": "acme-renamed",
+      "privacy_policy_link": "https://acme.test/privacy",
+      "support_contact_email": "support@acme.test",
+      "term_of_service_link": "https://acme.test/terms"
+    }
+  }
+}

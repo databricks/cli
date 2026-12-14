@@ -1,0 +1,24 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/weather-listing/personalization-requests/[UUID]/request-status",
+  "body": {
+    "listing_id": "weather-listing",
+    "reason": "Shared the full data set",
+    "request_id": "[UUID]",
+    "share": {
+      "name": "weather_share",
+      "type": "FULL"
+    },
+    "status": "FULFILLED"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/weather-listing/personalization-requests/[UUID]/request-status",
+  "body": {
+    "listing_id": "weather-listing",
+    "reason": "Contract ended",
+    "request_id": "[UUID]",
+    "status": "DENIED"
+  }
+}

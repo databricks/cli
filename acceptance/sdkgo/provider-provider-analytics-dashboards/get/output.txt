@@ -1,12 +1,6 @@
 
 === get before the dashboard exists, which the API answers with an empty body
 
->>> [CLI] provider-provider-analytics-dashboards get
-{
-  "dashboard_id": "",
-  "id": ""
-}
-
 >>> print_requests.py --get //marketplace-provider
 {
   "method": "GET",

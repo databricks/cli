@@ -5,9 +5,3 @@
 }
 
 === Recorded requests
-
->>> print_requests.py --get //marketplace-provider
-{
-  "method": "POST",
-  "path": "/api/2.0/marketplace-provider/analytics_dashboard"
-}

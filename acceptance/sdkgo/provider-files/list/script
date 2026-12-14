@@ -5,7 +5,12 @@ rm -f "$OUT_REQUESTS"
 
 # The classic SDK's request keeps the file parent out of JSON, so --json can't set it, and
 # the API refuses a list without one.
-trace musterr $CLI provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}}'
+# KD-23: on the modular SDK, --json sets the file parent, which goes in the query.
+if [ "$DATABRICKS_CLI_GO_SDK" = modular ]; then
+    trace $CLI provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}}' &> out.list.modular.txt
+else
+    trace musterr $CLI provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}}' &> out.list.legacy.txt
+fi
 
 title "Recorded requests"
-trace print_requests.py --get //marketplace-provider
+print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
