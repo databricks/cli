@@ -61,7 +61,7 @@ func sessionKey(sessionID string, serverless bool) string {
 		return key
 	}
 	sum := sha256.Sum256([]byte(key))
-	suffix := "." + hex.EncodeToString(sum[:4])
+	suffix := "." + hex.EncodeToString(sum[:8])
 	return safe[:min(len(safe), maxLength-len(suffix))] + suffix
 }
 

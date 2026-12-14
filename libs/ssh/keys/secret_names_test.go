@@ -36,7 +36,7 @@ func TestSessionSecretNamesKeepConnectionsAndClustersApart(t *testing.T) {
 // The Secrets API accepts only letters, digits, ".", "_" and "-" in a secret name.
 func TestSessionSecretNamesReplaceOtherCharacters(t *testing.T) {
 	names := keys.SessionSecretNames("a b/c.d_é", true)
-	assert.Equal(t, "client-public-key-conn-a_b_c.d__.7e4b54d1", names.ClientPublicKey)
+	assert.Equal(t, "client-public-key-conn-a_b_c.d__.7e4b54d129beda2f", names.ClientPublicKey)
 
 	// Session IDs that differ only in replaced characters still get names of their own.
 	assert.NotEqual(t, keys.SessionSecretNames("a b", true), keys.SessionSecretNames("a/b", true))
@@ -51,8 +51,8 @@ func TestSessionSecretNamesShortenLongSessionIDs(t *testing.T) {
 
 	tooLong := longest + "b"
 	names := keys.SessionSecretNames(tooLong, true)
-	assert.Equal(t, "client-private-key-conn-"+strings.Repeat("a", 95)+".0d819df7", names.ClientPrivateKey)
-	assert.Equal(t, "server-public-key-conn-"+strings.Repeat("a", 95)+".0d819df7", names.ServerPublicKey)
+	assert.Equal(t, "client-private-key-conn-"+strings.Repeat("a", 87)+".0d819df7b0896c4a", names.ClientPrivateKey)
+	assert.Equal(t, "server-public-key-conn-"+strings.Repeat("a", 87)+".0d819df7b0896c4a", names.ServerPublicKey)
 	for _, name := range []string{names.ClientPrivateKey, names.ClientPublicKey, names.ServerPrivateKey, names.ServerPublicKey} {
 		assert.LessOrEqual(t, len(name), 128)
 	}
@@ -64,6 +64,6 @@ func TestSessionSecretNamesShortenLongSessionIDs(t *testing.T) {
 // A session ID kept as it is must not equal one that was cut or had characters replaced.
 func TestSessionSecretNamesHashKeysWithDots(t *testing.T) {
 	cut := keys.SessionSecretNames(strings.Repeat("a", 104)+"b", true)
-	assert.NotEqual(t, cut, keys.SessionSecretNames(strings.Repeat("a", 95)+".0d819df7", true))
-	assert.Equal(t, "client-public-key-conn-a.b.39702107", keys.SessionSecretNames("a.b", true).ClientPublicKey)
+	assert.NotEqual(t, cut, keys.SessionSecretNames(strings.Repeat("a", 87)+".0d819df7b0896c4a", true))
+	assert.Equal(t, "client-public-key-conn-a.b.3970210779438117", keys.SessionSecretNames("a.b", true).ClientPublicKey)
 }
