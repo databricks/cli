@@ -425,5 +425,5 @@ func TestPagerModelPrintsAPageWholeWithoutAHeight(t *testing.T) {
 func TestPagerModelCountsRowsByTheWiderWidth(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 1}, 50)
 	_, _ = m.Update(tea.WindowSizeMsg{Width: 3, Height: 10})
-	assert.Equal(t, 2, m.screenRows("\U0001F469‍\U0001F4BB"))
+	assert.Equal(t, 2, m.screenRows("\U0001F469\u200d\U0001F4BB"))
 }
