@@ -37,7 +37,9 @@ func TestRenderEmbedsData(t *testing.T) {
 	page := buf.String()
 
 	assert.True(t, strings.HasPrefix(page, "<!doctype html>"))
-	assert.NotContains(t, page, "/*__")
+	// The styles and the script are inlined as they are.
+	assert.Contains(t, page, "<style>\n"+pageCSS+"\n</style>")
+	assert.Contains(t, page, "<script>\n"+pageJS+"\n</script>")
 
 	var got map[string]any
 	require.NoError(t, json.Unmarshal([]byte(embeddedData(t, page)), &got))
@@ -128,15 +130,57 @@ func TestScriptsCanBeInlined(t *testing.T) {
 	assert.NotContains(t, strings.ToLower(pageCSS), "</style")
 }
 
-// A resource type without a row still shows up, in the lane for everything else.
-// This keeps the table complete, so that lane stays empty.
+// A resource type that is in no lane still shows up, in the lane for
+// everything else. This keeps the lanes complete, so that lane stays empty.
 func TestEveryResourceTypeHasALane(t *testing.T) {
-	for name := range config.SupportedResources() {
+	supported := config.SupportedResources()
+
+	laneOf := map[string]string{}
+	for _, l := range lanes {
+		for _, name := range l.Types {
+			assert.Contains(t, supported, name, "lane %s lists %s, which is not a resource type", l.ID, name)
+			assert.NotContains(t, laneOf, name, "%s is in more than one lane", name)
+			laneOf[name] = l.ID
+		}
+	}
+
+	for name := range supported {
 		// Types the CLI keeps for itself are not drawn.
 		if strings.HasPrefix(name, "internal_") {
 			continue
 		}
-		row := regexp.MustCompile(`(?m)^    ` + regexp.QuoteMeta(name) + `: \{ label: `)
-		assert.Regexp(t, row, pageJS, "no row for %s in TYPES of canvas.js", name)
+		assert.Contains(t, laneOf, name, "%s is in no lane of lanes.go", name)
+	}
+}
+
+func TestEveryLaneHasAColor(t *testing.T) {
+	for _, l := range lanes {
+		assert.Contains(t, pageCSS, "--lane-"+l.ID+": #", "no color for lane %s in canvas.css", l.ID)
+	}
+}
+
+func TestPageEmbedsLanesWithTheLabelsOfTheirTypes(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, Render(&buf, Data{Bundle: map[string]any{}}))
+
+	var got struct {
+		Lanes []struct {
+			ID    string
+			Row   string
+			Types []struct{ Name, Label string }
+		}
+	}
+	require.NoError(t, json.Unmarshal([]byte(embeddedData(t, buf.String())), &got))
+	require.Len(t, got.Lanes, len(lanes))
+
+	assert.Equal(t, "lakeflow", got.Lanes[1].ID)
+	assert.Equal(t, "top", got.Lanes[1].Row)
+	assert.Equal(t, "pipelines", got.Lanes[1].Types[0].Name)
+	assert.Equal(t, "Pipeline", got.Lanes[1].Types[0].Label)
+
+	for _, l := range got.Lanes {
+		for _, typ := range l.Types {
+			assert.NotEmpty(t, typ.Label, "no label for %s", typ.Name)
+		}
 	}
 }

@@ -1,7 +1,8 @@
 // Bundle canvas. Draws the bundle embedded in this page: resources in lanes by product area, references
 // between them as arrows, and an inspector for whatever is selected. Plain JavaScript, no dependencies.
 //
-// The input is the element #bundle-data: { command, cli_version, bundle, plan? }, where bundle is the output of
+// The input is the element #bundle-data: { command, cli_version, lanes, bundle, plan? }, where lanes are the product
+// areas with their resource types, bundle is the output of
 // "bundle summary --output json --include-locations --include-references", and plan holds, for each entry of the
 // deployment plan, its action and the fields that change.
 (() => {
@@ -23,65 +24,16 @@
   const ACCENT = '#2b65c7';
 
   // ---------------------------------------------------------------- product areas and resource types
-  // Top lanes stand side by side; bottom lanes hold what the others run on and sit underneath.
-  const LANES = {
-    data: { label: 'Data', sub: 'Unity Catalog', color: '#2a78d6', row: 'top' },
-    lakeflow: { label: 'Lakeflow', sub: 'Jobs & Pipelines', color: '#eb6834', row: 'top' },
-    ml: { label: 'AI / ML', sub: 'Models & Serving', color: '#1baf7a', row: 'top' },
-    analytics: { label: 'Analytics', sub: 'SQL & BI', color: '#eda100', row: 'top' },
-    apps: { label: 'Apps', sub: 'Databricks Apps', color: '#e87ba4', row: 'top' },
-    compute: { label: 'Compute', sub: '', color: '#6250d6', row: 'bottom' },
-    security: { label: 'Security', sub: '', color: '#7a8794', row: 'bottom' },
-    other: { label: 'Other', sub: '', color: '#7a8794', row: 'bottom' },
-  };
-
-  // Keyed by the name of the resource type under "resources". The order is the default order within a lane.
-  const TYPES = {
-    catalogs: { label: 'Catalog', lane: 'data' },
-    external_locations: { label: 'External location', lane: 'data' },
-    schemas: { label: 'Schema', lane: 'data' },
-    volumes: { label: 'Volume', lane: 'data' },
-    quality_monitors: { label: 'Quality monitor', lane: 'data' },
-    data_quality_monitors: { label: 'Data quality monitor', lane: 'data' },
-    database_instances: { label: 'Database instance', lane: 'data' },
-    database_catalogs: { label: 'Database catalog', lane: 'data' },
-    synced_database_tables: { label: 'Synced table', lane: 'data' },
-    postgres_projects: { label: 'Postgres project', lane: 'data' },
-    postgres_branches: { label: 'Postgres branch', lane: 'data' },
-    postgres_endpoints: { label: 'Postgres endpoint', lane: 'data' },
-    postgres_databases: { label: 'Postgres database', lane: 'data' },
-    postgres_roles: { label: 'Postgres role', lane: 'data' },
-    postgres_catalogs: { label: 'Postgres catalog', lane: 'data' },
-    postgres_synced_tables: { label: 'Postgres synced table', lane: 'data' },
-    postgres_snapshot_schedules: { label: 'Snapshot schedule', lane: 'data' },
-    postgres_data_apis: { label: 'Postgres data API', lane: 'data' },
-    pipelines: { label: 'Pipeline', lane: 'lakeflow' },
-    jobs: { label: 'Job', lane: 'lakeflow' },
-    job_runs: { label: 'Job run', lane: 'lakeflow' },
-    experiments: { label: 'Experiment', lane: 'ml' },
-    registered_models: { label: 'Registered model', lane: 'ml' },
-    models: { label: 'Model', lane: 'ml' },
-    model_serving_endpoints: { label: 'Serving endpoint', lane: 'ml' },
-    features: { label: 'Feature', lane: 'ml' },
-    feature_specs: { label: 'Feature spec', lane: 'ml' },
-    materialization_sets: { label: 'Materialization set', lane: 'ml' },
-    vector_search_endpoints: { label: 'Vector search endpoint', lane: 'ml' },
-    vector_search_indexes: { label: 'Vector search index', lane: 'ml' },
-    model_services: { label: 'Model service', lane: 'ml' },
-    mcp_services: { label: 'MCP service', lane: 'ml' },
-    model_provider_services: { label: 'Model provider service', lane: 'ml' },
-    dashboards: { label: 'Dashboard', lane: 'analytics' },
-    alerts: { label: 'Alert', lane: 'analytics' },
-    genie_spaces: { label: 'Genie space', lane: 'analytics' },
-    genie_agents: { label: 'Genie agent', lane: 'analytics' },
-    apps: { label: 'App', lane: 'apps' },
-    sql_warehouses: { label: 'SQL warehouse', lane: 'compute' },
-    clusters: { label: 'Cluster', lane: 'compute' },
-    cluster_policies: { label: 'Cluster policy', lane: 'compute' },
-    instance_pools: { label: 'Instance pool', lane: 'compute' },
-    secret_scopes: { label: 'Secret scope', lane: 'security' },
-    secrets: { label: 'Secret', lane: 'security' },
-  };
+  // Both come with the data: the lanes in the order they are drawn, each with its resource types in their
+  // default order. Top lanes stand side by side; bottom lanes hold what the others run on and sit underneath.
+  // The color of a lane is defined in the styles.
+  const LANES = {};
+  // Keyed by the name of the resource type under "resources".
+  const TYPES = {};
+  for (const lane of DATA.lanes) {
+    LANES[lane.id] = { label: lane.label, sub: lane.sub, row: lane.row, color: `var(--lane-${lane.id})` };
+    for (const type of lane.types) TYPES[type.name] = { label: type.label, lane: lane.id };
+  }
   const TYPE_ORDER = Object.keys(TYPES);
   const typeOf = (type) => {
     if (TYPES[type]) return TYPES[type];

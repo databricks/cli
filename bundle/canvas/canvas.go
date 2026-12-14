@@ -10,13 +10,15 @@ package canvas
 import (
 	_ "embed"
 	"encoding/json"
+	"html/template"
 	"io"
-	"strings"
 
 	"github.com/databricks/cli/bundle/deployplan"
 )
 
 var (
+	// pageHTML is a template: it inlines the fields of [pageParts].
+	//
 	//go:embed assets/canvas.html
 	pageHTML string
 
@@ -48,10 +50,20 @@ type Data struct {
 
 // pageData is the JSON the page embeds.
 type pageData struct {
-	Command    string    `json:"command"`
-	CLIVersion string    `json:"cli_version"`
-	Bundle     any       `json:"bundle"`
-	Plan       *pagePlan `json:"plan,omitempty"`
+	Command    string     `json:"command"`
+	CLIVersion string     `json:"cli_version"`
+	Lanes      []pageLane `json:"lanes"`
+	Bundle     any        `json:"bundle"`
+	Plan       *pagePlan  `json:"plan,omitempty"`
+}
+
+// pageParts is what the template of the page inlines. The types tell the
+// template that a part is already what its place in the page needs, so it is
+// inlined as it is.
+type pageParts struct {
+	CSS  template.CSS
+	JS   template.JS
+	Data template.JS
 }
 
 // Render writes the page for data to w.
@@ -59,6 +71,7 @@ func Render(w io.Writer, data Data) error {
 	embedded := pageData{
 		Command:    data.Command,
 		CLIVersion: data.CLIVersion,
+		Lanes:      lanesForPage(),
 		Bundle:     data.Bundle,
 	}
 	if data.Plan != nil {
@@ -73,14 +86,13 @@ func Render(w io.Writer, data Data) error {
 		return err
 	}
 
-	// A Replacer makes one pass over the template, so a marker that happens to
-	// appear in the data or in a script is left alone.
-	page := strings.NewReplacer(
-		"/*__CSS__*/", pageCSS,
-		"/*__JS__*/", pageJS,
-		"/*__DATA__*/", string(encoded),
-	).Replace(pageHTML)
-
-	_, err = io.WriteString(w, page)
-	return err
+	page, err := template.New("canvas.html").Parse(pageHTML)
+	if err != nil {
+		return err
+	}
+	return page.Execute(w, pageParts{
+		CSS:  template.CSS(pageCSS),
+		JS:   template.JS(pageJS),
+		Data: template.JS(encoded),
+	})
 }
