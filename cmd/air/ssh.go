@@ -348,8 +348,10 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		return err
 	}
 	if ctx.Err() != nil {
-		cancelSessionRun(ctx, w, runID, "which no session connected to")
-		tunnel.DeleteScope(ctx, w, scope)
+		// A run that couldn't be canceled keeps its scope, so its server can still start.
+		if cancelSessionRun(ctx, w, runID, "which no session connected to") {
+			tunnel.DeleteScope(ctx, w, scope)
+		}
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
@@ -365,11 +367,10 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		// scope behind. A run that already ended, for example one whose server could not start,
 		// has nothing to cancel. The connect may have ended on Ctrl-C; these calls detach from
 		// ctx's cancellation.
-		if !runKnownEnded(ctx, w, runID) {
-			cancelSessionRun(ctx, w, runID, "which no session connected to")
+		if runKnownEnded(ctx, w, runID) || cancelSessionRun(ctx, w, runID, "which no session connected to") {
+			tunnel.DeleteScope(ctx, w, scope)
+			tunnel.DeleteLocal(ctx, server.Session)
 		}
-		tunnel.DeleteScope(ctx, w, scope)
-		tunnel.DeleteLocal(ctx, server.Session)
 		if ctx.Err() != nil {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
@@ -380,9 +381,11 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	// will use its run. A dropped connection or a closed terminal keeps the run, since its work
 	// may still be there.
 	if userLeftTerminal(ctx, server, err) && !server.TimeLimitSet {
-		cancelSessionRun(ctx, w, runID, "whose session ended")
-		tunnel.DeleteScope(ctx, w, scope)
-		tunnel.DeleteLocal(ctx, server.Session)
+		// A run that couldn't be canceled stays up, so it keeps what a reconnect needs.
+		if cancelSessionRun(ctx, w, runID, "whose session ended") {
+			tunnel.DeleteScope(ctx, w, scope)
+			tunnel.DeleteLocal(ctx, server.Session)
+		}
 		return err
 	}
 	// The run outlives the session: its node stays up until the time limit. Only worth
@@ -506,12 +509,32 @@ func runKnownEnded(ctx context.Context, w *databricks.WorkspaceClient, runID int
 // userLeftTerminal reports whether a terminal session ended because its user left it: not a
 // dropped connection, and not a closed terminal or a kill (SIGHUP or SIGTERM). A Ctrl-C that
 // reached this process, as with a remote command and no tty, counts as leaving.
+//
+// ssh can die of the same SIGHUP before this process cancels ctx, so a signal that ended ssh counts
+// too: only SIGINT means leaving, and any other signal (a hangup, a kill, the client's own kill
+// after its context ended) keeps the run, which is the side that loses no work.
 func userLeftTerminal(ctx context.Context, server SSHServer, err error) bool {
 	if server.IDE != "" || sshConnectionDropped(err) {
 		return false
 	}
+	if sig, ok := sshKilledBy(err); ok && sig != syscall.SIGINT {
+		return false
+	}
 	sig := interruptSignal(ctx)
 	return sig != syscall.SIGHUP && sig != syscall.SIGTERM
+}
+
+// sshKilledBy returns the signal that ended ssh, if one did.
+func sshKilledBy(err error) (syscall.Signal, bool) {
+	exitErr, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
+		return 0, false
+	}
+	status, ok := exitErr.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() {
+		return 0, false
+	}
+	return status.Signal(), true
 }
 
 // sshConnectionDropped reports whether ssh exited 255, which it reserves for its own failures,
@@ -521,17 +544,18 @@ func sshConnectionDropped(err error) bool {
 	return ok && exitErr.ExitCode() == 255
 }
 
-// cancelSessionRun cancels a run nothing will use; which says why, as "which no session connected
-// to". Best effort: the error or interrupt that led here is what the user needs to see. It often
+// cancelSessionRun cancels a run nothing will use, and reports whether the cancel was accepted;
+// which says why, as "which no session connected to". Best effort: the error or interrupt that led here is what the user needs to see. It often
 // follows a Ctrl-C, so it detaches from ctx's cancellation and bounds itself instead.
-func cancelSessionRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64, which string) {
+func cancelSessionRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64, which string) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
 	if err := cancelRun(ctx, w, strconv.FormatInt(runID, 10), true); err != nil {
 		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, %s: %v\nIts compute stays up until its time limit. To stop it: %s", runID, which, err, airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10))))
-		return
+		return false
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Requested cancellation of run %d, %s.", runID, which))
+	return true
 }
 
 func runEndedError(run *jobs.Run) error {
