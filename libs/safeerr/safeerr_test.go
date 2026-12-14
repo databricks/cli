@@ -53,10 +53,10 @@ func TestErrorf(t *testing.T) {
 		},
 		{
 			name:            "safe value is substituted",
-			format:          "%s: cannot set resolved value for field %q",
-			args:            []any{unsafeValue, Safe("tasks[0].job_id")},
-			wantMessage:     unsafeValue + `: cannot set resolved value for field "tasks[0].job_id"`,
-			wantSafeMessage: `%s: cannot set resolved value for field "tasks[0].job_id"`,
+			format:          "%s: %s failed",
+			args:            []any{unsafeValue, Safe("PrepareState")},
+			wantMessage:     unsafeValue + ": PrepareState failed",
+			wantSafeMessage: "%s: PrepareState failed",
 		},
 		{
 			name:            "only safe values",
@@ -213,9 +213,9 @@ func TestErrorf(t *testing.T) {
 		{
 			name:            "stand-in alongside safe and unsafe args",
 			format:          "cannot %s %s: field %q: %s",
-			args:            []any{Safe("update"), safeStringerKey("resources.jobs.my_job"), Safe("tasks[0].job_id"), unsafeValue},
+			args:            []any{Safe("update"), safeStringerKey("resources.jobs.my_job"), "tasks[0].job_id", unsafeValue},
 			wantMessage:     "cannot update resources.jobs.my_job: field \"tasks[0].job_id\": " + unsafeValue,
-			wantSafeMessage: `cannot update jobs.*: field "tasks[0].job_id": %s`,
+			wantSafeMessage: `cannot update jobs.*: field %q: %s`,
 		},
 		{
 			// Safe cannot put a stand-in value's user-supplied part back in.
@@ -314,21 +314,21 @@ func TestSafeErrorChainsEveryLevel(t *testing.T) {
 	// The table covers what the outermost error renders; this is the part it
 	// cannot express, that every level still reports its own safe message.
 	inner := Errorf("cannot convert %s to %s", Safe("string"), Safe("int64"))
-	middle := Errorf("%s: cannot set field %q: %w", unsafeValue, Safe("tasks[0].job_id"), inner)
+	middle := Errorf("%s: cannot set field %q: %w", unsafeValue, "tasks[0].job_id", inner)
 	outer := Errorf("%s: SaveState: %w", unsafeValue, middle)
 
 	assert.Equal(t, "cannot convert string to int64", SafeError(inner))
-	assert.Equal(t, `%s: cannot set field "tasks[0].job_id": cannot convert string to int64`, SafeError(middle))
-	assert.Equal(t, `%s: SaveState: %s: cannot set field "tasks[0].job_id": cannot convert string to int64`, SafeError(outer))
+	assert.Equal(t, `%s: cannot set field %q: cannot convert string to int64`, SafeError(middle))
+	assert.Equal(t, `%s: SaveState: %s: cannot set field %q: cannot convert string to int64`, SafeError(outer))
 }
 
 func TestSafeErrorChainsThroughPlainWrap(t *testing.T) {
 	// A plain fmt.Errorf in the middle of the chain contributes nothing, so the
 	// innermost template that is known reaches the top.
-	inner := Errorf("cannot look up %q", Safe("continuous.pause_status"))
+	inner := Errorf("no adapter for %q", Safe("jobs"))
 	err := fmt.Errorf("%s: %w", unsafeValue, inner)
 
-	assert.Equal(t, `cannot look up "continuous.pause_status"`, SafeError(err))
+	assert.Equal(t, `no adapter for "jobs"`, SafeError(err))
 }
 
 func TestSafeErrorWithoutSafeErr(t *testing.T) {

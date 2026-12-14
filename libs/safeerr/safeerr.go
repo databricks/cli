@@ -93,9 +93,13 @@ func WithMessageSuffix(err error, suffix string) error {
 }
 
 // Safe marks v as free of user data, allowing its value to appear in the
-// message template. Use it only for values drawn from a set the CLI itself
-// defines — field paths, resource groups, API status codes — never for names,
-// paths, or anything else that originates in the user's configuration.
+// message template. Use it only for constants and values looked up in a table
+// the CLI defines, such as an environment variable name or the Terraform type
+// of a known resource group. Never use it for a value read from the user's
+// configuration, a saved plan or an API response, even one that is usually
+// CLI-defined: field paths can hold map keys and task_key selectors, and an
+// unknown resource group or action can be anything. For those, use a
+// SafeStringer that checks the value against the CLI's own set.
 //
 // Marking a value Safe does not change the error message: the value is
 // formatted by its verb exactly as it would have been without the marker.
