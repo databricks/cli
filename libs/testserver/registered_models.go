@@ -184,6 +184,32 @@ func (s *FakeWorkspace) RegisteredModelsCreateVersion(req Request) Response {
 	}
 }
 
+// ModelVersionsList pages the versions RegisteredModelsCreateVersion counted, oldest first.
+func (s *FakeWorkspace) ModelVersionsList(req Request, fullName string) Response {
+	defer s.LockUnlock()()
+
+	model, ok := s.RegisteredModels[modelKey(fullName)]
+	if !ok {
+		return registeredModelNotFound(fullName)
+	}
+	var versions []catalog.ModelVersionInfo
+	for version := 1; version <= s.RegisteredModelVersions[modelKey(fullName)]; version++ {
+		versions = append(versions, catalog.ModelVersionInfo{
+			CatalogName: model.CatalogName,
+			SchemaName:  model.SchemaName,
+			ModelName:   model.Name,
+			Version:     version,
+			Status:      catalog.ModelVersionInfoStatusReady,
+		})
+	}
+
+	page, nextPageToken, invalid := pageUCItems(req, versions)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListModelVersionsResponse{ModelVersions: page, NextPageToken: nextPageToken}}
+}
+
 func (s *FakeWorkspace) RegisteredModelsSetAlias(req Request, fullName, aliasName string) Response {
 	defer s.LockUnlock()()
 

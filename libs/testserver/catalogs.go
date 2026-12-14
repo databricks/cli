@@ -91,6 +91,16 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) CatalogsList(req Request) Response {
+	defer s.LockUnlock()()
+
+	page, nextPageToken, invalid := pageUC(req, s.Catalogs, nil)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListCatalogsResponse{Catalogs: page, NextPageToken: nextPageToken}}
+}
+
 func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -135,8 +145,9 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// moveCatalogChildren mirrors UC, where the schemas, volumes, registered models and secrets of a renamed catalog move with it.
+// moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
+	s.moveConnections(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
 		if schema.CatalogName != oldCatalogName {
 			continue
@@ -157,6 +168,24 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		s.Volumes[volumeKey(volume.FullName)] = volume
 		s.moveVolumePaths(oldRoot, volumeRootPath(volume))
 	}
+	for key, table := range s.Tables {
+		if !strings.EqualFold(table.CatalogName, oldCatalogName) {
+			continue
+		}
+		delete(s.Tables, key)
+		table.CatalogName = newCatalogName
+		table.FullName = newCatalogName + "." + table.SchemaName + "." + table.Name
+		s.Tables[table.FullName] = table
+	}
+	for key, function := range s.Functions {
+		if !strings.EqualFold(function.CatalogName, oldCatalogName) {
+			continue
+		}
+		delete(s.Functions, key)
+		function.CatalogName = newCatalogName
+		function.FullName = newCatalogName + "." + function.SchemaName + "." + function.Name
+		s.Functions[function.FullName] = function
+	}
 	for key, model := range s.RegisteredModels {
 		if model.CatalogName != oldCatalogName {
 			continue
@@ -175,7 +204,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	}
 }
 
-// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, volumes, registered models and secrets too.
+// CatalogsDelete mirrors UC, where deleting a catalog with force deletes its schemas, tables, volumes, functions, connections, registered models and secrets too.
 func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	defer s.LockUnlock()()
 
@@ -194,6 +223,17 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 				s.removeVolume(key)
 			}
 		}
+		for key, table := range s.Tables {
+			if strings.EqualFold(table.CatalogName, name) {
+				delete(s.Tables, key)
+			}
+		}
+		for key, function := range s.Functions {
+			if strings.EqualFold(function.CatalogName, name) {
+				delete(s.Functions, key)
+			}
+		}
+		s.deleteConnections(name + ".")
 		for key, model := range s.RegisteredModels {
 			if model.CatalogName == name {
 				delete(s.RegisteredModels, key)

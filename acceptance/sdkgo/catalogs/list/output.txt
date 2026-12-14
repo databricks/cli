@@ -1,19 +1,40 @@
 
 >>> [CLI] catalogs list --include-browse
 Name  Type             Comment
+bare  MANAGED_CATALOG  
 main  MANAGED_CATALOG  Main catalog
-bare                   
+
+>>> [CLI] catalogs list --max-results 1
+Name  Type             Comment
+bare  MANAGED_CATALOG  
+main  MANAGED_CATALOG  Main catalog
 
 >>> [CLI] catalogs list -o json
 [
   {
     "catalog_type": "MANAGED_CATALOG",
-    "comment": "Main catalog",
-    "name": "main",
-    "owner": "someone@example.com"
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "created_by": "[USERNAME]",
+    "full_name": "bare",
+    "isolation_mode": "OPEN",
+    "metastore_id": "[UUID][0]",
+    "name": "bare",
+    "owner": "[USERNAME]",
+    "updated_at": [UNIX_TIME_MILLIS][0],
+    "updated_by": "[USERNAME]"
   },
   {
-    "name": "bare"
+    "catalog_type": "MANAGED_CATALOG",
+    "comment": "Main catalog",
+    "created_at": [UNIX_TIME_MILLIS][1],
+    "created_by": "[USERNAME]",
+    "full_name": "main",
+    "isolation_mode": "OPEN",
+    "metastore_id": "[UUID][1]",
+    "name": "main",
+    "owner": "[USERNAME]",
+    "updated_at": [UNIX_TIME_MILLIS][1],
+    "updated_by": "[USERNAME]"
   }
 ]
 
@@ -26,6 +47,21 @@ bare
   "q": {
     "include_browse": "true",
     "max_results": "0"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
   }
 }
 {

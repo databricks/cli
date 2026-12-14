@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -141,6 +142,47 @@ func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string
 		return Response{Body: catalog.UpdatePermissionsResponse{}}
 	}
 	return Response{Body: catalog.UpdatePermissionsResponse{PrivilegeAssignments: assignments}}
+}
+
+// grantsServerPageLength is the fake's server-configured page length of a grants list, in
+// assignments, which caps every page. UC's is larger, but one lets a securable with two
+// principals page.
+const grantsServerPageLength = 1
+
+// GrantsList pages the securable's assignments, sorted by principal since GrantsUpdate
+// stores them in random order.
+func (s *FakeWorkspace) GrantsList(req Request, securableType, fullName string) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	// UC rejects a negative page size and one from 1 to 149, which might not hold a whole
+	// assignment.
+	if pageSize, err := strconv.Atoi(query.Get("page_size")); err == nil && (pageSize < 0 || pageSize > 0 && pageSize < 150) {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "page_size must be 0 or at least 150",
+			},
+		}
+	}
+
+	principal := query.Get("principal")
+	var assignments []catalog.PrivilegeAssignment
+	for _, assignment := range s.Grants[grantsKey(securableType, fullName)] {
+		if principal == "" || assignment.Principal == principal {
+			assignments = append(assignments, assignment)
+		}
+	}
+	slices.SortFunc(assignments, func(a, b catalog.PrivilegeAssignment) int {
+		return strings.Compare(a.Principal, b.Principal)
+	})
+
+	page, nextPageToken, invalid := pageAtOffset(req, assignments, grantsServerPageLength)
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListPrivilegeAssignmentsResponse{PrivilegeAssignments: page, NextPageToken: nextPageToken}}
 }
 
 func (s *FakeWorkspace) GrantsGet(_ Request, securableType, fullName string) Response {

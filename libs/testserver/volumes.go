@@ -66,6 +66,19 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	}
 }
 
+func (s *FakeWorkspace) VolumesList(req Request) Response {
+	defer s.LockUnlock()()
+
+	query := req.URL.Query()
+	page, nextPageToken, invalid := pageUC(req, s.Volumes, func(volume catalog.VolumeInfo) bool {
+		return inUCSchema(volume.CatalogName, volume.SchemaName, query.Get("catalog_name"), query.Get("schema_name"))
+	})
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListVolumesResponseContent{Volumes: page, NextPageToken: nextPageToken}}
+}
+
 // VolumesDelete removes the volume and what is stored under its path: the Files API no
 // longer finds the volume, whatever directories were created in it.
 func (s *FakeWorkspace) VolumesDelete(key string) Response {

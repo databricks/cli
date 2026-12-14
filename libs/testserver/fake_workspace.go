@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -293,7 +294,11 @@ type FakeWorkspace struct {
 	InstancePools         map[string]compute.GetInstancePool
 	ClusterPolicies       map[string]compute.Policy
 	Catalogs              map[string]catalog.CatalogInfo
+	Connections           map[string]catalog.ConnectionInfo
 	ExternalLocations     map[string]catalog.ExternalLocationInfo
+	Functions             map[string]catalog.FunctionInfo
+	Metastores            map[string]catalog.MetastoreInfo
+	Tables                map[string]catalog.TableInfo
 	RegisteredModels      map[string]catalog.RegisteredModelInfo
 	OnlineTables          map[string]catalog.OnlineTable
 	ModelServices         map[string]catalog.ModelService
@@ -500,11 +505,16 @@ func resourceNotFound[T any](key string) Response {
 // item as its token, and the next page's token, which is empty on the last page. An
 // invalid token gets a 400 response.
 func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, string, *Response) {
-	query := req.URL.Query()
-	pageSize, _ := strconv.Atoi(query.Get(pageSizeParam))
+	pageSize, _ := strconv.Atoi(req.URL.Query().Get(pageSizeParam))
 	if pageSize <= 0 || pageSize > 1000 {
 		pageSize = 1000
 	}
+	return pageAtOffset(req, items, pageSize)
+}
+
+// pageAtOffset is pageByOffset with a page size that the caller picks.
+func pageAtOffset[T any](req Request, items []T, pageSize int) ([]T, string, *Response) {
+	query := req.URL.Query()
 	offset, err := strconv.Atoi(query.Get("page_token"))
 	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
 		return nil, "", &Response{
@@ -521,6 +531,39 @@ func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, str
 		nextPageToken = strconv.Itoa(end)
 	}
 	return items[offset:end], nextPageToken, nil
+}
+
+// pageUC is pageUCItems over the items of a Unity Catalog collection that keep accepts,
+// or all of them when keep is nil, in key order so the pages don't depend on map order.
+func pageUC[T any](req Request, collection map[string]T, keep func(T) bool) ([]T, string, *Response) {
+	var items []T
+	for _, key := range slices.Sorted(maps.Keys(collection)) {
+		if keep == nil || keep(collection[key]) {
+			items = append(items, collection[key])
+		}
+	}
+	return pageUCItems(req, items)
+}
+
+// inUCSchema reports whether a securable's catalog and schema names are those of the
+// schema wantCatalog.wantSchema, which UC matches case-insensitively.
+func inUCSchema(catalogName, schemaName, wantCatalog, wantSchema string) bool {
+	return strings.EqualFold(catalogName, wantCatalog) && strings.EqualFold(schemaName, wantSchema)
+}
+
+// pageUCItems is pageByOffset sized by max_results, which Unity Catalog rejects when
+// it is negative.
+func pageUCItems[T any](req Request, items []T) ([]T, string, *Response) {
+	if maxResults, err := strconv.Atoi(req.URL.Query().Get("max_results")); err == nil && maxResults < 0 {
+		return nil, "", &Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "max_results must not be negative",
+			},
+		}
+	}
+	return pageByOffset(req, items, "max_results")
 }
 
 // MapGetUC is MapGet for Unity Catalog securables. The CLI surfaces the API's
@@ -634,7 +677,11 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Sandboxes:             map[string]sandbox.Sandbox{},
 		Apps:                  map[string]apps.App{},
 		Catalogs:              map[string]catalog.CatalogInfo{},
+		Connections:           map[string]catalog.ConnectionInfo{},
 		ExternalLocations:     map[string]catalog.ExternalLocationInfo{},
+		Functions:             map[string]catalog.FunctionInfo{},
+		Metastores:            map[string]catalog.MetastoreInfo{},
+		Tables:                map[string]catalog.TableInfo{},
 		Schemas:               map[string]catalog.SchemaInfo{},
 		RegisteredModels:      map[string]catalog.RegisteredModelInfo{},
 		OnlineTables:          map[string]catalog.OnlineTable{},
