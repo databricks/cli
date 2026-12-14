@@ -572,15 +572,12 @@ func pageUCItems[T any](req Request, items []T) ([]T, string, *Response) {
 
 // MapGetUC is MapGet for Unity Catalog securables. The CLI surfaces the API's
 // message verbatim, and UC words it as "Volume 'main.s.v' does not exist."
-func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable string) Response {
+func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable, errorCode string) Response {
 	defer w.LockUnlock()()
 
 	value, ok := collection[key]
 	if !ok {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"message": fmt.Sprintf("%s '%s' does not exist.", securable, key)},
-		}
+		return ucDoesNotExist(errorCode, securable, key)
 	}
 	return Response{
 		Body: value,

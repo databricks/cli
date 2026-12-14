@@ -3,6 +3,7 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -20,8 +21,47 @@ var notImpliedByAllPrivileges = map[catalog.Privilege]bool{
 	catalog.PrivilegeExternalUseLocation: true,
 }
 
+// grantsKey lowercases the full name, since UC finds a securable by any case of its name.
 func grantsKey(securableType, fullName string) string {
-	return strings.ToUpper(securableType) + ":" + fullName
+	return strings.ToUpper(securableType) + ":" + strings.ToLower(fullName)
+}
+
+// moveGrants re-keys the grants of a renamed securable, which UC keeps. The caller must
+// hold the lock.
+func (s *FakeWorkspace) moveGrants(securableType, oldFullName, newFullName string) {
+	if grants, ok := s.Grants[grantsKey(securableType, oldFullName)]; ok {
+		delete(s.Grants, grantsKey(securableType, oldFullName))
+		s.Grants[grantsKey(securableType, newFullName)] = grants
+	}
+}
+
+// moveGrantsUnder re-keys the grants of the securables whose full name starts with
+// oldPrefix, such as "main." for a catalog's children, to newPrefix, as UC keeps them when
+// it renames their parent. The caller must hold the lock.
+func (s *FakeWorkspace) moveGrantsUnder(oldPrefix, newPrefix string) {
+	oldPrefix = strings.ToLower(oldPrefix)
+	// Collect the keys first: a rename that only changes case maps a key onto itself, which
+	// a range over the map could then visit again.
+	for _, key := range slices.Collect(maps.Keys(s.Grants)) {
+		securableType, fullName, _ := strings.Cut(key, ":")
+		if strings.HasPrefix(fullName, oldPrefix) {
+			grants := s.Grants[key]
+			delete(s.Grants, key)
+			s.Grants[grantsKey(securableType, newPrefix+fullName[len(oldPrefix):])] = grants
+		}
+	}
+}
+
+// deleteGrantsUnder deletes the grants of the securables whose full name starts with
+// prefix, as moveGrantsUnder matches them, since UC drops them with their parent. The
+// caller must hold the lock.
+func (s *FakeWorkspace) deleteGrantsUnder(prefix string) {
+	for key := range s.Grants {
+		_, fullName, _ := strings.Cut(key, ":")
+		if strings.HasPrefix(fullName, strings.ToLower(prefix)) {
+			delete(s.Grants, key)
+		}
+	}
 }
 
 func (s *FakeWorkspace) GrantsUpdate(req Request, securableType, fullName string) Response {

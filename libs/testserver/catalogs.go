@@ -148,6 +148,7 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 // moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
 func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName string) {
 	s.moveConnections(oldCatalogName+".", newCatalogName+".")
+	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
 		if schema.CatalogName != oldCatalogName {
 			continue
@@ -234,6 +235,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 			}
 		}
 		s.deleteConnections(name + ".")
+		s.deleteGrantsUnder(name + ".")
 		for key, model := range s.RegisteredModels {
 			if model.CatalogName == name {
 				delete(s.RegisteredModels, key)

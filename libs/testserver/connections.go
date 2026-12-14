@@ -128,11 +128,7 @@ func (s *FakeWorkspace) ConnectionsUpdate(req Request, name string) Response {
 			}
 		}
 		delete(s.Connections, key)
-		// A renamed connection keeps its grants.
-		if grants, ok := s.Grants[grantsKey("connection", connection.FullName)]; ok {
-			delete(s.Grants, grantsKey("connection", connection.FullName))
-			s.Grants[grantsKey("connection", fullName)] = grants
-		}
+		s.moveGrants("connection", connection.FullName, fullName)
 		connection.Name = updateRequest.NewName
 		connection.FullName = fullName
 		key = strings.ToLower(fullName)

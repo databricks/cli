@@ -142,6 +142,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 // moveSchemaChildren mirrors UC, where the tables, volumes, functions, connections, registered models and secrets of a renamed schema move with it.
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
 	s.moveConnections(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
+	s.moveGrantsUnder(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
 	for key, volume := range s.Volumes {
 		if volume.CatalogName != catalogName || volume.SchemaName != oldSchemaName {
 			continue
@@ -215,6 +216,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 			}
 		}
 		s.deleteConnections(fullName + ".")
+		s.deleteGrantsUnder(fullName + ".")
 		for key, model := range s.RegisteredModels {
 			if model.CatalogName == schema.CatalogName && model.SchemaName == schema.Name {
 				delete(s.RegisteredModels, key)
