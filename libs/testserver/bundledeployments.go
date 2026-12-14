@@ -55,6 +55,7 @@ var dmsResourceTypes = []string{
 	"features",
 	"genie_spaces",
 	"instance_pools",
+	"internal_files",
 	"internal_immutable_folders",
 	"internal_immutable_snapshots",
 	"job_runs",

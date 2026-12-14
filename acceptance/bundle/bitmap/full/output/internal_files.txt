@@ -1,0 +1,4 @@
+5482 resources.internal_files
+5483 resources.internal_files.*
+5484 resources.internal_files.*.remote_path
+5485 resources.internal_files.*.content_hash

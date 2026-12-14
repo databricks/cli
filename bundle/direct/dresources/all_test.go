@@ -390,6 +390,12 @@ var testConfig map[string]any = map[string]any{
 		BundleID:   "test-bundle-id",
 		ACL:        []snapshot.ACLEntry{{UserName: "user@example.com", PermissionLevel: "CAN_READ"}},
 	},
+
+	// DoCreate and DoUpdate sync the local root that withTestFilesSyncOptions attaches.
+	"internal_files": &resources.Files{
+		RemotePath:  testFilesRemotePath,
+		ContentHash: "test-content-hash",
+	},
 }
 
 type prepareWorkspace func(ctx context.Context, client *databricks.WorkspaceClient) (any, error)
@@ -1256,7 +1262,7 @@ func prepareTestState(t *testing.T, group string, adapter *Adapter, client *data
 func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
 	newState := prepareTestState(t, group, adapter, client)
 
-	ctx := t.Context()
+	ctx, _ := withTestFilesSyncOptions(t, t.Context())
 
 	// initial DoRead() cannot find the resource
 	remote, err := adapter.DoRead(ctx, "1234")

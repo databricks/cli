@@ -169,6 +169,18 @@ func TestResolveSelectors_IgnoresInternalTypes(t *testing.T) {
 	assert.NotContains(t, err.Error(), "internal_immutable_snapshots")
 }
 
+// The bundle's files node is internal too: neither its qualified name nor its key selects it.
+func TestResolveSelectors_IgnoresInternalFiles(t *testing.T) {
+	keys := []string{"resources.jobs.foo", "resources.internal_files.bundle"}
+
+	for _, selector := range []string{"internal_files.bundle", "bundle"} {
+		_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{selector})
+		assert.ErrorContains(t, err, "no such resource", "selector %q", selector)
+	}
+	_, err := deployplan.ResolveSelectors(slices.Values(keys), []string{"internal_files.*"})
+	assert.ErrorContains(t, err, "no resources match")
+}
+
 // A pattern resolves to every top-level resource it matches, sorted. Duplicate keys
 // collapse, and grants/permissions sub-nodes are not listed (FilterToSelected adds them).
 func TestResolveSelectors_Pattern(t *testing.T) {

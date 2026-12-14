@@ -1,0 +1,2 @@
+resources.internal_files.*.content_hash	string	INPUT	STATE
+resources.internal_files.*.remote_path	string	ALL

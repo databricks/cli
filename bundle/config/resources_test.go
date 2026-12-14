@@ -148,6 +148,7 @@ func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
 		"postgres_snapshot_schedules":  true,
 		"secret_scopes":                true,
 		"internal_immutable_snapshots": true,
+		"internal_files":               true,
 	}
 
 	supported := SupportedResources()
@@ -429,6 +430,7 @@ func TestResourcesBindSupport(t *testing.T) {
 	unbindableResources := map[string]bool{
 		"model":                       true,
 		"internal_immutable_snapshot": true,
+		"internal_file":               true,
 	}
 
 	ctx := t.Context()
@@ -572,6 +574,22 @@ func TestResolveKey(t *testing.T) {
 			assert.Equal(t, tc.wantKey, key)
 		})
 	}
+}
+
+// Internal resources share keys with user resources ("bundle"), so they must not resolve.
+func TestResolveKeySkipsInternalResources(t *testing.T) {
+	r := &Resources{
+		Jobs:  map[string]*resources.Job{resources.FilesResourceKey: {}},
+		Files: map[string]*resources.Files{resources.FilesResourceKey: {}},
+	}
+
+	res, key, err := r.ResolveKey(resources.FilesResourceKey)
+	require.NoError(t, err)
+	assert.Equal(t, "jobs", res.ResourceDescription().PluralName)
+	assert.Equal(t, resources.FilesResourceKey, key)
+
+	_, _, err = r.ResolveKey("internal_files." + resources.FilesResourceKey)
+	assert.EqualError(t, err, "no such resource: internal_files.bundle")
 }
 
 func TestResolveDependsOn(t *testing.T) {

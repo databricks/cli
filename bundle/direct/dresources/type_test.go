@@ -65,6 +65,10 @@ var knownMissingInRemoteType = map[string][]string{
 		"can_manage",
 		"zip_path",
 	},
+	"internal_files": {
+		// The workspace keeps no content hash to read back.
+		"content_hash",
+	},
 	"job_runs": {
 		// Local-only trigger fingerprints under lifecycle.
 		"lifecycle",

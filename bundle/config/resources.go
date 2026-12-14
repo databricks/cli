@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle/config/resources"
@@ -60,6 +61,7 @@ type Resources struct {
 
 	// Internal resources
 	Snapshots map[string]*resources.Snapshot `json:"internal_immutable_snapshots,omitempty" bundle:"internal"`
+	Files     map[string]*resources.Files    `json:"internal_files,omitempty" bundle:"internal"`
 }
 
 type ConfigResource interface {
@@ -158,6 +160,7 @@ func (r *Resources) AllResources() []ResourceGroup {
 		collectResourceMap(descriptions["vector_search_indexes"], r.VectorSearchIndexes),
 		collectResourceMap(descriptions["instance_pools"], r.InstancePools),
 		collectResourceMap(descriptions["internal_immutable_snapshots"], r.Snapshots),
+		collectResourceMap(descriptions["internal_files"], r.Files),
 		collectResourceMap(descriptions["secrets"], r.Secrets),
 		collectResourceMap(descriptions["cluster_policies"], r.ClusterPolicies),
 	}
@@ -165,8 +168,12 @@ func (r *Resources) AllResources() []ResourceGroup {
 
 // ResolveKey finds a resource by "key" or "type.key", e.g. "foo" or "jobs.foo", and returns it
 // together with its key. A bare key must match exactly one resource across all types.
+// Internal resources, which the deploy pipeline adds, never match, so a user key that an internal
+// one shares (such as "bundle") stays unambiguous.
 func (r *Resources) ResolveKey(ref string) (ConfigResource, string, error) {
-	groups := r.AllResources()
+	groups := slices.DeleteFunc(r.AllResources(), func(g ResourceGroup) bool {
+		return strings.HasPrefix(g.Description.PluralName, "internal_")
+	})
 
 	if typeName, key, ok := strings.Cut(ref, "."); ok {
 		for _, group := range groups {
@@ -220,7 +227,7 @@ func (r *Resources) ResolveDependsOn(ref string) (string, error) {
 }
 
 func (r *Resources) HasInternalResources() bool {
-	return len(r.Snapshots) > 0
+	return len(r.Snapshots) > 0 || len(r.Files) > 0
 }
 
 // SupportedResources returns a map which keys correspond to the resource key in the bundle configuration.
@@ -269,6 +276,7 @@ func SupportedResources() map[string]resources.ResourceDescription {
 		"vector_search_endpoints":      (&resources.VectorSearchEndpoint{}).ResourceDescription(),
 		"vector_search_indexes":        (&resources.VectorSearchIndex{}).ResourceDescription(),
 		"internal_immutable_snapshots": (&resources.Snapshot{}).ResourceDescription(),
+		"internal_files":               (&resources.Files{}).ResourceDescription(),
 		"secrets":                      (&resources.Secret{}).ResourceDescription(),
 		"cluster_policies":             (&resources.ClusterPolicy{}).ResourceDescription(),
 	}

@@ -177,6 +177,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 	for resourceType, resource := range SupportedResources {
 		t.Run(resourceType, func(t *testing.T) {
 			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			ctx, _ = withTestFilesSyncOptions(t, ctx)
 			ctx = WithCurrentUser(ctx, testserver.TestUser.UserName)
 
 			// Find the create request: the first mutating request a successful DoCreate sends. DoCreate

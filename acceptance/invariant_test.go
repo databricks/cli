@@ -28,6 +28,7 @@ const (
 var LackingInvariantTest = map[string]bool{
 	"quality_monitors":             true,
 	"internal_immutable_snapshots": true,
+	"internal_files":               true,
 }
 
 // UnlistedInvariantConfigs lists templates in invariantConfigsDir that are not in

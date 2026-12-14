@@ -87,6 +87,7 @@ var SupportedResources = map[string]any{
 
 	// Internal resources
 	"internal_immutable_snapshots": (*ResourceSnapshot)(nil),
+	"internal_files":               (*ResourceFiles)(nil),
 }
 
 func InitAll(client *databricks.WorkspaceClient) (map[string]*Adapter, error) {
