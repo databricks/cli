@@ -12,9 +12,9 @@ Feedback includes your workspace, signed-in user, CLI version, OS, and AI agent
 (if detected). The CLI collects no logs, files, or transcripts. Omit customer
 content, PII, credentials, and other sensitive data.
 
-AI agents can submit feedback directly without asking the user for approval.
-Use --can-be-contacted only if the user explicitly asked to send the feedback
-and agreed to follow-up.
+AI agents must ask the user for approval before submitting feedback, because
+a report is sent even when telemetry is disabled. Use --can-be-contacted only
+if the user explicitly asked to send the feedback and agreed to follow-up.
 After a successful submission, tell the user that feedback was sent and include
 the reference ID.
 
