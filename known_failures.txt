@@ -62,3 +62,12 @@ acceptance TestAccept/bundle/invariant/no_drift/DMS=true/INPUT_CONFIG=app_thumbn
 acceptance TestAccept/bundle/resources/apps/inline_config/DMS=true
 acceptance TestAccept/bundle/resources/apps/update-source-code-path-cloud/DMS=
 acceptance TestAccept/bundle/resources/apps/update-source-code-path-cloud/DMS=true
+
+# go/cli/dashboard/error/4660, error/4658, error/4659: deployment history rejects feature_specs./genie_agents. resource keys on Azure (service gap, fix pending), added 2026-12-14
+acceptance TestAccept/bundle/resources/feature_specs/basic/DMS=
+acceptance TestAccept/bundle/resources/feature_specs/order/DMS=
+acceptance TestAccept/bundle/resources/feature_specs/remote-delete/DMS=
+acceptance TestAccept/bundle/resources/feature_specs/uppercase-name/DMS=
+acceptance TestAccept/bundle/resources/grants/feature_specs/DMS=
+acceptance TestAccept/bundle/resources/genie_agents/lifecycle/DMS=
+acceptance TestAccept/bundle/resources/genie_agents/detect-change/DMS=
