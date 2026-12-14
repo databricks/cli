@@ -1,13 +1,9 @@
 
->>> musterr [CLI] bundle validate
-Error: job cluster main uses incompatible DBR version 12.2.x-scala2.12
-
-Error: Python wheel tasks require compute with DBR 13.3+ to include local libraries. Please change your cluster configuration or use the experimental 'python_wheel_wrapper' setting. See https://docs.databricks.com/dev-tools/bundles/python-wheel.html for more information.
-
+>>> [CLI] bundle validate
 Name: job_cluster_key_other_job
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/job_cluster_key_other_job/default
 
-Found 2 errors
+Validation OK!
