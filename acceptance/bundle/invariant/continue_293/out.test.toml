@@ -1,4 +1,5 @@
 Cloud = true
+Litebox = false
 EnvMatrix.DMS = [""]
 EnvMatrix.INPUT_CONFIG = [
   "alert.yml.tmpl",

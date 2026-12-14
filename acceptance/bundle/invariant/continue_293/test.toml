@@ -2,6 +2,9 @@
 # Reading state from the service finds nothing; adopting pre-DMS resources is a separate story.
 EnvMatrix.DMS = [""]
 
+# The seed deploy downloads CLI v0.293.0, and the DMS Litebox runner provides no released CLIs.
+Litebox = false
+
 # $resources references to permissions and grants are not supported on v0.293.0
 EnvMatrixExclude.no_permission_ref = ["INPUT_CONFIG=job_permission_ref.yml.tmpl"]
 EnvMatrixExclude.no_cross_resource_ref = ["INPUT_CONFIG=job_cross_resource_ref.yml.tmpl"]
