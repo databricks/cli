@@ -49,12 +49,12 @@ func ContentHash(ctx context.Context, opts SyncOptions) (string, error) {
 		return "", err
 	}
 
-	files, err := fileList.Files(ctx)
+	files, err := selectFiles(ctx, fileList, protected)
 	if err != nil {
 		return "", err
 	}
 
-	return hashFiles(ctx, opts.LocalRoot, withoutProtected(files, protected))
+	return hashFiles(ctx, opts.LocalRoot, files)
 }
 
 // hashFiles hashes files in the order of their relative paths, so the result

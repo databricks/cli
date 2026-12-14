@@ -104,6 +104,27 @@ func TestContentHashNotebookKind(t *testing.T) {
 	assert.NotEqual(t, asFile, asNotebook)
 }
 
+// A file removed after its type was read is skipped, the same as one that was
+// never there. A source file's type is known up front, so opening it is the
+// first read and fails.
+func TestContentHashSkipsFileRemovedWhileHashing(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "x.py"), "print(1)")
+	root := vfs.MustNew(dir)
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	present := fileset.NewSourceFile(root, entries[0], "x.py")
+	removed := fileset.NewSourceFile(root, entries[0], "gone.py")
+
+	alone, err := hashFiles(t.Context(), root, []fileset.File{present})
+	require.NoError(t, err)
+	withRemoved, err := hashFiles(t.Context(), root, []fileset.File{present, removed})
+	require.NoError(t, err)
+	assert.Equal(t, alone, withRemoved)
+}
+
 func TestContentHashFollowsSyncFileSelection(t *testing.T) {
 	dir := setupContentHashTree(t)
 	base := contentHash(t, dir, nil, nil)
