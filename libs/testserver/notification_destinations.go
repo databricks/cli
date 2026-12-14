@@ -202,8 +202,9 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	if errResponse != nil {
 		return *errResponse
 	}
-	// id names the destination, which the path already does, so an id in the body, which
-	// the modular Go SDK sends (KD-20 of libs/sdkgo/KNOWN_DIFFERENCES.md), sets no field.
+	// The modular Go SDK also sends id in the body. This assumes, pending KD-20 of
+	// libs/sdkgo/KNOWN_DIFFERENCES.md, that the server ignores it, as no workspace run
+	// has checked.
 	_, setsDisplayName := fields["display_name"]
 	_, setsConfig := fields["config"]
 	if !setsDisplayName && !setsConfig {
