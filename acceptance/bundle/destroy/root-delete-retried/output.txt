@@ -19,6 +19,20 @@ Destroy: 1 deleted
 
 >>> root_deletes
 "/Workspace/Users/[USERNAME]/.bundle/destroy-root-delete-retried-[UNIQUE_NAME]/default"
+
+=== A 504 before the root directory was deleted
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.foo
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/destroy-root-delete-retried-[UNIQUE_NAME]/default
+
+Warn: retrying after 504 Gateway Timeout from POST /api/2.0/workspace/delete
+Destroy: 1 deleted
+
+>>> root_deletes
+"/Workspace/Users/[USERNAME]/.bundle/destroy-root-delete-retried-[UNIQUE_NAME]/default"
 "/Workspace/Users/[USERNAME]/.bundle/destroy-root-delete-retried-[UNIQUE_NAME]/default"
 
 === A 408 after the root directory was deleted
@@ -33,5 +47,4 @@ Warn: retrying after 408 Request Timeout from POST /api/2.0/workspace/delete
 Destroy: 1 deleted
 
 >>> root_deletes
-"/Workspace/Users/[USERNAME]/.bundle/destroy-root-delete-retried-[UNIQUE_NAME]/default"
 "/Workspace/Users/[USERNAME]/.bundle/destroy-root-delete-retried-[UNIQUE_NAME]/default"
