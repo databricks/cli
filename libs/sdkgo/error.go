@@ -27,10 +27,10 @@ type describedError struct {
 func (e *describedError) Error() string { return e.msg }
 func (e *describedError) Unwrap() error { return e.err }
 
-// formatCommandError gives an error returned by a modular command's RunE the text the CLI
-// prints for a classic one: the text of classicError, described as describeEmptyAPIError
-// in cmd/root describes a classic API error that prints as nothing, and the auth guidance
-// for a 401 or 403 when a config is on ctx.
+// formatCommandError gives the error of a modular command's RunE the text that the classic
+// SDK gives the same failure (see classicError). When that text is empty, it describes the
+// error by its status, error_code and request, as describeEmptyAPIError in cmd/root does.
+// With a config on ctx, it adds the auth guidance to a 401 or 403.
 func formatCommandError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil

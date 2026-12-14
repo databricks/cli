@@ -83,6 +83,14 @@ func TestFormatCommandErrorDescribesAPIErrors(t *testing.T) {
 			want: (&sdkgoapierr.APIError{}).Error(),
 		},
 		{
+			// FromHTTP makes no error of a 2xx or 3xx, and net/http hands a client no final
+			// 1xx, so no response gives an error with a message below 400. The classic SDK
+			// has no text below 400 either, so such an error keeps sdk-go's text.
+			name: "status below 400",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 101, Body: []byte(`{"message": "switching"}`)}),
+			want: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 101, Body: []byte(`{"message": "switching"}`)}).Error(),
+		},
+		{
 			name: "body isn't JSON",
 			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 502, Body: []byte(`<html></html>`)}),
 			want: "<html></html>",
