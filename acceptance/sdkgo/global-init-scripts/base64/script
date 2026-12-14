@@ -1,4 +1,4 @@
-# KD-24: a script that the server takes, whose canonical base64 the modular command
+# KD-31: a script that the server takes, whose canonical base64 the modular command
 # sends: a line break or a space between groups of 4 characters and nonzero padding bits,
 # as an argument and in --json.
 title "create and update with a script that the server decodes from other base64 text"
@@ -7,7 +7,7 @@ trace $CLI global-init-scripts create nonzero-bits ZWNobyBoaR==
 trace $CLI global-init-scripts update ABCDEF0123456789 update-line-break $'ZWNobyBmaXJz\ndCBsaW5l'
 trace $CLI global-init-scripts create --json '{"name": "json-space", "script": "ZWNo byBoaQ=="}'
 
-# KD-25: a script that the server refuses, which the modular command refuses before it
+# KD-32: a script that the server refuses, which the modular command refuses before it
 # sends a request: unpadded, URL-safe, plain text and empty, as an argument, and a line
 # break inside a group of 4 characters, empty and missing, in --json, for which the
 # legacy command sends an empty script.
