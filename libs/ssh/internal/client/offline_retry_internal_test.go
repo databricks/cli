@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/ssh/proxy"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -427,6 +428,7 @@ func TestEnsureSSHServerIsRunningFailsOnOfflineLookupAfterDeadline(t *testing.T)
 	_, _, _, err := ensureSSHServerIsRunning(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, "1.0.0", "scope", opts)
 	var dnsErr *net.DNSError
 	assert.ErrorAs(t, err, &dnsErr)
+	assertServerStartFailure(t, err, protos.SshTunnelServerStartFailureLookupFailed)
 }
 
 // newConnectProxy starts an HTTP proxy that answers its first CONNECTs with statuses, in order,

@@ -242,6 +242,9 @@ func newRunCommandWithValidationTimeout(validationTimeout time.Duration, agentSk
 		if msg := trainerMLflowRunWarning(ctx, cfg, file); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
+		if msg := envIngressDeliveryWarning(cfg); msg != "" {
+			cmdio.LogString(ctx, msg)
+		}
 
 		if dryRun {
 			// Local and credential-free, so it runs before workspace validation.
