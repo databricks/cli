@@ -1,6 +1,7 @@
 $CLI catalogs create mycatalog > LOG.catalog
 $CLI schemas create myschema mycatalog > LOG.schema
 $CLI volumes create mycatalog myschema myvolume MANAGED > LOG.volume
+rm -f "$OUT_REQUESTS"
 
 trace $CLI volumes delete mycatalog.myschema.myvolume
 

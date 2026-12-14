@@ -1,4 +1,5 @@
 $CLI catalogs create mycatalog > LOG.catalog
+rm -f "$OUT_REQUESTS"
 
 trace $CLI catalogs delete mycatalog --force
 

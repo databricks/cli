@@ -1,5 +1,6 @@
 $CLI catalogs create mycatalog > LOG.catalog
 $CLI schemas create myschema mycatalog --comment "setup" > LOG.schema
+rm -f "$OUT_REQUESTS"
 
 trace $CLI schemas get mycatalog.myschema --include-browse
 
