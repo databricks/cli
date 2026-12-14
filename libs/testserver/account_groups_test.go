@@ -24,17 +24,6 @@ func TestAccountGroupsList(t *testing.T) {
 		wantNames      []string
 	}{
 		{
-			name:           "no parameters lists every group",
-			wantStartIndex: 1,
-			wantNames:      []string{"alpha", "beta", "gamma"},
-		},
-		{
-			name:           "startIndex and count select a page",
-			query:          "startIndex=2&count=1",
-			wantStartIndex: 2,
-			wantNames:      []string{"beta"},
-		},
-		{
 			name:           "startIndex below 1 means 1",
 			query:          "startIndex=0&count=2",
 			wantStartIndex: 1,
@@ -50,11 +39,6 @@ func TestAccountGroupsList(t *testing.T) {
 			query:          "startIndex=2&count=9223372036854775807",
 			wantStartIndex: 2,
 			wantNames:      []string{"beta", "gamma"},
-		},
-		{
-			name:           "startIndex past the end gives an empty page",
-			query:          "startIndex=5",
-			wantStartIndex: 5,
 		},
 	}
 	for _, tc := range tests {

@@ -27,10 +27,16 @@ func (s *FakeWorkspace) CustomAppIntegrationsCreate(req Request) Response {
 		UserAuthorizedScopes: request.UserAuthorizedScopes,
 	}
 	s.CustomAppIntegrations[integration.IntegrationId] = integration
-	return Response{Body: oauth2.CreateCustomAppIntegrationOutput{
+	resp := oauth2.CreateCustomAppIntegrationOutput{
 		IntegrationId: integration.IntegrationId,
 		ClientId:      integration.ClientId,
-	}}
+	}
+	// Only a confidential client authenticates with a secret, which the API returns once,
+	// on create.
+	if request.Confidential {
+		resp.ClientSecret = nextUUID()
+	}
+	return Response{Body: resp}
 }
 
 // CustomAppIntegrationsList pages the integrations in the order they were created.
