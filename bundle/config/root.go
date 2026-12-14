@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/databricks/cli/bundle/config/loctable"
+	"github.com/databricks/cli/bundle/config/reftable"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
@@ -94,6 +95,11 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	// Locations is an output-only field that holds configuration location
 	// information for every path in the configuration tree.
 	Locations *loctable.Locations `json:"__locations,omitempty" bundle:"internal"`
+
+	// ReferenceTable is an output-only field that holds, for every path whose value
+	// was written with a ${...} reference, the string as written (left out for
+	// sensitive paths), indexed by what it references.
+	ReferenceTable *reftable.References `json:"__references,omitempty" bundle:"internal"`
 
 	Scripts map[string]Script `json:"scripts,omitempty"`
 
