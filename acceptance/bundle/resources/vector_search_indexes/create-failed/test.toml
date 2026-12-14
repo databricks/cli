@@ -1,6 +1,6 @@
 Cloud = false
 
-Badness = "The initial sync of the index failed (OFFLINE_FAILED), but deploy keeps polling: without a cap it fails with a timeout after 75 minutes; with DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT set, as here, it warns and reports the index as created. It should fail at once with the failure message. The second deploy reports the failed index as unchanged and succeeds."
+Badness = "The second deploy reports the failed index as unchanged and succeeds, though the index is still OFFLINE_FAILED."
 
-# Without the cap the wait would run for 75 minutes. With it, the cap expiring is what ends the wait.
+# Keeps a regression from waiting out the 75-minute create timeout; it shows up as a warning and "Created" instead.
 Env.DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT = "3"

@@ -1,4 +1,4 @@
-trace $CLI bundle deploy
+trace musterr $CLI bundle deploy
 
 # The index is still OFFLINE_FAILED.
 trace $CLI bundle deploy
