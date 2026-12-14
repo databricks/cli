@@ -3,7 +3,7 @@
 
 >>> [CLI] bundle summary -o json
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate pipelines.foo
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged

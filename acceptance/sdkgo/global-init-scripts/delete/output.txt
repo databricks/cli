@@ -1,0 +1,10 @@
+
+>>> [CLI] global-init-scripts delete ABCDEF0123456789
+
+=== Recorded requests
+
+>>> print_requests.py --get //global-init-scripts
+{
+  "method": "DELETE",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789"
+}

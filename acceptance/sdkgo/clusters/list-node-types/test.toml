@@ -1,0 +1,11 @@
+# The second node type leaves fields out.
+[[Server]]
+Pattern = "GET /api/2.1/clusters/list-node-types"
+Response.Body = '''
+{
+  "node_types": [
+    {"node_type_id": "r5d.large", "num_cores": 4, "memory_mb": 31232, "category": "Storage Optimized", "description": "r5d.large", "instance_type_id": "r5d.large"},
+    {"node_type_id": "m5.large", "num_cores": 2.5}
+  ]
+}
+'''

@@ -1,0 +1,38 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle deploy
+Bundle "crs_python_only" path: /Workspace/Users/[USERNAME]/.bundle/crs_python_only/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/crs_python_only/default/files...
+Created jobs.py_job
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit the task and remove a CLI default remotely
+
+=== Sync the job
+
+>>> uv run [UV_ARGS] -q [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[PY_JOB_ID]
+{
+  "status": "partial",
+  "files": null,
+  "changes": {
+    "resources.jobs.py_job": {
+      "max_concurrent_runs": {
+        "operation": "skip",
+        "reason": "the field is not written in the configuration"
+      },
+      "tasks[task_key='p1'].timeout_seconds": {
+        "operation": "skip",
+        "value": 77,
+        "reason": "defined outside the YAML configuration, such as by Python code"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.py_job",
+      "reason": "unapplied_changes"
+    }
+  ]
+}
+
+>>> diff.py resources.py.backup resources.py

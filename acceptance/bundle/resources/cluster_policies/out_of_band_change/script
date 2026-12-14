@@ -9,7 +9,7 @@ trap cleanup EXIT
 trace $CLI bundle deploy
 
 title "Plan is a no-op immediately after deploy"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 policy_id="$(read_id.py test_cluster_policy)"
 
@@ -24,7 +24,7 @@ trace $CLI cluster-policies edit --json '{"policy_id":"'"$policy_id"'","name":"m
 rm -f "$OUT_REQUESTS"
 
 title "Plan detects the drift"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Redeploy reconciles the policy back to the configured definition"
 trace $CLI bundle deploy
@@ -33,4 +33,4 @@ title "Verify the edit request restored the configured definition"
 trace print_requests.py //policies/clusters/edit
 
 title "Plan is a no-op again"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
