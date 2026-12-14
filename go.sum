@@ -71,8 +71,8 @@ github.com/databricks/sdk-go/auth v0.3.0 h1:SheK2PvlOep+sOKtOMvyJ4ZonfNoIhKOOi0r
 github.com/databricks/sdk-go/auth v0.3.0/go.mod h1:Y1K04Z2sNc7n0HyPADEGuvOAcCppm6ZNZQSZQA96RsI=
 github.com/databricks/sdk-go/clusterpolicies v0.13.0 h1:LJQillwhSiBMfUSBBBQ2/jmWWJTV2E0/JvsDlqhstss=
 github.com/databricks/sdk-go/clusterpolicies v0.13.0/go.mod h1:IwSk0FGodgcXLyagoLeXsnTLnMOUwGROzSava4aFEBQ=
-github.com/databricks/sdk-go/clusters v0.12.0 h1:n/29oxrXrWByki3Ph/TpUMPO8u4sMODJPWoQHEOtdag=
-github.com/databricks/sdk-go/clusters v0.12.0/go.mod h1:Zjta91HFTlHron1JC1bKbLQ+Y4Se3ZcWtUGGLQVht+A=
+github.com/databricks/sdk-go/clusters v0.11.0 h1:izgfu3bRxp+INA9gnOn/j6LQmPr1tJWltYqx3YLcXVI=
+github.com/databricks/sdk-go/clusters v0.11.0/go.mod h1:Zjta91HFTlHron1JC1bKbLQ+Y4Se3ZcWtUGGLQVht+A=
 github.com/databricks/sdk-go/core v0.2.0 h1:qfDOOJdkBdsPlVLppZOVHFZXog3lQSEJnDmfz18Y5Io=
 github.com/databricks/sdk-go/core v0.2.0/go.mod h1:7Ckau34bOsaZhHJE6r7ORNa+/kO33jIs6DfrJL6UbsM=
 github.com/databricks/sdk-go/files v0.13.0 h1:j95dLhKZF+FlhZHRKV4l95Ahj58IhLKx6GpYWouXd64=
@@ -81,8 +81,8 @@ github.com/databricks/sdk-go/lakeview v0.9.0 h1:jpv25qeDT1waYDjyLIR3zxuoGLGSzLfx
 github.com/databricks/sdk-go/lakeview v0.9.0/go.mod h1:uy3quXe7M+wF3J5K8Nd+ccMf2CGHZkr8wDuzSvNcSFM=
 github.com/databricks/sdk-go/notificationdestinations v0.9.0 h1:81e7mCPvvIe/7VGno6BBoupK6yWBMbOmQLG3NPHLdds=
 github.com/databricks/sdk-go/notificationdestinations v0.9.0/go.mod h1:kcLnzKHgFDIMc3tZOX9cDLcBU7jK47lwvnOc/ZuUJzo=
-github.com/databricks/sdk-go/oauth v0.11.0 h1:U0/OuJI2AjtNNQl2GAm+q6DHxt4gbAD/wGt3Yf7mLes=
-github.com/databricks/sdk-go/oauth v0.11.0/go.mod h1:8eNbgxirmsr8gqUrKkfA5X5I8tVraI1k8IiqmSW3Txw=
+github.com/databricks/sdk-go/oauth v0.10.0 h1:xEYPr3KNgkzL5hCSCxmNctNZmv0Cv/dHblao5/Yvz7Y=
+github.com/databricks/sdk-go/oauth v0.10.0/go.mod h1:8eNbgxirmsr8gqUrKkfA5X5I8tVraI1k8IiqmSW3Txw=
 github.com/databricks/sdk-go/options v0.4.0 h1:3cpUkjXHchODGNGMUTb5UbOTMslXT3xCui1h4Yoqk0w=
 github.com/databricks/sdk-go/options v0.4.0/go.mod h1:9KKoUNykV0Ig5g/DLNx/GREmkAMDxrmY+YMXtFS6ZXg=
 github.com/databricks/sdk-go/postgres v0.18.0 h1:MzDslB71LhhUvjgbiCzNN8Q8ZdSnhJyguPZWblZNOck=
