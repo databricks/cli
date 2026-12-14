@@ -11,10 +11,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 )
 
-// The first-answer wait and the budget are variables so that a test can widen
-// them: the test of a slow server runs on CI runners that can take longer than
-// the default wait to deliver the first answer.
-var (
+const (
 	// liveFirstAnswerWait is how long a call waits for the live source to answer
 	// its first request when a cached catalog is on disk to serve instead. It
 	// bounds a hung server. Once the server has answered, the call gets
@@ -24,12 +21,12 @@ var (
 	// liveBudget is how long a call may take in all when the bundled copy or a
 	// cached catalog can stand in for it.
 	liveBudget = 1500 * time.Millisecond
-)
 
-// liveBudgetNoStandIn is how long a call may take when nothing can stand in
-// for the live source (a pinned release, and no cache): a timeout is then a
-// failure, so it keeps the limit the release source had before.
-const liveBudgetNoStandIn = 5 * time.Second
+	// liveBudgetNoStandIn is how long a call may take when nothing can stand in
+	// for the live source (a pinned release, and no cache): a timeout is then a
+	// failure, so it keeps the limit the release source had before.
+	liveBudgetNoStandIn = 5 * time.Second
+)
 
 // liveTimeoutEnv overrides the live budget, as a Go duration, for tests and
 // slow networks. It replaces both the wait for the first answer and the total.
