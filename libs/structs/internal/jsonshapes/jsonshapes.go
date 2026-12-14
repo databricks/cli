@@ -1,4 +1,4 @@
-// Package jsonshapes is a corpus of struct shapes whose JSON behaviour is easy to get
+// Package jsonshapes is a corpus of struct shapes whose JSON behavior is easy to get
 // wrong, shared by the tests of the libs/structs packages.
 //
 // Each shape pairs a value with the fields encoding/json actually serializes for it, so a
@@ -13,7 +13,7 @@ import (
 	"strconv"
 )
 
-// Shape is one struct whose JSON behaviour a libs/structs package must match.
+// Shape is one struct whose JSON behavior a libs/structs package must match.
 type Shape struct {
 	// Name identifies the shape in test output.
 	Name string
@@ -35,7 +35,7 @@ type Shape struct {
 
 	// WalkGap, WalkTypeGap and DiffGap record what a package does today where it disagrees
 	// with encoding/json. They hold the exact current output, not merely a "this is broken"
-	// flag, so any change to the behaviour -- including a different wrong answer -- fails the
+	// flag, so any change to the behavior -- including a different wrong answer -- fails the
 	// package's test and forces the entry to be revisited. Nil means "must agree".
 	WalkGap     []string
 	WalkTypeGap []string

@@ -17,7 +17,7 @@ import (
 // disagreement between them and encoding/json is not latent the way it is for the config
 // types -- it is a field the plan cannot see or the state file cannot carry.
 //
-// assertJSONRoundTrip in serialize_test.go covers the neighbouring question, whether a
+// assertJSONRoundTrip in serialize_test.go covers the neighboring question, whether a
 // wrapper loses fields across Marshal -> Unmarshal. This covers whether the libs/structs
 // packages and encoding/json name and reach the same fields in the first place.
 

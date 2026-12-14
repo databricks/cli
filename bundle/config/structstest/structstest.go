@@ -261,11 +261,11 @@ func Check(t reflect.Type) (Report, error) {
 
 // jsonLeaves marshals v and returns its scalar leaves keyed by the structpath rendering of
 // their location, which is the dialect every libs/structs package speaks, plus the subset of
-// those leaves whose Go type marshalled itself as a scalar.
+// those leaves whose Go type marshaled itself as a scalar.
 // leafMarks records leaves that need a category of their own rather than a path-by-path
 // comparison.
 type leafMarks struct {
-	// selfMarshaling maps such a leaf to the Go type that marshalled itself.
+	// selfMarshaling maps such a leaf to the Go type that marshaled itself.
 	selfMarshaling map[string]string
 	// freeForm are leaves below an any field; freeFormField holds the any fields themselves.
 	freeForm      map[string]bool
@@ -370,7 +370,7 @@ func flatten(path *structpath.PathNode, typ reflect.Type, v any, out map[string]
 		if freeForm {
 			marks.freeForm[path.String()] = true
 		}
-		// A scalar on the wire whose Go type is a struct marshalled itself: the walkers
+		// A scalar on the wire whose Go type is a struct marshaled itself: the walkers
 		// cannot see inside it.
 		if typ != nil && typ.Kind() == reflect.Struct {
 			marks.selfMarshaling[path.String()] = typ.String()
@@ -484,7 +484,7 @@ func rawFieldType(typ reflect.Type, key string) reflect.Type {
 
 // skippedByTag reports whether the last segment of path names a field structaccess
 // refuses on purpose. The lookup goes through embedded structs, so a field promoted from
-// BaseResource is recognised too.
+// BaseResource is recognized too.
 func skippedByTag(typ reflect.Type, path *structpath.PathNode) bool {
 	nodes := path.AsSlice()
 	cur := typ
