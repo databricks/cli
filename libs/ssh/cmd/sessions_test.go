@@ -3,6 +3,7 @@ package ssh
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -75,7 +76,46 @@ func TestCleanupEndedSessions(t *testing.T) {
 
 func TestRecordSessionRun(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockSecretsAPI().EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "run-id", StringValue: "42"}).Return(nil)
+	secrets := m.GetMockSecretsAPI()
+	keep := secrets.EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "keep-run", StringValue: "true"}).Return(nil).Call
+	// The run ID goes last, so a scope the cleanup can delete has everything recorded.
+	secrets.EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "run-id", StringValue: "42"}).Return(nil).NotBefore(keep)
 
-	require.NoError(t, RecordSessionRun(t.Context(), m.WorkspaceClient, "s", 42))
+	require.NoError(t, RecordSessionRun(t.Context(), m.WorkspaceClient, "s", 42, true))
+}
+
+// A scope that can't be deleted keeps its session's local files, which still match it.
+func TestCleanupEndedSessionsKeepsFilesOfAScopeItCannotDelete(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.Set(t.Context(), env.HomeEnvVar(), home)
+	const user = "me@example.test"
+	files := writeSessionFiles(t, home, "air-ssh-ended")
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: user}, nil)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().ListScopesAll(mock.Anything).Return([]workspace.SecretScope{{Name: user + "-air-ssh-ended-ssh-tunnel-keys"}}, nil)
+	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(&workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte("1"))}, nil)
+	secrets.EXPECT().DeleteScope(mock.Anything, mock.Anything).Return(errors.New("permission denied"))
+
+	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", func(context.Context, int64) bool { return true })
+
+	for _, p := range files {
+		assert.FileExists(t, p)
+	}
+}
+
+// Without the scope list nothing tells a live session from an ended one, so nothing is deleted.
+func TestCleanupEndedSessionsDeletesNothingWithoutTheScopeList(t *testing.T) {
+	home := t.TempDir()
+	ctx := env.Set(t.Context(), env.HomeEnvVar(), home)
+	files := writeSessionFiles(t, home, "air-ssh-live")
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
+	m.GetMockSecretsAPI().EXPECT().ListScopesAll(mock.Anything).Return(nil, errors.New("unavailable"))
+
+	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", func(context.Context, int64) bool { return true })
+
+	for _, p := range files {
+		assert.FileExists(t, p)
+	}
 }

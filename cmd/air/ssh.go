@@ -71,8 +71,9 @@ type SSHTunnel struct {
 	DeleteScope func(ctx context.Context, w *databricks.WorkspaceClient, scope string)
 	// NotConnected reports whether a Connect error came before a session was established.
 	NotConnected func(err error) bool
-	// RecordRun stores the session's run ID in its scope, for CleanupEnded.
-	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error
+	// RecordRun stores the session's run ID in its scope, for CleanupEnded, and whether the run
+	// stays up after the user leaves a terminal session.
+	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64, keepRun bool) error
 	// CleanupEnded deletes the scopes and local files of earlier sessions whose runs have ended.
 	CleanupEnded func(ctx context.Context, w *databricks.WorkspaceClient)
 }
@@ -162,8 +163,8 @@ the workspace's limits; the default is set by the server).
 
 Without --time-limit, leaving a terminal session cancels its run. With
 --time-limit, the run's node stays up until that limit, even after the ssh client
-exits. A dropped connection or an IDE session also leaves the run up until its
-time limit. Arguments after -- are passed to the ssh client.
+exits. A dropped connection, a closed terminal or an IDE session also leaves the
+run up until its time limit. Arguments after -- are passed to the ssh client.
 
 Examples:
   # Open a terminal on the session's node.
@@ -349,7 +350,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
-	if err := tunnel.RecordRun(ctx, w, scope, runID); err != nil {
+	if err := tunnel.RecordRun(ctx, w, scope, runID, server.TimeLimitSet); err != nil {
 		// Only the later cleanup needs it: this session's scope then stays until deleted by hand.
 		log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
 	}
@@ -372,8 +373,9 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		return err
 	}
 	// A terminal session the user left, with no time limit of their own, is over: nothing else
-	// will use its run. A dropped connection keeps the run, since its work may still be there.
-	if server.IDE == "" && !server.TimeLimitSet && !sshConnectionDropped(err) {
+	// will use its run. A dropped connection or a closed terminal (ctx is canceled by SIGHUP or
+	// SIGTERM) keeps the run, since its work may still be there.
+	if server.IDE == "" && !server.TimeLimitSet && !sshConnectionDropped(err) && ctx.Err() == nil {
 		cancelSessionRun(ctx, w, runID, "whose session ended")
 		tunnel.DeleteScope(ctx, w, scope)
 		return err

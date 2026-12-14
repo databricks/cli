@@ -18,23 +18,33 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// sessionRunIDKey is the secret, in a session's scope, that names the run serving the session.
-const sessionRunIDKey = "run-id"
+// The secrets, in a session's scope, that name the run serving the session and say whether the
+// run stays up after its user leaves.
+const (
+	sessionRunIDKey   = "run-id"
+	sessionKeepRunKey = "keep-run"
+)
 
 const sessionCleanupTimeout = 30 * time.Second
 
 // RecordSessionRun stores the ID of the run that serves the session in the session's scope, so
-// CleanupEndedSessions can tell, from any machine, when the session is over.
+// CleanupEndedSessions can tell, from any machine, when the session is over, and whether the run
+// stays up after its user leaves, so a later session follows the same rule.
 //
 //deadcode:allow called by `air ssh` in cmd/air
-func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error {
+func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64, keepRun bool) error {
+	if err := keys.PutSecret(ctx, w, scope, sessionKeepRunKey, strconv.FormatBool(keepRun)); err != nil {
+		return err
+	}
+	// Last: CleanupEndedSessions keeps a scope with no run ID, so a scope it can delete is complete.
 	return keys.PutSecret(ctx, w, scope, sessionRunIDKey, strconv.FormatInt(runID, 10))
 }
 
 // CleanupEndedSessions deletes what the caller's earlier sessions named prefix* left behind once
 // their runs have ended: the secret scope, and on this machine the key pair, the known_hosts file
 // and the SSH config host. ended reports whether a run has ended. A scope with no recorded run
-// is kept, since its session may still be starting. Best effort, and bounded in time.
+// is kept, since its session may still be starting. Best effort, and bounded in time; a file that
+// can't be removed yet (on Windows, one a running ssh holds open) is tried again next time.
 //
 //deadcode:allow called by `air ssh` in cmd/air
 func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, prefix string, ended func(ctx context.Context, runID int64) bool) {

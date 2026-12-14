@@ -142,7 +142,7 @@ func TestSubmitRunSendsInteractive(t *testing.T) {
 	assert.Equal(t, int64(42), runID)
 }
 
-func TestCancelUnusedRun(t *testing.T) {
+func TestCancelSessionRun(t *testing.T) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	var canceled int64
@@ -313,8 +313,8 @@ func sessionFixtureInState(t *testing.T, calls *sessionCalls, connectErr error, 
 			calls.deleted = append(calls.deleted, scope)
 		},
 		NotConnected: func(error) bool { return notConnected },
-		RecordRun: func(_ context.Context, _ *databricks.WorkspaceClient, scope string, runID int64) error {
-			calls.recorded = append(calls.recorded, scope+"="+strconv.FormatInt(runID, 10))
+		RecordRun: func(_ context.Context, _ *databricks.WorkspaceClient, scope string, runID int64, keepRun bool) error {
+			calls.recorded = append(calls.recorded, fmt.Sprintf("%s=%d keep=%t", scope, runID, keepRun))
 			return nil
 		},
 		CleanupEnded: func(context.Context, *databricks.WorkspaceClient) {},
@@ -373,11 +373,11 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			name:       "user left the session",
 			connectErr: sessionEnded,
 			wantErr:    sessionEnded,
-			want:       sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
+			want:       sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
 		},
 		{
 			name: "user left cleanly",
-			want: sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
+			want: sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
 		},
 		{
 			// --time-limit keeps the run, for the work the user left in it.
@@ -385,20 +385,20 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			server:     SSHServer{TimeLimitSet: true},
 			connectErr: sessionEnded,
 			wantErr:    sessionEnded,
-			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=true"}},
 		},
 		{
 			// A dropped connection keeps the run, whose work may still be there.
 			name:       "connection dropped",
 			connectErr: dropped,
 			wantErr:    dropped,
-			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=false"}},
 		},
 		{
 			// An IDE reconnects through its own ProxyCommand, so its run stays.
 			name:   "IDE session",
 			server: SSHServer{IDE: "vscode"},
-			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=false"}},
 		},
 		{
 			name:      "submit fails",
@@ -411,7 +411,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			connectErr:   errors.New("the SSH server did not start within 1h0m0s"),
 			notConnected: true,
 			wantErr:      errors.New("the SSH server did not start within 1h0m0s"),
-			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
+			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
 		},
 		{
 			// The run ended on its own, for example an image without sshd: nothing to cancel.
@@ -420,7 +420,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			connectErr:   errors.New("run 42 ended (FAILED)"),
 			notConnected: true,
 			wantErr:      errors.New("run 42 ended (FAILED)"),
-			want:         sessionCalls{submitted: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
+			want:         sessionCalls{submitted: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -474,6 +474,24 @@ func TestRunSSHSessionDisabledWorkspaceCreatesNothing(t *testing.T) {
 	require.EqualError(t, err, sshNotEnabledMessage)
 	assert.Empty(t, ran)
 	assert.Equal(t, sessionCalls{}, calls)
+}
+
+// Closing the terminal (SIGHUP) ends ssh with a signal, not 255, but the user didn't choose to
+// leave: the run's work may still be there, so it stays.
+func TestRunSSHSessionClosedTerminalKeepsTheRun(t *testing.T) {
+	var calls sessionCalls
+	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	killed := exitError(t, 1)
+	tunnel.Connect = func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+		cancel()
+		return killed
+	}
+
+	err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
+
+	assert.Equal(t, killed, err)
+	assert.Equal(t, sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=false"}}, calls)
 }
 
 func TestRunSSHSessionInterrupted(t *testing.T) {

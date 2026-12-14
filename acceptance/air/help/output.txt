@@ -280,8 +280,8 @@ the workspace's limits; the default is set by the server).
 
 Without --time-limit, leaving a terminal session cancels its run. With
 --time-limit, the run's node stays up until that limit, even after the ssh client
-exits. A dropped connection or an IDE session also leaves the run up until its
-time limit. Arguments after -- are passed to the ssh client.
+exits. A dropped connection, a closed terminal or an IDE session also leaves the
+run up until its time limit. Arguments after -- are passed to the ssh client.
 
 Examples:
   # Open a terminal on the session's node.
