@@ -16,9 +16,18 @@ func TestFindTasksWithLocalLibrariesEnvironmentDependencies(t *testing.T) {
 		dep      string
 		expected int
 	}{
-		{"./dist/test.whl", 1},
-		{" azure-communication-email==1.0.0b1", 0},
-		{"com.databricks:spark-xml_2.12:0.17.0", 0},
+		{
+			dep:      "./dist/test.whl",
+			expected: 1,
+		},
+		{
+			dep:      " azure-communication-email==1.0.0b1",
+			expected: 0,
+		},
+		{
+			dep:      "com.databricks:spark-xml_2.12:0.17.0",
+			expected: 0,
+		},
 	} {
 		job := &resources.Job{}
 		job.Tasks = []jobs.Task{{TaskKey: "main", EnvironmentKey: "env"}}
