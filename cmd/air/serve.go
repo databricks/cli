@@ -235,12 +235,10 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	}
 
 	ready, err := serveVersion(ctx, w, cfg.Endpoint, entity, opts.watch, !jsonOut)
-	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut)
+	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut, nil)
 	if err != nil {
 		if stopped := stoppedWaiting(ctx, err); stopped != nil {
-			opts.timeout = resumeTimeout(stopped, opts.timeout, defaultServeTimeout)
-			resume = serveResumeCommand(w.Config.Profile, opts, version, jsonOut)
-			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, resume)
+			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, serveResumeCommand(w.Config.Profile, opts, version, jsonOut, stopped))
 		}
 		if errors.Is(err, errEndpointNotReady) {
 			return err
@@ -412,10 +410,11 @@ func stoppedBeforeServing(ctx context.Context, cfg *serveConfig, err error) erro
 }
 
 // serveResumeCommand is the command that waits for this update: the same config
-// (by absolute path, so it runs from any directory), overrides, flags, timeout,
-// output format and profile, with the version served, so a newer one registered
-// meanwhile isn't picked.
-func serveResumeCommand(profile string, opts serveOptions, version string, jsonOut bool) string {
+// (by absolute path, so it runs from any directory), overrides, flags, output
+// format and profile, with the version served, so a newer one registered
+// meanwhile isn't picked. The timeout is the same too, unless the run stopped
+// because it ran out: see resumeTimeoutArgs.
+func serveResumeCommand(profile string, opts serveOptions, version string, jsonOut bool, stopped error) string {
 	args := []string{serveCommandPath}
 	if opts.file != "" {
 		file := opts.file
@@ -434,9 +433,7 @@ func serveResumeCommand(profile string, opts serveOptions, version string, jsonO
 		args = append(args, "--endpoint-name", shellquote.BashArg(opts.endpoint))
 	}
 	args = append(args, "--model-version", shellquote.BashArg(version), "--watch")
-	if opts.timeout > 0 && opts.timeout != defaultServeTimeout {
-		args = append(args, "--timeout", opts.timeout.String())
-	}
+	args = append(args, resumeTimeoutArgs(stopped, opts.timeout, defaultServeTimeout)...)
 	if jsonOut {
 		args = append(args, "-o", "json")
 	}

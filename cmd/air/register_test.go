@@ -231,9 +231,8 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	assert.Equal(t, "TIMEOUT", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
 	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.qwen. Copying the weights continues")
-	assert.Contains(t, got.Error.Message, " --idempotency-key key-1")
 	// The timeout that ran out isn't repeated: it would run out again.
-	assert.NotContains(t, got.Error.Message, "--timeout")
+	assert.Contains(t, got.Error.Message, " --idempotency-key key-1 --timeout 1h0m0s -o json")
 	assert.Len(t, fake.requests(), 1)
 	assert.Empty(t, fake.finalizeRequests)
 }
@@ -331,18 +330,18 @@ func TestRegisterResumeCommand(t *testing.T) {
 	opts := registerOptions{file: "my register.yaml", overrides: []string{"engine.task=llm/v1/chat"}, ucModel: "main.models.other"}
 	assert.Equal(t,
 		"databricks air models register -f "+shellquote.BashArg(filepath.ToSlash(abs))+" --override 'engine.task=llm/v1/chat' --uc-model main.models.other --idempotency-key k-1 -p dev",
-		registerResumeCommand("dev", opts, "k-1", false))
+		registerResumeCommand("dev", opts, "k-1", false, nil))
 
 	assert.Equal(t,
 		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-2",
-		registerResumeCommand("", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", timeout: defaultRegisterTimeout}, "k-2", false))
+		registerResumeCommand("", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", timeout: defaultRegisterTimeout}, "k-2", false, nil))
 }
 
 func TestRegisterResumeCommandKeepsRetryTimeoutAndOutput(t *testing.T) {
 	opts := registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", retryFailedStaging: true, timeout: 3 * time.Hour}
 	assert.Equal(t,
 		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-3 --retry-failed-staging --timeout 3h0m0s -o json -p dev",
-		registerResumeCommand("dev", opts, "k-3", true))
+		registerResumeCommand("dev", opts, "k-3", true, nil))
 }
 
 func TestRegisterDryRunShowsTheKeyAndRetry(t *testing.T) {

@@ -295,12 +295,12 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	if err == nil {
 		return resp, nil
 	}
-	resume := registerResumeCommand(w.Config.Profile, opts, key, !show)
+	resume := registerResumeCommand(w.Config.Profile, opts, key, !show, nil)
 	if errors.Is(err, errStagingFailed) {
 		retry := opts
 		retry.retryFailedStaging = true
 		failed := fmt.Sprintf("copying the weights in %s into version %s of %s failed", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel)
-		command := registerResumeCommand(w.Config.Profile, retry, key, !show)
+		command := registerResumeCommand(w.Config.Profile, retry, key, !show, nil)
 		// The server doesn't say why a copy failed, and it can fail for reasons that
 		// aren't the files, so the files are what to check once a retry failed too.
 		// The flag is the only sign of a retry: the server's answer doesn't say whether
@@ -319,9 +319,7 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		case resp.weightsState() != "":
 			continuing = " Copying the weights continues meanwhile."
 		}
-		opts.timeout = resumeTimeout(stopped, opts.timeout, defaultRegisterTimeout)
-		resume = registerResumeCommand(w.Config.Profile, opts, key, !show)
-		return nil, fmt.Errorf("air models register %w while registering a version of %s.%s To continue, run:\n  %s", stopped, cfg.UCModel, continuing, resume)
+		return nil, fmt.Errorf("air models register %w while registering a version of %s.%s To continue, run:\n  %s", stopped, cfg.UCModel, continuing, registerResumeCommand(w.Config.Profile, opts, key, !show, stopped))
 	}
 	if _, ok := errors.AsType[*finalizeError](err); ok {
 		return nil, fmt.Errorf("finalizing version %s of %s failed: %w\n\nTo try again, run:\n  %s", stripControl(resp.ModelVersion), cfg.UCModel, err, resume)
@@ -349,9 +347,11 @@ func registrationProgress(cfg *registerConfig, resp *registerModelPackageRespons
 
 // registerResumeCommand is the command that continues this registration: the same
 // config (by absolute path, so it runs from any directory), overrides, flags,
-// timeout, output format and profile, with the registration's key. The inputs are
-// part of the request the key was first used with, so they must be repeated.
-func registerResumeCommand(profile string, opts registerOptions, key string, jsonOut bool) string {
+// output format and profile, with the registration's key. The inputs are part of
+// the request the key was first used with, so they must be repeated. The timeout
+// is the same too, unless the run stopped because it ran out: see
+// resumeTimeoutArgs.
+func registerResumeCommand(profile string, opts registerOptions, key string, jsonOut bool, stopped error) string {
 	args := []string{registerCommandPath}
 	if opts.file != "" {
 		file := opts.file
@@ -373,9 +373,7 @@ func registerResumeCommand(profile string, opts registerOptions, key string, jso
 	if opts.retryFailedStaging {
 		args = append(args, "--retry-failed-staging")
 	}
-	if opts.timeout > 0 && opts.timeout != defaultRegisterTimeout {
-		args = append(args, "--timeout", opts.timeout.String())
-	}
+	args = append(args, resumeTimeoutArgs(stopped, opts.timeout, defaultRegisterTimeout)...)
 	if jsonOut {
 		args = append(args, "-o", "json")
 	}
