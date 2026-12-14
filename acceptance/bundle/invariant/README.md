@@ -13,3 +13,15 @@ the update request instead of being cleared. Configs without `# CAN_REMOVE` only
 field's removal does not converge, tag it `# CANNOT_REMOVE` with a comment explaining the error or drift,
 rather than leaving a failing `# CAN_REMOVE`. The marker is matched with its `# ` prefix, so
 `# CANNOT_REMOVE` and prose that mentions the marker are neither stripped nor treated as a tag.
+
+The continue_293 test deploys with the current CLI on top of a deploy by the released v0.293.0 CLI.
+Locally it does not run that binary: `replay_cli293.py` rebuilds its deploy from
+`fixtures/continue_293/<config>.json`, which `capture_cli293.py` recorded from the binary: its
+requests with their responses, and the state files it left. The fixture pins the bundle files it was
+captured from, so after changing a config or a file in data/, or adding a config to the test, the test
+fails until you re-capture the fixture with the command it prints (`CAPTURE_293=1` runs the binary):
+
+    CAPTURE_293=1 go test ./acceptance -run 'TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=<config>$'
+
+Changing data/ affects every config; re-capture them all with `-run 'TestAccept/bundle/invariant/continue_293'`.
+On a real workspace (`CLOUD_ENV` set) the test still runs the binary.
