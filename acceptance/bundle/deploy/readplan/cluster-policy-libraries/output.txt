@@ -11,7 +11,7 @@
 >>> [CLI] bundle deploy --plan tmp.plan.json
 Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cluster-policy-libraries/default/files...
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //.internal/

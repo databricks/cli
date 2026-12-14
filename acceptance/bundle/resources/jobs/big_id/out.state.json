@@ -4,6 +4,13 @@
  "lineage": "[UUID]",
  "serial": 1,
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+    "content_hash": "[CONTENT_HASH]"
+   }
+  },
   "resources.jobs.foo": {
    "__id__": "[FOO_ID]",
    "state": {

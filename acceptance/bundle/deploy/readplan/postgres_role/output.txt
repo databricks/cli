@@ -9,7 +9,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Created postgres_branches.branch
 Created postgres_projects.project
 Created postgres_roles.role
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //roles
@@ -27,12 +27,6 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-  ~ content_hash:
-      - "[CONTENT_HASH][0]"
-      + "[CONTENT_HASH][1]"
-      @ ""
-
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

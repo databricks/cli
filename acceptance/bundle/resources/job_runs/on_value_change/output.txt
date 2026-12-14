@@ -103,30 +103,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy --plan tmp.plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default/files...
-Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
-
->>> print_requests.py //jobs/run-now
-
-=== re-adding it with an unchanged value does not re-fire
-
->>> [CLI] bundle plan
-update internal_files.bundle
-  ~ content_hash:
-      - "[FILE_HASH][2]"
-      + "[FILE_HASH][3]"
-      @ ""
-
-Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
-
->>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now
 
-=== reordering watches does not re-fire
+=== re-adding it with an unchanged value does not re-fire
 
 >>> [CLI] bundle plan
 update internal_files.bundle
@@ -137,13 +119,31 @@ update internal_files.bundle
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-value-change/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> print_requests.py //jobs/run-now
+
+=== reordering watches does not re-fire
+
+>>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[FILE_HASH][4]"
+      + "[FILE_HASH][5]"
+      @ ""
+
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
 === reordering the keys of a watched map does not re-fire
 
 >>> [CLI] bundle plan
 update internal_files.bundle
   ~ content_hash:
-      - "[FILE_HASH][3]"
-      + "[FILE_HASH][5]"
+      - "[FILE_HASH][4]"
+      + "[FILE_HASH][6]"
       @ ""
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
@@ -189,8 +189,8 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 >>> [CLI] bundle plan
 update internal_files.bundle
   ~ content_hash:
-      - "[FILE_HASH][6]"
-      + "[FILE_HASH][7]"
+      - "[FILE_HASH][7]"
+      + "[FILE_HASH][8]"
       @ ""
 
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
@@ -210,7 +210,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
     "action": "recreate",
     "reason": "immutable",
     "old": "[FILE_HASH][0]",
-    "new": "[FILE_HASH][8]"
+    "new": "[FILE_HASH][9]"
   },
   "result_state": {
     "action": "skip",
