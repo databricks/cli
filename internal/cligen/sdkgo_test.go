@@ -718,6 +718,158 @@ func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
 	assert.Empty(t, reason)
 }
 
+// fieldMask is a field mask of sdk-go, which it holds in a pointer.
+func fieldMask(goName string) *sdkgo.Field {
+	return &sdkgo.Field{Go: goName, Pointer: true, Type: sdkgo.JSONTypeFieldMask}
+}
+
+// fieldMaskPlanner is testPlanner with an UpdateWidget method, whose update_mask and
+// clear_mask sdk-go holds as field masks.
+func fieldMaskPlanner() *modularPlanner {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.UpdateWidgetRequest"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{
+			"id":          str("Id"),
+			"update_mask": fieldMask("UpdateMask"),
+			"clear_mask":  fieldMask("ClearMask"),
+		},
+	}
+	p.climod.Methods["widgets/v1.UpdateWidget"] = &climodMethod{
+		JoinKey:      "PATCH /api/2.0/widgets/{}",
+		PathParams:   []string{"id"},
+		Package:      "github.com/databricks/sdk-go/widgets/v1",
+		Constructor:  "NewClient",
+		Method:       "UpdateWidget",
+		Request:      "widgets/v1.UpdateWidgetRequest",
+		Response:     "widgets/v1.Widget",
+		RequestJSON:  true,
+		ResponseJSON: true,
+	}
+	p.byKey["PATCH /api/2.0/widgets/{}"] = p.climod.Methods["widgets/v1.UpdateWidget"]
+	return p
+}
+
+// updateWidget updates a widget, with update_mask as a positional argument that cli_v1
+// holds as a field mask in the query, and the --clear-mask flag of a string.
+func updateWidget() *MethodJSON {
+	id := idField()
+	updateMask := &FieldJSON{
+		Name:     "update_mask",
+		Required: true,
+		IsQuery:  true,
+		Entity:   &EntityJSON{IsFieldMask: true},
+	}
+	return &MethodJSON{
+		Name:     "Update",
+		Verb:     "PATCH",
+		Path:     "/api/2.0/widgets/{id}",
+		Request:  &EntityJSON{PascalName: "UpdateWidget"},
+		Response: &EntityJSON{PascalName: "Widget"},
+		AllFields: []*FieldJSON{
+			id,
+			updateMask,
+			{Name: "clear_mask", IsQuery: true, Entity: &EntityJSON{IsString: true}},
+		},
+		RequiredPositionalArguments:    []*FieldJSON{id, updateMask},
+		HasRequiredPositionalArguments: true,
+	}
+}
+
+// bodyUpdateMask makes update_mask of updateWidget a string of the body, which the
+// classic SDK sends as "" when nothing sets it.
+func bodyUpdateMask(m *MethodJSON) {
+	f := fieldNamed(m, "update_mask")
+	f.IsQuery = false
+	f.IsRequestBodyField = true
+	f.Entity = &EntityJSON{IsString: true}
+}
+
+func TestPlanSetsAFieldMaskFromAString(t *testing.T) {
+	plan, reason := fieldMaskPlanner().plan(testService(), updateWidget())
+	require.Empty(t, reason)
+
+	require.Len(t, plan.Args, 2)
+	assert.Equal(t, "UpdateMask", plan.Args[1].Climod.Go)
+	assert.Empty(t, plan.Args[1].GoType)
+	require.Len(t, plan.Flags, 1)
+	assert.Equal(t, "clear-mask", plan.Flags[0].Name)
+	assert.Equal(t, FlagFieldMask, plan.Flags[0].Kind)
+	assert.Empty(t, plan.Required)
+
+	m := updateWidget()
+	bodyUpdateMask(m)
+	plan, reason = fieldMaskPlanner().plan(testService(), m)
+	require.Empty(t, reason)
+	require.Len(t, plan.Args, 2)
+	assert.Equal(t, "UpdateMask", plan.Args[1].Climod.Go)
+	require.Len(t, plan.Required, 1)
+	assert.Equal(t, "UpdateMask", plan.Required[0].Climod.Go)
+	assert.Empty(t, plan.Required[0].GoType)
+}
+
+func TestPlanRefusesAFieldMask(t *testing.T) {
+	testCases := []struct {
+		name    string
+		change  func(*modularPlanner, *MethodJSON)
+		classic classicOnly
+	}{
+		{
+			name: "a flag that the classic command parses as a field mask",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "clear_mask").Entity = &EntityJSON{IsFieldMask: true}
+			},
+			classic: "flag --clear-mask is a field_mask, " +
+				"which the modular path doesn't parse yet",
+		},
+		{
+			name: "a field mask that sdk-go holds as a string",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.UpdateWidgetRequest"].Fields
+				fields["update_mask"] = str("UpdateMask")
+			},
+			classic: "positional argument update_mask: request field update_mask " +
+				"has type field_mask in the classic SDK and string in sdk-go",
+		},
+		{
+			name: "a field mask that sdk-go holds in a oneof",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.UpdateWidgetRequest"].Fields
+				fields["update_mask"].OneofVariant = "UpdateWidgetRequest_Mask_UpdateMask"
+			},
+			classic: "positional argument update_mask: " +
+				"request field update_mask is a member of a oneof",
+		},
+		{
+			name: "a string that sdk-go holds as a field mask in a oneof",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				bodyUpdateMask(m)
+				fields := p.climod.Schemas["widgets/v1.UpdateWidgetRequest"].Fields
+				fields["update_mask"].OneofVariant = "UpdateWidgetRequest_Mask_UpdateMask"
+			},
+			classic: "positional argument update_mask: " +
+				"request field update_mask is a member of a oneof",
+		},
+		{
+			name: "a flag of a number that sdk-go holds as a field mask",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "clear_mask").Entity = &EntityJSON{IsInt: true}
+			},
+			classic: "request field clear_mask has type int in the classic SDK " +
+				"and field_mask in sdk-go",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := fieldMaskPlanner()
+			m := updateWidget()
+			tc.change(p, m)
+			plan, reason := p.plan(testService(), m)
+			assert.Nil(t, plan)
+			assert.Equal(t, tc.classic, reason)
+		})
+	}
+}
+
 func TestPlanChecksThePromptsListMethod(t *testing.T) {
 	p := testPlanner()
 	p.climod.Methods["widgets/v1.ListWidgets"].ResponseJSON = false

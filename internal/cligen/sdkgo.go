@@ -115,8 +115,8 @@ type ModularPlan struct {
 	JSONSchema string
 
 	// Flags, Args and Required are the request fields that the flags and the positional
-	// arguments set, and the required scalar fields that the request sends as their zero
-	// value when nothing sets them, as the classic SDK sends them.
+	// arguments set, and the required scalar fields and field masks that the request
+	// sends as their zero value when nothing sets them, as the classic SDK sends them.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan
@@ -139,7 +139,8 @@ type FieldPlan struct {
 	// Climod is the field in climod's schema of the message that holds it.
 	Climod *sdkgo.Field
 
-	// GoType is the field's Go type, a scalar type or the climod key of an enum.
+	// GoType is the field's Go type, a scalar type or the climod key of an enum, or ""
+	// for a field mask.
 	GoType string
 }
 
@@ -155,6 +156,10 @@ const (
 
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
+
+	// FlagFieldMask sets a field mask from the comma-separated paths of a string flag,
+	// through sdkgo.SetFieldMask.
+	FlagFieldMask
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -441,8 +446,15 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		if fp.Climod.Pointer && fp.Climod.OneofVariant == "" && isScalar(fp.Climod) {
+		if !fp.Climod.Pointer || fp.Climod.OneofVariant != "" {
+			continue
+		}
+		switch {
+		case isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
+			plan.Required = append(plan.Required, fp)
+		case fp.Climod.Type == sdkgo.JSONTypeFieldMask:
+			// The classic SDK sends a field mask that nothing sets as "".
 			plan.Required = append(plan.Required, fp)
 		}
 	}
@@ -497,9 +509,13 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if reason := p.planScalar(&flag.FieldPlan); reason != "" {
 			return flag, reason
 		}
-		flag.Kind = FlagValue
-		if mf.Pointer {
+		switch {
+		case mf.Type == sdkgo.JSONTypeFieldMask:
+			flag.Kind = FlagFieldMask
+		case mf.Pointer:
 			flag.Kind = FlagPtr
+		default:
+			flag.Kind = FlagValue
 		}
 	}
 	return flag, ""
@@ -507,11 +523,16 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 
 // planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field:
 // a flag of pflag, flags.PtrVar and fmt.Sscan then parse it as the classic command does.
+// It also takes an sdk-go field mask that cli_v1 holds as a field mask or a string, which
+// sdkgo.SetFieldMask sets from the string, and leaves its Go type empty.
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
 		if reason := wellKnownMismatch(*fp); reason != "" {
 			return reason
+		}
+		if e.IsFieldMask {
+			return ""
 		}
 		return classicOnlyf(
 			"request field %s is a %s, %s", fp.Field.Name, fp.Climod.Type, wellKnownUnparsed)
@@ -523,6 +544,9 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return p.planEnum(fp)
 	}
 	classic := classicGoType(e)
+	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeFieldMask {
+		return ""
+	}
 	sdkGo := goType(fp.Climod)
 	if classic == "" || classic != sdkGo {
 		if classic == "" {
@@ -534,9 +558,10 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
-// wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
-// or a field mask. sdk-go's types for them are core/types.Time, Duration and
-// FieldMask[T], which the modular commands don't parse from a string yet.
+// wellKnownUnparsed ends the reason of a command whose input is a timestamp or a
+// duration, or whose flag is a field mask that the classic command parses in RunE.
+// sdk-go's types for them are core/types.Time, Duration and FieldMask[T], which the
+// modular commands parse from a string only for a field mask's argument or string flag.
 const wellKnownUnparsed = "which the modular path doesn't parse yet"
 
 // planEnum sets fp's Go type to its sdk-go enum, when the sdk-go field holds an enum
@@ -565,8 +590,11 @@ func wellKnownMismatch(fp FieldPlan) classicOnly {
 	case e.IsFieldMask:
 		want = sdkgo.JSONTypeFieldMask
 	}
-	if fp.Climod.Type != want || fp.Climod.OneofVariant != "" {
+	if fp.Climod.Type != want {
 		return typeMismatch(fp.Field.Name, string(want), describe(fp.Climod))
+	}
+	if fp.Climod.OneofVariant != "" {
+		return classicOnlyf("request field %s is a member of a oneof", fp.Field.Name)
 	}
 	return ""
 }
