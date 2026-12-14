@@ -555,6 +555,36 @@ func TestResolveHostToProfileReadsProfileHostAsLogin(t *testing.T) {
 			wantErr:     "no profile for host",
 		},
 		{
+			name:        "escaped key names the workspace in the URL",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?%6F=ws-1002",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "escaped key names the workspace in the profile host",
+			profileHost: "https://h.test/?%6F=ws-1002",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "repeated w parameter hides the workspace in the URL",
+			profileHost: "https://h.test/?w=abc",
+			host:        "https://h.test/?w=&w=xyz",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "workspace_id that is not a number in the URL",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?workspace_id=ws-1002",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "repeated account_id parameter hides the account in the URL",
+			profileHost: "https://h.test/?a=acc-1",
+			host:        "https://h.test/?account_id=&account_id=acc-2",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
 			name:        "no workspace in the profile host",
 			profileHost: "https://h.test",
 			host:        "https://h.test/?o=1001",
