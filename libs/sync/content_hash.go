@@ -6,27 +6,20 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"hash"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/vfs"
 )
 
-// File kinds written into the content hash. A notebook's remote name can
-// differ from its local one, so turning a file into a notebook changes the
-// sync.
-const (
-	contentHashKindFile     byte = 'f'
-	contentHashKindNotebook byte = 'n'
-)
-
 // ContentHash returns a hex SHA-256 over the local files that a sync with opts
-// would upload: their slash-separated paths relative to opts.LocalRoot, their
-// kind and their bytes. It ignores modification times and the remote path and
-// makes no workspace API call of its own, so the same selected files hash the
-// same on any machine. Which files are selected still follows the local Git
+// would upload: their slash-separated paths relative to opts.LocalRoot, the
+// names sync gives them relative to the remote path, and their bytes. It
+// ignores modification times and the remote path itself and makes no
+// workspace API call of its own, so the same selected files hash the same on
+// any machine. Which files are selected still follows the local Git
 // configuration, such as global excludes, as it does for sync. A LocalRoot
 // backed by the workspace file system, as bundles use on DBR, reads files
 // through it.
@@ -55,53 +48,45 @@ func ContentHash(ctx context.Context, opts SyncOptions) (string, error) {
 	return hashFiles(ctx, opts.LocalRoot, files)
 }
 
-// hashFiles hashes files in the order of their relative paths, so the result
-// doesn't depend on the order they are listed in.
+// hashFiles hashes the files the way a sync with no previous snapshot maps
+// them, in the order of their local paths, so the result doesn't depend on the
+// order they are listed in.
+//
+// The snapshot state leaves out a file whose notebook type can't be read, such
+// as a .ipynb with invalid JSON, and fails when two files map to the same
+// remote name, as sync does. Except for a file removed since it was listed, an
+// incremental sync still keeps the remote copy of an unreadable file that an
+// earlier sync uploaded, which a hash of the local tree can't see.
 func hashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string, error) {
-	sorted := slices.Clone(files)
-	slices.SortFunc(sorted, func(a, b fileset.File) int {
-		return strings.Compare(a.Relative, b.Relative)
-	})
-
-	// Sync refuses a tree where two files map to the same remote name, so the
-	// hash does too. Without the previous snapshot, this sees only collisions
-	// between files whose notebook type can be read.
-	if _, err := NewSnapshotState(sorted); err != nil {
+	state, err := NewSnapshotState(files)
+	if err != nil {
 		return "", err
 	}
 
+	localNames := make([]string, 0, len(state.LocalToRemoteNames))
+	for localName := range state.LocalToRemoteNames {
+		localNames = append(localNames, localName)
+	}
+	slices.Sort(localNames)
+
 	h := sha256.New()
-	for i := range sorted {
+	for _, localName := range localNames {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		f := &sorted[i]
 
-		isNotebook, err := f.IsNotebook()
-		if err != nil {
-			// Sync uploads no file whose notebook type it can't read: a .ipynb
-			// with invalid JSON, a file it lacks permission to read, any other
-			// read error, or a file removed since it was listed. None is hashed.
-			// Except for a removed file, an incremental sync still keeps such a
-			// file's remote copy if an earlier sync uploaded it, which a hash of
-			// the local tree can't see.
-			continue
-		}
-		kind := contentHashKindFile
-		if isNotebook {
-			kind = contentHashKindNotebook
-		}
-
-		sum, err := fileSHA256(root, f.Relative)
+		sum, err := fileSHA256(root, localName)
 		if err != nil {
 			return "", err
 		}
 
-		// The path is length-prefixed and the kind and digest have fixed sizes,
-		// so two different file sets can't produce the same byte stream.
-		h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(f.Relative))))
-		h.Write([]byte(f.Relative))
-		h.Write([]byte{kind})
+		// The remote name tells a notebook from a plain file: a notebook loses
+		// its extension, and a .ipynb, the only kind that keeps it (as a
+		// Designer notebook), is never a plain file. Both names are
+		// length-prefixed and the digest has a fixed size, so two different file
+		// sets can't produce the same byte stream.
+		writeLengthPrefixed(h, localName)
+		writeLengthPrefixed(h, state.LocalToRemoteNames[localName])
 		h.Write(sum)
 	}
 
@@ -109,6 +94,11 @@ func hashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func writeLengthPrefixed(h hash.Hash, s string) {
+	h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(s))))
+	h.Write([]byte(s))
 }
 
 func fileSHA256(root vfs.Path, name string) ([]byte, error) {
