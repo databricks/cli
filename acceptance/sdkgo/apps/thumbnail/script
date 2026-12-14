@@ -1,6 +1,6 @@
 $CLI apps create myapp >> LOG.setup 2>&1
 
-# KD-24: a thumbnail whose canonical base64 the modular command sends: a line break or a
+# KD-31: a thumbnail whose canonical base64 the modular command sends: a line break or a
 # space between groups of 4 characters, nonzero padding bits, and empty, which it leaves
 # out. The test server takes the empty one, which the real server refuses on either SDK.
 title "update with a thumbnail that the server decodes from other base64 text"
@@ -9,7 +9,7 @@ trace $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail
 trace $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWNobyBoaR=="}}'
 trace $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": ""}}'
 
-# KD-25: a thumbnail that the server refuses, which the modular command refuses before it
+# KD-32: a thumbnail that the server refuses, which the modular command refuses before it
 # sends a request: unpadded, URL-safe, and a line break inside a group of 4 characters.
 title "update with a thumbnail that the server refuses"
 {
