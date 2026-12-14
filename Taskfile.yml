@@ -471,6 +471,11 @@ tasks:
       - .github/labeler-test-only.yml
       # bundle/internal/schema TestRequiredAnnotationsForNewFields reads these.
       - bundle/internal/schema/annotations*.yml
+      # internal/cligen TestModularCommandsHaveSDKGoCases reads these.
+      - .codegen/sdk-go-coverage.txt
+      - acceptance/test.toml
+      - acceptance/script.prepare
+      - acceptance/sdkgo/**
     generates:
       - test-output-unit-root.json
     cmds:
