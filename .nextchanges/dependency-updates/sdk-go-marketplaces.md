@@ -1,1 +1,1 @@
-* Add `github.com/databricks/sdk-go/marketplaces` v0.9.0, used by the `consumer-fulfillments`, `consumer-installations`, `consumer-personalization-requests` and `consumer-providers` commands with `DATABRICKS_CLI_GO_SDK=modular`.
+* Add `github.com/databricks/sdk-go/marketplaces` v0.9.0, used by the `consumer-fulfillments`, `consumer-installations`, `consumer-personalization-requests` and `consumer-providers` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8850](https://github.com/databricks/cli/pull/8850))
