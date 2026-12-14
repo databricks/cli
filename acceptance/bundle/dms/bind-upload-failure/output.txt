@@ -44,3 +44,22 @@ Run 'bundle deploy' to deploy changes to your workspace
   "kept": "[JOB_ID]",
   "upload_failed": null
 }
+
+=== A history upload failure only warns the unbind, but fails its version
+
+>>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 500 0 1
+
+>>> [CLI] bundle deployment unbind kept
+Warn: Failed to record deployment history for unbind: recording operation for resources.jobs.kept: Fault injected by test.
+
+>>> print_requests.py --dms //complete --oneline
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete", "body": {"completion_reason": "VERSION_COMPLETE_FAILURE"}}
+
+=== Remote state no longer contains the unbound resource
+
+>>> [CLI] bundle summary -o json
+{
+  "history_failed": "[JOB_ID]",
+  "kept": null,
+  "upload_failed": null
+}
