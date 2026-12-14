@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/mattn/go-isatty"
+	"golang.org/x/term"
 )
 
 // Bubble Tea sizes a program only from a real terminal output. Anywhere else
@@ -295,6 +296,26 @@ func fallbackWindowSize(ctx context.Context, w io.Writer) *tea.WindowSizeMsg {
 		height = n
 	}
 	return &tea.WindowSizeMsg{Width: width, Height: height}
+}
+
+// teaStartSize returns the window size a program drawing to w starts with: size
+// when given, else the fallback size, else the terminal's size as Bubble Tea
+// reads it. It is 0, 0 when none is known.
+func teaStartSize(ctx context.Context, w io.Writer, size *tea.WindowSizeMsg) (width, height int) {
+	if size == nil {
+		size = fallbackWindowSize(ctx, w)
+	}
+	if size != nil {
+		return size.Width, size.Height
+	}
+	if !isBubbleTeaTerminal(w) {
+		return 0, 0
+	}
+	width, height, err := term.GetSize(int(w.(*os.File).Fd()))
+	if err != nil {
+		return 0, 0
+	}
+	return width, height
 }
 
 // isBubbleTeaTerminal reports whether Bubble Tea can size w: it must be an

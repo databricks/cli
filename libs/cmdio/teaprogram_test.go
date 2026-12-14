@@ -431,3 +431,15 @@ func TestFallbackWindowSize(t *testing.T) {
 	invalid := env.Set(env.Set(ctx, "COLUMNS", "0"), "LINES", "wide")
 	assert.Equal(t, &tea.WindowSizeMsg{Width: 80, Height: 24}, fallbackWindowSize(invalid, FakeTTY(&bytes.Buffer{})))
 }
+
+func TestTeaStartSize(t *testing.T) {
+	ctx := t.Context()
+	w, h := teaStartSize(ctx, io.Discard, &tea.WindowSizeMsg{Width: 70, Height: 25})
+	assert.Equal(t, []int{70, 25}, []int{w, h}, "an explicit size wins")
+
+	w, h = teaStartSize(env.Set(env.Set(ctx, "COLUMNS", "90"), "LINES", "30"), FakeTTY(io.Discard), nil)
+	assert.Equal(t, []int{90, 30}, []int{w, h}, "a terminal Bubble Tea cannot size takes the fallback")
+
+	w, h = teaStartSize(ctx, io.Discard, nil)
+	assert.Equal(t, []int{0, 0}, []int{w, h}, "a writer that is not a terminal has no size")
+}
