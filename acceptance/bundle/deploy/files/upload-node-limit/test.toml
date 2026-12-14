@@ -1,0 +1,3 @@
+EnvMatrix.DMS = [""]
+
+Badness = "A folder at its child-node limit (403 MAX_CHILD_NODE_SIZE_EXCEEDED) is reported as a permission problem, the same as a real permission denial, and the API error is not shown. The error should say the folder has too many items."
