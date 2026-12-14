@@ -726,6 +726,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 
 		// The classic SDK sends a required bytes field that is empty as "", and sdk-go
 		// leaves it out of the request, which an update takes as keeping its value.
+		{{- /* The error names the request field, as the --json diagnostic does, since
+		       an empty positional argument and --json without the field both reach the
+		       check. */}}
 		{{- range $mod.RequiredBytes }}
 		if len({{.Target}}) == 0 {
 			return errors.New("invalid {{.Field.Name}}: must not be empty")
