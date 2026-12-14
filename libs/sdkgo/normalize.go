@@ -2,7 +2,6 @@ package sdkgo
 
 import (
 	"encoding/base64"
-	"fmt"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -89,11 +88,9 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 		fieldPath := path.Append(dyn.Key(name))
 		nv, fieldDiags := n.field(f, pair.Value, fieldPath)
 		if f.Base64 != nil && nv.Kind() == dyn.KindString {
-			var d *diag.Diagnostic
-			nv, d = canonicalBase64(f.Base64, nv, fieldPath)
-			if d != nil {
-				fieldDiags = fieldDiags.Append(*d)
-			}
+			var base64Diags diag.Diagnostics
+			nv, base64Diags = canonicalBase64(f.Base64, nv, fieldPath)
+			fieldDiags = fieldDiags.Extend(base64Diags)
 		}
 		diags = diags.Extend(fieldDiags)
 		// Skip the field if it cannot be normalized.
@@ -109,27 +106,19 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 // text of a bytes field, which sdk-go's UnmarshalJSON decodes back to them. The classic
 // command sends the text as the user gives it, and decode takes the text that the
 // field's server takes, so the server decodes the same bytes from either request. It
-// fails on text that decode refuses, and on text without bytes, which sdk-go leaves out
-// of the request where the classic command sends it.
+// fails on text that decode refuses. An empty field stays empty, which sdk-go leaves
+// out; the command refuses an empty required one (RequiredBytes in cligen).
 func canonicalBase64(
 	decode func(string) ([]byte, error), v dyn.Value, path dyn.Path,
-) (dyn.Value, *diag.Diagnostic) {
+) (dyn.Value, diag.Diagnostics) {
 	b, err := decode(v.MustString())
-	var reason string
-	switch {
-	case err != nil:
-		reason = err.Error()
-	case len(b) == 0:
-		reason = "must not be empty"
-	default:
-		return dyn.NewValue(base64.StdEncoding.EncodeToString(b), v.Locations()), nil
+	if err != nil {
+		diags := diag.Errorf("invalid %s: %s", path, err)
+		diags[0].Locations = v.Locations()
+		diags[0].Paths = dyn.ToStructPaths(path)
+		return dyn.InvalidValue, diags
 	}
-	return dyn.InvalidValue, &diag.Diagnostic{
-		Severity:  diag.Error,
-		Summary:   fmt.Sprintf("invalid %s: %s", path, reason),
-		Locations: v.Locations(),
-		Paths:     dyn.ToStructPaths(path),
-	}
+	return dyn.NewValue(base64.StdEncoding.EncodeToString(b), v.Locations()), nil
 }
 
 // dict normalizes a map, where items and ref give the type of its values.

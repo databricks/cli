@@ -596,9 +596,9 @@ const base64EmptyTaken = "which doesn't send an empty one that its server takes"
 
 // undecodedJSONBytes returns why --json can't set a bytes field of climod's schema key,
 // or of the messages that it holds, as the field's server takes it, or "". The mapping
-// that renderMapping writes gives each field of base64Decoders its decoder, and
-// normalizeMessage of libs/sdkgo decodes no list or map of bytes and refuses an empty
-// bytes field, which the servers of emptyBytesTaken take.
+// that renderMapping writes gives each field of base64Decoders its decoder,
+// normalizeMessage of libs/sdkgo decodes no list or map of bytes, and sdk-go doesn't send
+// the empty value that the servers of emptyBytesTaken take.
 func (p *modularPlanner) undecodedJSONBytes(
 	key, prefix string, seen map[string]bool,
 ) classicOnly {
@@ -666,8 +666,8 @@ var base64Decoders = map[string]string{
 
 // emptyBytesTaken holds the fields of base64Decoders whose server takes an empty value in
 // a JSON body, keyed alike. sdk-go leaves an empty bytes field out of the request, where
-// the classic command sends "", so the modular command refuses one, and a command whose
-// --json sets such a field stays classic-only until sdk-go sends "".
+// the classic command sends "", so a command whose --json sets such a field stays
+// classic-only until sdk-go sends "".
 var emptyBytesTaken = map[string]bool{
 	// The AI Gateway server takes an empty etag in the body of a create.
 	"aigateway/v1.McpService.etag":           true,

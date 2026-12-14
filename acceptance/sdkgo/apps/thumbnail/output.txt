@@ -10,6 +10,9 @@
 >>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWNobyBoaR=="}}
 {}
 
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": ""}}
+{}
+
 === update with a thumbnail that the server refuses
 
 === Recorded requests of the known differences

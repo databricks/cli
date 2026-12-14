@@ -30,6 +30,15 @@
   "path": "/api/2.0/apps/myapp/thumbnail",
   "body": {
     "app_thumbnail": {
+      "thumbnail": ""
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
       "thumbnail": "ZWNobyBoaQ"
     }
   }
@@ -49,15 +58,6 @@
   "body": {
     "app_thumbnail": {
       "thumbnail": "ZWN\nobyBoaQ=="
-    }
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/apps/myapp/thumbnail",
-  "body": {
-    "app_thumbnail": {
-      "thumbnail": ""
     }
   }
 }
