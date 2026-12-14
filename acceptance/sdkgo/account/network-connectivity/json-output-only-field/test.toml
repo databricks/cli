@@ -14,7 +14,7 @@ Response.Body = '''
 {
   "rule_id": "rule-1",
   "network_connectivity_config_id": "ncc-1",
-  "resource_id": "sa",
-  "group_id": "blob"
+  "group_id": "blob",
+  "connection_state": "PENDING"
 }
 '''

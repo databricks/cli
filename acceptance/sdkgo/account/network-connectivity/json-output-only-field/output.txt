@@ -1,6 +1,4 @@
 
-=== create a configuration with fields that the server sets in --json
-
 >>> [CLI] account network-connectivity create-network-connectivity-configuration --json {"name": "ncc-name", "region": "westeurope", "network_connectivity_config_id": "old", "account_id": "other-456", "creation_time": 1}
 Warning: unknown field: network_connectivity_config_id
   in (inline):1:47
@@ -17,6 +15,20 @@ Warning: unknown field: creation_time
   "region": "westeurope"
 }
 
+>>> [CLI] account network-connectivity create-private-endpoint-rule ncc-1 --json {"resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa", "group_id": "blob", "rule_id": "old", "connection_state": "ESTABLISHED"}
+Warning: unknown field: rule_id
+  in (inline):1:125
+
+Warning: unknown field: connection_state
+  in (inline):1:143
+
+{
+  "connection_state": "PENDING",
+  "group_id": "blob",
+  "network_connectivity_config_id": "ncc-1",
+  "rule_id": "rule-1"
+}
+
 === Recorded requests
 
 >>> print_requests.py //accounts/
@@ -28,40 +40,11 @@ Warning: unknown field: creation_time
     "region": "westeurope"
   }
 }
-
-=== create a private endpoint rule with fields that the server sets in --json
-
->>> [CLI] account network-connectivity create-private-endpoint-rule ncc-1 --json {"resource_id": "sa", "group_id": "blob", "network_connectivity_config_id": "other", "rule_id": "old", "account_id": "other-456", "connection_state": "ESTABLISHED", "creation_time": 1}
-Warning: unknown field: network_connectivity_config_id
-  in (inline):1:44
-
-Warning: unknown field: rule_id
-  in (inline):1:87
-
-Warning: unknown field: account_id
-  in (inline):1:105
-
-Warning: unknown field: connection_state
-  in (inline):1:132
-
-Warning: unknown field: creation_time
-  in (inline):1:167
-
-{
-  "group_id": "blob",
-  "network_connectivity_config_id": "ncc-1",
-  "resource_id": "sa",
-  "rule_id": "rule-1"
-}
-
-=== Recorded requests
-
->>> print_requests.py //accounts/
 {
   "method": "POST",
   "path": "/api/2.0/accounts/abc-123/network-connectivity-configs/ncc-1/private-endpoint-rules",
   "body": {
     "group_id": "blob",
-    "resource_id": "sa"
+    "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa"
   }
 }

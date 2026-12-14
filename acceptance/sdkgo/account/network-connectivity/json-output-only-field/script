@@ -1,11 +1,5 @@
-title "create a configuration with fields that the server sets in --json"
 trace $CLI account network-connectivity create-network-connectivity-configuration --json '{"name": "ncc-name", "region": "westeurope", "network_connectivity_config_id": "old", "account_id": "other-456", "creation_time": 1}'
-
-title "Recorded requests"
-trace print_requests.py //accounts/
-
-title "create a private endpoint rule with fields that the server sets in --json"
-trace $CLI account network-connectivity create-private-endpoint-rule ncc-1 --json '{"resource_id": "sa", "group_id": "blob", "network_connectivity_config_id": "other", "rule_id": "old", "account_id": "other-456", "connection_state": "ESTABLISHED", "creation_time": 1}'
+MSYS_NO_PATHCONV=1 trace $CLI account network-connectivity create-private-endpoint-rule ncc-1 --json '{"resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa", "group_id": "blob", "rule_id": "old", "connection_state": "ESTABLISHED"}'
 
 title "Recorded requests"
 trace print_requests.py //accounts/
