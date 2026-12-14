@@ -66,9 +66,15 @@ func InvalidCloudError(cloud, source string) error {
 
 // InvalidWorkspaceIDError explains how to fix a non-numeric workspace ID.
 func InvalidWorkspaceIDError(id, source string) error {
-	advice := fmt.Sprintf("Set %s in the profile to the number after ?o= in the workspace URL", ProfileKeyWorkspaceID)
-	if source == FlagWorkspaceID {
+	var advice string
+	switch source {
+	case FlagWorkspaceID:
 		advice = fmt.Sprintf("Pass a numeric ID with %s, or omit it", FlagWorkspaceID)
+	case WorkspaceIDFromConfig:
+		// The SDK value wins over the profile, so the profile key can't fix it.
+		advice = "Fix or unset DATABRICKS_WORKSPACE_ID"
+	default:
+		advice = fmt.Sprintf("Set %s in the profile to the number after ?o= in the workspace URL", ProfileKeyWorkspaceID)
 	}
 	return fmt.Errorf("the workspace ID %q (from %s) must contain only digits. %s", id, source, advice)
 }

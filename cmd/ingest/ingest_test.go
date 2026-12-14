@@ -70,15 +70,37 @@ func TestRawHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
 	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
 }
 
-func TestRunWorkspaceIDFlagMustMatchProfile(t *testing.T) {
-	cmd := newRunCommand(t, "[]")
-	cmdctx.WorkspaceClient(cmd.Context()).Config.WorkspaceID = "42"
-	require.NoError(t, cmd.Flags().Set("workspace-id", "1"))
-	err := run(cmd, []string{"main.default.events"}, "", "[]", "", "1", "", "")
-	exitErr, ok := errors.AsType[*zb.ExitError](err)
-	require.True(t, ok, "%v", err)
-	assert.Equal(t, zb.ExitConfig, exitErr.Code)
-	assert.ErrorContains(t, err, "does not match the workspace ID 42 of the workspace configuration. Remove --workspace-id, or use a profile for workspace 1")
+func TestRunWorkspaceIDFlagMustMatchConfiguredID(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		profile string
+		want    string
+	}{
+		{
+			name:    "workspace_id in the profile",
+			profile: "[P]\nworkspace_id = 42\n",
+			want:    "does not match the workspace ID 42 from profile key workspace_id. Remove --workspace-id, or use a profile for workspace 1",
+		},
+		{
+			name:    "workspace ID set by the SDK",
+			profile: "[P]\nhost = https://ws.test\n",
+			want:    "does not match the workspace ID 42 from the workspace configuration. Remove --workspace-id, or use a profile for workspace 1",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte(tc.profile), 0o600))
+			cmd := newRunCommand(t, "[]")
+			cfg := cmdctx.WorkspaceClient(cmd.Context()).Config
+			cfg.Profile, cfg.ConfigFile, cfg.WorkspaceID = "P", path, "42"
+			require.NoError(t, cmd.Flags().Set("workspace-id", "1"))
+			err := run(cmd, []string{"main.default.events"}, "", "[]", "", "1", "", "")
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, zb.ExitConfig, exitErr.Code)
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
 }
 
 func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {

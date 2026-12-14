@@ -274,6 +274,8 @@ func TestInvalidWorkspaceIDErrorAdviceFollowsSource(t *testing.T) {
 	assert.ErrorContains(t, flagErr, "Pass a numeric ID with --workspace-id")
 	profileErr := InvalidWorkspaceIDError("abc", ProfileKeySource(ProfileKeyWorkspaceID))
 	assert.ErrorContains(t, profileErr, "Set workspace_id in the profile to the number after ?o=")
+	configErr := InvalidWorkspaceIDError("abc", WorkspaceIDFromConfig)
+	assert.ErrorContains(t, configErr, "Fix or unset DATABRICKS_WORKSPACE_ID")
 }
 
 func TestRejectedCredentialsTextIsShared(t *testing.T) {

@@ -462,12 +462,7 @@ func endpointSettings(ctx context.Context, cfg *config.Config, endpoint, workspa
 	if workspaceID != "" {
 		parts.workspaceID, parts.workspaceIDSource = workspaceID, zb.FlagWorkspaceID
 	} else if cfg.WorkspaceID != "" {
-		// The SDK also sets cfg.WorkspaceID from the host metadata or from
-		// DATABRICKS_WORKSPACE_ID, so only the profile file shows where it came from.
-		parts.workspaceID, parts.workspaceIDSource = cfg.WorkspaceID, zb.WorkspaceIDFromConfig
-		if profileValue(ctx, cfg, zb.ProfileKeyWorkspaceID) == cfg.WorkspaceID {
-			parts.workspaceIDSource = zb.ProfileKeySource(zb.ProfileKeyWorkspaceID)
-		}
+		parts.workspaceID, parts.workspaceIDSource = cfg.WorkspaceID, configWorkspaceIDSource(ctx, cfg)
 	}
 	if region != "" {
 		parts.region, parts.regionSource = region, zb.FlagRegion
@@ -482,14 +477,20 @@ func endpointSettings(ctx context.Context, cfg *config.Config, endpoint, workspa
 	return parts
 }
 
+// configWorkspaceIDSource names where cfg.WorkspaceID came from. The SDK also
+// sets it from the host metadata or from DATABRICKS_WORKSPACE_ID, so only the
+// profile file shows whether the profile gave it.
+func configWorkspaceIDSource(ctx context.Context, cfg *config.Config) string {
+	if profileValue(ctx, cfg, zb.ProfileKeyWorkspaceID) == cfg.WorkspaceID {
+		return zb.ProfileKeySource(zb.ProfileKeyWorkspaceID)
+	}
+	return zb.WorkspaceIDFromConfig
+}
+
 // mismatchedWorkspaceIDError is the exit 10 error for a --workspace-id that
 // differs from the workspace ID of the configuration.
 func mismatchedWorkspaceIDError(ctx context.Context, cfg *config.Config, flagID string) error {
-	from := zb.WorkspaceIDFromConfig
-	if profileValue(ctx, cfg, zb.ProfileKeyWorkspaceID) == cfg.WorkspaceID {
-		from = "the profile"
-	}
-	return fmt.Errorf("the workspace ID %s from %s does not match the workspace ID %s of %s. Remove %s, or use a profile for workspace %s", flagID, zb.FlagWorkspaceID, cfg.WorkspaceID, from, zb.FlagWorkspaceID, flagID)
+	return fmt.Errorf("the workspace ID %s from %s does not match the workspace ID %s from %s. Remove %s, or use a profile for workspace %s", flagID, zb.FlagWorkspaceID, cfg.WorkspaceID, configWorkspaceIDSource(ctx, cfg), zb.FlagWorkspaceID, flagID)
 }
 
 // profileValue returns the value of key in the current profile. The SDK config
