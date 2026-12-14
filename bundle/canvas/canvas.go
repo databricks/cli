@@ -75,7 +75,10 @@ func Render(w io.Writer, data Data) error {
 		Bundle:     data.Bundle,
 	}
 	if data.Plan != nil {
-		plan := planForPage(data.Plan)
+		plan, err := planForPage(data.Plan)
+		if err != nil {
+			return err
+		}
 		embedded.Plan = &plan
 	}
 

@@ -107,6 +107,76 @@ func TestRenderWithPlanLeavesOutSensitiveValues(t *testing.T) {
 	assert.Equal(t, "after", secret.Changes["comment"].New)
 }
 
+// The plan does not redact a credential that is given in plain text. The page
+// leaves it out, also where it is inside a block that is added as a whole.
+func TestRenderWithPlanLeavesOutPlaintextCredentials(t *testing.T) {
+	type openAIConfig struct {
+		APIKey string `json:"openai_api_key_plaintext"`
+		Base   string `json:"openai_api_base"`
+	}
+	plan := &deployplan.Plan{
+		Plan: map[string]*deployplan.PlanEntry{
+			"resources.model_serving_endpoints.chat": {
+				Action: deployplan.Update,
+				Changes: deployplan.Changes{
+					"config.served_entities[0].external_model.openai_config.openai_api_key_plaintext": {
+						Action: deployplan.Update, Old: "old-key", New: "new-key",
+					},
+					"config.served_entities[1]": {
+						Action: deployplan.Update,
+						New: map[string]any{
+							"name": "second",
+							"external_model": map[string]any{
+								"openai_config": openAIConfig{APIKey: "nested-key", Base: "https://api.test"},
+							},
+						},
+					},
+					"config.traffic_config.routes[0].traffic_percentage": {
+						Action: deployplan.Update, Old: 100, New: 50,
+					},
+				},
+			},
+		},
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, Render(&buf, Data{Command: "bundle plan", Bundle: map[string]any{}, Plan: plan}))
+	page := buf.String()
+
+	for _, key := range []string{"old-key", "new-key", "nested-key"} {
+		assert.NotContains(t, page, key)
+	}
+
+	var got struct {
+		Plan struct {
+			Plan map[string]struct {
+				Changes map[string]struct{ Old, New any }
+			}
+		}
+	}
+	require.NoError(t, json.Unmarshal([]byte(embeddedData(t, page)), &got))
+	changes := got.Plan.Plan["resources.model_serving_endpoints.chat"].Changes
+
+	key := changes["config.served_entities[0].external_model.openai_config.openai_api_key_plaintext"]
+	assert.Equal(t, "[redacted]", key.Old)
+	assert.Equal(t, "[redacted]", key.New)
+
+	// The rest of the block is still there.
+	assert.Equal(t, map[string]any{
+		"name": "second",
+		"external_model": map[string]any{
+			"openai_config": map[string]any{
+				"openai_api_key_plaintext": "[redacted]",
+				"openai_api_base":          "https://api.test",
+			},
+		},
+	}, changes["config.served_entities[1]"].New)
+
+	percentage := changes["config.traffic_config.routes[0].traffic_percentage"]
+	assert.InDelta(t, 100, percentage.Old, 0)
+	assert.InDelta(t, 50, percentage.New, 0)
+}
+
 func TestMaskKeepsWhatCarriesNoSecret(t *testing.T) {
 	assert.Nil(t, mask(nil))
 	assert.Empty(t, mask(""))
