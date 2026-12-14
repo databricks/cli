@@ -136,6 +136,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return t.otherHosts.RoundTrip(req)
 	}
 
+	keepDecodeError(req.Context(), nil)
 	accept := req.Header.Get("Accept")
 	ex := &exchange{request: req, asksForJSON: accept == "" || accept == "application/json"}
 	opts, err := requestOptions(ex)
@@ -146,6 +147,11 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.maskAuthorization {
 		ctx = logger.NewContext(ctx, maskingLogger{Logger: logger.Get(ctx)})
 	}
+	// The classic client sets the Contents of responded to the body without reading it, once
+	// it got a response that it doesn't turn into an error, so any error after that is the
+	// decode's below.
+	var responded struct{ Contents io.ReadCloser }
+	opts = append(opts, httpclient.WithResponseUnmarshal(&responded))
 	// The classic client decodes the response to a request for JSON, as it decodes that of a
 	// classic call, to make the classic error for a body that isn't JSON; sdk-go then decodes
 	// the bytes it read. Any other response it hands back undecoded: the unread stream, or a
@@ -166,8 +172,10 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	// Only sdk-go knows whether the call reads the body, so it also gets a body that the
 	// classic client failed to decode, such as that of a delete, which neither SDK reads.
-	if err == nil || isDecodeError(err) {
-		keepDecodeError(ctx, err)
+	if err == nil || responded.Contents != nil {
+		if err != nil {
+			keepDecodeError(ctx, err)
+		}
 		if ex.asksForJSON {
 			body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
 		}
@@ -178,7 +186,6 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// The classic client turns an error status into an error, which sdk-go makes from the
 	// response itself.
 	if _, ok := errors.AsType[*apierr.APIError](err); ok && ex.response != nil && ex.response.StatusCode >= http.StatusBadRequest {
-		keepDecodeError(ctx, nil)
 		// The classic client reads an error body it streams without closing it.
 		_ = ex.response.Body.Close()
 		ex.response.Body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
@@ -217,17 +224,10 @@ func unwrapTransportError(err error) error {
 	return err
 }
 
-// isDecodeError reports whether err is the classic client's error decoding a 2xx body that
-// isn't JSON, which WithResponseUnmarshal returns once the response is read.
-func isDecodeError(err error) bool {
-	_, syntaxErr := errors.AsType[*json.SyntaxError](err)
-	return syntaxErr || errors.Is(err, httpclient.ErrHTMLContent)
-}
-
 type decodeErrorKey struct{}
 
-// decodeErrorSlot holds the classic client's error decoding the latest 2xx body that
-// transport handed sdk-go on a context, or nil when that body decoded.
+// decodeErrorSlot holds the classic client's error decoding the body of the latest request
+// that transport sent through the classic client on a context, or nil when it had none.
 type decodeErrorSlot struct {
 	mu  sync.Mutex
 	err error

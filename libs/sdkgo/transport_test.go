@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -598,6 +600,69 @@ func TestOptionsMaskSecondaryTokenInDecodeError(t *testing.T) {
 	// The classic request log masks the header under a key that its canonical key doesn't match.
 	assert.Contains(t, classic.err, "> * X-Databricks-Azure-Sp-Management-Token: management-secret\n")
 	assert.Equal(t, strings.ReplaceAll(classic.err, "management-secret", "REDACTED"), modular.err)
+}
+
+// visitorFailureCredentials authenticates a request with a token, and fails each attempt at
+// getPolicyPath from the failFrom-th on with an error that wraps a JSON syntax error, as a
+// token source that can't parse its token does.
+type visitorFailureCredentials struct {
+	failFrom int32
+	attempts *atomic.Int32
+}
+
+func (visitorFailureCredentials) Name() string { return "visitor-failure" }
+
+func (c visitorFailureCredentials) Configure(context.Context, *config.Config) (credentials.CredentialsProvider, error) {
+	return credentials.CredentialsProviderFn(func(r *http.Request) error {
+		if r.URL.Path != getPolicyPath || c.attempts.Add(1) < c.failFrom {
+			r.Header.Set("Authorization", "Bearer test-token")
+			return nil
+		}
+		var token any
+		return fmt.Errorf("parse token: %w", json.Unmarshal([]byte("oops"), &token))
+	}), nil
+}
+
+func TestOptionsReturnVisitorErrorLikeClassic(t *testing.T) {
+	policy := respond(http.StatusOK, nil, `{"policy_id": "a-policy"}`)
+	unavailable := respond(http.StatusServiceUnavailable, nil,
+		`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "try again"}`)
+	testCases := []struct {
+		name     string
+		failFrom int32
+		handlers []http.HandlerFunc
+	}{
+		{
+			name:     "first attempt",
+			failFrom: 1,
+			handlers: []http.HandlerFunc{policy},
+		},
+		{
+			name:     "attempt after a retried 503",
+			failFrom: 2,
+			handlers: []http.HandlerFunc{unavailable, policy},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			attempts := &atomic.Int32{}
+			w, _ := clients(t, server, &databricks.Config{
+				Credentials: visitorFailureCredentials{failFrom: tc.failFrom, attempts: attempts},
+			})
+
+			var classic, modular callResult
+			classicRequests := server.record(func() { classic = resultOf(getPolicyClassic(t.Context(), w)) }, tc.handlers...)
+			attempts.Store(0)
+			modularRequests := server.record(func() { modular = modularResult(t, w, getPolicyModular) }, tc.handlers...)
+
+			assert.Contains(t, classic.err, "parse token: invalid character 'o' looking for beginning of value")
+			assert.Len(t, classicRequests, int(tc.failFrom-1))
+			assert.Len(t, modularRequests, int(tc.failFrom-1))
+			assert.Equal(t, classic, modular)
+		})
+	}
 }
 
 // deadlineTransport records whether the context of each request at createPath has a deadline.
