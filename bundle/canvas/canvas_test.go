@@ -37,9 +37,11 @@ func TestRenderEmbedsData(t *testing.T) {
 	page := buf.String()
 
 	assert.True(t, strings.HasPrefix(page, "<!doctype html>"))
-	// The styles and the script are inlined as they are.
-	assert.Contains(t, page, "<style>\n"+pageCSS+"\n</style>")
-	assert.Contains(t, page, "<script>\n"+pageJS+"\n</script>")
+	// The styles and the script are inlined as they are. The line endings
+	// around them are those of the template, which git may check out with
+	// "\r\n".
+	assert.Contains(t, page, pageCSS)
+	assert.Contains(t, page, pageJS)
 
 	var got map[string]any
 	require.NoError(t, json.Unmarshal([]byte(embeddedData(t, page)), &got))
