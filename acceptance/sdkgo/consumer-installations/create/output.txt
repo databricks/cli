@@ -13,7 +13,7 @@
   }
 }
 
-=== A personalized listing without a fulfilled personalization request
+=== A personalized listing
 
 >>> musterr [CLI] consumer-installations create [UUID][2] --catalog-name retail_forecasts
 Error: Listing [UUID][2] is personalized and has no fulfilled personalization request.
