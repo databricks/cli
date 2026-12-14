@@ -284,7 +284,7 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 // RecordFailure records that a resource did not apply, so the history says why rather than
 // leaving the resource out. resourceID is the id it had before the failure.
 func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, cause error) {
-	if !db.RecordsHistory() {
+	if !db.RecordsHistory() || !dms.IsRecorded(resourceKey) {
 		return
 	}
 
@@ -348,7 +348,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 	case WritingDeploymentHistoryOnly:
 		db.Data.State[key] = entry
 		db.stateIDs[key] = newID
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -363,7 +363,8 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 			return err
 		}
 		db.stateIDs[key] = newID
-		if buf := db.operationBuffer; buf != nil {
+		// The state file alone keeps an entry the service can't record (see dms.IsRecorded).
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -400,7 +401,7 @@ func (db *DeploymentState) DeleteState(ctx context.Context, key string, inProgre
 		return nil
 	case WritingDeploymentHistoryOnly:
 		delete(db.Data.State, key)
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			buf.RecordOperation(ctx, key, inProgress, deletedID, nil)
 		}
 		delete(db.stateIDs, key)
@@ -410,7 +411,7 @@ func (db *DeploymentState) DeleteState(ctx context.Context, key string, inProgre
 		if err := appendJSONLine(db.walFile, WALEntry{Key: key}); err != nil {
 			return err
 		}
-		if buf := db.operationBuffer; buf != nil {
+		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
 			buf.RecordOperation(ctx, key, inProgress, deletedID, nil)
 		}
 		delete(db.stateIDs, key)

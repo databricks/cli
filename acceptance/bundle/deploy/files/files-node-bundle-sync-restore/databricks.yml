@@ -1,0 +1,17 @@
+bundle:
+  name: files-node
+
+# The test's logs are written into the bundle directory; keep them out of the files' hash.
+sync:
+  exclude:
+    - LOG.*
+
+resources:
+  jobs:
+    foo:
+      name: foo
+      tasks:
+        - task_key: t
+          existing_cluster_id: "0101-120000-aaaaaaaa"
+          notebook_task:
+            notebook_path: ./notebook.py

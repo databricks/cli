@@ -79,13 +79,13 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 		}
 		// Registers the node that bundle deploy syncs the files with, so the plan shows the sync.
 		// Stdout redirected to a file in the bundle's directory is the saved plan, which the
-		// files' content hash leaves out.
+		// node leaves out.
 		stdout, _ := os.Stdout.Stat()
 		bundle.ApplyContext(ctx, b, files.PlanSync(stdout))
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted
 		}
-		plan := phases.RunPlan(ctx, b)
+		plan := phases.RunPlan(ctx, b, stdout)
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted
 		}

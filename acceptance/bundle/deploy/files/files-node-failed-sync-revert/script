@@ -1,0 +1,21 @@
+cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Edit two files; the upload of one fails, so the deploy stops partway through the sync"
+trace update_file.py lib.py '"a"' '"b"'
+trace update_file.py notebook.py '"notebook"' '"edited"'
+fault.py "POST /api/2.0/workspace-files/import-file/**/files/lib.py" 400 0 1 INVALID_PARAMETER_VALUE
+trace musterr $CLI bundle deploy &> LOG.failed_deploy
+MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/notebook
+
+title "Revert both edits: the hash is the deployed one, but the sync snapshot still has the failed sync"
+trace update_file.py lib.py '"b"' '"a"'
+trace update_file.py notebook.py '"edited"' '"notebook"'
+trace $CLI bundle plan
+
+title "The deploy uploads the reverted notebook"
+trace $CLI bundle deploy
+MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/notebook
+trace $CLI bundle plan

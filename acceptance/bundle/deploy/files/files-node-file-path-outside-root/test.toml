@@ -1,0 +1,7 @@
+RecordRequests = true
+
+# One token for root_path and file_path: the permissions of the two are set in parallel, so
+# their order varies; the output asserts how many are set before and after the upload.
+[[Repls]]
+Old = '/permissions/directories/\d+'
+New = '/permissions/directories/[DIR_ID]'

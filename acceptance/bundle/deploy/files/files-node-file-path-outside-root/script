@@ -1,0 +1,13 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve &> LOG.destroy
+    MSYS_NO_PATHCONV=1 $CLI workspace delete --recursive "/Workspace/Users/$CURRENT_USER_NAME/files-node-outside-files" &> LOG.cleanup || true
+}
+trap cleanup EXIT
+
+title "A first deploy: the root permissions skip the missing file_path, and the files node sets them once its sync created it, before the job"
+trace $CLI bundle deploy
+trace print_requests.py --summary //permissions/directories //files-node-outside-files/notebook //jobs/create
+
+title "A second deploy finds file_path and sets its permissions with the root's"
+trace $CLI bundle deploy
+trace print_requests.py --summary //permissions/directories //files-node-outside-files/notebook //jobs/create

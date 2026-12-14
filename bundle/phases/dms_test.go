@@ -100,6 +100,21 @@ func TestStagedOperationsLeavesOutUntouchedResources(t *testing.T) {
 	}, staged)
 }
 
+// The service has no type for the files node yet and rejects a version that stages it.
+func TestStagedOperationsLeavesOutFilesNode(t *testing.T) {
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
+		"resources.jobs.touched":          {Action: deployplan.Create},
+		"resources.internal_files.bundle": {Action: deployplan.Create},
+	}}
+
+	staged, err := stagedOperations(plan)
+	require.NoError(t, err)
+
+	assert.Equal(t, []bundledeployments.StagedOperation{
+		{ResourceKey: "jobs.touched", ActionType: bundledeployments.OperationActionTypeOperationActionTypeCreate},
+	}, staged)
+}
+
 func TestStagedOperationsEmptyPlan(t *testing.T) {
 	staged, err := stagedOperations(&deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{}})
 	require.NoError(t, err)

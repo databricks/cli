@@ -29,6 +29,12 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	if b.IsImmutableFolder() || b.IsSourceLinkedDeployment() {
 		return nil
 	}
+	// The deployment metadata service has no type for the node yet (see dms.FilesStateKey), so
+	// where it holds the state, the node would be planned as a create on every deploy. The deploy
+	// uploads the files with files.Upload instead.
+	if b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
+		return nil
+	}
 
 	opts, err := GetSyncOptions(ctx, b)
 	if err != nil {
@@ -54,28 +60,60 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	return nil
 }
 
-// withoutPlanFile leaves the plan file out of the files to hash. "bundle plan -o json > plan.json"
-// in the bundle's directory writes the plan into the files it hashes, empty while it hashes them
-// and filled once it is done, so "bundle deploy --plan plan.json" would otherwise always find the
-// files changed. The sync still uploads the plan file, as it uploads any other file.
-func withoutPlanFile(b *bundle.Bundle, files []fileset.File, planFile os.FileInfo) []fileset.File {
-	if planFile == nil || !planFile.Mode().IsRegular() {
-		return files
+// PlanSync returns a mutator that registers resources.internal_files.bundle, the node whose
+// create or update syncs the bundle's files to workspace.file_path, so plan and deploy show
+// and apply the sync like any resource.
+//
+// planFile is the plan "bundle plan" writes, if it is a file, which the content hash leaves out:
+// "bundle plan -o json > plan.json" in the bundle's directory writes the plan into the files it
+// plans, empty while it hashes them. The deploy passes nil, so the hash it records covers every
+// file it syncs.
+func PlanSync(planFile os.FileInfo) bundle.Mutator {
+	return &planSync{planFile: planFile}
+}
+
+// ContentHashWithoutPlan is the content hash of the files PlanSync registered, leaving out
+// planFile, as "bundle plan" did when it wrote it. A deploy of that plan compares it with the
+// plan's hash.
+func ContentHashWithoutPlan(ctx context.Context, b *bundle.Bundle, planFile os.FileInfo) (string, error) {
+	opts, err := GetSyncOptions(ctx, b)
+	if err != nil {
+		return "", err
 	}
-	return slices.DeleteFunc(slices.Clone(files), func(f fileset.File) bool {
-		// Compare sizes first, so that only the few files the plan file could be are read.
-		if size, ok := f.Size(); !ok || size != planFile.Size() {
-			return false
+	return sync.HashFiles(ctx, opts.LocalRoot, withoutPlanFile(b, b.Files, planFile))
+}
+
+// GetSyncOptionsWithoutPlan is GetSyncOptions with planFile excluded, when it is one of the
+// synced files, for "bundle plan" to tell whether files other than its own output still need a sync.
+func GetSyncOptionsWithoutPlan(ctx context.Context, b *bundle.Bundle, planFile os.FileInfo) (*sync.SyncOptions, error) {
+	opts, err := GetSyncOptions(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range b.Files {
+		if isPlanFile(b, f, planFile) {
+			// A leading slash anchors the gitignore-style pattern at the sync root.
+			opts.Exclude = append(slices.Clone(opts.Exclude), "/"+f.Relative)
+			break
 		}
-		info, err := os.Stat(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
-		return err == nil && os.SameFile(info, planFile)
+	}
+	return opts, nil
+}
+
+func withoutPlanFile(b *bundle.Bundle, files []fileset.File, planFile os.FileInfo) []fileset.File {
+	return slices.DeleteFunc(slices.Clone(files), func(f fileset.File) bool {
+		return isPlanFile(b, f, planFile)
 	})
 }
 
-// PlanSync returns a mutator that registers resources.internal_files.bundle, the node whose
-// create or update syncs the bundle's files to workspace.file_path, so plan and deploy show
-// and apply the sync like any resource. planFile is the plan the command writes or deploys, if
-// it is a file; its content is left out of the node's content hash.
-func PlanSync(planFile os.FileInfo) bundle.Mutator {
-	return &planSync{planFile: planFile}
+func isPlanFile(b *bundle.Bundle, f fileset.File, planFile os.FileInfo) bool {
+	if planFile == nil || !planFile.Mode().IsRegular() {
+		return false
+	}
+	// Compare sizes first, so that only the few files the plan file could be are opened.
+	if size, ok := f.Size(); !ok || size != planFile.Size() {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
+	return err == nil && os.SameFile(info, planFile)
 }

@@ -586,7 +586,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 		}
 
-		// LoadPlanFromFile read it above, so a failed stat only leaves the file in the files' hash.
+		// LoadPlanFromFile read it above, so a failed stat only leaves the file in the synced files.
 		var planFile os.FileInfo
 		if opts.ReadPlanPath != "" {
 			planFile, _ = os.Stat(opts.ReadPlanPath)

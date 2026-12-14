@@ -11,7 +11,7 @@ trace print_requests.py --summary //files/notebook //jobs/create
 
 title "With no edits the plan shows no files change"
 trace $CLI bundle plan
-trace $CLI bundle plan -o json | jq '.plan["resources.internal_files.bundle"].action'
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
 
 title "A deploy without edits writes no workspace files"
 trace $CLI bundle deploy
@@ -20,7 +20,7 @@ trace print_requests.py --summary --sort //files-node/default/files
 title "After editing one file the plan shows the files update"
 trace update_file.py lib.py '"a"' '"b"'
 trace $CLI bundle plan
-trace $CLI bundle plan -o json | jq '.plan["resources.internal_files.bundle"].action'
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
 
 title "The deploy uploads only the edited file"
 trace $CLI bundle deploy

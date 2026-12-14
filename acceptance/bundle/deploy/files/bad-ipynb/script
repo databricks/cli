@@ -2,17 +2,22 @@ cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
 trap cleanup EXIT
 envsubst < databricks.yml.tmpl > databricks.yml
 R="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/zz-bad-ipynb-${UNIQUE_NAME}/default"
-VALID_NOTEBOOK="$(cat n.ipynb)"
 trace $CLI bundle deploy
 trace list_notebook
+# An exact copy, under .databricks, which sync skips: rewriting the text would change its line
+# endings on Windows, and with them the files' content hash.
+cp n.ipynb .databricks/n.ipynb.valid
 
 title "Break the notebook JSON and redeploy"
 trace echo '{"cells": [' > n.ipynb
 trace musterr $CLI bundle deploy
 trace list_notebook
 
-title "Restore the notebook with an mtime older than its last upload and redeploy"
-printf '%s\n' "$VALID_NOTEBOOK" > n.ipynb
+title "Restore a valid notebook with new content and an mtime older than its last upload, and redeploy"
+# The content changes the files' hash; the old mtime hides the change from the incremental sync,
+# so the deploy falls back to a full sync.
+cp .databricks/n.ipynb.valid n.ipynb
+trace update_file.py n.ipynb 'print(1)' 'print(2)'
 trace setmtime.py "2000-01-01 00:00:00.0" n.ipynb
 trace $CLI bundle deploy
 trace list_notebook

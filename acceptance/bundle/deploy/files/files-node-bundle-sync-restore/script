@@ -1,0 +1,18 @@
+cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+
+title "Edit a file and upload it with bundle sync, outside a deploy"
+trace update_file.py lib.py '"a"' '"b"'
+$CLI bundle sync &> LOG.sync
+MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/lib.py
+
+title "Restore the deployed content: its hash is the deployed one, but the sync snapshot has the edit"
+trace update_file.py lib.py '"b"' '"a"'
+trace $CLI bundle plan
+
+title "The deploy uploads the restored file"
+trace $CLI bundle deploy
+MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/lib.py
+trace $CLI bundle plan

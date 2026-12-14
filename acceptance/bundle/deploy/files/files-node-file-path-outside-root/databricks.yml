@@ -1,0 +1,23 @@
+bundle:
+  name: files-node-outside
+
+workspace:
+  # Outside root_path, so the root's permissions don't cover it and a first deploy creates it
+  # only when the files node syncs.
+  file_path: /Workspace/Users/${workspace.current_user.userName}/files-node-outside-files
+
+permissions:
+  - level: CAN_MANAGE
+    user_name: ${workspace.current_user.userName}
+  - level: CAN_VIEW
+    group_name: users
+
+resources:
+  jobs:
+    foo:
+      name: foo
+      tasks:
+        - task_key: t
+          existing_cluster_id: "0101-120000-aaaaaaaa"
+          notebook_task:
+            notebook_path: ./notebook.py

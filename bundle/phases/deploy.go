@@ -79,14 +79,6 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, ou
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(applyCtx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
 	b.FileCounts = filesResult.Counts
-	// The root permissions skipped a file_path that was missing before the sync created it.
-	// Under the root path it takes the root's permissions instead.
-	ws := b.Config.Workspace
-	if entry, ok := plan.Plan[deployplan.FilesKey]; ok && filesResult.Synced && len(b.Config.Permissions) > 0 &&
-		(entry.Action == deployplan.Create || entry.Action == deployplan.Recreate) &&
-		!strings.HasPrefix(ws.FilePath, strings.TrimSuffix(ws.RootPath, "/")+"/") {
-		bundle.ApplyContext(ctx, b, permissions.ApplyWorkspaceRootPermissions())
-	}
 	if !filesResult.Synced && errors.Is(filesResult.Err, fs.ErrPermission) {
 		for _, d := range permissions.ReportPossiblePermissionDenied(ctx, b, b.Config.Workspace.FilePath) {
 			logdiag.LogDiag(ctx, d)
@@ -141,6 +133,16 @@ func withFilesSync(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan,
 	opts.OutputHandler = outputHandler
 	cmdio.LogProgress(ctx, fmt.Sprintf("Uploading bundle files to %s...", opts.RemotePath))
 	ctx = dresources.WithFilesSyncOptions(ctx, *opts)
+	// The root permissions skipped a file_path that was missing before the sync created it, so
+	// they are set right after the create, before the resources that run its files. Under the root
+	// path it takes the root's permissions instead. No other node runs meanwhile: they all wait
+	// for the files node.
+	ws := b.Config.Workspace
+	if len(b.Config.Permissions) > 0 && !strings.HasPrefix(ws.FilePath, strings.TrimSuffix(ws.RootPath, "/")+"/") {
+		ctx = dresources.WithFilesCreatedHook(ctx, func(ctx context.Context) error {
+			return permissions.ApplyWorkspaceRootPermissions().Apply(ctx, b).Error()
+		})
+	}
 	return dresources.WithFilesSyncResult(ctx, result), nil
 }
 
@@ -149,7 +151,7 @@ func withFilesSync(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan,
 // bundle's own directory is one such change, so this warns instead of failing.
 // It fails when the plan's sync no longer fits the bundle: the bundle stopped copying its files
 // (immutable or source-linked), or moved them, while the plan's resources point at the old copy.
-func syncCurrentFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) error {
+func syncCurrentFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, planFile os.FileInfo) error {
 	planned, inPlan, err := plannedFiles(b, plan)
 	if err != nil {
 		return err
@@ -167,11 +169,30 @@ func syncCurrentFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployp
 	if inPlan && planned.RemotePath != node.RemotePath {
 		return fmt.Errorf("the plan syncs the bundle's files to %s, but workspace.file_path is now %s; run \"bundle plan\" again and deploy the new plan", planned.RemotePath, node.RemotePath)
 	}
-	if planned.ContentHash == node.ContentHash {
-		return nil
+	// "bundle plan" left planFile out of its hash (see files.PlanSync).
+	withoutPlan, err := files.ContentHashWithoutPlan(ctx, b, planFile)
+	if err != nil {
+		return err
 	}
-	logdiag.LogDiag(ctx, diag.Warningf("the bundle's files changed since the plan was made; deploying the current files")[0])
+	switch {
+	case !inPlan:
+		logdiag.LogDiag(ctx, diag.Warningf("the plan has no entry for the bundle's files, as a plan made by an earlier CLI version or while the bundle didn't copy them; deploying the current files")[0])
+	case planned.ContentHash == node.ContentHash:
+		return nil
+	case planned.ContentHash == withoutPlan:
+		// Only the plan file is new to the files: sync it too, so the state records the files
+		// as they are in the workspace.
+	default:
+		logdiag.LogDiag(ctx, diag.Warningf("the bundle's files changed since the plan was made; deploying the current files")[0])
+	}
 
+	return syncFilesInPlan(b, plan)
+}
+
+// syncFilesInPlan makes the plan's files node sync the files as files.PlanSync registered them:
+// it adds the node when the plan lacks it, and turns a skip into an update.
+func syncFilesInPlan(b *bundle.Bundle, plan *deployplan.Plan) error {
+	node := b.Config.Resources.Files[resources.FilesResourceKey]
 	value, err := json.Marshal(dresources.FilesState{RemotePath: node.RemotePath, ContentHash: node.ContentHash})
 	if err != nil {
 		return err
@@ -188,6 +209,26 @@ func syncCurrentFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployp
 	}
 	entry.NewState = &structvar.StructVarJSON{Value: value}
 	return nil
+}
+
+// syncPendingFilesInPlan turns a skipped files node into an update when the local sync snapshot
+// still has changes to sync. The content hash matches the deployed one then, yet the workspace
+// may not: "bundle sync" uploaded other edits since the deploy, or the last sync failed partway.
+// The update's incremental sync uploads only what the snapshot finds changed.
+func syncPendingFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, planFile os.FileInfo) error {
+	entry, ok := plan.Plan[deployplan.FilesKey]
+	if !ok || entry.Action != deployplan.Skip || !hasFilesNode(b) {
+		return nil
+	}
+	opts, err := files.GetSyncOptionsWithoutPlan(ctx, b, planFile)
+	if err != nil {
+		return err
+	}
+	pending, err := sync.HasPendingChanges(ctx, *opts)
+	if err != nil || !pending {
+		return err
+	}
+	return syncFilesInPlan(b, plan)
 }
 
 // plannedFiles returns the files state the plan's files node deploys, and whether the plan
@@ -229,8 +270,9 @@ func reportPerResource(b *bundle.Bundle) bool {
 // logFileSummary reports what the file sync did. Separate from the resource summary
 // because a deploy that only changes business logic (a .py or .sql file) leaves every
 // resource unchanged, so without this line its summary is all zeros and looks like a
-// no-op. Called on the failure paths too: the files were uploaded before whatever
-// failed afterwards, so the count is accurate even then.
+// no-op. Called on the failure paths too, where it reports what was synced before the
+// failure: zero when the deploy failed or was declined before the apply synced the files,
+// or when the sync itself failed.
 func logFileSummary(ctx context.Context, b *bundle.Bundle) {
 	if b.Quiet >= bundle.QuietAll {
 		return
@@ -281,8 +323,7 @@ func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan
 
 // The deploy phase deploys artifacts and resources.
 // If readPlanPath is provided, the plan is loaded from that file instead of being calculated.
-// planFile is that file, which files.PlanSync leaves out of the files' content hash, as
-// "bundle plan" did when it wrote it.
+// planFile is that file, which "bundle plan" left out of the files' hash (see files.PlanSync).
 func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHandler, libs map[string][]libraries.LocationToUpdate, plan *deployplan.Plan, planFile os.FileInfo, dmsDeployment *bundledeployments.Deployment) {
 	log.Info(ctx, "Phase: deploy")
 
@@ -342,14 +383,19 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			return
 		}
 
-		if b.IsSourceLinkedDeployment() {
-			cmdio.LogProgress(ctx, "Source-linked deployment is enabled. Deployed resources reference the source files in your working tree instead of separate copies.")
-		}
-
 		// The apply syncs the files: register the node that does it.
-		bundle.ApplyContext(ctx, b, files.PlanSync(planFile))
+		bundle.ApplyContext(ctx, b, files.PlanSync(nil))
 		if logdiag.HasError(ctx) {
 			return
+		}
+		// Without the node (source-linked deployments, which copy no files, and deployments
+		// whose state the service holds), the files are uploaded before the plan, as before the
+		// node existed. files.Upload logs the source-linked notice itself.
+		if !hasFilesNode(b) {
+			bundle.ApplySeqContext(ctx, b, files.Upload(outputHandler))
+			if logdiag.HasError(ctx) {
+				return
+			}
 		}
 		// The content hash leaves out a notebook it can't read, which the sync and
 		// deployment.json refuse. Fail before the apply changes any resource, as the upload
@@ -363,7 +409,13 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}
 
 	if plan != nil {
-		if err := syncCurrentFilesInPlan(ctx, b, plan); err != nil {
+		if err := syncCurrentFilesInPlan(ctx, b, plan, planFile); err != nil {
+			logdiag.LogError(ctx, err)
+			return
+		}
+		// nil: the deploy syncs the plan file like any other file, which a pending change to
+		// it should then sync too.
+		if err := syncPendingFilesInPlan(ctx, b, plan, nil); err != nil {
 			logdiag.LogError(ctx, err)
 			return
 		}
@@ -421,7 +473,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 
 	if plan == nil {
 		// State is already open for read by process.go (or by Migrate)
-		plan = RunPlan(ctx, b)
+		plan = RunPlan(ctx, b, nil)
 	}
 
 	// Stop before opening the WAL for write if planning failed. UpgradeToWrite
@@ -522,7 +574,9 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	bundle.ApplyContext(ctx, b, scripts.Execute(config.ScriptPostDeploy))
 }
 
-func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
+// RunPlan computes the deploy's plan. planFile is the plan "bundle plan" writes, if it is a file,
+// which its check for files still to sync leaves out (see files.PlanSync).
+func RunPlan(ctx context.Context, b *bundle.Bundle, planFile os.FileInfo) *deployplan.Plan {
 	plan, err := b.DeploymentBundle.CalculatePlan(ctx, b.WorkspaceClient(ctx), &b.Config)
 	if err != nil {
 		logdiag.LogError(ctx, err)
@@ -533,6 +587,10 @@ func RunPlan(ctx context.Context, b *bundle.Bundle) *deployplan.Plan {
 			logdiag.LogError(ctx, err)
 			return nil
 		}
+	}
+	if err := syncPendingFilesInPlan(ctx, b, plan, planFile); err != nil {
+		logdiag.LogError(ctx, err)
+		return nil
 	}
 	return plan
 }

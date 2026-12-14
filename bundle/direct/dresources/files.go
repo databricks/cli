@@ -15,13 +15,15 @@ import (
 // ResourceFiles syncs the bundle's source files to RemotePath. The files themselves are not
 // in its state: ContentHash stands for them, so a change to any file plans an update.
 //
-// Known limit: the update syncs incrementally, and that sync picks files by modification time
-// from the local snapshot, as files.Upload does. A content change that leaves the time unchanged
-// or older, such as `cp -p` or a deploy from another machine in between, uploads nothing while
-// the state still records the new ContentHash, so later plans skip until a file changes again.
+// The update syncs incrementally, and that sync picks files by modification time from the local
+// snapshot. When the hash changed but that sync finds nothing to do, as for a file rewritten
+// with its old modification time, DoUpdate runs a full sync instead (see DoUpdate). Known limit:
+// such a file edited together with another, newer one is not uploaded, since the incremental
+// sync then uploads the other one and no full sync runs. A create that finds the directory has
+// the same limit.
 //
-// The resource only syncs. What files.Upload does around its sync stays with the caller that
-// registers this node and attaches the sync options, since only it has the bundle: skipping
+// The resource only syncs. What the bundle deploy does around the sync stays with the caller
+// that registers this node and attaches the sync options, since only it has the bundle: skipping
 // source-linked deployments, the progress OutputHandler (on the options), recording b.Files and
 // b.FileCounts, and reporting fs.ErrPermission as a possible permission problem.
 type ResourceFiles struct {
@@ -61,6 +63,14 @@ type FilesSyncResult struct {
 	// Err is the error of the last sync that failed, for the deploy to explain, as for a
 	// permission error on the workspace path.
 	Err error
+}
+
+type filesCreatedHookType struct{}
+
+// WithFilesCreatedHook has [ResourceFiles] run hook once a create synced the files, before the
+// nodes that wait for it run, such as to set the permissions of a directory the sync created.
+func WithFilesCreatedHook(ctx context.Context, hook func(context.Context) error) context.Context {
+	return context.WithValue(ctx, filesCreatedHookType{}, hook)
 }
 
 // WithFilesSyncResult has [ResourceFiles] store the result of its sync in result. It stays zero
@@ -113,6 +123,11 @@ func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string
 	_, err = r.sync(ctx, state.RemotePath, apierr.IsMissing(err))
 	if err != nil {
 		return "", nil, retrySafe(err)
+	}
+	if hook, ok := ctx.Value(filesCreatedHookType{}).(func(context.Context) error); ok {
+		if err := hook(ctx); err != nil {
+			return "", nil, err
+		}
 	}
 	return state.RemotePath, nil, nil
 }
