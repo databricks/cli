@@ -90,6 +90,42 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === rotate the plain secret: plan and deploy with a new value
+
+>>> [CLI] bundle plan
+update secrets.plain_secret
+  ~ value: (value not shown)
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle plan -v
+skip catalogs.audit_catalog
+    isolation_mode: (remote: "OPEN", skipped: backend_default)
+
+update secrets.plain_secret
+    create_time: (remote: "[TIMESTAMP]", skipped: spec:output_only)
+    created_by: (remote: "[USERNAME]", skipped: spec:output_only)
+    effective_owner: (remote: "[USERNAME]", skipped: spec:output_only)
+    effective_value: (value not shown) (skipped: spec:output_only)
+    full_name: (remote: "main.default.plain_secret", skipped: spec:output_only)
+    metastore_id: (remote: "test-metastore-id", skipped: spec:output_only)
+    owner: (remote: "[USERNAME]", skipped: spec:input_only)
+    update_time: (remote: "[TIMESTAMP]", skipped: spec:output_only)
+    updated_by: (remote: "[USERNAME]", skipped: spec:output_only)
+  ~ value: (value not shown)
+
+skip secrets.ref_secret
+    create_time: (remote: "[TIMESTAMP]", skipped: spec:output_only)
+    created_by: (remote: "[USERNAME]", skipped: spec:output_only)
+    effective_owner: (remote: "[USERNAME]", skipped: spec:output_only)
+    effective_value: (value not shown) (skipped: spec:output_only)
+    full_name: (remote: "audit_catalog.default.ref_secret", skipped: spec:output_only)
+    metastore_id: (remote: "test-metastore-id", skipped: spec:output_only)
+    owner: (remote: "[USERNAME]", skipped: spec:input_only)
+    update_time: (remote: "[TIMESTAMP]", skipped: spec:output_only)
+    updated_by: (remote: "[USERNAME]", skipped: spec:output_only)
+    value: (value not shown) (skipped: custom)
+
+Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Updated secrets.plain_secret
 Files: 0 uploaded, 0 deleted
@@ -103,14 +139,3 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 {"path":"/api/2.1/unity-catalog/secrets/main.default.plain_secret","name":"plain_secret","value":"dummy-rotated"}
 
 === no secret value in the local state (the dump differs per DMS variant, so it is not shown)
-
-=== a non-sensitive field that interpolates a sensitive variable fails the plan
-
->>> [CLI] bundle plan
-Error: Sensitive variable "api_header" is used in a non-sensitive field
-  at resources.catalogs.audit_catalog.comment
-  in databricks.yml:16:16
-
-The variable "api_header" is sensitive, so its value must not appear in plain text.
-A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.
-

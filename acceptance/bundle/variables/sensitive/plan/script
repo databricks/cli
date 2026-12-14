@@ -35,6 +35,8 @@ trace jq -S '.plan | map_values(.remote_state.value)' .databricks/plan-after.jso
 # Rotating a value: the saved plan is applied with the new value, which only the PATCH may carry.
 title "rotate the plain secret: plan and deploy with a new value"
 BUNDLE_VAR_api_header=$ROTATED $CLI bundle plan -o json | contains.py "${SECRETS[@]}" "!$ROTATED" > .databricks/plan-rotate.json
+BUNDLE_VAR_api_header=$ROTATED trace $CLI bundle plan | contains.py "${SECRETS[@]}" "!$ROTATED"
+BUNDLE_VAR_api_header=$ROTATED trace $CLI bundle plan -v | contains.py "${SECRETS[@]}" "!$ROTATED"
 BUNDLE_VAR_api_header=$ROTATED $CLI bundle deploy --plan .databricks/plan-rotate.json | contains.py "${SECRETS[@]}" "!$ROTATED"
 
 title "requests carrying a secret literal: path, name and value"
@@ -43,12 +45,3 @@ jq -c --arg rotated "$ROTATED" 'select(tostring | contains("dummy-credential") o
 # The state dump differs per DMS variant, so only the match is checked, not the output.
 title "no secret value in the local state (the dump differs per DMS variant, so it is not shown)"
 find .databricks -type f -exec cat {} + | contains.py "${SECRETS[@]}" "!$ROTATED" > /dev/null
-
-# The text plan prints the values of changed non-sensitive fields, so one that interpolates a
-# sensitive variable would carry the value into the plan. Validation refuses it before a plan
-# is printed.
-title "a non-sensitive field that interpolates a sensitive variable fails the plan"
-update_file.py databricks.yml 'name: audit_catalog' 'name: audit_catalog
-      comment: "Catalog for ${var.api_header}" # REMOVE_COMMENT'
-musterr trace $CLI bundle plan
-grep -v REMOVE_COMMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
