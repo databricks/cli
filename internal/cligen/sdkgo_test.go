@@ -597,8 +597,8 @@ func TestPlanReasons(t *testing.T) {
 			change: func(p *modularPlanner, m *MethodJSON) {
 				addScore(p, m)
 			},
-			classic: "request field score is a float32 in sdk-go, which rounds or refuses " +
-				"some values that the classic float64 keeps, such as 0.30000001 and 1e39",
+			classic: "request field score is a float32 in sdk-go, which rounds some " +
+				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
 		},
 		{
 			name: "a float positional argument that sdk-go holds in a float32",
@@ -608,8 +608,8 @@ func TestPlanReasons(t *testing.T) {
 				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, score)
 			},
 			classic: "positional argument score: request field score is a float32 in " +
-				"sdk-go, which rounds or refuses some values that the classic float64 " +
-				"keeps, such as 0.30000001 and 1e39",
+				"sdk-go, which rounds some values, such as 0.30000001 to 0.3, " +
+				"and refuses others, such as 1e39",
 		},
 		{
 			name: "an integer flag that sdk-go holds in a float32",
@@ -645,9 +645,8 @@ func TestPlanReasons(t *testing.T) {
 				classicFields := p.classic["compute.CreateWidget"].Fields
 				classicFields["spec"] = &clijson.SchemaFieldJSON{Ref: "compute.Spec"}
 			},
-			classic: "request field spec.weight is a float32 in sdk-go, which rounds or " +
-				"refuses some values that the classic float64 keeps, " +
-				"such as 0.30000001 and 1e39",
+			classic: "request field spec.weight is a float32 in sdk-go, which rounds some " +
+				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
 		},
 		{
 			name: "a list of float32s that only --json sets",
@@ -662,8 +661,8 @@ func TestPlanReasons(t *testing.T) {
 				p.classic["compute.CreateWidget"].Fields["vector"] = &clijson.SchemaFieldJSON{}
 			},
 			classic: "the items of request field vector are float32s in sdk-go, which " +
-				"round or refuse some values that the classic float64 keeps, " +
-				"such as 0.30000001 and 1e39",
+				"round some values, such as 0.30000001 to 0.3, and refuse others, " +
+				"such as 1e39",
 		},
 		{
 			name: "a flag on a member of a oneof",

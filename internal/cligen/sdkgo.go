@@ -533,9 +533,7 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		// sets. To plan the field, parse the text with strconv.ParseFloat(s, 32), not
 		// float32(strconv.ParseFloat(s, 64)): for 7.038531e-26, that double rounding
 		// gives another float32 than parsing at 32 bits does.
-		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds or "+
-			"refuses some values that the classic float64 keeps, such as 0.30000001 "+
-			"and 1e39", fp.Field.Name)
+		return float32Reason(fp.Field.Name, fp.Climod)
 	}
 	if classic == "" || classic != sdkGo {
 		if classic == "" {
@@ -545,6 +543,19 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	fp.GoType = sdkGo
 	return ""
+}
+
+// float32Reason is the reason of a command whose input sets request field name, which
+// sdk-go holds in float32 f or in the float32 items of f. It names only what the float32
+// does, since walk can't see the classic field's type.
+func float32Reason(name string, f *sdkgo.Field) classicOnly {
+	if f.Type == sdkgo.JSONTypeNumber {
+		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds some "+
+			"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39", name)
+	}
+	return classicOnlyf("the items of request field %s are float32s in sdk-go, which "+
+		"round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39",
+		name)
 }
 
 // wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
@@ -709,20 +720,13 @@ func (p *modularPlanner) walk(
 			return classicOnlyf("%s field %s%s isn't in sdk-go's %s",
 				kind, prefix, name, climodKey)
 		}
-		// --json decodes a float32 at 32 bits, which rounds or refuses some values that
-		// the classic SDK keeps in the float64 it holds every number in, as planScalar
-		// says of a flag. A response's float32 keeps its plan: the server writes a proto
-		// float's value, whose text both SDKs print the same, so only text that no
-		// float32 holds would differ.
+		// --json decodes a float32 at 32 bits, as planScalar says of a flag. A response's
+		// float32 keeps its plan: the server writes a proto float as the shortest text of
+		// its float32 value, as protojson does, and both SDKs print that text the same.
+		// Longer text of the same value, such as 0.30000001192092896 for float32(0.3),
+		// would differ.
 		if kind == "request" && mf.Float32 {
-			if mf.Type == sdkgo.JSONTypeNumber {
-				return classicOnlyf("request field %s%s is a float32 in sdk-go, which "+
-					"rounds or refuses some values that the classic float64 keeps, "+
-					"such as 0.30000001 and 1e39", prefix, name)
-			}
-			return classicOnlyf("the items of request field %s%s are float32s in sdk-go, "+
-				"which round or refuse some values that the classic float64 keeps, "+
-				"such as 0.30000001 and 1e39", prefix, name)
+			return float32Reason(prefix+name, mf)
 		}
 		// cli.json gives a field's type only as the schema of a message or an enum, so
 		// those are what both sides can be compared on.
