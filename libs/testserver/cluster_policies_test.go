@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -130,6 +131,43 @@ func TestApplyClusterPolicy(t *testing.T) {
 			// else would serialize as an explicit zero and break the fake's ability to model
 			// fields the real API drops (the Jobs API drops apply_policy_default_values).
 			assert.Equal(t, tt.wantForceSend, spec.ForceSendFields)
+		})
+	}
+}
+
+func TestFixedValueMismatches(t *testing.T) {
+	tests := []struct {
+		name       string
+		definition string
+		doc        map[string]any
+		want       map[string]string
+	}{
+		{
+			name:       "a value other than the fixed one",
+			definition: `{"spark_version": {"type": "fixed", "value": "16.4.x-scala2.12"}}`,
+			doc:        map[string]any{"spark_version": "15.4.x-scala2.12"},
+			want: map[string]string{
+				"spark_version": `Validation failed for spark_version must be 16.4.x-scala2.12 (is "15.4.x-scala2.12")`,
+			},
+		},
+		{
+			name:       "an attribute the spec leaves out, such as a family's policy_family",
+			definition: policyFamilyDefinition("job-cluster"),
+			doc:        map[string]any{"spark_version": "15.4.x-scala2.12"},
+			want:       map[string]string{},
+		},
+		{
+			name:       "an element that isn't fixed",
+			definition: `{"node_type_id": {"type": "unlimited", "defaultValue": "i3.xlarge"}}`,
+			doc:        map[string]any{"node_type_id": "m5.large"},
+			want:       map[string]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			definition, err := clusterpolicy.ParseDefinition(tt.definition)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, fixedValueMismatches(definition, tt.doc))
 		})
 	}
 }

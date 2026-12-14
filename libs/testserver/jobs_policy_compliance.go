@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -22,7 +21,7 @@ func (s *FakeWorkspace) JobsGetPolicyCompliance(req Request) Response {
 	if err != nil {
 		return Response{
 			StatusCode: 400,
-			Body:       fmt.Sprintf("Failed to parse job id: %s: %v", err, id),
+			Body:       fmt.Sprintf("Failed to parse job id: %s: %v", id, err),
 		}
 	}
 
@@ -37,8 +36,9 @@ func (s *FakeWorkspace) JobsGetPolicyCompliance(req Request) Response {
 	}
 	violations, _ := s.jobPolicyViolations(job.Settings, "")
 	return Response{Body: jobs.GetPolicyComplianceResponse{
-		IsCompliant:     len(violations) == 0,
-		Violations:      violations,
+		IsCompliant: len(violations) == 0,
+		Violations:  violations,
+		// The API sends is_compliant for a job that doesn't comply too, as false.
 		ForceSendFields: []string{"IsCompliant"},
 	}}
 }
@@ -60,9 +60,10 @@ func (s *FakeWorkspace) JobsListPolicyCompliance(req Request) Response {
 			continue
 		}
 		compliance = append(compliance, jobs.JobCompliance{
-			JobId:           jobID,
-			IsCompliant:     len(violations) == 0,
-			Violations:      violations,
+			JobId:       jobID,
+			IsCompliant: len(violations) == 0,
+			Violations:  violations,
+			// The API sends is_compliant for a job that doesn't comply too, as false.
 			ForceSendFields: []string{"IsCompliant"},
 		})
 	}
@@ -105,9 +106,9 @@ func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID
 	return violations, usesPolicy
 }
 
-// clusterPolicyViolations returns the attributes of spec that break a "fixed" element of the
-// current definition of its policy, the one kind of element that applyClusterPolicy enforces,
-// keyed by their path.
+// clusterPolicyViolations returns the attributes of spec whose value breaks a "fixed" element
+// of the current definition of its policy, which applyClusterPolicy rejects, keyed by their
+// path.
 func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[string]string {
 	policy, ok := s.ClusterPolicies[spec.PolicyId]
 	if !ok {
@@ -121,19 +122,5 @@ func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[s
 	raw, _ := json.Marshal(spec)
 	var doc map[string]any
 	_ = json.Unmarshal(raw, &doc)
-
-	violations := map[string]string{}
-	for path, element := range definition {
-		if element.Type != "fixed" {
-			continue
-		}
-		existing, ok := lookup(doc, strings.Split(path, "."))
-		switch {
-		case !ok:
-			violations[path] = fixedValueMissing(path)
-		case !clusterpolicy.ValueEquals(element.Value, existing):
-			violations[path] = fixedValueMismatch(path, element.Value, existing)
-		}
-	}
-	return violations
+	return fixedValueMismatches(definition, doc)
 }

@@ -1,0 +1,4 @@
+# run_state projects a run to its state.
+run_state() {
+    jq .state
+}

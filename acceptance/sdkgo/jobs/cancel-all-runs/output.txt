@@ -3,6 +3,14 @@
 
 >>> [CLI] jobs cancel-all-runs --job-id [JOB_ID] --all-queued-runs
 
+=== the job's run is canceled
+
+>>> [CLI] jobs get-run [RUN_ID]
+{
+  "life_cycle_state": "TERMINATED",
+  "result_state": "CANCELED"
+}
+
 === cancel the queued runs of every job
 
 >>> [CLI] jobs cancel-all-runs --all-queued-runs

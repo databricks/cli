@@ -216,6 +216,12 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 	skipAutoscale := hasNumWorkers && !hasAutoscale
 	missing := map[string]bool{}
 
+	// A "fixed" element enforces its value as well as supplying it; anything else only
+	// supplies a default, which the request is free to override.
+	if mismatches := fixedValueMismatches(definition, doc); len(mismatches) > 0 {
+		return mismatches[slices.Min(slices.Collect(maps.Keys(mismatches)))]
+	}
+
 	// Collect only the attributes the request omitted, then unmarshal just those back onto
 	// the spec. Unmarshaling the whole document instead would rebuild ForceSendFields from
 	// every key present, which makes fields the backend omits (e.g. the Jobs API dropping
@@ -232,12 +238,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			continue
 		}
 		segments := strings.Split(path, ".")
-		if existing, ok := lookup(doc, segments); ok {
-			// A "fixed" element enforces its value as well as supplying it; anything else
-			// only supplies a default, which the request is free to override.
-			if element.Type == "fixed" && !clusterpolicy.ValueEquals(value, existing) {
-				return fixedValueMismatch(path, value, existing)
-			}
+		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
 		setPatch(patch, segments, value)
@@ -246,7 +247,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 	var failures []string
 	for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
 		if missing[path] {
-			failures = append(failures, fixedValueMissing(path))
+			failures = append(failures, fmt.Sprintf("Validation failed for %s, the value must be present", path))
 		}
 	}
 	if len(failures) > 0 {
@@ -262,18 +263,28 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 	return ""
 }
 
-// fixedValueMismatch is the backend's message for an attribute whose value breaks a "fixed"
-// element. Its shape is copied from the real backend for a nested attribute ("custom_tags,
-// CostCenter must be ..."); the wording for a top-level attribute has not been observed, so
-// it is only approximated here.
-func fixedValueMismatch(path string, value, existing any) string {
-	return fmt.Sprintf("Validation failed for %s must be %v (is %q)",
-		strings.ReplaceAll(path, ".", ", "), value, existing)
-}
-
-// fixedValueMissing is the backend's message for an attribute that a "fixed" element requires.
-func fixedValueMissing(path string) string {
-	return fmt.Sprintf("Validation failed for %s, the value must be present", path)
+// fixedValueMismatches returns the backend's validation message for each attribute of doc, the
+// JSON shape of a cluster spec, whose value breaks a "fixed" element of definition, keyed by
+// the attribute's path. An attribute that doc leaves out breaks nothing here, since the spec
+// may have no field for it, such as the policy_family of a family's definition.
+func fixedValueMismatches(definition clusterpolicy.Definition, doc map[string]any) map[string]string {
+	mismatches := map[string]string{}
+	for path, element := range definition {
+		if element.Type != "fixed" || element.Value == nil {
+			continue
+		}
+		segments := strings.Split(path, ".")
+		existing, ok := lookup(doc, segments)
+		if !ok || clusterpolicy.ValueEquals(element.Value, existing) {
+			continue
+		}
+		// Message shape copied from the real backend for a nested attribute
+		// ("custom_tags, CostCenter must be ..."); the wording for a top-level
+		// attribute has not been observed, so it is only approximated here.
+		mismatches[path] = fmt.Sprintf("Validation failed for %s must be %v (is %q)",
+			strings.Join(segments, ", "), element.Value, existing)
+	}
+	return mismatches
 }
 
 // lookup returns the value at the given key path in doc.
