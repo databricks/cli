@@ -2,6 +2,13 @@
 >>> [CLI] users-v2 list
 [
   {
+    "id": "[USERID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:User"
+    ],
+    "userName": "[USERNAME]"
+  },
+  {
     "active": true,
     "displayName": "Alpha",
     "id": "[SCIM_ID][0]",
@@ -31,6 +38,10 @@
 >>> [CLI] users-v2 list --count 2 --attributes userName
 [
   {
+    "id": "[USERID]",
+    "userName": "[USERNAME]"
+  },
+  {
     "id": "[SCIM_ID][0]",
     "userName": "alpha@example.com"
   },
@@ -59,14 +70,13 @@
 >>> [CLI] users-v2 list --sort-by userName --sort-order descending --excluded-attributes schemas --limit 2
 [
   {
+    "id": "[USERID]",
+    "userName": "[USERNAME]"
+  },
+  {
     "displayName": "Gamma",
     "id": "[SCIM_ID][2]",
     "userName": "gamma@example.com"
-  },
-  {
-    "displayName": "Beta",
-    "id": "[SCIM_ID][1]",
-    "userName": "beta@example.com"
   }
 ]
 
@@ -86,7 +96,7 @@
   "path": "/api/2.0/preview/scim/v2/Users",
   "q": {
     "count": "10000",
-    "startIndex": "4"
+    "startIndex": "5"
   }
 }
 {
@@ -113,7 +123,7 @@
   "q": {
     "attributes": "userName",
     "count": "2",
-    "startIndex": "4"
+    "startIndex": "5"
   }
 }
 {
