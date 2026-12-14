@@ -1,2 +1,0 @@
-# One instance per value of the variable in the dependent test's environment.
-Vary = ["SELFTEST_VARIANT"]

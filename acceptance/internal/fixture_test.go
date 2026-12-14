@@ -1,9 +1,11 @@
 package internal
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/databricks/cli/libs/testdiff"
@@ -11,21 +13,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func writeFixture(t *testing.T, srcDir, name, script, config string) {
-	dir := filepath.Join(srcDir, name)
-	require.NoError(t, os.MkdirAll(dir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, FixtureScript), []byte(script), 0o644))
-	if config != "" {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, FixtureConfigFile), []byte(config), 0o644))
-	}
+func newTestFixtures(t *testing.T, registry map[string]Fixture, env []string) *Fixtures {
+	f := NewFixtures(t.Context(), registry, t.TempDir(), t.TempDir(), env)
+	t.Cleanup(func() { f.Close() })
+	return f
 }
 
 func TestFixturesRunOncePerVaryValue(t *testing.T) {
-	srcDir := t.TempDir()
-	// Each run appends to a log outside FIXTURE_CACHE_DIR, so the test can count the runs.
-	writeFixture(t, srcDir, "counted", `echo "$V" >> "$RUN_LOG"; echo "OUT=$FIXTURE_CACHE_DIR/x" >> "$FIXTURE_ENV"; echo "$FIXTURE_CACHE_DIR" >> "$FIXTURE_PATH"`, `Vary = ["V"]`)
-	runLog := filepath.Join(t.TempDir(), "runs")
-	f := NewFixtures(t.Context(), srcDir, t.TempDir(), append(os.Environ(), "RUN_LOG="+runLog, "V=default"))
+	var mu sync.Mutex
+	var runs []string
+	registry := map[string]Fixture{"counted": {
+		Vary: []string{"V"},
+		Run: func(ctx context.Context, fx *FixtureContext) (FixtureExports, error) {
+			mu.Lock()
+			runs = append(runs, fx.Getenv("V"))
+			mu.Unlock()
+			return FixtureExports{Env: []string{"OUT=" + fx.CacheDir}}, nil
+		},
+	}}
+	f := newTestFixtures(t, registry, []string{"V=default"})
 
 	outs := map[string]string{}
 	for _, env := range [][]string{{"V=a"}, {"V=b"}, {"V=a"}, {}} {
@@ -33,24 +39,24 @@ func TestFixturesRunOncePerVaryValue(t *testing.T) {
 		require.NoError(t, err)
 		exports, err := inst.Wait(t.Context())
 		require.NoError(t, err)
-		require.Len(t, exports.Env, 1)
-		require.Len(t, exports.Path, 1)
 		outs[strings.Join(env, ",")] = exports.Env[0]
 	}
 	f.Close()
 
-	runs, err := os.ReadFile(runLog)
-	require.NoError(t, err)
-	// The test that does not set V gets the value from the process environment.
-	assert.Equal(t, "a\nb\ndefault\n", string(runs))
+	// The test that does not set V gets the value from the harness environment.
+	assert.Equal(t, []string{"a", "b", "default"}, runs)
+	// Each instance has its own cache directory.
 	assert.NotEqual(t, outs["V=a"], outs["V=b"])
 }
 
 func TestFixturesFailureOutputOnce(t *testing.T) {
-	srcDir := t.TempDir()
-	writeFixture(t, srcDir, "broken", "echo the build log; exit 3", "")
-	f := NewFixtures(t.Context(), srcDir, t.TempDir(), os.Environ())
-	defer f.Close()
+	registry := map[string]Fixture{"broken": {
+		Run: func(ctx context.Context, fx *FixtureContext) (FixtureExports, error) {
+			err := fx.Run(ctx, fx.CacheDir, nil, "go", "env", "-unknown-flag")
+			return FixtureExports{}, err
+		},
+	}}
+	f := newTestFixtures(t, registry, os.Environ())
 
 	inst, err := f.Start("broken", []string{})
 	require.NoError(t, err)
@@ -58,57 +64,49 @@ func TestFixturesFailureOutputOnce(t *testing.T) {
 	_, err2 := inst.Wait(t.Context())
 	require.Error(t, err1)
 	require.Error(t, err2)
-	assert.Contains(t, err1.Error(), "the build log")
-	assert.NotContains(t, err2.Error(), "the build log")
-	assert.Contains(t, err2.Error(), "fixture broken failed: exit status 3")
+	// The command line and what it printed, in the first error only.
+	assert.Contains(t, err1.Error(), "$ go env -unknown-flag")
+	assert.Contains(t, err1.Error(), "unknown-flag")
+	assert.NotContains(t, err2.Error(), "$ go env")
+	assert.Contains(t, err2.Error(), "fixture broken failed: exit status")
+}
+
+func TestFixturesPanic(t *testing.T) {
+	registry := map[string]Fixture{"buggy": {
+		Run: func(ctx context.Context, fx *FixtureContext) (FixtureExports, error) {
+			panic("fixture bug")
+		},
+	}}
+	f := newTestFixtures(t, registry, nil)
+
+	inst, err := f.Start("buggy", []string{})
+	require.NoError(t, err)
+	_, err = inst.Wait(t.Context())
+	assert.ErrorContains(t, err, "fixture buggy failed: panic: fixture bug")
 }
 
 func TestFixturesUnknown(t *testing.T) {
-	f := NewFixtures(t.Context(), t.TempDir(), t.TempDir(), os.Environ())
-	defer f.Close()
+	f := newTestFixtures(t, map[string]Fixture{}, nil)
 	_, err := f.Start("missing", []string{})
 	assert.ErrorContains(t, err, `unknown fixture "missing"`)
 }
 
-func TestFixturesUnknownConfigKey(t *testing.T) {
-	srcDir := t.TempDir()
-	writeFixture(t, srcDir, "typo", "true", `Varies = ["V"]`)
-	f := NewFixtures(t.Context(), srcDir, t.TempDir(), os.Environ())
-	defer f.Close()
-	_, err := f.Start("typo", []string{"V=1"})
-	assert.ErrorContains(t, err, `fixture "typo": unknown keys in fixture.toml: [Varies]`)
-}
-
 func TestFixturesBuildDirWithSameName(t *testing.T) {
-	srcDir := t.TempDir()
-	writeFixture(t, srcDir, "selection", `echo "OUT=$FIXTURE_CACHE_DIR" >> "$FIXTURE_ENV"`, "")
+	registry := map[string]Fixture{"selection": {
+		Run: func(ctx context.Context, fx *FixtureContext) (FixtureExports, error) {
+			return FixtureExports{}, nil
+		},
+	}}
 	buildDir := t.TempDir()
 	// A file with the fixture's name, as the harness before fixtures left it.
 	require.NoError(t, os.WriteFile(filepath.Join(buildDir, "selection"), []byte("binary"), 0o755))
-	f := NewFixtures(t.Context(), srcDir, buildDir, os.Environ())
+	f := NewFixtures(t.Context(), registry, t.TempDir(), buildDir, nil)
 	defer f.Close()
 
 	inst, err := f.Start("selection", []string{})
 	require.NoError(t, err)
 	_, err = inst.Wait(t.Context())
 	require.NoError(t, err)
-}
-
-func TestFixturesExportNativePaths(t *testing.T) {
-	srcDir := t.TempDir()
-	// Only the separators change: a trailing one is kept, so "${P}name" stays inside the directory.
-	writeFixture(t, srcDir, "paths", `echo "P=$FIXTURE_CACHE_DIR/x/" >> "$FIXTURE_ENV"; echo "V=a/b" >> "$FIXTURE_ENV"; echo "$FIXTURE_CACHE_DIR/bin" >> "$FIXTURE_PATH"`, "")
-	buildDir := t.TempDir()
-	f := NewFixtures(t.Context(), srcDir, buildDir, os.Environ())
-	defer f.Close()
-
-	inst, err := f.Start("paths", []string{})
-	require.NoError(t, err)
-	exports, err := inst.Wait(t.Context())
-	require.NoError(t, err)
-	out := filepath.Join(buildDir, "fixtures", "paths")
-	assert.Equal(t, []string{"P=" + filepath.Join(out, "x") + string(filepath.Separator), "V=a/b"}, exports.Env)
-	assert.Equal(t, []string{filepath.Join(out, "bin")}, exports.Path)
 }
 
 func TestAddFixtureRepls(t *testing.T) {

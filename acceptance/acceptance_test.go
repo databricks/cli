@@ -27,9 +27,9 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	allfixtures "github.com/databricks/cli/acceptance/fixtures"
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
-	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
@@ -352,18 +352,15 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// fixtures inherit os.Environ(), so setting it here is enough.
 	t.Setenv("GOFIPS140", readGOFIPS140(t, cwd))
 
-	// The cli fixture picks the CLI under test from these (see fixtures/cli/fixture.sh).
+	// The cli fixture picks the CLI under test from these (see fixtures/cli).
 	if inprocessMode {
 		cmdServer := internal.StartCmdServer(t)
 		t.Setenv("CMD_SERVER_URL", cmdServer.URL)
-		// In-process mode runs the CLI code directly; the test binary's own build
-		// info is the correct version.
-		t.Setenv("ACC_INPROCESS_VERSION", build.GetInfo().Version)
 	}
 	// Prebuilt artifacts that replace the ones the cli and wheel fixtures build.
 	for name, path := range map[string]string{"ACC_CLIPATH": CLIPath, "ACC_WHEELPATH": WheelPath} {
 		if path != "" {
-			// Fixtures run from their own directory.
+			// Tests run in their own directories.
 			path, err = filepath.Abs(path)
 			require.NoError(t, err)
 		}
@@ -396,7 +393,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// A fixture starts when the first test that needs it does, and runs in the background.
 	// Close runs after all the parallel tests. Created before the test server sandboxes
 	// HOME, see NewFixtures.
-	fixtures := internal.NewFixtures(t.Context(), filepath.Join(cwd, "fixtures"), buildDir, append(os.Environ(), "TESTROOT="+cwd))
+	fixtures := internal.NewFixtures(t.Context(), allfixtures.All, cwd, buildDir, os.Environ())
 	t.Cleanup(func() {
 		for _, line := range fixtures.Close() {
 			t.Log(line)

@@ -8,8 +8,8 @@
 === Other exports are passed as is
 plain value
 
-=== Directories in FIXTURE_PATH are on PATH
+=== Path exports are on PATH
 tool from fixture
 
-=== Replacements added with add_repl apply
+=== Repls exports apply
 [FIXTURE_LITERAL]

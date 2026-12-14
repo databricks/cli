@@ -4,33 +4,25 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"hash/fnv"
-	"io/fs"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	"github.com/databricks/cli/libs/testdiff"
 )
 
 const (
-	// FixtureScript is the entry point of a fixture. It is not named "script", which
-	// would make the fixture directory a test.
-	FixtureScript = "fixture.sh"
-
-	// FixtureConfigFile optionally holds the FixtureConfig of a fixture.
-	FixtureConfigFile = "fixture.toml"
-
-	// A fixture that takes longer than this is killed, so that a hung download fails
+	// A fixture that takes longer than this is canceled, so that a hung download fails
 	// its dependents with the fixture's name rather than with their own timeouts.
 	fixtureTimeout = 20 * time.Minute
 
@@ -38,22 +30,100 @@ const (
 	fixtureOutputTail = 100
 )
 
-// FixtureConfig is read from fixture.toml.
-type FixtureConfig struct {
+// Fixture is the implementation of a fixture (see acceptance/fixtures).
+type Fixture struct {
 	// Environment variables the fixture depends on as seen by the dependent test (its Env
 	// and EnvMatrix). The fixture runs once per distinct combination of their values.
 	Vary []string
+
+	// Run makes the artifacts and returns what the tests that subscribe get.
+	Run func(ctx context.Context, fx *FixtureContext) (FixtureExports, error)
+}
+
+// FixtureContext is what the runner passes to a fixture.
+type FixtureContext struct {
+	// TestRoot is the acceptance directory.
+	TestRoot string
+
+	// CacheDir is the fixture's own directory under the build directory. It persists
+	// across runs, so a fixture can keep and reuse its artifacts there.
+	CacheDir string
+
+	// Env is the environment of the harness before it sandboxed HOME, plus the Vary values.
+	Env []string
+
+	// Output collects what the fixture's commands print; it is shown when the fixture fails.
+	Output io.Writer
+}
+
+// Getenv returns the value of key in fx.Env, or "". The last value wins, as it does for
+// the commands the fixture runs: Vary values follow the harness environment.
+func (fx *FixtureContext) Getenv(key string) string {
+	for _, kv := range slices.Backward(fx.Env) {
+		if v, ok := strings.CutPrefix(kv, key+"="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// Run runs a command in dir with the fixture's environment plus extraEnv, writing its
+// output to fx.Output.
+func (fx *FixtureContext) Run(ctx context.Context, dir string, extraEnv []string, name string, args ...string) error {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(slices.Clone(fx.Env), extraEnv...)
+	cmd.Stdout = fx.Output
+	cmd.Stderr = fx.Output
+	// The context kills only the command: a process it started that keeps the output pipe
+	// open would otherwise hold up Wait for as long as it runs.
+	cmd.WaitDelay = time.Minute
+	fmt.Fprintf(fx.Output, "$ %s %s\n", name, strings.Join(args, " "))
+	return cmd.Run()
+}
+
+// ExeSuffix is the suffix of executables on this OS.
+var ExeSuffix = map[bool]string{true: ".exe", false: ""}[runtime.GOOS == "windows"]
+
+// GoBuild builds pkg, relative to the module in dir, into out. It builds in place: when
+// out from an earlier run is up to date, go build leaves it alone instead of linking again
+// (0.3s instead of 2.5s for the CLI). extraEnv can set GOOS and GOARCH.
+func (fx *FixtureContext) GoBuild(ctx context.Context, dir, out string, extraEnv, flags []string, pkg string) error {
+	args := []string{"build", "-o", out}
+	if runtime.GOOS == "windows" {
+		// VCS stamping fails on Windows: "error obtaining VCS status: exit status 128".
+		args = append(args, "-buildvcs=false")
+	}
+	args = append(args, flags...)
+	// The package path goes last: go build reads anything after it as another package.
+	args = append(args, pkg)
+	return fx.Run(ctx, dir, extraEnv, "go", args...)
+}
+
+// Publish writes data to path through a temporary file next to it, so another go test
+// process never sees a partial file, and an executable that is running keeps its inode
+// (macOS may kill a process whose executable is rewritten in place).
+func Publish(path string, data []byte, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
+	if err := os.WriteFile(tmp, data, perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // FixtureExports is what a fixture makes available to the tests that subscribe to it.
 type FixtureExports struct {
-	// KEY=VALUE pairs from $FIXTURE_ENV, in the order the fixture wrote them.
+	// KEY=VALUE pairs set in the environment of the tests. A value that is an absolute
+	// path is replaced with [KEY] in their output.
 	Env []string
 
-	// Directories from $FIXTURE_PATH, prepended to PATH.
+	// Directories prepended to PATH.
 	Path []string
 
-	// Literal replacements added with add_repl.
+	// Literal replacements for the output of the tests.
 	Repls []ScriptRepl
 }
 
@@ -108,10 +178,11 @@ func AddFixtureRepls(repls *testdiff.ReplacementsContext, exports []FixtureExpor
 	}
 }
 
-// Fixtures runs the fixtures under a directory on demand, each one at most once per
-// distinct value of its Vary variables.
+// Fixtures runs the fixtures of a registry on demand, each one at most once per distinct
+// value of its Vary variables.
 type Fixtures struct {
-	srcDir   string
+	registry map[string]Fixture
+	testRoot string
 	buildDir string
 	env      []string
 
@@ -120,7 +191,6 @@ type Fixtures struct {
 	wg     sync.WaitGroup
 
 	mu        sync.Mutex
-	configs   map[string]*FixtureConfig
 	instances map[string]*FixtureInstance
 }
 
@@ -136,24 +206,24 @@ type FixtureInstance struct {
 	reported atomic.Bool
 }
 
-// NewFixtures returns a runner for the fixtures in srcDir, whose artifacts go under buildDir.
+// NewFixtures returns a runner for the fixtures in registry, whose artifacts go under buildDir.
 // The fixtures run with env, not with the environment of the process at the time they
 // start: by then the harness has pointed HOME at a sandbox, which has no Go or uv cache,
 // and the in-process CLI changes the process environment while it runs a command.
-func NewFixtures(ctx context.Context, srcDir, buildDir string, env []string) *Fixtures {
+func NewFixtures(ctx context.Context, registry map[string]Fixture, testRoot, buildDir string, env []string) *Fixtures {
 	ctx, cancel := context.WithCancel(ctx)
 	return &Fixtures{
-		srcDir:    srcDir,
+		registry:  registry,
+		testRoot:  testRoot,
 		buildDir:  buildDir,
 		env:       env,
 		ctx:       ctx,
 		cancel:    cancel,
-		configs:   map[string]*FixtureConfig{},
 		instances: map[string]*FixtureInstance{},
 	}
 }
 
-// Close kills the fixtures still running, which no test waits for any more (a test timed
+// Close cancels the fixtures still running, which no test waits for any more (a test timed
 // out), and waits for them to exit. It returns a summary line per fixture run.
 func (f *Fixtures) Close() []string {
 	f.cancel()
@@ -173,43 +243,20 @@ func (f *Fixtures) Close() []string {
 	return summary
 }
 
-// config returns the config of the fixture name, or an error if there is no such fixture.
-// It must be called with f.mu held.
-func (f *Fixtures) config(name string) (*FixtureConfig, error) {
-	if cfg, ok := f.configs[name]; ok {
-		return cfg, nil
-	}
-	dir := filepath.Join(f.srcDir, name)
-	if _, err := os.Stat(filepath.Join(dir, FixtureScript)); err != nil {
-		return nil, fmt.Errorf("unknown fixture %q: %w", name, err)
-	}
-	cfg := &FixtureConfig{}
-	meta, err := toml.DecodeFile(filepath.Join(dir, FixtureConfigFile), cfg)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("fixture %q: %w", name, err)
-	}
-	// A misspelled Vary would make every variant share the artifact of the first one.
-	if keys := meta.Undecoded(); len(keys) > 0 {
-		return nil, fmt.Errorf("fixture %q: unknown keys in %s: %v", name, FixtureConfigFile, keys)
-	}
-	f.configs[name] = cfg
-	return cfg, nil
-}
-
 // Start starts the fixture name for a test whose environment is testEnv (KEY=VALUE pairs
 // from its Env and EnvMatrix), unless that instance was already started.
 func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	cfg, err := f.config(name)
-	if err != nil {
-		return nil, err
+	fixture, ok := f.registry[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown fixture %q (see acceptance/fixtures/fixtures.go)", name)
 	}
 
 	key := name
 	var varyEnv []string
-	for _, v := range cfg.Vary {
+	for _, v := range fixture.Vary {
 		value, ok := lookupEnv(testEnv, v)
 		if !ok {
 			value, _ = lookupEnv(f.env, v)
@@ -235,7 +282,8 @@ func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error
 	f.wg.Go(func() {
 		defer close(inst.done)
 		start := time.Now()
-		inst.exports, inst.output, inst.err = runFixture(f.ctx, filepath.Join(f.srcDir, name), cacheDir, append(slices.Clone(f.env), varyEnv...))
+		fx := &FixtureContext{TestRoot: f.testRoot, CacheDir: cacheDir, Env: append(slices.Clone(f.env), varyEnv...)}
+		inst.exports, inst.output, inst.err = runFixture(f.ctx, fixture, fx)
 		inst.elapsed = time.Since(start)
 	})
 	return inst, nil
@@ -258,89 +306,42 @@ func (i *FixtureInstance) Wait(ctx context.Context) (FixtureExports, error) {
 	return FixtureExports{}, fmt.Errorf("fixture %s failed: %w (output in the first test that waited for it)", i.name, i.err)
 }
 
-func runFixture(ctx context.Context, srcDir, cacheDir string, env []string) (FixtureExports, string, error) {
-	var exports FixtureExports
-	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
-		return exports, "", err
-	}
-	tmpDir, err := os.MkdirTemp("", "fixture")
-	if err != nil {
-		return exports, "", err
-	}
-	defer os.RemoveAll(tmpDir)
-
-	envFile := filepath.Join(tmpDir, "env")
-	pathFile := filepath.Join(tmpDir, "path")
-	replsFile := filepath.Join(tmpDir, "repls")
-	for _, p := range []string{envFile, pathFile, replsFile} {
-		if err := os.WriteFile(p, nil, 0o644); err != nil {
-			return exports, "", err
-		}
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, fixtureTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "bash", "-euo", "pipefail", FixtureScript)
-	cmd.Dir = srcDir
-	// The context kills only bash: a process it started that keeps the output pipe open
-	// (a go build, a download) would otherwise hold up Wait for as long as it runs.
-	cmd.WaitDelay = time.Minute
-	// Forward slashes: scripts build paths from these, and Git Bash on Windows mangles a
-	// backslash path inside double quotes.
-	cmd.Env = append(env,
-		"FIXTURE_CACHE_DIR="+filepath.ToSlash(cacheDir),
-		"FIXTURE_ENV="+filepath.ToSlash(envFile),
-		"FIXTURE_PATH="+filepath.ToSlash(pathFile),
-		"ACC_REPLS="+filepath.ToSlash(replsFile),
-	)
+func runFixture(ctx context.Context, fixture Fixture, fx *FixtureContext) (FixtureExports, string, error) {
 	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			err = fmt.Errorf("%w: %w", err, ctx.Err())
-		}
-		return exports, out.String(), err
-	}
-
-	for _, line := range readLines(envFile) {
-		key, value, ok := strings.Cut(line, "=")
-		if !ok || key == "" {
-			return exports, out.String(), fmt.Errorf("invalid line in $FIXTURE_ENV, want KEY=VALUE: %q", line)
-		}
-		exports.Env = append(exports.Env, key+"="+nativePath(value))
-	}
-	for _, dir := range readLines(pathFile) {
-		exports.Path = append(exports.Path, nativePath(dir))
-	}
-	exports.Repls, err = ParseScriptRepls(readLines(replsFile))
+	fx.Output = &syncWriter{w: &out}
+	exports, err := runFixtureFunc(ctx, fixture, fx)
 	return exports, out.String(), err
 }
 
-// nativePath returns an absolute path with the separators of the OS, and anything else
-// as is. Scripts build paths from $FIXTURE_CACHE_DIR, which has forward slashes, but on
-// Windows a test may pass a path to cmd.exe (Python's os.system), which reads "C:/x" as
-// "C:" and a switch.
-func nativePath(value string) string {
-	if filepath.IsAbs(value) {
-		return filepath.FromSlash(value)
+func runFixtureFunc(ctx context.Context, fixture Fixture, fx *FixtureContext) (exports FixtureExports, err error) {
+	// A bug in one fixture fails its tests instead of the whole test process.
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	if err := os.MkdirAll(fx.CacheDir, 0o755); err != nil {
+		return exports, err
 	}
-	return value
+	ctx, cancel := context.WithTimeout(ctx, fixtureTimeout)
+	defer cancel()
+	exports, err = fixture.Run(ctx, fx)
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("%w: %w", err, ctx.Err())
+	}
+	return exports, err
 }
 
-func readLines(path string) []string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
-	var lines []string
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimRight(line, "\r")
-		if line != "" {
-			lines = append(lines, line)
-		}
-	}
-	return lines
+// syncWriter lets a fixture run commands concurrently with one Output.
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
 }
 
 func tailLines(s string, n int) string {
