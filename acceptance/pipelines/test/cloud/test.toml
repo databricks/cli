@@ -1,0 +1,23 @@
+Badness = "The cloud run is enabled only on GCP: the AWS and Azure test workspaces lack the pipeline testing preview. Turn CloudEnvs.aws and CloudEnvs.azure back on once they have it."
+Cloud = true
+CloudSlow = true
+RecordRequests = true
+Ignore = ["report.xml"]
+
+# On AWS and Azure, deploy fails with "Pipeline testing is not enabled for this pipeline.
+# Contact your Databricks account team to join the preview." (INVALID_PARAMETER_VALUE).
+CloudEnvs.aws = false
+CloudEnvs.azure = false
+
+# On cloud, the test runs against the real workspace. Locally, the fake testserver does not
+# execute pytest, so stub the test events for the local run.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/{pipeline_id}/events"
+Response.Body = '''
+{"events": [
+  {"id": "e1", "event_type": "test_case_progress", "timestamp": "2026-01-01T00:00:00.000Z", "origin": {"test_case_id": "tests/test_orders.py::test_daily_totals"}, "details": {"test_case_progress": {"status": "PENDING"}}},
+  {"id": "e2", "event_type": "test_case_progress", "timestamp": "2026-01-01T00:00:01.000Z", "origin": {"test_case_id": "tests/test_orders.py::test_daily_totals"}, "details": {"test_case_progress": {"status": "RUNNING"}}},
+  {"id": "e3", "event_type": "test_case_progress", "timestamp": "2026-01-01T00:00:02.000Z", "origin": {"test_case_id": "tests/test_orders.py::test_daily_totals"}, "details": {"test_case_progress": {"status": "PASSED"}}},
+  {"id": "e4", "event_type": "test_run_summary", "timestamp": "2026-01-01T00:00:03.000Z", "details": {"test_run_summary": {"total": 1, "passed": 1, "failed": 0, "skipped": 0, "errored": 0}}}
+]}
+'''

@@ -1,0 +1,1 @@
+* Recover deployment history writes that the service applied but whose response was lost (a 504 or a connection reset), instead of failing them on retry with `version_id must be greater than the most recent version` or `sequence_id is outdated`. ([#8312](https://github.com/databricks/cli/pull/8312))

@@ -1,0 +1,12 @@
+# The test server answers each of these with a JSON body, so the 204s are stubs.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.StatusCode = 204
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.StatusCode = 204
+
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/create"
+Response.StatusCode = 204

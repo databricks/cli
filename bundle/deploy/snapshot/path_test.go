@@ -32,6 +32,7 @@ func makeBundleWithFiles(t *testing.T, files map[string]string) *bundle.Bundle {
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
 		ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
+		SyncRootPath:   dir,
 		SyncRoot:       root,
 		// WorktreeRoot = SyncRoot is the fallback used by LoadGitDetails when
 		// there is no git repository.

@@ -20594,11 +20594,6 @@
           "pointer": true,
           "type": "duration"
         },
-        "step": {
-          "go": "Step",
-          "pointer": true,
-          "type": "duration"
-        },
         "window_duration": {
           "go": "WindowDuration",
           "pointer": true,
@@ -46207,6 +46202,12 @@
           "pointer": true,
           "type": "string"
         },
+        "principal_id": {
+          "go": "PrincipalId",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
         "redirect_urls": {
           "go": "RedirectUrls",
           "type": "array",
@@ -46242,10 +46243,21 @@
           "pointer": true,
           "type": "string"
         },
+        "client_secret_expire_time": {
+          "go": "ClientSecretExpireTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
         "integration_id": {
           "go": "IntegrationId",
           "pointer": true,
           "type": "string"
+        },
+        "principal_id": {
+          "go": "PrincipalId",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
         }
       }
     },

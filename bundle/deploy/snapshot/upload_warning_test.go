@@ -50,6 +50,7 @@ func makeBundle(t *testing.T, nFiles int) *bundle.Bundle {
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
 		ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
+		SyncRootPath:   dir,
 		SyncRoot:       root,
 		WorktreeRoot:   root,
 		Config: config.Root{

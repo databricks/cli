@@ -8256,7 +8256,7 @@
         "GA4_RAW_DATA": "GA",
         "GITHUB": "PUBLIC_BETA",
         "GLUE": "GA",
-        "GOOGLE_ADS": "PRIVATE_PREVIEW",
+        "GOOGLE_ADS": "PUBLIC_BETA",
         "HIVE_METASTORE": "GA",
         "HTTP": "GA",
         "HUBSPOT": "GA",
@@ -21392,7 +21392,7 @@
           "launch_stage": "GA"
         },
         "reason": {
-          "description": "A termination reason:\n* On a TERMINATED event, this is the reason of the termination.\n* On a RESIZE_COMPLETE event, this indicates the reason that we failed to acquire some nodes.",
+          "description": "A termination reason:\n* On a TERMINATED event, this is the reason of the termination.\n* On a RESIZE_COMPLETE event, this indicates the reason that we failed to acquire some nodes.\n* On a RESTARTING event, this is the reason of a restart initiated by Databricks, if any.",
           "ref": "compute.TerminationReason",
           "launch_stage": "GA"
         },
@@ -32373,11 +32373,11 @@
         "restricted_sharing_group": {
           "description": "The restricted sharing group to create. It has no client-set fields; the\ngroup is identified by restricted_sharing_group_id.",
           "ref": "iam.RestrictedSharingGroup",
-          "launch_stage": "PUBLIC_PREVIEW"
+          "launch_stage": "GA"
         },
         "restricted_sharing_group_id": {
           "description": "The numeric id of the group to restrict. The group must belong to the\ncaller's account and can't be a system group.",
-          "launch_stage": "PUBLIC_PREVIEW"
+          "launch_stage": "GA"
         }
       }
     },
@@ -32909,14 +32909,14 @@
       "fields": {
         "page_size": {
           "description": "The maximum number of groups to return. The service may return fewer.\nIf unspecified or 0, at most 100 groups are returned. Values above 100 are\ncoerced to 100. Negative values are rejected.",
-          "launch_stage": "PUBLIC_PREVIEW",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
         },
         "page_token": {
           "description": "A page token from a previous ListRestrictedSharingGroups call. Provide\nthis to retrieve the subsequent page.",
-          "launch_stage": "PUBLIC_PREVIEW",
+          "launch_stage": "GA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -32928,12 +32928,12 @@
       "fields": {
         "next_page_token": {
           "description": "A token that can be sent as page_token to retrieve the next page. If this\nfield is omitted, there are no subsequent pages.",
-          "launch_stage": "PUBLIC_PREVIEW"
+          "launch_stage": "GA"
         },
         "restricted_sharing_groups": {
           "description": "The restricted sharing groups in the workspace. Only groups that still\nbelong to the caller's account are returned.",
           "items_ref": "iam.RestrictedSharingGroup",
-          "launch_stage": "PUBLIC_PREVIEW"
+          "launch_stage": "GA"
         }
       }
     },
@@ -33538,18 +33538,18 @@
       "fields": {
         "group_display_name": {
           "description": "The display name of the restricted group.",
-          "launch_stage": "PUBLIC_PREVIEW",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
         },
         "name": {
           "description": "The resource name of the restricted sharing group.\nFormat: `restricted-sharing-groups/{restricted_sharing_group_id}`\nExample: `restricted-sharing-groups/123`",
-          "launch_stage": "PUBLIC_PREVIEW"
+          "launch_stage": "GA"
         },
         "restricted_sharing_group_id": {
           "description": "The numeric id of the restricted group. The group must belong to the\ncaller's account and can't be a system group.",
-          "launch_stage": "PUBLIC_PREVIEW",
+          "launch_stage": "GA",
           "behaviors": [
             "OUTPUT_ONLY"
           ]
@@ -38153,8 +38153,12 @@
         "CAN_MANAGE",
         "IS_OWNER",
         "CAN_MANAGE_RUN",
-        "CAN_VIEW"
-      ]
+        "CAN_VIEW",
+        "CAN_EDIT"
+      ],
+      "enum_launch_stages": {
+        "CAN_EDIT": "PRIVATE_PREVIEW"
+      }
     },
     "jobs.JobPermissions": {
       "fields": {
@@ -52755,13 +52759,6 @@
             "OPTIONAL"
           ]
         },
-        "step": {
-          "description": "How often the batch-computed part of the window refreshes. The served window covers between\nwindow_duration - step and window_duration of data. Must be one of 1h, 2h, 3h, 4h, 6h, 8h,\n12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.",
-          "launch_stage": "PRIVATE_PREVIEW",
-          "behaviors": [
-            "OPTIONAL"
-          ]
-        },
         "window_duration": {
           "description": "The duration of the window. Must be positive and span more than twice the step (two days at\nthe default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day)\npartial aggregates are well defined. The duration need not be a whole number of days (e.g. 3\ndays 15 minutes is allowed). Absent means lifetime (aggregate over the entity's entire\nhistory).",
           "launch_stage": "PRIVATE_PREVIEW",
@@ -55135,8 +55132,16 @@
           "description": "OAuth client secret generated by Databricks for confidential apps; empty for public apps.\nIt is only returned in this response and cannot be retrieved later, so store it securely.",
           "launch_stage": "GA"
         },
+        "client_secret_expire_time": {
+          "description": "The expiration time of the client secret.\nIf not present, the secret does not expire.",
+          "launch_stage": "GA"
+        },
         "integration_id": {
           "description": "Unique integration id for the custom OAuth app",
+          "launch_stage": "GA"
+        },
+        "principal_id": {
+          "description": "The principal id of the service principal associated with this OAuth app.",
           "launch_stage": "GA"
         }
       }
@@ -55329,6 +55334,10 @@
         },
         "name": {
           "description": "The display name of the custom OAuth app",
+          "launch_stage": "GA"
+        },
+        "principal_id": {
+          "description": "The principal id of the service principal associated with this OAuth app.",
           "launch_stage": "GA"
         },
         "redirect_urls": {
@@ -55929,7 +55938,7 @@
         "testing": {
           "description": "Test configuration for this pipeline. Used only by test-only updates.",
           "ref": "pipelines.PipelineTesting",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "trigger": {
           "description": "Which pipeline trigger to use. Deprecated: Use `continuous` instead.",
@@ -56022,7 +56031,7 @@
         },
         "outlook_options": {
           "ref": "pipelines.OutlookOptions",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "rabbitmq_options": {
           "ref": "pipelines.RabbitmqOptions",
@@ -56208,7 +56217,7 @@
         "testing": {
           "description": "Test configuration for this pipeline. Used only by test-only updates.",
           "ref": "pipelines.PipelineTesting",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "trigger": {
           "description": "Which pipeline trigger to use. Deprecated: Use `continuous` instead.",
@@ -56464,7 +56473,7 @@
         "testing": {
           "description": "Test configuration for this pipeline. Used only by test-only updates.",
           "ref": "pipelines.PipelineTesting",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "trigger": {
           "description": "Which pipeline trigger to use. Deprecated: Use `continuous` instead.",
@@ -57044,7 +57053,7 @@
         "NETSUITE": "PUBLIC_PREVIEW",
         "ONEDRIVE": "PRIVATE_PREVIEW",
         "ORACLE": "PUBLIC_PREVIEW",
-        "OUTLOOK": "PRIVATE_PREVIEW",
+        "OUTLOOK": "PUBLIC_BETA",
         "POSTGRESQL": "PUBLIC_PREVIEW",
         "RABBITMQ": "PUBLIC_BETA",
         "SALESFORCE": "PUBLIC_PREVIEW",
@@ -57578,10 +57587,10 @@
         "NONE"
       ],
       "enum_launch_stages": {
-        "ALL": "PRIVATE_PREVIEW",
-        "INLINE_ONLY": "PRIVATE_PREVIEW",
-        "NONE": "PRIVATE_PREVIEW",
-        "NON_INLINE_ONLY": "PRIVATE_PREVIEW"
+        "ALL": "PUBLIC_BETA",
+        "INLINE_ONLY": "PUBLIC_BETA",
+        "NONE": "PUBLIC_BETA",
+        "NON_INLINE_ONLY": "PUBLIC_BETA"
       }
     },
     "pipelines.OutlookBodyFormat": {
@@ -57591,8 +57600,8 @@
         "TEXT_PLAIN"
       ],
       "enum_launch_stages": {
-        "TEXT_HTML": "PRIVATE_PREVIEW",
-        "TEXT_PLAIN": "PRIVATE_PREVIEW"
+        "TEXT_HTML": "PUBLIC_BETA",
+        "TEXT_PLAIN": "PUBLIC_BETA"
       }
     },
     "pipelines.OutlookOptions": {
@@ -57601,47 +57610,47 @@
         "attachment_mode": {
           "description": "(Optional) Controls which attachments to ingest.\nIf not specified, defaults to ALL.",
           "ref": "pipelines.OutlookAttachmentMode",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "body_format": {
           "description": "(Optional) Defines how the body_content column is populated.\nTEXT_HTML: Preserves full formatting, links, and styling.\nTEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.",
           "ref": "pipelines.OutlookBodyFormat",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "folder_filter": {
           "description": "Deprecated. Use include_folders instead.",
           "deprecated": true,
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "include_folders": {
           "description": "(Optional) Filter mail folders to include in the sync.\nIf not specified, all folders will be synced.\nExamples: Inbox, Sent Items, Custom_Folder\nFilter semantics: OR between different folders.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "include_mailboxes": {
           "description": "(Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).\nIf not specified, all accessible mailboxes are ingested.\nFilter semantics: OR between different mailboxes.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "include_senders": {
           "description": "(Optional) Filter emails by sender address. Uses exact email match.\nExamples: user@vendor.com, alerts@system.io, noreply@company.com\nIf not specified, emails from all senders will be synced.\nFilter semantics: OR between different senders.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "include_subjects": {
           "description": "(Optional) Filter emails by subject line. Values ending with \"*\" use prefix match (subject starts with\nthe part before \"*\"); otherwise substring match (subject contains the value).\nExamples: \"Invoice\" (substring), \"Re:*\" (prefix), \"Support Ticket\", \"URGENT*\"\nIf not specified, emails with all subjects will be synced.\nFilter semantics: OR between different subjects.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "sender_filter": {
           "description": "Deprecated. Use include_senders instead.",
           "deprecated": true,
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "start_date": {
           "description": "(Optional) Start date for the initial sync in YYYY-MM-DD format.\nFormat: YYYY-MM-DD (e.g., 2024-01-01)\nThis determines the earliest date from which to sync historical data.\nIf not specified, complete history is ingested.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "subject_filter": {
           "description": "Deprecated. Use include_subjects instead.",
           "deprecated": true,
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -57947,8 +57956,12 @@
         "CAN_MANAGE",
         "IS_OWNER",
         "CAN_RUN",
-        "CAN_VIEW"
-      ]
+        "CAN_VIEW",
+        "CAN_EDIT"
+      ],
+      "enum_launch_stages": {
+        "CAN_EDIT": "PRIVATE_PREVIEW"
+      }
     },
     "pipelines.PipelinePermissions": {
       "fields": {
@@ -58113,7 +58126,7 @@
         "testing": {
           "description": "Test configuration for this pipeline. Used only by test-only updates.",
           "ref": "pipelines.PipelineTesting",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "trigger": {
           "description": "Which pipeline trigger to use. Deprecated: Use `continuous` instead.",
@@ -58207,8 +58220,8 @@
       "description": "The packages that a pipeline's tests need in addition to the pipeline's environment.",
       "fields": {
         "dependencies": {
-          "description": "A list of files that declare the packages the tests need: a project folder, a requirements\nfile, or a wheel, in the workspace or a UC volume. A project folder can take `--editable` and\nan extra, for example `--editable /Workspace/Users/someone@example.com/orders[test]`. Package\nnames, such as `faker==33.0`, and URLs are rejected.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "A list of files that declare the packages the tests need, each an absolute path that starts\nwith `/Workspace/` or `/Volumes/`: a project folder, a wheel, or a requirements file after\n`-r`, for example `-r /Workspace/Users/someone@example.com/orders/requirements-test.txt`. A\nproject folder can take `--editable` and an extra, for example\n`--editable /Workspace/Users/someone@example.com/orders[test]`. Package names, such as\n`faker==33.0`, URLs, and other pip options are rejected.",
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -58217,11 +58230,11 @@
       "fields": {
         "pytest_args": {
           "description": "A list of arguments to pass to pytest, for example `[\"-m\", \"slow\"]`. Only `-k` and `-m` are\naccepted, each followed by its value. Other arguments are rejected.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "test_selection": {
-          "description": "A list of test files or folders to run, as absolute workspace paths inside the pipeline's test\nsources. A path outside the test sources is rejected. To run one test, append `::` and the test\nname to a file path, for example `/Workspace/orders/tests/test_orders.py::test_backfill`. When\nempty, every test in the test sources runs.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "A list of test files or folders to run, as absolute workspace paths inside the pipeline's test\nsources. A path outside the test sources is rejected. To run one test, append `::` and the test\nname to a file path, for example `/Workspace/orders/tests/test_orders.py::test_backfill`. When\nempty, pytest collects tests from all declared test sources (still filtered by `pytest_args` if\nset). The list supports at most 1000 entries, each up to 4096 characters.",
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -58229,9 +58242,9 @@
       "description": "A workspace location that holds pipeline tests.",
       "fields": {
         "glob": {
-          "description": "An absolute workspace path to a test file, or to a folder followed by `/**`.",
+          "description": "An absolute workspace path to a `.py` test file, or to a folder followed by `/**`.",
           "ref": "pipelines.PathPattern",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -58241,12 +58254,12 @@
         "environment": {
           "description": "Packages that only the tests need. Test-only updates install them in addition to the\npipeline's `environment`. Other updates do not.",
           "ref": "pipelines.PipelineTestEnvironment",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "sources": {
           "description": "The workspace files and folders that hold the pipeline's tests. They must not overlap the\npipeline's `libraries`.",
           "items_ref": "pipelines.PipelineTestSource",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -58706,13 +58719,13 @@
           "launch_stage": "PRIVATE_PREVIEW"
         },
         "test_only": {
-          "description": "If true, this is a test-only update: it runs the pipeline's tests and does not update the\npipeline's datasets. A failing test does not stop the other tests. The update is `COMPLETED` if\nat least one test runs and no test fails or errors. Otherwise the update is `FAILED`, including\nwhen no tests are found. Cannot be combined with `validate_only`, `explore_only`, or\n`rewind_spec`.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "If true, this is a test-only update: it runs the pipeline's tests and does not update the\npipeline's datasets. Requires a triggered pipeline with `testing.sources` declared. A failing\ntest does not stop the other tests. The update is `COMPLETED` if at least one test is collected\nand no test fails or errors (skipped tests count as collected). Otherwise the update is\n`FAILED`, including when no tests are collected. Cannot be combined with `full_refresh`,\n`refresh_selection`, `full_refresh_selection`, `validate_only`, or `explore_only`. Use\n`test_options.test_selection` to select tests rather than pipeline tables.",
+          "launch_stage": "PUBLIC_BETA"
         },
         "test_options": {
           "description": "Options for selecting the tests that this test-only update runs. Requires `test_only`. When\nabsent, every test in the pipeline's test sources runs.",
           "ref": "pipelines.PipelineTestOptions",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "validate_only": {
           "description": "If true, this update only validates the correctness of pipeline source code but does not materialize or publish any datasets.",
@@ -59092,8 +59105,8 @@
           "launch_stage": "GA"
         },
         "test_only": {
-          "description": "If true, this update is a test-only update. Absent for other updates.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "If true, this update is a test-only update. False or absent for other updates.",
+          "launch_stage": "PUBLIC_BETA"
         },
         "update_id": {
           "description": "The ID of this update.",
@@ -61047,7 +61060,7 @@
         },
         "group_name": {
           "description": "The display name of a `Databricks` workspace group. When set, the\nreturned credential is scoped to this group, so the caller connects directly\nas the group's Postgres role. The caller must be a member of the group. When\nomitted, the credential is scoped to the caller's own identity.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -64377,8 +64390,8 @@
     "sandbox.ComputeSpec": {
       "fields": {
         "cpu": {
-          "description": "Requested vCPUs, for example 8. If this is unset and memory_mib is set, the sandbox gets one\nvCPU per 4096 MiB. Currently, CPU must be a whole number and CPU and memory must match a\nsupported regional configuration at this ratio. Supported only for Lakebox MicroVM\nsandboxes. Cannot be combined with sandbox_size.\nBoth fields are create-only. Reads return both resolved values for explicitly sized sandboxes.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "description": "Number of vCPUs, set at creation. See\n[compute sizes](https://docs.databricks.com/en/compute/serverless/sandbox#compute-size).",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -64391,8 +64404,8 @@
           ]
         },
         "memory_mib": {
-          "description": "Requested memory in MiB. If this is unset and cpu is set, the sandbox gets 4096 MiB per vCPU.\nThe same restrictions apply as for cpu.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "description": "Memory in MiB, set at creation. See\n[compute sizes](https://docs.databricks.com/en/compute/serverless/sandbox#compute-size).",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -64403,12 +64416,12 @@
       "description": "Selects a sandbox directory to create and whether to create its parents.",
       "fields": {
         "parents": {
-          "description": "Defaults to true, which also succeeds when the directory already exists.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "Whether to create missing parent directories. Defaults to true.\nWhen true, succeeds if the directory already exists.",
+          "launch_stage": "PUBLIC_BETA"
         },
         "path": {
           "description": "Absolute UTF-8 path of the directory.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64433,11 +64446,11 @@
       "fields": {
         "path": {
           "description": "Absolute UTF-8 path of the entry to delete.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "recursive": {
           "description": "Required for a non-empty directory.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64448,39 +64461,39 @@
     "sandbox.DownloadFileRequest": {
       "fields": {
         "byte_range": {
-          "description": "A single byte range, such as bytes=0-1023 or bytes=-1024. Equivalent to the Range header.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "A single byte range, such as `bytes=0-1023` or `bytes=-1024`. Equivalent to the Range header.\nReturns 206 for a partial download, 416 for an unsatisfiable range, or 400 for multiple ranges.\nInvalid ranges and ranges for empty files are ignored.",
+          "launch_stage": "PUBLIC_BETA"
         },
         "if_match": {
           "description": "Entity tags or *. A mismatch returns 412 Precondition Failed.\nEquivalent to the If-Match header.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "if_modified_since": {
           "description": "An HTTP-date. Returns 304 if the file has not changed since this time.\nIgnored when If-None-Match is present. Equivalent to the If-Modified-Since header.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "if_none_match": {
           "description": "Entity tags or *. A match returns 304 Not Modified.\nEquivalent to the If-None-Match header.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "if_range": {
           "description": "A strong entity tag. A mismatch, weak entity tag, or HTTP-date causes a full download.\nEquivalent to the If-Range header.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "if_unmodified_since": {
           "description": "An HTTP-date. Returns 412 if the file has changed since this time.\nIgnored when If-Match is present. Equivalent to the If-Unmodified-Since header.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "path": {
           "description": "The absolute UTF-8 path of the file inside the sandbox.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
     "sandbox.DownloadFileResponse": {
       "fields": {
         "contents": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64530,7 +64543,7 @@
           ]
         },
         "execution_timeout": {
-          "description": "Maximum time to wait for the command to finish. When it elapses the\ncommand is terminated and the response carries status `TIMED_OUT`. The\nserver applies a default when unset and clamps to an upper bound; negative\nor otherwise invalid durations are rejected with `INVALID_ARGUMENT`.",
+          "description": "Maximum time to wait for the command to finish; expiration returns TIMED_OUT.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -64578,7 +64591,7 @@
           ]
         },
         "truncated": {
-          "description": "True when `stdout` / `stderr` were truncated because the captured output\nexceeded the server's per-response size cap. The dropped output is not\nincluded in this response and is not recoverable through this unary API.",
+          "description": "True when stdout or stderr exceeded its independent 512 KiB capture cap.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OUTPUT_ONLY"
@@ -64590,7 +64603,7 @@
       "fields": {
         "path": {
           "description": "Absolute UTF-8 path of the entry to inspect.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64599,7 +64612,7 @@
       "fields": {
         "file": {
           "ref": "sandbox.SandboxFileInfo",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64607,7 +64620,7 @@
     "sandbox.ListCommandsRequest": {
       "fields": {
         "page_size": {
-          "description": "Maximum number of commands to return. The server may return fewer.\nIf unspecified, the server returns all commands.",
+          "description": "Maximum number of commands to return. The server may return fewer, even\nwhen more commands remain. If unspecified or 0, the server chooses a\ndefault. The server coerces larger values to its maximum. Must not be\nnegative.",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
@@ -64631,7 +64644,7 @@
           "launch_stage": "PUBLIC_BETA"
         },
         "next_page_token": {
-          "description": "Token to retrieve the next page. Empty when there are no more results.",
+          "description": "Token to retrieve the next page. Empty when there are no more results.\nTo list every command, repeat the request with `page_token` set to this\nvalue until it is empty.",
           "launch_stage": "PUBLIC_BETA"
         }
       }
@@ -64640,15 +64653,15 @@
       "fields": {
         "page_size": {
           "description": "Zero uses the default of 1000; values above 1000 are clamped to 1000.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "page_token": {
           "description": "The token from a prior response. Keep parent and path unchanged between pages.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "path": {
           "description": "Absolute UTF-8 path of the directory.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64657,10 +64670,10 @@
       "fields": {
         "contents": {
           "items_ref": "sandbox.SandboxFileInfo",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "next_page_token": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64700,7 +64713,7 @@
       "description": "Network configuration for the sandbox.",
       "fields": {
         "internet_access": {
-          "description": "Whether the sandbox can reach the public internet. Defaults to true. Control-plane,\nPrivateLink, and workspace/UC/Delta-shared storage stay reachable either way.",
+          "description": "Whether the sandbox can access the public internet. Defaults to true.\nSee [networking](https://docs.databricks.com/en/compute/serverless/sandbox#networking).",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "IMMUTABLE",
@@ -64714,11 +64727,11 @@
       "fields": {
         "destination": {
           "description": "Exact absolute UTF-8 destination; it must not already exist.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "source": {
           "description": "Absolute UTF-8 path to move.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64726,7 +64739,7 @@
       "description": "Confirms that the sandbox path was renamed."
     },
     "sandbox.Sandbox": {
-      "description": "An isolated, pre-configured, low-latency Serverless compute environment for running code.\nCreate a sandbox, wait until its state is `SANDBOX_STATE_RUNNING`, then run commands in it\nwith ExecuteCommandSync. The data in its home directory persists across stop and start and\nis removed when the sandbox is deleted. See\n[Databricks Sandbox](https://docs.databricks.com/en/compute/serverless/sandbox).",
+      "description": "An isolated environment for running code. See\n[Databricks Sandbox](https://docs.databricks.com/en/compute/serverless/sandbox).",
       "fields": {
         "create_time": {
           "description": "Output only. The creation time of the sandbox.",
@@ -64784,35 +64797,35 @@
       "fields": {
         "file_type": {
           "ref": "sandbox.SandboxFileType",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "group": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "mode": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "modify_time": {
           "description": "Nanosecond precision is preserved on the wire.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "name": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "owner": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "path": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "permissions": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "size": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         },
         "symlink_target": {
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -64825,10 +64838,10 @@
         "SANDBOX_FILE_TYPE_OTHER"
       ],
       "enum_launch_stages": {
-        "SANDBOX_FILE_TYPE_DIRECTORY": "PRIVATE_PREVIEW",
-        "SANDBOX_FILE_TYPE_FILE": "PRIVATE_PREVIEW",
-        "SANDBOX_FILE_TYPE_OTHER": "PRIVATE_PREVIEW",
-        "SANDBOX_FILE_TYPE_SYMLINK": "PRIVATE_PREVIEW"
+        "SANDBOX_FILE_TYPE_DIRECTORY": "PUBLIC_BETA",
+        "SANDBOX_FILE_TYPE_FILE": "PUBLIC_BETA",
+        "SANDBOX_FILE_TYPE_OTHER": "PUBLIC_BETA",
+        "SANDBOX_FILE_TYPE_SYMLINK": "PUBLIC_BETA"
       }
     },
     "sandbox.SandboxMetadata": {
@@ -64872,7 +64885,7 @@
         "storage": {
           "description": "Persistence configuration requested for the sandbox at creation time.",
           "ref": "sandbox.StorageSpec",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -64897,7 +64910,7 @@
     "sandbox.SandboxStatus": {
       "fields": {
         "state": {
-          "description": "Lifecycle state of the sandbox.\n\n- `SANDBOX_STATE_PENDING`: The sandbox is being provisioned after a create or start request\nand cannot run commands yet.\n- `SANDBOX_STATE_RUNNING`: The sandbox is ready and commands can run in it.\n- `SANDBOX_STATE_STOPPING`: The sandbox is shutting down. It settles to\n`SANDBOX_STATE_STOPPED`, or disappears if it is being deleted.\n- `SANDBOX_STATE_STOPPED`: The sandbox is stopped, by a stop request, inactivity auto-stop,\nor a failed provisioning. Its home directory is kept and it can be started again with\nStartSandbox.",
+          "description": "The current lifecycle state of the sandbox.",
           "ref": "sandbox.SandboxState",
           "launch_stage": "PUBLIC_BETA",
           "behaviors": [
@@ -64916,8 +64929,8 @@
       "description": "Storage configuration for the sandbox.",
       "fields": {
         "persistence_enabled": {
-          "description": "Whether sandbox files persist across stop and start.\nIf omitted, the service selects a default for the workspace and sandbox creator.\nThis setting is fixed when the sandbox is created.\nWhen false, no persistent volume is allocated, and StopSandbox and StartSandbox\nare unavailable. Use CreateSandbox and DeleteSandbox for these sandboxes.",
-          "launch_stage": "PRIVATE_PREVIEW",
+          "description": "Whether the home directory persists when the sandbox stops. Set at creation.\nSee [storage](https://docs.databricks.com/en/compute/serverless/sandbox#storage).",
+          "launch_stage": "PUBLIC_BETA",
           "behaviors": [
             "OPTIONAL"
           ]
@@ -64940,16 +64953,16 @@
     "sandbox.UploadFileRequest": {
       "fields": {
         "contents": {
-          "description": "The complete file contents. An empty body creates an empty file.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "The file contents as raw bytes. An empty body creates an empty file.",
+          "launch_stage": "PUBLIC_BETA"
         },
         "overwrite": {
-          "description": "Whether to replace an existing file. Defaults to true when omitted.\nIf false, the upload atomically creates the file only if the destination\ndoes not exist, equivalent to If-None-Match: *. An existing entry returns\n412 Precondition Failed. Explicit true conflicts with If-None-Match: *.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "description": "Whether to replace an existing file. Defaults to true.\nWhen false, an existing destination returns 412 Precondition Failed.\nEquivalent to `If-None-Match: *`; conflicting options return 400.",
+          "launch_stage": "PUBLIC_BETA"
         },
         "path": {
           "description": "The absolute UTF-8 destination path inside the sandbox.",
-          "launch_stage": "PRIVATE_PREVIEW"
+          "launch_stage": "PUBLIC_BETA"
         }
       }
     },
@@ -69358,12 +69371,12 @@
       "fields": {
         "all_vpc_sc_services": {
           "description": "All Google APIs that support VPC Service Controls (a subset of all Google APIs).",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "google_api_endpoints": {
           "description": "Selected Google API hostnames, e.g. \"storage.googleapis.com\", \"bigquery.googleapis.com\".",
           "ref": "settings.GoogleApiEndpoints",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         },
         "psc_endpoint_uri": {
           "description": "Output only. The URI of the created PSC endpoint.",
@@ -69627,7 +69640,7 @@
       "fields": {
         "endpoints": {
           "description": "Google API hostnames, e.g. \"storage.googleapis.com\",\n\"bigquery.googleapis.com\". Use \"googleapis.com\" to cover all Google APIs.",
-          "launch_stage": "PUBLIC_BETA"
+          "launch_stage": "GA"
         }
       }
     },
@@ -104751,10 +104764,8 @@
           "name": "iam"
         },
         "docs_group": "iam",
-        "launch_stage": "PUBLIC_PREVIEW",
-        "cli_launch_stage_label": "*Public Preview*",
-        "cli_launch_stage_banner": "This command is in Public Preview and may change without notice.",
-        "cli_launch_stage_display": "Public Preview",
+        "launch_stage": "GA",
+        "cli_launch_stage_display": "GA",
         "methods": [
           {
             "name": "CreateRestrictedSharingGroup",
@@ -104764,10 +104775,8 @@
             "path": "/api/2.0/access-control/restricted-sharing-groups",
             "can_use_json": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_PREVIEW",
-            "cli_launch_stage_label": "*Public Preview*",
-            "cli_launch_stage_banner": "This command is in Public Preview and may change without notice.",
-            "cli_launch_stage_display": "Public Preview",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "CreateRestrictedSharingGroupRequest",
               "is_object": true,
@@ -104897,10 +104906,8 @@
             "verb": "DELETE",
             "path": "/api/2.0/access-control/{name=restricted-sharing-groups/*}",
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_PREVIEW",
-            "cli_launch_stage_label": "*Public Preview*",
-            "cli_launch_stage_banner": "This command is in Public Preview and may change without notice.",
-            "cli_launch_stage_display": "Public Preview",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "DeleteRestrictedSharingGroupRequest",
               "is_object": true,
@@ -104960,10 +104967,8 @@
             "verb": "GET",
             "path": "/api/2.0/access-control/{name=restricted-sharing-groups/*}",
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_PREVIEW",
-            "cli_launch_stage_label": "*Public Preview*",
-            "cli_launch_stage_banner": "This command is in Public Preview and may change without notice.",
-            "cli_launch_stage_display": "Public Preview",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "GetRestrictedSharingGroupRequest",
               "is_object": true,
@@ -105024,10 +105029,8 @@
             "verb": "GET",
             "path": "/api/2.0/access-control/restricted-sharing-groups",
             "has_required_positional_arguments": true,
-            "launch_stage": "PUBLIC_PREVIEW",
-            "cli_launch_stage_label": "*Public Preview*",
-            "cli_launch_stage_banner": "This command is in Public Preview and may change without notice.",
-            "cli_launch_stage_display": "Public Preview",
+            "launch_stage": "GA",
+            "cli_launch_stage_display": "GA",
             "request": {
               "pascal_name": "ListRestrictedSharingGroupsRequest",
               "is_object": true
@@ -207256,7 +207259,7 @@
               },
               {
                 "name": "test_only",
-                "description": "If true, this is a test-only update: it runs the pipeline's tests and does not update the\npipeline's datasets. A failing test does not stop the other tests. The update is `COMPLETED` if\nat least one test runs and no test fails or errors. Otherwise the update is `FAILED`, including\nwhen no tests are found. Cannot be combined with `validate_only`, `explore_only`, or\n`rewind_spec`.",
+                "description": "If true, this is a test-only update: it runs the pipeline's tests and does not update the\npipeline's datasets. Requires a triggered pipeline with `testing.sources` declared. A failing\ntest does not stop the other tests. The update is `COMPLETED` if at least one test is collected\nand no test fails or errors (skipped tests count as collected). Otherwise the update is\n`FAILED`, including when no tests are collected. Cannot be combined with `full_refresh`,\n`refresh_selection`, `full_refresh_selection`, `validate_only`, or `explore_only`. Use\n`test_options.test_selection` to select tests rather than pipeline tables.",
                 "is_request_body_field": true,
                 "entity": {
                   "is_bool": true
@@ -232132,7 +232135,7 @@
       {
         "id": "catalog.ResourceQuotas",
         "name": "ResourceQuotas",
-        "description": "Unity Catalog enforces resource quotas on all securable objects, which limits the number of resources that can be created. Quotas are expressed in terms of a resource type and a parent (for example, tables per metastore or schemas per catalog). The resource quota APIs enable you to monitor your current usage and limits. For more information on resource quotas see the [Unity Catalog documentation](https://docs.databricks.com/en/data-governance/unity-catalog/index.html#resource-quotas).",
+        "description": "Unity Catalog enforces resource quotas on all securable objects, which limits the number of resources that can be created. Quotas are expressed in terms of a resource type and a parent (for example, tables per metastore or schemas per catalog). The resource quota APIs enable you to monitor your current usage and limits. For more information on resource quotas see the [Unity Catalog documentation](https://docs.databricks.com/aws/en/resources/manage-resource-quotas).",
         "package": {
           "name": "catalog"
         },
@@ -233046,15 +233049,16 @@
         "methods": [
           {
             "name": "CreateDirectory",
-            "description": "Creates a directory in a sandbox, including missing parents by default.",
-            "summary": ".",
+            "description": "Creates a directory, including missing parent directories by default.",
+            "summary": "Create a directory.",
             "verb": "POST",
             "path": "/api/2.0/sandbox-files/{parent=sandboxes/*}/directories:make",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "CreateDirectoryRequest",
               "is_object": true,
@@ -233115,7 +233119,7 @@
               },
               {
                 "name": "parents",
-                "description": "Defaults to true, which also succeeds when the directory already exists.",
+                "description": "Whether to create missing parent directories. Defaults to true.\nWhen true, succeeds if the directory already exists.",
                 "is_request_body_field": true,
                 "entity": {
                   "is_bool": true
@@ -233329,15 +233333,16 @@
           },
           {
             "name": "DeletePath",
-            "description": "Deletes a file, symlink, or empty directory, with an option for recursive deletion.\nSucceeds if the path is already absent.",
-            "summary": ".",
+            "description": "Deletes a file or directory. Set `recursive` to delete a non-empty directory.\nSucceeds if the file or directory does not exist.",
+            "summary": "Delete a file or directory.",
             "verb": "POST",
             "path": "/api/2.0/sandbox-files/{parent=sandboxes/*}/paths:remove",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "DeletePathRequest",
               "is_object": true,
@@ -233499,15 +233504,16 @@
           },
           {
             "name": "DownloadFile",
-            "description": "Downloads a regular file from a sandbox as an application/octet-stream body.\nThe sandbox starts automatically if it is stopped. Filesystem access uses\nthe sandbox user's permissions and follows symbolic links.\n\nA full download returns 200 OK. A satisfiable single byte range returns\n206 Partial Content. Multiple byte ranges are unsupported and return 400.\nInvalid ranges are ignored; an unsatisfiable range returns 416 with\nContent-Range describing the file length. Range is ignored for empty files.\n\nConditional requests can return 304 Not Modified or 412 Precondition Failed.\nIf-Range selects a partial response only when its strong entity tag matches;\notherwise, the entire file is returned. HTTP-date validators in If-Range\ncause a full download. Reads are not snapshots: concurrent in-place writes\ncan affect the returned bytes. HEAD is unsupported.\n\nRange and conditional options may be supplied as query parameters or HTTP\nheaders. A parameter and one header may both be supplied when their values\nmatch exactly. Conflicting values or repeated parameters return 400.",
-            "summary": "Download a sandbox file.",
+            "description": "Downloads a file as raw bytes. Supports byte ranges and conditional requests.\nStopped sandboxes with persistence enabled start automatically. Symbolic links are followed.",
+            "summary": "Download a file.",
             "verb": "GET",
             "path": "/api/2.0/sandbox-files/{parent=sandboxes/*}/content",
-            "is_hidden_cli": true,
             "is_response_byte_stream": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "DownloadFileRequest",
               "is_object": true,
@@ -233562,7 +233568,7 @@
             "all_fields": [
               {
                 "name": "byte_range",
-                "description": "A single byte range, such as bytes=0-1023 or bytes=-1024. Equivalent to the Range header.",
+                "description": "A single byte range, such as `bytes=0-1023` or `bytes=-1024`. Equivalent to the Range header.\nReturns 206 for a partial download, 416 for an unsatisfiable range, or 400 for multiple ranges.\nInvalid ranges and ranges for empty files are ignored.",
                 "is_query": true,
                 "entity": {
                   "is_string": true
@@ -233650,7 +233656,7 @@
           },
           {
             "name": "ExecuteCommandSync",
-            "description": "Runs a command in the sandbox and blocks until it exits, returning the\ncaptured stdout, stderr and exit code in a single response.",
+            "description": "Runs a command in the sandbox and blocks until it exits, returning the\ncaptured stdout, stderr and exit code in a single response.\n\nCaptures the first 512 KiB of stdout and stderr independently, measured as\nraw bytes before UTF-8 conversion. Excess output is discarded and truncated\nis set without stopping the command. See execution_timeout for time limits.",
             "summary": "Run a command in a sandbox and wait for its result.",
             "verb": "POST",
             "path": "/api/2.0/sandbox-exec/{name=sandboxes/*}/exec-sync",
@@ -233744,7 +233750,7 @@
               },
               {
                 "name": "execution_timeout",
-                "description": "Maximum time to wait for the command to finish. When it elapses the\ncommand is terminated and the response carries status `TIMED_OUT`. The\nserver applies a default when unset and clamps to an upper bound; negative\nor otherwise invalid durations are rejected with `INVALID_ARGUMENT`.",
+                "description": "Maximum time to wait for the command to finish; expiration returns TIMED_OUT.\nZero, negative or invalid durations are rejected with INVALID_ARGUMENT.",
                 "is_request_body_field": true,
                 "is_optional_object": true,
                 "entity": {
@@ -233784,14 +233790,15 @@
           },
           {
             "name": "GetMetadata",
-            "description": "Returns metadata for a path without following its final symlink.",
-            "summary": ".",
+            "description": "Gets file or directory metadata. For a symbolic link, returns the link's own metadata.",
+            "summary": "Get file or directory metadata.",
             "verb": "GET",
             "path": "/api/2.0/sandbox-files/{parent=sandboxes/*}/paths:describe",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "GetMetadataRequest",
               "is_object": true,
@@ -233944,7 +233951,7 @@
           },
           {
             "name": "ListCommands",
-            "description": "Lists the tracked command executions (running and completed) in a sandbox.",
+            "description": "Lists the tracked command executions (running and completed) in a sandbox,\nnewest first.",
             "summary": "List the tracked command executions in a sandbox.",
             "verb": "GET",
             "path": "/api/2.0/sandbox-exec/{parent=sandboxes/*}/commands",
@@ -233986,7 +233993,7 @@
             "all_fields": [
               {
                 "name": "page_size",
-                "description": "Maximum number of commands to return. The server may return fewer.\nIf unspecified, the server returns all commands.",
+                "description": "Maximum number of commands to return. The server may return fewer, even\nwhen more commands remain. If unspecified or 0, the server chooses a\ndefault. The server coerces larger values to its maximum. Must not be\nnegative.",
                 "is_query": true,
                 "entity": {
                   "is_int": true
@@ -234025,13 +234032,14 @@
           {
             "name": "ListDirectoryContents",
             "description": "Lists a directory's immediate children in UTF-8 name order. Later pages may reflect concurrent changes.",
-            "summary": ".",
+            "summary": "List directory contents.",
             "verb": "GET",
             "path": "/api/2.0/sandbox-files/{parent=sandboxes/*}/directory-entries",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "ListDirectoryContentsRequest",
               "is_object": true,
@@ -234197,15 +234205,16 @@
           },
           {
             "name": "RenamePath",
-            "description": "Renames a path within a sandbox. The destination must be absent and on the same filesystem.",
-            "summary": ".",
+            "description": "Renames a file or directory. The destination must not exist and must be on the same filesystem.",
+            "summary": "Rename a file or directory.",
             "verb": "POST",
             "path": "/api/2.0/sandbox-files/{parent=sandboxes/*}/paths:rename",
             "can_use_json": true,
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "RenamePathRequest",
               "is_object": true,
@@ -234336,7 +234345,7 @@
           },
           {
             "name": "StartSandbox",
-            "description": "Starts a previously stopped sandbox under the same sandbox name, with the data in its\nhome directory intact. Starting is asynchronous: the response usually shows the sandbox\nin `SANDBOX_STATE_PENDING`, so poll GetSandbox until the state is `SANDBOX_STATE_RUNNING`.\nReturns NOT_FOUND if the sandbox does not exist, FAILED_PRECONDITION if it is pending or\nrunning, and ABORTED while it is still stopping.",
+            "description": "Starts a stopped sandbox with persistence enabled, restoring its home directory.\nCall GetSandbox until the state is `SANDBOX_STATE_RUNNING` or, if startup fails, `SANDBOX_STATE_STOPPED`.",
             "summary": "Start a sandbox.",
             "verb": "POST",
             "path": "/api/2.0/{name=sandboxes/*}/start",
@@ -234400,7 +234409,7 @@
           },
           {
             "name": "StopSandbox",
-            "description": "Stops a running sandbox, preserving it so it can later be restarted with a Start\nrequest. Stopping is asynchronous: the response usually shows the sandbox in\n`SANDBOX_STATE_STOPPING`, and it settles to `SANDBOX_STATE_STOPPED` once the shutdown\ncompletes. The data in the home directory is kept; other local changes are discarded.\nStopping a sandbox that is already stopped or stopping succeeds without changes.",
+            "description": "Stops a sandbox with persistence enabled, preserving its home directory for the next start.\nOther local changes are discarded. Call GetSandbox until the state is `SANDBOX_STATE_STOPPED`.\nSucceeds if the sandbox is already stopped or stopping.",
             "summary": "Stop a sandbox.",
             "verb": "POST",
             "path": "/api/2.0/{name=sandboxes/*}/stop",
@@ -234676,14 +234685,15 @@
           },
           {
             "name": "UploadFile",
-            "description": "Uploads an application/octet-stream body to a sandbox. The sandbox starts\nautomatically if it is stopped. Filesystem access uses the sandbox user's\npermissions. Replacements follow symbolic links.\n\nCreates the file or replaces its entire contents, creating parent directories if\nmissing. The completed upload becomes visible atomically. A failure before\ncommit leaves an existing destination unchanged; a lost response after commit\ndoes not undo the upload. Completion does not guarantee crash durability.\n\nReturns 201 Created for a new file or 204 No Content for a replacement.\nSet overwrite=false or supply If-None-Match: * to create a file only if the\ndestination does not exist. An existing entry, including a symbolic link,\nreturns 412 Precondition Failed. Conflicting options or repeated overwrite\nparameters return 400. Other If-None-Match values, Content-Range, If-Match,\nand If-Unmodified-Since are unsupported and return 400.",
-            "summary": "Upload a sandbox file.",
+            "description": "Uploads raw bytes to a file, creating missing parent directories and replacing\nexisting contents by default. Stopped sandboxes with persistence enabled start automatically.\nReturns 201 Created for a new file or 204 No Content for a replacement.",
+            "summary": "Upload a file.",
             "verb": "PUT",
             "path": "/api/2.0/sandbox-files/{parent=sandboxes/*}/content",
-            "is_hidden_cli": true,
             "has_required_positional_arguments": true,
-            "launch_stage": "PRIVATE_PREVIEW",
-            "cli_launch_stage_display": "Private Preview",
+            "launch_stage": "PUBLIC_BETA",
+            "cli_launch_stage_label": "*Beta*",
+            "cli_launch_stage_banner": "This command is in Beta and may change without notice.",
+            "cli_launch_stage_display": "Beta",
             "request": {
               "pascal_name": "UploadFileRequest",
               "is_object": true,
@@ -234699,7 +234709,7 @@
                 },
                 {
                   "name": "contents",
-                  "description": "The complete file contents. An empty body creates an empty file.",
+                  "description": "The file contents as raw bytes. An empty body creates an empty file.",
                   "required": true,
                   "entity": {}
                 },
@@ -234736,7 +234746,7 @@
             },
             "request_body_field": {
               "name": "contents",
-              "description": "The complete file contents. An empty body creates an empty file.",
+              "description": "The file contents as raw bytes. An empty body creates an empty file.",
               "required": true,
               "entity": {}
             },
@@ -234746,13 +234756,13 @@
             "all_fields": [
               {
                 "name": "contents",
-                "description": "The complete file contents. An empty body creates an empty file.",
+                "description": "The file contents as raw bytes. An empty body creates an empty file.",
                 "required": true,
                 "entity": {}
               },
               {
                 "name": "overwrite",
-                "description": "Whether to replace an existing file. Defaults to true when omitted.\nIf false, the upload atomically creates the file only if the destination\ndoes not exist, equivalent to If-None-Match: *. An existing entry returns\n412 Precondition Failed. Explicit true conflicts with If-None-Match: *.",
+                "description": "Whether to replace an existing file. Defaults to true.\nWhen false, an existing destination returns 412 Precondition Failed.\nEquivalent to `If-None-Match: *`; conflicting options return 400.",
                 "is_query": true,
                 "entity": {
                   "is_bool": true

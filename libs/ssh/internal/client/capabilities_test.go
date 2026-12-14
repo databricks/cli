@@ -32,14 +32,20 @@ func TestServerSupportsResumeGivesUpOnAStalledServer(t *testing.T) {
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 	require.NoError(t, err)
 
-	done := make(chan bool, 1)
+	type result struct {
+		resumable bool
+		err       error
+	}
+	done := make(chan result, 1)
 	go func() {
-		done <- serverSupportsResume(t.Context(), client, "cluster", 7772, "")
+		resumable, err := serverSupportsResume(t.Context(), client, "cluster", 7772, "")
+		done <- result{resumable, err}
 	}()
 
 	select {
-	case resumable := <-done:
-		require.False(t, resumable, "a server that never answered cannot be assumed to support resume")
+	case r := <-done:
+		require.Error(t, r.err)
+		require.False(t, r.resumable, "a server that never answered cannot be assumed to support resume")
 	case <-time.After(time.Second):
 		t.Fatal("the capabilities probe never returned: it has no timeout of its own, so a stalled driver proxy blocks the connect path indefinitely")
 	}

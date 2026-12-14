@@ -11,4 +11,11 @@ Created jobs.test_job
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan -o json
+>>> [CLI] bundle plan -v
+skip jobs.test_job
+    email_notifications: (remote: {}, skipped: empty)
+    tags: {} (skipped: empty)
+    timeout_seconds: (remote: 0, skipped: empty)
+    webhook_notifications: (remote: {}, skipped: empty)
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

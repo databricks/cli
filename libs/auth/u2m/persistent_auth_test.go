@@ -315,6 +315,58 @@ func TestToken_RefreshesExpiredAccessToken(t *testing.T) {
 	}
 }
 
+// The default HTTP client and endpoint supplier send the endpoint discovery and the token
+// refresh with the transport set by WithHTTPTransport. SliceTransport fails any other request.
+func TestToken_RefreshesWithHTTPTransport(t *testing.T) {
+	cache := &tokenStoreMock{
+		lookup: func(string) (*oauth2.Token, error) {
+			return &oauth2.Token{
+				AccessToken:  "expired",
+				RefreshToken: "cde",
+				Expiry:       time.Now().Add(-1 * time.Minute),
+			}, nil
+		},
+		store: func(string, *oauth2.Token) error { return nil },
+	}
+	arg, err := NewBasicWorkspaceOAuthArgument("https://workspace.test")
+	if err != nil {
+		t.Fatalf("NewBasicWorkspaceOAuthArgument(): want no error, got %v", err)
+	}
+	p, err := NewPersistentAuth(
+		t.Context(),
+		WithTokenStore(cache),
+		WithHTTPTransport(fixtures.SliceTransport{
+			{
+				Method:   "GET",
+				Resource: "/oidc/.well-known/oauth-authorization-server",
+				Response: `{"authorization_endpoint": "https://workspace.test/oidc/v1/authorize", "token_endpoint": "https://workspace.test/oidc/v1/token"}`,
+			},
+			{
+				Method:          "POST",
+				Resource:        "/oidc/v1/token",
+				ExpectedRequest: url.Values{"client_id": {"databricks-cli"}, "grant_type": {"refresh_token"}, "refresh_token": {"cde"}},
+				Response:        `access_token=refreshed&refresh_token=def`,
+				ResponseHeaders: map[string][]string{
+					"Content-Type": {"application/x-www-form-urlencoded"},
+				},
+			},
+		}),
+		WithOAuthArgument(arg),
+	)
+	if err != nil {
+		t.Fatalf("NewPersistentAuth(): want no error, got %v", err)
+	}
+	defer p.Close()
+
+	tok, err := p.Token()
+	if err != nil {
+		t.Fatalf("p.Token(): want no error, got %v", err)
+	}
+	if tok.AccessToken != "refreshed" {
+		t.Errorf("p.Token(): want access token 'refreshed', got %s", tok.AccessToken)
+	}
+}
+
 func TestToken_RefreshesTokenExpiringSoon(t *testing.T) {
 	ctx := t.Context()
 	expectedKey := "https://accounts.cloud.databricks.test/oidc/accounts/xyz"

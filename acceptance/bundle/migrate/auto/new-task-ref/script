@@ -9,13 +9,20 @@ rm -f "$OUT_REQUESTS"
 title "Add a task to each job, one referencing the other"
 update_file.py databricks.yml '# ' ''
 
-title "Plan hard-errors instead of migrating the terraform state in memory"
-trace musterr $CLI bundle plan
+title "Plan migrates the terraform state in memory"
+trace $CLI bundle plan
 rm -f "$OUT_REQUESTS"
 
-title "Deploy hard-errors instead of migrating to direct and updating both jobs"
-trace musterr $CLI bundle deploy
+title "Deploy migrates to direct and updates both jobs"
+trace $CLI bundle deploy
+replace_ids.py
 
-title "No job is updated"
-trace print_requests.py //api/2.2/jobs/reset
+title "job_a's new task carries job_b's task key"
+trace print_requests.py //api/2.2/jobs/reset | gron.py | grep -E "task_key|description"
+rm -f "$OUT_REQUESTS"
+
+title "Redeploy is a no-op"
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"

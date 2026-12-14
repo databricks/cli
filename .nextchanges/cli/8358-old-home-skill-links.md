@@ -1,1 +1,0 @@
-* `databricks aitools list`, `update` and `uninstall` also find skill links in `~/.codex/skills` and `~/.copilot/skills` when `CODEX_HOME` or `COPILOT_HOME` is set, and remove only links they installed. ([#8358](https://github.com/databricks/cli/pull/8358))

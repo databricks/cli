@@ -262,6 +262,15 @@ func TestExportStateFromDataJobRunJobID(t *testing.T) {
 	assert.Equal(t, int64(0), result["resources.job_runs.my_run.permissions"].JobID)
 }
 
+func TestExportStateFromDataPostgresProjectUid(t *testing.T) {
+	data := NewDatabase("lineage", 1)
+	data.State["resources.postgres_projects.my_project"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"project_id": "my-project", "uid": "uid-1"}`)}
+	data.State["resources.postgres_projects.my_project.permissions"] = ResourceEntry{ID: "projects/my-project", State: json.RawMessage(`{"uid": "uid-2"}`)}
+	result := ExportStateFromData(data)
+	assert.Equal(t, "uid-1", result["resources.postgres_projects.my_project"].Uid)
+	assert.Empty(t, result["resources.postgres_projects.my_project.permissions"].Uid)
+}
+
 func TestExportStateFromDataDashboardEtag(t *testing.T) {
 	data := Database{
 		State: map[string]ResourceEntry{

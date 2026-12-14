@@ -106,7 +106,7 @@ func LookupTFField(state TFStateAttrs, group, name string, fieldPath *structpath
 
 	attrsJSON, ok := state[tfType][name]
 	if !ok {
-		return nil, fmt.Errorf("%s.%s not found in TF state", tfType, name)
+		return nil, &missingFieldError{msg: fmt.Sprintf("%s.%s not found in TF state", tfType, name)}
 	}
 
 	// Unmarshal into map[string]any to handle TF list-blocks: in TF state, single-block
@@ -124,6 +124,16 @@ func LookupTFField(state TFStateAttrs, group, name string, fieldPath *structpath
 
 	return navigateTFState(attrs, tfFieldPath)
 }
+
+// missingFieldError reports a path step that is not in the terraform state. listElement marks a
+// missing list element, for example a task added to the config since the last deploy; a missing key
+// can also come from a field stored under another name, so it does not prove the field is undeployed.
+type missingFieldError struct {
+	msg         string
+	listElement bool
+}
+
+func (e *missingFieldError) Error() string { return e.msg }
 
 // navigateTFState walks the TF state map using the given path.
 // TF stores single-block fields as single-element arrays ([{…}]).  When a string-key
@@ -151,14 +161,14 @@ func navigateTFState(data map[string]any, path *structpath.PathNode) (any, error
 			}
 			val, ok := m[key]
 			if !ok {
-				return nil, fmt.Errorf("%q: key not found", key)
+				return nil, &missingFieldError{msg: fmt.Sprintf("%q: key not found", key)}
 			}
 			current = val
 		} else if idx, ok := node.Index(); ok {
 			switch v := current.(type) {
 			case []any:
 				if idx < 0 || idx >= len(v) {
-					return nil, fmt.Errorf("index %d out of range (len %d)", idx, len(v))
+					return nil, &missingFieldError{msg: fmt.Sprintf("index %d out of range (len %d)", idx, len(v)), listElement: true}
 				}
 				current = v[idx]
 			default:

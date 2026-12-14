@@ -1,4 +1,10 @@
 
 === 404
 
+>>> musterr [CLI] cluster-policies get missing
+Error: Can't find a cluster policy with id: missing.
+
 === 400 with details
+
+>>> musterr [CLI] cluster-policies edit a-policy --name x --definition {}
+Error: Invalid policy definition.
