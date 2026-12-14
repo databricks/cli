@@ -24,7 +24,7 @@ func LocalLibraryFields(b *bundle.Bundle) []*structpath.PathNode {
 		return true
 	}
 	deps := func(p *structpath.PathNode, deps *[]string) bool {
-		if slices.ContainsFunc(*deps, libraries.IsLibraryLocal) {
+		if slices.ContainsFunc(*deps, libraries.IsEnvironmentDependencyLocal) {
 			paths = append(paths, p)
 		}
 		return true
