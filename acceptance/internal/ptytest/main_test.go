@@ -68,7 +68,7 @@ func TestCanonicalEnvPinsColorCIAndTerm(t *testing.T) {
 	environ := []string{
 		"HOME=/home/u", "PATH=/bin", "TZ=UTC", "LANG=C.UTF-8",
 		"TERM=linux",
-		"NO_COLOR=1", "CLICOLOR=0", "CLICOLOR_FORCE=1", "COLORTERM=truecolor", "COLORFGBG=0;15", "TERM_PROGRAM=vscode",
+		"NO_COLOR=1", "CLICOLOR=0", "CLICOLOR_FORCE=1", "COLORTERM=truecolor", "COLORFGBG=0;15", "TERM_PROGRAM=vscode", "WT_SESSION=1",
 		"CI=true", "GITHUB_ACTIONS=true", "BUILD_ID=7", "CODEBUILD_BUILD_ARN=arn",
 		"COLUMNS=80", "LINES=24", "CLAUDECODE=1",
 	}

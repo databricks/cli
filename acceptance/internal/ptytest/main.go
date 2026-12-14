@@ -328,7 +328,9 @@ func childEnvironment(environ, extra []string) []string {
 // not read it, and the harness removes it from its own environment. CI turns color off in cmdio and is also read by
 // termenv. The CI/CD providers are the variables that the Databricks SDK's
 // useragent/cicd.go checks, and libs/aitools/agents/hint.go reads that answer
-// too. TERM is removed so that the --term value, not the shell's, reaches the
+// too. WT_SESSION is set by Windows Terminal and read by bubbletea and by
+// selftest tui profile, so without the pin a golden would depend on the
+// developer's terminal. TERM is removed so that the --term value, not the shell's, reaches the
 // child; an --env TERM is added after this and wins.
 var pinnedEnvVars = map[string]bool{
 	"TERM":                   true,
