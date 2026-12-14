@@ -5,7 +5,7 @@ resources:
   jobs:
     foo:
       name: foo
-      description: INJECT_ERROR
+      description: REJECTED_BY_TEST
     bar:
       name: bar
       description: depends on foo id ${resources.jobs.foo.id}
