@@ -13,16 +13,7 @@
 }
 
 >>> [CLI] grants update catalog main --json {"changes": [{"principal": "someone@example.com", "remove": ["BROWSE"]}]} --omit-permissions-in-response
-{
-  "privilege_assignments": [
-    {
-      "principal": "someone@example.com",
-      "privileges": [
-        "USE_CATALOG"
-      ]
-    }
-  ]
-}
+{}
 
 === Recorded requests
 

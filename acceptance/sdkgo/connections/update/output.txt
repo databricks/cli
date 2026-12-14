@@ -3,12 +3,12 @@
 {
   "comment": "setup",
   "connection_type": "POSTGRESQL",
-  "name": "myconn",
+  "name": "renamed",
   "options": {
-    "host": "db.example.test",
+    "host": "db2.example.test",
     "port": "5432"
   },
-  "owner": "someone@example.com",
+  "owner": "other@example.com",
   "read_only": true
 }
 

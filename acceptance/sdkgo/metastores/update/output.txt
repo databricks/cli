@@ -1,9 +1,10 @@
 
 >>> [CLI] metastores update [UUID] --new-name renamed --delta-sharing-scope INTERNAL_AND_EXTERNAL --delta-sharing-recipient-token-lifetime-in-seconds 3600
 {
-  "delta_sharing_scope": "INTERNAL",
+  "delta_sharing_recipient_token_lifetime_in_seconds": 3600,
+  "delta_sharing_scope": "INTERNAL_AND_EXTERNAL",
   "metastore_id": "[UUID]",
-  "name": "mymetastore",
+  "name": "renamed",
   "owner": "someone@example.com",
   "region": "us-west-2",
   "storage_root": "s3://bucket/root"
@@ -11,9 +12,10 @@
 
 >>> [CLI] metastores update [UUID] --json {"owner": "other@example.com", "external_access_enabled": false}
 {
-  "delta_sharing_scope": "INTERNAL",
+  "delta_sharing_recipient_token_lifetime_in_seconds": 3600,
+  "delta_sharing_scope": "INTERNAL_AND_EXTERNAL",
   "metastore_id": "[UUID]",
-  "name": "mymetastore",
+  "name": "renamed",
   "owner": "someone@example.com",
   "region": "us-west-2",
   "storage_root": "s3://bucket/root"
