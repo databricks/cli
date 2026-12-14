@@ -28,10 +28,10 @@ import urllib.request
 
 from replay_tfstate import is_backend_value
 
-HOST = os.environ.get("DATABRICKS_HOST", "").rstrip("/")
-UNIQUE_NAME = os.environ.get("UNIQUE_NAME", "")
-TOKEN = os.environ.get("DATABRICKS_TOKEN", "")
-INPUT_CONFIG = os.environ.get("INPUT_CONFIG", "")
+HOST = os.environ["DATABRICKS_HOST"].rstrip("/")
+UNIQUE_NAME = os.environ["UNIQUE_NAME"]
+TOKEN = os.environ["DATABRICKS_TOKEN"]
+INPUT_CONFIG = os.environ["INPUT_CONFIG"]
 
 FILE_UPLOAD_PREFIX = "/api/2.0/workspace-files/import-file"
 SNAPSHOT_GLOB = ".databricks/bundle/*/sync-snapshots/*.json"
@@ -101,8 +101,8 @@ ENV_READ = re.compile(r"""os\.environ(?:\.get\(|\[)\s*["']([A-Za-z_][A-Za-z0-9_]
 
 
 def deploy_inputs(names):
-    """Everything the deploy's result depends on: the synced files, the environment variables Python
-    code among them reads, and the databricks-bundles code a .venv runs it with."""
+    """Everything the deploy's result depends on: the synced files and the environment variables Python
+    code among them reads."""
     out = {}
     env = set()
     for name in sorted(names):
@@ -113,16 +113,6 @@ def deploy_inputs(names):
             env.update(ENV_READ.findall(data.decode()))
     for var in sorted(env):
         out["env:" + var] = digest(os.environ.get(var, "").encode())
-    library = []
-    for root, _, files in os.walk(".venv"):
-        rel = os.path.relpath(root, ".venv").replace(os.sep, "/")
-        if "site-packages/databricks/bundles" in rel:
-            library += [
-                (rel.split("site-packages/")[1] + "/" + f, os.path.join(root, f)) for f in files if f.endswith(".py")
-            ]
-    if library:
-        sources = b"".join(name.encode() + b"\0" + open(path, "rb").read() for name, path in sorted(library))
-        out["venv:databricks.bundles"] = digest(sources)
     return out
 
 

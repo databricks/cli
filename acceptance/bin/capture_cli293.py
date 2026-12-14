@@ -5,7 +5,8 @@ deploy with replay_cli293.py instead of running the binary.
 
 Runs CMD with DATABRICKS_HOST pointed at a local proxy that forwards to the workspace and records every
 request with its response, then writes FIXTURE with:
-  - inputs:   sha256 of each file the deploy synced (logs excluded), to detect a stale fixture;
+  - inputs:   sha256 of each file the deploy synced (logs excluded) and of the environment variables
+              its Python code reads, to detect a stale fixture;
   - requests: the requests in the order they arrived, with their responses;
   - local:    the files the deploy left under .databricks.
 The run's host and UNIQUE_NAME are normalized to placeholders so the fixture is frozen.

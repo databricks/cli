@@ -337,11 +337,15 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// Download old CLI versions and build the agent CLI stand-ins in parallel, overlapping with the builds below.
 	var cli293Path, cli18Path, cli1161Path string
 	var setup errgroup.Group
-	if !inprocessMode {
+	// Locally invariant/continue_293 replays fixtures; only a real workspace or a re-capture runs v0.293.0.
+	needCLI293 := os.Getenv("CLOUD_ENV") != "" || os.Getenv("CAPTURE_293") != ""
+	if !inprocessMode && needCLI293 {
 		setup.Go(func() (err error) {
 			cli293Path, err = downloadCLI(buildDir, "0.293.0")
 			return err
 		})
+	}
+	if !inprocessMode {
 		setup.Go(func() (err error) {
 			cli18Path, err = downloadCLI(buildDir, "1.8.0")
 			return err
@@ -463,8 +467,10 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	}
 
 	if !inprocessMode {
-		t.Setenv("CLI_293", cli293Path)
-		repls.SetPath(cli293Path, "[CLI_293]")
+		if needCLI293 {
+			t.Setenv("CLI_293", cli293Path)
+			repls.SetPath(cli293Path, "[CLI_293]")
+		}
 
 		t.Setenv("CLI_1_8", cli18Path)
 		repls.SetPath(cli18Path, "[CLI_1_8]")
