@@ -169,6 +169,32 @@ func TestResolveRefMultiReference(t *testing.T) {
 	assert.Equal(t, map[string]string{}, sv.Refs) // fully resolved, reference removed
 }
 
+// A value that does not fit its field may hold a secret, so the errors of both reference
+// resolutions must name the value's type without printing the value itself.
+func TestResolveRefErrorLeavesOutValue(t *testing.T) {
+	secret := &TestObj{Name: "s3cr3t"}
+
+	// A pure reference set to a value of the wrong type fails the set.
+	sv := structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"age": "${var.name}"},
+	)
+	err := sv.ResolveRef("${var.name}", secret)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "*structvar_test.TestObj")
+	assert.NotContains(t, err.Error(), "s3cr3t")
+
+	// A partial reference whose value has no string form fails the conversion.
+	sv = structvar.NewStructVar(
+		&TestObj{},
+		map[string]string{"name": "x ${var.name}"},
+	)
+	err = sv.ResolveRef("${var.name}", secret)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "*structvar_test.TestObj")
+	assert.NotContains(t, err.Error(), "s3cr3t")
+}
+
 func TestResolveRefEscaped(t *testing.T) {
 	tests := []struct {
 		name     string
