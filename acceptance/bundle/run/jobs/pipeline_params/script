@@ -1,0 +1,17 @@
+trace $CLI bundle deploy
+replace_ids.py
+rm "$OUT_REQUESTS"
+
+title "full_refresh is sent to the job"
+trace $CLI bundle run my_job --no-wait --pipeline-params full_refresh=true
+trace print_requests.py //jobs/run-now
+
+title "a value that is not a bool is rejected"
+trace musterr $CLI bundle run my_job --no-wait --pipeline-params full_refresh=yes
+
+title "a key other than full_refresh alone is rejected"
+trace musterr $CLI bundle run my_job --no-wait --pipeline-params refresh_selection=t1
+
+title "a key other than full_refresh next to it is dropped"
+trace $CLI bundle run my_job --no-wait --pipeline-params full_refresh=true,refresh_selection=t1
+trace print_requests.py //jobs/run-now

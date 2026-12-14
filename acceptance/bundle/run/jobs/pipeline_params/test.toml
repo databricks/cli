@@ -1,0 +1,8 @@
+Badness = "--pipeline-params accepts keys other than full_refresh and drops them: 'full_refresh=true,refresh_selection=t1' sends only full_refresh=true, so the run refreshes every table. Keys the CLI does not send should be rejected, as the error for a missing full_refresh says ('only supports full_refresh=<bool>')."
+
+Cloud = false
+RecordRequests = true
+
+[[Repls]]
+Old = '/runs/\d+'
+New = '/runs/[RUN_ID]'
