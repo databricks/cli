@@ -3,6 +3,9 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -21,6 +24,73 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 	return Response{
 		Body: value,
 	}
+}
+
+// PipelineList lists the pipelines that match the request's filter in the API's default
+// order, by ID, max_results at a time.
+func (s *FakeWorkspace) PipelineList(req Request) Response {
+	defer s.LockUnlock()()
+
+	matchesName, err := parsePipelineNameFilter(req.URL.Query().Get("filter"))
+	if err != nil {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": err.Error()},
+		}
+	}
+
+	var statuses []pipelines.PipelineStateInfo
+	for _, pipeline := range s.Pipelines {
+		if !matchesName(pipeline.Name) {
+			continue
+		}
+		statuses = append(statuses, pipelines.PipelineStateInfo{
+			ClusterId:       pipeline.ClusterId,
+			CreatorUserName: pipeline.CreatorUserName,
+			Health:          pipelines.PipelineStateInfoHealth(pipeline.Health),
+			LatestUpdates:   pipeline.LatestUpdates,
+			Name:            pipeline.Name,
+			PipelineId:      pipeline.PipelineId,
+			RunAsUserName:   pipeline.RunAsUserName,
+			State:           pipeline.State,
+		})
+	}
+	slices.SortFunc(statuses, func(a, b pipelines.PipelineStateInfo) int {
+		return strings.Compare(a.PipelineId, b.PipelineId)
+	})
+
+	page, nextPageToken, invalid := pageByOffset(req, statuses, "max_results")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: pipelines.ListPipelinesResponse{Statuses: page, NextPageToken: nextPageToken}}
+}
+
+// parsePipelineNameFilter parses the API's name LIKE filter, in which % matches any text and
+// _ one character. It rejects the API's other filters, such as notebook=, instead of
+// ignoring them.
+func parsePipelineNameFilter(filter string) (func(name string) bool, error) {
+	if filter == "" {
+		return func(string) bool { return true }, nil
+	}
+	pattern, ok := strings.CutPrefix(filter, "name LIKE '")
+	if !ok || !strings.HasSuffix(pattern, "'") {
+		return nil, fmt.Errorf("unsupported filter: %s", filter)
+	}
+	var expr strings.Builder
+	expr.WriteString("(?s)^")
+	for _, r := range strings.TrimSuffix(pattern, "'") {
+		switch r {
+		case '%':
+			expr.WriteString(".*")
+		case '_':
+			expr.WriteString(".")
+		default:
+			expr.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	expr.WriteString("$")
+	return regexp.MustCompile(expr.String()).MatchString, nil
 }
 
 func (s *FakeWorkspace) PipelineCreate(req Request) Response {

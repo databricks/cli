@@ -125,3 +125,51 @@ func TestPipelineGetUpdatePreservesRefreshSelections(t *testing.T) {
 		})
 	}
 }
+
+func TestParsePipelineNameFilter(t *testing.T) {
+	tests := []struct {
+		name    string
+		filter  string
+		matches []string
+		misses  []string
+		wantErr bool
+	}{
+		{
+			name:    "no filter matches every name",
+			matches: []string{"", "anything"},
+		},
+		{
+			name:    "percent matches any text and underscore one character",
+			filter:  "name LIKE 'r_n%'",
+			matches: []string{"run", "ran-a"},
+			misses:  []string{"rn", "a-run"},
+		},
+		{
+			name:    "other characters match only themselves",
+			filter:  "name LIKE 'a.b'",
+			matches: []string{"a.b"},
+			misses:  []string{"axb"},
+		},
+		{
+			name:    "a filter other than name LIKE is rejected",
+			filter:  "notebook='/x'",
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			matchesName, err := parsePipelineNameFilter(tt.filter)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			for _, name := range tt.matches {
+				assert.True(t, matchesName(name), name)
+			}
+			for _, name := range tt.misses {
+				assert.False(t, matchesName(name), name)
+			}
+		})
+	}
+}

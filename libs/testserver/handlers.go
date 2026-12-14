@@ -727,6 +727,10 @@ func AddDefaultHandlers(server *Server) {
 
 	// Pipelines:
 
+	server.Handle("GET", "/api/2.0/pipelines", func(req Request) any {
+		return req.Workspace.PipelineList(req)
+	})
+
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {
 		return req.Workspace.PipelineGet(req.Vars["pipeline_id"])
 	})

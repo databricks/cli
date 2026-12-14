@@ -1,88 +1,66 @@
 
-=== the query flags
-
->>> [CLI] pipelines list-pipelines --filter name LIKE 'run%' --max-results 10
+>>> [CLI] pipelines list-pipelines
 [
   {
-    "cluster_id": "0123-456789-abcdef01",
     "creator_user_name": "[USERNAME]",
-    "health": "HEALTHY",
-    "latest_updates": [
-      {
-        "creation_time": "[TIMESTAMP]",
-        "state": "RUNNING",
-        "update_id": "u2"
-      },
-      {
-        "creation_time": "[TIMESTAMP]",
-        "state": "COMPLETED",
-        "update_id": "u1"
-      }
-    ],
-    "name": "running",
+    "name": "run-a",
     "pipeline_id": "[UUID][0]",
     "run_as_user_name": "[USERNAME]",
-    "state": "RUNNING"
+    "state": "IDLE"
   },
   {
-    "pipeline_id": "[UUID][1]"
+    "creator_user_name": "[USERNAME]",
+    "name": "stop-b",
+    "pipeline_id": "[UUID][1]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  },
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "run-c",
+    "pipeline_id": "[UUID][2]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
   }
 ]
 
-=== -o json
+=== the query flags go in the request for each page
 
->>> [CLI] pipelines list-pipelines -o json
+>>> [CLI] pipelines list-pipelines --filter name LIKE 'run%' --max-results 1
 [
   {
-    "cluster_id": "0123-456789-abcdef01",
     "creator_user_name": "[USERNAME]",
-    "health": "HEALTHY",
-    "latest_updates": [
-      {
-        "creation_time": "[TIMESTAMP]",
-        "state": "RUNNING",
-        "update_id": "u2"
-      },
-      {
-        "creation_time": "[TIMESTAMP]",
-        "state": "COMPLETED",
-        "update_id": "u1"
-      }
-    ],
-    "name": "running",
+    "name": "run-a",
     "pipeline_id": "[UUID][0]",
     "run_as_user_name": "[USERNAME]",
-    "state": "RUNNING"
+    "state": "IDLE"
   },
   {
-    "pipeline_id": "[UUID][1]"
+    "creator_user_name": "[USERNAME]",
+    "name": "run-c",
+    "pipeline_id": "[UUID][2]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
   }
 ]
 
-=== --limit caps the results
+=== --limit caps the results across pages
 
->>> [CLI] pipelines list-pipelines --limit 1
+>>> [CLI] pipelines list-pipelines --max-results 1 --limit 2
 [
   {
-    "cluster_id": "0123-456789-abcdef01",
     "creator_user_name": "[USERNAME]",
-    "health": "HEALTHY",
-    "latest_updates": [
-      {
-        "creation_time": "[TIMESTAMP]",
-        "state": "RUNNING",
-        "update_id": "u2"
-      },
-      {
-        "creation_time": "[TIMESTAMP]",
-        "state": "COMPLETED",
-        "update_id": "u1"
-      }
-    ],
-    "name": "running",
+    "name": "run-a",
     "pipeline_id": "[UUID][0]",
     "run_as_user_name": "[USERNAME]",
-    "state": "RUNNING"
+    "state": "IDLE"
+  },
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "stop-b",
+    "pipeline_id": "[UUID][1]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
   }
 ]
 
@@ -91,17 +69,45 @@
 >>> print_requests.py --get //pipelines
 {
   "method": "GET",
+  "path": "/api/2.0/pipelines"
+}
+{
+  "method": "GET",
   "path": "/api/2.0/pipelines",
   "q": {
     "filter": "name LIKE 'run%'",
-    "max_results": "10"
+    "max_results": "1"
   }
 }
 {
   "method": "GET",
-  "path": "/api/2.0/pipelines"
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "filter": "name LIKE 'run%'",
+    "max_results": "1",
+    "page_token": "1"
+  }
 }
 {
   "method": "GET",
-  "path": "/api/2.0/pipelines"
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "max_results": "1",
+    "page_token": "2"
+  }
 }

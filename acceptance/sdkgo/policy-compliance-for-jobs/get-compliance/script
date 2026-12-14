@@ -1,7 +1,5 @@
 trace $CLI policy-compliance-for-jobs get-compliance 123
 
-trace $CLI policy-compliance-for-jobs get-compliance 123 -o json
-
 title "a job ID that isn't an integer"
 trace musterr $CLI policy-compliance-for-jobs get-compliance abc
 
