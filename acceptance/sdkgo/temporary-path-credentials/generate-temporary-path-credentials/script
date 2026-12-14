@@ -2,3 +2,10 @@ trace $CLI temporary-path-credentials generate-temporary-path-credentials s3://b
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/temporary-path-credentials
+
+# The positional arguments set body fields, which --json sets instead without a warning.
+title "url and operation in --json"
+trace $CLI temporary-path-credentials generate-temporary-path-credentials --json '{"url": "s3://bucket/path", "operation": "PATH_READ"}'
+
+title "Recorded requests"
+trace print_requests.py //unity-catalog/temporary-path-credentials

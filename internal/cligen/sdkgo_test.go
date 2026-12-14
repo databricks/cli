@@ -312,12 +312,16 @@ func TestPlanBindsEachInput(t *testing.T) {
 }
 
 // The classic request tags its path and query fields `json:"-"`, so its --json takes
-// neither.
+// neither. It takes a body field that a positional argument sets, such as kind here or
+// url and operation of temporary-path-credentials.
 func TestPlanNamesTheURLFieldsOfTheJSONRequest(t *testing.T) {
 	m := createWidgetWithoutTimestamp()
 	fieldNamed(m, "name").IsQuery = true
+	positionalKind(m)
 	plan, reason := testPlanner().plan(testService(), m)
 	require.Empty(t, reason)
+	require.Len(t, plan.Args, 2)
+	assert.Equal(t, "Kind", plan.Args[1].Climod.Go)
 	assert.Equal(t, []string{"id", "name"}, plan.URLFields)
 }
 
