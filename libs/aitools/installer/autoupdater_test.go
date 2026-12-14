@@ -2,6 +2,7 @@ package installer
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -123,30 +124,36 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
 }
 
-// A first install that ran in this process, such as the one after a "yes" at
-// `auth login`, is as fresh as it gets, and one that failed was just reported:
-// the run after the same command does nothing.
-func TestRunDoesNothingAfterAFirstInstallInThisProcess(t *testing.T) {
+// The run after a command that ran a global install, such as the one after a
+// "yes" at `auth login`, does nothing: the install is as fresh as it gets, and
+// one that failed was just reported. The next command repairs it.
+func TestRunDoesNothingAfterAGlobalInstallInTheSameExecution(t *testing.T) {
 	testutil.SetAgentEnv(t)
-	t.Cleanup(ResetFirstInstallStarted)
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
 	ctx := env.WithUserHomeDir(t.Context(), home)
 	ctx = env.Set(ctx, "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
-	_, err := consent.Set(ctx, consent.Given)
-	require.NoError(t, err)
-	require.NoError(t, markInstalling(ctx, nil))
+	execution := WithInstallRecord(ctx)
+	_, err := Installer{
+		Caller:  CallerAuthLogin,
+		Plan:    skillsPlan(),
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Quiet:   true,
+		Deps:    fakeSkillsInstall(func(context.Context) error { return errors.New("disk full") }),
+	}.Run(execution)
+	require.Error(t, err)
 
+	lookups := 0
 	u := AutoUpdater{GateOn: func(context.Context, string) (bool, error) {
-		t.Error("the gate was looked up")
-		return true, nil
+		lookups++
+		return false, nil
 	}}
-	require.NoError(t, u.Run(ctx))
+	require.NoError(t, u.Run(execution))
+	assert.Equal(t, 0, lookups, "the run after the install looked the gate up")
 
-	s, err := consent.Load(ctx)
-	require.NoError(t, err)
-	assert.Equal(t, consent.State{Consented: true, Installing: true}, s)
-	assert.Empty(t, telemetry.BufferedEvents(ctx))
+	// The next command is an execution of its own.
+	require.NoError(t, u.Run(WithInstallRecord(ctx)))
+	assert.Equal(t, 1, lookups, "the run after the next command did not look the gate up")
 }

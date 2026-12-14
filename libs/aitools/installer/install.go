@@ -59,7 +59,8 @@ type Result struct {
 	Unfinished bool
 }
 
-// Run installs the tools of the plan. A global install fails at once with
+// Run installs the tools of the plan. A global install records in the
+// execution of ctx that it ran (see WithInstallRecord), and fails at once with
 // ErrRunLocked while another process holds the run lock. A failure of an agent
 // that the user named, or a run that set up no agent, is an *AgentErrors.
 func (i Installer) Run(ctx context.Context) (Result, error) {
@@ -74,6 +75,7 @@ func (i Installer) Run(ctx context.Context) (Result, error) {
 	default:
 		return Result{}, fmt.Errorf("install scope %q is neither %s nor %s", i.Options.Scope, ScopeGlobal, ScopeProject)
 	}
+	recordGlobalInstall(ctx)
 	storeConsent(ctx, occasion)
 	unlock, err := LockRun(ctx)
 	if err != nil {

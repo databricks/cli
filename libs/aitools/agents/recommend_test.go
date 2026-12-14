@@ -199,7 +199,6 @@ func TestPrintSkillsTipNotAnAgent(t *testing.T) {
 }
 
 func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
-	t.Cleanup(consent.ResetDeclined)
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
 	t.Setenv("USERPROFILE", tmpDir)
@@ -216,7 +215,7 @@ func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
 
 	ctx, testIO := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 	defer testIO.Done()
-	ctx = telemetry.WithNewLogger(ctx)
+	ctx = consent.WithDeclineRecord(telemetry.WithNewLogger(ctx))
 
 	// Drain stderr so the prompt write doesn't block.
 	stderr := make(chan string, 1)
@@ -249,7 +248,7 @@ func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
 	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.True(t, state.OptedOut)
-	assert.True(t, consent.Declined())
+	assert.True(t, consent.Declined(ctx))
 	// The user is told that the answer also holds for later installs.
 	testIO.Done()
 	assert.Contains(t, <-stderr, "databricks aitools auto-install enable")
@@ -335,7 +334,6 @@ func TestRecommendSkillsInstallLogsTheConsentEvent(t *testing.T) {
 		{name: "closed stdin after a yes", prior: consent.Given, input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: consent.Given},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Cleanup(consent.ResetDeclined)
 			tmpDir := t.TempDir()
 			t.Setenv("HOME", tmpDir)
 			t.Setenv("USERPROFILE", tmpDir)

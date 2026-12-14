@@ -319,11 +319,11 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 
 // autoInstallOptedOut reports whether the user turned the Databricks AI tools
 // down: consent.EnvVar turns auto-install off, a "no" was given earlier in
-// this process, or the state stores an opt-out. Neither hint line then tells
+// this execution, or the state stores an opt-out. Neither hint line then tells
 // the agent to install them. A state that cannot be read counts as no
 // opt-out, so the hint errs toward printing, as on other read failures here.
 func autoInstallOptedOut(ctx context.Context) bool {
-	if consent.EnvOptedOut(ctx) || consent.Declined() {
+	if consent.EnvOptedOut(ctx) || consent.Declined(ctx) {
 		return true
 	}
 	optedOut, err := consent.StoredOptOut(ctx)

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"sync/atomic"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
@@ -174,31 +173,13 @@ func (f *firstInstall) finish(ctx context.Context, err error, outcomes []AgentOu
 	return false
 }
 
-// firstInstallStarted is set once a first install starts in this process.
-var firstInstallStarted atomic.Bool
-
 // markInstalling records that a first install of the global tools starts,
 // with the agents it gives their plugin, before it installs anything.
 func markInstalling(ctx context.Context, pluginAgents []string) error {
-	firstInstallStarted.Store(true)
 	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.Installing = true
 		s.PluginAgents = pluginAgents
 	})
-}
-
-// FirstInstallStarted reports whether a first install of the global tools
-// started in this process, whether it finished or not. The auto-updater does
-// nothing after one: the install is as fresh as it gets, and one that failed
-// was just reported.
-func FirstInstallStarted() bool {
-	return firstInstallStarted.Load()
-}
-
-// ResetFirstInstallStarted forgets a first install of this process. Tests that
-// install use it to clean up.
-func ResetFirstInstallStarted() {
-	firstInstallStarted.Store(false)
 }
 
 // clearInstalling records that the first install finished for every agent it

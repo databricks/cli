@@ -246,34 +246,40 @@ func MarkAsked(ctx context.Context) (marked bool, err error) {
 	return marked && err == nil, err
 }
 
-// declined is set once the user turned the tools down in this process.
-var declined atomic.Bool
+// declineRecordKey is the context key of the *atomic.Bool that
+// WithDeclineRecord puts in a context.
+type declineRecordKey struct{}
+
+// WithDeclineRecord returns ctx with a record of whether the user turns the
+// tools down during one CLI execution, so that the execution honors a "no" at
+// once, also when storing it failed. cmd/root calls it once per execution.
+// Without the record, Declined reports false.
+func WithDeclineRecord(ctx context.Context) context.Context {
+	return context.WithValue(ctx, declineRecordKey{}, new(atomic.Bool))
+}
 
 // Decline turns auto-install off after the user turned the tools down: for
-// this process at once, and for later ones through the stored opt-out. It
-// returns the answer stored before. The error is that of storing the opt-out;
-// this process honors the answer either way.
+// the execution of ctx at once (see WithDeclineRecord), and for later ones
+// through the stored opt-out. It returns the answer stored before. The error
+// is that of storing the opt-out; the execution honors the answer either way.
 func Decline(ctx context.Context) (previous Status, err error) {
-	declined.Store(true)
+	if r, ok := ctx.Value(declineRecordKey{}).(*atomic.Bool); ok {
+		r.Store(true)
+	}
 	return Set(ctx, OptedOut)
 }
 
-// Declined reports whether Decline ran in this process.
-func Declined() bool {
-	return declined.Load()
+// Declined reports whether Decline ran during the execution of ctx.
+func Declined(ctx context.Context) bool {
+	r, ok := ctx.Value(declineRecordKey{}).(*atomic.Bool)
+	return ok && r.Load()
 }
 
-// ResetDeclined forgets a Decline in this process. Tests that decline use it
-// to clean up.
-func ResetDeclined() {
-	declined.Store(false)
-}
-
-// ChildEnv returns environ for a CLI process this one starts, with
-// auto-install turned off when the user declined in this process, so the child
-// honors the answer even if storing it failed.
-func ChildEnv(environ []string) []string {
-	if Declined() {
+// ChildEnv returns environ for a CLI process that the execution of ctx
+// starts, with auto-install turned off when the user declined during it, so
+// the child honors the answer even if storing it failed.
+func ChildEnv(ctx context.Context, environ []string) []string {
+	if Declined(ctx) {
 		environ = append(environ, EnvVar+"=false")
 	}
 	return environ

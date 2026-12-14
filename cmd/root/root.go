@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -230,6 +231,11 @@ Stack Trace:
 	})
 	// One skills hints value per run; see skills.WithHintsMemo.
 	ctx = skills.WithHintsMemo(ctx)
+	// What the run does with Databricks AI tools: a "no" to them, which it
+	// honors at once, and a global install, after which the auto-updater does
+	// nothing. See consent.WithDeclineRecord and installer.WithInstallRecord.
+	ctx = consent.WithDeclineRecord(ctx)
+	ctx = installer.WithInstallRecord(ctx)
 	// slog.SetDefault also redirects the standard log package, so both are restored.
 	prevLogger := slog.Default()
 	prevLogWriter, prevLogFlags := stdlog.Writer(), stdlog.Flags()

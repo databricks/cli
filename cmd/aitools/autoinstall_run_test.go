@@ -618,6 +618,8 @@ func claudeAndCursorHome(t *testing.T) (home string, pluginInstalls *int) {
 // outcomes reported and the stored state.
 func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []protos.AitoolsAutoInstallOutcome, consent.State) {
 	t.Helper()
+	// The login and the run after it are one execution.
+	ctx = consent.WithDeclineRecord(installer.WithInstallRecord(ctx))
 	prior, err := consent.Load(ctx)
 	require.NoError(t, err)
 	// The question offered the first install that the machine had then.
@@ -637,8 +639,6 @@ func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []p
 	}
 	state, err := consent.Load(ctx)
 	require.NoError(t, err)
-	// The commands that follow run in new processes.
-	installer.ResetFirstInstallStarted()
 	return sig, outcomes, state
 }
 
@@ -1297,8 +1297,9 @@ func TestToolsPlanNewAgents(t *testing.T) {
 // runAutoInstallHook runs the hook as the root command does after
 // `databricks jobs list` succeeded, and returns the signal it caught.
 func runAutoInstallHook(ctx context.Context) os.Signal {
-	// Each run stands for a command of its own process.
-	installer.ResetFirstInstallStarted()
+	// Each run stands for a command of its own, with the records that the
+	// root command gives each execution.
+	ctx = consent.WithDeclineRecord(installer.WithInstallRecord(ctx))
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	root := &cobra.Command{Use: "databricks"}
 	jobs := &cobra.Command{Use: "jobs"}
@@ -1340,8 +1341,6 @@ func setupAutoInstallHome(t *testing.T, state string, env ...string) string {
 		kv = append(kv, "SystemRoot", v)
 	}
 	isolateAgents(t, kv...)
-	// A first install in one test must not stop the auto-updater of the next.
-	t.Cleanup(installer.ResetFirstInstallStarted)
 	t.Cleanup(func() { now = time.Now })
 	now = func() time.Time { return autoInstallTestNow }
 	// A test's stdin holds the answer before the question is shown, so the

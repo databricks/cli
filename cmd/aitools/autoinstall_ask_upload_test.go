@@ -115,7 +115,6 @@ type loginRun struct {
 // wires it, with input on a terminal, and returns what it printed and its
 // error.
 func runLoginStandIn(t *testing.T, input string, stdinPiped bool) (loginRun, error) {
-	t.Cleanup(consent.ResetDeclined)
 	cli := root.NewTree(t.Context(), root.WithAfterCommand(autoUpdateAfterCommand), root.WithAfterLogin(AskAtLogin))
 	cli.Add(newLoginStandIn())
 	var out, errOut bytes.Buffer

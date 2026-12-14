@@ -55,7 +55,7 @@ func ReadEnvironment(ctx context.Context, rootInUserHome func(context.Context) b
 		CacheDisabled:  cacheDisabled(ctx),
 		RootInUserHome: rootInUserHome(ctx),
 		CI:             agents.InCI(ctx),
-		OptedOut:       consent.EnvOptedOut(ctx) || consent.Declined(),
+		OptedOut:       consent.EnvOptedOut(ctx) || consent.Declined(ctx),
 	}
 }
 

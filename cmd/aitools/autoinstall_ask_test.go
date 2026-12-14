@@ -81,6 +81,8 @@ func loginContext(t *testing.T, in io.Reader, term loginTerminal) (ctx context.C
 		}))
 	}
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
+	// The records that the root command gives each execution.
+	ctx = consent.WithDeclineRecord(installer.WithInstallRecord(ctx))
 	return telemetry.WithNewLogger(ctx), stdout, stderr
 }
 
@@ -239,7 +241,6 @@ func TestAskAtLogin(t *testing.T) {
 				state = unaskedState
 			}
 			home := setupAutoInstallHome(t, state, tc.env...)
-			t.Cleanup(consent.ResetDeclined)
 			if tc.noAgents {
 				require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
 			}
@@ -279,7 +280,7 @@ func TestAskAtLogin(t *testing.T) {
 			} else {
 				assert.Equal(t, state, readState(t, home), "the state file is unchanged")
 			}
-			assert.Equal(t, tc.wantAnswer == consent.OptedOut, consent.Declined(), "this process honors a no")
+			assert.Equal(t, tc.wantAnswer == consent.OptedOut, consent.Declined(ctx), "the execution honors a no")
 			// The question logs its answer when it was shown, except a "yes":
 			// the install after it logs that one.
 			var wantEvents []protos.DatabricksCliLog
@@ -463,7 +464,6 @@ func TestAskAtLoginNamesMixedAgents(t *testing.T) {
 	setAgentCLIsStoppable(t, true)
 	stubGate(t, true, nil)
 	ctx, _, stderr := loginContext(t, strings.NewReader("no\n"), loginTerminal{})
-	t.Cleanup(consent.ResetDeclined)
 
 	got := askAtLogin(ctx, "test")
 
@@ -584,7 +584,6 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 			if tc.failInstall {
 				t.Setenv("DATABRICKS_SKILLS_BASE_URL", "http://127.0.0.1:1")
 			}
-			t.Cleanup(consent.ResetDeclined)
 			if tc.holdLock {
 				unlock, ok := consent.TryLock(t.Context())
 				require.True(t, ok)

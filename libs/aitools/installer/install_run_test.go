@@ -19,9 +19,8 @@ import (
 // logger, and discarded output.
 func installerTestContext(t *testing.T) context.Context {
 	t.Helper()
-	t.Cleanup(ResetFirstInstallStarted)
 	ctx := env.WithUserHomeDir(cmdio.MockDiscard(t.Context()), t.TempDir())
-	return telemetry.WithNewLogger(ctx)
+	return WithInstallRecord(telemetry.WithNewLogger(ctx))
 }
 
 // consentEventsOf returns the consent events logged on ctx.
@@ -191,7 +190,6 @@ func TestInstallerRunRecordsAFirstInstall(t *testing.T) {
 			assert.Equal(t, tc.installErr != nil, err != nil, "Run() = %v", err)
 
 			assert.True(t, during.Installing, "recorded as in progress while it runs")
-			assert.True(t, FirstInstallStarted())
 			assert.Equal(t, tc.wantUnfinished, res.Unfinished)
 			s, err := consent.Load(ctx)
 			require.NoError(t, err)
@@ -218,7 +216,6 @@ func TestInstallerRunRecordsNoFirstInstallOverAnInstallation(t *testing.T) {
 	assert.Error(t, err)
 
 	assert.False(t, res.Unfinished)
-	assert.False(t, FirstInstallStarted())
 	s, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.False(t, s.Installing)
@@ -274,6 +271,47 @@ func TestInstallerRunLogsTheEventsOfItsCaller(t *testing.T) {
 				}
 			}
 			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// A global install, first or not, records in its execution that it ran, also
+// when the run lock stops it; a project install does not.
+func TestInstallerRunRecordsAGlobalInstallInItsExecution(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		scope     string
+		installed bool
+		locked    bool
+		want      bool
+	}{
+		{name: "first global install", scope: ScopeGlobal, want: true},
+		{name: "global install over an installation", scope: ScopeGlobal, installed: true, want: true},
+		{name: "global install stopped by the run lock", scope: ScopeGlobal, locked: true, want: true},
+		{name: "project install", scope: ScopeProject, want: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := installerTestContext(t)
+			t.Chdir(t.TempDir())
+			if tc.installed {
+				dir, err := GlobalSkillsDir(ctx)
+				require.NoError(t, err)
+				require.NoError(t, SaveState(dir, &InstallState{SchemaVersion: CurrentSchemaVersion, Skills: map[string]string{"databricks-sql": "0.1.0"}}))
+			}
+			if tc.locked {
+				unlock, ok := consent.TryLock(ctx)
+				require.True(t, ok)
+				t.Cleanup(unlock)
+			}
+			_, _ = Installer{
+				Caller:  CallerInstallCommand,
+				Plan:    skillsPlan(),
+				Options: InstallOptions{Scope: tc.scope},
+				Quiet:   true,
+				Deps:    fakeSkillsInstall(func(context.Context) error { return nil }),
+			}.Run(ctx)
+
+			assert.Equal(t, tc.want, globalInstallRan(ctx))
 		})
 	}
 }

@@ -1413,9 +1413,8 @@ func TestMaybeHint_WithheldHintSilentAfterTheCommandTurnedTheToolsDown(t *testin
 		},
 		{
 			// A "no" counts even when storing it failed.
-			name: "declined in this process, state unreadable",
+			name: "declined in this execution, state unreadable",
 			turnOff: func(t *testing.T, ctx context.Context) {
-				t.Cleanup(consent.ResetDeclined)
 				_, _ = consent.Decline(ctx)
 				home, err := env.UserHomeDir(ctx)
 				require.NoError(t, err)
@@ -1426,6 +1425,7 @@ func TestMaybeHint_WithheldHintSilentAfterTheCommandTurnedTheToolsDown(t *testin
 		t.Run(tc.name, func(t *testing.T) {
 			setClaudeAgent(t)
 			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
+			ctx = consent.WithDeclineRecord(ctx)
 
 			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
 			require.NotNil(t, deferred)

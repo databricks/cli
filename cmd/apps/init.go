@@ -1957,7 +1957,7 @@ func runPostCreateDeploy(ctx context.Context, profile string) error {
 		args = append(args, "--profile", profile)
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Env = selfExecEnv(os.Environ())
+	cmd.Env = selfExecEnv(ctx, os.Environ())
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
@@ -1966,9 +1966,10 @@ func runPostCreateDeploy(ctx context.Context, profile string) error {
 
 // selfExecEnv returns environ for a CLI process apps init starts: it prints no
 // coding-agent hint (the parent's output already has one), and it does not
-// auto-install when the user turned the tools down in this process.
-func selfExecEnv(environ []string) []string {
-	return agents.SelfExecEnv(consent.ChildEnv(environ))
+// auto-install when the user turned the tools down during the execution of
+// ctx.
+func selfExecEnv(ctx context.Context, environ []string) []string {
+	return agents.SelfExecEnv(consent.ChildEnv(ctx, environ))
 }
 
 // runPostCreateDev runs the dev or dev-remote command in the current directory.
@@ -1993,7 +1994,7 @@ func runPostCreateDev(ctx context.Context, mode prompt.RunMode, projectInit init
 			args = append(args, "--profile", profile)
 		}
 		cmd := exec.CommandContext(ctx, executable, args...)
-		cmd.Env = selfExecEnv(os.Environ())
+		cmd.Env = selfExecEnv(ctx, os.Environ())
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		cmd.Stdin = os.Stdin

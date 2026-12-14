@@ -147,8 +147,8 @@ func (u *autoUpdater) gate(ctx context.Context) (*autoRun, error) {
 	if ctx.Err() != nil {
 		return nil, errInterrupted
 	}
-	if FirstInstallStarted() {
-		log.Debugf(ctx, "auto-install: skipped: a first install ran in this process")
+	if globalInstallRan(ctx) {
+		log.Debugf(ctx, "auto-install: skipped: the command ran a global install")
 		return nil, nil
 	}
 	in := u.collectInputs(ctx, false)
