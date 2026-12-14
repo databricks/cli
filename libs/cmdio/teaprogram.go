@@ -311,10 +311,11 @@ func orFallbackSize(ctx context.Context, width, height int) (int, int) {
 	return width, height
 }
 
-// teaStartSize returns the window size a program drawing to w starts with, given
-// the size passed to teaContextOptions: that size when set, else the terminal's
-// size as Bubble Tea reads it, with a dimension the terminal reports as zero
-// filled in as Bubble Tea does. It is 0, 0 when w is not a terminal.
+// teaStartSize returns the window size a program drawing to w starts with. The
+// caller resolves size as teaContextOptions does, with fallbackWindowSize applied,
+// and passes the same value to both. A set size is the start size. Without one it
+// is the terminal's size as Bubble Tea reads it, with a dimension the terminal
+// reports as zero filled in as Bubble Tea does, and 0, 0 when w is not a terminal.
 func teaStartSize(ctx context.Context, w io.Writer, size *tea.WindowSizeMsg) (width, height int) {
 	if size != nil {
 		return size.Width, size.Height

@@ -239,7 +239,8 @@ func (m *pagerModel[T]) printPage(lines []string) []tea.Cmd {
 	if len(lines) == 0 {
 		return nil
 	}
-	room := max(m.height-pagerViewOverhead, 1)
+	// The view is the prompt while a page prints, and it wraps on a narrow terminal.
+	room := max(m.height-max(m.screenRows(pagerPromptText), pagerViewOverhead), 1)
 	var cmds []tea.Cmd
 	start, rows := 0, 0
 	for i, line := range lines {
