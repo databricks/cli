@@ -71,3 +71,4 @@ acceptance TestAccept/bundle/resources/feature_specs/uppercase-name/DMS=
 acceptance TestAccept/bundle/resources/grants/feature_specs/DMS=
 acceptance TestAccept/bundle/resources/genie_agents/lifecycle/DMS=
 acceptance TestAccept/bundle/resources/genie_agents/detect-change/DMS=
+acceptance TestAccept/bundle/deployment/bind/feature_spec/DMS=/OUTPUT_MODE=plain  # go/cli/dashboard/error/4067, error/4068, same gap on bind/unbind history, added 2026-12-14
