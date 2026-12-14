@@ -1,0 +1,15 @@
+# KD-1: the text of an API error whose body isn't JSON.
+title "HTML"
+trace musterr $CLI cluster-policies get a-policy &> out.html.$DATABRICKS_CLI_GO_SDK.txt
+
+title "plain text"
+trace musterr $CLI cluster-policies list &> out.text.$DATABRICKS_CLI_GO_SDK.txt
+
+title "CODE: message"
+trace musterr $CLI cluster-policies create --name x &> out.code-and-message.$DATABRICKS_CLI_GO_SDK.txt
+
+title "HTML with the message in <pre>"
+trace musterr $CLI cluster-policies delete a-policy &> out.pre.$DATABRICKS_CLI_GO_SDK.txt
+
+title "an empty body"
+trace musterr $CLI cluster-policies edit a-policy --name x &> out.empty.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,52 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created schemas.schema1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add the owner property a schema created with SQL reads back, and a property of the user's own
+
+>>> [CLI] schemas update main.schema_properties_[UNIQUE_NAME] --json {"properties": {"owner": "root", "team": "data"}}
+{
+  "full_name": "main.schema_properties_[UNIQUE_NAME]",
+  "properties": {
+    "owner": "root",
+    "team": "data"
+  }
+}
+
+=== Detect and save changes
+Detected changes in 1 resource(s):
+
+Resource: resources.schemas.schema1
+  properties: add
+
+
+
+=== Configuration changes: owner is a backend default, so only team is saved
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -7,2 +7,4 @@
+       name: schema_properties_[UNIQUE_NAME]
+       catalog_name: main
++      properties:
++        team: data
+
+=== A second save before a deploy changes nothing: owner is still a backend default
+No changes detected.
+
+
+>>> diff.py databricks.yml.backup2 databricks.yml
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

@@ -2,6 +2,13 @@
 # only the last matching rule, and any owner on that line can approve.
 *                                       @databricks/eng-deco-cli
 
+# Generated commands and the files that change with them. Narrower rules below win.
+/cmd/workspace/                         @databricks/eng-deco-cli @databricks/eng-deco-platform
+/cmd/account/                           @databricks/eng-deco-cli @databricks/eng-deco-platform
+/cmd/sdkgo_test.go                      @databricks/eng-deco-cli @databricks/eng-deco-platform
+/.nextchanges/cli/                      @databricks/eng-deco-cli @databricks/eng-deco-platform
+/.gitattributes                         @databricks/eng-deco-cli @databricks/eng-deco-platform
+
 # Bundles
 /bundle/                                @databricks/eng-deco-cli @databricks/eng-deco-dabs
 /bundle/configsync/                     @databricks/eng-deco-cli @databricks/eng-deco-dabs @databricks/eng-deco-dabs-ws
@@ -25,7 +32,7 @@
 /acceptance/localenv/                   @databricks/eng-deco-cli @databricks/eng-deco-ax
 
 # SSH tunnel
-/experimental/ssh/                      @databricks/eng-deco-cli @databricks/eng-deco-ax
+/libs/ssh/                              @databricks/eng-deco-cli @databricks/eng-deco-ax
 /experimental/ssh/sandbox/              @databricks/eng-deco-cli @databricks/eng-sandbox
 /acceptance/ssh/                        @databricks/eng-deco-cli @databricks/eng-deco-ax
 
@@ -39,6 +46,7 @@
 # Sandbox
 /cmd/sandbox/                           @databricks/eng-deco-cli @databricks/eng-sandbox
 /acceptance/cmd/sandbox/                @databricks/eng-deco-cli @databricks/eng-sandbox
+/.nextchanges/cli/sandbox-*.md          @databricks/eng-deco-cli @databricks/eng-sandbox
 
 # Auth
 /cmd/auth/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
@@ -58,6 +66,8 @@
 /cmd/sync/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/filer/                            @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/sync/                             @databricks/eng-deco-cli @databricks/eng-deco-platform
+/libs/testserver/filesapi/              @databricks/eng-deco-cli @databricks/osp
+/libs/testserver/filesapi_*             @databricks/eng-deco-cli @databricks/osp
 
 # Core CLI infrastructure
 /cmd/root/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
@@ -79,12 +89,8 @@
 /libs/telemetry/                        @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/process/                          @databricks/eng-deco-cli @databricks/eng-deco-platform
 /libs/git/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
-
-# Integration tests
-/integration/                           @databricks/eng-deco-cli @databricks/eng-deco-platform
-
-/integration/cmd/environments/          @databricks/eng-deco-cli @databricks/eng-deco-ax
-/integration/cmd/fs/                    @databricks/eng-deco-cli @databricks/eng-deco-platform @databricks/osp
+/libs/sdkgo/                            @databricks/eng-deco-cli @databricks/eng-deco-platform
+/acceptance/sdkgo/                      @databricks/eng-deco-cli @databricks/eng-deco-platform
 
 # Setup-local files outside the local environments paths. These rules come
 # after /libs/telemetry/ because the last matching rule wins.
@@ -98,6 +104,7 @@
 
 # Internal
 /internal/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
+/.codegen/                              @databricks/eng-deco-cli @databricks/eng-deco-platform
 
 # AI tools
 /cmd/aitools/                           @databricks/eng-deco-cli @databricks/eng-apps-devex @databricks/eng-deco-ax @lennartkats-db

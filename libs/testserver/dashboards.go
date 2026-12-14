@@ -35,7 +35,7 @@ func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSc
 	// Track whether we modify the parsed content below.
 	mutated := false
 
-	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behaviour)
+	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behavior)
 	if pages, ok := dashboardContent["pages"].([]any); ok {
 		for _, page := range pages {
 			if pageMap, ok := page.(map[string]any); ok {
@@ -298,6 +298,16 @@ func (s *FakeWorkspace) DashboardTrash(req Request) Response {
 	if !ok {
 		return Response{
 			StatusCode: 404,
+		}
+	}
+	// The cloud answers a trash of an already-trashed dashboard with 404 NOT_FOUND (AWS, 2026-12).
+	if dashboard.LifecycleState == dashboards.LifecycleStateTrashed {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"error_code": "NOT_FOUND",
+				"message":    fmt.Sprintf("dashboard [dashboards/%s] lifecycle state [TRASHED] is not among the accepted states [Set(ACTIVE)]", dashboardId),
+			},
 		}
 	}
 

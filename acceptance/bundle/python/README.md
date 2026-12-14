@@ -56,7 +56,7 @@ other path silently brittle, so add two Python instances:
 
 The YAML instance (`my_<name>_1`) may use either form, but it exercises the YAML loader, not
 the Python `Any` path, so it does not substitute for either Python instance. The golden
-shows all of them converging: a dict is marshalled to a compact JSON string, a string passes
+shows all of them converging: a dict is marshaled to a compact JSON string, a string passes
 through unchanged. See `cluster_policies-support/` for an example. Apply this to every
 resource with an interface field.
 

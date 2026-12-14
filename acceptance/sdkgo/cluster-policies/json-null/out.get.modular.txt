@@ -1,0 +1,5 @@
+
+>>> [CLI] cluster-policies get a-policy -o json
+{
+  "policy_id": "a-policy"
+}

@@ -42,7 +42,7 @@ func TestPagedFetcherWaitForFirstPageSuccess(t *testing.T) {
 	assert.Len(t, f.Items, 1)
 }
 
-func TestPagedFetcherWaitForFirstPageContextCancelled(t *testing.T) {
+func TestPagedFetcherWaitForFirstPageContextCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	f := &PagedFetcher{done: make(chan struct{})}
 	cancel()

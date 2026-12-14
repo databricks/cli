@@ -1,0 +1,41 @@
+use_home home
+gate true
+trace $CLI aitools auto-install enable
+skills_dir="${USERPROFILE:-$HOME}/.databricks/aitools/skills"
+
+# end_retry_wait moves the last failed attempt back in time, as if the wait
+# before the next attempt were over.
+end_retry_wait() {
+    local path="${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
+    jq '.last_attempt = "2000-01-01T00:00:00Z"' "$path" > "$path.tmp"
+    mv "$path.tmp" "$path"
+}
+
+# auto_install_outcome prints the outcome and error category of each
+# auto-install event uploaded since the last print_telemetry.
+auto_install_outcome() {
+    print_telemetry | jq -c '.aitools_auto_install_event // empty | {outcome, error_category}'
+}
+
+# skill_files prints the installed file of each skill.
+skill_files() {
+    cat "$skills_dir"/databricks-*/SKILL.md
+}
+
+title "first run of 1.30.0 installs the skills at 1.0.0"
+trace DATABRICKS_SKILLS_REF=old-ref $CLI jobs list
+trace auto_install_outcome
+
+title "upgrade to 1.31.0: the update fails on the last skill, the skills before it are updated"
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 DATABRICKS_SKILLS_REF=new-ref DATABRICKS_SKILLS_BASE_URL=$DATABRICKS_HOST/failing $CLI jobs list
+trace auto_install_outcome
+trace skill_files
+trace DATABRICKS_SKILLS_REF=new-ref $CLI aitools list --scope=global
+trace auto_install_state
+
+title "the next attempt once the source recovers: updates only the remaining skill"
+end_retry_wait
+trace DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 DATABRICKS_SKILLS_REF=new-ref $CLI jobs list
+trace auto_install_outcome
+trace skill_files
+trace auto_install_state

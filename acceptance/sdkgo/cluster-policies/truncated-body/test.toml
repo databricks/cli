@@ -1,0 +1,11 @@
+# A Content-Length above the length of the body makes the test server close the connection
+# after the body, as a connection that drops mid-response does.
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.Body = '{"policy_id": "a-policy", "na'
+Response.Headers = { "Content-Type" = ["application/json"], "Content-Length" = ["100"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.Body = '{"policies": [{"policy_id": "a-po'
+Response.Headers = { "Content-Type" = ["application/json"], "Content-Length" = ["100"] }

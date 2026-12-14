@@ -10,6 +10,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 
@@ -585,10 +586,13 @@ func hasComment(s string) bool {
 	return false
 }
 
-// preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips
+// preserveBlankLines replaces blank lines with marker comments that survive YAML round-trips, where
+// a marker leaves every parsed value as it is, and empties the other blank lines.
 func preserveBlankLines(content []byte) []byte {
 	lines := strings.Split(string(content), "\n")
 	result := make([]string, 0, len(lines))
+	// markers are the indexes in result of the blank lines that can get a marker.
+	var markers []int
 
 	inBlockScalar := false
 	blockScalarIndent := 0
@@ -640,7 +644,8 @@ func preserveBlankLines(content []byte) []byte {
 			}
 		} else {
 			for range pendingBlanks {
-				result = append(result, blankLineMarker)
+				markers = append(markers, len(result))
+				result = append(result, "")
 			}
 		}
 		pendingBlanks = nil
@@ -662,7 +667,81 @@ func preserveBlankLines(content []byte) []byte {
 		result = append(result, line)
 	}
 
-	return []byte(strings.Join(result, "\n"))
+	withMarkers := func(at []int) []byte {
+		marked := slices.Clone(result)
+		for _, i := range at {
+			marked[i] = blankLineMarker
+		}
+		return []byte(strings.Join(marked, "\n"))
+	}
+	// A marker inside a multi-line quoted or plain scalar would end up in its value or end it. A file
+	// that doesn't parse gets no markers, and the caller's parse reports the error.
+	var want yaml.Node
+	if len(markers) == 0 || yaml.Unmarshal(withMarkers(nil), &want) != nil {
+		return withMarkers(nil)
+	}
+	return withMarkers(keepMarkers(nil, markerGroups(&want, markers), func(at []int) bool {
+		var got yaml.Node
+		return yaml.Unmarshal(withMarkers(at), &got) == nil && sameValues(&want, &got)
+	}))
+}
+
+// markerGroups splits markers, indexes of lines, into runs that follow the same node of doc, so the
+// markers inside a multi-line scalar are usually in one run with only those after it or after its
+// properties.
+func markerGroups(doc *yaml.Node, markers []int) [][]int {
+	var starts []int
+	walkYAML(doc, func(n *yaml.Node) { starts = append(starts, n.Line) })
+	slices.Sort(starts)
+	var groups [][]int
+	last := -1
+	for _, m := range markers {
+		// Node lines count from 1, so this is the number of nodes that start before line m.
+		nodes, _ := slices.BinarySearch(starts, m+1)
+		if nodes != last {
+			groups = append(groups, nil)
+			last = nodes
+		}
+		groups[len(groups)-1] = append(groups[len(groups)-1], m)
+	}
+	return groups
+}
+
+// keepMarkers adds to kept the groups of markers that ok accepts, halving rejected groups of
+// groups. Of a rejected group it keeps the longest tail and then the longest head that ok accepts,
+// since the markers that change a value are usually together. The result is kept itself or a set ok
+// accepted.
+func keepMarkers(kept []int, groups [][]int, ok func([]int) bool) []int {
+	if len(groups) == 0 {
+		return kept
+	}
+	if all := slices.Concat(kept, slices.Concat(groups...)); ok(all) {
+		return all
+	}
+	if len(groups) > 1 {
+		half := len(groups) / 2
+		return keepMarkers(keepMarkers(kept, groups[:half], ok), groups[half:], ok)
+	}
+	g := groups[0]
+	// Each Search returns an index ok accepted, or one that keeps nothing more.
+	i := sort.Search(len(g)-1, func(i int) bool { return ok(slices.Concat(kept, g[i+1:])) })
+	kept, head := slices.Concat(kept, g[i+1:]), g[:i]
+	j := sort.Search(len(head), func(j int) bool { return !ok(slices.Concat(kept, head[:j+1])) })
+	return slices.Concat(kept, head[:j])
+}
+
+// sameValues reports whether two parsed files hold the same nodes with the same values, whatever
+// their comments.
+func sameValues(a, b *yaml.Node) bool {
+	if a.Kind != b.Kind || a.Tag != b.Tag || a.Value != b.Value || a.Anchor != b.Anchor || len(a.Content) != len(b.Content) {
+		return false
+	}
+	for i := range a.Content {
+		if !sameValues(a.Content[i], b.Content[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // appendBlockScalarBlanks appends the whitespace-only lines of a block scalar. Lines ending in a tab

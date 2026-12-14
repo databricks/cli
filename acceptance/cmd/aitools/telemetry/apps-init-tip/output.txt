@@ -29,7 +29,7 @@ Tip: coding agents detected without Databricks skills. Run 'databricks aitools i
 
 >>> print_telemetry
 
-=== codex plugin in its own home, also recorded by aitools install: no tip, no event
+=== codex plugin in its own home: no tip, no event
 
 >>> [CLI] apps init --template ./template --skip-install --name app-codex
 ✔ Creating project

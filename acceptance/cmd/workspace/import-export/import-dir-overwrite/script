@@ -1,0 +1,13 @@
+trap cleanup EXIT
+
+$CLI workspace mkdirs "$DIR/import-dir-overwrite"
+$CLI workspace import "$DIR/import-dir-overwrite/file-a" --file fixtures/old-file-a --format AUTO
+$CLI workspace import "$DIR/import-dir-overwrite/pyNotebook.py" --file fixtures/old-pyNotebook.py --format AUTO
+
+title "import-dir --overwrite replaces existing objects"
+show "$DIR/import-dir-overwrite/file-a"
+show "$DIR/import-dir-overwrite/pyNotebook"
+trace $CLI workspace import-dir ./import_dir "$DIR/import-dir-overwrite" --overwrite
+for name in file-a pyNotebook a/b/c/file-b sqlNotebook rNotebook scalaNotebook jupyterNotebook; do
+    show "$DIR/import-dir-overwrite/$name"
+done

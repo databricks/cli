@@ -50,8 +50,7 @@ func HasDatabricksToolingInstalled(ctx context.Context, installedPlugins func(co
 	recorded := sync.OnceValue(func() []string { return installedPlugins(ctx) })
 	for _, a := range installed {
 		if a.pluginInstalls == nil {
-			configured, err := a.DatabricksPluginConfigured(ctx)
-			if configured || (err != nil && slices.Contains(recorded(), a.Name)) {
+			if a.PluginConfiguredOrRecorded(ctx, func() bool { return slices.Contains(recorded(), a.Name) }) {
 				continue
 			}
 			return false

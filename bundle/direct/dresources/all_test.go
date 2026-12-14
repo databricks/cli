@@ -1477,6 +1477,36 @@ func validateResourceConfig(t *testing.T, stateType, remoteType reflect.Type, cf
 	}
 }
 
+// TestOverrideChangeDescNilRemote: the planner passes a nil remote state when a resource in
+// state was deleted out of band, so no OverrideChangeDesc may dereference it (#8258). Every
+// field reachable without a wildcard is classified as an update with no remote.
+func TestOverrideChangeDescNilRemote(t *testing.T) {
+	for resourceType, resource := range SupportedResources {
+		adapter, err := NewAdapter(resource, resourceType, nil)
+		require.NoError(t, err)
+		if !adapter.HasOverrideChangeDesc() {
+			continue
+		}
+
+		t.Run(resourceType, func(t *testing.T) {
+			err := structwalk.WalkType(adapter.StateType(), func(pattern *structpath.PatternNode, _ reflect.Type, _ *reflect.StructField) bool {
+				if pattern.IsRoot() {
+					return true
+				}
+				path, err := structpath.ParsePath(pattern.String())
+				if err != nil {
+					// A wildcard segment (slice element, map key) has no single path to classify.
+					return false
+				}
+				change := &deployplan.ChangeDesc{Action: deployplan.Update}
+				assert.NoError(t, adapter.OverrideChangeDesc(t.Context(), path, change, nil), "path=%s", path)
+				return true
+			})
+			require.NoError(t, err)
+		})
+	}
+}
+
 // TestNoUpdateResourcesCoverAllFields ensures that resources which do not
 // implement DoUpdate classify every settable field. Without DoUpdate the
 // planner rejects any "update" action ("resource does not support update

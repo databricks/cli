@@ -247,7 +247,7 @@ func (r *ResourceJobRun) waitForRun(ctx context.Context, id string) (*JobRunRemo
 		// The wait can end with the run still going (timeout, interrupt), so link
 		// the run page.
 		if ctx.Err() != nil {
-			// A cancelled context is reported as a timeout.
+			// A canceled context is reported as a timeout.
 			return nil, fmt.Errorf("interrupted while waiting for the run to finish: %w%s", ctx.Err(), runPageLine(pageURL))
 		}
 		return nil, fmt.Errorf("%w%s", err, runPageLine(pageURL))
@@ -306,7 +306,7 @@ func taskFailed(task jobs.RunTask) bool {
 			task.State.ResultState == jobs.RunResultStateFailed ||
 			task.State.ResultState == jobs.RunResultStateTimedout
 	}
-	// State is deprecated in favour of Status, so a workspace may stop setting it.
+	// State is deprecated in favor of Status, so a workspace may stop setting it.
 	if task.Status == nil || task.Status.TerminationDetails == nil {
 		return false
 	}
@@ -367,7 +367,7 @@ func reportRunLine(ctx context.Context, runID int64, msg string) {
 // stopped without succeeding keeps its recreate. A SKIPPED run reports no
 // result_state either, so the lifecycle state is what tells the two apart.
 // Removing a trigger drops the change and leaves the last fingerprint in state,
-// so re-adding the trigger only re-fires when the watched files changed
+// so re-adding the trigger only re-fires when the watched files or value changed
 // meanwhile. All other trigger changes recreate the run.
 func (*ResourceJobRun) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, remote *JobRunRemote) error {
 	switch path.String() {
@@ -382,10 +382,10 @@ func (*ResourceJobRun) OverrideChangeDesc(_ context.Context, path *structpath.Pa
 		if change.New == nil || change.New == "" {
 			change.Reason = deployplan.ReasonDrop
 		}
-	case "lifecycle.triggers_state.on_file_change":
-		// As above: an emptied map is a removal, and pattern entries classify a map
-		// that still has both sides.
-		if isEmptyFileTriggerMap(change.New) || change.Old != nil {
+	case "lifecycle.triggers_state.on_file_change", "lifecycle.triggers_state.on_value_change":
+		// As above: an emptied map is a removal, and pattern or expression entries
+		// classify a map that still has both sides.
+		if isEmptyTriggerMap(change.New) || change.Old != nil {
 			change.Reason = deployplan.ReasonDrop
 		}
 	case "result_state":
@@ -396,12 +396,15 @@ func (*ResourceJobRun) OverrideChangeDesc(_ context.Context, path *structpath.Pa
 		change.Action = deployplan.Skip
 		change.Reason = "run in progress"
 	default:
-		// A single on_file_change pattern entry, e.g.
-		// lifecycle.triggers_state.on_file_change['seed.txt']. Removing one pattern
+		// A single on_file_change pattern or on_value_change expression entry, e.g.
+		// lifecycle.triggers_state.on_file_change['seed.txt']. Removing one entry
 		// drops its change and leaves the last fingerprint in state.
-		if parent := path.Parent(); parent != nil && parent.String() == "lifecycle.triggers_state.on_file_change" {
-			if change.New == nil {
-				change.Reason = deployplan.ReasonDrop
+		if parent := path.Parent(); parent != nil {
+			switch parent.String() {
+			case "lifecycle.triggers_state.on_file_change", "lifecycle.triggers_state.on_value_change":
+				if change.New == nil {
+					change.Reason = deployplan.ReasonDrop
+				}
 			}
 		}
 	}
@@ -413,7 +416,7 @@ func (*ResourceJobRun) OverrideChangeDesc(_ context.Context, path *structpath.Pa
 // re-fires) leaves the run alone on the backend and only drops the state entry
 // (see PlanEntry.StateOnly). A recreate still triggers a fresh run.
 
-func isEmptyFileTriggerMap(v any) bool {
+func isEmptyTriggerMap(v any) bool {
 	if v == nil {
 		return true
 	}

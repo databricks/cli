@@ -240,10 +240,10 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				c.CustomTags = make(map[string]string, len(tags))
 			}
 			for _, tag := range tags {
-				normalisedKey := b.Tagging.NormalizeKey(tag.Key)
-				normalisedValue := b.Tagging.NormalizeValue(tag.Value)
-				if _, ok := c.CustomTags[normalisedKey]; !ok {
-					c.CustomTags[normalisedKey] = normalisedValue
+				normalizedKey := b.Tagging.NormalizeKey(tag.Key)
+				normalizedValue := b.Tagging.NormalizeValue(tag.Value)
+				if _, ok := c.CustomTags[normalizedKey]; !ok {
+					c.CustomTags[normalizedKey] = normalizedValue
 				}
 			}
 		}
@@ -324,13 +324,13 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 				w.Tags = &sql.EndpointTags{}
 			}
 			for _, tag := range tags {
-				normalisedKey := b.Tagging.NormalizeKey(tag.Key)
-				normalisedValue := b.Tagging.NormalizeValue(tag.Value)
+				normalizedKey := b.Tagging.NormalizeKey(tag.Key)
+				normalizedValue := b.Tagging.NormalizeValue(tag.Value)
 
 				// Check if the tag already exists
 				exists := false
 				for _, t := range w.Tags.CustomTags {
-					if t.Key == normalisedKey {
+					if t.Key == normalizedKey {
 						exists = true
 						break
 					}
@@ -338,8 +338,8 @@ func (m *applyPresets) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 				if !exists {
 					w.Tags.CustomTags = append(w.Tags.CustomTags, sql.EndpointTagPair{
-						Key:   normalisedKey,
-						Value: normalisedValue,
+						Key:   normalizedKey,
+						Value: normalizedValue,
 					})
 				}
 			}

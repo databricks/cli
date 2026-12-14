@@ -9,7 +9,7 @@ Tests under bundle/dms assert the stamp itself and must not use it.
 
 Removed in these shapes:
   1. deployment_id/version_id nested in a deployment block, recognized by the
-     neighbouring "kind" and "metadata_file_path", which are kept; version_id
+     neighboring "kind" and "metadata_file_path", which are kept; version_id
      == "" is kept (a Terraform state dump carries that for an unstamped job).
   2. changes entries keyed "deployment.deployment_id" / "deployment.version_id".
   3. a changes object emptied by (2), or already empty.

@@ -4,6 +4,6 @@ cd output/my_lakeflow_pipelines
 trace $CLI bundle validate -t dev
 trace $CLI bundle validate -t prod
 
-# Do not affect this repository's git behaviour #2318
+# Do not affect this repository's git behavior #2318
 mv .gitignore out.gitignore
 rm .databricks/.gitignore

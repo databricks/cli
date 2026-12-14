@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -165,13 +166,24 @@ func completeBindingHistory(ctx context.Context, b *bundle.Bundle, history *bind
 	}
 	ctx, cancel := dms.BestEffortContext(ctx)
 	defer cancel()
-	_, err := b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
-		Name:             history.name,
-		CompletionReason: reason,
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		return b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
+			Name:             history.name,
+			CompletionReason: reason,
+		})
 	})
 	if err != nil {
-		log.Warnf(ctx, "Failed to complete deployment history version: %s", err)
+		log.Warnf(ctx, "Failed to complete deployment history version: %s", budgetError(ctx, err))
 	}
+}
+
+// budgetError names the budget when it is what ended the request: the SDK otherwise reports only
+// the last response, and libs/retry only the cancellation.
+func budgetError(ctx context.Context, err error) error {
+	if ctx.Err() == nil {
+		return err
+	}
+	return fmt.Errorf("gave up after %s: %w", dms.BestEffortTimeout(ctx), err)
 }
 
 func jsonDump(ctx context.Context, v any, field string) string {
@@ -270,15 +282,16 @@ func recordBindHistory(ctx context.Context, b *bundle.Bundle, resourceKey string
 	return history, history.buffer.Drain(ctx)
 }
 
-// createBindingVersion claims a history version for the staged binding operations.
+// createBindingVersion claims a history version for the staged binding operations. Each request
+// gets its own budget, so a slow read cannot leave a write with almost none and have it canceled
+// after the service applied it.
 func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, staged []bundledeployments.StagedOperation) (*bindingHistory, error) {
 	w := b.WorkspaceClient(ctx)
-	// The buffer below keeps the unbounded ctx: it has its own drain budget and heartbeat.
-	stepCtx, cancel := dms.BestEffortContext(ctx)
+	lookupCtx, cancel := dms.BestEffortContext(ctx)
 	defer cancel()
-	deploymentID, current, err := dms.FetchDeployment(stepCtx, w, b.Config.Workspace.StatePath)
+	deploymentID, current, err := dms.FetchDeployment(lookupCtx, w, b.Config.Workspace.StatePath)
 	if err != nil {
-		return nil, err
+		return nil, budgetError(lookupCtx, err)
 	}
 	previous := ""
 	if current != nil {
@@ -290,18 +303,23 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	}
 	// Deploy owns existing metadata; binding does not publish pending config changes.
 	if current == nil {
-		deploymentID, err = createDeployment(stepCtx, b, deploymentMetadataForBind(b))
+		createCtx, cancel := dms.BestEffortContext(ctx)
+		defer cancel()
+		deploymentID, err = createDeployment(createCtx, b, deploymentMetadataForBind(b))
 		if err != nil {
-			return nil, err
+			return nil, budgetError(createCtx, err)
 		}
 	}
 	// The bind already bumped the serial, so that is this version's number unless the service is
 	// further ahead; it never falls behind either counter.
 	versionID := max(next, serial)
-	version, err := createHistoryVersion(stepCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
+	versionCtx, cancel := dms.BestEffortContext(ctx)
+	defer cancel()
+	version, err := createHistoryVersion(versionCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
 	if err != nil {
-		return nil, err
+		return nil, budgetError(versionCtx, err)
 	}
+	// The buffer keeps the unbounded ctx: it has its own drain budget and heartbeat.
 	if !cmdctx.HasWorkspaceClient(ctx) {
 		ctx = cmdctx.SetWorkspaceClient(ctx, b.WorkspaceClient(ctx))
 	}

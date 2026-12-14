@@ -21,7 +21,10 @@
         "environment_key": "ssh_tunnel_serverless",
         "notebook_task": {
           "base_parameters": {
+            "accelerator": "GPU_1xA10",
             "authorizedKeySecretName": "client-public-key",
+            "baseEnvironment": "",
+            "environmentVersion": "4",
             "keepDetachedProcesses": "false",
             "maxClients": "10",
             "secretScopeName": "[USERNAME]-serverless-gpu-test-ssh-tunnel-keys",

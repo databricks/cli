@@ -1,0 +1,41 @@
+
+=== Deploy jobs with an identity and a trigger
+
+>>> [CLI] bundle deploy
+Bundle "run_as_empty_object_[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/run_as_empty_object_[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/run_as_empty_object_[UNIQUE_NAME]/default/files...
+Created jobs.job_run_as
+Created jobs.job_trigger
+Files: 3 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+{"job_run_as":{"user_name":"deco-test-user@databricks.com"}}
+{"job_trigger":{"pause_status":"PAUSED","periodic":{"interval":1,"unit":"DAYS"}}}
+
+=== Make run_as and trigger empty objects, and add resources created with them
+Error: cannot create resources.alerts.alert_empty_run_as: run_as is provided but doesn't contain any value, please remove this field if you don't want to set it (400 INVALID_PARAMETER_VALUE)
+Error: cannot create resources.jobs.job_empty_run_as: run_as object must have user_name or service_principal_name fields filled. (400 INVALID_PARAMETER_VALUE)
+Error: cannot create resources.jobs.job_empty_trigger: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
+Error: cannot create resources.pipelines.pipeline_empty_run_as: run_as object must have user_name, service_principal_name or group_name fields filled. (400 INVALID_PARAMETER_VALUE)
+Error: cannot update resources.jobs.job_run_as: updating id=[JOB_RUN_AS_ID]: run_as object must have user_name or service_principal_name fields filled. (400 INVALID_PARAMETER_VALUE)
+Error: cannot update resources.jobs.job_trigger: updating id=[JOB_TRIGGER_ID]: Missing trigger configuration (400 INVALID_PARAMETER_VALUE)
+
+>>> print_requests.py --nostamp //jobs //pipelines //alerts
+{"path":"/api/2.0/alerts","run_as":{},"trigger":null}
+{"path":"/api/2.0/pipelines","run_as":{},"trigger":null}
+{"path":"/api/2.2/jobs/create","run_as":null,"trigger":{"pause_status":"UNPAUSED"}}
+{"path":"/api/2.2/jobs/create","run_as":{},"trigger":null}
+{"path":"/api/2.2/jobs/reset","run_as":null,"trigger":{"pause_status":"UNPAUSED"}}
+{"path":"/api/2.2/jobs/reset","run_as":{},"trigger":null}
+
+=== The deployed jobs keep their previous identity and trigger
+{"job_run_as":{"user_name":"deco-test-user@databricks.com"}}
+{"job_trigger":{"pause_status":"PAUSED","periodic":{"interval":1,"unit":"DAYS"}}}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job_run_as
+  delete resources.jobs.job_trigger
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/run_as_empty_object_[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

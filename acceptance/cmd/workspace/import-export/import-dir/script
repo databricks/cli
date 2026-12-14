@@ -1,0 +1,27 @@
+trap cleanup EXIT
+
+$CLI workspace mkdirs "$DIR/import-dir"
+
+title "import-dir imports files and notebooks of every language"
+# The debug log goes to a LOG file (it differs between runs), so stderr holds only the command's own output.
+echo "import-dir --log-level=debug: stdout below, stderr is empty"
+$CLI workspace import-dir ./import_dir "$DIR/import-dir" --log-level=debug --log-file LOG.import-dir 2> tmp-stderr.txt
+assert_empty tmp-stderr.txt
+for name in file-a a/b/c/file-b pyNotebook sqlNotebook rNotebook scalaNotebook jupyterNotebook; do
+    show "$DIR/import-dir/$name"
+done
+
+title "export-dir exports files and notebooks with their source extension"
+echo "export-dir: stdout below, stderr is empty"
+$CLI workspace export-dir "$DIR/import-dir" "$TEST_TMP_DIR/export/all" 2> tmp-stderr.txt
+assert_empty tmp-stderr.txt
+for name in file-a a/b/c/file-b pyNotebook.py sqlNotebook.sql rNotebook.r scalaNotebook.scala jupyterNotebook.py; do
+    echo "--- $name"
+    cat "$TEST_TMP_DIR/export/all/$name"
+    echo
+done
+
+title "delete removes the test directory"
+trap - EXIT
+trace $CLI workspace delete --recursive "$DIR"
+trace musterr $CLI workspace get-status "$DIR"

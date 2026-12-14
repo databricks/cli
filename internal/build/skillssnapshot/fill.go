@@ -57,6 +57,10 @@ func fillSnapshot(ctx context.Context, dir, ref, token string) (string, error) {
 	if err := os.WriteFile(filepath.Join(stage, "manifest.json"), raw, 0o644); err != nil {
 		return "", err
 	}
+	// The manifest's version is a schema version, so the tag names the release.
+	if err := os.WriteFile(filepath.Join(stage, skills.BundledReleaseFile), []byte(skills.ReleaseVersion(ref)+"\n"), 0o644); err != nil {
+		return "", err
+	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(skills.FetchConcurrency)
 	for _, rel := range files {

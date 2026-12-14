@@ -1203,7 +1203,7 @@ func TestPathNodeYAMLUnmarshalErrors(t *testing.T) {
 	}
 }
 
-// TestPathNodeYAMLRoundtrip tests that marshalling and unmarshalling preserves the path.
+// TestPathNodeYAMLRoundtrip tests that marshaling and unmarshaling preserves the path.
 func TestPathNodeYAMLRoundtrip(t *testing.T) {
 	paths := []string{
 		"name",

@@ -2,6 +2,7 @@ package template
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -576,4 +577,31 @@ func TestPromptOnceWithUnhandledFormat(t *testing.T) {
 
 	assert.Equal(t, "Email [a@example.com]: Count [3]: ", prompts.String())
 	assert.Equal(t, map[string]any{"email": "a@example.com", "count": int64(7)}, c.values)
+}
+
+// A skip_prompt_if const read from the schema file is a float64, while an
+// integer entered at a prompt is an int64; the condition must still match.
+func TestPromptIsSkippedIntegerConstFromSchemaFile(t *testing.T) {
+	schema := &jsonschema.Schema{}
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"properties": {
+			"count": {"type": "integer"},
+			"name": {
+				"type": "string",
+				"default": "x",
+				"skip_prompt_if": {"properties": {"count": {"const": 3}}, "required": ["count"]}
+			}
+		}
+	}`), schema))
+	c := config{ctx: t.Context(), values: map[string]any{"count": int64(3)}, schema: schema}
+
+	skip, err := c.skipPrompt(jsonschema.Property{Name: "name", Schema: schema.Properties["name"]}, testRenderer())
+	require.NoError(t, err)
+	assert.True(t, skip)
+	assert.Equal(t, "x", c.values["name"])
+
+	c.values = map[string]any{"count": int64(4)}
+	skip, err = c.skipPrompt(jsonschema.Property{Name: "name", Schema: schema.Properties["name"]}, testRenderer())
+	require.NoError(t, err)
+	assert.False(t, skip)
 }

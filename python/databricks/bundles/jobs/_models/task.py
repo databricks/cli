@@ -156,9 +156,7 @@ class Task:
 
     dbt_platform_task: VariableOrOptional[DbtPlatformTask] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview]
+    The task triggers a dbt platform job when the `dbt_platform_task` field is present.
     """
 
     dbt_task: VariableOrOptional[DbtTask] = None
@@ -287,7 +285,7 @@ class Task:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTask] = None
@@ -410,9 +408,7 @@ class TaskDict(TypedDict, total=False):
 
     dbt_platform_task: VariableOrOptional[DbtPlatformTaskParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview]
+    The task triggers a dbt platform job when the `dbt_platform_task` field is present.
     """
 
     dbt_task: VariableOrOptional[DbtTaskParam]
@@ -541,7 +537,7 @@ class TaskDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] The task runs a Python operator task.
+    [Beta] The task runs a Python operator task.
     """
 
     python_wheel_task: VariableOrOptional[PythonWheelTaskParam]
