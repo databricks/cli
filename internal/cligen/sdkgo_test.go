@@ -329,12 +329,15 @@ func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
 	return score
 }
 
-// The --json check comes before that of the flags, so on a command with --json, such as
-// ai-search query-index, it gives a float32 flag's field the reason.
-func TestMissingGivesAFloat32FlagsFieldTheReason(t *testing.T) {
+// On a command with --json, such as ai-search query-index, the --json check gives a
+// float32 flag's field the reason before the flags are planned: otherwise createWidget's
+// timestamp flag would give its own reason first.
+func TestPlanGivesAFloat32FlagsFieldTheJSONReason(t *testing.T) {
 	p := testPlanner()
-	addScore(p, createWidgetWithoutTimestamp())
-	reason := p.missing("request", "compute.CreateWidget", "widgets/v1.CreateWidgetRequest")
+	m := createWidget()
+	addScore(p, m)
+	m.CanUseJson = true
+	_, reason := p.plan(testService(), m)
 	assert.Equal(t, classicOnly("request field score is a float32 in sdk-go, which rounds "+
 		"some values, such as 0.30000001 to 0.3, and refuses others, such as 1e39"), reason)
 }
