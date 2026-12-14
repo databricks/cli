@@ -18,8 +18,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"testing"
 
-	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 )
@@ -64,7 +64,7 @@ type Server struct {
 	*httptest.Server
 	*Router
 
-	t testutil.TestingT
+	t testing.TB
 
 	fakeWorkspaces map[string]*FakeWorkspace
 	fakeOidc       *FakeOidc
@@ -113,7 +113,7 @@ type EncodedResponse struct {
 	Body       []byte
 }
 
-func NewRequest(t testutil.TestingT, r *http.Request, fakeWorkspace *FakeWorkspace) Request {
+func NewRequest(t testing.TB, r *http.Request, fakeWorkspace *FakeWorkspace) Request {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		t.Logf("Error while reading request body: %s", err)
@@ -129,7 +129,7 @@ func NewRequest(t testutil.TestingT, r *http.Request, fakeWorkspace *FakeWorkspa
 	}
 }
 
-func normalizeResponse(t testutil.TestingT, resp any) EncodedResponse {
+func normalizeResponse(t testing.TB, resp any) EncodedResponse {
 	result := normalizeResponseBody(t, resp)
 	if result.StatusCode == 0 {
 		result.StatusCode = 200
@@ -137,7 +137,7 @@ func normalizeResponse(t testutil.TestingT, resp any) EncodedResponse {
 	return result
 }
 
-func normalizeResponseBody(t testutil.TestingT, resp any) EncodedResponse {
+func normalizeResponseBody(t testing.TB, resp any) EncodedResponse {
 	if isNil(resp) {
 		t.Errorf("Handler must not return nil")
 		return EncodedResponse{StatusCode: 500}
@@ -239,7 +239,7 @@ func getHeaders(value []byte) http.Header {
 	}
 }
 
-func New(t testutil.TestingT) *Server {
+func New(t testing.TB) *Server {
 	router := NewRouter()
 	kills := newKillRules()
 	faults := NewFaultRules()
@@ -381,7 +381,7 @@ const WorkspaceHost = "workspace"
 // withKillRules wraps router so kill rules fire for ALL requests, including
 // those with no registered handler that would otherwise bypass serve() entirely.
 // tokenOf names the request's token, as kill rules are the token's.
-func withKillRules(t testutil.TestingT, kills *killRules, router *Router, tokenOf func(*http.Request) string) http.Handler {
+func withKillRules(t testing.TB, kills *killRules, router *Router, tokenOf func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := tokenOf(r)
 		if kills.check(t, r.Method, r.URL.Path, token, r.Header) {
