@@ -564,8 +564,8 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes {
 		fp.Decoder = p.base64Decoders[fp.Schema+"."+fp.Field.Name]
 		if fp.Decoder == "" {
-			return classicOnlyf("request field %s is bytes in sdk-go, %s",
-				fp.Field.Name, base64Unknown)
+			return classicOnlyf("request field %s is base64 text in the classic SDK "+
+				"and bytes in sdk-go, %s", fp.Field.Name, base64Unknown)
 		}
 		fp.GoType = bytesGoType
 		return ""
@@ -626,11 +626,12 @@ func (p *modularPlanner) undecodedJSONBytes(
 
 // base64Decoders gives the libs/flags function that decodes the base64 text of each
 // sdk-go bytes field that a flag, a positional argument or --json sets, keyed by the
-// climod key of the field's message and the field's JSON name. The OpenAPI spec writes a proto
-// bytes field as a base64 string, which the classic command sends as the user gives it,
-// and sdk-go writes the bytes as canonical standard base64. The function takes the text
-// that the field's server takes, so that the server decodes the same bytes from either
-// command's request; the probes in databricks/cli#8853 show what each server takes.
+// climod key of the field's message and the field's JSON name. The OpenAPI spec writes
+// a proto bytes field as a base64 string, which the classic command sends as the user
+// gives it, and sdk-go writes the bytes as canonical standard base64. The function takes
+// the text that the field's server takes, so that the server decodes the same bytes from
+// either command's request; the probes in databricks/cli#8853 show what each server
+// takes.
 var base64Decoders = map[string]string{
 	// The AI Gateway server refuses an etag query parameter that java.util.Base64's basic
 	// and URL decoders both refuse with 400 Malformed etag.

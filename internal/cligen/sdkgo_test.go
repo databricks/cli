@@ -643,8 +643,8 @@ func TestPlanReasons(t *testing.T) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
 			},
-			classic: "request field name is bytes in sdk-go, " +
-				"and cligen doesn't know which base64 text its server takes",
+			classic: "request field name is base64 text in the classic SDK and bytes in " +
+				"sdk-go, and cligen doesn't know which base64 text its server takes",
 		},
 		{
 			name: "a positional argument that sdk-go holds as bytes without a decoder",
@@ -653,7 +653,8 @@ func TestPlanReasons(t *testing.T) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["id"] = &sdkgo.Field{Go: "Id", Type: sdkgo.JSONTypeBytes}
 			},
-			classic: "positional argument id: request field id is bytes in sdk-go, " +
+			classic: "positional argument id: request field id is base64 text in the " +
+				"classic SDK and bytes in sdk-go, " +
 				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
