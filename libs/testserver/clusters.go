@@ -147,12 +147,18 @@ func (s *FakeWorkspace) ClustersEdit(req Request) any {
 
 	// Clear venv cache when cluster is edited to match cloud behavior where
 	// cluster edits trigger restarts that clear library caches.
-	if env, ok := s.clusterVenvs[request.ClusterId]; ok {
-		os.RemoveAll(env.dir)
-		delete(s.clusterVenvs, request.ClusterId)
-	}
+	s.dropClusterVenv(request.ClusterId)
 
 	return Response{}
+}
+
+// dropClusterVenv drops the cached Python venv of a cluster. Callers must hold the workspace
+// lock.
+func (s *FakeWorkspace) dropClusterVenv(clusterID string) {
+	if env, ok := s.clusterVenvs[clusterID]; ok {
+		os.RemoveAll(env.dir)
+		delete(s.clusterVenvs, clusterID)
+	}
 }
 
 func setDefault(obj any, path string, value any) {

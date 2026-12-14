@@ -231,7 +231,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			missing[path] = element.Type == "fixed"
 			continue
 		}
-		segments := strings.Split(path, ".")
+		segments := policyPath(path)
 		if existing, ok := lookup(doc, segments); ok {
 			// A "fixed" element enforces its value as well as supplying it; anything else
 			// only supplies a default, which the request is free to override.
@@ -244,7 +244,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			}
 			continue
 		}
-		setPatch(patch, segments, value)
+		setPatch(patch, segments, policyPatchValue(segments, value))
 	}
 	// The backend lists min_workers before max_workers whatever the definition order.
 	var failures []string

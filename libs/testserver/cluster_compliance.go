@@ -32,17 +32,36 @@ var clusterAttributeNames = sync.OnceValue(func() map[string]bool {
 	return names
 })
 
-// policyAttribute returns the path of a policy element's attribute in the cluster's JSON shape,
-// or nil for an element that the fake doesn't check: a virtual attribute, such as cluster_type
-// or dbus_per_hour, the elements of an array attribute, such as
-// init_scripts.*.volumes.destination, and the log delivery aliases of cluster_log_conf.
-func policyAttribute(path string) []string {
+// policyPath splits the path of a policy element into the keys of the cluster's JSON shape,
+// keeping the key of a map attribute whole.
+func policyPath(path string) []string {
 	segments := strings.Split(path, ".")
+	if slices.Contains(policyMapAttributes, segments[0]) && len(segments) > 1 {
+		return []string{segments[0], strings.Join(segments[1:], ".")}
+	}
+	return segments
+}
+
+// policyPatchValue returns the value that a policy element sets at attribute, a path from
+// policyPath. A map attribute holds strings, which a policy can give as a number or a boolean.
+func policyPatchValue(attribute []string, value any) any {
+	if len(attribute) == 2 && slices.Contains(policyMapAttributes, attribute[0]) {
+		return fmt.Sprint(value)
+	}
+	return value
+}
+
+// policyAttribute returns policyPath(path), or nil for an element that the fake doesn't check:
+// a virtual attribute, such as cluster_type or dbus_per_hour, the elements of an array
+// attribute, such as init_scripts.*.volumes.destination, and the log delivery aliases of
+// cluster_log_conf.
+func policyAttribute(path string) []string {
+	segments := policyPath(path)
 	if !clusterAttributeNames()[segments[0]] {
 		return nil
 	}
-	if slices.Contains(policyMapAttributes, segments[0]) && len(segments) > 1 {
-		return []string{segments[0], strings.Join(segments[1:], ".")}
+	if len(segments) == 2 && slices.Contains(policyMapAttributes, segments[0]) {
+		return segments
 	}
 	if segments[0] == "cluster_log_conf" || slices.ContainsFunc(segments, isArrayIndex) {
 		return nil
@@ -86,12 +105,7 @@ func (s *FakeWorkspace) clusterPolicyChanges(cluster compute.ClusterDetails) ([]
 			change.PreviousValue = fmt.Sprint(existing)
 		}
 		changes = append(changes, change)
-		value := element.Value
-		// Map attributes hold strings, which a policy can give as a number or a boolean.
-		if len(attribute) == 2 && slices.Contains(policyMapAttributes, attribute[0]) {
-			value = change.NewValue
-		}
-		setPatch(patch, attribute, value)
+		setPatch(patch, attribute, policyPatchValue(attribute, element.Value))
 	}
 	return changes, patch
 }
@@ -116,6 +130,8 @@ func (s *FakeWorkspace) applyClusterPatch(clusterID string, patch map[string]any
 		return err
 	}
 	s.Clusters[clusterID] = cluster
+	// Enforcement edits the cluster, which clears its library caches as clusters/edit does.
+	s.dropClusterVenv(clusterID)
 	delete(s.clusterPendingEnforcements, clusterID)
 	return nil
 }
