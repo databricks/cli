@@ -203,6 +203,34 @@ func (s *FakeWorkspace) ClusterComplianceList(req Request) Response {
 	}}
 }
 
+// ClusterComplianceCancelPending cancels the enforcement that waits for a cluster to terminate.
+func (s *FakeWorkspace) ClusterComplianceCancelPending(req Request) Response {
+	var request compute.CancelPendingClusterEnforcementRequest
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	if _, ok := s.Clusters[request.ClusterId]; !ok {
+		return clusterDoesNotExist(request.ClusterId)
+	}
+	if _, ok := s.clusterPendingEnforcements[request.ClusterId]; !ok && !request.AllowMissing {
+		return Response{
+			StatusCode: http.StatusNotFound,
+			Body: map[string]string{
+				"error_code": "RESOURCE_DOES_NOT_EXIST",
+				"message":    fmt.Sprintf("Cluster %s has no pending enforcement.", request.ClusterId),
+			},
+		}
+	}
+	delete(s.clusterPendingEnforcements, request.ClusterId)
+	return Response{Body: compute.CancelPendingClusterEnforcementResponse{}}
+}
+
 // ClusterComplianceEnforce edits a cluster so that it complies with its policy: a running
 // cluster restarts for it, a terminated one is edited, and a cluster in another state is
 // rejected. With WAIT_FOR_TERMINATION, a cluster that isn't terminated is edited once it is.

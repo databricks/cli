@@ -228,6 +228,9 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 func (s *FakeWorkspace) RecipientFederationPolicyGet(req Request) Response {
 	defer s.LockUnlock()()
 
+	if _, ok := s.Recipients[req.Vars["recipient_name"]]; !ok {
+		return recipientDoesNotExist(req.Vars["recipient_name"])
+	}
 	policy, ok := s.RecipientFederationPolicies[federationPolicyKey(req.Vars["recipient_name"], req.Vars["name"])]
 	if !ok {
 		return federationPolicyDoesNotExist(req.Vars["name"])
@@ -262,6 +265,9 @@ func (s *FakeWorkspace) RecipientFederationPolicyList(req Request) Response {
 func (s *FakeWorkspace) RecipientFederationPolicyDelete(req Request) Response {
 	defer s.LockUnlock()()
 
+	if _, ok := s.Recipients[req.Vars["recipient_name"]]; !ok {
+		return recipientDoesNotExist(req.Vars["recipient_name"])
+	}
 	key := federationPolicyKey(req.Vars["recipient_name"], req.Vars["name"])
 	if _, ok := s.RecipientFederationPolicies[key]; !ok {
 		return federationPolicyDoesNotExist(req.Vars["name"])

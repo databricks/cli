@@ -98,9 +98,6 @@ func withoutOutputOnlyFields(config *settings.Config) *settings.Config {
 // maskNotificationDestination returns destination as the API returns it: each input-only field
 // is left out, and its flag says whether it is set.
 func maskNotificationDestination(destination settings.NotificationDestination) settings.NotificationDestination {
-	if destination.Config == nil {
-		return destination
-	}
 	destination.Config = rewriteInputOnlyFields(*destination.Config, func(destination reflect.Value, input, set string) {
 		destination.FieldByName(set).SetBool(destination.FieldByName(input).String() != "")
 		destination.FieldByName(input).SetString("")

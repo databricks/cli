@@ -20,6 +20,11 @@
 >>> musterr [CLI] recipient-federation-policies get-federation-policy oidc missing
 Error: Federation policy 'missing' does not exist.
 
+=== a recipient that doesn't exist
+
+>>> musterr [CLI] recipient-federation-policies get-federation-policy missing m2m
+Error: Recipient 'missing' does not exist.
+
 === Recorded requests
 
 >>> print_requests.py --get //data-sharing
@@ -30,4 +35,8 @@ Error: Federation policy 'missing' does not exist.
 {
   "method": "GET",
   "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies/missing"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/data-sharing/recipients/missing/federation-policies/m2m"
 }

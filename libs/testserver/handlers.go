@@ -264,6 +264,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.0/policies/clusters/enforce-compliance", func(req Request) any {
 		return req.Workspace.ClusterComplianceEnforce(req)
 	})
+	server.Handle("POST", "/api/2.0/policies/clusters:cancelPendingClusterEnforcement", func(req Request) any {
+		return req.Workspace.ClusterComplianceCancelPending(req)
+	})
 
 	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 

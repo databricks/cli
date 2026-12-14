@@ -1,5 +1,5 @@
 create_pinned_policy
-create_pinned_cluster NONCOMPLIANT_CLUSTER_ID > /dev/null
+create_pinned_cluster NONCOMPLIANT_CLUSTER_ID > LOG.noncompliant_id
 repin_policy
 # A cluster created after the policy changed complies with it.
 $CLI clusters create 15.4.x-scala2.12 --policy-id $POLICY_ID --num-workers 1 --node-type-id i3.xlarge > LOG.compliant
