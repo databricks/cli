@@ -5,8 +5,9 @@
     "external_id": "abc",
     "role_arn": "arn:aws:iam::123456789012:role/uc"
   },
-  "comment": "setup",
+  "comment": "updated",
   "id": "1234",
+  "isolation_mode": "ISOLATION_MODE_OPEN",
   "name": "mycred",
   "owner": "someone@example.com",
   "read_only": true
@@ -18,8 +19,9 @@
     "external_id": "abc",
     "role_arn": "arn:aws:iam::123456789012:role/uc"
   },
-  "comment": "setup",
+  "comment": "updated",
   "id": "1234",
+  "isolation_mode": "ISOLATION_MODE_OPEN",
   "name": "mycred",
   "owner": "someone@example.com",
   "read_only": true
