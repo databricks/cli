@@ -279,7 +279,8 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 	}
 
 	// A coding agent that hits a CLI defect or an API error gets the pointer to `databricks
-	// feedback` after the diagnostic, instead of the generic skills hint.
+	// feedback` after the diagnostic. It drops the skills hint that is still deferred;
+	// a hint printed before the command ran stays.
 	if cliDefect && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
 		fmt.Fprintln(cmd.ErrOrStderr(), agents.FeedbackNoticeText)
 		deferredHint = nil

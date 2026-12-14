@@ -3,6 +3,7 @@
 export CLAUDECODE=1
 export DATABRICKS_CACHE_ENABLED=true
 export DATABRICKS_CACHE_DIR=$PWD/cache
+# The command always exits 1; the checks below read its output.
 $CLI selftest panic > out.agent.txt 2>&1 || true
 sed '/runtime\/debug\.Stack()/q' out.agent.txt
 contains.py "databricks feedback --help" '!in the form of a GitHub issue' < out.agent.txt > /dev/null

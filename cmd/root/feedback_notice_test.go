@@ -72,16 +72,41 @@ func TestFeedbackNoticeForAPIErrors(t *testing.T) {
 		err    error
 		notice bool
 	}{
-		"api 400":     {err: &apierr.APIError{StatusCode: 400, Message: "bad"}, notice: true},
-		"api 429":     {err: &apierr.APIError{StatusCode: 429, Message: "bad"}, notice: true},
-		"api 500":     {err: &apierr.APIError{StatusCode: 500, Message: "bad"}, notice: true},
-		"api 503":     {err: &apierr.APIError{StatusCode: 503, Message: "bad"}, notice: true},
-		"wrapped 500": {err: fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 500}), notice: true},
-		"api 401":     {err: &apierr.APIError{StatusCode: 401, Message: "bad"}},
-		"api 404":     {err: &apierr.APIError{StatusCode: 404, Message: "bad"}},
-		"api 403":     {err: &apierr.APIError{StatusCode: 403, Message: "bad"}},
-		"untyped":     {err: errors.New("boom")},
-		"canceled":    {err: context.Canceled},
+		"api 400": {
+			err:    &apierr.APIError{StatusCode: 400, Message: "bad"},
+			notice: true,
+		},
+		"api 429": {
+			err:    &apierr.APIError{StatusCode: 429, Message: "bad"},
+			notice: true,
+		},
+		"api 500": {
+			err:    &apierr.APIError{StatusCode: 500, Message: "bad"},
+			notice: true,
+		},
+		"api 503": {
+			err:    &apierr.APIError{StatusCode: 503, Message: "bad"},
+			notice: true,
+		},
+		"wrapped 500": {
+			err:    fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 500}),
+			notice: true,
+		},
+		"api 401": {
+			err: &apierr.APIError{StatusCode: 401, Message: "bad"},
+		},
+		"api 404": {
+			err: &apierr.APIError{StatusCode: 404, Message: "bad"},
+		},
+		"api 403": {
+			err: &apierr.APIError{StatusCode: 403, Message: "bad"},
+		},
+		"untyped": {
+			err: errors.New("boom"),
+		},
+		"canceled": {
+			err: context.Canceled,
+		},
 		"invalid args": {
 			err: &InvalidArgsError{Message: "bad args", Command: &cobra.Command{Use: "x"}},
 		},
