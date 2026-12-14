@@ -96,10 +96,14 @@ func TestMaterializationSetAllMemberFieldsAreClassified(t *testing.T) {
 func TestMaterializationSetInPlaceFieldsAreNotRecreateTriggers(t *testing.T) {
 	handWritten := GetResourceConfig("materialization_sets")
 	require.NotNil(t, handWritten)
+	generated := GetGeneratedResourceConfig("materialization_sets")
+	require.NotNil(t, generated)
 
 	recreate := map[string]bool{}
-	for _, rule := range handWritten.RecreateOnChanges {
-		recreate[rule.Field.String()] = true
+	for _, cfg := range []*ResourceLifecycleConfig{handWritten, generated} {
+		for _, rule := range cfg.RecreateOnChanges {
+			recreate[rule.Field.String()] = true
+		}
 	}
 	for field := range memberFieldsUpdatedInPlace {
 		assert.Falsef(t, recreate["materialized_features[*]."+field],

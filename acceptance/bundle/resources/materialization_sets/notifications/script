@@ -35,8 +35,9 @@ trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 
 title "Changing a member's notifications updates the set in place rather than recreating it"
-update_file.py databricks.yml oncall@example.com feature-team@example.com
-update_file.py databricks.yml 3600s 7200s
+update_file.py databricks.yml 'oncall@example.com # FAILURE_EMAIL' 'feature-team@example.com # FAILURE_EMAIL'
+update_file.py databricks.yml 'oncall@example.com # DURATION_EMAIL' 'feature-team@example.com # DURATION_EMAIL'
+update_file.py databricks.yml '3600s # DURATION_THRESHOLD' '7200s # DURATION_THRESHOLD'
 trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 trace $CLI bundle deploy --auto-approve
@@ -45,15 +46,8 @@ trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 
 title "Removing them is an update too, and clears them"
-update_file.py databricks.yml '          notifications:
-            on_failure:
-              email_addresses:
-                - feature-team@example.com
-            on_duration_warning:
-              threshold: 7200s
-              email_addresses:
-                - feature-team@example.com
-' ''
+grep -v 'REMOVE_NOTIFICATIONS' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
 trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 trace $CLI bundle deploy --auto-approve
