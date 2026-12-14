@@ -12,10 +12,13 @@ import (
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/textutil"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
+
+func init() {
+	registerGenerator("apps", NewGenerateAppCommand)
+}
 
 func NewGenerateAppCommand() *cobra.Command {
 	var configDir string
@@ -78,6 +81,14 @@ per target environment.`,
 			return err
 		}
 
+		appKey := cmd.Flag("key").Value.String()
+		if appKey == "" {
+			appKey, err = resourceKeyFromName(app.Name)
+			if err != nil {
+				return err
+			}
+		}
+
 		downloader := generate.NewDownloader(w, sourceDir, configDir)
 
 		sourceCodePath := app.DefaultSourceCodePath
@@ -101,11 +112,6 @@ per target environment.`,
 		v, err := generate.ConvertAppToValue(app, filepath.ToSlash(rel))
 		if err != nil {
 			return err
-		}
-
-		appKey := cmd.Flag("key").Value.String()
-		if appKey == "" {
-			appKey = textutil.NormalizeString(app.Name)
 		}
 
 		result := map[string]dyn.Value{

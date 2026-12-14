@@ -1,0 +1,12 @@
+trace $CLI bundle deploy
+
+# The dashboard's workspace object can no longer be read while --watch polls it
+# (for example, it was moved or permissions changed): every get-status call fails.
+trace fault.py "GET /api/2.0/workspace/get-status" 404 0 1000 RESOURCE_DOES_NOT_EXIST
+# Bound the run: fail the 4th dashboard read so the command exits.
+trace fault.py "GET /api/2.0/lakeview/dashboards/*" 404 3 1 RESOURCE_DOES_NOT_EXIST
+
+rm -f "$OUT_REQUESTS"
+trace musterr $CLI bundle generate dashboard --resource test_dashboard --watch --force 2>&1 | grep -E "^(>>> |Writing|Error)"
+
+trace print_requests.py --get --oneline //api/2.0/lakeview //api/2.0/workspace/get-status

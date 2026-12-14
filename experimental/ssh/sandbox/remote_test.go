@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/experimental/ssh/internal/proxy"
 	"github.com/databricks/cli/experimental/ssh/sandbox"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/ssh/proxy"
 	"github.com/gorilla/websocket"
 
 	"github.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec"

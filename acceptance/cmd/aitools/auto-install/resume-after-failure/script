@@ -1,0 +1,42 @@
+use_home home
+gate true
+trace $CLI aitools auto-install enable
+print_telemetry > /dev/null
+skills_dir="${USERPROFILE:-$HOME}/.databricks/aitools/skills"
+
+# end_retry_wait moves the last failed attempt back in time, as if the wait
+# before the next attempt were over.
+end_retry_wait() {
+    local path="${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
+    jq '.last_attempt = "2000-01-01T00:00:00Z"' "$path" > "$path.tmp"
+    mv "$path.tmp" "$path"
+}
+
+# auto_install_outcome prints the outcome and error category of each
+# auto-install event uploaded since the last print_telemetry.
+auto_install_outcome() {
+    print_telemetry | jq -c '.aitools_auto_install_event // empty | {outcome, error_category}'
+}
+
+# recorded_skills prints the skills the install record lists.
+recorded_skills() {
+    jq -c '.skills' "$skills_dir/.state.json"
+}
+
+title "first attempt: the last skill's file fails, the skills before it are recorded"
+trace DATABRICKS_SKILLS_BASE_URL=$DATABRICKS_HOST/failing $CLI jobs list
+trace auto_install_outcome
+trace cursor_skills
+trace recorded_skills
+
+# The user edits a skill the first attempt wrote.
+echo "my notes" >> "$skills_dir/databricks-a/SKILL.md"
+
+title "second attempt once the source recovers: fetches only the missing skill and keeps the edit"
+end_retry_wait
+trace $CLI jobs list
+trace auto_install_outcome
+trace cursor_skills
+trace recorded_skills
+trace cat "$skills_dir/databricks-a/SKILL.md"
+trace auto_install_state

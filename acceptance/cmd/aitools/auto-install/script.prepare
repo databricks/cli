@@ -36,7 +36,7 @@ ls_bin=$(command -v ls)
 # agent CLI. Windows also finds a command under each PATHEXT extension.
 use_home() {
     sethome "$1"
-    unset CLAUDE_CONFIG_DIR PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
+    unset CLAUDE_CONFIG_DIR CODEX_HOME COPILOT_HOME PI_CODING_AGENT_DIR GEMINI_CLI_HOME GOOSE_PATH_ROOT
     export XDG_CONFIG_HOME="${USERPROFILE:-$HOME}/.config"
     export APPDATA="${USERPROFILE:-$HOME}/AppData/Roaming"
     local exts="" filtered_path="" dir bin ext keep

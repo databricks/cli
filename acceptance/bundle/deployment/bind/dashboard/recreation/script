@@ -19,7 +19,7 @@ echo $ETAG
 add_repl $ETAG ETAG
 json_in_json_normalize.py out.state_after_bind.json
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 $CLI bundle plan -o json > tmp.plan.json
 musterr $CLI bundle deploy $(readplanarg tmp.plan.json)
 

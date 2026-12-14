@@ -329,10 +329,10 @@ func TestAuthenticateRecordsNoPromptWhenNoURLShown(t *testing.T) {
 	require.NoError(t, p.finish(t))
 }
 
-// TestAuthenticateRecordsPromptOfCallThatWaitsOnCancelledPage checks that a call which waits on the page an earlier,
-// cancelled call showed records its own outcome: the page was shown for it too, so a sign-in that completes there is
-// recorded as ACTIVE, not left PENDING from the cancelled call.
-func TestAuthenticateRecordsPromptOfCallThatWaitsOnCancelledPage(t *testing.T) {
+// TestAuthenticateRecordsPromptOfCallThatWaitsOnCanceledPage checks that a call which waits on the page an earlier,
+// canceled call showed records its own outcome: the page was shown for it too, so a sign-in that completes there is
+// recorded as ACTIVE, not left PENDING from the canceled call.
+func TestAuthenticateRecordsPromptOfCallThatWaitsOnCanceledPage(t *testing.T) {
 	srv, _ := newFakeEndpoint(t, answerWith(http.StatusOK, listChallenge))
 	entered, done := make(chan struct{}), make(chan struct{})
 	var mu sync.Mutex
@@ -362,7 +362,7 @@ func TestAuthenticateRecordsPromptOfCallThatWaitsOnCancelledPage(t *testing.T) {
 	p.waitLines(t, 1)
 	p.send(t, fmt.Sprintf(authenticate, 5))
 	waitClosed(t, entered, "the first sign-in to start")
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}}`)
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":5}}`)
 	waitClosed(t, done, "the first sign-in to return")
 	p.send(t, fmt.Sprintf(authenticate, 6))
 	require.Eventually(t, func() bool {
@@ -373,7 +373,7 @@ func TestAuthenticateRecordsPromptOfCallThatWaitsOnCancelledPage(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	assert.Equal(t, []bool{true, false}, opens, "the second call does not open the page again")
-	assert.Equal(t, []bool{false, true}, recorder.prompts(), "the cancelled call is PENDING, and the second call is ACTIVE")
+	assert.Equal(t, []bool{false, true}, recorder.prompts(), "the canceled call is PENDING, and the second call is ACTIVE")
 }
 
 func TestAuthenticateReopensPageAfterTimeout(t *testing.T) {
@@ -478,9 +478,9 @@ func TestChallengeHintsPrintTheLoginCommand(t *testing.T) {
 	assert.Contains(t, resultText(t, lines[2]), "then retry: "+loginCommand)
 }
 
-// TestAuthenticateWritesNothingWhenCancelled checks that an authenticate call the client cancelled is not answered: the
-// MCP spec has no response to a cancelled request, and the client has stopped waiting for one.
-func TestAuthenticateWritesNothingWhenCancelled(t *testing.T) {
+// TestAuthenticateWritesNothingWhenCanceled checks that an authenticate call the client canceled is not answered: the
+// MCP spec has no response to a canceled request, and the client has stopped waiting for one.
+func TestAuthenticateWritesNothingWhenCanceled(t *testing.T) {
 	srv, _ := newFakeEndpoint(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if m, _ := parseMessage(body); m.Method != "tools/list" {
@@ -502,7 +502,7 @@ func TestAuthenticateWritesNothingWhenCancelled(t *testing.T) {
 	p.waitLines(t, 1)
 	p.send(t, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"authenticate","arguments":{}}}`)
 	waitClosed(t, entered, "the sign-in to start")
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}}`)
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":5}}`)
 	waitClosed(t, returned, "the sign-in to return")
 
 	require.NoError(t, p.finish(t))
@@ -511,8 +511,8 @@ func TestAuthenticateWritesNothingWhenCancelled(t *testing.T) {
 	assert.Equal(t, []string{"authenticate"}, toolNames(t, lines[0]))
 }
 
-// attempt is the outcome of one sign-in in a test. A cancelled attempt waits for its context, as a call the client
-// cancelled does, and then returns the context's error.
+// attempt is the outcome of one sign-in in a test. A canceled attempt waits for its context, as a call the client
+// canceled does, and then returns the context's error.
 type attempt struct {
 	cancel          bool
 	urlShown        bool
@@ -520,22 +520,22 @@ type attempt struct {
 	err             error
 }
 
-// TestAuthenticateOpensPageAgainUnlessACancelledAttemptShowedIt checks when a later authenticate call opens the sign-in
-// page again. The page is held back only while a cancelled attempt that showed it may still be open in the user's
-// browser. A timeout, a failure, an answer that needs no sign-in, a success that is later revoked, and a cancelled
+// TestAuthenticateOpensPageAgainUnlessACanceledAttemptShowedIt checks when a later authenticate call opens the sign-in
+// page again. The page is held back only while a canceled attempt that showed it may still be open in the user's
+// browser. A timeout, a failure, an answer that needs no sign-in, a success that is later revoked, and a canceled
 // attempt that never showed the page all open it again.
-func TestAuthenticateOpensPageAgainUnlessACancelledAttemptShowedIt(t *testing.T) {
+func TestAuthenticateOpensPageAgainUnlessACanceledAttemptShowedIt(t *testing.T) {
 	cases := map[string]struct {
 		first    attempt
 		wantOpen bool
 	}{
-		"cancelled after the page was shown":  {first: attempt{cancel: true, urlShown: true}, wantOpen: false},
-		"cancelled before the page was shown": {first: attempt{cancel: true}, wantOpen: true},
-		"timed out":                           {first: attempt{urlShown: true, err: errors.New("timed out")}, wantOpen: true},
-		"failed":                              {first: attempt{urlShown: true, err: errors.New("sign-in failed")}, wantOpen: true},
-		"error before the page":               {first: attempt{err: errors.New("credential read failed")}, wantOpen: true},
-		"already signed in":                   {first: attempt{alreadySignedIn: true, urlShown: true}, wantOpen: true},
-		"signed in, then revoked":             {first: attempt{urlShown: true}, wantOpen: true},
+		"canceled after the page was shown":  {first: attempt{cancel: true, urlShown: true}, wantOpen: false},
+		"canceled before the page was shown": {first: attempt{cancel: true}, wantOpen: true},
+		"timed out":                          {first: attempt{urlShown: true, err: errors.New("timed out")}, wantOpen: true},
+		"failed":                             {first: attempt{urlShown: true, err: errors.New("sign-in failed")}, wantOpen: true},
+		"error before the page":              {first: attempt{err: errors.New("credential read failed")}, wantOpen: true},
+		"already signed in":                  {first: attempt{alreadySignedIn: true, urlShown: true}, wantOpen: true},
+		"signed in, then revoked":            {first: attempt{urlShown: true}, wantOpen: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -567,7 +567,7 @@ func TestAuthenticateOpensPageAgainUnlessACancelledAttemptShowedIt(t *testing.T)
 			p.send(t, fmt.Sprintf(authenticate, 5))
 			if tc.first.cancel {
 				waitClosed(t, entered, "the first sign-in to start")
-				p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}}`)
+				p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":5}}`)
 				waitClosed(t, done, "the first sign-in to return")
 			}
 			p.send(t, fmt.Sprintf(authenticate, 6))
@@ -851,10 +851,10 @@ func TestAuthenticateIsForwardedOnceTheListPasses(t *testing.T) {
 	assert.Equal(t, `{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"upstream"}],"isError":false}}`, lines[4])
 }
 
-// TestQueuedAuthenticateCancelledTouchesNothing checks that an authenticate call the client cancels while it waits for
-// the sign-in ahead of it neither answers nor starts a sign-in, and does not clear the record that the page was cancelled.
+// TestQueuedAuthenticateCanceledTouchesNothing checks that an authenticate call the client cancels while it waits for
+// the sign-in ahead of it neither answers nor starts a sign-in, and does not clear the record that the page was canceled.
 // The next call therefore does not open the page again.
-func TestQueuedAuthenticateCancelledTouchesNothing(t *testing.T) {
+func TestQueuedAuthenticateCanceledTouchesNothing(t *testing.T) {
 	srv, _ := challengedService(t)
 	entered, returned := make(chan struct{}), make(chan struct{})
 	var mu sync.Mutex
@@ -878,8 +878,8 @@ func TestQueuedAuthenticateCancelledTouchesNothing(t *testing.T) {
 	p.send(t, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"authenticate","arguments":{}}}`)
 	waitClosed(t, entered, "the first sign-in to start")
 	p.send(t, `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"authenticate","arguments":{}}}`)
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":6}}`)
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}}`)
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":6}}`)
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":5}}`)
 	waitClosed(t, returned, "the first sign-in to return")
 	p.send(t, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"authenticate","arguments":{}}}`)
 	require.Eventually(t, func() bool {
@@ -891,10 +891,10 @@ func TestQueuedAuthenticateCancelledTouchesNothing(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	assert.Equal(t, []bool{true, false}, opens, "the call after the cancelled ones keeps the page closed")
+	assert.Equal(t, []bool{true, false}, opens, "the call after the canceled ones keeps the page closed")
 	out := p.out.String()
-	assert.NotContains(t, out, `"id":5`, "a cancelled call is not answered")
-	assert.NotContains(t, out, `"id":6`, "a call cancelled while it waits is not answered")
+	assert.NotContains(t, out, `"id":5`, "a canceled call is not answered")
+	assert.NotContains(t, out, `"id":6`, "a call canceled while it waits is not answered")
 }
 
 // TestQueuedAuthenticateReportsProgress checks that an authenticate call waiting for the sign-in ahead of it reports
@@ -1259,7 +1259,7 @@ func TestCallChallengeForwardsTheServicesAuthenticateFromPassingList(t *testing.
 	assert.Equal(t, `{"jsonrpc":"2.0","id":5,"result":{"content":[{"type":"text","text":"upstream"}],"isError":false}}`, lines[3])
 }
 
-// TestProgressIsNotSentAfterCancel checks that a poll which fires after the client cancelled the call writes no progress
+// TestProgressIsNotSentAfterCancel checks that a poll which fires after the client canceled the call writes no progress
 // for it. The sign-in reports its poll once the cancellation has arrived, as a poll that was already in flight does.
 func TestProgressIsNotSentAfterCancel(t *testing.T) {
 	srv, _ := challengedService(t)
@@ -1276,12 +1276,12 @@ func TestProgressIsNotSentAfterCancel(t *testing.T) {
 
 	p.send(t, `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"authenticate","arguments":{},"_meta":{"progressToken":"t"}}}`)
 	waitClosed(t, entered, "the sign-in to start")
-	p.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}}`)
+	p.send(t, `{"jsonrpc":"2.0","method":"notifications/canceled","params":{"requestId":5}}`)
 	waitClosed(t, returned, "the sign-in to return")
 	require.NoError(t, p.finish(t))
 
 	for _, line := range outLines(p.out.String()) {
-		assert.NotContains(t, line, "notifications/progress", "a cancelled call gets no progress")
+		assert.NotContains(t, line, "notifications/progress", "a canceled call gets no progress")
 	}
 }
 

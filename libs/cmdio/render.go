@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"strings"
 	"text/tabwriter"
 	"text/template"
@@ -117,7 +118,11 @@ func (ir iteratorRenderer[T]) renderJson(ctx context.Context, w writeFlusher) er
 		if err != nil {
 			return err
 		}
-		res, err := json.MarshalIndent(n, "  ", "  ")
+		v, err := sortedKeys(ctx, n)
+		if err != nil {
+			return err
+		}
+		res, err := json.MarshalIndent(v, "  ", "  ")
 		if err != nil {
 			return err
 		}
@@ -177,8 +182,11 @@ type defaultRenderer struct {
 }
 
 func (d defaultRenderer) renderJson(ctx context.Context, w writeFlusher) error {
-	c := fromContext(ctx)
-	pretty, err := marshalJSON(d.t, c.capabilities.SupportsStdoutColor())
+	v, err := sortedKeys(ctx, d.t)
+	if err != nil {
+		return err
+	}
+	pretty, err := marshalJSON(v, colorEnabled(ctx))
 	if err != nil {
 		return err
 	}
@@ -366,6 +374,21 @@ var staticTemplateFuncs = template.FuncMap{
 		}
 		return string(out), nil
 	},
+	"value": templateValue,
+}
+
+// templateValue returns v, or the value that v points to. A nil pointer reads as the zero
+// value of the type it points to, such as "", 0 or false for an optional field that a
+// response left out, which is what the classic SDK holds for it.
+func templateValue(v any) any {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Pointer {
+		return v
+	}
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type().Elem()).Interface()
+	}
+	return rv.Elem().Interface()
 }
 
 // renderFuncMap returns the template helpers used by cmdio's rendering

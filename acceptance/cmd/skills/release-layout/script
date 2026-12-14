@@ -1,0 +1,55 @@
+mkdir -p srv/main/metaplugin
+cp -r $TESTDIR/../release srv/v1.0.0
+# A release can ship an empty file, such as __init__.py.
+: > srv/v1.0.0/skills/guide-skill/references/empty.md
+update_file.py srv/v1.0.0/manifest.json '"-notes.md"]' '"-notes.md", "references/empty.md"]'
+echo '{"current_version": "v1.0.0"}' > srv/main/metaplugin/version.meta.json
+# The server's redirect opens the log in the background, so create it first: the
+# readiness loop below must not read it before it exists.
+: > server.log
+python3 -u -m http.server 0 --bind 127.0.0.1 --directory srv > server.log 2>&1 &
+SERVER_PID=$!
+trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+for _ in $(seq 100); do grep -q "port" server.log && break; sleep 0.1; done
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' server.log | head -n 1)
+export DATABRICKS_SKILLS_BASE_URL=http://127.0.0.1:$port
+
+# Track the latest release, which the server names in its version file.
+mkdir -p "$DATABRICKS_CACHE_DIR"
+echo '{"0.0.0": {"appkit": "0.24.0", "skills": "latest"}}' > "$DATABRICKS_CACHE_DIR/compat-manifest.json"
+
+manifests() { grep -c 'GET /v1.0.0/manifest.json' server.log || true; }
+cached() { find "$DATABRICKS_CACHE_DIR" -path "$1" | wc -l | tr -d ' '; }
+
+title "The latest release is looked up and its catalog is served with no provenance line"
+trace $CLI skills list > /dev/null
+echo "version lookups: $(grep -c 'GET /main/metaplugin/version.meta.json' server.log)"
+
+title "The catalog is stored in the release folder, keyed by the release version"
+echo "release folders: $(cached '*/1.0.0/catalog.json')"
+
+title "A file is read at the release of the catalog and stored next to it"
+cp -r srv/v1.0.0 srv/v9.9.9
+echo 'NEW_RELEASE_ONLY' > srv/v9.9.9/skills/guide-skill/SKILL.md
+echo '{"current_version": "v9.9.9"}' > srv/main/metaplugin/version.meta.json
+trace $CLI skills read guide-skill > LOG.guide
+contains.py '# Guide skill' '!NEW_RELEASE_ONLY' < LOG.guide > LOG.checked-guide
+echo "cached files: $(cached '*/1.0.0/files/guide-skill/SKILL.md')"
+echo '{"current_version": "v1.0.0"}' > srv/main/metaplugin/version.meta.json
+
+title "A file that is not stored yet is read with the manifest fetched once for the command"
+catalog=$(find "$DATABRICKS_CACHE_DIR" -name catalog.json)
+python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); d["FetchedAt"] = "2026-01-01T00:00:00Z"; json.dump(d, open(sys.argv[1], "w"))' "$catalog"
+before=$(manifests)
+trace $CLI skills read-file guide-skill references/guide.md > /dev/null
+echo "manifest requests: $(($(manifests) - before))"
+
+title "An empty file is stored like any other"
+trace $CLI skills read-file guide-skill references/empty.md
+echo "cached files: $(cached '*/1.0.0/files/guide-skill/references/empty.md')"
+
+title "With the server down, the stored file is read from the cache"
+kill $SERVER_PID
+wait $SERVER_PID 2>/dev/null || true
+trace $CLI skills read guide-skill > /dev/null
+trace $CLI skills read-file guide-skill references/empty.md

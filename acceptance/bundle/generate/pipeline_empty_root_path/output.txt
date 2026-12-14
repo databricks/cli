@@ -7,15 +7,14 @@ ID  Type  Language  Path
 >>> [CLI] bundle generate pipeline --existing-pipeline-id [UUID] --key out --config-dir . --source-dir src/pl
 Pipeline configuration successfully saved to out.pipeline.yml
 
->>> find.py --dirs ^src/pl$ --expect 0
+>>> find.py --dirs ^src/pl$ --expect 1
+src/pl
 
->>> musterr [CLI] bundle validate
-Error: stat src/pl: no such file or directory
-
+>>> [CLI] bundle validate
 Name: pipeline_empty_root_path
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/pipeline_empty_root_path/default
 
-Found 1 error
+Validation OK!

@@ -1,0 +1,43 @@
+# A "y" typed after the profile name prompt returns, and before the consent card
+# is drawn, does not answer the question. The terminal holds it in its input
+# buffer while the login waits for the browser round-trip, and the question
+# flushes that buffer once it is drawn (cmdio.AskCancelableAfterQuestion). The
+# question is still asked, and the "n" typed after it is the answer, not the "y".
+#
+# Two timing choices make the early "y" land in that window every time:
+#  - settle, not an immediate type: the profile prompt is a bubbletea program,
+#    which still handles keys that arrive right behind its Enter. A "y" typed
+#    at once is appended to the profile name ("Profile y was successfully
+#    saved"). A settle lets the prompt finish first. The saved line is printed
+#    after the token exchange, so it cannot serve as the sync point. The tape
+#    waits for the terminal's echo of the "y" before the Enter, which shows the
+#    line discipline has the byte.
+#  - the token exchange in typed-ahead/test.toml is delayed by 1 s. Without that delay the
+#    card follows the Enter by about 100 ms, which is too short to type into
+#    before the card is drawn.
+use_home home
+gate true
+export BROWSER="browser.py"
+
+title "a y typed before the consent card is drawn does not answer it: the question is still asked, n declines it, nothing is installed"
+# --wait-timeout 20s covers the browser round-trip the login makes before it asks the question.
+trace ptytest --wait-timeout 20s -- $CLI auth login --host $DATABRICKS_HOST <<'TAPE'
+wait "profile name"
+key Enter
+settle
+type "y"
+wait-regex '(?m)^y'
+key Enter
+wait "Install? [y/n]"
+snapshot card-still-asks
+# A reply read within typedAheadWindow (300 ms) of the question is discarded
+# and asked again. The answer comes 1 s after the question, so it counts.
+settle 1s
+type "n"
+key Enter
+wait "You won't be asked again"
+snapshot declined
+expect-exit 0
+TAPE
+trace auto_install_state
+trace cursor_skills

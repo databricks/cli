@@ -2,10 +2,10 @@ module github.com/databricks/cli/tools
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
-	github.com/klauspost/compress v1.20.4
+	github.com/klauspost/compress v1.20.5
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/mod v0.43.0
 	gopkg.in/yaml.v3 v3.0.1

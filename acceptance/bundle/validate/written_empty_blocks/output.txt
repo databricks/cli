@@ -1,0 +1,16 @@
+
+>>> [CLI] bundle validate
+Name: written-empty-blocks
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/written-empty-blocks/default
+
+Validation OK!
+
+=== Defaults of the empty clients blocks
+{"key":"resources.clusters.my_cluster","workload_type":{"clients":{"jobs":true,"notebooks":true}}}
+{"key":"resources.jobs.my_job","workload_type":{"clients":{"jobs":true,"notebooks":true}}}
+
+=== Grants of the model service
+[{"principal":"users","privileges":["USE_SCHEMA"]},{"principal":"users","privileges":["SELECT"]}]

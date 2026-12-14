@@ -1,14 +1,50 @@
 
 >>> [CLI] bundle validate
+Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
+  at resources.jobs.j.name
+  in databricks.yml:12:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Warning: duplicate key "max_concurrent_runs" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.max_concurrent_runs
+  in databricks.yml:13:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Warning: duplicate key "tags" (first defined at line 9, column 7); the last value is used
+  at resources.jobs.j.tags
+  in databricks.yml:14:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
 Name: test-bundle
 Target: default
 Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Validation OK!
+Found 3 warnings
 
 >>> [CLI] bundle validate -o json
+Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
+  at resources.jobs.j.name
+  in databricks.yml:12:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Warning: duplicate key "max_concurrent_runs" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.max_concurrent_runs
+  in databricks.yml:13:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Warning: duplicate key "tags" (first defined at line 9, column 7); the last value is used
+  at resources.jobs.j.tags
+  in databricks.yml:14:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
 {
   "name": "second",
   "max_concurrent_runs": 5,
@@ -17,3 +53,31 @@ Validation OK!
     "shared": "second"
   }
 }
+
+>>> [CLI] bundle validate --strict
+Warning: duplicate key "name" (first defined at line 7, column 7); the last value is used
+  at resources.jobs.j.name
+  in databricks.yml:12:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Warning: duplicate key "max_concurrent_runs" (first defined at line 8, column 7); the last value is used
+  at resources.jobs.j.max_concurrent_runs
+  in databricks.yml:13:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Warning: duplicate key "tags" (first defined at line 9, column 7); the last value is used
+  at resources.jobs.j.tags
+  in databricks.yml:14:7
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 3 warnings
+Error: 3 warnings were found. Warnings are treated as errors in strict mode

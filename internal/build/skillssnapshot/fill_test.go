@@ -97,6 +97,11 @@ func TestFillSnapshotBundlesRelease(t *testing.T) {
 	assert.Equal(t, "guide", string(data))
 	_, err = os.Stat(filepath.Join(dir, "experimental", "beta", "SKILL.md"))
 	require.NoError(t, err)
+
+	// The snapshot records the release tag, which the manifest's version is not.
+	tag, err := os.ReadFile(filepath.Join(dir, skills.BundledReleaseFile))
+	require.NoError(t, err)
+	assert.Equal(t, "1.2.0\n", string(tag))
 }
 
 func TestFillSnapshotLatestRelease(t *testing.T) {

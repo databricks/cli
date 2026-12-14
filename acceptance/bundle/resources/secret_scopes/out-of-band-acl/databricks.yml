@@ -1,0 +1,7 @@
+bundle:
+  name: secret-scope-out-of-band-acl
+
+resources:
+  secret_scopes:
+    appsecrets:
+      name: appsecrets

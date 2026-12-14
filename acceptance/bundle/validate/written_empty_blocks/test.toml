@@ -1,0 +1,1 @@
+Badness = "Grant entries of a model service with the same principal are not merged (MergeGrants covers only catalogs, schemas, external_locations, secrets, volumes, registered_models and vector_search_indexes), so the two users entries are sent separately."

@@ -214,6 +214,21 @@ var clusterLibrariesPattern = dyn.NewPattern(
 	dyn.Key("libraries"),
 )
 
+// FieldPatterns returns the fields that hold library paths, which the build points at
+// the uploaded libraries.
+func FieldPatterns() []dyn.Pattern {
+	return []dyn.Pattern{
+		taskLibrariesPattern,
+		forEachTaskLibrariesPattern,
+		aiRuntimeCodeSourcePattern,
+		forEachAiRuntimeCodeSourcePattern,
+		envDepsPattern,
+		pipelineEnvDepsPattern,
+		pipelineTestingEnvDepsPattern,
+		clusterLibrariesPattern,
+	}
+}
+
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	expanders := []expandPattern{
 		{

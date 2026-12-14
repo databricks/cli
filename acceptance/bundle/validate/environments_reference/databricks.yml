@@ -1,0 +1,5 @@
+# "environments" written as a reference to a variable that does not exist.
+bundle:
+  name: environments-reference
+
+environments: ${var.x}

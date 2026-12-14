@@ -116,30 +116,31 @@ func LoadFromBytes(path string, raw []byte) (*Root, diag.Diagnostics) {
 	r := Root{}
 
 	// Load configuration tree from YAML.
-	v, err := yamlloader.LoadYAML(path, bytes.NewBuffer(raw))
+	v, diags, err := yamlloader.LoadYAMLWithDiagnostics(path, bytes.NewBuffer(raw))
 	if err != nil {
 		if le, ok := errors.AsType[*yamlloader.LocationError](err); ok {
-			return nil, diag.Diagnostics{{
+			return nil, diags.Append(diag.Diagnostic{
 				Severity:  diag.Error,
 				Summary:   le.Summary,
 				Locations: []diag.Location{le.Loc},
-			}}
+			})
 		}
-		return nil, diag.Errorf("failed to load %s: %v", path, err)
+		return nil, diags.Extend(diag.Errorf("failed to load %s: %v", path, err))
 	}
 
-	if diags := scalarTargetsError(v); diags.HasError() {
-		return nil, diags
+	if targetDiags := scalarTargetsError(v); targetDiags.HasError() {
+		return nil, diags.Extend(targetDiags)
 	}
 
 	// Rewrite configuration tree where necessary.
 	v, err = rewriteShorthands(v)
 	if err != nil {
-		return nil, diag.Errorf("failed to rewrite %s: %v", path, err)
+		return nil, diags.Extend(diag.Errorf("failed to rewrite %s: %v", path, err))
 	}
 
 	// Normalize dynamic configuration tree according to configuration type.
-	v, diags := convert.Normalize(r, v)
+	v, normalizeDiags := convert.Normalize(r, v)
+	diags = diags.Extend(normalizeDiags)
 
 	// Convert normalized configuration tree to typed configuration.
 	err = r.updateWithDynamicValue(v)

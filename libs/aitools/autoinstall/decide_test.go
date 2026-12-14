@@ -40,7 +40,7 @@ func TestDecide(t *testing.T) {
 		{name: "same version, settled", modify: func(in *Inputs) { in.State.LastVersion = "1.30.0" }, want: ReasonAlreadyRan},
 		{name: "same version, settled before the user agreed", modify: func(in *Inputs) { in.State.LastVersion = "1.30.0"; in.AgreedNow = true }, want: ReasonRun},
 		{name: "older CLI after a newer one ran, the user agreed", modify: func(in *Inputs) { in.State.LastVersion = "1.31.0"; in.AgreedNow = true }, want: ReasonAlreadyRan},
-		{name: "same version, failed before", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: 3} }, want: ReasonRun},
+		{name: "same version, failed before", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1} }, want: ReasonRun},
 		{name: "same version, last attempt left", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1} }, want: ReasonRun},
 		{name: "same version, retries exhausted", modify: func(in *Inputs) { in.State = State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts} }, want: ReasonRetriesExhausted},
 		{name: "same version, failed just now", modify: func(in *Inputs) {
@@ -87,7 +87,7 @@ func TestDecide(t *testing.T) {
 		{name: "opt-out before the gate", modify: func(in *Inputs) { in.State = State{OptedOut: true}; in.GateOn = false }, want: ReasonSkippedOptOut},
 
 		{name: "unknown consent", modify: func(in *Inputs) { in.State = State{} }, want: ReasonNoConsent},
-		{name: "unknown consent on a retry", modify: func(in *Inputs) { in.State = State{LastVersion: "1.30.0", Attempts: 3} }, want: ReasonNoConsent},
+		{name: "unknown consent on a retry", modify: func(in *Inputs) { in.State = State{LastVersion: "1.30.0", Attempts: MaxAttempts - 1} }, want: ReasonNoConsent},
 		{name: "CI before the consent", modify: func(in *Inputs) { in.State = State{}; in.CI = true }, want: ReasonSkippedCI},
 		{name: "env opt-out before the consent", modify: func(in *Inputs) { in.State = State{}; in.EnvOptOut = true }, want: ReasonSkippedOptOut},
 		{name: "consent before the retry wait", modify: func(in *Inputs) {

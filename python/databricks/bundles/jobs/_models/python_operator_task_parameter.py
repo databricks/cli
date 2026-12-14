@@ -13,22 +13,20 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True)
 class PythonOperatorTaskParameter:
-    """
-    :meta private: [EXPERIMENTAL]
-    """
+    """"""
 
     name: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview]
+    [Beta]
     """
 
     value: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview]
+    [Beta]
     """
 
     @classmethod
@@ -46,14 +44,14 @@ class PythonOperatorTaskParameterDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview]
+    [Beta]
     """
 
     value: VariableOrOptional[str]
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview]
+    [Beta]
     """
 
 

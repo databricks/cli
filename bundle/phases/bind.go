@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -151,9 +152,11 @@ func completeBindingHistory(ctx context.Context, b *bundle.Bundle, history *bind
 	}
 	ctx, cancel := dms.BestEffortContext(ctx)
 	defer cancel()
-	_, err := b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
-		Name:             history.name,
-		CompletionReason: reason,
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		return b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
+			Name:             history.name,
+			CompletionReason: reason,
+		})
 	})
 	if err != nil {
 		log.Warnf(ctx, "Failed to complete deployment history version: %s", err)

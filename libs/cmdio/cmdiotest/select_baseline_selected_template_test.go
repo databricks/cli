@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,25 +29,25 @@ func TestSelectBaseline_SelectedTemplate(t *testing.T) {
 		{Name: "gamma", Id: "c"},
 	}
 
-	tm := termtest.NewSelect(t, cmdio.SelectOptions{
+	tm := newSelect(t, cmdio.SelectOptions{
 		Label:    "Pick one",
 		Items:    items,
 		Active:   `> {{ .Name }} ({{ .Id }})`,
 		Inactive: `  {{ .Name }} ({{ .Id }})`,
 		Selected: `Chose: {{ .Name }} ({{ .Id }})`,
 	})
-	tm.WaitFor("Pick one")
-	tm.WaitFor("alpha")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("alpha")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyDown)
+	tm.Type(termemu.KeyDown)
 	tm.Golden("02-after-down")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	idx, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, 1, idx, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, 1, idx, "snapshot:\n%s", tm.Snapshot().Text())
 
 	// Pin the rendered Selected template. This is the only test that asserts
 	// the post-Enter frame; if the Selected template stops rendering, or the
