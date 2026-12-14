@@ -4,7 +4,9 @@ cp "$STATE_FILE" .databricks/bundle/default/resources.json
 DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=$(jq '.features | has("deployment_history")' "$STATE_FILE")
 export DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY
 
-trace $CLI bundle plan | contains.py "Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged"
+# -qq prints the summary only: the files node is planned for a file-backed state and not for
+# one the deployment metadata service holds (see dms.FilesStateKey), and isn't counted.
+trace $CLI bundle plan -qq | contains.py "Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged"
 trace cmp "$STATE_FILE" .databricks/bundle/default/resources.json
 
 trace $CLI bundle deploy

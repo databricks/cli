@@ -78,7 +78,10 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, ou
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(applyCtx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
-	b.FileCounts = filesResult.Counts
+	// Without the node, files.Upload set the counts before the plan.
+	if hasFilesNode(b) {
+		b.FileCounts = filesResult.Counts
+	}
 	if !filesResult.Synced && errors.Is(filesResult.Err, fs.ErrPermission) {
 		for _, d := range permissions.ReportPossiblePermissionDenied(ctx, b, b.Config.Workspace.FilePath) {
 			logdiag.LogDiag(ctx, d)
