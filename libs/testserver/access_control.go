@@ -85,13 +85,19 @@ func restrictedSharingGroup(id string, group scimResource) iam.RestrictedSharing
 	}
 }
 
-// RestrictedSharingGroupGet returns a restricted sharing group whose group still exists.
+// restrictedGroup returns the group of a restricted sharing group, which exists while the
+// group is restricted and not deleted. Call with s.mu held.
+func (s *FakeWorkspace) restrictedGroup(id string) (scimResource, bool) {
+	group, ok := s.scimResources("Groups")[id]
+	return group, ok && s.RestrictedSharingGroups[id]
+}
+
 func (s *FakeWorkspace) RestrictedSharingGroupGet(req Request) Response {
 	defer s.LockUnlock()()
 
 	id := req.Vars["id"]
-	group, ok := s.scimResources("Groups")[id]
-	if !ok || !s.RestrictedSharingGroups[id] {
+	group, ok := s.restrictedGroup(id)
+	if !ok {
 		return restrictedSharingGroupNotFound(id)
 	}
 	return Response{Body: restrictedSharingGroup(id, group)}
@@ -102,10 +108,9 @@ func (s *FakeWorkspace) RestrictedSharingGroupGet(req Request) Response {
 func (s *FakeWorkspace) RestrictedSharingGroupList(req Request) Response {
 	defer s.LockUnlock()()
 
-	groups := s.scimResources("Groups")
 	var restricted []iam.RestrictedSharingGroup
 	for _, id := range slices.Sorted(maps.Keys(s.RestrictedSharingGroups)) {
-		if group, ok := groups[id]; ok {
+		if group, ok := s.restrictedGroup(id); ok {
 			restricted = append(restricted, restrictedSharingGroup(id, group))
 		}
 	}
@@ -126,7 +131,7 @@ func (s *FakeWorkspace) RestrictedSharingGroupDelete(req Request) Response {
 	defer s.LockUnlock()()
 
 	id := req.Vars["id"]
-	if !s.RestrictedSharingGroups[id] {
+	if _, ok := s.restrictedGroup(id); !ok {
 		return restrictedSharingGroupNotFound(id)
 	}
 	delete(s.RestrictedSharingGroups, id)
