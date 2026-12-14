@@ -231,6 +231,10 @@ func (m *pagerModel[T]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // than that pushes the view off the screen, where it is not drawn again. The
 // first page is fetched before the terminal's height is known and can be
 // taller. With the height unknown, the page is one print.
+//
+// Bubble Tea 2.3.0 keeps the view whole itself (charmbracelet/bubbletea#1920),
+// so the split and the start size (teaStartSize) can go once the module is on
+// 2.3.0 or later.
 func (m *pagerModel[T]) printPage(lines []string) []tea.Cmd {
 	if len(lines) == 0 {
 		return nil
