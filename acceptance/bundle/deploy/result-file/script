@@ -4,7 +4,9 @@ trace jq -c . result.json
 replace_ids.py
 
 title "A deploy that fails because the service does is SERVICE"
-fault.py "POST /api/2.2/jobs/create" 500 0 1 INTERNAL_ERROR
+# With deployment history on, a failed job create is repeated once, so both requests fail. Matching
+# only this target's creates keeps an unused fault from reaching later deploys when history is off.
+fault.py --body-contains "/result-file/outage/" "POST /api/2.2/jobs/create" 500 0 2 INTERNAL_ERROR
 trace musterr $CLI bundle deploy -t outage
 trace jq -c . result.json
 
