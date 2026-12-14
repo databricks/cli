@@ -17,6 +17,7 @@ the code. Release builds are not instrumented, so main is left out of the total 
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -34,8 +35,19 @@ def measure(command):
     return clocks
 
 
-def is_coverage_build(path):
-    cp = subprocess.run(["go", "version", "-m", path], stdout=subprocess.PIPE, text=True, check=True)
+def is_coverage_build(command):
+    # Resolve the binary as subprocess.run does; go version -m doesn't search PATH.
+    path = shutil.which(command)
+    if path is None:
+        sys.exit(f"command not found: {command}")
+    try:
+        cp = subprocess.run(["go", "version", "-m", path], capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        # A wrapper script or a missing go toolchain: measure as a normal build, but say why
+        # main is counted in case the check then fails.
+        detail = getattr(e, "stderr", None) or e
+        print(f"Cannot tell whether {path} is a coverage build, counting package main: {detail}", file=sys.stderr)
+        return False
     return any(line.split() == ["build", "-cover=true"] for line in cp.stdout.splitlines())
 
 
@@ -51,7 +63,8 @@ def main():
     parser.add_argument("command", nargs="+")
     args = parser.parse_args()
 
-    ignored = {"main"} if is_coverage_build(args.command[0]) else set()
+    # The limit is only enforced on Linux (see below), so only look for a coverage build there.
+    ignored = {"main"} if sys.platform == "linux" and is_coverage_build(args.command[0]) else set()
     runs = [measure(args.command) for _ in range(args.runs)]
     while len(runs) < args.max_runs and sum(min_clocks(runs, ignored).values()) > args.max_ms:
         runs.append(measure(args.command))
