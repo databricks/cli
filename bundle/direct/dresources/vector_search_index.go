@@ -219,13 +219,17 @@ func (r *ResourceVectorSearchIndex) WaitAfterCreate(ctx context.Context, id stri
 	return &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: config.EndpointUuid}, nil
 }
 
-// indexFailedError reports a failed index. The API fills failed_status only "when
-// available", so the reason may be missing.
+// indexFailedError reports a failed index. The reason is in failed_status when the
+// backend fills it, otherwise only in status.message.
 func indexFailedError(id string, status *vectorsearch.VectorIndexStatus) error {
-	if status.FailedStatus == nil || status.FailedStatus.ErrorMessage == "" {
+	msg := status.Message
+	if status.FailedStatus != nil && status.FailedStatus.ErrorMessage != "" {
+		msg = status.FailedStatus.ErrorMessage
+	}
+	if msg == "" {
 		return fmt.Errorf("vector search index %s is %s", id, status.DetailedState)
 	}
-	return fmt.Errorf("vector search index %s is %s: %s", id, status.DetailedState, status.FailedStatus.ErrorMessage)
+	return fmt.Errorf("vector search index %s is %s: %s", id, status.DetailedState, msg)
 }
 
 // WaitAfterDelete polls GetIndex until the index is gone. The DELETE call is

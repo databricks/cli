@@ -49,9 +49,14 @@ func TestVectorSearchIndexAllSDKFieldsAreClassified(t *testing.T) {
 }
 
 func TestIndexFailedError(t *testing.T) {
+	id := "main.default.idx"
 	status := &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusOfflineFailed}
-	assert.EqualError(t, indexFailedError("main.default.idx", status), "vector search index main.default.idx is OFFLINE_FAILED")
+	assert.EqualError(t, indexFailedError(id, status), "vector search index main.default.idx is OFFLINE_FAILED")
 
-	status.FailedStatus = &vectorsearch.FailedStatus{ErrorMessage: "source table not found"}
-	assert.EqualError(t, indexFailedError("main.default.idx", status), "vector search index main.default.idx is OFFLINE_FAILED: source table not found")
+	status.FailedStatus = &vectorsearch.FailedStatus{}
+	status.Message = "Index creation failed: source table not found."
+	assert.EqualError(t, indexFailedError(id, status), "vector search index main.default.idx is OFFLINE_FAILED: Index creation failed: source table not found.")
+
+	status.FailedStatus.ErrorMessage = "Column 'vector' has dimension 3, expected 768."
+	assert.EqualError(t, indexFailedError(id, status), "vector search index main.default.idx is OFFLINE_FAILED: Column 'vector' has dimension 3, expected 768.")
 }
