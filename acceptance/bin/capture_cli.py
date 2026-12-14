@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Capture a deploy by the released v0.293.0 CLI as a continue_293 fixture, so the test can rebuild that
-deploy with replay_cli293.py instead of running the binary.
+Capture a deploy by a released CLI as a fixture, so a test can rebuild that deploy with replay_cli.py
+instead of running the old binary.
 
 Runs CMD with DATABRICKS_HOST pointed at a local proxy that forwards to the workspace and records every
 request with its response, then writes FIXTURE with:
@@ -11,7 +11,9 @@ request with its response, then writes FIXTURE with:
   - local:    the files the deploy left under .databricks.
 The run's host and UNIQUE_NAME are normalized to placeholders so the fixture is frozen.
 
-Usage: capture_cli293.py FIXTURE CMD [ARGS...]
+Usage: capture_cli.py VERSION FIXTURE CMD [ARGS...]
+
+VERSION is the release CMD runs, e.g. 0.293.0; the capture fails if the state says otherwise.
 """
 
 import base64
@@ -24,7 +26,7 @@ import threading
 import urllib.error
 import urllib.request
 
-from replay_cli293 import (
+from replay_cli import (
     HOST,
     UNIQUE_NAME,
     bundle_files,
@@ -118,7 +120,7 @@ class Recorder(http.server.BaseHTTPRequestHandler):
 
 
 def main():
-    fixture_path, cmd = sys.argv[1], sys.argv[2:]
+    version, fixture_path, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     proxy = f"http://127.0.0.1:{server.server_address[1]}"
@@ -131,22 +133,22 @@ def main():
 
     failed = [f"{r['method']} {r['path']}: {r['proxy_error']}" for r in RECORDS if "proxy_error" in r]
     if failed:
-        sys.exit("capture_cli293.py: the proxy could not forward:\n" + "\n".join(failed))
+        sys.exit("capture_cli.py: the proxy could not forward:\n" + "\n".join(failed))
 
     local = walk_local_state()
-    # The fixture stands for v0.293.0; make sure CMD was that binary.
-    # deployment.json is always written; resources.json only when the deploy has resources v0.293.0 knows.
+    # The fixture stands for VERSION; make sure CMD was that binary.
+    # deployment.json is always written; resources.json only when the deploy has resources the release knows.
     versions = {
         json.loads(text)["cli_version"]
         for path, text in local.items()
         if path.endswith(("/deployment.json", "/resources.json"))
     }
-    if versions != {"0.293.0"}:
-        sys.exit(f"capture_cli293.py: expected state written by v0.293.0, got {versions}")
+    if versions != {version}:
+        sys.exit(f"capture_cli.py: expected state written by v{version}, got {versions}")
     synced = synced_files(local)
-    # replay_cli293.py finds the inputs by walking the directory; that has to be the set the deploy synced.
+    # replay_cli.py finds the inputs by walking the directory; that has to be the set the deploy synced.
     if sorted(synced) != sorted(bundle_files()):
-        sys.exit(f"capture_cli293.py: synced {sorted(synced)}, but the directory has {sorted(bundle_files())}")
+        sys.exit(f"capture_cli.py: synced {sorted(synced)}, but the directory has {sorted(bundle_files())}")
     # File sync uploads are not stored: replay uploads the same local files, which the inputs pin.
     remote_files = json.loads(local[find_snapshot(local)])["remote_path"]
     for record in RECORDS:

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-Rebuild a deploy by the released v0.293.0 CLI from a fixture written by capture_cli293.py, so
-continue_293 can test the current CLI on top of v0.293.0 state without running the binary.
+Rebuild a deploy by a released CLI from a fixture written by capture_cli.py, so a test can run the
+current CLI on top of that release's state without running the old binary.
 
 Fails if the bundle's files differ from the ones the fixture was captured from. Otherwise it replays
 the captured requests in order. Every id the backend mints differently this time is learned by
 comparing each response with the captured one, and rewritten into later requests and the local
 state. A request that gets a different status than at capture time fails the replay. File sync
 uploads send the local files, which match the captured inputs. Then it writes the local state files
-the deploy left: the sync snapshot gets the name and file times this run's v0.293.0 deploy would have
+the deploy left: the sync snapshot gets the name and file times this run's deploy by the old binary would have
 written, so the next deploy uploads nothing that is unchanged.
 
-Usage: replay_cli293.py FIXTURE
+Usage: replay_cli.py FIXTURE
 """
 
 import base64
@@ -32,13 +32,14 @@ HOST = os.environ["DATABRICKS_HOST"].rstrip("/")
 UNIQUE_NAME = os.environ["UNIQUE_NAME"]
 TOKEN = os.environ["DATABRICKS_TOKEN"]
 INPUT_CONFIG = os.environ["INPUT_CONFIG"]
+TEST_PATH = os.environ["TESTDIR"].rpartition("/acceptance/")[2]
 
 FILE_UPLOAD_PREFIX = "/api/2.0/workspace-files/import-file"
 SNAPSHOT_GLOB = ".databricks/bundle/*/sync-snapshots/*.json"
 
 RECAPTURE = (
     "Re-capture it with:\n"
-    f"  CAPTURE_293=1 go test ./acceptance -run 'TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG={INPUT_CONFIG}$'"
+    f"  CAPTURE_CLI=1 go test ./acceptance -run 'TestAccept/{TEST_PATH}/DMS=/INPUT_CONFIG={INPUT_CONFIG}$'"
 )
 
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -62,7 +63,7 @@ def walk_local_state():
 def find_snapshot(local):
     paths = [p for p in local if fnmatch.fnmatch(p, SNAPSHOT_GLOB)]
     if len(paths) != 1:
-        sys.exit(f"replay_cli293.py: expected one sync snapshot, found {paths}")
+        sys.exit(f"replay_cli.py: expected one sync snapshot, found {paths}")
     return paths[0]
 
 
@@ -140,7 +141,7 @@ def learn(old, new, id_map, key=""):
 def send(method, path, data, content_type):
     req = urllib.request.Request(HOST + path, data=data, method=method)
     req.add_header("Authorization", "Bearer " + TOKEN)
-    req.add_header("User-Agent", "replay_cli293.py")
+    req.add_header("User-Agent", "replay_cli.py")
     if content_type:
         req.add_header("Content-Type", content_type)
     try:
@@ -161,7 +162,7 @@ def rfc3339(ns):
 
 def rewrite_snapshot(text):
     # The snapshot's name hashes the host and its file times are the local files' mtimes, both of
-    # which belong to this run; v0.293.0 deploying now would have recorded these.
+    # which belong to this run; the old binary deploying now would have recorded these.
     snapshot = json.loads(text)
     times = snapshot["last_modified_times"]
     for name in times:
@@ -174,7 +175,7 @@ def rewrite_snapshot(text):
 def main():
     fixture_path = sys.argv[1]
     if not os.path.exists(fixture_path):
-        sys.exit(f"replay_cli293.py: no fixture {fixture_path}.\n{RECAPTURE}")
+        sys.exit(f"replay_cli.py: no fixture {fixture_path}.\n{RECAPTURE}")
     with open(fixture_path) as f:
         fixture = json.loads(f.read().replace("[UNIQUE_NAME]", UNIQUE_NAME).replace("[DATABRICKS_URL]", HOST))
 
@@ -184,7 +185,7 @@ def main():
             n for n in current.keys() | fixture["inputs"].keys() if current.get(n) != fixture["inputs"].get(n)
         )
         sys.exit(
-            f"replay_cli293.py: {fixture_path} was captured from other bundle files (changed: {changed}).\n{RECAPTURE}"
+            f"replay_cli.py: {fixture_path} was captured from other bundle files (changed: {changed}).\n{RECAPTURE}"
         )
 
     local = fixture["local"]
@@ -211,7 +212,7 @@ def main():
         status, resp = send(rec["method"], path, data, rec.get("content_type"))
         if status != rec["status"]:
             sys.exit(
-                f"replay_cli293.py: {rec['method']} {path} returned HTTP {status}, captured {rec['status']}:\n{resp}\n{RECAPTURE}"
+                f"replay_cli.py: {rec['method']} {path} returned HTTP {status}, captured {rec['status']}:\n{resp}\n{RECAPTURE}"
             )
         learn(rec.get("response"), resp, id_map)
 

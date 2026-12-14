@@ -3,15 +3,15 @@
 invariant_setup
 
 # Produce v0.293.0 state. Locally, replay a deploy captured from the released binary (see README.md);
-# CAPTURE_293=1 runs the binary and (re)writes that fixture. A real workspace runs the binary itself,
+# CAPTURE_CLI=1 runs the binary and (re)writes that fixture. A real workspace runs the binary itself,
 # since only it shows what the backend does with v0.293.0's requests.
 FIXTURE="$TESTDIR/../fixtures/continue_293/$INPUT_CONFIG.json"
 if [[ -n "${CLOUD_ENV:-}" ]]; then
     invariant_deploy LOG.deploy.293 $CLI_293 bundle deploy
-elif [[ -n "${CAPTURE_293:-}" ]]; then
-    invariant_deploy LOG.deploy.293 capture_cli293.py "$FIXTURE" $CLI_293 bundle deploy
+elif [[ -n "${CAPTURE_CLI:-}" ]]; then
+    invariant_deploy LOG.deploy.293 capture_cli.py 0.293.0 "$FIXTURE" $CLI_293 bundle deploy
 else
-    invariant_deploy LOG.deploy.293 replay_cli293.py "$FIXTURE"
+    invariant_deploy LOG.deploy.293 replay_cli.py "$FIXTURE"
 fi
 
 # Deploy with current CLI on top of old state
