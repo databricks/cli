@@ -310,6 +310,11 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 	if cm == nil {
 		return nil, classicOnlyf("no sdk-go method for %s", key)
 	}
+	// The modular constructor calls the method from the command's package, outside
+	// sdk-go's.
+	if !token.IsExported(cm.Method) {
+		return nil, classicOnlyf("sdk-go's method %s is unexported", cm.Method)
+	}
 	return cm, ""
 }
 
