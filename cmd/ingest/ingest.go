@@ -112,10 +112,9 @@ Exit codes:
       --endpoint and --workspace-id, --region or --cloud are both set; a
       workspace ID is empty, not numeric or differs from the profile; the cloud
       is empty or invalid; the region is empty or invalid; the workspace host is
-      not in a public Databricks
-      cloud; the profile is an account profile or has no host; --target or
-      --environment is set; the command runs in a bundle directory without
-      --profile; or the profile can't be loaded
+      not in a public Databricks cloud; the profile is an account profile or has
+      no host; --target or --environment is set; the command runs in a bundle
+      directory without --profile; or the profile can't be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected

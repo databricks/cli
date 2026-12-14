@@ -219,9 +219,6 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 		w.Config.WorkspaceID = b.WorkspaceID
 	}
 
-	if b.Cloud != "" && !ValidCloud(b.Cloud) {
-		return b, WithExit(ExitConfig, InvalidCloudError(b.Cloud, b.CloudSource))
-	}
 	if b.Cloud == "" {
 		b.Cloud = publicCloud(ctx, w.Config, hc)
 		if b.Cloud != "" {
