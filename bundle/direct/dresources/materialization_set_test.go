@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -201,6 +202,75 @@ func TestMaterializationSetDestinationSuppressionStillReachesMemberFields(t *tes
 
 	assert.Equal(t, deployplan.Skip, change.Action)
 	assert.Equal(t, "input_only_not_returned", change.Reason)
+}
+
+func TestMaterializationSetStreamingNotificationChanges(t *testing.T) {
+	streaming := ml.MaterializedFeature{
+		FeatureName:   "main.ns.feat",
+		StreamingMode: &ml.StreamingMode{},
+	}
+	batch := ml.MaterializedFeature{FeatureName: streaming.FeatureName}
+	returned := streaming
+	returned.Notifications = &ml.MaterializationNotifications{}
+	_, streamingKey := resources.MaterializedFeatureMemberKey(streaming)
+	_, batchKey := resources.MaterializedFeatureMemberKey(batch)
+	streamingPath := "materialized_features[member='" + streamingKey + "'].notifications"
+	batchPath := "materialized_features[member='" + batchKey + "'].notifications"
+
+	for _, test := range []struct {
+		name   string
+		path   string
+		remote *ml.MaterializationSet
+		action deployplan.ActionType
+	}{
+		{
+			name:   "streaming notifications omitted",
+			path:   streamingPath,
+			remote: &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{streaming}},
+			action: deployplan.Skip,
+		},
+		{
+			name:   "nested streaming notification change",
+			path:   streamingPath + ".on_failure.email_addresses[0]",
+			remote: &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{streaming}},
+			action: deployplan.Skip,
+		},
+		{
+			name:   "batch member of the same feature",
+			path:   batchPath,
+			remote: &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{streaming, batch}},
+			action: deployplan.Update,
+		},
+		{
+			name:   "streaming notifications returned",
+			path:   streamingPath,
+			remote: &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{returned}},
+			action: deployplan.Update,
+		},
+		{
+			name:   "streaming member absent",
+			path:   streamingPath,
+			remote: &ml.MaterializationSet{MaterializedFeatures: []ml.MaterializedFeature{batch}},
+			action: deployplan.Update,
+		},
+		{
+			name:   "set absent",
+			path:   streamingPath,
+			action: deployplan.Update,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path, err := structpath.ParsePath(test.path)
+			require.NoError(t, err)
+			change := &ChangeDesc{Action: deployplan.Update}
+			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(
+				t.Context(), path, change, test.remote))
+			assert.Equal(t, test.action, change.Action)
+			if test.action == deployplan.Skip {
+				assert.Equal(t, "streaming_notifications_not_returned", change.Reason)
+			}
+		})
+	}
 }
 
 func TestWithLowercaseFeatureNamesCopiesTheSet(t *testing.T) {

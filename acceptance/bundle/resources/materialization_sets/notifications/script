@@ -2,10 +2,8 @@ export CATALOG_NAME="${MATSET_CATALOG:-main}"
 export SCHEMA_NAME="matset_${UNIQUE_NAME}"
 export TABLE_NAME="$CATALOG_NAME.$SCHEMA_NAME.src_$UNIQUE_NAME"
 
-# Each phase is its own template rather than a string edit, so the fixture a phase deploys is
-# readable on its own.
 render() {
-    envsubst < "$1" > databricks.yml
+    envsubst < databricks.yml.tmpl > databricks.yml
     [ -n "${MATSET_PROFILE:-}" ] || return 0
     printf "\nworkspace:\n  profile: %s\n" "$MATSET_PROFILE" >> databricks.yml
 }
@@ -28,7 +26,7 @@ trap cleanup EXIT
 
 trace $CLI schemas create "$SCHEMA_NAME" "$CATALOG_NAME" -o json | jq '{full_name}'
 trace create_table.py "$TABLE_NAME"
-render databricks.yml.tmpl
+render
 
 title "A member's notifications are created with the set, and a redeploy plans nothing"
 trace $CLI bundle deploy
@@ -37,7 +35,8 @@ trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 
 title "Changing a member's notifications updates the set in place rather than recreating it"
-render changed-email.yml.tmpl
+update_file.py databricks.yml oncall@example.com feature-team@example.com
+update_file.py databricks.yml 3600s 7200s
 trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 trace $CLI bundle deploy --auto-approve
@@ -46,7 +45,15 @@ trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 
 title "Removing them is an update too, and clears them"
-render no-notifications.yml.tmpl
+update_file.py databricks.yml '          notifications:
+            on_failure:
+              email_addresses:
+                - feature-team@example.com
+            on_duration_warning:
+              threshold: 7200s
+              email_addresses:
+                - feature-team@example.com
+' ''
 trace $CLI bundle plan -o json > out.plan.json
 trace set_actions
 trace $CLI bundle deploy --auto-approve

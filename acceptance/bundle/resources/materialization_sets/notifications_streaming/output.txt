@@ -38,42 +38,50 @@ Created materialization_sets.set1
 Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
-=== The stripped notifications read as drift, and redeploying does not converge
+=== Notifications omitted for a streaming member do not cause perpetual updates
 
 >>> [CLI] bundle plan -o json
 
 >>> set_action
-update
+skip
 
->>> change_paths
-materialization_set_id
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].is_online
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].is_online
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialization_set_id
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialized_feature_id
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.catalog_name
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.schema_name
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.table_name_prefix
-materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].pipeline_schedule_state
+>>> notification_changes
+{
+  "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications": {
+    "action": "skip",
+    "reason": "streaming_notifications_not_returned"
+  }
+}
 
 >>> [CLI] bundle deploy --auto-approve
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default/files...
-Updated materialization_sets.set1
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan -o json
 
 >>> set_action
-update
+skip
+
+=== Changing only the streaming member's notifications still plans nothing
+
+>>> [CLI] bundle plan -o json
+
+>>> set_action
+skip
+
+>>> notification_changes
+{
+  "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications": {
+    "action": "skip",
+    "reason": "streaming_notifications_not_returned"
+  },
+  "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications.on_duration_warning.email_addresses[0]": {
+    "action": "skip",
+    "reason": "streaming_notifications_not_returned"
+  },
+  "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications.on_failure.email_addresses[0]": {
+    "action": "skip",
+    "reason": "streaming_notifications_not_returned"
+  }
+}

@@ -39,7 +39,8 @@ var (
 	materializedFeaturesPattern = structpath.NewPatternDotString(nil, "materialized_features")
 	materializedFeatureMember   = structpath.NewPatternBracketStar(materializedFeaturesPattern)
 
-	materializedFeatureMemberFeatureName = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
+	materializedFeatureMemberFeatureName   = structpath.NewPatternDotString(materializedFeatureMember, "feature_name")
+	materializedFeatureMemberNotifications = structpath.NewPatternDotString(materializedFeatureMember, "notifications")
 
 	// The destination fields the server accepts on write and never returns on read. The whole
 	// offline block is input-only; online_store_name is returned, so it is deliberately absent.
@@ -112,6 +113,20 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 		change.Action = deployplan.Skip
 		change.Reason = reasonFeatureNameCaseOnly
 		return nil
+	}
+
+	// Streaming-member notifications are ignored by the service and omitted on read;
+	// only batch members store the feature's notification settings.
+	if path.HasPatternPrefix(materializedFeatureMemberNotifications) && remote != nil {
+		keyName, keyValue, _ := path.Prefix(2).KeyValue()
+		for _, member := range remote.MaterializedFeatures {
+			name, value := resources.MaterializedFeatureMemberKey(member)
+			if member.StreamingMode != nil && member.Notifications == nil && name == keyName && value == keyValue {
+				change.Action = deployplan.Skip
+				change.Reason = "streaming_notifications_not_returned"
+				return nil
+			}
+		}
 	}
 
 	// The ignore_remote_changes suppression on a destination field cannot fire for this resource,

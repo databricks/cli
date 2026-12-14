@@ -738,9 +738,8 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 				stored.MaterializedFeatureId, "trigger")
 		}
 		requestedKeys[materializationSetMemberKey(member)] = true
-		// A streaming member stores no notifications -- create strips them -- so writing none here
-		// would read as clearing and never converge. The feature's notifications live on its batch
-		// members, which the update replaces wholesale.
+		// A streaming member stores no notifications, as on create;
+		// the feature's notifications live on its batch members.
 		if stored.StreamingMode == nil {
 			stored.Notifications = member.Notifications
 		}

@@ -21,8 +21,8 @@ set_action() {
     jq -r '.plan["resources.materialization_sets.set1"].action' out.plan.json
 }
 
-change_paths() {
-    jq -r '.plan["resources.materialization_sets.set1"].changes | keys[]' out.plan.json
+notification_changes() {
+    jq '.plan["resources.materialization_sets.set1"].changes | with_entries(select(.key | contains(".notifications"))) | map_values({action, reason})' out.plan.json
 }
 
 cleanup() {
@@ -43,15 +43,18 @@ title "succeeds and stores them on the batch members alone, stripping the stream
 render databricks.yml.tmpl
 trace $CLI bundle deploy
 
-# The golden records the current perpetual-update behavior: the backend strips streaming-member
-# notifications on create and skips them on update, so the config's streaming-member notifications
-# read as drift that no deploy converges.
-title "The stripped notifications read as drift, and redeploying does not converge"
+title "Notifications omitted for a streaming member do not cause perpetual updates"
 trace $CLI bundle plan -o json > out.plan.json
 trace set_action
-trace change_paths
+trace notification_changes
 trace $CLI bundle deploy --auto-approve
 trace $CLI bundle plan -o json > out.plan.json
 trace set_action
+
+title "Changing only the streaming member's notifications still plans nothing"
+update_file.py databricks.yml 'oncall@example.com # STREAMING_NOTIFICATION' 'streaming@example.com # STREAMING_NOTIFICATION'
+trace $CLI bundle plan -o json > out.plan.json
+trace set_action
+trace notification_changes
 
 rm -f out.plan.json
