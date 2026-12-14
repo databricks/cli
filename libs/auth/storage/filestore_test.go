@@ -109,3 +109,30 @@ func TestLoadWrongVersion(t *testing.T) {
 	_, err = NewFileStore(t.Context(), WithFileLocation(f))
 	assert.EqualError(t, err, "load: needs version 1, got version 823")
 }
+
+func TestPutRotated(t *testing.T) {
+	c, err := NewFileStore(t.Context(), WithFileLocation(setup(t)))
+	require.NoError(t, err)
+	login := &oauth2.Token{AccessToken: "a1", RefreshToken: "r1"}
+	other := &oauth2.Token{AccessToken: "b1", RefreshToken: "other"}
+	pending := &PendingLogin{DeviceCode: "dc", UserCode: "uc", Host: "https://host"}
+	require.NoError(t, c.Put("profile", Entry{Token: login}))
+	require.NoError(t, c.Put("https://host", Entry{Token: login}))
+	require.NoError(t, c.Put("other-profile", Entry{Token: other}))
+	require.NoError(t, c.Put("profile#device-code", Entry{PendingLogin: pending}))
+
+	rotated := &oauth2.Token{AccessToken: "a2", RefreshToken: "r2"}
+	require.NoError(t, PutRotated(OAuthTokenStore(t.Context(), c, StorageModePlaintext), "profile", Entry{Token: rotated}, "r1"))
+
+	want := map[string]Entry{
+		"profile":             {Token: rotated},
+		"https://host":        {Token: rotated},
+		"other-profile":       {Token: other},
+		"profile#device-code": {PendingLogin: pending},
+	}
+	for key, e := range want {
+		got, err := c.Lookup(key)
+		require.NoError(t, err)
+		assert.Equal(t, e, got, key)
+	}
+}
