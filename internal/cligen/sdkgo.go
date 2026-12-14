@@ -524,8 +524,8 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes {
-		return classicOnlyf("request field %s is bytes in sdk-go, %s",
-			fp.Field.Name, base64Unsent)
+		return classicOnlyf("request field %s is base64 text in the classic SDK "+
+			"and bytes in sdk-go, %s", fp.Field.Name, base64Undecoded)
 	}
 	sdkGo := goType(fp.Climod)
 	if classic == "" || classic != sdkGo {
@@ -538,13 +538,14 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
-// base64Unsent ends the reason of a command whose input sets an sdk-go bytes field. The
-// OpenAPI spec writes a proto bytes field as a base64 string, which the classic command
-// sends as the user gives it, and the server takes base64 that sdk-go can't send as
-// given, since it writes the bytes as canonical standard base64: a script with a line
-// break, or an etag in URL-safe base64 without padding.
-const base64Unsent = "which writes canonical base64, " +
-	"and the server takes other base64 text that the classic command sends as given"
+// base64Undecoded ends the reason of a command whose flag or positional argument sets a
+// cli_v1 string field that sdk-go holds as bytes. The OpenAPI spec writes a proto bytes
+// field as a base64 string, which the classic command sends as the user gives it, and
+// sdk-go writes the bytes as canonical standard base64. The server takes text that a
+// strict decode would refuse, such as a script with a line break or an etag that isn't
+// standard base64, so the modular commands need a decode that takes what the server
+// takes, and an answer for an empty script, which sdk-go leaves out.
+const base64Undecoded = "which the modular path doesn't decode yet"
 
 // wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
 // or a field mask. sdk-go's types for them are core/types.Time, Duration and
