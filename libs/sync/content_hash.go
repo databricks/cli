@@ -5,10 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
-	iofs "io/fs"
 	"slices"
 	"strings"
 
@@ -94,10 +92,6 @@ func hashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string
 		}
 
 		sum, err := fileSHA256(root, f.Relative)
-		if errors.Is(err, iofs.ErrNotExist) {
-			// Removed after its notebook type was read.
-			continue
-		}
 		if err != nil {
 			return "", err
 		}

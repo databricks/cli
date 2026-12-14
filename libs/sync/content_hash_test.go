@@ -48,6 +48,15 @@ func TestContentHashIsStable(t *testing.T) {
 	assert.Equal(t, before, contentHash(t, dir, nil, nil))
 }
 
+// The same tree under two different roots hashes the same, so the hash holds
+// no absolute path.
+func TestContentHashIgnoresRootLocation(t *testing.T) {
+	first := setupContentHashTree(t)
+	second := setupContentHashTree(t)
+	require.NotEqual(t, first, second)
+	assert.Equal(t, contentHash(t, first, nil, nil), contentHash(t, second, nil, nil))
+}
+
 func TestContentHashChanges(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -102,27 +111,6 @@ func TestContentHashNotebookKind(t *testing.T) {
 	asNotebook, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")})
 	require.NoError(t, err)
 	assert.NotEqual(t, asFile, asNotebook)
-}
-
-// A file removed after its type was read is skipped, the same as one that was
-// never there. A source file's type is known up front, so opening it is the
-// first read and fails.
-func TestContentHashSkipsFileRemovedWhileHashing(t *testing.T) {
-	dir := t.TempDir()
-	testutil.WriteFile(t, filepath.Join(dir, "x.py"), "print(1)")
-	root := vfs.MustNew(dir)
-	entries, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	require.Len(t, entries, 1)
-
-	present := fileset.NewSourceFile(root, entries[0], "x.py")
-	removed := fileset.NewSourceFile(root, entries[0], "gone.py")
-
-	alone, err := hashFiles(t.Context(), root, []fileset.File{present})
-	require.NoError(t, err)
-	withRemoved, err := hashFiles(t.Context(), root, []fileset.File{present, removed})
-	require.NoError(t, err)
-	assert.Equal(t, alone, withRemoved)
 }
 
 func TestContentHashFollowsSyncFileSelection(t *testing.T) {
