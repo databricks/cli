@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sync"
+	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/spf13/cobra"
@@ -71,6 +74,12 @@ func stoppedWaiting(ctx context.Context, err error) error {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return errTimedOut
 	}
+	// The context is marked done by a timer that can fire after its deadline. A
+	// request sent in between fails in the SDK's rate limiter, which checks the
+	// deadline itself, while ctx.Err() is still nil.
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return errTimedOut
+	}
 	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
 		return errTimedOut
 	}
@@ -92,8 +101,10 @@ func modelErrorCode(err error) (code string, retryable bool) {
 		return coded.code, coded.retryable
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
-		// The statuses libs/retry repeats, plus 429, which the SDK repeats.
-		retryable = apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= http.StatusInternalServerError
+		// Worth running the command again: a 429, a 408 and a 5xx other than 501,
+		// which the server sends where it doesn't implement the API.
+		retryable = apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout ||
+			(apiErr.StatusCode >= http.StatusInternalServerError && apiErr.StatusCode != http.StatusNotImplemented)
 		// A 403 keeps the server's code: for these commands it's usually a missing
 		// privilege on the model, the volume or the endpoint, not a bad login.
 		if apiErr.StatusCode == http.StatusUnauthorized {
@@ -105,6 +116,18 @@ func modelErrorCode(err error) (code string, retryable bool) {
 		return apiErr.ErrorCode, retryable
 	}
 	return codeInternalError, true
+}
+
+// transientModelRequest reports whether a request that is safe to repeat failed in
+// a way worth repeating. It differs from retry.IsTransientRead in two ways. A 501
+// isn't repeated: the server sends it where it doesn't implement the API. A
+// response cut off mid-body is: the SDK reads the body after the round trip, so
+// the error isn't the *url.Error that predicate looks for.
+func transientModelRequest(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusNotImplemented {
+		return false
+	}
+	return retry.IsTransientRead(ctx, err) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // serveCommandPath is the command air models register's output points to for serving

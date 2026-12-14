@@ -8,6 +8,7 @@
 }
 
 >>> [CLI] bundle deploy
+Bundle "cluster_policy_definition_yaml" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created cluster_policies.pol
 Files: 2 uploaded, 0 deleted

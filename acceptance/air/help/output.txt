@@ -19,6 +19,7 @@ Manage runs:
   get             Show a run's status, configuration, and timing
   list            List your active runs
   logs            Print or follow a run's logs
+  recap2026       Create your 2026 AI Runtime recap
 
 Package and deploy:
   convert-to-dabs Convert a workload YAML into a Databricks Asset Bundle
@@ -119,8 +120,10 @@ Global Flags:
 View GPU Pools provisioned for your workspace.
 
 A GPU Pool is dedicated accelerator capacity that your Databricks account team
-provisions. Pools are optional: a run uses one only when its YAML sets
-compute.accelerator_pool_id.
+provisions. Pools are optional. When the workspace has a pool for a run's
+accelerator type, a run that omits compute.accelerator_pool_id may be placed
+on it. To choose, set compute.accelerator_pool_id to a pool ID, or to
+ON_DEMAND for on-demand capacity.
 
 Usage:
   databricks air pools [flags]
@@ -223,7 +226,7 @@ Flags:
   -h, --help[=true|false]     help for logs
       --minutes int           Fetch only logs from the last N minutes
       --node int              Fetch logs from this node
-      --retry int             View logs from a specific retry attempt; -1 means latest (default -1)
+      --retry int             View logs from a specific attempt; numbers include preemptions, -1 means latest (default -1)
       --tail int              Print the last N lines (default 10000); with --follow, before streaming new ones
 
 Global Flags:
@@ -253,6 +256,30 @@ Flags:
       --all[=true|false]    Cancel all of your active runs
   -h, --help[=true|false]   help for cancel
   -y, --yes[=true|false]    Skip the confirmation prompt
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== recap help
+
+>>> [CLI] air recap2026 --help
+Generate your 2026 AI Runtime recap as shareable PNG cards and save them
+to a new folder in your workspace home. Add --open to open the workspace
+folder in your browser. No workload is submitted.
+
+Usage:
+  databricks air recap2026 [flags]
+
+Examples:
+  # See your 2026 on AI Runtime as shareable cards
+  databricks air recap2026
+
+Flags:
+  -h, --help[=true|false]   help for recap2026
+      --open[=true|false]   Open the saved recap folder in your browser
 
 Global Flags:
       --debug[=true|false]   enable debug logging

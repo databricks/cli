@@ -1,0 +1,1 @@
+* `databricks auth token --output json` now emits a JSON `UNAUTHENTICATED` error on stdout when no cached token exists, the cached token has no refresh token, or token refresh returns `invalid_grant`. ([#8685](https://github.com/databricks/cli/pull/8685))

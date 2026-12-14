@@ -118,7 +118,7 @@ func TestRestoreSensitiveFields(t *testing.T) {
 		{
 			name:        "redaction marker is replaced by the config value",
 			resourceKey: "resources.secrets.s",
-			planned:     sensitiveRedactedValue,
+			planned:     deployplan.RedactedValue,
 			configValue: secretLiteral,
 			wantValue:   secretLiteral,
 		},
@@ -146,21 +146,21 @@ func TestRestoreSensitiveFields(t *testing.T) {
 		{
 			name:        "non-zero in the plan with an empty config value is an error",
 			resourceKey: "resources.secrets.s",
-			planned:     sensitiveRedactedValue,
+			planned:     deployplan.RedactedValue,
 			configValue: "",
 			wantErr:     msgValueMissing,
 		},
 		{
 			name:        "non-zero in the plan with the resource missing from config is an error",
 			resourceKey: "resources.secrets.gone",
-			planned:     sensitiveRedactedValue,
+			planned:     deployplan.RedactedValue,
 			configValue: secretLiteral,
 			wantErr:     msgNotInConfig,
 		},
 		{
 			name:        "a reference in the config is kept for apply to resolve",
 			resourceKey: "resources.secrets.s",
-			planned:     sensitiveRedactedValue,
+			planned:     deployplan.RedactedValue,
 			configValue: "${resources.catalogs.c.name}",
 			wantValue:   "${resources.catalogs.c.name}",
 			wantRefs:    map[string]string{"value": "${resources.catalogs.c.name}"},
@@ -169,14 +169,14 @@ func TestRestoreSensitiveFields(t *testing.T) {
 		{
 			name:        "a reference the plan does not depend on is an error",
 			resourceKey: "resources.secrets.s",
-			planned:     sensitiveRedactedValue,
+			planned:     deployplan.RedactedValue,
 			configValue: "${resources.catalogs.c.name}",
 			wantErr:     msgUnplannedRef,
 		},
 		{
 			name:        "a reference the plan had is dropped when the config has a literal",
 			resourceKey: "resources.secrets.s",
-			planned:     sensitiveRedactedValue,
+			planned:     deployplan.RedactedValue,
 			plannedRefs: map[string]string{"value": "${resources.catalogs.c.name}"},
 			configValue: secretLiteral,
 			wantValue:   secretLiteral,
@@ -185,7 +185,7 @@ func TestRestoreSensitiveFields(t *testing.T) {
 		{
 			name:        "an escaped reference is sent as the literal it escapes",
 			resourceKey: "resources.secrets.s",
-			planned:     sensitiveRedactedValue,
+			planned:     deployplan.RedactedValue,
 			configValue: "pre-$${x}",
 			wantValue:   "pre-${x}",
 		},
@@ -372,7 +372,7 @@ func TestRestoreLeavesRedactedRemoteFieldForApply(t *testing.T) {
 	plan := deployplan.NewPlanDirect()
 	plan.Plan["resources.secrets.sec_a"] = &deployplan.PlanEntry{
 		Action:      deployplan.Skip,
-		RemoteState: map[string]any{"name": "sec_a", "effective_value": sensitiveRedactedValue},
+		RemoteState: map[string]any{"name": "sec_a", "effective_value": deployplan.RedactedValue},
 	}
 	plan.Plan["resources.secrets.sec_b"] = &deployplan.PlanEntry{
 		Action:   deployplan.Create,
@@ -397,7 +397,7 @@ func TestRestoreLeavesRedactedRemoteFieldForApply(t *testing.T) {
 	sv, ok := b.StateCache.Load("resources.secrets.sec_b")
 	require.True(t, ok)
 	assert.Equal(t, "${resources.secrets.sec_a.effective_value}", sv.Refs["value"])
-	assert.NotEqual(t, sensitiveRedactedValue, sv.Value.(*catalog.Secret).Value)
+	assert.NotEqual(t, deployplan.RedactedValue, sv.Value.(*catalog.Secret).Value)
 }
 
 func TestUnplannedReference(t *testing.T) {

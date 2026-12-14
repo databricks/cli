@@ -1,0 +1,9 @@
+# pipelines show runs its query through sqlexec's synchronous Execute (a 10s
+# server-side wait), so on cloud a real result set comes back on that path. The
+# view is part of every Unity Catalog metastore and has one fixed row.
+require_uc_warehouse
+
+trace $CLI pipelines show system.information_schema.information_schema_catalog_name --output json
+
+title "statement on the wire"
+trace print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, wait_timeout, on_wait_timeout}'

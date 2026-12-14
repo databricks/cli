@@ -1,0 +1,54 @@
+
+=== import-dir keeps existing objects without --overwrite
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/file-a
+{"object_type":"FILE","language":null}
+old file
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/pyNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("old notebook")
+
+
+>>> [CLI] workspace import-dir ./import_dir /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep
+Importing files from ./import_dir
+a/b/c/file-b -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/a/b/c/file-b
+file-a -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/file-a (skipped; already exists)
+jupyterNotebook.ipynb -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/jupyterNotebook
+pyNotebook.py -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/pyNotebook (skipped; already exists)
+rNotebook.r -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/rNotebook
+scalaNotebook.scala -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/scalaNotebook
+sqlNotebook.sql -> /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/sqlNotebook
+Import complete
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/file-a
+{"object_type":"FILE","language":null}
+old file
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/pyNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("old notebook")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/a/b/c/file-b
+{"object_type":"FILE","language":null}
+file-in-dir
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/sqlNotebook
+{"object_type":"NOTEBOOK","language":"SQL"}
+-- Databricks notebook source
+SELECT "sql"
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/rNotebook
+{"object_type":"NOTEBOOK","language":"R"}
+# Databricks notebook source
+print("r")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/scalaNotebook
+{"object_type":"NOTEBOOK","language":"SCALA"}
+// Databricks notebook source
+println("scala")
+
+--- /Users/[USERNAME]/import-export-[UNIQUE_NAME]/import-dir-keep/jupyterNotebook
+{"object_type":"NOTEBOOK","language":"PYTHON"}
+# Databricks notebook source
+print("jupyter")

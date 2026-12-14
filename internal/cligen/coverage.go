@@ -12,16 +12,13 @@ import (
 // <reason>", where the command is as typed after "databricks".
 const coverageFile = ".codegen/sdk-go-coverage.txt"
 
-// excludedMethods are the methods that service.go.tmpl generates no command for.
-var excludedMethods = []string{"put-secret", "upload-file"}
-
 // coverage returns the lines of coverageFile for the commands of services, the services
 // that service.go.tmpl rendered.
 func coverage(services []*ServiceJSON, planner *modularPlanner) []string {
 	var lines []string
 	for _, s := range services {
 		for _, m := range s.Methods {
-			if slices.Contains(excludedMethods, m.KebabName()) {
+			if !m.HasCommand() {
 				continue
 			}
 			status := "modular"

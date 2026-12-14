@@ -14,7 +14,7 @@ import (
 // TTL matches AICM's ~60-day retention, after which the run drops out of the
 // index anyway.
 const (
-	listCacheComponent = "air-list-runs-v3"
+	listCacheComponent = "air-list-runs-v4"
 	listCacheTTL       = 60 * 24 * time.Hour
 )
 

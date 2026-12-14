@@ -147,6 +147,7 @@ environments.*.variables.*.lookup.notification_destination	string	INPUT
 environments.*.variables.*.lookup.pipeline	string	INPUT
 environments.*.variables.*.lookup.query	string	INPUT
 environments.*.variables.*.lookup.service_principal	string	INPUT
+environments.*.variables.*.lookup.usage_policy	string	INPUT
 environments.*.variables.*.lookup.warehouse	string	INPUT
 environments.*.variables.*.sensitive	*bool	INPUT
 environments.*.variables.*.type	variable.VariableType	INPUT
@@ -368,6 +369,7 @@ targets.*.variables.*.lookup.notification_destination	string	INPUT
 targets.*.variables.*.lookup.pipeline	string	INPUT
 targets.*.variables.*.lookup.query	string	INPUT
 targets.*.variables.*.lookup.service_principal	string	INPUT
+targets.*.variables.*.lookup.usage_policy	string	INPUT
 targets.*.variables.*.lookup.warehouse	string	INPUT
 targets.*.variables.*.sensitive	*bool	INPUT
 targets.*.variables.*.type	variable.VariableType	INPUT
@@ -452,6 +454,7 @@ variables.*.lookup.notification_destination	string	INPUT
 variables.*.lookup.pipeline	string	INPUT
 variables.*.lookup.query	string	INPUT
 variables.*.lookup.service_principal	string	INPUT
+variables.*.lookup.usage_policy	string	INPUT
 variables.*.lookup.warehouse	string	INPUT
 variables.*.sensitive	*bool	INPUT
 variables.*.type	variable.VariableType	INPUT

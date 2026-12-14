@@ -1,0 +1,7 @@
+# For the cases that send HTTPS to the plain-HTTP test server. Both SDK modes fetch host
+# metadata through the legacy SDK's refresh client, which retries an error whose text
+# contains "429" for its retry timeout, 5 minutes by default. The text of a connection
+# error names the URL, so it contains "429" when the test server's port does (e.g. 42901).
+# This bounds that retry.
+[DEFAULT]
+retry_timeout_seconds = 1

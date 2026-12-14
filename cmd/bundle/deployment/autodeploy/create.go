@@ -19,6 +19,8 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/gitwebhooks"
 	"github.com/databricks/cli/libs/iamutil"
+	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/spf13/cobra"
 )
 
@@ -46,7 +48,7 @@ Examples:
 	var deployAs string
 	var providerFlag string
 	cmd.Flags().StringVar(&branch, "branch", "", "Branch whose pushes deploy the target. Defaults to bundle.git.branch.")
-	cmd.Flags().StringVar(&deployAs, "deploy-as", "", "Application ID of the service principal to deploy as, or your own email. Defaults to you.")
+	cmd.Flags().StringVar(&deployAs, "deploy-as", "", "Application ID of the service principal to deploy as, or your own email. Defaults to the trigger's service principal if it has one, otherwise to you.")
 	cmd.Flags().StringVar(&providerFlag, "git-provider", "", "Git provider of the repository, for hosts other than github.com and dev.azure.com. Case insensitive. Supported values: gitHub, gitHubEnterprise, bitbucketCloud, bitbucketServer, azureDevOpsServices, gitLab, gitLabEnterpriseEdition, awsCodeCommit.")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -54,7 +56,7 @@ Examples:
 			return errors.New("--branch is empty. Pass a branch name, or omit the flag to use git.branch or the current branch")
 		}
 		if cmd.Flags().Changed("deploy-as") && deployAs == "" {
-			return errors.New("--deploy-as is empty. Pass a service principal application ID or your own email, or omit the flag to deploy as you")
+			return errors.New("--deploy-as is empty. Pass a service principal application ID, or your own email to deploy as you. Omit the flag to keep the trigger's service principal")
 		}
 		var providerOverride gitwebhooks.GitProvider
 		if providerFlag != "" {
@@ -83,6 +85,7 @@ Examples:
 		if err != nil {
 			return err
 		}
+		t.profile = profileFlag(cmd)
 		provider, err := resolveProvider(t.repoURL, providerOverride)
 		if err != nil {
 			return err
@@ -112,6 +115,20 @@ Examples:
 		if err != nil {
 			return err
 		}
+		identity := deployAsIdentity(deployAs)
+		if identity == nil {
+			// An upsert without deploy_as deploys as the caller, so an update that omits the flag
+			// would move a trigger off its service principal. Reads show deploy_as only for a
+			// service principal other than the caller, so a trigger that deploys as another user
+			// still moves to the caller.
+			existing, err := lookupTrigger(ctx, api, t)
+			if err != nil {
+				return err
+			}
+			if existing != nil {
+				identity = existing.TriggerConfig.DabsDeploy.DeployAs
+			}
+		}
 		resp, err := api.UpsertWebhookTrigger(ctx, gitwebhooks.UpsertWebhookTrigger{
 			RepoURL:     t.repoURL,
 			GitProvider: provider,
@@ -120,22 +137,22 @@ Examples:
 				DabsDeploy: &gitwebhooks.DabsDeployTarget{
 					BundleYmlRepoPath: t.bundlePath,
 					DeploymentMode:    t.target,
-					DeployAs:          deployAsIdentity(deployAs),
+					DeployAs:          identity,
 				},
 			},
 		})
 		if err != nil {
-			return err
+			return withCredentialHint(err, t)
 		}
 
 		if root.OutputType(cmd) == flags.OutputJSON {
 			return cmdio.Render(ctx, resp)
 		}
-		identity := deployAs
-		if identity == "" {
-			identity = "you"
+		deploysAs := "you"
+		if identity != nil {
+			deploysAs = identity.ServicePrincipalClientID + identity.UserEmail
 		}
-		cmdio.LogString(ctx, fmt.Sprintf("Pushes to branch %s now deploy target %s as %s.\nTrigger ID: %s", branch, t.target, identity, resp.TriggerID))
+		cmdio.LogString(ctx, fmt.Sprintf("Pushes to branch %s now deploy target %s as %s.\nTrigger ID: %s", branch, t.target, deploysAs, resp.TriggerID))
 		return nil
 	}
 
@@ -182,4 +199,26 @@ func deployAsIdentity(deployAs string) *gitwebhooks.DeployAsIdentity {
 		return &gitwebhooks.DeployAsIdentity{ServicePrincipalClientID: deployAs}
 	}
 	return &gitwebhooks.DeployAsIdentity{UserEmail: deployAs}
+}
+
+// withCredentialHint adds the fix to an upsert error for a caller who has Git credentials, but none
+// for the repository's provider.
+func withCredentialHint(err error, t trigger) error {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok {
+		return err
+	}
+	info := apiErr.ErrorDetails().ErrorInfo
+	if info == nil || info.Reason != "GIT_CREDENTIAL_PROVIDER_MISMATCHED" {
+		return err
+	}
+	provider := info.Metadata["repositoryGitProvider"]
+	if provider == "" {
+		return err
+	}
+	return fmt.Errorf(`%w
+
+Add a Git credential for %s, then run this command again:
+  databricks git-credentials create %s %s --git-username <username> --personal-access-token <token>
+You can also do this in Settings > Linked accounts`, err, provider, shellquote.BashArg(provider), t.workspaceFlags())
 }

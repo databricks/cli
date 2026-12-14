@@ -163,7 +163,7 @@ func doCreateLikeApply(ctx context.Context, adapter *Adapter, state any) (id str
 		safe := IsRetrySafe(ctx, err)
 		repeated = repeated || safe
 		return safe
-	}, func() (string, error) {
+	}, func(ctx context.Context) (string, error) {
 		id, _, err := adapter.DoCreate(ctx, state)
 		return id, err
 	})

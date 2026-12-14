@@ -51,6 +51,7 @@ func (*ResourceSchema) RemapState(info *catalog.SchemaInfo) *SchemaState {
 		CustomMaxRetentionHours: info.CustomMaxRetentionHours,
 		Name:                    info.Name,
 		Properties:              info.Properties,
+		SecretStorage:           info.SecretStorage,
 		StorageRoot:             info.StorageRoot,
 		ForceSendFields:         utils.FilterFields[catalog.CreateSchema](info.ForceSendFields),
 		SchemaId:                info.SchemaId,
@@ -117,6 +118,7 @@ func makeUpdateSchema(id, newName string, config *catalog.CreateSchema) catalog.
 		NewName:                      newName,
 		Owner:                        "", // Not supported by DABs
 		Properties:                   config.Properties,
+		SecretStorage:                config.SecretStorage,
 		ForceSendFields:              utils.FilterFields[catalog.UpdateSchema](append(slices.Clone(schemaForceSend), config.ForceSendFields...), "EnablePredictiveOptimization", "NewName", "Owner"),
 	}
 }

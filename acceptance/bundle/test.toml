@@ -28,6 +28,12 @@ SuppressLines.warn_dms_transport = '^Warn: (Failed to (record|complete) deployme
 Old = '(?m)^Current Deployment Version: .*\n'
 New = ''
 
+# The version id that a recorded deploy stores in the job's deployment block,
+# which plan -v lists as a skipped change in the DMS run only.
+[[Repls]]
+Old = '(?m)^ *deployment\.version_id: .* \(skipped: auto\)\n'
+New = ''
+
 # User-agent:
 [[Repls]]
 Old = 'os/darwin'

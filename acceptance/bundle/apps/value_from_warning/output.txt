@@ -1,10 +1,16 @@
 
->>> [CLI] bundle validate
+>>> musterr [CLI] bundle validate
 Warning: Use 'value_from' instead of 'valueFrom'
   at resources.apps.myapp.config.env[0]
   in databricks.yml:12:13
 
 The field 'valueFrom' should be 'value_from' (snake_case). The 'valueFrom' field will be ignored.
+
+Error: app environment variable "MY_SECRET" must set value or value_from
+  at resources.apps.myapp.config.env[0]
+  in databricks.yml:11:13
+
+Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported
 
 Name: test-bundle
 Target: default
@@ -12,4 +18,4 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Found 1 warning
+Found 1 error and 1 warning

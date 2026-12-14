@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "destroy-get-status-500-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/destroy-get-status-500-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted

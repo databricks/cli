@@ -1,0 +1,9 @@
+size 12x3 cursor 3,0 visible=true alt=true
+row 00 |alt         |
+row 01 |            |
+row 02 |            |
+---
+size 12x3 cursor 4,0 visible=true alt=false
+row 00 |main        |
+row 01 |            |
+row 02 |            |

@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, TypedDict
 from databricks.bundles.core._transform import _transform
 from databricks.bundles.core._transform_to_json import _transform_to_json_value
 from databricks.bundles.core._variable import VariableOrOptional
+from databricks.bundles.materialization_sets._models.materialization_duration_warning_notification import (
+    MaterializationDurationWarningNotification,
+    MaterializationDurationWarningNotificationParam,
+)
 from databricks.bundles.materialization_sets._models.materialization_failure_notification import (
     MaterializationFailureNotification,
     MaterializationFailureNotificationParam,
@@ -25,6 +29,16 @@ class MaterializationNotifications:
     :meta private: [EXPERIMENTAL]
 
     Notifications for the jobs and pipelines that materialize features, one field per trigger.
+    """
+
+    on_duration_warning: VariableOrOptional[
+        MaterializationDurationWarningNotification
+    ] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Who to notify when a run takes longer than a threshold. Not supported for streaming
+    materialized features.
     """
 
     on_failure: VariableOrOptional[MaterializationFailureNotification] = None
@@ -51,6 +65,16 @@ class MaterializationNotifications:
 
 class MaterializationNotificationsDict(TypedDict, total=False):
     """"""
+
+    on_duration_warning: VariableOrOptional[
+        MaterializationDurationWarningNotificationParam
+    ]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] Who to notify when a run takes longer than a threshold. Not supported for streaming
+    materialized features.
+    """
 
     on_failure: VariableOrOptional[MaterializationFailureNotificationParam]
     """
