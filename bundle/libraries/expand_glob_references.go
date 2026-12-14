@@ -132,7 +132,7 @@ func expandLibraries(ctx context.Context, b *bundle.Bundle, p *structpath.PathNo
 
 func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p *structpath.PathNode, deps *[]string) diag.Diagnostics {
 	return expandSequence(ctx, b, p, deps, func(ctx context.Context, b *bundle.Bundle, ip *structpath.PathNode, path string) ([]string, string, diag.Diagnostics) {
-		if !IsLibraryLocal(path) {
+		if !IsEnvironmentDependencyLocal(path) {
 			return []string{path}, "", nil
 		}
 

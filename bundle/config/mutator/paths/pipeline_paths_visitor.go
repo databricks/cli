@@ -120,7 +120,7 @@ func VisitPipelineLibrariesPaths(root *config.Root, fn VisitFunc) error {
 		mode TranslateMode
 		skip func(string) bool
 	}{
-		{TranslateModeLocalRelativeWithPrefix, notLocalLibrary},
+		{TranslateModeLocalRelativeWithPrefix, notLocalEnvironmentDependency},
 		{TranslateModeEnvironmentPipFlag, noLocalPathInPipFlag},
 	} {
 		for _, name := range sortedKeys(root.Resources.Pipelines) {
