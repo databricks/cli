@@ -139,9 +139,13 @@ type FieldPlan struct {
 	// Climod is the field in climod's schema of the message that holds it.
 	Climod *sdkgo.Field
 
-	// GoType is the field's Go type, a scalar type or the climod key of an enum.
+	// GoType is the field's Go type, a scalar type or the climod key of an enum, or
+	// sdkGoTime for a timestamp.
 	GoType string
 }
+
+// sdkGoTime is sdk-go's timestamp type, core/types.Time, as a climod key.
+const sdkGoTime = "core/types.Time"
 
 // FlagKind is how a flag sets its field.
 type FlagKind int
@@ -155,6 +159,10 @@ const (
 
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
+
+	// FlagTimestamp is a string flag that the command parses into a timestamp field, as
+	// the legacy command parses it.
+	FlagTimestamp
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -482,8 +490,15 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if reason := wellKnownMismatch(fp); reason != "" {
 			return flag, reason
 		}
-		return flag, classicOnlyf(
-			"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
+		if !e.IsTimestamp {
+			return flag, classicOnlyf(
+				"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
+		}
+		// The classic SDK's protojson and sdk-go's types.Time send a timestamp in the
+		// same text: UTC, with 0, 3, 6 or 9 fractional digits. sdk-go refuses a few
+		// texts that protojson takes, which libs/sdkgo/KNOWN_DIFFERENCES.md lists.
+		flag.Kind = FlagTimestamp
+		flag.GoType = sdkGoTime
 	case len(e.Enum) > 0:
 		if reason := p.planEnum(&flag.FieldPlan); reason != "" {
 			return flag, reason
@@ -524,6 +539,11 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	sdkGo := goType(fp.Climod)
+	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeTimestamp {
+		return classicOnlyf("request field %s is a string in the classic SDK, "+
+			"which sends the text as given, and a timestamp in sdk-go, "+
+			"which sends it in UTC with 0, 3, 6 or 9 fractional digits", fp.Field.Name)
+	}
 	if classic == "" || classic != sdkGo {
 		if classic == "" {
 			classic = "non-scalar"
@@ -534,9 +554,10 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
-// wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
-// or a field mask. sdk-go's types for them are core/types.Time, Duration and
-// FieldMask[T], which the modular commands don't parse from a string yet.
+// wellKnownUnparsed ends the reason of a command whose input is a duration, a field mask,
+// or a timestamp in a positional argument. sdk-go's types for them are core/types.Time,
+// Duration and FieldMask[T], which the modular commands parse from a string only for a
+// timestamp flag.
 const wellKnownUnparsed = "which the modular path doesn't parse yet"
 
 // planEnum sets fp's Go type to its sdk-go enum, when the sdk-go field holds an enum
