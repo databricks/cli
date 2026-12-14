@@ -53,7 +53,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 === A history upload failure only warns the unbind, but fails its version
 
->>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 500 0 1
+>>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 500 0 3
 
 >>> [CLI] bundle deployment unbind kept
 Warn: Failed to record deployment history for unbind: recording operation for resources.jobs.kept: Fault injected by test.
