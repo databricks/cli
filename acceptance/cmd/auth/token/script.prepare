@@ -29,3 +29,14 @@ setup_test_token_cache() {
 }
 ENDCACHE
 }
+
+musterr_json_stdout() {
+    musterr "$@" > ./home/stdout 2> ./home/stderr
+    if [ -s ./home/stderr ]; then
+        >&2 printf "Expected empty stderr, got:\n"
+        >&2 cat ./home/stderr
+        exit 1
+    fi
+    cat ./home/stdout
+    printf 'Exit code: %s\n' "$MUSTERR_EXIT_CODE"
+}

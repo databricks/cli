@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.0/policy-families/{id}"
+Response.Body = '''
+{
+  "policy_family_id": "personal-vm",
+  "name": "Personal Compute",
+  "description": "Use with small-to-medium data or libraries like pandas and scikit-learn.",
+  "definition": "{\"node_type_id\": {\"type\": \"allowlist\", \"values\": [\"r5d.large\"]}}"
+}
+'''

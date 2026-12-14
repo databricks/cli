@@ -1,0 +1,28 @@
+
+=== interactive install in HOME skips the scope prompt and opens the global agent picker
+
+>>> ptytest --timeout 20s -- [CLI] aitools install
+--- snapshot: global-agent-picker (120x40) ---
+Detecting coding agents...
+  Claude Code      not found
+  Cursor           skills
+  Codex CLI        not found
+  OpenCode         not found
+  GitHub Copilot   not found
+  Antigravity      not found
+  Pi               not found
+  Gemini CLI       not found
+  Goose            not found
+  Kiro             not found
+┃ Select agents to set up (global scope)
+┃ space to toggle, enter to install, esc to cancel
+┃   • Claude Code  not found
+┃ > ✓ Cursor  skills
+┃   • Codex CLI  not found
+┃   • OpenCode  not found
+┃   • GitHub Copilot  not found
+┃   • Antigravity  not found
+┃   • Pi  not found
+┃   • Gemini CLI  not found
+--- end snapshot ---
+exit signal: SIGKILL

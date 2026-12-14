@@ -8,7 +8,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> fault.py GET /api/2.0/bundle/deployments/* 500 0 1
 
->>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle plan
+>>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle plan -q
 update jobs.foo
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

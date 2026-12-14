@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
 // Apply deploys every node in plan, respecting dependency order. When reportApplied
@@ -48,6 +49,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 	b.StateDB.AssertOpenedForWrite()
 	b.RemoteStateCache.Clear()
+	ctx = dresources.WithPlannedNames(ctx, b.plannedNames(plan))
 
 	g, err := makeGraph(plan)
 	if err != nil {
@@ -260,4 +262,27 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// plannedNames collects the names of the jobs and pipelines that plan creates or updates, for
+// create recovery (see dresources.WithPlannedNames).
+func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.PlannedNames {
+	names := dresources.NewPlannedNames()
+	for resourceKey, entry := range plan.Plan {
+		if entry.Action == deployplan.Skip || entry.Action == deployplan.Delete {
+			continue
+		}
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			continue
+		}
+		_, nameIsRef := sv.Refs["name"]
+		switch v := sv.Value.(type) {
+		case *jobs.JobSettings:
+			names.Add("jobs", v.Name, !nameIsRef)
+		case *dresources.PipelineState:
+			names.Add("pipelines", v.Name, !nameIsRef)
+		}
+	}
+	return names
 }

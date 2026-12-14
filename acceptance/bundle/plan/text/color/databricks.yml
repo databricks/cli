@@ -1,0 +1,39 @@
+bundle:
+  name: plan-text-color
+
+resources:
+  jobs:
+    etl:
+      name: etl
+      description: Nightly ETL for sales data
+      max_concurrent_runs: 1
+      tags:
+        owner: alice # REMOVE
+        #ADD#team: data
+    #ADD#nightly:
+    #ADD#  name: nightly
+    retired: # REMOVE
+      name: retired # REMOVE
+
+  pipelines:
+    events:
+      name: events
+      storage: dbfs:/pipelines/events
+      libraries:
+        - notebook:
+            path: /Workspace/Shared/events
+
+  apps:
+    portal:
+      name: portal
+      source_code_path: ./app
+      user_api_scopes: [sql, files.files]
+
+  catalogs:
+    sales:
+      name: sales_dev
+
+  schemas:
+    orders:
+      catalog_name: ${resources.catalogs.sales.name}
+      name: orders

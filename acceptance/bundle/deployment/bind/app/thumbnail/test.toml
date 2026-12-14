@@ -1,3 +1,4 @@
+Badness = "bind records the hash of the config's thumbnail_path image in state without uploading it: the deploy after bind plans no change and sends no PATCH .../thumbnail, so the app never gets the thumbnail (thumbnail_url stays unset). Bind, or the next deploy, should upload it, as a deploy that creates the app does."
 Cloud = true
 RecordRequests = true
 Ignore = [".databricks", "databricks.yml"]
