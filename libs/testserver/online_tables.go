@@ -19,6 +19,16 @@ func (s *FakeWorkspace) OnlineTablesCreate(req Request) Response {
 		}
 	}
 
+	if _, exists := s.OnlineTables[table.Name]; exists {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "RESOURCE_ALREADY_EXISTS",
+				"message":    fmt.Sprintf("Online table '%s' already exists", table.Name),
+			},
+		}
+	}
+
 	// A new online table is PROVISIONING until Unity Catalog has created it.
 	table.UnityCatalogProvisioningState = catalog.ProvisioningInfoStateProvisioning
 	s.OnlineTables[table.Name] = table

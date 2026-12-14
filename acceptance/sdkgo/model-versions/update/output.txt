@@ -8,7 +8,7 @@
     }
   ],
   "catalog_name": "main",
-  "comment": "setup",
+  "comment": "updated",
   "model_name": "mymodel",
   "schema_name": "default",
   "source": "dbfs:/tmp/model",
@@ -25,7 +25,7 @@
     }
   ],
   "catalog_name": "main",
-  "comment": "setup",
+  "comment": "updated",
   "model_name": "mymodel",
   "schema_name": "default",
   "source": "dbfs:/tmp/model",
