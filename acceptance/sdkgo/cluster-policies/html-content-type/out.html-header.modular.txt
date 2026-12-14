@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies list -o json
+Error: received HTML response instead of JSON

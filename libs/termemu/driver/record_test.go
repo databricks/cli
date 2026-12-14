@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"context"
 	"io"
 	"os"
 	"strings"
@@ -90,6 +91,36 @@ func TestRecorderSamplesFramesWithoutAWait(t *testing.T) {
 	assert.Contains(t, texts[1], "one")
 	assert.NotContains(t, texts[1], "two")
 	assert.Contains(t, texts[2], "two")
+}
+
+// The frame a wait matched is recorded before the wait returns, so the key the run
+// sends next follows the screen it answered. The recorder's own sampler is stopped
+// here, so only the wait can record the frame before the key.
+func TestRecorderRecordsTheFrameAWaitMatched(t *testing.T) {
+	term := termfake.New(t, 20, 3)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	rec := Record(ctx, term)
+	d, err := New(term, Options{Recorder: rec, NoFrameTimeout: time.Second})
+	require.NoError(t, err)
+
+	term.Emit("ready\r\n")
+	_, err = d.Wait(t.Context(), "ready", WaitOptions{Timeout: time.Second})
+	require.NoError(t, err)
+	require.NoError(t, d.Type(t.Context(), "x"))
+
+	got := rec.Stop()
+	var order []string
+	for _, ev := range got.Events {
+		switch ev.Kind {
+		case EventFrame:
+			order = append(order, "frame:"+strings.TrimSpace(ev.Frame.Text()))
+		case EventInput:
+			order = append(order, "input:"+string(ev.Input))
+		case EventResize, EventSignal, EventExit, EventMark:
+		}
+	}
+	assert.Equal(t, []string{"frame:", "frame:ready", "input:x"}, order)
 }
 
 // A frame that shows what the last frame showed is dropped, so a program that redraws
