@@ -35,8 +35,17 @@ title "so the create is rejected"
 render streaming-only.yml.tmpl
 trace musterr $CLI bundle deploy
 
-# The refusal stops the set's create but not the feature's, so the next phase needs a clean slate.
-$CLI bundle destroy --auto-approve > /dev/null
+title "Adding notifications to an existing streaming-only member is rejected too"
+grep -v '# STREAMING_ONLY_NOTIFICATIONS' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
+trace $CLI bundle deploy
+render streaming-only.yml.tmpl
+trace musterr $CLI bundle plan -o json
+trace musterr $CLI bundle deploy
+# Restore valid config so the deployed streaming-only resources can be removed.
+grep -v '# STREAMING_ONLY_NOTIFICATIONS' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
+trace $CLI bundle destroy --auto-approve
 
 title "A sawtooth feature's notifications apply to its batch materializations, so the create"
 title "succeeds and stores them on the batch members alone, stripping the streaming member's"
@@ -51,10 +60,19 @@ trace $CLI bundle deploy --auto-approve
 trace $CLI bundle plan -o json > out.plan.json
 trace set_action
 
-title "Changing only the streaming member's notifications still plans nothing"
+title "Streaming recipients must agree with the batch members, even on redeploy"
 update_file.py databricks.yml 'oncall@example.com # STREAMING_NOTIFICATION' 'streaming@example.com # STREAMING_NOTIFICATION'
-trace $CLI bundle plan -o json > out.plan.json
-trace set_action
-trace notification_changes
+trace musterr $CLI bundle plan -o json
+trace musterr $CLI bundle deploy
 
-rm -f out.plan.json
+title "The API also rejects mismatched notifications on create and update"
+$CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | jq '{
+    materialized_features: [.materialized_features[] | {feature_name, online_store_config, streaming_mode, notifications}]
+} | .materialized_features |= map(
+    if .streaming_mode != null then .notifications.on_failure.email_addresses = ["streaming@example.com"] else . end
+)' > out.request.json
+trace musterr $CLI feature-engineering create-materialization-set --json @out.request.json 2>&1 | contains.py 'All batch materialized features in one request must specify the same notifications.'
+trace musterr $CLI feature-engineering update-materialization-set "$(read_id.py set1)" '*' --json @out.request.json 2>&1 | contains.py 'All batch materialized features in one request must specify the same notifications.'
+
+update_file.py databricks.yml 'streaming@example.com # STREAMING_NOTIFICATION' 'oncall@example.com # STREAMING_NOTIFICATION'
+rm -f out.plan.json out.request.json

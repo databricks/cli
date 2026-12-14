@@ -83,9 +83,10 @@ const reasonMemberAdded = "member_added"
 // one only in case.
 const reasonFeatureNameCaseOnly = "feature_name_case_only"
 
-// OverrideChangeDesc plans a member removed from the set as an update and a member the deployed
-// set lacks as a recreate, skips a member's feature name that differs only in case, and suppresses
-// the drift left behind by an ignore_remote_changes rule that cannot fire.
+const reasonStreamingNotificationsNotReturned = "streaming_notifications_not_returned"
+
+// OverrideChangeDesc classifies membership changes and suppresses case-only names,
+// input-only destinations, and validated streaming notifications omitted on read.
 func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, change *ChangeDesc, remote *ml.MaterializationSet) error {
 	// The immutable field rules also match a whole member, materialized_features[member=...], and
 	// the whole list, materialized_features, because the matcher truncates a longer pattern. The
@@ -123,7 +124,7 @@ func (*ResourceMaterializationSet) OverrideChangeDesc(ctx context.Context, path 
 			name, value := resources.MaterializedFeatureMemberKey(member)
 			if member.StreamingMode != nil && member.Notifications == nil && name == keyName && value == keyValue {
 				change.Action = deployplan.Skip
-				change.Reason = "streaming_notifications_not_returned"
+				change.Reason = reasonStreamingNotificationsNotReturned
 				return nil
 			}
 		}

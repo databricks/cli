@@ -10,6 +10,8 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/featureengineering"
+	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 )
@@ -99,6 +101,28 @@ func (m *normalizeMaterializationSetMaterializedFeatureMembers) Apply(_ context.
 
 		if duplicate := duplicateMemberKeyDiagnostic(b, setKey, set.MaterializedFeatures); duplicate != nil {
 			diags = diags.Append(*duplicate)
+		}
+		// Compare referenced feature names with literals without changing deployment references.
+		members := slices.Clone(set.MaterializedFeatures)
+		for i, member := range members {
+			if path, ok := structpath.PureReferenceToPath(member.FeatureName); ok {
+				value, err := structaccess.Get(&b.Config, path)
+				if err != nil {
+					return diags.Extend(diag.FromErr(err))
+				}
+				name, ok := value.(string)
+				if !ok {
+					return diags.Extend(diag.Errorf("feature_name reference %q must resolve to a string", member.FeatureName))
+				}
+				members[i].FeatureName = name
+			}
+		}
+		if i, err := featureengineering.ValidateMaterializationSetNotifications(members); err != nil {
+			path := structpath.NewPath(nil, "resources", "materialization_sets", setKey, "materialized_features", i, "notifications")
+			invalid := diag.Errorf("Invalid notifications for feature '%s': %s", set.MaterializedFeatures[i].FeatureName, err)
+			invalid[0].Paths = []*structpath.PathNode{path}
+			invalid[0].Locations = b.Config.GetLocationsOf(path)
+			diags = diags.Extend(invalid)
 		}
 	}
 

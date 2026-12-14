@@ -267,7 +267,7 @@ func TestMaterializationSetStreamingNotificationChanges(t *testing.T) {
 				t.Context(), path, change, test.remote))
 			assert.Equal(t, test.action, change.Action)
 			if test.action == deployplan.Skip {
-				assert.Equal(t, "streaming_notifications_not_returned", change.Reason)
+				assert.Equal(t, reasonStreamingNotificationsNotReturned, change.Reason)
 			}
 		})
 	}

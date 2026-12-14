@@ -35,11 +35,11 @@ resources:
             table_name_prefix: stream_$UNIQUE_NAME
           streaming_mode:
             mode: STREAMING_MODE_TYPE_RTM
-          notifications:
-            on_failure:
-              email_addresses:
-                - oncall@example.com
-            on_duration_warning:
-              threshold: 3600s
-              email_addresses:
-                - oncall@example.com
+          notifications: # STREAMING_ONLY_NOTIFICATIONS
+            on_failure: # STREAMING_ONLY_NOTIFICATIONS
+              email_addresses: # STREAMING_ONLY_NOTIFICATIONS
+                - oncall@example.com # STREAMING_ONLY_NOTIFICATIONS
+            on_duration_warning: # STREAMING_ONLY_NOTIFICATIONS
+              threshold: 3600s # STREAMING_ONLY_NOTIFICATIONS
+              email_addresses: # STREAMING_ONLY_NOTIFICATIONS
+                - oncall@example.com # STREAMING_ONLY_NOTIFICATIONS

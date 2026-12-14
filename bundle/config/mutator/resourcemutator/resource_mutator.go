@@ -155,7 +155,7 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		ExpandPipelineGlobPaths(),
 
 		// Reads (typed): resources.materialization_sets.*.materialized_features
-		// Rejects a set listing two materialized features with the same member key
+		// Rejects duplicate member keys and invalid notification settings
 		NormalizeMaterializationSetMaterializedFeatureMembers(),
 
 		// Reads (dynamic): resources.jobs.*.job_clusters (reads job clusters to merge)

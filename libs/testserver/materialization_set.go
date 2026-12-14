@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/libs/featureengineering"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 )
 
@@ -113,43 +114,10 @@ func validateSingleCronScheduleMode(members []ml.MaterializedFeature) *Response 
 	return nil
 }
 
-// featureMaterializedByBatch reports whether any member of the feature materializes on the batch
-// path: a non-streaming trigger or an offline-store destination. A member's notifications apply to
-// that materialization, not the streaming one.
-func featureMaterializedByBatch(members []ml.MaterializedFeature) bool {
-	for _, member := range members {
-		if member.StreamingMode == nil || member.OfflineStoreConfig != nil {
-			return true
-		}
-	}
-	return false
-}
-
-// validateStreamingMemberNotifications mirrors the create and update rule that a streaming member
-// may carry notifications only when its feature is also materialized by batch, which is what they
-// would apply to.
-func validateStreamingMemberNotifications(members []ml.MaterializedFeature) *Response {
-	membersByFeature := map[string][]ml.MaterializedFeature{}
-	var featureOrder []string
-	for _, member := range members {
-		if _, seen := membersByFeature[member.FeatureName]; !seen {
-			featureOrder = append(featureOrder, member.FeatureName)
-		}
-		membersByFeature[member.FeatureName] = append(membersByFeature[member.FeatureName], member)
-	}
-	for _, featureName := range featureOrder {
-		if featureMaterializedByBatch(membersByFeature[featureName]) {
-			continue
-		}
-		for _, member := range membersByFeature[featureName] {
-			if member.StreamingMode == nil || member.Notifications == nil {
-				continue
-			}
-			response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
-				fmt.Sprintf("Notifications are not supported for streaming materialization of "+
-					"feature '%s'.", featureName))
-			return &response
-		}
+func validateMemberNotifications(members []ml.MaterializedFeature) *Response {
+	if _, err := featureengineering.ValidateMaterializationSetNotifications(members); err != nil {
+		response := materializationSetError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", err.Error())
+		return &response
 	}
 	return nil
 }
@@ -391,7 +359,7 @@ func (s *FakeWorkspace) MaterializationSetsCreate(req Request) Response {
 	if bad := validateSingleCronScheduleMode(set.MaterializedFeatures); bad != nil {
 		return *bad
 	}
-	if bad := validateStreamingMemberNotifications(set.MaterializedFeatures); bad != nil {
+	if bad := validateMemberNotifications(set.MaterializedFeatures); bad != nil {
 		return *bad
 	}
 	set.MaterializationSetId = nextUUID()
@@ -712,7 +680,7 @@ func (s *FakeWorkspace) MaterializationSetsUpdate(req Request, setID string) Res
 			fmt.Sprintf("Updating materialization set '%s' with no materialized features is not "+
 				"supported. Delete the set instead.", setID))
 	}
-	if bad := validateStreamingMemberNotifications(requested.MaterializedFeatures); bad != nil {
+	if bad := validateMemberNotifications(requested.MaterializedFeatures); bad != nil {
 		return *bad
 	}
 
