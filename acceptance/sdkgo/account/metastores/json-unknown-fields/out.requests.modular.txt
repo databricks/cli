@@ -1,0 +1,12 @@
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1",
+  "body": {
+    "metastore_id": "metastore-1",
+    "metastore_info": {
+      "owner": "admins"
+    }
+  }
+}

@@ -319,6 +319,47 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 	return cm, ""
 }
 
+// planService returns the plan of each method of service s that can call the modular Go
+// SDK, and why each other method can't. The group's mapping holds one schema for each
+// sdk-go message, so a method that leaves other fields out of one than an earlier method
+// does is classic-only.
+func (p *modularPlanner) planService(
+	s *ServiceJSON,
+) (map[*MethodJSON]*ModularPlan, map[*MethodJSON]classicOnly) {
+	plans := map[*MethodJSON]*ModularPlan{}
+	reasons := map[*MethodJSON]classicOnly{}
+	omits := map[string][]string{}
+	for _, m := range s.Methods {
+		plan, reason := p.plan(s, m)
+		if reason == "" {
+			reason = conflictingOmits(omits, plan.JSONOmits)
+		}
+		if reason != "" {
+			reasons[m] = reason
+			continue
+		}
+		maps.Copy(omits, plan.JSONOmits)
+		plans[m] = plan
+	}
+	return plans, reasons
+}
+
+// conflictingOmits returns why omits leaves other fields out of an sdk-go message than
+// earlier does, or "".
+func conflictingOmits(earlier, omits map[string][]string) classicOnly {
+	for _, key := range slices.Sorted(maps.Keys(omits)) {
+		if prev, ok := earlier[key]; ok && !slices.Equal(prev, omits[key]) {
+			return differentClassicFields(key)
+		}
+	}
+	return ""
+}
+
+func differentClassicFields(climodKey string) classicOnly {
+	return classicOnlyf(
+		"sdk-go's %s stands for classic messages with different fields", climodKey)
+}
+
 // plan returns how method m of service s calls the modular Go SDK, or why it can't.
 func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, classicOnly) {
 	// A hook can change anything about the command, so the modular path needs its own,
@@ -678,7 +719,8 @@ func (p *modularPlanner) field(schema, name string) *sdkgo.Field {
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or "".
 // Unless lacks is nil, it records in it, for each climod schema that it compares, the
-// fields that its classic schema lacks.
+// fields that its classic schema lacks, and returns a reason when one climod schema stands
+// for classic schemas with different fields.
 func (p *modularPlanner) missing(
 	kind, classicKey, climodKey string, lacks map[string][]string,
 ) classicOnly {
@@ -711,8 +753,7 @@ func (p *modularPlanner) walk(
 		// The group's mapping holds one schema for each sdk-go message, so it can't leave
 		// out other fields where the message stands for another classic one.
 		if prev, ok := lacks[climodKey]; ok && !slices.Equal(prev, extra) {
-			return classicOnlyf(
-				"sdk-go's %s stands for classic messages with different fields", climodKey)
+			return differentClassicFields(climodKey)
 		}
 		lacks[climodKey] = extra
 	}

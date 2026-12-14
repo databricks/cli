@@ -314,7 +314,7 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 
 // gadgetMapping returns a service whose command decodes --json into widgets/v1.Gadget,
 // which holds a part, and leaves omits out of the mapping, with the climod document.
-func gadgetMapping(omits ...map[string][]string) (*ServiceJSON, *climodDoc) {
+func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
 	doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{
 		"widgets/v1.Gadget": {Fields: map[string]*sdkgo.Field{
 			"name": str("Name"),
@@ -322,31 +322,19 @@ func gadgetMapping(omits ...map[string][]string) (*ServiceJSON, *climodDoc) {
 		}},
 		"widgets/v1.Part": {Fields: map[string]*sdkgo.Field{"label": str("Label")}},
 	}}
-	s := &ServiceJSON{Name: "Widgets"}
-	for _, o := range omits {
-		plan := &ModularPlan{JSONSchema: "widgets/v1.Gadget", JSONOmits: o}
-		s.Methods = append(s.Methods, &MethodJSON{Modular: &ModularJSON{ModularPlan: plan}})
+	plan := &ModularPlan{
+		JSONSchema: "widgets/v1.Gadget",
+		JSONOmits:  map[string][]string{"widgets/v1.Gadget": {"part"}},
 	}
-	return s, doc
-}
-
-func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
-	s, doc := gadgetMapping(map[string][]string{"widgets/v1.Gadget": {"part"}})
+	s := &ServiceJSON{Name: "Widgets", Methods: []*MethodJSON{
+		{Modular: &ModularJSON{ModularPlan: plan}},
+	}}
 	src, err := renderMapping(s, doc)
 	require.NoError(t, err)
 	assert.Contains(t, string(src), `"name": {Go: "Name", Pointer: true, Type: "string"},`)
 	// The message of the omitted field is left out too.
 	assert.NotContains(t, string(src), "part")
 	assert.NotContains(t, string(src), "Part")
-}
-
-func TestRenderMappingNeedsTheSameOmitsForEachMessage(t *testing.T) {
-	s, doc := gadgetMapping(
-		map[string][]string{"widgets/v1.Gadget": {"part"}},
-		map[string][]string{"widgets/v1.Gadget": nil},
-	)
-	_, err := renderMapping(s, doc)
-	assert.EqualError(t, err, "commands of Widgets leave different fields out of widgets/v1.Gadget")
 }
 
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {

@@ -498,6 +498,67 @@ func TestPlanNeedsOneClassicMessageForEachMessage(t *testing.T) {
 		"sdk-go's widgets/v1.Part stands for classic messages with different fields"), reason)
 }
 
+// Create reaches widgets/v1.Part through a classic message with label, and replace through
+// one without it, so the group's mapping can't serve both: the later command is
+// classic-only.
+func TestPlanServiceKeepsALaterConflictingCommandClassicOnly(t *testing.T) {
+	p := testPlanner()
+	cm := &climodMethod{
+		JoinKey:      "PUT /api/2.0/widgets/{}",
+		PathParams:   []string{"id"},
+		Package:      "github.com/databricks/sdk-go/widgets/v1",
+		Constructor:  "NewClient",
+		Method:       "ReplaceWidget",
+		Request:      "widgets/v1.ReplaceWidgetRequest",
+		Response:     "widgets/v1.Widget",
+		RequestJSON:  true,
+		ResponseJSON: true,
+	}
+	p.climod.Methods["widgets/v1.ReplaceWidget"] = cm
+	p.byKey[cm.JoinKey] = cm
+	p.climod.Schemas[cm.Request] = &sdkgo.Schema{Fields: map[string]*sdkgo.Field{
+		"id": str("Id"),
+		"parts": {
+			Go:    "Parts",
+			Type:  sdkgo.JSONTypeArray,
+			Items: sdkgo.JSONTypeObject,
+			Ref:   "widgets/v1.Part",
+		},
+	}}
+	p.classic["compute.ReplaceWidget"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{
+			"parts": {ItemsRef: "compute.ReplacePart"},
+		},
+	}
+	p.classic["compute.ReplacePart"] = &clijson.SchemaJSON{}
+	id := idField()
+	replace := &MethodJSON{
+		Name:       "Replace",
+		Verb:       "PUT",
+		Path:       "/api/2.0/widgets/{id}",
+		CanUseJson: true,
+		Request:    &EntityJSON{PascalName: "ReplaceWidget"},
+		Response:   &EntityJSON{PascalName: "Widget"},
+		AllFields: []*FieldJSON{
+			id,
+			{Name: "parts", Entity: &EntityJSON{ArrayValue: &EntityJSON{IsObject: true}}},
+		},
+		RequiredPositionalArguments: []*FieldJSON{id},
+	}
+	create := createWidgetWithoutTimestamp()
+
+	// Each command plans on its own.
+	_, reason := p.plan(testService(), replace)
+	require.Empty(t, reason)
+
+	plans, reasons := p.planService(testService(create, replace))
+	require.Contains(t, plans, create)
+	assert.NotContains(t, plans, replace)
+	assert.Equal(t, classicOnly(
+		"sdk-go's widgets/v1.Part stands for classic messages with different fields"),
+		reasons[replace])
+}
+
 func TestPlanReasons(t *testing.T) {
 	testCases := []struct {
 		name    string
