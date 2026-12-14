@@ -1,10 +1,12 @@
 package testserver
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestPolicyAttribute(t *testing.T) {
@@ -55,4 +57,31 @@ func TestClusterComplianceViolations(t *testing.T) {
 		"spark_version":    `must be 15.4 (is "13.3")`,
 		"custom_tags.Team": "must be eng (is not set)",
 	}, compliance.Violations)
+}
+
+func TestClusterComplianceEnforceKeepsSentZeroValues(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test.test", "token")
+	workspace.ClusterPolicies["p"] = compute.Policy{
+		PolicyId:   "p",
+		Definition: `{"spark_version": {"type": "fixed", "value": "15.4"}, "enable_elastic_disk": {"type": "fixed", "value": false}, "autoscale.min_workers": {"type": "fixed", "value": 1}}`,
+	}
+	// The cluster sends enable_elastic_disk and autoscale.max_workers, which are zero.
+	workspace.Clusters["c"] = compute.ClusterDetails{
+		ClusterId:       "c",
+		PolicyId:        "p",
+		SparkVersion:    "13.3",
+		State:           compute.StateTerminated,
+		Autoscale:       &compute.AutoScale{MaxWorkers: 0, ForceSendFields: []string{"MaxWorkers"}},
+		ForceSendFields: []string{"EnableElasticDisk"},
+	}
+
+	enforced := workspace.ClusterComplianceEnforce(Request{Body: []byte(`{"cluster_id": "c"}`)})
+	require.Equal(t, 0, enforced.StatusCode)
+
+	compliance := workspace.clusterCompliance(workspace.Clusters["c"])
+	assert.True(t, compliance.IsCompliant)
+	assert.Empty(t, compliance.Violations)
+	raw, err := json.Marshal(workspace.Clusters["c"])
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"autoscale": {"max_workers": 0, "min_workers": 1}, "cluster_id": "c", "enable_elastic_disk": false, "policy_id": "p", "spark_version": "15.4", "state": "TERMINATED"}`, string(raw))
 }
