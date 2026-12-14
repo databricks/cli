@@ -12,8 +12,8 @@ import (
 // selection once it runs. An invalid value builds the legacy command, which fails with
 // selectModular's error before it sends a request. Both build one runnable command
 // without subcommands, such as a generated method's, whose own hooks they set: NewCommand
-// wraps its PreRunE and, for a modular command, its RunE (to render sdk-go API and
-// transport errors as the CLI prints classic ones), which hooks set later would replace.
+// wraps its PreRunE and, for a modular command, its RunE (to give a body that isn't JSON
+// the classic decode error), which hooks set later would replace.
 func NewCommand(
 	ctx context.Context,
 	group string,
@@ -55,7 +55,7 @@ func newCommand(
 		runE := cmd.RunE
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
 			cmd.SetContext(withDecodeErrorSlot(cmd.Context()))
-			return formatCommandError(cmd.Context(), runE(cmd, args))
+			return replaceDecodeError(cmd.Context(), runE(cmd, args))
 		}
 	}
 	return cmd

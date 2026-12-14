@@ -454,7 +454,8 @@ func resultOf(value string, err error) callResult {
 }
 
 // modularResult returns the callResult of call, a call through sdk-go, on the context that
-// NewCommand gives a modular command, whose error it formats as NewCommand does.
+// NewCommand gives a modular command, whose error it formats as NewCommand and root.Execute
+// do.
 func modularResult(
 	t *testing.T,
 	w *databricks.WorkspaceClient,
@@ -462,7 +463,10 @@ func modularResult(
 ) callResult {
 	ctx := withDecodeErrorSlot(t.Context())
 	value, err := call(ctx, w)
-	return resultOf(value, formatCommandError(ctx, err))
+	if err != nil {
+		err = DescribeAPIError(UnwrapTransportError(replaceDecodeError(ctx, err)))
+	}
+	return resultOf(value, err)
 }
 
 func TestOptionsReturnResponseBodyLikeClassic(t *testing.T) {
