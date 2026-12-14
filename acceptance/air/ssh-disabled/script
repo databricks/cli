@@ -2,4 +2,4 @@ title "a workspace without interactive sessions fails before any upload or secre
 musterr trace $CLI air ssh -f valid.yaml
 
 title "only the config check reached the workspace"
-trace print_requests.py --get //api | jq -r '.method + " " + .path'
+trace print_requests.py --get --summary //api

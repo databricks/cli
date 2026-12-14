@@ -41,8 +41,8 @@ func TestCleanupEndedSessions(t *testing.T) {
 	endedFiles := writeSessionFiles(t, home, "air-ssh-ended")
 	liveFiles := writeSessionFiles(t, home, "air-ssh-live")
 	startingFiles := writeSessionFiles(t, home, "air-ssh-starting")
-	// Its scope is already gone, for example deleted from another machine.
-	orphanFiles := writeSessionFiles(t, home, "air-ssh-orphan")
+	// No scope here: the session may be live in another workspace, so its files stay.
+	elsewhereFiles := writeSessionFiles(t, home, "air-ssh-elsewhere")
 	otherFiles := writeSessionFiles(t, home, "my-cluster")
 
 	m := mocks.NewMockWorkspaceClient(t)
@@ -66,22 +66,19 @@ func TestCleanupEndedSessions(t *testing.T) {
 
 	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", func(_ context.Context, runID int64) bool { return runID == 1 })
 
-	for _, p := range append(endedFiles, orphanFiles...) {
+	for _, p := range endedFiles {
 		assert.NoFileExists(t, p)
 	}
-	for _, p := range append(append(liveFiles, startingFiles...), otherFiles...) {
+	for _, p := range append(append(append(liveFiles, startingFiles...), otherFiles...), elsewhereFiles...) {
 		assert.FileExists(t, p)
 	}
 }
 
 func TestRecordSessionRun(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
-	secrets := m.GetMockSecretsAPI()
-	keep := secrets.EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "keep-run", StringValue: "true"}).Return(nil).Call
-	// The run ID goes last, so a scope the cleanup can delete has everything recorded.
-	secrets.EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "run-id", StringValue: "42"}).Return(nil).NotBefore(keep)
+	m.GetMockSecretsAPI().EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "run-id", StringValue: "42"}).Return(nil)
 
-	require.NoError(t, RecordSessionRun(t.Context(), m.WorkspaceClient, "s", 42, true))
+	require.NoError(t, RecordSessionRun(t.Context(), m.WorkspaceClient, "s", 42))
 }
 
 // A scope that can't be deleted keeps its session's local files, which still match it.

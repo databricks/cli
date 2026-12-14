@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -280,7 +280,7 @@ func TestRunStillUp(t *testing.T) {
 
 // sessionCalls records what runSSHSession did to the workspace and the tunnel.
 type sessionCalls struct {
-	submitted, canceled, deleted, recorded []string
+	submitted, canceled, deleted, deletedLocal, recorded []string
 }
 
 // sessionFixture is a workspace whose runs/cancel and runs/get answer for run 42, and a fake
@@ -313,11 +313,14 @@ func sessionFixtureInState(t *testing.T, calls *sessionCalls, connectErr error, 
 			calls.deleted = append(calls.deleted, scope)
 		},
 		NotConnected: func(error) bool { return notConnected },
-		RecordRun: func(_ context.Context, _ *databricks.WorkspaceClient, scope string, runID int64, keepRun bool) error {
-			calls.recorded = append(calls.recorded, fmt.Sprintf("%s=%d keep=%t", scope, runID, keepRun))
+		RecordRun: func(_ context.Context, _ *databricks.WorkspaceClient, scope string, runID int64) error {
+			calls.recorded = append(calls.recorded, fmt.Sprintf("%s=%d", scope, runID))
 			return nil
 		},
 		CleanupEnded: func(context.Context, *databricks.WorkspaceClient) {},
+		DeleteLocal: func(_ context.Context, session string) {
+			calls.deletedLocal = append(calls.deletedLocal, session)
+		},
 	}
 }
 
@@ -373,11 +376,11 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			name:       "user left the session",
 			connectErr: sessionEnded,
 			wantErr:    sessionEnded,
-			want:       sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
+			want:       sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
 		},
 		{
 			name: "user left cleanly",
-			want: sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
+			want: sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
 		},
 		{
 			// --time-limit keeps the run, for the work the user left in it.
@@ -385,20 +388,20 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			server:     SSHServer{TimeLimitSet: true},
 			connectErr: sessionEnded,
 			wantErr:    sessionEnded,
-			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=true"}},
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
 		},
 		{
 			// A dropped connection keeps the run, whose work may still be there.
 			name:       "connection dropped",
 			connectErr: dropped,
 			wantErr:    dropped,
-			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=false"}},
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
 		},
 		{
 			// An IDE reconnects through its own ProxyCommand, so its run stays.
 			name:   "IDE session",
 			server: SSHServer{IDE: "vscode"},
-			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=false"}},
+			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
 		},
 		{
 			name:      "submit fails",
@@ -411,7 +414,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			connectErr:   errors.New("the SSH server did not start within 1h0m0s"),
 			notConnected: true,
 			wantErr:      errors.New("the SSH server did not start within 1h0m0s"),
-			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
+			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
 		},
 		{
 			// The run ended on its own, for example an image without sshd: nothing to cancel.
@@ -420,7 +423,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			connectErr:   errors.New("run 42 ended (FAILED)"),
 			notConnected: true,
 			wantErr:      errors.New("run 42 ended (FAILED)"),
-			want:         sessionCalls{submitted: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42 keep=false"}},
+			want:         sessionCalls{submitted: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -476,22 +479,37 @@ func TestRunSSHSessionDisabledWorkspaceCreatesNothing(t *testing.T) {
 	assert.Equal(t, sessionCalls{}, calls)
 }
 
-// Closing the terminal (SIGHUP) ends ssh with a signal, not 255, but the user didn't choose to
-// leave: the run's work may still be there, so it stays.
-func TestRunSSHSessionClosedTerminalKeepsTheRun(t *testing.T) {
-	var calls sessionCalls
-	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
-	w, tunnel := sessionFixture(t, &calls, nil, false)
-	killed := exitError(t, 1)
-	tunnel.Connect = func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
-		cancel()
-		return killed
+// Closing the terminal (SIGHUP) or a kill (SIGTERM) ends ssh with a signal, not 255, but the user
+// didn't choose to leave: the run's work may still be there, so it stays. A Ctrl-C that reaches
+// the CLI, as with a remote command and no tty, is the user leaving.
+func TestRunSSHSessionSignalAfterConnecting(t *testing.T) {
+	kept := sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}}
+	ended := sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}}
+	for _, tc := range []struct {
+		name string
+		sig  os.Signal
+		want sessionCalls
+	}{
+		{name: "closed terminal", sig: syscall.SIGHUP, want: kept},
+		{name: "killed", sig: syscall.SIGTERM, want: kept},
+		{name: "ctrl-c", sig: os.Interrupt, want: ended},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls sessionCalls
+			ctx, cancel := context.WithCancelCause(cmdio.MockDiscard(t.Context()))
+			w, tunnel := sessionFixture(t, &calls, nil, false)
+			killed := exitError(t, 1)
+			tunnel.Connect = func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+				cancel(signalCause{tc.sig})
+				return killed
+			}
+
+			err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
+
+			assert.Equal(t, killed, err)
+			assert.Equal(t, tc.want, calls)
+		})
 	}
-
-	err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
-
-	assert.Equal(t, killed, err)
-	assert.Equal(t, sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42 keep=false"}}, calls)
 }
 
 func TestRunSSHSessionInterrupted(t *testing.T) {
@@ -579,17 +597,6 @@ func TestPrepareSSHServerOrder(t *testing.T) {
 	}
 }
 
-func TestAirSSHIsRegisteredHidden(t *testing.T) {
-	air := root.NewCommand(t.Context(), Spec)
-
-	ssh, _, err := air.Find([]string{"ssh"})
-
-	require.NoError(t, err)
-	assert.Equal(t, "ssh", ssh.Name())
-	// Hidden: air ssh is experimental, so it stays out of `air --help`; `air ssh --help` documents it.
-	assert.True(t, ssh.Hidden)
-}
-
 func writeSSHConfig(t *testing.T, yaml string) string {
 	path := filepath.Join(t.TempDir(), "ssh.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(yaml), 0o600))
@@ -663,10 +670,4 @@ func TestPreflightValidateReturnsTheServersFieldErrors(t *testing.T) {
 	srv := validateServer(t, http.StatusOK, `{"errors":[{"path":"interactive","message":"Interactive sessions are not enabled for this workspace.","code":"UNSUPPORTED"}]}`, nil)
 	_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), baseRunConfig(), "/Workspace/Users/me/cmd.sh", nil, "token")
 	assert.EqualError(t, sshSubmitError(err), sshNotEnabledMessage)
-}
-
-func TestSSHHelpIsMarkedExperimental(t *testing.T) {
-	cmd := newSSHCommand(SSHTunnel{})
-	assert.Contains(t, cmd.Short, "[Experimental]")
-	assert.True(t, strings.HasPrefix(cmd.Long, "EXPERIMENTAL:"))
 }

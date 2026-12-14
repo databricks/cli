@@ -71,9 +71,10 @@ type SSHTunnel struct {
 	DeleteScope func(ctx context.Context, w *databricks.WorkspaceClient, scope string)
 	// NotConnected reports whether a Connect error came before a session was established.
 	NotConnected func(err error) bool
-	// RecordRun stores the session's run ID in its scope, for CleanupEnded, and whether the run
-	// stays up after the user leaves a terminal session.
-	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64, keepRun bool) error
+	// RecordRun stores the session's run ID in its scope, for CleanupEnded.
+	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error
+	// DeleteLocal deletes the files this machine wrote for a session, best effort.
+	DeleteLocal func(ctx context.Context, session string)
 	// CleanupEnded deletes the scopes and local files of earlier sessions whose runs have ended.
 	CleanupEnded func(ctx context.Context, w *databricks.WorkspaceClient)
 }
@@ -114,6 +115,7 @@ func libsSSHTunnel() SSHTunnel {
 		DeleteScope:  sshcmd.DeleteSessionScope,
 		NotConnected: sshcmd.IsNotConnected,
 		RecordRun:    sshcmd.RecordSessionRun,
+		DeleteLocal:  sshcmd.DeleteSessionLocalFiles,
 		CleanupEnded: func(ctx context.Context, w *databricks.WorkspaceClient) {
 			sshcmd.CleanupEndedSessions(ctx, w, sshSessionPrefix, func(ctx context.Context, runID int64) bool {
 				return runKnownEnded(ctx, w, runID)
@@ -248,7 +250,8 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			ReleasesDir:       releasesDir,
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
-			TimeLimitSet:      cmd.Flags().Changed("time-limit"),
+			// Zero leaves the limit to the server, as when the flag is unset.
+			TimeLimitSet: timeLimit > 0,
 		}
 		// From here a Ctrl-C, a closed terminal or a kill must not just end the process: the scope
 		// and, after submit, the run have to be cleaned up. The root command installs no handler,
@@ -350,7 +353,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
-	if err := tunnel.RecordRun(ctx, w, scope, runID, server.TimeLimitSet); err != nil {
+	if err := tunnel.RecordRun(ctx, w, scope, runID); err != nil {
 		// Only the later cleanup needs it: this session's scope then stays until deleted by hand.
 		log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
 	}
@@ -366,6 +369,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 			cancelSessionRun(ctx, w, runID, "which no session connected to")
 		}
 		tunnel.DeleteScope(ctx, w, scope)
+		tunnel.DeleteLocal(ctx, server.Session)
 		if ctx.Err() != nil {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
@@ -373,11 +377,12 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		return err
 	}
 	// A terminal session the user left, with no time limit of their own, is over: nothing else
-	// will use its run. A dropped connection or a closed terminal (ctx is canceled by SIGHUP or
-	// SIGTERM) keeps the run, since its work may still be there.
-	if server.IDE == "" && !server.TimeLimitSet && !sshConnectionDropped(err) && ctx.Err() == nil {
+	// will use its run. A dropped connection or a closed terminal keeps the run, since its work
+	// may still be there.
+	if userLeftTerminal(ctx, server, err) && !server.TimeLimitSet {
 		cancelSessionRun(ctx, w, runID, "whose session ended")
 		tunnel.DeleteScope(ctx, w, scope)
+		tunnel.DeleteLocal(ctx, server.Session)
 		return err
 	}
 	// The run outlives the session: its node stays up until the time limit. Only worth
@@ -496,6 +501,17 @@ func runKnownEnded(ctx context.Context, w *databricks.WorkspaceClient, runID int
 		return true
 	}
 	return err == nil && runEndedError(run) != nil
+}
+
+// userLeftTerminal reports whether a terminal session ended because its user left it: not a
+// dropped connection, and not a closed terminal or a kill (SIGHUP or SIGTERM). A Ctrl-C that
+// reached this process, as with a remote command and no tty, counts as leaving.
+func userLeftTerminal(ctx context.Context, server SSHServer, err error) bool {
+	if server.IDE != "" || sshConnectionDropped(err) {
+		return false
+	}
+	sig := interruptSignal(ctx)
+	return sig != syscall.SIGHUP && sig != syscall.SIGTERM
 }
 
 // sshConnectionDropped reports whether ssh exited 255, which it reserves for its own failures,
