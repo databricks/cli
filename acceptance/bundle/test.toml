@@ -19,7 +19,7 @@ Env.UV_PYTHON = "3.10"
 # out ("context deadline exceeded" from OperationBuffer.Drain, which a slow service also hits).
 # An error the service returns is still compared, so a request it rejects still fails the test.
 # Pinned by bundle/dms/suppress-transport-warnings.
-SuppressLines.warn_dms_transport = '^Warn: (Failed to (record|complete) deployment history|Could not (enable|record|read|delete) deployment history|Skipping deployment history)\b.*(stream error: stream ID \S+; INTERNAL_ERROR; received from peer|unexpected EOF|context deadline exceeded)$'
+SuppressLines.warn_dms_transport = '^Warn: (Failed to (record|complete) deployment history|Could not (enable|record|read|delete) deployment history|Could not check whether this workspace records deployment history|Skipping deployment history)\b.*(stream error: stream ID \S+; INTERNAL_ERROR; received from peer|unexpected EOF|context deadline exceeded)$'
 
 # The link a recorded deploy prints, dropped so a test asserts the same output whether or
 # not recording is on. The URL itself is covered by workspaceurls.TestDeploymentURL, and
