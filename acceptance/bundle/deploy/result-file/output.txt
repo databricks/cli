@@ -139,7 +139,7 @@ Warn: Failed to write the deploy result to missing/result.json
 >>> musterr [CLI] bundle deploy -t volume
 Error: cannot read volume main.default.missing: Fault injected by test.
   at workspace.artifact_path
-  in databricks.yml:29:22
+  in databricks.yml:33:22
 
 
 >>> jq -c . result.json

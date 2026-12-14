@@ -13,7 +13,11 @@ resources:
 targets:
   default:
     default: true
-  outage: {}
+  outage:
+    resources:
+      jobs:
+        foo:
+          name: foo-outage
   dependent:
     resources:
       jobs:
