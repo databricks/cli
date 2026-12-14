@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/authentication` v0.7.0 and `github.com/databricks/sdk-go/networking` v0.13.0, used by the `account federation-policy`, `account network-connectivity` and `account service-principal-federation-policy` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8863](https://github.com/databricks/cli/pull/8863))
