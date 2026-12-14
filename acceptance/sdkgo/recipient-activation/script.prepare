@@ -1,0 +1,8 @@
+# Creates a TOKEN recipient and sets ACTIVATION_TOKEN to the token of its activation link,
+# the part of the link after "?".
+setup_activation_token() {
+  $CLI recipients create activated TOKEN > LOG.recipient
+  ACTIVATION_URL=$(jq -r .tokens[0].activation_url LOG.recipient)
+  ACTIVATION_TOKEN=${ACTIVATION_URL##*\?}
+  add_repl $ACTIVATION_TOKEN ACTIVATION_TOKEN
+}

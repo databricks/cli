@@ -1,0 +1,19 @@
+create_pinned_policy
+CLUSTER_ID=$(create_pinned_cluster NONCOMPLIANT_CLUSTER_ID)
+repin_policy
+rm -f "$OUT_REQUESTS"
+
+trace $CLI policy-compliance-for-clusters get-compliance $CLUSTER_ID
+
+title "a cluster whose enforcement waits for it to terminate"
+$CLI policy-compliance-for-clusters enforce-compliance $CLUSTER_ID --enforce-mode WAIT_FOR_TERMINATION > LOG.enforce
+trace $CLI policy-compliance-for-clusters get-compliance $CLUSTER_ID
+
+title "a cluster without a policy"
+trace $CLI policy-compliance-for-clusters get-compliance $TEST_DEFAULT_CLUSTER_ID
+
+title "a cluster that doesn't exist"
+trace musterr $CLI policy-compliance-for-clusters get-compliance 0123-456789-missing0
+
+title "Recorded requests"
+trace print_requests.py --get //policies/clusters/get-compliance

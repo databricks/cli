@@ -365,6 +365,38 @@ func (s *FakeWorkspace) DashboardGetPublished(req Request) Response {
 	}
 }
 
+// DashboardGetPublishedTokenInfo returns what an application needs to mint a token that views
+// only the published dashboard. The permission set and the scopes are assumed, since the API
+// doesn't document their values.
+func (s *FakeWorkspace) DashboardGetPublishedTokenInfo(req Request) Response {
+	defer s.LockUnlock()()
+
+	dashboardId := req.Vars["dashboard_id"]
+	if _, ok := s.PublishedDashboards[dashboardId]; !ok {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("Unable to find published dashboard [%s]", dashboardId),
+			},
+		}
+	}
+
+	response := dashboards.GetPublishedDashboardTokenInfoResponse{
+		AuthorizationDetails: []dashboards.AuthorizationDetails{{
+			Type:         "workspace_rule_set",
+			ResourceName: fmt.Sprintf("workspaces/%d/dashboards/%s", TestWorkspaceID, dashboardId),
+			GrantRules:   []dashboards.AuthorizationDetailsGrantRule{{PermissionSet: "dashboards.viewer"}},
+		}},
+		Scope: "dashboards.genie dashboards.lakeview",
+	}
+	// The claim is present when either value is: the format leaves the other one empty.
+	query := req.URL.Query()
+	if externalValue, viewerID := query.Get("external_value"), query.Get("external_viewer_id"); externalValue != "" || viewerID != "" {
+		response.CustomClaim = fmt.Sprintf("urn:aibi:external_data:%s:%s:%s", externalValue, viewerID, dashboardId)
+	}
+	return Response{Body: response}
+}
+
 // moveDashboardFile moves the workspace file of dashboard dashboardId from oldPath to newPath, or
 // removes it if newPath is empty. Paths are as in Dashboard.Path, without the /Workspace prefix.
 func (s *FakeWorkspace) moveDashboardFile(oldPath, newPath, dashboardId string) {

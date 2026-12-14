@@ -1,0 +1,17 @@
+setup_activation_token
+$CLI recipients create expiring TOKEN --expiration-time 1893456000000 > LOG.expiring
+EXPIRING_URL=$(jq -r .tokens[0].activation_url LOG.expiring)
+EXPIRING_TOKEN=${EXPIRING_URL##*\?}
+add_repl $EXPIRING_TOKEN EXPIRING_ACTIVATION_TOKEN
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipient-activation retrieve-token $ACTIVATION_TOKEN
+
+title "a link that was already used"
+trace musterr $CLI recipient-activation retrieve-token $ACTIVATION_TOKEN
+
+title "a token that expires"
+trace $CLI recipient-activation retrieve-token $EXPIRING_TOKEN
+
+title "Recorded requests"
+trace print_requests.py --get //data_sharing_activation

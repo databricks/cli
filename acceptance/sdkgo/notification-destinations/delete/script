@@ -1,0 +1,11 @@
+$CLI notification-destinations create --json '{"display_name": "On-call", "config": {"email": {"addresses": ["oncall@example.test"]}}}' > LOG.create
+DESTINATION_ID=$(jq -r .id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI notification-destinations delete $DESTINATION_ID
+
+title "a destination that was deleted"
+trace musterr $CLI notification-destinations delete $DESTINATION_ID
+
+title "Recorded requests"
+trace print_requests.py --get //notification-destinations

@@ -1,0 +1,264 @@
+package testserver
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/databricks/cli/libs/clusterpolicy"
+	"github.com/databricks/cli/libs/structs/structtag"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
+	"github.com/databricks/databricks-sdk-go/service/compute"
+)
+
+// policyMapAttributes are the cluster attributes that hold a map, whose keys, as in
+// spark_conf.spark.sql.shuffle.partitions, can hold dots.
+var policyMapAttributes = []string{"spark_conf", "spark_env_vars", "custom_tags"}
+
+// clusterAttributeNames are the JSON names of the fields of a cluster.
+var clusterAttributeNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
+	clusterType := reflect.TypeFor[compute.ClusterDetails]()
+	for field := range clusterType.Fields() {
+		names[structtag.JSONTag(field.Tag.Get("json")).Name()] = true
+	}
+	return names
+})
+
+// policyAttribute returns the path of a policy element's attribute in the cluster's JSON shape,
+// or nil for an element that the fake doesn't check: a virtual attribute, such as cluster_type
+// or dbus_per_hour, the elements of an array attribute, such as
+// init_scripts.*.volumes.destination, and the log delivery aliases of cluster_log_conf.
+func policyAttribute(path string) []string {
+	segments := strings.Split(path, ".")
+	if !clusterAttributeNames()[segments[0]] {
+		return nil
+	}
+	if slices.Contains(policyMapAttributes, segments[0]) && len(segments) > 1 {
+		return []string{segments[0], strings.Join(segments[1:], ".")}
+	}
+	if segments[0] == "cluster_log_conf" || slices.ContainsFunc(segments, isArrayIndex) {
+		return nil
+	}
+	return segments
+}
+
+func isArrayIndex(segment string) bool {
+	_, err := strconv.Atoi(segment)
+	return segment == "*" || err == nil
+}
+
+// clusterPolicyChanges returns the changes that make cluster comply with its policy, one for
+// each fixed element whose value the cluster doesn't have, which a cluster gets when its policy
+// is edited after the cluster was, and the patch of the cluster's JSON shape that makes them.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) clusterPolicyChanges(cluster compute.ClusterDetails) ([]compute.ClusterSettingsChange, map[string]any) {
+	policy, ok := s.ClusterPolicies[cluster.PolicyId]
+	if !ok {
+		return nil, nil
+	}
+	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
+	if err != nil {
+		return nil, nil
+	}
+	doc := clusterDocument(cluster)
+
+	var changes []compute.ClusterSettingsChange
+	patch := map[string]any{}
+	for _, path := range slices.Sorted(maps.Keys(definition)) {
+		element := definition[path]
+		attribute := policyAttribute(path)
+		if element.Type != "fixed" || attribute == nil {
+			continue
+		}
+		change := compute.ClusterSettingsChange{Field: path, NewValue: fmt.Sprint(element.Value)}
+		if existing, ok := lookup(doc, attribute); ok {
+			if clusterpolicy.ValueEquals(element.Value, existing) {
+				continue
+			}
+			change.PreviousValue = fmt.Sprint(existing)
+		}
+		changes = append(changes, change)
+		value := element.Value
+		// Map attributes hold strings, which a policy can give as a number or a boolean.
+		if len(attribute) == 2 && slices.Contains(policyMapAttributes, attribute[0]) {
+			value = change.NewValue
+		}
+		setPatch(patch, attribute, value)
+	}
+	return changes, patch
+}
+
+// clusterDocument returns cluster in its JSON shape, which policy paths address, with numbers
+// as the float64 values that clusterpolicy.ValueEquals compares.
+func clusterDocument(cluster compute.ClusterDetails) map[string]any {
+	// A stored cluster always encodes, so neither call can fail.
+	raw, _ := json.Marshal(cluster)
+	var doc map[string]any
+	_ = json.Unmarshal(raw, &doc)
+	return doc
+}
+
+// applyClusterPatch writes the values of patch, a patch from clusterPolicyChanges, to the
+// cluster with the given ID. Callers must hold the workspace lock.
+func (s *FakeWorkspace) applyClusterPatch(clusterID string, patch map[string]any) error {
+	cluster := s.Clusters[clusterID]
+	// The patch holds only values decoded from a policy definition, so it encodes.
+	raw, _ := json.Marshal(patch)
+	if err := json.Unmarshal(raw, &cluster); err != nil {
+		return err
+	}
+	s.Clusters[clusterID] = cluster
+	delete(s.clusterPendingEnforcements, clusterID)
+	return nil
+}
+
+// pendingClusterEnforcement is an enforcement that waits for its cluster to terminate, with the
+// patch it was scheduled with, which a later policy edit doesn't change.
+type pendingClusterEnforcement struct {
+	compute.PendingEnforcement
+	patch map[string]any
+}
+
+// applyPendingEnforcement makes the changes that an enforcement scheduled for a cluster, which
+// waited for it to terminate. Callers must hold the workspace lock.
+func (s *FakeWorkspace) applyPendingEnforcement(clusterID string) {
+	pending, ok := s.clusterPendingEnforcements[clusterID]
+	if !ok {
+		return
+	}
+	// A failed enforcement stays pending, as the backend retries it.
+	_ = s.applyClusterPatch(clusterID, pending.patch)
+}
+
+// clusterCompliance is the compliance of a cluster with its policy, a cluster without a policy
+// being compliant. Callers must hold the workspace lock.
+func (s *FakeWorkspace) clusterCompliance(cluster compute.ClusterDetails) compute.ClusterCompliance {
+	compliance := compute.ClusterCompliance{
+		ClusterId:       cluster.ClusterId,
+		IsCompliant:     true,
+		ForceSendFields: []string{"IsCompliant"},
+	}
+	if pending, ok := s.clusterPendingEnforcements[cluster.ClusterId]; ok {
+		compliance.PendingEnforcement = &pending.PendingEnforcement
+	}
+	changes, _ := s.clusterPolicyChanges(cluster)
+	for _, change := range changes {
+		if compliance.Violations == nil {
+			compliance.Violations = map[string]string{}
+		}
+		// The backend's wording for a violation is not pinned; this follows the message it
+		// gives when a create breaks a fixed element.
+		compliance.Violations[change.Field] = fmt.Sprintf("must be %s (is %q)", change.NewValue, change.PreviousValue)
+		compliance.IsCompliant = false
+	}
+	return compliance
+}
+
+func (s *FakeWorkspace) ClusterComplianceGet(req Request) Response {
+	defer s.LockUnlock()()
+
+	clusterID := req.URL.Query().Get("cluster_id")
+	cluster, ok := s.Clusters[clusterID]
+	if !ok {
+		return clusterDoesNotExist(clusterID)
+	}
+	compliance := s.clusterCompliance(cluster)
+	return Response{Body: compute.GetClusterComplianceResponse{
+		IsCompliant:        compliance.IsCompliant,
+		PendingEnforcement: compliance.PendingEnforcement,
+		Violations:         compliance.Violations,
+		ForceSendFields:    compliance.ForceSendFields,
+	}}
+}
+
+func (s *FakeWorkspace) ClusterComplianceList(req Request) Response {
+	defer s.LockUnlock()()
+
+	policyID := req.URL.Query().Get("policy_id")
+	if _, ok := s.ClusterPolicies[policyID]; !ok {
+		return clusterPolicyNotFound(policyID)
+	}
+
+	var clusters []compute.ClusterCompliance
+	for _, id := range slices.Sorted(maps.Keys(s.Clusters)) {
+		if cluster := s.Clusters[id]; cluster.PolicyId == policyID {
+			clusters = append(clusters, s.clusterCompliance(cluster))
+		}
+	}
+	page, nextPageToken, errResponse := pageByOffset(req, clusters, "page_size")
+	if errResponse != nil {
+		return *errResponse
+	}
+	return Response{Body: compute.ListClusterCompliancesResponse{
+		Clusters:      page,
+		NextPageToken: nextPageToken,
+	}}
+}
+
+// ClusterComplianceEnforce edits a cluster so that it complies with its policy: a running
+// cluster restarts for it, a terminated one is edited, and a cluster in another state is
+// rejected. With WAIT_FOR_TERMINATION, a cluster that isn't terminated is edited once it is.
+func (s *FakeWorkspace) ClusterComplianceEnforce(req Request) Response {
+	var request compute.EnforceClusterComplianceRequest
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	cluster, ok := s.Clusters[request.ClusterId]
+	if !ok {
+		return clusterDoesNotExist(request.ClusterId)
+	}
+	changes, patch := s.clusterPolicyChanges(cluster)
+	response := compute.EnforceClusterComplianceResponse{
+		Changes:    changes,
+		HasChanges: len(changes) > 0,
+	}
+	switch {
+	case request.ValidateOnly:
+	case len(changes) == 0:
+		response.EnforceResult = compute.EnforcePolicyComplianceForClusterResponseEnforceResultNoChanges
+	case request.EnforceMode == compute.EnforcePolicyComplianceForClusterEnforceModeWaitForTermination && cluster.State != compute.StateTerminated:
+		s.clusterPendingEnforcements[cluster.ClusterId] = pendingClusterEnforcement{
+			EnforcementStatus: compute.PendingEnforcementEnforcementStatusActive,
+			InitiateTime:      sdktime.New(time.UnixMilli(req.nowMilli()).UTC()),
+			InitiatorUser:     s.CurrentUser().UserName,
+			TargetChanges:     changes,
+			patch:             patch,
+		}
+		response.EnforceResult = compute.EnforcePolicyComplianceForClusterResponseEnforceResultDeferred
+	case cluster.State != compute.StateRunning && cluster.State != compute.StateTerminated:
+		// The message follows the one that clusters/start gives for a cluster in the wrong state.
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_STATE",
+				"message":    fmt.Sprintf("Cluster %s is in unexpected state %s.", cluster.ClusterId, cluster.State),
+			},
+		}
+	default:
+		if err := s.applyClusterPatch(cluster.ClusterId, patch); err != nil {
+			return Response{
+				StatusCode: http.StatusBadRequest,
+				Body: map[string]string{
+					"error_code": "INVALID_PARAMETER_VALUE",
+					"message":    err.Error(),
+				},
+			}
+		}
+		response.EnforceResult = compute.EnforcePolicyComplianceForClusterResponseEnforceResultApplied
+	}
+	return Response{Body: response}
+}

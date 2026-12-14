@@ -1,0 +1,16 @@
+trace $CLI notification-destinations create --json '{"display_name": "On-call", "config": {"email": {"addresses": ["oncall@example.test"]}}}'
+
+# The Slack URL is input only: the response says that it is set instead.
+trace $CLI notification-destinations create --display-name Alerts --json '{"config": {"slack": {"url": "https://hooks.slack.test/services/T0/B0/secret"}}}'
+
+title "a config with no destination"
+trace musterr $CLI notification-destinations create --display-name Empty --json '{"config": {}}'
+
+title "a destination with none of its fields set"
+trace musterr $CLI notification-destinations create --display-name Empty --json '{"config": {"email": {}}}'
+
+title "a Slack destination without the URL it requires"
+trace musterr $CLI notification-destinations create --display-name Bot --json '{"config": {"slack": {"url_set": true, "channel_id": "C0", "oauth_token": "xoxb-0"}}}'
+
+title "Recorded requests"
+trace print_requests.py --get //notification-destinations

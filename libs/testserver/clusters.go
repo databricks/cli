@@ -242,6 +242,7 @@ func (s *FakeWorkspace) ClustersDelete(req Request) any {
 
 	cluster.State = compute.StateTerminated
 	s.Clusters[request.ClusterId] = cluster
+	s.applyPendingEnforcement(request.ClusterId)
 
 	return Response{}
 }

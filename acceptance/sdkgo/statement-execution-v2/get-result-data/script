@@ -1,0 +1,13 @@
+STATEMENT_ID=$($CLI statement-execution-v2 execute-statement $TEST_DEFAULT_WAREHOUSE_ID "SELECT 1" | jq -r .statement_id)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI statement-execution-v2 get-result-data $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID 0
+
+title "a chunk that the result doesn't have"
+trace musterr $CLI statement-execution-v2 get-result-data $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID 1
+
+title "a chunk index that isn't an integer"
+trace musterr $CLI statement-execution-v2 get-result-data $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID first
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses

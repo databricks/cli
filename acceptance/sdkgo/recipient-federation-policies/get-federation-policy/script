@@ -1,0 +1,10 @@
+setup_federation_policy m2m
+rm -f "$OUT_REQUESTS"
+
+trace $CLI recipient-federation-policies get-federation-policy oidc m2m
+
+title "a name that names no policy"
+trace musterr $CLI recipient-federation-policies get-federation-policy oidc missing
+
+title "Recorded requests"
+trace print_requests.py --get //data-sharing
