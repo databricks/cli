@@ -26,11 +26,11 @@ type checkSameNameUploadsMutator struct {
 	libs map[string][]LocationToUpdate
 }
 
-	err := visitLibraryValues(&b.Config.Resources, false, func(p *structpath.PathNode, s *string) error {
+	err := visitLibraryValues(&b.Config.Resources, false, func(p *structpath.PathNode, s *string, isLocal func(string) bool) error {
 		libPath := *s
 
 		// If not local library, skip the check
-		if !IsLibraryLocal(libPath) {
+		if !isLocal(libPath) {
 			return nil
 		}
 
