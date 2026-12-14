@@ -13,7 +13,7 @@
   "path": "/api/2.0/preview/scim/v2/Users",
   "q": {
     "count": "10000",
-    "startIndex": "4"
+    "startIndex": "5"
   }
 }
 {
@@ -40,7 +40,7 @@
   "q": {
     "attributes": "userName",
     "count": "2",
-    "startIndex": "4"
+    "startIndex": "5"
   }
 }
 {

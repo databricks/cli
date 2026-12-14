@@ -671,7 +671,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
 		Permissions:               map[string]iam.ObjectPermissions{},
-		scim:                      map[string]map[string]scimResource{},
+		scim:                      newSCIMStore(token),
 		RestrictedSharingGroups:   map[string]bool{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},

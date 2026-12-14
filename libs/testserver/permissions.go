@@ -580,7 +580,7 @@ func (s *FakeWorkspace) MigratePermissions(req Request) Response {
 		target := iam.AccessControlResponse{GroupName: request.ToAccountGroupName, AllPermissions: entry.AllPermissions}
 		for _, acl := range permissions.AccessControlList {
 			if acl.GroupName == request.ToAccountGroupName {
-				target.AllPermissions = append(slices.Clone(acl.AllPermissions), entry.AllPermissions...)
+				target.AllPermissions = mergePermissions(acl.AllPermissions, entry.AllPermissions)
 			}
 		}
 		upsertACL(&permissions, target)
@@ -588,6 +588,20 @@ func (s *FakeWorkspace) MigratePermissions(req Request) Response {
 		migrated++
 	}
 	return Response{Body: map[string]int{"permissions_migrated": migrated}}
+}
+
+// mergePermissions adds to a principal's permissions each added one that it doesn't hold
+// yet with the same level and inheritance.
+func mergePermissions(existing, added []iam.Permission) []iam.Permission {
+	merged := slices.Clone(existing)
+	for _, permission := range added {
+		if !slices.ContainsFunc(merged, func(p iam.Permission) bool {
+			return p.PermissionLevel == permission.PermissionLevel && p.Inherited == permission.Inherited
+		}) {
+			merged = append(merged, permission)
+		}
+	}
+	return merged
 }
 
 // directoryHomeOwner returns the home-directory owner for the directory with the
