@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -148,14 +149,62 @@ func TestSensitiveResourceFieldReferences(t *testing.T) {
 		value string
 		// Path of the expected diagnostic; empty when the reference is allowed.
 		wantPath string
+		// Reference named in the expected diagnostic; the field of secrets.t by default.
+		wantTarget string
 	}{
-		{"secret value from secret value", "resources.secrets.s.value", "${resources.secrets.t.value}", ""},
-		{"sensitive variable default from secret value", "variables.other_secret.default", "${resources.secrets.t.value}", ""},
-		{"non-sensitive field of secret", "resources.secrets.s.comment", "${resources.secrets.t.name}", ""},
-		{"secret comment from secret value", "resources.secrets.s.comment", "${resources.secrets.t.value}", "resources.secrets.s.comment"},
-		{"job name from secret value", "resources.jobs.j.name", "job ${resources.secrets.t.value}", "resources.jobs.j.name"},
-		{"nested job field from secret value", "resources.jobs.j.tasks[0].notebook_task.base_parameters.token", "${resources.secrets.t.value}", "resources.jobs.j.tasks[0].notebook_task.base_parameters.token"},
-		{"non-sensitive variable default from secret value", "variables.plain.default", "${resources.secrets.t.value}", "variables.plain.default"},
+		{
+			name:  "secret value from secret value",
+			path:  "resources.secrets.s.value",
+			value: "${resources.secrets.t.value}",
+		},
+		{
+			name:  "sensitive variable default from secret value",
+			path:  "variables.other_secret.default",
+			value: "${resources.secrets.t.value}",
+		},
+		{
+			name:  "non-sensitive field of secret",
+			path:  "resources.secrets.s.comment",
+			value: "${resources.secrets.t.name}",
+		},
+		{
+			name:     "secret comment from secret value",
+			path:     "resources.secrets.s.comment",
+			value:    "${resources.secrets.t.value}",
+			wantPath: "resources.secrets.s.comment",
+		},
+		{
+			name:     "job name from secret value",
+			path:     "resources.jobs.j.name",
+			value:    "job ${resources.secrets.t.value}",
+			wantPath: "resources.jobs.j.name",
+		},
+		{
+			name:     "nested job field from secret value",
+			path:     "resources.jobs.j.tasks[0].notebook_task.base_parameters.token",
+			value:    "${resources.secrets.t.value}",
+			wantPath: "resources.jobs.j.tasks[0].notebook_task.base_parameters.token",
+		},
+		{
+			name:     "non-sensitive variable default from secret value",
+			path:     "variables.plain.default",
+			value:    "${resources.secrets.t.value}",
+			wantPath: "variables.plain.default",
+		},
+		// The whole resource holds its sensitive field, so referring to it would copy the value too.
+		{
+			name:       "whole secret from job name",
+			path:       "resources.jobs.j.name",
+			value:      "${resources.secrets.t}",
+			wantPath:   "resources.jobs.j.name",
+			wantTarget: "resources.secrets.t",
+		},
+		// A parent of a sensitive field of a resource type that has none matches no rule in either direction.
+		{
+			name:  "parent path of a resource without sensitive fields",
+			path:  "resources.jobs.j.name",
+			value: "${resources.serving_endpoints.e.config}",
+		},
 	}
 
 	for _, tc := range tests {
@@ -179,7 +228,11 @@ func TestSensitiveResourceFieldReferences(t *testing.T) {
 			}
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.Error, diags[0].Severity)
-			assert.Equal(t, `Sensitive resource field "resources.secrets.t.value" is used in a non-sensitive field`, diags[0].Summary)
+			wantTarget := tc.wantTarget
+			if wantTarget == "" {
+				wantTarget = "resources.secrets.t.value"
+			}
+			assert.Equal(t, fmt.Sprintf("Sensitive resource field %q is used in a non-sensitive field", wantTarget), diags[0].Summary)
 			require.Len(t, diags[0].Paths, 1)
 			assert.Equal(t, tc.wantPath, diags[0].Paths[0].String())
 		})

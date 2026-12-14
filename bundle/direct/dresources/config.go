@@ -22,6 +22,19 @@ type FieldRule struct {
 	Reason string                  `yaml:"reason"`
 }
 
+// MatchesFieldRuleBidirectional reports whether path is the field a rule names, a field
+// inside it, or a parent of it: the last is how a whole-resource or whole-block path
+// matches a per-field rule.
+func MatchesFieldRuleBidirectional(path *structpath.PathNode, pattern *structpath.PatternNode) bool {
+	if path.HasPatternPrefix(pattern) {
+		return true
+	}
+	if path.Len() < pattern.Len() {
+		return path.HasPatternPrefix(pattern.Prefix(path.Len()))
+	}
+	return false
+}
+
 // BackendDefaultRule represents a field that may be set by the backend as a default.
 // When old and new are nil but remote is set, and the field matches, the change is skipped.
 // If Values is non-empty, the remote value must match one of the allowed values.

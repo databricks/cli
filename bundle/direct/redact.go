@@ -44,7 +44,7 @@ func isSensitivePath(rules []dresources.FieldRule, path *structpath.PathNode) bo
 // read from a saved plan redacts the sensitive fields, so a value that holds one must not come from it.
 func touchesSensitivePath(rules []dresources.FieldRule, path *structpath.PathNode) bool {
 	for _, rule := range rules {
-		if matchesFieldRuleBidirectional(path, rule.Field) {
+		if dresources.MatchesFieldRuleBidirectional(path, rule.Field) {
 			return true
 		}
 	}

@@ -1085,21 +1085,11 @@ func findMatchingRule(path *structpath.PathNode, rules []dresources.FieldRule) (
 // still a real change, so those keep the descendant-only findMatchingRule.
 func findMatchingRuleBidirectional(path *structpath.PathNode, rules []dresources.FieldRule) (string, bool) {
 	for _, r := range rules {
-		if matchesFieldRuleBidirectional(path, r.Field) {
+		if dresources.MatchesFieldRuleBidirectional(path, r.Field) {
 			return r.Reason, true
 		}
 	}
 	return "", false
-}
-
-func matchesFieldRuleBidirectional(path *structpath.PathNode, pattern *structpath.PatternNode) bool {
-	if path.HasPatternPrefix(pattern) {
-		return true
-	}
-	if path.Len() < pattern.Len() {
-		return path.HasPatternPrefix(pattern.Prefix(path.Len()))
-	}
-	return false
 }
 
 func shouldSkip(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc) (string, bool) {

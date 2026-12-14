@@ -19,9 +19,9 @@ type sensitiveVariableReferences struct{}
 // SensitiveVariableReferences marks every variable referenced from a sensitive resource
 // field (a field listed in the resource type's sensitive_fields, such as a secret's value)
 // as sensitive, then validates that a sensitive variable, and a reference to a sensitive
-// resource field, is only used in places that are themselves sensitive: a sensitive resource
-// field or another sensitive variable. Anywhere else the secret would end up in plain text in
-// the deployed resource or in CLI output.
+// resource field or to a resource that has one, is only used in places that are themselves
+// sensitive: a sensitive resource field or another sensitive variable. Anywhere else the
+// secret would end up in plain text in the deployed resource or in CLI output.
 //
 // It inspects unresolved references, so it must run before variable resolution.
 func SensitiveVariableReferences() bundle.Mutator {
@@ -69,7 +69,7 @@ A variable is sensitive when it is marked with "sensitive: true" or used as the 
 		})
 	}
 	for _, r := range fieldRefs {
-		if !dresources.IsSensitiveResourceField(r.target) || isSensitiveLocation(b, r.path) {
+		if !dresources.RefersToSensitiveResourceField(r.target) || isSensitiveLocation(b, r.path) {
 			continue
 		}
 		diags = append(diags, diag.Diagnostic{
