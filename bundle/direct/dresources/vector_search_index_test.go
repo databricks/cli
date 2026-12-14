@@ -47,3 +47,11 @@ func TestVectorSearchIndexAllSDKFieldsAreClassified(t *testing.T) {
 		)
 	}
 }
+
+func TestIndexFailedError(t *testing.T) {
+	status := &vectorsearch.VectorIndexStatus{DetailedState: vectorsearch.IndexStatusOfflineFailed}
+	assert.EqualError(t, indexFailedError("main.default.idx", status), "vector search index main.default.idx is OFFLINE_FAILED")
+
+	status.FailedStatus = &vectorsearch.FailedStatus{ErrorMessage: "source table not found"}
+	assert.EqualError(t, indexFailedError("main.default.idx", status), "vector search index main.default.idx is OFFLINE_FAILED: source table not found")
+}
