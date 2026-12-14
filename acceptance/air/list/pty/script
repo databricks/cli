@@ -18,8 +18,8 @@ wait "MLflow Run"
 key Esc
 wait "row 1/4"
 type "l"
-wait "Logs Snapshot"
-settle
+# The pane shows its title while the logs load, so wait for the last log line.
+wait "training complete, checkpoint saved"
 snapshot logs
 key Esc
 wait "row 1/4"
