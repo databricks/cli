@@ -1,6 +1,7 @@
 package dresources
 
 import (
+	"context"
 	"errors"
 	"io"
 	"math"
@@ -16,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,19 +26,20 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of two ways, both run by Adapter.Create:
+// A resource recovers in one of three ways, all run by Adapter.Create:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
 //     with retrySafe and the request is repeated;
 //   - the bundle chooses its name and the API keeps it unique, so the resource implements
 //     IDFromState and Creation, or FindCreated, and the framework looks it up and uses it if it was
-//     created after the first request.
+//     created after the first request;
+//   - the create request marks the resource as this deploy's (jobs and pipelines carry the
+//     deployment history version), so FindCreated looks it up by name and that mark and returns
+//     Creation.ThisDeploy.
 //
-// Neither works for a resource whose id the backend assigns, unless the create request takes an
-// idempotency token, or for one whose read response has no create time: a resource found by name
-// could then predate the deploy, and taking it over would let two bundles share it.
+// None works for an unstamped resource whose id the backend assigns, unless the create request
+// takes an idempotency token, or for one whose read response has no create time: a resource found
+// by name could then predate the deploy, and taking it over would let two bundles share it.
 var createRecoveryOptOut = map[string]string{
-	"jobs":             "the backend assigns the job id, names are not unique, and the create request takes no idempotency token",
-	"pipelines":        "the backend assigns the pipeline id, names are not unique, and the create request takes no idempotency token",
 	"clusters":         "the backend assigns the cluster id, names are not unique, and the create request takes no idempotency token",
 	"sql_warehouses":   "the backend assigns the warehouse id, and the create request takes no idempotency token",
 	"instance_pools":   "the backend assigns the pool id, and the create request takes no idempotency token",
@@ -154,6 +157,19 @@ func newFaultClient(t *testing.T) (*databricks.WorkspaceClient, *faultTransport)
 	return client, transport
 }
 
+// withPlannedName attaches state's name to ctx as the one job or pipeline of the plan, as
+// DeploymentBundle.Apply does for a deploy.
+func withPlannedName(ctx context.Context, state any) context.Context {
+	names := NewPlannedNames()
+	switch v := state.(type) {
+	case *jobs.JobSettings:
+		names.Add("jobs", v.Name, true)
+	case *PipelineState:
+		names.Add("pipelines", v.Name, true)
+	}
+	return WithPlannedNames(ctx, names)
+}
+
 // TestCreateRecoveryCoverage checks that every resource's create, run as the deploy runs it,
 // succeeds when its create request fails with a 504, both when the backend applied the request and
 // when it did not. A resource that cannot recover goes in createRecoveryOptOut with the reason.
@@ -170,6 +186,7 @@ func TestCreateRecoveryCoverage(t *testing.T) {
 			adapter, err := NewAdapter(resource, resourceType, client)
 			require.NoError(t, err)
 			state := prepareTestState(t, resourceType, adapter, client)
+			ctx = withPlannedName(ctx, state)
 			transport.arm(-1, false)
 			_, _, err = adapter.DoCreate(ctx, state)
 			require.NoError(t, err)

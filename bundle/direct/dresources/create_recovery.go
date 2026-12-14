@@ -30,10 +30,19 @@ type Creation struct {
 	// By is the principal that created the resource, if HasCreator: a user name, or a service
 	// principal's application id.
 	By string
+	// ThisDeploy says that the lookup matched a mark this deploy's create request put on the
+	// resource, such as a job's deployment history version, so it is used without checking Time
+	// and the creator. Those cannot tell this deploy from another bundle with the same source (a
+	// clone deployed by the same user at the same time); the mark can.
+	ThisDeploy bool
 }
 
 // unknownCreation is a Creation for a read response that says nothing about the creation.
-var unknownCreation = Creation{Time: time.Time{}, HasCreator: false, By: ""}
+var unknownCreation = Creation{Time: time.Time{}, HasCreator: false, By: "", ThisDeploy: false}
+
+// thisDeployCreation is the Creation of a resource found by a mark of this deploy; see
+// Creation.ThisDeploy.
+var thisDeployCreation = Creation{Time: time.Time{}, HasCreator: false, By: "", ThisDeploy: true}
 
 // Create creates the resource from newState, as DeploymentUnit.Create does on deploy. A create
 // request that fails in a way that leaves its outcome unknown is repeated if the resource marked
@@ -87,6 +96,12 @@ func (a *Adapter) CanRecoverCreate() bool {
 // repeat the request while it is missing. A repeat that fails because the resource exists means an
 // earlier request has landed in the meantime, so the next look finds it.
 //
+// When a repeated request is not rejected for a resource that exists (RepeatMayDuplicate), a
+// repeat after a lookup that missed the resource makes a second one, so the request is repeated at
+// most once, and only after a lookup made after a pause, when a create behind a gateway timeout has
+// had time to land. What is left: a create that lands after the last lookup is in no state; when
+// that is the repeat, the failed deploy leaves both resources behind.
+//
 // Errors that leave no doubt about the outcome, a done context, and a resource type that cannot
 // recover (CanRecoverCreate) return createErr as is.
 func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Time, createErr error) (string, any, error) {
@@ -98,51 +113,108 @@ func (a *Adapter) recoverCreate(ctx context.Context, newState any, start time.Ti
 	if err != nil {
 		return "", nil, err
 	}
-	lastErr := createErr
-	for attempt := 1; ; attempt++ {
+	repeatMayDuplicate, err := a.RepeatMayDuplicate(newState)
+	if err != nil {
+		return "", nil, err
+	}
+
+	type outcome struct {
+		id     string
+		remote any
+		err    error
+	}
+	failed := func(err error) *outcome { return &outcome{id: "", remote: nil, err: err} }
+	// look returns the outcome to return, or nil when the resource is missing.
+	look := func() *outcome {
 		found, err := a.lookUpCreated(ctx, newState)
 		id, remote := found.id, found.remote
 		if errors.Is(err, errNoCreatedID) {
-			return "", nil, createErr
+			return failed(createErr)
 		}
 		if ctx.Err() != nil {
-			return "", nil, ctx.Err()
+			return failed(ctx.Err())
 		}
 		if err == nil {
 			if err := checkCreatedByUs(ctx, nameOr(name, id), found.creation, start, createErr); err != nil {
-				return "", nil, err
+				return failed(err)
 			}
 			remote, err = a.UseFound(ctx, id, newState, remote)
 			if err != nil {
-				return "", nil, &recoveryError{msg: err.Error(), err: createErr, cause: err}
+				return failed(&recoveryError{msg: err.Error(), err: createErr, cause: err})
 			}
 			// Info, not Warn: the deploy got the resource it asked for, so there is nothing to act on.
 			log.Infof(ctx, "using %s, created despite the failed create request: %s", nameOr(name, id), strings.TrimSpace(diag.FormatAPIErrorSummary(createErr)))
-			return id, remote, nil
+			return &outcome{id: id, remote: remote, err: nil}
 		}
 		if !apierr.IsMissing(err) {
 			log.Warnf(ctx, "checking whether %s was created: %s", nameOr(name, "the resource"), err)
-			return "", nil, createErr
+			return failed(createErr)
 		}
-		if attempt > retry.MaxRetries {
-			return "", nil, lastErr
-		}
-		if err := retry.Pause(ctx, lastErr); err != nil {
-			return "", nil, err
-		}
+		return nil
+	}
+	// repeat sends the create request again. It returns the outcome to return, or nil with an error
+	// that leaves it unknown whether the resource exists.
+	repeat := func() (*outcome, error) {
 		createdID, created, err := a.DoCreate(ctx, newState)
 		if err == nil {
-			return createdID, created, nil
+			return &outcome{id: createdID, remote: created, err: nil}, nil
 		}
 		if known, ok := errors.AsType[*knownOutcomeError](err); ok {
-			return "", nil, known.err
+			return failed(known.err), nil
 		}
 		err = UnwrapRetrySafe(err)
 		if !isUncertainCreateError(ctx, err) && !isAlreadyExists(err) {
+			return failed(err), nil
+		}
+		return nil, err
+	}
+	result := func(o *outcome) (string, any, error) {
+		if o.err != nil {
+			return "", nil, o.err
+		}
+		return o.id, o.remote, nil
+	}
+
+	if o := look(); o != nil {
+		return result(o)
+	}
+	lastErr := createErr
+	if repeatMayDuplicate {
+		// A create behind a gateway timeout tends to land within a pause, so look again after one
+		// before the single repeat, and a last time after another before giving up.
+		if err := retry.Pause(ctx, lastErr); err != nil {
 			return "", nil, err
 		}
+		if o := look(); o != nil {
+			return result(o)
+		}
+		o, err := repeat()
+		if o != nil {
+			return result(o)
+		}
 		lastErr = err
+		if err := retry.Pause(ctx, lastErr); err != nil {
+			return "", nil, err
+		}
+		if o := look(); o != nil {
+			return result(o)
+		}
+		return "", nil, lastErr
 	}
+	for range retry.MaxRetries {
+		if err := retry.Pause(ctx, lastErr); err != nil {
+			return "", nil, err
+		}
+		o, err := repeat()
+		if o != nil {
+			return result(o)
+		}
+		lastErr = err
+		if o := look(); o != nil {
+			return result(o)
+		}
+	}
+	return "", nil, lastErr
 }
 
 // foundID is the ID to record for a resource found at id: the ID its state gives it as the backend
@@ -237,6 +309,9 @@ func nameOr(name, fallback string) string {
 // request would have failed with "already exists" only if it reached that check. Within the time
 // window, the creator tells our resource apart from one another user created under the same name.
 func checkCreatedByUs(ctx context.Context, id string, creation Creation, start time.Time, createErr error) error {
+	if creation.ThisDeploy {
+		return nil
+	}
 	if creation.Time.IsZero() {
 		return &recoveryError{msg: id + " exists but has no create time, so it is not known to be created by this deployment", err: createErr, cause: nil}
 	}
@@ -265,8 +340,9 @@ func checkCreatedByUs(ctx context.Context, id string, creation Creation, start t
 //     (observed on AI Gateway creates, 2026-11). It may come before or after the request was
 //     handled.
 //
-// Recovery looks the resource up before repeating the request, so treating these as uncertain
-// cannot create a duplicate.
+// Recovery looks the resource up right before repeating the request, so treating these as uncertain
+// makes a duplicate only when the earlier request lands after that lookup, and not at all for a
+// resource whose name the API keeps unique.
 func isUncertainCreateError(ctx context.Context, err error) bool {
 	if retry.IsTransient(ctx, err) {
 		return true
@@ -334,7 +410,8 @@ func (e *recoveryError) Unwrap() []error {
 // Catalog catalogs with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400
 // SCHEMA_ALREADY_EXISTS (observed on AWS, 2026-11). Lakebase projects, databases and roles answer
 // with 400 BAD_REQUEST, e.g. "A project with this resource name already exists in the workspace.";
-// the API has no error code for it, so match the message.
+// the API has no error code for it, so match the message. Pipelines answer with 409
+// RESOURCE_CONFLICT when another pipeline has the name.
 //
 // A match only leads to another lookup and the create-time check, so matching too much cannot take
 // over a resource; matching too little fails a deploy that could have recovered.
@@ -349,6 +426,8 @@ func isAlreadyExists(err error) bool {
 	switch apiErr.ErrorCode {
 	case "CATALOG_ALREADY_EXISTS", "SCHEMA_ALREADY_EXISTS":
 		return true
+	case "RESOURCE_CONFLICT":
+		return apiErr.StatusCode == http.StatusConflict
 	}
 	return apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, "already exists")
 }

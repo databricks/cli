@@ -168,8 +168,16 @@ type IResource interface {
 	// when the remote state lacks the create time (it comes from another read) or the backend assigns the ID
 	// but the name is unique (a dashboard's workspace path). It fails with a 404 when the resource is missing,
 	// returns an empty ID when the state does not name it, and is repeated as a whole on transient errors.
+	// A lookup that matches a mark the create request put on the resource (a job's deployment history
+	// version) sets Creation.ThisDeploy, which replaces the create-time check.
 	// Example: func (r *ResourceDashboard) FindCreated(ctx context.Context, state *DashboardState) (string, *DashboardState, Creation, error)
 	FindCreated(ctx context.Context, state any) (id string, remoteState any, creation Creation, e error)
+
+	// [Optional] RepeatMayDuplicate reports that a repeated create request of state is not rejected when the
+	// first one created the resource, as for jobs, whose names are not unique. Recovery then repeats the request
+	// at most once, after a second lookup (see recoverCreate). Requires FindCreated.
+	// Example: func (*ResourceJob) RepeatMayDuplicate(state *jobs.JobSettings) bool
+	RepeatMayDuplicate(state any) bool
 
 	// [Optional] RecoveryName names the resource a create of state makes in recovery messages, for a resource
 	// whose ID means little to the user (a dashboard's ID, where its workspace path does). Defaults to
@@ -211,6 +219,7 @@ type Adapter struct {
 	idFromState        *calladapt.BoundCaller
 	findCreated        *calladapt.BoundCaller
 	recoveryNameCall   *calladapt.BoundCaller
+	repeatMayDup       *calladapt.BoundCaller
 	creation           *calladapt.BoundCaller
 	useFound           *calladapt.BoundCaller
 
@@ -263,6 +272,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		idFromState:             nil,
 		findCreated:             nil,
 		recoveryNameCall:        nil,
+		repeatMayDup:            nil,
 		creation:                nil,
 		internalIDPath:          nil,
 		resourceConfig:          GetResourceConfig(resourceType),
@@ -417,6 +427,11 @@ func (a *Adapter) initMethods(resource any) error {
 		return err
 	}
 
+	a.repeatMayDup, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "RepeatMayDuplicate")
+	if err != nil {
+		return err
+	}
+
 	a.creation, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "Creation")
 	if err != nil {
 		return err
@@ -547,6 +562,13 @@ func (a *Adapter) validate() error {
 
 	if a.recoveryNameCall != nil {
 		validations = append(validations, "RecoveryName state", a.recoveryNameCall.InTypes[0], stateType)
+	}
+
+	if a.repeatMayDup != nil {
+		if a.findCreated == nil {
+			return errors.New("RepeatMayDuplicate requires FindCreated")
+		}
+		validations = append(validations, "RepeatMayDuplicate state", a.repeatMayDup.InTypes[0], stateType)
 	}
 
 	if a.creation != nil {
@@ -1007,6 +1029,19 @@ func (a *Adapter) RecoveryName(state any) (string, error) {
 		return "", err
 	}
 	return outs[0].(string), nil
+}
+
+// RepeatMayDuplicate reports whether a repeated create of state may make a second resource; see
+// IResource.RepeatMayDuplicate.
+func (a *Adapter) RepeatMayDuplicate(state any) (bool, error) {
+	if a.repeatMayDup == nil {
+		return false, nil
+	}
+	outs, err := a.repeatMayDup.Call(state)
+	if err != nil {
+		return false, err
+	}
+	return outs[0].(bool), nil
 }
 
 // Creation reports when and by whom the resource was created; see IResource.Creation.

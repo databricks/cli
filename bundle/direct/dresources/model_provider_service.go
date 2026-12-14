@@ -122,7 +122,7 @@ func (r *ResourceModelProviderService) FindCreated(ctx context.Context, config *
 	if err != nil {
 		return "", nil, unknownCreation, err
 	}
-	return strings.TrimPrefix(found.Name, modelProviderServiceNamePrefix), state, Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: ""}, nil
+	return strings.TrimPrefix(found.Name, modelProviderServiceNamePrefix), state, Creation{Time: sdkTime(found.CreateTime), HasCreator: false, By: "", ThisDeploy: false}, nil
 }
 
 // DoUpdate sends update_mask "*" on every update. name, parent and

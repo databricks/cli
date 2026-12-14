@@ -58,7 +58,7 @@ func (r *ResourceDatabaseCatalog) FindCreated(ctx context.Context, config *datab
 	if err != nil {
 		return "", nil, unknownCreation, err
 	}
-	return dbCatalog.Name, dbCatalog, Creation{Time: unixMilliTime(ucCatalog.CreatedAt), HasCreator: false, By: ""}, nil
+	return dbCatalog.Name, dbCatalog, Creation{Time: unixMilliTime(ucCatalog.CreatedAt), HasCreator: false, By: "", ThisDeploy: false}, nil
 }
 
 func (r *ResourceDatabaseCatalog) DoDelete(ctx context.Context, id string, _ *database.DatabaseCatalog) error {

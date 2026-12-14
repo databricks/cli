@@ -342,7 +342,7 @@ func (r *ResourceDashboard) FindCreated(ctx context.Context, config *DashboardSt
 		created = time.Time{}
 	}
 	remote := responseToState(found, nil, dashboard.SerializedDashboard, false)
-	return found.DashboardId, remote, Creation{Time: created, HasCreator: false, By: ""}, nil
+	return found.DashboardId, remote, Creation{Time: created, HasCreator: false, By: "", ThisDeploy: false}, nil
 }
 
 // UseFound records the etag of a dashboard found after a failed create request and publishes it,

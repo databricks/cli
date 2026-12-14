@@ -141,7 +141,7 @@ func (*ResourcePostgresCatalog) IDFromState(config *PostgresCatalogState) string
 
 // Creation reads the create time from the remote state.
 func (*ResourcePostgresCatalog) Creation(remote *PostgresCatalogRemote) Creation {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: "", ThisDeploy: false}
 }
 
 func (r *ResourcePostgresCatalog) DoDelete(ctx context.Context, id string, _ *PostgresCatalogState) error {

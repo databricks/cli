@@ -87,7 +87,7 @@ func (*ResourceCatalog) IDFromState(config *CatalogState) string {
 
 // Creation reads the create time and creator from the catalog.
 func (*ResourceCatalog) Creation(remote *catalog.CatalogInfo) Creation {
-	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy, ThisDeploy: false}
 }
 
 // UseFound sets isolation_mode on a catalog found after a failed create request, as DoCreate does

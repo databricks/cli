@@ -189,7 +189,7 @@ func (*ResourceModelServingEndpoint) Creation(remote *ModelServingEndpointRemote
 	if remote.EndpointDetails == nil {
 		return unknownCreation
 	}
-	return Creation{Time: unixMilliTime(remote.EndpointDetails.CreationTimestamp), HasCreator: false, By: ""}
+	return Creation{Time: unixMilliTime(remote.EndpointDetails.CreationTimestamp), HasCreator: false, By: "", ThisDeploy: false}
 }
 
 // waitForEndpointReady waits for the serving endpoint to be ready (not updating)
