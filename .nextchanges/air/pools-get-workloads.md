@@ -1,0 +1,1 @@
+* `databricks air pools get` now shows the running and queued workloads of each GPU Pool with their queue position, for every pool you can use when no pool ID is given. ([#8860](https://github.com/databricks/cli/pull/8860))
