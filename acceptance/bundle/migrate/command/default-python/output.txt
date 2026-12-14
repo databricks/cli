@@ -48,7 +48,7 @@ To undo the migration, remove [TEST_TMP_DIR]/my_default_python/.databricks/bundl
   }
 ]
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -q
 Building python_artifact...
 update jobs.sample_job
 
@@ -169,7 +169,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === Extra plan: should have no drift
 
->>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE= [CLI] bundle plan -q
 Building python_artifact...
 update jobs.sample_job
 

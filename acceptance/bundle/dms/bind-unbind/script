@@ -25,9 +25,19 @@ trace $CLI bundle deploy
 trace jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 
 title "Unbind preserves the shadow history marker and leaves the job intact"
+rm -f "$OUT_REQUESTS"
 trace $CLI bundle deployment unbind foo
 trace jq '{features, state}' .databricks/bundle/default/resources.json
 trace $CLI jobs get "$job_id" | jq '{job_id}'
+
+title "Unbind records a version whose operation carries no state, so the service drops the resource"
+trace print_requests.py --dms //versions --oneline
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, resource_id, last_action_type})'
+
+title "Unbinding an already unbound resource records no version"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deployment unbind foo
+trace print_requests.py --dms //versions
 
 rm -f "$OUT_REQUESTS"
 

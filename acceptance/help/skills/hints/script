@@ -1,5 +1,9 @@
 export DATABRICKS_SKILLS_DIR="$TESTDIR/../../../cmd/skills/release"
 
+# The session id keys the catalog of the first help page and the skills the session
+# read. Set one, so the output does not depend on the shell that runs the test.
+export CLAUDE_CODE_SESSION_ID=help-session
+
 # The root help ends with the generic hint for coding agents.
 trace $CLI --help | tail -n 3
 
@@ -16,11 +20,16 @@ trace $CLI auth --help | contains.py "!databricks skills" > /dev/null
 trace $CLI fs ls --help | tail -n 4
 
 # A coding agent also gets the hint on stderr; a person gets only the stdout footer.
+# The first help page of the session adds the catalog on stderr, the later ones only the MUST line.
 trace CLAUDECODE=1 $CLI fs --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI --help 2>&1 >/dev/null
 trace $CLI fs --help 2>&1 >/dev/null
 
-# A coding agent on a group no skill covers gets the fallback line on stderr and on stdout.
+# Without a session id the record is kept per machine: the first help page on this machine adds the catalog on stderr.
+trace CLAUDECODE=1 CLAUDE_CODE_SESSION_ID= $CLI fs --help 2>&1 >/dev/null
+
+# A coding agent on a group no skill covers gets the MUST line on stderr and on stdout. The
+# line names the session's latest skill: the fs page above read demo-skill.
 trace CLAUDECODE=1 $CLI auth --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI auth --help | tail -n 2
 

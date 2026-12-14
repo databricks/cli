@@ -46,7 +46,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan detects the change from status, and deploy restores the config
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update postgres_data_apis.my_data_api
 
 Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
@@ -72,7 +72,7 @@ Resources: 0 created, 1 changed, 0 deleted, 4 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 === Disable the Data API out of band
@@ -81,7 +81,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 === Plan detects the Data API is gone and re-creates it
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create postgres_data_apis.my_data_api
 
 Plan: 1 to add, 0 to change, 0 to delete, 4 unchanged

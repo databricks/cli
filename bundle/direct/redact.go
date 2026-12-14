@@ -10,11 +10,9 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
-const sensitiveRedactedValue = "[redacted]"
-
 // redactSensitiveFields replaces (or zeros) scalar fields in s (a pointer to a typed struct)
 // that the adapter marks as sensitive. replacement is what to set the field to; pass
-// sensitiveRedactedValue for plan output display, or "" for state-file storage.
+// deployplan.RedactedValue for plan output display, or "" for state-file storage.
 func redactSensitiveFields(adapter *dresources.Adapter, s any, replacement string) error {
 	if s == nil {
 		return nil
@@ -44,7 +42,7 @@ func redactSensitiveFields(adapter *dresources.Adapter, s any, replacement strin
 
 // redactStruct replaces sensitive fields with "[redacted]" for display in plan output.
 func redactStruct(adapter *dresources.Adapter, s any) error {
-	return redactSensitiveFields(adapter, s, sensitiveRedactedValue)
+	return redactSensitiveFields(adapter, s, deployplan.RedactedValue)
 }
 
 // zeroSensitiveFields clears sensitive fields to their zero value for safe storage in
@@ -63,13 +61,13 @@ func redactChanges(adapter *dresources.Adapter, changes deployplan.Changes) erro
 	for pathString, ch := range changes {
 		if slices.Contains(fields, pathString) {
 			if v, ok := ch.Old.(string); ok && v != "" {
-				ch.Old = sensitiveRedactedValue
+				ch.Old = deployplan.RedactedValue
 			}
 			if v, ok := ch.New.(string); ok && v != "" {
-				ch.New = sensitiveRedactedValue
+				ch.New = deployplan.RedactedValue
 			}
 			if v, ok := ch.Remote.(string); ok && v != "" {
-				ch.Remote = sensitiveRedactedValue
+				ch.Remote = deployplan.RedactedValue
 			}
 		}
 	}

@@ -6,12 +6,12 @@ resources:
     keep:
       name: keep-$UNIQUE_NAME
 
-    producer:
-      name: producer-$UNIQUE_NAME
+    producer: # REMOVE_PRODUCER
+      name: producer-$UNIQUE_NAME # REMOVE_PRODUCER
 
-    consumer:
-      name: consumer-$UNIQUE_NAME
-      tasks:
-        - task_key: run_producer
-          run_job_task:
-            job_id: ${resources.jobs.producer.id}
+    consumer: # REMOVE_CONSUMER
+      name: consumer-$UNIQUE_NAME # REMOVE_CONSUMER
+      tasks: # REMOVE_CONSUMER
+        - task_key: run_producer # REMOVE_CONSUMER
+          run_job_task: # REMOVE_CONSUMER
+            job_id: ${resources.jobs.producer.id} # REMOVE_CONSUMER
