@@ -7,11 +7,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
-	"golang.org/x/mod/semver"
 )
 
 // Spec declares the skills command group.
@@ -32,10 +30,9 @@ func buildCommand(_ context.Context, cmd *cobra.Command) {
 }
 
 // needsNewerCLI reports whether the running CLI is older than the skill's
-// min_cli_version. A development build compares below the release it builds
-// toward, so it counts as older than a skill that needs that release.
+// min_cli_version (see libskills.Skill.NeedsNewerCLI).
 func needsNewerCLI(s libskills.Skill) bool {
-	return s.MinCLIVer != "" && semver.Compare("v"+build.GetInfo().Version, "v"+s.MinCLIVer) < 0
+	return s.NeedsNewerCLI()
 }
 
 // printProvenance says on stderr where a catalog that is not live came from. A

@@ -1,6 +1,7 @@
 package root
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -17,40 +18,77 @@ const rootSkillsHint = "Coding agents: run `databricks skills list` to find skil
 // setHelpFunc wraps the default help of root. Every command without a help
 // func of its own inherits it, so this is where command groups get skill
 // hints. A command that sets its own help func bypasses this wrapper and must
-// call both steps itself, as air does: WriteSkillsHintToStderr before it writes
-// any help, and WriteSkillsHint after. With hints off, the output is the
-// default help.
+// make the same calls itself, as air does: NewSkillsHelpHint first, WriteStderr
+// before it writes any help, and WriteFooter after it. With hints off, the
+// output is the default help.
 func setHelpFunc(root *cobra.Command) {
 	defaultHelp := root.HelpFunc()
 	root.SetHelpFunc(func(c *cobra.Command, args []string) {
-		WriteSkillsHintToStderr(c)
+		hint := NewSkillsHelpHint(c)
+		hint.WriteStderr(c)
 		defaultHelp(c, args)
-		WriteSkillsHint(c)
+		hint.WriteFooter(c)
 	})
 }
 
-// WriteSkillsHint appends the skill hint to the help of c: the generic line
-// for the root, or the footer for the skills of the closest mapped command
-// path, so a command and its group show the same skills (see
-// skills.CommandSkills). A coding agent gets a fallback line when no skill maps
-// the path. It reads only the local skills catalog, so help never makes a
-// network call.
-func WriteSkillsHint(c *cobra.Command) {
-	if !skillsHintEnabled(c) {
-		return
-	}
-	writeSkillsHintTo(c.Context(), c, c.OutOrStdout())
+// SkillsHelpHint is the skill hint of one help page. NewSkillsHelpHint renders
+// it before the help, so the catalog is read once for both streams.
+type SkillsHelpHint struct {
+	// stderr is written before the help. It is empty unless the caller is a
+	// coding agent.
+	stderr string
+
+	// footer is written after the help.
+	footer string
 }
 
-// WriteSkillsHintToStderr writes the skill hint of c to stderr for a coding
-// agent (see skillsHintOnStderr). It runs before the help, so a reader that
-// closes stdout early, such as `--help | head`, cannot end the CLI before the
-// copy prints.
-func WriteSkillsHintToStderr(c *cobra.Command) {
-	if !skillsHintOnStderr(c) {
-		return
+// NewSkillsHelpHint renders the skill hint of the help of c. A coding agent gets
+// the MUST line when the smart hint applies (see agents.SkillsHelp). Otherwise
+// the hint is the footer for the skills of the closest mapped command path, so a
+// command and its group show the same skills (see skills.CommandSkills), or the
+// fallback line for a coding agent when no skill maps the path. It reads only the
+// local skills catalog, so help never makes a network call. With hints off, the
+// zero value writes nothing.
+func NewSkillsHelpHint(c *cobra.Command) SkillsHelpHint {
+	if !skillsHintEnabled(c) {
+		return SkillsHelpHint{}
 	}
-	writeSkillsHintTo(c.Context(), c, c.ErrOrStderr())
+	if smartHelpApplies(c) {
+		if footer, stderr, ok := skillsHelp(c); ok {
+			return SkillsHelpHint{stderr: "\n" + stderr + "\n", footer: "\n" + footer + "\n"}
+		}
+	}
+	var buf bytes.Buffer
+	writeSkillsHintTo(c.Context(), c, &buf)
+	hint := SkillsHelpHint{footer: buf.String()}
+	if skillsHintOnStderr(c) {
+		hint.stderr = hint.footer
+	}
+	return hint
+}
+
+// WriteStderr writes the stderr copy of the hint. It runs before the help, so a
+// reader that closes stdout early, such as `--help | head`, cannot end the CLI
+// before the copy prints.
+func (h SkillsHelpHint) WriteStderr(c *cobra.Command) {
+	if h.stderr != "" {
+		fmt.Fprint(c.ErrOrStderr(), h.stderr)
+	}
+}
+
+// WriteFooter writes the footer of the hint to stdout, after the help.
+func (h SkillsHelpHint) WriteFooter(c *cobra.Command) {
+	if h.footer != "" {
+		fmt.Fprint(c.OutOrStdout(), h.footer)
+	}
+}
+
+// smartHelpApplies reports whether the help of c gets the smart hint of a coding
+// agent. Like the fallback line, it stays off the skills commands and the
+// commands the first-use hint keeps quiet.
+func smartHelpApplies(c *cobra.Command) bool {
+	group := skills.GroupPath(c.CommandPath(), c.Root().CommandPath())
+	return isCodingAgent() && !skills.InSkillsGroup(group) && !helpFallbackExempt(c)
 }
 
 // skillsHintEnabled reports whether the help of c has a skill hint. The footer

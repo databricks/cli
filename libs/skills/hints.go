@@ -11,18 +11,47 @@ import (
 )
 
 // hintCatalog returns the local catalog for a help hint, or nil when hints are
-// off, no catalog is set or it cannot be read.
+// off, no catalog is set or it cannot be read. A run reads the catalog once, as
+// its memo holds the hints value (see WithHintsMemo): a hint maps a command, scans
+// the project and names skills from the catalog, and each of those would read it.
 func hintCatalog(ctx context.Context) *Catalog {
 	if !HintsEnabled(ctx) {
 		return nil
 	}
+	memo, _ := ctx.Value(hintsMemoKey{}).(*hintsMemo)
+	if memo == nil {
+		return loadHintCatalog(ctx)
+	}
+	memo.mu.Lock()
+	catalog, read := memo.catalog, memo.catalogRead
+	memo.mu.Unlock()
+	if read {
+		return catalog
+	}
+	catalog = loadHintCatalog(ctx)
+	memo.mu.Lock()
+	memo.catalog, memo.catalogRead = catalog, true
+	memo.mu.Unlock()
+	return catalog
+}
 
+// loadHintCatalog reads the local catalog and leaves out the skills a hint must
+// not name. Experimental skills stay hidden, as `skills list` hides them unless
+// asked, and a skill that needs a newer CLI would send the agent to a skill this
+// CLI cannot follow.
+func loadHintCatalog(ctx context.Context) *Catalog {
 	// A folder that cannot be read leaves help without a footer. Help must still print.
 	catalog, err := LocalCatalog(ctx)
 	if err != nil {
 		log.Debugf(ctx, "skills hint: %s", err)
 		return nil
 	}
+	if catalog == nil {
+		return nil
+	}
+	catalog.Skills = slices.DeleteFunc(slices.Clone(catalog.Skills), func(s Skill) bool {
+		return s.Experimental || s.NeedsNewerCLI()
+	})
 	return catalog
 }
 
@@ -123,18 +152,105 @@ func GroupPath(commandPath, rootPath string) string {
 	return strings.TrimPrefix(commandPath, rootPath+" ")
 }
 
-// ReadHintSkill returns the one skill the first-use hint should tell an agent
-// to read for the command at path (see CommandSkills for the path form). It
-// returns "" unless the closest mapped path lists exactly one skill, so a
-// group that several skills claim, or one no skill claims, keeps the generic
-// hint rather than guessing which skill fits the task.
-func ReadHintSkill(ctx context.Context, path string) string {
-	if !ContextualHintEnabled(ctx) {
+// SkillTeaser is a skill's name with a short form of its description, for a
+// hint that names the skill.
+type SkillTeaser struct {
+	Name   string
+	Teaser string
+}
+
+// teaserMaxLen caps a teaser, so a hint naming three skills stays short.
+const teaserMaxLen = 80
+
+// SkillTeasersFor returns the teasers of the named skills the local catalog
+// lists, in the given order. Names the catalog does not list are left out.
+func SkillTeasersFor(ctx context.Context, names []string) []SkillTeaser {
+	catalog := hintCatalog(ctx)
+	if catalog == nil {
+		return nil
+	}
+	var out []SkillTeaser
+	for _, name := range names {
+		i := slices.IndexFunc(catalog.Skills, func(s Skill) bool { return s.Name == name })
+		if i >= 0 {
+			out = append(out, SkillTeaser{Name: name, Teaser: teaserOf(catalog.Skills[i].Description, teaserMaxLen)})
+		}
+	}
+	return out
+}
+
+// FormatSkillRead returns the read command for s, followed by its teaser in
+// parentheses when it has one.
+func FormatSkillRead(s SkillTeaser) string {
+	line := "databricks skills read " + s.Name
+	if s.Teaser != "" {
+		line += " (" + s.Teaser + ")"
+	}
+	return line
+}
+
+// teaserOf returns description on one line, cut at a word boundary to at most
+// limit characters, with "..." when it is longer. A limit too short for any
+// text gives "".
+func teaserOf(description string, limit int) string {
+	text := strings.Join(strings.Fields(description), " ")
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	if limit <= len("...") {
 		return ""
 	}
-	names := CommandSkills(ctx, path)
-	if len(names) != 1 {
+	cut := string(runes[:limit-3])
+	// strings.LastIndex returns a byte offset, so compare it with the byte length.
+	if i := strings.LastIndex(cut, " "); i > len(cut)/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,.;:-") + "..."
+}
+
+// compactCatalogHeader starts the compact catalog. It asks for the skill that
+// matches the task, since the command the agent just ran may be only a probe.
+const compactCatalogHeader = "You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>"
+
+// compactCatalogMaxBytes caps the compact catalog. Teasers are cut shorter, and
+// then the command groups are left out, to fit; names are never dropped.
+const compactCatalogMaxBytes = 4096
+
+// CompactCatalog returns the local catalog as a header and one line per skill,
+// in name order: the skill's name, a teaser and the command groups it covers.
+// It is at most compactCatalogMaxBytes long unless the names alone are longer.
+// It returns "" when hints are off or no local catalog has skills.
+func CompactCatalog(ctx context.Context) string {
+	catalog := hintCatalog(ctx)
+	if catalog == nil || len(catalog.Skills) == 0 {
 		return ""
 	}
-	return names[0]
+	var out string
+	for _, withCommands := range []bool{true, false} {
+		for limit := teaserMaxLen; limit >= 0; limit -= 5 {
+			out = compactCatalogText(catalog.Skills, limit, withCommands)
+			if len(out) <= compactCatalogMaxBytes {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+// compactCatalogText renders the compact catalog: each teaser is cut to limit
+// characters, and the command groups are written when withCommands is set.
+func compactCatalogText(list []Skill, limit int, withCommands bool) string {
+	lines := []string{compactCatalogHeader}
+	for _, s := range list {
+		line := "  " + s.Name
+		if teaser := teaserOf(s.Description, limit); teaser != "" {
+			line += " — " + teaser
+		}
+		if withCommands && len(s.Commands) > 0 {
+			line += " (commands: " + strings.Join(s.Commands, ", ") + ")"
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
 }

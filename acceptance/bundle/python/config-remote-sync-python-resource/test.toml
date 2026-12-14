@@ -1,0 +1,4 @@
+# config-remote-sync does not support Windows.
+GOOS.windows = false
+
+Ignore = ["__pycache__", "databricks.yml.backup", "resources.py.backup"]
