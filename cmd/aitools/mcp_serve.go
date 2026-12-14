@@ -425,7 +425,8 @@ func serveChallenge(ctx context.Context, t serveTarget, errOut io.Writer) (*prox
 			// The serve is stopping, so the read's failure is its cancellation, which is not reported.
 			return nil, ctx.Err()
 		default:
-			fmt.Fprintf(errOut, "%v; serving it with sign-in handling on\n", err)
+			// The error quotes the server's message.
+			fmt.Fprintf(errOut, "%s; serving it with sign-in handling on\n", textutil.EscapeControl(err.Error()))
 			signInRequired = true
 		}
 	}
