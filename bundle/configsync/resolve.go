@@ -292,6 +292,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		var removedPaths []*structpath.PathNode
 		var removedInheritedRunAs []string
 		wroteRunAs := false
+		// run_as holds one identity, so a switch is a removal plus an add: when the
+		// removal cannot be written, the add would leave two identities.
+		var runAsResults []int
+		runAsBlocked := ""
 
 		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
@@ -423,12 +427,15 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 
 			destinations, err := routeChange(blocks, resolved, isRename)
 			if err != nil {
-				if !errors.Is(err, errAmbiguousBlock) {
+				if !errors.Is(err, errAmbiguousBlock) && !errors.Is(err, errTopLevelStillApplies) {
 					return nil, nil, 0, err
 				}
 				// Applying this change would mean guessing a location. Leave it
 				// unapplied; a later run can pick it up.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
+				if errors.Is(err, errTopLevelStillApplies) && isInheritedRunAsPath(resourceKey, fieldPath) {
+					runAsBlocked = err.Error()
+				}
 				skipped++
 				continue
 			}
@@ -544,6 +551,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				} else if isInheritedRunAsPath(resourceKey, fieldPath) {
 					wroteRunAs = true
 				}
+				if isInheritedRunAsPath(resourceKey, fieldPath) {
+					runAsResults = append(runAsResults, len(result))
+				}
 				result = append(result, FieldChange{
 					FilePath:     filePath,
 					Change:       destChange,
@@ -576,6 +586,18 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			for _, fieldPath := range removedInheritedRunAs {
 				leaveUnapplied(ctx, resourceChanges[fieldPath], resourcePath.String()+"."+fieldPath, "the field is not written in the configuration")
 				skipped++
+			}
+		}
+
+		if runAsBlocked != "" {
+			for _, runAsResult := range slices.Backward(runAsResults) {
+				result = slices.Delete(result, runAsResult, runAsResult+1)
+			}
+			for fieldPath, change := range resourceChanges {
+				if isInheritedRunAsPath(resourceKey, fieldPath) && change.Operation != OperationSkip {
+					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, runAsBlocked)
+					skipped++
+				}
 			}
 		}
 
