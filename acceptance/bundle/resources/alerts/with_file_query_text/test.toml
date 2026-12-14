@@ -1,0 +1,3 @@
+Badness = "query_text and custom_description set in the .dbalert.json file are dropped: validate shows query_text as an empty string and no custom_description, and the deploy plan creates the alert with that empty query_text. They should be loaded from the file, as query_lines and custom_description_lines are. A file that sets both query_text and query_lines (or both description forms) silently uses the lines; it should be rejected."
+# validate and plan do not deploy.
+EnvMatrix.DMS = []
