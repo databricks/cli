@@ -585,6 +585,20 @@ func TestResolveHostToProfileReadsProfileHostAsLogin(t *testing.T) {
 			wantErr:     "cannot read the workspace or account ID",
 		},
 		{
+			name:        "account profile next to a profile host whose workspace can't be read",
+			profileHost: "https://h.test/?o=ws-1002",
+			otherHost:   "https://h.test/?a=acc-1",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "profile host with a hidden account next to a profile host whose workspace can't be read",
+			profileHost: "https://h.test/?o=ws-1002",
+			otherHost:   "https://h.test/?a=&a=acc-1",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
 			name:        "no workspace in the profile host",
 			profileHost: "https://h.test",
 			host:        "https://h.test/?o=1001",

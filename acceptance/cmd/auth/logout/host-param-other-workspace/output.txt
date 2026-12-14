@@ -53,3 +53,16 @@ word
 
 >>> [CLI] auth logout https://two.test/?o=1002 --auto-approve --delete
 Logged out of and deleted profile "two-b".
+
+=== An account profile next to a workspace profile whose host ID can't be read
+
+>>> musterr [CLI] auth logout https://acct.test/?o=1001 --auto-approve --delete
+Error: no profile for host "https://acct.test" has the workspace or account ID in "https://acct.test/?o=1001". Profiles for this host: ws, acct
+[ws]
+host      = https://acct.test/?o=ws-1002
+auth_type = databricks-cli
+
+[acct]
+host       = https://acct.test
+account_id = acc-1
+auth_type  = databricks-cli

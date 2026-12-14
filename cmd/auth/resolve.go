@@ -141,13 +141,16 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 func filterByHostParams(profiles profile.Profiles, params auth.HostParams) profile.Profiles {
 	if params.WorkspaceID != "" {
 		workspaceID := func(p profile.Profile) string { return comparableWorkspaceID(p, params.WorkspaceID) }
+		// A host URL with a workspace that can't be read records one too, so an
+		// account profile next to it isn't taken for the only match.
 		anyRecorded := false
 		for _, p := range profiles {
-			anyRecorded = anyRecorded || workspaceID(p) != ""
+			anyRecorded = anyRecorded || workspaceID(p) != "" || hasUnparsedWorkspaceID(p.Host)
 		}
 		profiles = filterByID(profiles, params.WorkspaceID, workspaceID,
 			func(p profile.Profile) bool {
-				return workspaceID(p) == "" && !hasUnparsedWorkspaceID(p.Host) && (profileHostParams(p).AccountID == "" || !anyRecorded)
+				recordsAccount := profileHostParams(p).AccountID != "" || hasUnparsedAccountID(p.Host)
+				return workspaceID(p) == "" && !hasUnparsedWorkspaceID(p.Host) && (!recordsAccount || !anyRecorded)
 			})
 	}
 	if params.AccountID != "" {

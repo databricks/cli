@@ -30,3 +30,17 @@ jq -r '.tokens | keys[]' "./home/.databricks/token-cache.json"
 reset_home
 title "The URL's workspace picks its profile over the default profile"
 trace $CLI auth logout "https://two.test/?o=1002" --auto-approve --delete
+
+title "An account profile next to a workspace profile whose host ID can't be read"
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[ws]
+host      = https://acct.test/?o=ws-1002
+auth_type = databricks-cli
+
+[acct]
+host       = https://acct.test
+account_id = acc-1
+auth_type  = databricks-cli
+ENDCFG
+trace musterr $CLI auth logout "https://acct.test/?o=1001" --auto-approve --delete
+cat "./home/.databrickscfg"
