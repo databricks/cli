@@ -42,18 +42,18 @@ type SkillsHelpHint struct {
 	footer string
 }
 
-// NewSkillsHelpHint renders the skill hint of the help of c. A supported agent gets
-// a discovery notice or, with contextual hints enabled, a MUST line (see
-// agents.SkillsHelp). Otherwise the hint is the footer for the closest mapped
-// command path, so a command and its group show the same skills (see
-// skills.CommandSkills), or a fallback line for an agent when no skill maps the
-// path. It reads only the local catalog, so help never makes a network call. With
-// hints off, the zero value writes nothing.
+// NewSkillsHelpHint renders the skill hint of the help of c. A coding agent gets
+// the MUST line when the smart hint applies (see agents.SkillsHelp). Otherwise
+// the hint is the footer for the skills of the closest mapped command path, so a
+// command and its group show the same skills (see skills.CommandSkills), or the
+// fallback line for a coding agent when no skill maps the path. It reads only the
+// local skills catalog, so help never makes a network call. With hints off, the
+// zero value writes nothing.
 func NewSkillsHelpHint(c *cobra.Command) SkillsHelpHint {
 	if !skillsHintEnabled(c) {
 		return SkillsHelpHint{}
 	}
-	if agentHelpApplies(c) {
+	if smartHelpApplies(c) {
 		if footer, stderr, ok := skillsHelp(c); ok {
 			return SkillsHelpHint{stderr: "\n" + stderr + "\n", footer: "\n" + footer + "\n"}
 		}
@@ -83,9 +83,10 @@ func (h SkillsHelpHint) WriteFooter(c *cobra.Command) {
 	}
 }
 
-// agentHelpApplies keeps agent help off the skills commands and the commands
-// the first-use hint keeps quiet.
-func agentHelpApplies(c *cobra.Command) bool {
+// smartHelpApplies reports whether the help of c gets the smart hint of a coding
+// agent. Like the fallback line, it stays off the skills commands and the
+// commands the install hint keeps quiet.
+func smartHelpApplies(c *cobra.Command) bool {
 	group := skills.GroupPath(c.CommandPath(), c.Root().CommandPath())
 	return isCodingAgent() && !skills.InSkillsGroup(group) && !helpFallbackExempt(c)
 }
@@ -100,7 +101,7 @@ func skillsHintEnabled(c *cobra.Command) bool {
 
 // writeSkillsHintTo writes the skill hint for the help of c to w. A coding agent
 // gets the fallback line for a command no skill maps, except the commands the
-// first-use hint keeps quiet and the skills group: they already use the skills
+// install hint keeps quiet and the skills group: they already use the skills
 // commands, so `skills list` would only repeat what they do.
 func writeSkillsHintTo(ctx context.Context, c *cobra.Command, w io.Writer) {
 	if !c.HasParent() {

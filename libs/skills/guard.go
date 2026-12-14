@@ -19,8 +19,8 @@ const (
 	// previewEnv is set. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
 
-	// contextualHintEnv opts into skill recommendations instead of the generic
-	// discovery notice. It only has an effect while skill hints are on.
+	// contextualHintEnv turns contextual agent help off when set to false.
+	// It only has an effect while skill hints are on.
 	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
 
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
@@ -91,14 +91,15 @@ func HintsEnabled(ctx context.Context) bool {
 	return memo.on
 }
 
-// DiscoveryHint points agents to the skills discovery commands.
-const DiscoveryHint = "Find Databricks workflow guides with `databricks skills search <topic>`. Open a guide with `databricks skills read <name>`."
-
-// ContextualHintEnabled reports whether skill hints use command and project
-// recommendations. It requires hints to be enabled and an explicit true value
-// for DATABRICKS_SKILLS_HINTS_CONTEXTUAL; enabled hints otherwise use discovery.
+// ContextualHintEnabled reports whether contextual agent help is enabled. It
+// requires skill hints and defaults to on; DATABRICKS_SKILLS_HINTS_CONTEXTUAL
+// set to a false value turns it off.
 func ContextualHintEnabled(ctx context.Context) bool {
-	return HintsEnabled(ctx) && envTrue(ctx, contextualHintEnv)
+	if !HintsEnabled(ctx) {
+		return false
+	}
+	on, set := env.GetBool(ctx, contextualHintEnv)
+	return on || !set
 }
 
 // resolveHints reads the hints value with the feature on: the environment

@@ -14,12 +14,10 @@ import (
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
-	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -140,8 +138,8 @@ func TestMaybeHint_AgentFeaturesDisabled(t *testing.T) {
 		want     string
 		kinds    []protos.AitoolsHintKind
 	}{
-		{name: "skills hint, unset", preview: "1", hints: "1", want: skillsHintText + "\n", kinds: []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}},
-		{name: "skills hint, invalid value", preview: "1", hints: "1", disabled: "maybe", want: skillsHintText + "\n", kinds: []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}},
+		{name: "skills hint, unset", preview: "1", hints: "1"},
+		{name: "skills hint, invalid value", preview: "1", hints: "1", disabled: "maybe"},
 		{name: "skills hint, disabled", preview: "1", hints: "1", disabled: "1"},
 		{name: "install text, unset", want: hintText + "\n", kinds: []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}},
 		{name: "install text, disabled", disabled: "true"},
@@ -175,7 +173,7 @@ func TestMaybeHint_PluginInstalledSilent(t *testing.T) {
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
 
-	runHint(withSkillHintEnv(ctx), regularCmd(), noPluginRecorded)
+	runHint(withContextualSkills(ctx, ""), regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
 }
@@ -312,78 +310,6 @@ func TestMaybeHint_AIToolsCommandSilent(t *testing.T) {
 	assert.Empty(t, hintKinds(t, ctx))
 }
 
-func TestMaybeHint_SkillsHintTextFollowsGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		preview string
-		hints   string
-		want    string
-	}{
-		{"both on shows discovery", "1", "1", skillsHintText + "\n"},
-		{"preview without hints keeps install text", "1", "", hintText + "\n"},
-		{"hints without preview keeps install text", "", "1", hintText + "\n"},
-		{"both unset keeps install text", "", "", hintText + "\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			runHint(ctx, regularCmd(), noPluginRecorded)
-			assert.Equal(t, tc.want, stderr.String())
-		})
-	}
-}
-
-func TestMaybeHint_SkillsHintReplacesAgentInstallText(t *testing.T) {
-	// The per-agent install text names the agent in its --agents flag; with
-	// hints on, neither the install command nor that flag is printed.
-	setAgentEnv(t, "CODEX_CI")
-	ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-
-	runHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Equal(t, skillsHintText+"\n", stderr.String())
-	assert.NotContains(t, stderr.String(), "aitools")
-}
-
-func TestMaybeHint_SkillsHintKindFollowsGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		agent   string
-		preview string
-		hints   string
-		want    protos.AitoolsHintKind
-	}{
-		{"claude, both on: skills list kind", "", "1", "1", protos.AitoolsHintKindSkillsListText},
-		{"codex, both on: skills list kind, not agent install text", "CODEX_CI", "1", "1", protos.AitoolsHintKindSkillsListText},
-		{"claude, hints off: install text kind", "", "1", "", protos.AitoolsHintKindInstallText},
-		{"claude, hints without preview: install text kind", "", "", "1", protos.AitoolsHintKindInstallText},
-		{"claude, both unset: install text kind", "", "", "", protos.AitoolsHintKindInstallText},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var ctx context.Context
-			if tc.agent == "" {
-				setClaudeAgent(t)
-				ctx, _ = claudeCtx(t, t.TempDir())
-			} else {
-				setAgentEnv(t, tc.agent)
-				ctx, _ = agentCtx(t, t.TempDir(), t.TempDir())
-			}
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			runHint(ctx, regularCmd(), noPluginRecorded)
-			assert.Equal(t, []protos.AitoolsHintKind{tc.want}, hintKinds(t, ctx))
-		})
-	}
-}
-
-// DATABRICKS_NOT_AN_AGENT turns the install hint off for a detected Claude Code caller.
 func TestMaybeHint_NotAnAgentSilent(t *testing.T) {
 	setClaudeAgent(t)
 	ctx, stderr := claudeCtx(t, t.TempDir())
@@ -392,237 +318,6 @@ func TestMaybeHint_NotAnAgentSilent(t *testing.T) {
 	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
-}
-
-func TestMaybeHint_SkillsCommandExemptFollowsGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		preview string
-		hints   string
-		path    string
-		want    string
-	}{
-		{"hints on: skills list is silent", "1", "1", "skills list", ""},
-		{"hints on: skills read-file is silent", "1", "1", "skills read-file", ""},
-		{"hints on: a command named skillsfoo is hinted", "1", "1", "skillsfoo", skillsHintText + "\n"},
-		// Preview on, hints off: the skills commands keep the install hint, as
-		// they did before the skills list hint existed.
-		{"preview on, hints off: skills list keeps install text", "1", "", "skills list", hintText + "\n"},
-		{"both unset: skills list keeps install text", "", "", "skills list", hintText + "\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			runHint(ctx, commandAt(tc.path), noPluginRecorded)
-			assert.Equal(t, tc.want, stderr.String())
-			if tc.want == "" {
-				assert.Empty(t, hintKinds(t, ctx))
-			}
-		})
-	}
-}
-
-// The probes an agent runs first get the discovery notice when skill hints are
-// on. The other exempt commands stay silent, and so do the probes when skill
-// hints are off.
-func TestMaybeHint_SkillsHintedProbesFollowGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		preview string
-		hints   string
-		path    string
-		want    string
-	}{
-		{
-			name:    "hints on: auth profiles is hinted",
-			preview: "1",
-			hints:   "1",
-			path:    "auth profiles",
-			want:    skillsHintText + "\n",
-		},
-		{
-			name:    "hints on: current-user me is hinted",
-			preview: "1",
-			hints:   "1",
-			path:    "current-user me",
-			want:    skillsHintText + "\n",
-		},
-		{
-			name:    "hints on: auth login stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "auth login",
-		},
-		{
-			name:    "hints on: auth token stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "auth token",
-		},
-		{
-			name:    "hints on: version stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "version",
-		},
-		{
-			name:    "hints on: help stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "help",
-		},
-		{
-			name:    "preview on, hints off: auth profiles stays silent",
-			preview: "1",
-			path:    "auth profiles",
-		},
-		{
-			name: "both unset: current-user me stays silent",
-			path: "current-user me",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			runHint(ctx, commandAt(tc.path), noPluginRecorded)
-			assert.Equal(t, tc.want, stderr.String())
-			if tc.want == "" {
-				assert.Empty(t, hintKinds(t, ctx))
-			}
-		})
-	}
-}
-
-// The install text's marker, left within the hour before skill hints were
-// turned on, must not hide the skills text; the skills text keeps its own
-// throttle.
-func TestMaybeHint_SkillsTextNotHiddenByInstallMarker(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, false)
-	runHint(ctx1, regularCmd(), noPluginRecorded)
-	assert.Equal(t, hintText+"\n", stderr1.String())
-
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, false)
-	ctx2 = env.Set(ctx2, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx2 = env.Set(ctx2, "DATABRICKS_SKILLS_HINTS", "1")
-	runHint(ctx2, regularCmd(), noPluginRecorded)
-	assert.Equal(t, skillsHintText+"\n", stderr2.String())
-
-	// Same session, second command with hints on: the skills text is throttled.
-	ctx3, stderr3 := sessionCtx(t, home, cacheDir, false)
-	ctx3 = env.Set(ctx3, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx3 = env.Set(ctx3, "DATABRICKS_SKILLS_HINTS", "1")
-	runHint(ctx3, regularCmd(), noPluginRecorded)
-	assert.Empty(t, stderr3.String())
-}
-
-// Codex writes its install text's marker before the text prints (a durable
-// throttle). With skill hints on, that marker must not hide the skills text,
-// and a skills marker must not hide the install text once hints are off.
-func TestMaybeHint_SkillsTextNotHiddenByInstallMarkerDurableAgent(t *testing.T) {
-	setAgentEnv(t, "CODEX_CI")
-	home, cacheDir := t.TempDir(), t.TempDir()
-
-	assert.Contains(t, runSkillsHintThread(t, home, cacheDir, "thread-1", false), "--agents codex")
-	assert.Equal(t, skillsHintText+"\n", runSkillsHintThread(t, home, cacheDir, "thread-1", true))
-	// Same thread with hints still on: the skills text is throttled.
-	assert.Empty(t, runSkillsHintThread(t, home, cacheDir, "thread-1", true))
-
-	assert.Equal(t, skillsHintText+"\n", runSkillsHintThread(t, home, cacheDir, "thread-2", true))
-	assert.Contains(t, runSkillsHintThread(t, home, cacheDir, "thread-2", false), "--agents codex")
-}
-
-// runSkillsHintThread runs one regular command as the given Codex thread and
-// returns its stderr. hints turns on both skill hint variables.
-func runSkillsHintThread(t *testing.T, home, cacheDir, thread string, hints bool) string {
-	ctx, stderr := agentCtx(t, home, cacheDir)
-	ctx = env.Set(ctx, "CODEX_THREAD_ID", thread)
-	if hints {
-		ctx = withSkillHintEnv(ctx)
-	}
-	runHint(ctx, regularCmd(), noPluginRecorded)
-	return stderr.String()
-}
-
-// withSkillHintEnv turns on both skill hint variables.
-func withSkillHintEnv(ctx context.Context) context.Context {
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	return env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-}
-
-// A deferred hint (the auto-install may give the agent its tools) prints the
-// skills text too, once the run ended without them, and its markers are then
-// written.
-func TestMaybeHint_WithheldSkillsHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
-
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	deferred := MaybeHint(withSkillHintEnv(ctx1), regularCmd(), noPluginRecorded)
-	require.NotNil(t, deferred)
-	assert.Empty(t, stderr1.String())
-	deferred(false)
-	assert.Equal(t, wantNativeHint+"\n"+skillsHintText+"\n", stderr1.String())
-
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	runHint(withSkillHintEnv(ctx2), regularCmd(), noPluginRecorded)
-	assert.Empty(t, stderr2.String())
-}
-
-// The auto-install before a deferred hint may refresh the manifest cache. The
-// run resolves the hints value once, so the deferred text, its kind and its
-// throttle all keep the value MaybeHint saw.
-func TestMaybeHint_DeferredSkillsHintIgnoresCacheRefresh(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
-
-	ctx, stderr := sessionCtx(t, home, cacheDir, false)
-	ctx = skills.WithHintsMemo(env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1"))
-	path := clicompat.LocalManifestPath(ctx)
-	// One entry applies to every CLI version.
-	testutil.WriteFile(t, path, `{"0.1.0": {"appkit": "0.84.0", "skills": "0.2.30", "skills_hints": true}}`)
-
-	deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
-	require.NotNil(t, deferred)
-	assert.Empty(t, stderr.String())
-
-	// The cache is refreshed with hints off before the deferred hint prints.
-	testutil.WriteFile(t, path, `{"0.1.0": {"appkit": "0.84.0", "skills": "0.2.30"}}`)
-	deferred(false)
-	assert.Equal(t, skillsHintText+"\n", stderr.String())
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}, hintKinds(t, ctx))
-
-	// The skills text's throttle was recorded with it: the session's next
-	// command, with hints on again, prints nothing.
-	testutil.WriteFile(t, path, `{"0.1.0": {"appkit": "0.84.0", "skills": "0.2.30", "skills_hints": true}}`)
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, false)
-	ctx2 = env.Set(ctx2, "DATABRICKS_SKILLS_PREVIEW", "1")
-	runHint(ctx2, regularCmd(), noPluginRecorded)
-	assert.Empty(t, stderr2.String())
-}
-
-// The native line is unchanged by skill hints: Claude Code shows its plugin
-// prompt from the same line, and the model reads the skills text beside it.
-func TestMaybeHint_SkillsTextWithNativeLine(t *testing.T) {
-	setClaudeAgent(t)
-	ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-
-	runHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n"+skillsHintText+"\n", stderr.String())
 }
 
 // runHint runs MaybeHint on cmd and then the hint it defers, as the root
@@ -1506,26 +1201,3 @@ func writeAutoInstallState(t *testing.T, home, body string) {
 
 // A project with bundle metadata gets the same discovery notice, without a
 // session ID, and the machine-scoped marker throttles later commands.
-func TestMaybeHint_DiscoveryInBundleCheckout(t *testing.T) {
-	setClaudeAgent(t)
-	require.NoError(t, os.MkdirAll(filepath.Join(".databricks", "bundle", "dev"), 0o755))
-	ctx, stderr := claudeCtx(t, t.TempDir())
-	ctx = withSkillHintEnv(ctx)
-
-	runHint(ctx, commandAt("bundle deploy"), noPluginRecorded)
-	assert.Equal(t, skills.DiscoveryHint+"\n", stderr.String())
-	stderr.Reset()
-	runHint(ctx, commandAt("jobs list"), noPluginRecorded)
-	assert.Empty(t, stderr.String())
-}
-
-// A disabled cache must not make a command fail, even though it cannot throttle.
-func TestMaybeHint_DiscoveryWithUnavailableCache(t *testing.T) {
-	setClaudeAgent(t)
-	ctx, stderr := claudeCtx(t, t.TempDir())
-	ctx = withSkillHintEnv(ctx)
-	ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "false")
-
-	runHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Equal(t, skills.DiscoveryHint+"\n", stderr.String())
-}

@@ -24,11 +24,6 @@ const (
 	// after thorough testing.
 	hintText = "Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install"
 
-	// skillsHintText replaces hintText when skills.HintsEnabled is true. Agents
-	// acknowledged the install text without acting on it, and reading a skill
-	// through `databricks skills` needs no install step, so it asks for that.
-	skillsHintText = skills.DiscoveryHint
-
 	// claudeAgentProvider is the useragent.AgentProvider() value for Claude Code.
 	// The SDK maps the CLAUDECODE env var to this product name.
 	// https://github.com/databricks/databricks-sdk-go/blob/main/useragent/agent.go
@@ -75,8 +70,7 @@ const (
 	selfExecEnv = "DATABRICKS_CLI_SELF_EXEC"
 
 	// claudeSessionEnv is Claude Code's per-session identifier. It keys the
-	// per-session throttles of the text and native lines; without it, the
-	// discovery notice uses a per-machine key.
+	// per-session throttles of the text and native lines.
 	claudeSessionEnv = "CLAUDE_CODE_SESSION_ID"
 )
 
@@ -94,13 +88,6 @@ var (
 	// textHintThrottle throttles the model-facing text hint, which the model
 	// reads in every tool output it lands in.
 	textHintThrottle = hintThrottle{component: "aitools-hint", ttl: time.Hour}
-
-	// skillsTextHintThrottle marks that a skills hint printed within the hour.
-	// Whether a skills hint is due comes from the session record (see
-	// hintSkills). This marker only decides whether the hint starts a native
-	// event window. It sits on its own bucket: an install-text marker left
-	// within the hour must not hide it, and the reverse.
-	skillsTextHintThrottle = hintThrottle{component: "aitools-skills-hint", ttl: time.Hour}
 
 	// nativeHintThrottle throttles the agent-native line on its own, shorter
 	// clock. The session id doesn't tell the main loop from a subagent or a
@@ -131,14 +118,12 @@ type agentHint struct {
 	// does, nothing is printed.
 	installed func(ctx context.Context) bool
 
-	// text is the agent's install recommendation, the model-facing text unless
-	// skills.HintsEnabled is true (see message). It is printed at most once per
-	// text throttle (see message) per session (see sessionEnv), or per agent on
+	// text is the agent's install recommendation. It is printed at most once per
+	// text throttle per session (see sessionEnv), or per agent on
 	// this machine when there is no session id (see fallbackKey).
 	text string
 
-	// textKind tags the hint-shown event logged when text prints. With
-	// skills.HintsEnabled on, message gives the skills list kind instead.
+	// textKind tags the hint-shown event logged when text prints.
 	textKind protos.AitoolsHintKind
 
 	// sessionEnv names the env var carrying the agent's session id, which keys
@@ -154,8 +139,7 @@ type agentHint struct {
 
 	// fallbackKey keys the throttle when there is no session id, so the hint
 	// prints at most once per text throttle on this machine. Empty means no
-	// throttle without a session id (Claude Code); skill hints then use the
-	// per-machine key of recordKey.
+	// throttle without a session id (Claude Code).
 	fallbackKey string
 
 	// durableThrottle prints the text only once its throttle marker is
@@ -224,35 +208,11 @@ func MayHint(ctx context.Context) bool {
 	return isHintedAgent(useragent.AgentProvider())
 }
 
-// MaybeHint nudges a supported agent toward Databricks AI tooling when it drives
-// the CLI without it installed. It is a no-op when DATABRICKS_CLI_DISABLE_AGENT_FEATURES
-// is set, and for human callers,
-// unsupported agents, hint-exempt commands (isHintExemptCommand) other than
-// skillsHintedCommands when skills.HintsEnabled is true, the
-// `databricks skills` commands when skills.HintsEnabled is true, the `auth
-// token` and `auth docker token` credential helpers, a CLI process the CLI
-// started itself, when there is no output stream, once the tooling is
-// present, and when the user turned the tools down (see autoInstallOptedOut).
-// With skills.HintsEnabled the model-facing text is the discovery notice or,
-// when opted in, the contextual hint (see hintSkills). Otherwise it is the
-// agent's install text (see message).
-// The agent-native line (if any) and the model-facing text are throttled
-// independently, per session or, for agents without a session id, per agent
-// on this machine (fallbackKey). Both hint-shown events follow the text's
-// clock (see nativeEventThrottle).
-// pluginRecorded reads the CLI install record for agents whose plugin has no
-// manifest reader here (see Agent.DatabricksTooling).
-// Best-effort: it never fails the command. Besides the stderr lines, it logs a
-// telemetry event for each hint line shown, which makes a command that resolved
-// auth upload telemetry at exit.
-//
-// With contextual hints enabled, the hint depends on whether the command failed,
-// so MaybeHint returns a function to call once the command has ended.
-// Otherwise, when the auto-install after cmd may give the agent its tools (see
-// autoinstall.InstallsFor), the hint is withheld the same way: the function
-// prints it unless the tooling is installed or the tools were turned down by
-// then. A failed command, a gate that turns out off or a failed install then
-// still gets the hint. Otherwise it returns nil.
+// MaybeHint nudges a supported agent to install Databricks AI tooling. When
+// skills hints are enabled, only the native install hint remains. Both opt-outs,
+// exempt commands, installed tooling and auto-install consent are respected.
+// If auto-install may run after the command, the install hint is deferred until
+// that run finishes. Hints and their telemetry are best-effort.
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
 	if !MayHint(ctx) {
 		return nil
@@ -266,7 +226,7 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	}
 	// Only with skill hints on: with them off, the skills commands keep the
 	// install hint they had before skills hints existed. Reading a skill
-	// is the task itself, so a discovery notice would only repeat it.
+	// is the task itself, so a native install hint would be redundant.
 	if skills.HintsEnabled(ctx) && skills.InSkillsGroup(skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath())) {
 		return nil
 	}
@@ -279,24 +239,17 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if !cmdio.HasIO(ctx) {
 		return nil
 	}
-	// Contextual hints keep a session record; discovery uses the hourly throttle.
-	if skills.ContextualHintEnabled(ctx) {
-		return func(failed bool) { hint.hintSkills(ctx, cmd, failed) }
-	}
 	// Check the throttles before the filesystem probe, so a throttled session
 	// skips the plugin/skills detection. A marker is written only once its
 	// line is due, so an already-installed environment never burns one, and
 	// neither does a native line withheld from this invocation.
 	key := hint.throttleKey(ctx)
-	if skills.HintsEnabled(ctx) {
-		key = hint.recordKey(ctx)
-	}
 	native := hint.nativeLine(ctx)
 	if native != "" && nativeHintThrottle.seen(ctx, key) {
 		native = ""
 	}
-	msg := hint.message(ctx)
-	textDue := !msg.throttle.seen(ctx, key)
+	msg := hint.message()
+	textDue := !skills.HintsEnabled(ctx) && !msg.throttle.seen(ctx, key)
 	if native == "" && !textDue {
 		return nil
 	}
@@ -345,9 +298,7 @@ func autoInstallOptedOut(ctx context.Context) bool {
 // show prints the lines MaybeHint found due, records their throttle markers
 // and logs their hint-shown events.
 func (h *agentHint) show(ctx context.Context, key, native string, textDue bool, msg hintMessage) {
-	// A text print starts a new native event window, unless the same text
-	// already printed within its hour. A session's skills hints share one
-	// window, so a re-hint in the hour does not log a second native event.
+	// A text print starts a new native event window.
 	startsWindow := textDue && !msg.throttle.seen(ctx, key)
 	// Only agents without a native line have a durable throttle, so a failed
 	// claim leaves nothing to print.
@@ -378,14 +329,8 @@ type hintMessage struct {
 	throttle hintThrottle
 }
 
-// message returns the text, kind and throttle of the hint: the skills list
-// ones when skills.HintsEnabled is true, else the agent's install text, its
-// kind and the install throttle. They are picked together behind one guard, so
-// the logged kind and the throttle always match the text that prints.
-func (h *agentHint) message(ctx context.Context) hintMessage {
-	if skills.HintsEnabled(ctx) {
-		return hintMessage{text: skillsHintText, kind: protos.AitoolsHintKindSkillsListText, throttle: skillsTextHintThrottle}
-	}
+// message returns the install text and its telemetry kind and throttle.
+func (h *agentHint) message() hintMessage {
 	return hintMessage{text: h.text, kind: h.textKind, throttle: textHintThrottle}
 }
 
@@ -454,7 +399,7 @@ func IsCredentialHelperCommand(cmd *cobra.Command) bool {
 // checks, "who am I", version, help, shell completion): the agent has no task
 // to apply the skills to. The nudge eval measured only "who am I": 0 of 20
 // runs installed the tooling. Under skills.HintsEnabled, the probes in
-// skillsHintedCommands are hinted anyway.
+// skillsHintedCommands can still receive the native install hint.
 var hintExemptCommands = []string{
 	"aitools",
 	"experimental aitools",
@@ -480,16 +425,14 @@ func isHintExemptCommand(cmd *cobra.Command) bool {
 }
 
 // HelpFallbackExempt reports whether help for cmd gets no coding-agent fallback
-// line. It is the first-use exempt list, so help for the commands that list
-// keeps quiet stays quiet too. The auth tree is the exception: this change hints
-// its auth profiles probe, so its help keeps the fallback.
+// line. It uses the install-hint exempt list, except that auth help keeps the
+// fallback.
 func HelpFallbackExempt(cmd *cobra.Command) bool {
 	return isHintExemptCommand(cmd) && !isUnder(cmd, authCommandName)
 }
 
-// skillsHintedCommands are exempt probes that get the first-use hint when
-// skills.HintsEnabled is true. An agent runs them first, before it knows its
-// task, so the hint has to come on the probe itself.
+// skillsHintedCommands are exempt probes that can receive the native hint
+// when skills.HintsEnabled is true.
 var skillsHintedCommands = []string{"auth profiles", "current-user me"}
 
 // isSkillsHintedCommand reports whether cmd is one of skillsHintedCommands or a
