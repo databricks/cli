@@ -11,9 +11,20 @@ variables:
   cluster_id:
     lookup:
       cluster: some-test-cluster
+  complex_twice:
+    type: complex
+    default:
+      key: base
+  lookup_by_target:
+    default: base
 
 targets:
   dev:
     variables:
       target_only: dev-target-only
       overridden_twice: first-file
+      complex_twice:
+        key: first-file
+      lookup_by_target:
+        lookup:
+          cluster: some-test-cluster

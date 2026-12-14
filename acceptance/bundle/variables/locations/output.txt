@@ -5,6 +5,9 @@
 {
   "api_token": "[redacted]",
   "cluster_id": "4321",
+  "complex_twice": {
+    "key": "second-file"
+  },
   "complex_var": {
     "key": "dev-value"
   },
@@ -14,6 +17,7 @@
   "from_env": "env-value",
   "from_file": "file-value",
   "included": "dev-included",
+  "lookup_by_target": "4321",
   "lookup_overridden": "dev-instead-of-lookup",
   "overridden_twice": "second-file",
   "override_full": "dev-full",
@@ -38,6 +42,13 @@
   ],
   "variables.cluster_id": [
     "variables/origins.yml:12:5"
+  ],
+  "variables.complex_twice": [
+    "variables/origins.yml:15:5"
+  ],
+  "variables.complex_twice.value": [
+    "variables/origins.yml:27:9",
+    "variables/origins_override.yml:7:9"
   ],
   "variables.complex_var": [
     "databricks.yml:18:5"
@@ -72,6 +83,9 @@
   "variables.included.value": [
     "targets.yml:4:17"
   ],
+  "variables.lookup_by_target": [
+    "variables/origins.yml:19:5"
+  ],
   "variables.lookup_overridden": [
     "databricks.yml:32:5"
   ],
@@ -83,7 +97,7 @@
   ],
   "variables.overridden_twice.value": [
     "variables/origins_override.yml:5:25",
-    "variables/origins.yml:19:25"
+    "variables/origins.yml:25:25"
   ],
   "variables.override_full": [
     "databricks.yml:26:5"
@@ -114,7 +128,7 @@
     "variables/origins.yml:5:5"
   ],
   "variables.target_only.value": [
-    "variables/origins.yml:18:20"
+    "variables/origins.yml:24:20"
   ],
   "variables.var_in_var": [
     "databricks.yml:22:5"
@@ -138,6 +152,19 @@
       "kind": "lookup",
       "file": "variables/origins.yml",
       "line": 13,
+      "column": 7
+    }
+  },
+  "complex_twice": {
+    "winner": {
+      "kind": "target_override",
+      "file": "variables/origins_override.yml",
+      "line": 7,
+      "column": 9
+    },
+    "replaced_default": {
+      "file": "variables/origins.yml",
+      "line": 17,
       "column": 7
     }
   },
@@ -195,6 +222,19 @@
     "replaced_default": {
       "file": "variables/shared.yml",
       "line": 3,
+      "column": 14
+    }
+  },
+  "lookup_by_target": {
+    "winner": {
+      "kind": "lookup",
+      "file": "variables/origins.yml",
+      "line": 30,
+      "column": 11
+    },
+    "replaced_default": {
+      "file": "variables/origins.yml",
+      "line": 19,
       "column": 14
     }
   },
@@ -265,7 +305,7 @@
     "winner": {
       "kind": "target_override",
       "file": "variables/origins.yml",
-      "line": 18,
+      "line": 24,
       "column": 20
     }
   },
@@ -279,17 +319,15 @@
   }
 }
 
-=== Without --include-locations, summary has no variable origins
+=== --include-locations only adds __locations and __variable_origins to summary
 
->>> [CLI] bundle summary -o json --var from_cli=cli-value --var flag_and_env=same-value
-false
+>>> diff.py without-flag.json with-flag.json
 
-=== bundle validate has no variable origins
+=== --include-locations only adds __locations to validate
 
->>> [CLI] bundle validate -o json --include-locations --var from_cli=cli-value --var flag_and_env=same-value
-false
+>>> diff.py without-flag.json with-flag.json
 
 === A bundle without variables has no variable origins
 
->>> [CLI] bundle summary -o json --include-locations
+>>> withdir no-variables [CLI] bundle summary -o json --include-locations
 false

@@ -53,7 +53,12 @@ func (m *resolveLookupVariables) Apply(ctx context.Context, b *bundle.Bundle) di
 			continue
 		}
 		lookup, _ := dyn.GetByPath(b.Config.Value(), dyn.NewPath(dyn.Key("variables"), dyn.Key(k), dyn.Key("lookup")))
-		b.Config.RecordVariableProvenance(k, variable.Provenance{Winner: variable.OriginAt(variable.OriginLookup, lookup)})
+		p := variable.Provenance{Winner: variable.OriginAt(variable.OriginLookup, lookup)}
+		// Only the target merge saw the bundle default that a target's lookup replaced.
+		if t := b.Config.TargetOverrideProvenance(k); t != nil {
+			p.ReplacedDefault = t.ReplacedDefault
+		}
+		b.Config.RecordVariableProvenance(k, p)
 	}
 	return diag.FromErr(err)
 }

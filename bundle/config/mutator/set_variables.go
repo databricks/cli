@@ -151,7 +151,7 @@ func (m *setVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			}
 
 			fileDefault, _ := dyn.Get(defaults, name)
-			nv, prov, err := assignVariable(ctx, variable, v, name, fileDefault, b.Config.TargetDefaultProvenance(name))
+			nv, prov, err := assignVariable(ctx, variable, v, name, fileDefault, b.Config.TargetOverrideProvenance(name))
 			if prov != nil {
 				b.Config.RecordVariableProvenance(name, *prov)
 			}

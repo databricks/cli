@@ -1,5 +1,7 @@
-# Included after origins.yml, so this target override wins.
+# Included after origins.yml, so these target overrides win.
 targets:
   dev:
     variables:
       overridden_twice: second-file
+      complex_twice:
+        key: second-file

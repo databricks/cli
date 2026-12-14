@@ -41,10 +41,10 @@ type Root struct { //nolint:recvcheck // value receivers for read-only accessors
 	value dyn.Value
 	depth int
 
-	// Where each variable value came from, and the default a target override set.
+	// Where each variable value came from, and the default or lookup a target override set.
 	// Kept out of value so this metadata never enters the tree __locations is built from.
 	variableProvenance map[string]variable.Provenance
-	targetDefaults     map[string]variable.Provenance
+	targetOverrides    map[string]variable.Provenance
 
 	// Contains user defined variables
 	Variables map[string]*variable.Variable `json:"variables,omitempty"`
@@ -178,12 +178,12 @@ func (r *Root) updateWithDynamicValue(nv dyn.Value) error {
 	// struct, so the variable provenance is restored here as well.
 	depth := r.depth
 	provenance := r.variableProvenance
-	targetDefaults := r.targetDefaults
+	targetOverrides := r.targetOverrides
 
 	defer func() {
 		r.depth = depth
 		r.variableProvenance = provenance
-		r.targetDefaults = targetDefaults
+		r.targetOverrides = targetOverrides
 	}()
 
 	// Convert normalized configuration tree to typed configuration.
@@ -345,27 +345,27 @@ func mergeField(rv, ov dyn.Value, name string) (dyn.Value, error) {
 	return dyn.SetByPath(rv, path, out)
 }
 
-// recordTargetDefault notes that the selected target sets the default of varName.
-// replaced is the base default the target overwrites; it is invalid or nil when the
-// base has none.
-func (r *Root) recordTargetDefault(varName string, replaced, set dyn.Value) {
-	p := variable.Provenance{Winner: variable.OriginAt(variable.OriginTargetOverride, set)}
+// recordTargetOverride notes that the selected target sets the default (kind
+// target_override) or the lookup (kind lookup) of varName. replaced is the base default
+// the target drops; it is invalid or nil when the base has none.
+func (r *Root) recordTargetOverride(varName string, kind variable.OriginKind, replaced, set dyn.Value) {
+	p := variable.Provenance{Winner: variable.OriginAt(kind, set)}
 	if replaced.Kind() != dyn.KindInvalid && replaced.Kind() != dyn.KindNil {
 		// Only a default written in a file has a position to report.
 		if at := variable.OriginAt(variable.OriginBundleDefault, replaced); at.File != "" {
 			p.ReplacedDefault = &variable.OriginLocation{File: at.File, Line: at.Line, Column: at.Column}
 		}
 	}
-	if r.targetDefaults == nil {
-		r.targetDefaults = map[string]variable.Provenance{}
+	if r.targetOverrides == nil {
+		r.targetOverrides = map[string]variable.Provenance{}
 	}
-	r.targetDefaults[varName] = p
+	r.targetOverrides[varName] = p
 }
 
-// TargetDefaultProvenance returns the provenance of the default that a target override
-// set for varName, or nil when no target override set one.
-func (r *Root) TargetDefaultProvenance(varName string) *variable.Provenance {
-	p, ok := r.targetDefaults[varName]
+// TargetOverrideProvenance returns the provenance of the default or lookup that a target
+// override set for varName, or nil when no target override set one.
+func (r *Root) TargetOverrideProvenance(varName string) *variable.Provenance {
+	p, ok := r.targetOverrides[varName]
 	if !ok {
 		return nil
 	}
@@ -416,16 +416,16 @@ func (r *Root) MergeTargetOverrides(name string) error {
 
 	// Merge `variables`. This field must be overwritten if set, not merged.
 	if v := target.Get("variables"); v.Kind() != dyn.KindInvalid {
-		_, err = dyn.Map(v, ".", dyn.Foreach(func(p dyn.Path, variable dyn.Value) (dyn.Value, error) {
+		_, err = dyn.Map(v, ".", dyn.Foreach(func(p dyn.Path, targetVar dyn.Value) (dyn.Value, error) {
 			varPath := dyn.MustPathFromString("variables").Append(p...)
+			// Read the base default before it is replaced: its location is the only
+			// record of the bundle default that the target override hides.
+			replaced, _ := dyn.GetByPath(root, varPath.Append(dyn.Key("default")))
 
-			vDefault := variable.Get("default")
+			vDefault := targetVar.Get("default")
 			if vDefault.Kind() != dyn.KindInvalid {
 				defaultPath := varPath.Append(dyn.Key("default"))
-				// Read the base default before it is replaced: its location is the only
-				// record of the bundle default that the target override hides.
-				replaced, _ := dyn.GetByPath(root, defaultPath)
-				r.recordTargetDefault(p[0].Key(), replaced, vDefault)
+				r.recordTargetOverride(p[0].Key(), variable.OriginTargetOverride, replaced, vDefault)
 				root, err = dyn.SetByPath(root, defaultPath, vDefault)
 				if err != nil {
 					return root, err
@@ -437,8 +437,9 @@ func (r *Root) MergeTargetOverrides(name string) error {
 				root, err = dyn.SetByPath(root, lookupPath, dyn.NilValue)
 			}
 
-			vLookup := variable.Get("lookup")
+			vLookup := targetVar.Get("lookup")
 			if vLookup.Kind() != dyn.KindInvalid {
+				r.recordTargetOverride(p[0].Key(), variable.OriginLookup, replaced, vLookup)
 				lookupPath := varPath.Append(dyn.Key("lookup"))
 				root, err = dyn.SetByPath(root, lookupPath, vLookup)
 				if err != nil {

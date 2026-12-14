@@ -183,30 +183,39 @@ func TestRootMergeTargetOverridesRecordsTargetDefaults(t *testing.T) {
     description: no bundle default
   not_overridden:
     default: base
+  lookup_override:
+    default: base
 targets:
   dev:
     variables:
       with_default: dev
       without_default: dev
+      lookup_override:
+        lookup:
+          cluster: some-cluster
 `))
 	require.NoError(t, diags.Error())
 	require.NoError(t, root.MergeTargetOverrides("dev"))
 
 	assert.Equal(t, &variable.Provenance{
-		Winner:          variable.Origin{Kind: variable.OriginTargetOverride, File: "databricks.yml", Line: 11, Column: 21},
+		Winner:          variable.Origin{Kind: variable.OriginTargetOverride, File: "databricks.yml", Line: 13, Column: 21},
 		ReplacedDefault: &variable.OriginLocation{File: "databricks.yml", Line: 3, Column: 14},
-	}, root.TargetDefaultProvenance("with_default"))
+	}, root.TargetOverrideProvenance("with_default"))
 	assert.Equal(t, &variable.Provenance{
-		Winner: variable.Origin{Kind: variable.OriginTargetOverride, File: "databricks.yml", Line: 12, Column: 24},
-	}, root.TargetDefaultProvenance("without_default"))
-	assert.Nil(t, root.TargetDefaultProvenance("not_overridden"))
+		Winner: variable.Origin{Kind: variable.OriginTargetOverride, File: "databricks.yml", Line: 14, Column: 24},
+	}, root.TargetOverrideProvenance("without_default"))
+	assert.Equal(t, &variable.Provenance{
+		Winner:          variable.Origin{Kind: variable.OriginLookup, File: "databricks.yml", Line: 17, Column: 11},
+		ReplacedDefault: &variable.OriginLocation{File: "databricks.yml", Line: 9, Column: 14},
+	}, root.TargetOverrideProvenance("lookup_override"))
+	assert.Nil(t, root.TargetOverrideProvenance("not_overridden"))
 }
 
 func TestUpdateWithDynamicValueKeepsVariableProvenance(t *testing.T) {
 	root, diags := LoadFromBytes("databricks.yml", []byte("variables:\n  foo:\n    default: base\n"))
 	require.NoError(t, diags.Error())
 	root.RecordVariableProvenance("foo", variable.Provenance{Winner: variable.Origin{Kind: variable.OriginFlag}})
-	root.recordTargetDefault("foo", dyn.InvalidValue, dyn.V("dev"))
+	root.recordTargetOverride("foo", variable.OriginTargetOverride, dyn.InvalidValue, dyn.V("dev"))
 
 	// ToTyped zeroes the whole struct, unexported fields included.
 	require.NoError(t, root.updateWithDynamicValue(root.Value()))
@@ -216,7 +225,7 @@ func TestUpdateWithDynamicValueKeepsVariableProvenance(t *testing.T) {
 	}, root.VariableProvenance())
 	assert.Equal(t, &variable.Provenance{
 		Winner: variable.Origin{Kind: variable.OriginTargetOverride},
-	}, root.TargetDefaultProvenance("foo"))
+	}, root.TargetOverrideProvenance("foo"))
 }
 
 func TestIsFullVariableOverrideDef(t *testing.T) {

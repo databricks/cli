@@ -12,11 +12,16 @@ trace $CLI bundle summary -o json --include-locations $VARS | jq '.__locations a
 title "Variable origins"
 trace $CLI bundle summary -o json --include-locations $VARS | contains.py '!dummy-secret-value' | jq '.__variable_origins'
 
-title "Without --include-locations, summary has no variable origins"
-trace $CLI bundle summary -o json $VARS | jq 'has("__variable_origins")'
+title "--include-locations only adds __locations and __variable_origins to summary"
+$CLI bundle summary -o json $VARS | jq . > without-flag.json
+$CLI bundle summary -o json --include-locations $VARS | jq 'del(.__locations, .__variable_origins)' > with-flag.json
+trace diff.py without-flag.json with-flag.json
 
-title "bundle validate has no variable origins"
-trace $CLI bundle validate -o json --include-locations $VARS | jq 'has("__variable_origins")'
+title "--include-locations only adds __locations to validate"
+$CLI bundle validate -o json $VARS | jq . > without-flag.json
+$CLI bundle validate -o json --include-locations $VARS | jq 'del(.__locations)' > with-flag.json
+trace diff.py without-flag.json with-flag.json
+rm without-flag.json with-flag.json
 
 title "A bundle without variables has no variable origins"
-withdir no-variables trace $CLI bundle summary -o json --include-locations | jq 'has("__variable_origins")'
+trace withdir no-variables $CLI bundle summary -o json --include-locations | jq 'has("__variable_origins")'
