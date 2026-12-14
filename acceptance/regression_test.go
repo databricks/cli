@@ -494,7 +494,7 @@ func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
 // buildWheelAtRef builds the databricks-bundles wheel from the source tree of ref that
 // exportTree put in src, and returns the path of the wheel. src must hold python/ and
 // vendoredPyPackagesDir: the wheel is built with the build backend vendored at ref, which is
-// the one its pyproject.toml pins, as buildDatabricksBundlesWheel does for this branch.
+// the one its pyproject.toml pins, as fixtures/wheel/fixture.sh does for this branch.
 func buildWheelAtRef(src, ref string) (string, error) {
 	// Not next to the sources, and not in the cache directory of the wheel fixture.
 	outDir := filepath.Join(src, "wheel")

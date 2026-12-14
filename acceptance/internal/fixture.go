@@ -184,9 +184,13 @@ func (f *Fixtures) config(name string) (*FixtureConfig, error) {
 		return nil, fmt.Errorf("unknown fixture %q: %w", name, err)
 	}
 	cfg := &FixtureConfig{}
-	_, err := toml.DecodeFile(filepath.Join(dir, FixtureConfigFile), cfg)
+	meta, err := toml.DecodeFile(filepath.Join(dir, FixtureConfigFile), cfg)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("fixture %q: %w", name, err)
+	}
+	// A misspelled Vary would make every variant share the artifact of the first one.
+	if keys := meta.Undecoded(); len(keys) > 0 {
+		return nil, fmt.Errorf("fixture %q: unknown keys in %s: %v", name, FixtureConfigFile, keys)
 	}
 	f.configs[name] = cfg
 	return cfg, nil

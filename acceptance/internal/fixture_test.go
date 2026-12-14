@@ -70,6 +70,15 @@ func TestFixturesUnknown(t *testing.T) {
 	assert.ErrorContains(t, err, `unknown fixture "missing"`)
 }
 
+func TestFixturesUnknownConfigKey(t *testing.T) {
+	srcDir := t.TempDir()
+	writeFixture(t, srcDir, "typo", "true", `Varies = ["V"]`)
+	f := NewFixtures(t.Context(), srcDir, t.TempDir(), os.Environ())
+	defer f.Close()
+	_, err := f.Start("typo", []string{"V=1"})
+	assert.ErrorContains(t, err, `fixture "typo": unknown keys in fixture.toml: [Varies]`)
+}
+
 func TestFixturesExportNativePaths(t *testing.T) {
 	srcDir := t.TempDir()
 	// Only the separators change: a trailing one is kept, so "${P}name" stays inside the directory.
