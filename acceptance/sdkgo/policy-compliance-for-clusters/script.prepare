@@ -5,8 +5,8 @@ create_pinned_policy() {
   add_repl $POLICY_ID POLICY_ID
 }
 
-# Creates a cluster that uses the policy, shown as $1 in the output, and prints its ID. The
-# other arguments go to the create command.
+# Creates a cluster that uses the policy, shown as $1 in the output, and prints its ID.
+# The other arguments go to the create command.
 create_pinned_cluster() {
   $CLI clusters create 13.3.x-scala2.12 --policy-id $POLICY_ID --num-workers 1 --node-type-id i3.xlarge "${@:2}" > LOG.$1
   add_repl $(jq -r .cluster_id LOG.$1) $1

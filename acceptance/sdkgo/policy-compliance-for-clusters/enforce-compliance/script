@@ -26,11 +26,11 @@ title "Recorded requests"
 trace print_requests.py --get //policies/clusters
 
 title "The Spark versions of the clusters, before and after the deferred one terminates"
-trace $CLI clusters get $CLUSTER_ID | jq .spark_version
-trace $CLI clusters get $DEFERRED_ID | jq .spark_version
+trace $CLI clusters get $CLUSTER_ID | gron.py | grep spark_version
+trace $CLI clusters get $DEFERRED_ID | gron.py | grep spark_version
 # The deferred enforcement makes the change it was scheduled with, not one that a later
 # policy edit asks for.
 $CLI cluster-policies edit $POLICY_ID --name pinned --definition '{"spark_version": {"type": "fixed", "value": "16.4.x-scala2.12"}}' > LOG.edit_again
 $CLI clusters delete $DEFERRED_ID > LOG.delete
-trace $CLI clusters get $DEFERRED_ID | jq .spark_version
+trace $CLI clusters get $DEFERRED_ID | gron.py | grep spark_version
 rm -f "$OUT_REQUESTS"

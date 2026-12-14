@@ -107,10 +107,10 @@ Error: Cluster 0123-456789-missing0 does not exist
 === The Spark versions of the clusters, before and after the deferred one terminates
 
 >>> [CLI] clusters get [RUNNING_CLUSTER_ID]
-"15.4.x-scala2.12"
+json.spark_version = "15.4.x-scala2.12";
 
 >>> [CLI] clusters get [DEFERRED_CLUSTER_ID]
-"13.3.x-scala2.12"
+json.spark_version = "13.3.x-scala2.12";
 
 >>> [CLI] clusters get [DEFERRED_CLUSTER_ID]
-"15.4.x-scala2.12"
+json.spark_version = "15.4.x-scala2.12";

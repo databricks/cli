@@ -12,9 +12,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/settings"
 )
 
-// notificationDestinationType returns the type of the one destination that config configures,
-// or "" when it configures none, several, or one without the fields it needs: any field, and
-// those that the API documents as required.
+// notificationDestinationType returns the type of the one destination that config
+// configures, or "" when it configures none, several, or one without the fields it needs:
+// any field, and those that the API documents as required.
 func notificationDestinationType(config *settings.Config) settings.DestinationType {
 	if config == nil {
 		return ""
@@ -51,10 +51,10 @@ func notificationDestinationType(config *settings.Config) settings.DestinationTy
 	return found
 }
 
-// rewriteInputOnlyFields returns config with a copy of each destination config it holds, in
-// which rewrite changed each pair of an input-only field and its output-only flag: a string
-// field named input that comes with a boolean field named set, input + "Set". Matching the
-// pairs by name covers every config type.
+// rewriteInputOnlyFields returns config with a copy of each destination config it holds,
+// in which rewrite changed each pair of an input-only field and its output-only flag: a
+// string field named input that comes with a boolean field named set, input + "Set".
+// Matching the pairs by name covers every config type.
 func rewriteInputOnlyFields(config settings.Config, rewrite func(destination reflect.Value, input, set string)) *settings.Config {
 	for _, field := range reflect.ValueOf(&config).Elem().Fields() {
 		if field.Kind() != reflect.Pointer || field.IsNil() {
@@ -73,8 +73,8 @@ func rewriteInputOnlyFields(config settings.Config, rewrite func(destination ref
 	return &config
 }
 
-// dropForceSendField removes name from the ForceSendFields of destination, which the SDK sets
-// for each field a decoded request carried.
+// dropForceSendField removes name from the ForceSendFields of destination, which the SDK
+// sets for each field a decoded request carried.
 func dropForceSendField(destination reflect.Value, name string) {
 	forceSend := destination.FieldByName("ForceSendFields")
 	fields := slices.DeleteFunc(slices.Clone(forceSend.Interface().([]string)), func(field string) bool {
@@ -83,8 +83,8 @@ func dropForceSendField(destination reflect.Value, name string) {
 	forceSend.Set(reflect.ValueOf(fields))
 }
 
-// withoutOutputOnlyFields returns config without the output-only flags, which the API ignores
-// in a request.
+// withoutOutputOnlyFields returns config without the output-only flags, which the API
+// ignores in a request.
 func withoutOutputOnlyFields(config *settings.Config) *settings.Config {
 	if config == nil {
 		return nil
@@ -95,8 +95,8 @@ func withoutOutputOnlyFields(config *settings.Config) *settings.Config {
 	})
 }
 
-// maskNotificationDestination returns destination as the API returns it: each input-only field
-// is left out, and its flag says whether it is set.
+// maskNotificationDestination returns destination as the API returns it: each input-only
+// field is left out, and its flag says whether it is set.
 func maskNotificationDestination(destination settings.NotificationDestination) settings.NotificationDestination {
 	destination.Config = rewriteInputOnlyFields(*destination.Config, func(destination reflect.Value, input, set string) {
 		destination.FieldByName(set).SetBool(destination.FieldByName(input).String() != "")
@@ -165,7 +165,8 @@ func (s *FakeWorkspace) NotificationDestinationGet(req Request) Response {
 func (s *FakeWorkspace) NotificationDestinationList(req Request) Response {
 	defer s.LockUnlock()()
 
-	// IDs grow with creation time, so sorting by them lists destinations as they were created.
+	// IDs grow with creation time, so sorting by them lists destinations as they were
+	// created.
 	var results []settings.ListNotificationDestinationsResult
 	for _, id := range slices.Sorted(maps.Keys(s.NotificationDestinations)) {
 		destination := s.NotificationDestinations[id]
@@ -185,8 +186,8 @@ func (s *FakeWorkspace) NotificationDestinationList(req Request) Response {
 	}}
 }
 
-// NotificationDestinationUpdate changes the fields the request names. A destination keeps its
-// type, so a new config must configure the same one.
+// NotificationDestinationUpdate changes the fields the request names. A destination keeps
+// its type, so a new config must configure the same one.
 func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	var request settings.UpdateNotificationDestinationRequest
 	if err := json.Unmarshal(req.Body, &request); err != nil {

@@ -10,5 +10,5 @@ title "Recorded requests"
 trace print_requests.py --get //sql/warehouses
 
 title "The state of the statement after the cancel"
-trace $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID | jq .status.state
+trace $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID | gron.py | grep status.state
 rm -f "$OUT_REQUESTS"

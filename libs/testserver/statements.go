@@ -34,8 +34,8 @@ func (s *Server) sqlExecuteStatement(req Request) any {
 	return s.sqlSubmit(r, r.WarehouseId)
 }
 
-// sqlSubmit submits the statement of r to the warehouse with the given ID, the one that the
-// Statement Execution API v2 then finds the statement on.
+// sqlSubmit submits the statement of r to the warehouse with the given ID, the one that
+// the Statement Execution API v2 then finds the statement on.
 func (s *Server) sqlSubmit(r sql.ExecuteStatementRequest, warehouseID string) *sql.StatementResponse {
 	resp := s.sqlHandler.Submit(r.Statement, r.WaitTimeout, r.Parameters)
 	s.mu.Lock()
@@ -73,8 +73,9 @@ func (s *Server) sqlCancelStatement(req Request) any {
 	return map[string]any{}
 }
 
-// sqlExecuteStatementOnWarehouse handles POST /api/2.0/sql/warehouses/{warehouse_id}/statements,
-// the Statement Execution API v2, which names the warehouse in its path, with the v1 handler.
+// sqlExecuteStatementOnWarehouse handles POST
+// /api/2.0/sql/warehouses/{warehouse_id}/statements, the Statement Execution API v2,
+// which names the warehouse in its path, with the v1 handler.
 func (s *Server) sqlExecuteStatementOnWarehouse(req Request) any {
 	warehouseID := req.Vars["warehouse_id"]
 	if !req.Workspace.sqlWarehouseExists(warehouseID) {
@@ -89,8 +90,8 @@ func (s *Server) sqlExecuteStatementOnWarehouse(req Request) any {
 }
 
 // sqlOnStatementWarehouse serves a route of the Statement Execution API v2 under
-// /api/2.0/sql/warehouses/{warehouse_id}/statements/{statement_id} with the v1 handler, for a
-// statement that the warehouse ran.
+// /api/2.0/sql/warehouses/{warehouse_id}/statements/{statement_id} with the v1 handler,
+// for a statement that the warehouse ran.
 func (s *Server) sqlOnStatementWarehouse(handler func(Request) any) func(Request) any {
 	return func(req Request) any {
 		warehouseID := req.Vars["warehouse_id"]

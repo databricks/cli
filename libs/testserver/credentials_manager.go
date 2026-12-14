@@ -10,8 +10,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/settings"
 )
 
-// CredentialsManagerExchangeToken exchanges the caller's token for one token of each requested
-// type, owned by the caller and valid for an hour.
+// CredentialsManagerExchangeToken exchanges the caller's token for one token of each
+// requested type, owned by the caller and valid for an hour.
 func (s *FakeWorkspace) CredentialsManagerExchangeToken(req Request) Response {
 	var request settings.ExchangeTokenRequest
 	if err := json.Unmarshal(req.Body, &request); err != nil {
