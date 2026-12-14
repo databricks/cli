@@ -23,8 +23,8 @@ var jobTaskLibrariesRules = []taskRule{
 	libraryRule("jar", func(t *jobs.Task, i int) *string { return &t.Libraries[i].Jar }),
 }
 
-func notLocalLibrary(s string) bool {
-	return !libraries.IsLibraryLocal(s)
+func notLocalEnvironmentDependency(s string) bool {
+	return !libraries.IsEnvironmentDependencyLocal(s)
 }
 
 func noLocalPathInPipFlag(s string) bool {
@@ -43,7 +43,7 @@ func VisitJobLibrariesPaths(root *config.Root, fn VisitFunc) error {
 		mode TranslateMode
 		skip func(string) bool
 	}{
-		{TranslateModeLocalRelativeWithPrefix, notLocalLibrary},
+		{TranslateModeLocalRelativeWithPrefix, notLocalEnvironmentDependency},
 		{TranslateModeEnvironmentPipFlag, noLocalPathInPipFlag},
 	} {
 		for _, name := range sortedKeys(root.Resources.Jobs) {
