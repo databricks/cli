@@ -4,6 +4,7 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"name": "ignored", "instructions": "Answer in one sentence.", "guidelines": ["Cite the docs."]}, "update_mask": "instructions,guidelines"}'
 
+# KD-14: a custom_llm without its required name.
 title "update_mask that names a field twice"
 trace $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"instructions": "Answer in two sentences."}, "update_mask": "instructions,instructions"}'
 
@@ -24,6 +25,8 @@ trace musterr $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"i
 title "update-custom-llm takes its input only from --json"
 trace musterr $CLI agent-bricks update-custom-llm $ID
 
+# KD-14: the legacy command sends "name": "" for a custom_llm without name, which the
+# modular command leaves out.
 # KD-20: the request body also holds the path parameter id.
 # KD-28: the modular command sorts and deduplicates the paths of update_mask, sends * for a
 # mask that holds it, and sends no request for an empty path or one that doesn't exist.
