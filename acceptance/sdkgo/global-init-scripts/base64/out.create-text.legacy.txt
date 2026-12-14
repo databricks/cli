@@ -1,5 +1,0 @@
-
->>> [CLI] global-init-scripts create text echo hi
-{
-  "script_id": "ABCDEF0123456789"
-}

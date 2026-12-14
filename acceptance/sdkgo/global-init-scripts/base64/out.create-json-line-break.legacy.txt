@@ -1,5 +1,0 @@
-
->>> [CLI] global-init-scripts create --json {"name": "json-line-break", "script": "ZWNobyBo\naQ=="}
-{
-  "script_id": "ABCDEF0123456789"
-}

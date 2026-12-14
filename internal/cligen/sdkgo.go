@@ -139,8 +139,7 @@ type FieldPlan struct {
 	// Climod is the field in climod's schema of the message that holds it.
 	Climod *sdkgo.Field
 
-	// GoType is the field's Go type, a scalar type, bytesGoType or the climod key of an
-	// enum.
+	// GoType is the field's Go type, a scalar type or the climod key of an enum.
 	GoType string
 }
 
@@ -156,9 +155,6 @@ const (
 
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
-
-	// FlagBase64 sets a bytes field through flags.Base64Var.
-	FlagBase64
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -501,27 +497,16 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if reason := p.planScalar(&flag.FieldPlan); reason != "" {
 			return flag, reason
 		}
-		switch {
-		case flag.GoType == bytesGoType:
-			flag.Kind = FlagBase64
-		case mf.Pointer:
+		flag.Kind = FlagValue
+		if mf.Pointer {
 			flag.Kind = FlagPtr
-		default:
-			flag.Kind = FlagValue
 		}
 	}
 	return flag, ""
 }
 
-// bytesGoType is the Go type of an sdk-go bytes field that a classic string field's
-// input sets: the OpenAPI spec writes a proto bytes field as a base64 string, which the
-// classic SDK sends as the user gives it, and sdk-go encodes the bytes as base64.
-const bytesGoType = "[]byte"
-
 // planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field:
 // a flag of pflag, flags.PtrVar and fmt.Sscan then parse it as the classic command does.
-// A bytes field of cli_v1's string field gets bytesGoType, and flags.DecodeBase64 sets
-// it from the text.
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
@@ -538,9 +523,9 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return p.planEnum(fp)
 	}
 	classic := classicGoType(e)
-	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes && !fp.Climod.Pointer {
-		fp.GoType = bytesGoType
-		return ""
+	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes {
+		return classicOnlyf("request field %s is bytes in sdk-go, %s",
+			fp.Field.Name, base64Unsent)
 	}
 	sdkGo := goType(fp.Climod)
 	if classic == "" || classic != sdkGo {
@@ -552,6 +537,14 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	fp.GoType = sdkGo
 	return ""
 }
+
+// base64Unsent ends the reason of a command whose input sets an sdk-go bytes field. The
+// OpenAPI spec writes a proto bytes field as a base64 string, which the classic command
+// sends as the user gives it, and the server takes base64 that sdk-go can't send as
+// given, since it writes the bytes as canonical standard base64: a script with a line
+// break, or an etag in URL-safe base64 without padding.
+const base64Unsent = "which writes canonical base64, " +
+	"and the server takes other base64 text that the classic command sends as given"
 
 // wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
 // or a field mask. sdk-go's types for them are core/types.Time, Duration and
