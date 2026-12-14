@@ -3,6 +3,7 @@ package validate
 import (
 	"context"
 	"fmt"
+	"github.com/databricks/cli/bundle/config/reftable"
 	"reflect"
 
 	"github.com/databricks/cli/bundle"
@@ -45,7 +46,7 @@ func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle)
 
 	var diags diag.Diagnostics
 	for _, r := range refs {
-		if !isSensitiveVariable(b, r.name) || isSensitiveLocation(b, r.path) {
+		if !isSensitiveVariable(b, r.name) || IsSensitiveLocation(b, r.path) {
 			continue
 		}
 		diags = append(diags, diag.Diagnostic{
@@ -86,7 +87,7 @@ func variableReferences(root structvar.View) []variableReference {
 			return nil
 		}
 		for _, r := range ref.References() {
-			name, ok := referencedVariable(r)
+			name, ok := reftable.VariableName(r)
 			if !ok {
 				continue
 			}
@@ -136,24 +137,9 @@ func isSensitiveVariable(b *bundle.Bundle, name string) bool {
 	return ok && v != nil && config.IsExplicitlyEnabled(v.Sensitive)
 }
 
-// referencedVariable returns the variable a reference like "var.foo" or
-// "variables.foo.value" points to.
-func referencedVariable(ref string) (string, bool) {
-	p, err := structpath.ParsePath(ref)
-	if err != nil || p.Len() < 2 {
-		return "", false
-	}
-	switch p.KeyAt(0) {
-	case "var", "variables":
-		return p.KeyAt(1), p.KeyAt(1) != ""
-	default:
-		return "", false
-	}
-}
-
-// isSensitiveLocation reports whether a value at path p may hold a secret: it is part
+// IsSensitiveLocation reports whether a value at path p may hold a secret: it is part
 // of the definition of a sensitive variable or a sensitive resource field.
-func isSensitiveLocation(b *bundle.Bundle, p *structpath.PathNode) bool {
+func IsSensitiveLocation(b *bundle.Bundle, p *structpath.PathNode) bool {
 	if p.Len() >= 2 && p.KeyAt(0) == "variables" {
 		return isSensitiveVariable(b, p.KeyAt(1))
 	}
