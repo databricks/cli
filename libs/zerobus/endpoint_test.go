@@ -779,6 +779,15 @@ func TestResolveBuiltEndpointCloud(t *testing.T) {
 			wantExit:  10,
 			wantErr:   `the cloud "oracle" (from ` + cloudFromWellKnown + ")",
 		},
+		{
+			name:            "the metastore reports no cloud",
+			wellKnown:       replyWith(http.StatusOK, `{}`),
+			summary:         replyWith(http.StatusOK, `{"region":"us-west-2"}`),
+			wantExit:        10,
+			wantErr:         "(from " + cloudFromMetastore + ")",
+			wantCloudSource: cloudFromMetastore,
+			wantSummary:     true,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -847,8 +856,6 @@ func TestResolveBuiltEndpointSkipsLookupsWhenAllPartsAreKnown(t *testing.T) {
 	// No lookup ran at all, on any route.
 	assert.Len(t, *calls, n)
 	assert.Zero(t, wellKnownCalls)
-	assert.False(t, hasLookup(*calls, pathMe))
-	assert.False(t, hasLookup(*calls, pathSummary))
 }
 
 func TestResolveBuiltEndpointCloudSkipsWellKnownLookup(t *testing.T) {
@@ -908,11 +915,9 @@ func TestResolveBuiltEndpointLooksUpOnlyWorkspaceID(t *testing.T) {
 func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 	cases := []struct {
 		name, wantEndpoint string
-		region             string
 		routes             map[string]http.HandlerFunc
 		wantExit           int
 		wantErr            string
-		wantCloudSource    string
 	}{
 		{
 			name:         "region from the metastore",
@@ -946,16 +951,6 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			wantExit: 10,
 			wantErr:  `the cloud "oracle"`,
 		},
-		{
-			name:   "the metastore reports no cloud",
-			region: "us-west-2",
-			routes: map[string]http.HandlerFunc{
-				pathWellKnown: replyWith(http.StatusOK, `{}`),
-				pathSummary:   replyWith(http.StatusOK, `{"region":"us-west-2"}`),
-			},
-			wantExit:        10,
-			wantCloudSource: cloudFromMetastore,
-		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -964,20 +959,12 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			srv, _ := newLookupServer(t, routes)
 			// The workspace ID is in the profile, so only the region and cloud lookups run.
 			w := lookupClient(t, srv.URL, "42")
-			parts := BuiltEndpoint{WorkspaceID: "42", WorkspaceIDSource: WorkspaceIDFromConfig}
-			if c.region != "" {
-				parts.Region = c.region
-				parts.RegionSource = FlagRegion
-			}
-			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), parts)
+			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), BuiltEndpoint{WorkspaceID: "42", WorkspaceIDSource: WorkspaceIDFromConfig})
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.ErrorContains(t, err, c.wantErr)
 			}
 			assert.Equal(t, c.wantEndpoint, b.Endpoint)
-			if c.wantCloudSource != "" {
-				assert.Equal(t, c.wantCloudSource, b.CloudSource)
-			}
 			if c.wantEndpoint != "" {
 				assert.Equal(t, regionFromMetastore, b.RegionSource)
 			}
