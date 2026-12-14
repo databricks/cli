@@ -60,4 +60,8 @@ type Bundle struct {
 	// A stable generated UUID for the bundle. This is normally serialized by
 	// Databricks first party template when a user runs bundle init.
 	Uuid string `json:"uuid,omitempty"`
+
+	// Version is this bundle's own version. `bundle package build` uses it,
+	// with the bundle name, to name the archive `<name>-<version>.dab`.
+	Version string `json:"version,omitempty"`
 }

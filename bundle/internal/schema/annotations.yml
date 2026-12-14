@@ -153,6 +153,9 @@ bundle:
     "uuid":
       "description": |-
         Reserved. A Universally Unique Identifier (UUID) for the bundle that uniquely identifies the bundle in internal Databricks systems. This is generated when a bundle project is initialized using a Databricks template (using the `databricks bundle init` command).
+    "version":
+      "description": |-
+        The bundle's own version. `bundle package build` names the archive `<name>-<version>.dab` from this and `name`.
 environments:
   "description": |-
     PLACEHOLDER

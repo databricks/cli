@@ -1,0 +1,28 @@
+
+=== Build a package
+
+>>> [CLI] bundle package build
+Wrote pkg-1.0.0.dab
+
+>>> python3 -c import zipfile; print("\n".join(sorted(zipfile.ZipFile("pkg-1.0.0.dab").namelist())))
+.dab/manifest.json
+databricks.yml
+task.py
+
+=== Deploy the package, not the working tree
+
+>>> [CLI] bundle package deploy pkg-1.0.0.dab --auto-approve
+Bundle "pkg" path: /Workspace/Users/[USERNAME]/.bundle/pkg/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pkg/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs list --output json
+json[0].settings.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/pkg/default/files/task.py";
+
+=== A bundle without a version cannot be packaged
+
+>>> musterr [CLI] bundle package build
+Error: bundle package build requires a version. Set bundle.version in databricks.yml or pass --version
+

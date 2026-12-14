@@ -34,6 +34,7 @@ Online documentation: https://docs.databricks.com/en/dev-tools/bundles/index.htm
 
 	initVariableFlag(cmd)
 	cmd.AddCommand(newDeployCommand())
+	cmd.AddCommand(newPackageCommand())
 	cmd.AddCommand(newDestroyCommand())
 	cmd.AddCommand(newRunCommand())
 	cmd.AddCommand(newSchemaCommand())

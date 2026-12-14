@@ -1,0 +1,12 @@
+bundle:
+  name: pkg
+  version: "1.0.0"
+
+resources:
+  jobs:
+    my_job:
+      name: My Job
+      tasks:
+        - task_key: main
+          spark_python_task:
+            python_file: ./task.py

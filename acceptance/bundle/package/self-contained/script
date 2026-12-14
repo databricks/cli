@@ -1,0 +1,24 @@
+cleanup() {
+  if [ -f databricks.yml.bak ]; then
+    mv databricks.yml.bak databricks.yml
+  fi
+  if [ -f task.py.bak ]; then
+    mv task.py.bak task.py
+  fi
+}
+trap cleanup EXIT
+
+title "Build a package"
+trace $CLI bundle package build
+trace python3 -c 'import zipfile; print("\n".join(sorted(zipfile.ZipFile("pkg-1.0.0.dab").namelist())))'
+
+title "Deploy the package, not the working tree"
+mv databricks.yml databricks.yml.bak
+mv task.py task.py.bak
+trace $CLI bundle package deploy pkg-1.0.0.dab --auto-approve
+trace $CLI jobs list --output json | gron.py | grep python_file
+
+title "A bundle without a version cannot be packaged"
+cleanup
+update_file.py databricks.yml '  version: "1.0.0"' ''
+trace musterr $CLI bundle package build
