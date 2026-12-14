@@ -8,8 +8,9 @@ trace $CLI pipelines delete $FIRST_ID
 title "the flags go in the query"
 trace $CLI pipelines delete $SECOND_ID --cascade --force
 
+# KD-1: the error of a 404 whose body is empty.
 title "a pipeline that's already deleted"
-trace musterr $CLI pipelines delete $FIRST_ID
+trace musterr $CLI pipelines delete $FIRST_ID &> out.deleted.$DATABRICKS_CLI_GO_SDK.txt
 
 title "without an ID, the command loads the names for a prompt, which needs a terminal"
 trace musterr $CLI pipelines delete

@@ -1,0 +1,5 @@
+
+>>> [CLI] pipelines start-update [UUID][0] --json {"pipeline_id": "other"}
+{
+  "update_id": "[UUID][1]"
+}

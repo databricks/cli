@@ -1,0 +1,8 @@
+
+>>> [CLI] pipelines start-update [UUID][0] --json {"pipeline_id": "other"}
+Warning: unknown field: pipeline_id
+  in (inline):1:3
+
+{
+  "update_id": "[UUID][1]"
+}

@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] pipelines delete [UUID]
+Error: Not Found

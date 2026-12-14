@@ -1,0 +1,35 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {
+    "cause": "USER_ACTION",
+    "full_refresh": true,
+    "pipeline_id": "[UUID][0]",
+    "validate_only": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {
+    "full_refresh": false,
+    "pipeline_id": "[UUID][0]",
+    "refresh_selection": [
+      "sales"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {
+    "pipeline_id": "[UUID][0]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][1]/updates",
+  "body": {
+    "pipeline_id": "[UUID][1]"
+  }
+}

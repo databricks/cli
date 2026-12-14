@@ -1,0 +1,11 @@
+# The case shows the name of the SDK, which the replacement of the matrix variable would hide.
+EnvRepl.DATABRICKS_CLI_GO_SDK = false
+
+# The testserver doesn't model these two routes.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines"
+Response.Body = '{"statuses": []}'
+
+[[Server]]
+Pattern = "POST /api/2.0/pipelines/{pipeline_id}/environment/apply"
+Response.Body = '{}'

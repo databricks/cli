@@ -270,6 +270,7 @@ type FakeWorkspace struct {
 	JobRunIdempotency     map[string]int64
 	Pipelines             map[string]pipelines.GetPipelineResponse
 	PipelineUpdates       map[string]pipelines.UpdateInfo
+	PipelineEventLog      map[string][]pipelines.PipelineEvent // By pipeline ID, oldest first.
 	Monitors              map[string]catalog.MonitorInfo
 	DataQualityMonitors   map[string]dataquality.Monitor
 	Sandboxes             map[string]sandbox.Sandbox
@@ -628,6 +629,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Grants:                map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:             map[string]pipelines.GetPipelineResponse{},
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
+		PipelineEventLog:      map[string][]pipelines.PipelineEvent{},
 		Monitors:              map[string]catalog.MonitorInfo{},
 		DataQualityMonitors:   map[string]dataquality.Monitor{},
 		Sandboxes:             map[string]sandbox.Sandbox{},

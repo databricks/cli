@@ -120,6 +120,7 @@ cmd/workspace/groups.go linguist-generated=true
 cmd/workspace/instance-pools/instance-pools.go linguist-generated=true
 cmd/workspace/instance-profiles/instance-profiles.go linguist-generated=true
 cmd/workspace/ip-access-lists/ip-access-lists.go linguist-generated=true
+cmd/workspace/jobs/climod.go linguist-generated=true
 cmd/workspace/jobs/jobs.go linguist-generated=true
 cmd/workspace/knowledge-assistants/knowledge-assistants.go linguist-generated=true
 cmd/workspace/lakeview-embedded/lakeview-embedded.go linguist-generated=true
@@ -135,6 +136,7 @@ cmd/workspace/notification-destinations/notification-destinations.go linguist-ge
 cmd/workspace/online-tables/online-tables.go linguist-generated=true
 cmd/workspace/permission-migration/permission-migration.go linguist-generated=true
 cmd/workspace/permissions/permissions.go linguist-generated=true
+cmd/workspace/pipelines/climod.go linguist-generated=true
 cmd/workspace/pipelines/pipelines.go linguist-generated=true
 cmd/workspace/policies/policies.go linguist-generated=true
 cmd/workspace/policy-compliance-for-clusters/policy-compliance-for-clusters.go linguist-generated=true

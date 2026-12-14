@@ -170,5 +170,13 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"cluster-policies edit",
 		"cluster-policies get",
 		"cluster-policies list",
+		"jobs cancel-all-runs",
+		"pipelines apply-environment",
+		"pipelines delete",
+		"pipelines list-pipeline-events",
+		"pipelines list-pipelines",
+		"pipelines start-update",
+		"policy-compliance-for-jobs get-compliance",
+		"policy-compliance-for-jobs list-compliance",
 	}, built)
 }

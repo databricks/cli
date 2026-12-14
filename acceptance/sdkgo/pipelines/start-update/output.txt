@@ -13,35 +13,11 @@
   "update_id": "[UUID][2]"
 }
 
+=== --json with pipeline_id
+
 === a pipeline that doesn't exist
 
 >>> musterr [CLI] pipelines start-update [UUID][3]
 Error: The specified pipeline [UUID][3] was not found.
 
 === Recorded requests
-
->>> print_requests.py //pipelines
-{
-  "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][0]/updates",
-  "body": {
-    "cause": "USER_ACTION",
-    "full_refresh": true,
-    "validate_only": true
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][0]/updates",
-  "body": {
-    "full_refresh": false,
-    "refresh_selection": [
-      "sales"
-    ]
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/pipelines/[UUID][3]/updates",
-  "body": {}
-}

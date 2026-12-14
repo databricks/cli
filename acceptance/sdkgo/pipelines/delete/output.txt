@@ -9,9 +9,6 @@
 
 === a pipeline that's already deleted
 
->>> musterr [CLI] pipelines delete [UUID][0]
-Error: Not Found
-
 === without an ID, the command loads the names for a prompt, which needs a terminal
 
 >>> musterr [CLI] pipelines delete

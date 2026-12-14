@@ -7,8 +7,13 @@ trace $CLI pipelines start-update $PIPELINE_ID --full-refresh --cause USER_ACTIO
 title "--json sets its keys over the flags, a zero value included"
 trace $CLI pipelines start-update $PIPELINE_ID --full-refresh --json '{"full_refresh": false, "refresh_selection": ["sales"]}'
 
+# KD-21: --json that sets pipeline_id, which the path holds.
+title "--json with pipeline_id"
+trace $CLI pipelines start-update $PIPELINE_ID --json '{"pipeline_id": "other"}' &> out.json-path-param.$DATABRICKS_CLI_GO_SDK.txt
+
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines start-update 00000000-0000-0000-0000-000000000000
 
+# KD-20: the body of a request whose path holds pipeline_id.
 title "Recorded requests"
-trace print_requests.py //pipelines
+print_requests.py //pipelines &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

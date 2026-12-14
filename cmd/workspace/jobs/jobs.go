@@ -12,7 +12,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	jobsv2 "github.com/databricks/sdk-go/jobs/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -55,7 +57,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCancelAllRuns())
+	cmd.AddCommand(newCancelAllRuns(ctx))
 	cmd.AddCommand(newCancelRun())
 	cmd.AddCommand(newCreate())
 	cmd.AddCommand(newDelete())
@@ -91,7 +93,19 @@ var cancelAllRunsOverrides []func(
 	*jobs.CancelAllRuns,
 )
 
-func newCancelAllRuns() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var cancelAllRunsModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.CancelAllRunsRequest,
+)
+
+func newCancelAllRuns(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newCancelAllRunsLegacy, newCancelAllRunsModular)
+}
+
+func newCancelAllRunsLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var cancelAllRunsReq jobs.CancelAllRuns
@@ -155,6 +169,72 @@ func newCancelAllRuns() *cobra.Command {
 	return cmd
 }
 
+func newCancelAllRunsModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var cancelAllRunsReq jobsv2.CancelAllRunsRequest
+	var cancelAllRunsJson flags.JsonFlag
+
+	cmd.Flags().Var(&cancelAllRunsJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &cancelAllRunsReq.AllQueuedRuns, "all-queued-runs", `Optional boolean parameter to cancel all queued runs.`)
+	flags.PtrVar(cmd.Flags(), &cancelAllRunsReq.JobId, "job-id", `The canonical identifier of the job to cancel all runs of.`)
+
+	cmd.Use = "cancel-all-runs"
+	cmd.Short = `Cancel all runs of a job.`
+	cmd.Long = `Cancel all runs of a job.
+
+  Cancels all active runs of a job. The runs are canceled asynchronously, so it
+  doesn't prevent new runs from being started.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&cancelAllRunsJson, &cancelAllRunsReq, &climodMapping, "jobs/v2.CancelAllRunsRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+
+		_, err = c.CancelAllRuns(ctx, cancelAllRunsReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range cancelAllRunsModularOverrides {
+		fn(cmd, &cancelAllRunsReq)
+	}
+
+	return cmd
+}
+
 // start cancel-run command
 
 // Slice with functions to override default command behavior.
@@ -162,6 +242,14 @@ func newCancelAllRuns() *cobra.Command {
 var cancelRunOverrides []func(
 	*cobra.Command,
 	*jobs.CancelRun,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var cancelRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.CancelRunRequest,
 )
 
 func newCancelRun() *cobra.Command {
@@ -291,6 +379,14 @@ var createOverrides []func(
 	*jobs.CreateJob,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var createModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.CreateJobRequest,
+)
+
 func newCreate() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -354,6 +450,14 @@ func newCreate() *cobra.Command {
 var deleteOverrides []func(
 	*cobra.Command,
 	*jobs.DeleteJob,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.DeleteJobRequest,
 )
 
 func newDelete() *cobra.Command {
@@ -457,6 +561,14 @@ var deleteRunOverrides []func(
 	*jobs.DeleteRun,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var deleteRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.DeleteRunRequest,
+)
+
 func newDeleteRun() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -558,6 +670,14 @@ var exportRunOverrides []func(
 	*jobs.ExportRunRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var exportRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ExportRunRequest,
+)
+
 func newExportRun() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -634,6 +754,14 @@ func newExportRun() *cobra.Command {
 var getOverrides []func(
 	*cobra.Command,
 	*jobs.GetJobRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.GetJobRequest,
 )
 
 func newGet() *cobra.Command {
@@ -866,6 +994,14 @@ var getRunOverrides []func(
 	*jobs.GetRunRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.GetRunRequest,
+)
+
 func newGetRun() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -954,6 +1090,14 @@ var getRunOutputOverrides []func(
 	*jobs.GetRunOutputRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getRunOutputModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.GetRunOutputRequest,
+)
+
 func newGetRunOutput() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1037,6 +1181,14 @@ var listOverrides []func(
 	*jobs.ListJobsRequest,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ListJobsRequest,
+)
+
 func newList() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1109,6 +1261,14 @@ func newList() *cobra.Command {
 var listRunsOverrides []func(
 	*cobra.Command,
 	*jobs.ListRunsRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listRunsModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ListRunsRequest,
 )
 
 func newListRuns() *cobra.Command {
@@ -1188,6 +1348,14 @@ func newListRuns() *cobra.Command {
 var repairRunOverrides []func(
 	*cobra.Command,
 	*jobs.RepairRun,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var repairRunModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.RepairRunRequest,
 )
 
 func newRepairRun() *cobra.Command {
@@ -1334,6 +1502,14 @@ var resetOverrides []func(
 	*jobs.ResetJob,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var resetModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ResetJobRequest,
+)
+
 func newReset() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1399,6 +1575,14 @@ func newReset() *cobra.Command {
 var runNowOverrides []func(
 	*cobra.Command,
 	*jobs.RunNow,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var runNowModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.RunNowRequest,
 )
 
 func newRunNow() *cobra.Command {
@@ -1632,6 +1816,14 @@ var submitOverrides []func(
 	*jobs.SubmitRun,
 )
 
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var submitModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.SubmitRunRequest,
+)
+
 func newSubmit() *cobra.Command {
 	cmd := &cobra.Command{}
 
@@ -1753,6 +1945,14 @@ func newSubmit() *cobra.Command {
 var updateOverrides []func(
 	*cobra.Command,
 	*jobs.UpdateJob,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.UpdateJobRequest,
 )
 
 func newUpdate() *cobra.Command {

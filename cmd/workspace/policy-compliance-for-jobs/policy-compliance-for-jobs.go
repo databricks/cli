@@ -11,7 +11,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	jobsv2 "github.com/databricks/sdk-go/jobs/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -50,8 +52,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 
 	// Add methods
 	cmd.AddCommand(newEnforceCompliance())
-	cmd.AddCommand(newGetCompliance())
-	cmd.AddCommand(newListCompliance())
+	cmd.AddCommand(newGetCompliance(ctx))
+	cmd.AddCommand(newListCompliance(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -66,6 +68,14 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 var enforceComplianceOverrides []func(
 	*cobra.Command,
 	*jobs.EnforcePolicyComplianceRequest,
+)
+
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var enforceComplianceModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.EnforcePolicyComplianceForJob,
 )
 
 func newEnforceCompliance() *cobra.Command {
@@ -160,7 +170,19 @@ var getComplianceOverrides []func(
 	*jobs.GetPolicyComplianceRequest,
 )
 
-func newGetCompliance() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getComplianceModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.GetPolicyComplianceForJobRequest,
+)
+
+func newGetCompliance(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "policy-compliance-for-jobs", newGetComplianceLegacy, newGetComplianceModular)
+}
+
+func newGetComplianceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getComplianceReq jobs.GetPolicyComplianceRequest
@@ -215,6 +237,65 @@ func newGetCompliance() *cobra.Command {
 	return cmd
 }
 
+func newGetComplianceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getComplianceReq jobsv2.GetPolicyComplianceForJobRequest
+
+	cmd.Use = "get-compliance JOB_ID"
+	cmd.Short = `Get job policy compliance.`
+	cmd.Long = `Get job policy compliance.
+
+  Returns the policy compliance status of a job. Jobs could be out of compliance
+  if a cluster policy they use was updated after the job was last edited and
+  some of its job clusters no longer comply with their updated policies.
+
+  Arguments:
+    JOB_ID: The ID of the job whose compliance status you are requesting.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		var jobIdArg int64
+		_, err = fmt.Sscan(args[0], &jobIdArg)
+		if err != nil {
+			return fmt.Errorf("invalid JOB_ID: %s", args[0])
+		}
+		getComplianceReq.JobId = &jobIdArg
+
+		response, err := c.GetPolicyComplianceForJob(ctx, getComplianceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getComplianceModularOverrides {
+		fn(cmd, &getComplianceReq)
+	}
+
+	return cmd
+}
+
 // start list-compliance command
 
 // Slice with functions to override default command behavior.
@@ -224,7 +305,19 @@ var listComplianceOverrides []func(
 	*jobs.ListJobComplianceRequest,
 )
 
-func newListCompliance() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listComplianceModularOverrides []func(
+	*cobra.Command,
+	*jobsv2.ListJobComplianceForPolicy,
+)
+
+func newListCompliance(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "policy-compliance-for-jobs", newListComplianceLegacy, newListComplianceModular)
+}
+
+func newListComplianceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listComplianceReq jobs.ListJobComplianceRequest
@@ -287,6 +380,71 @@ func newListCompliance() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range listComplianceOverrides {
+		fn(cmd, &listComplianceReq)
+	}
+
+	return cmd
+}
+
+func newListComplianceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listComplianceReq jobsv2.ListJobComplianceForPolicy
+	var listComplianceLimit int
+	flags.PtrVar(cmd.Flags(), &listComplianceReq.PageSize, "page-size", `Use this field to specify the maximum number of results to be returned by the server.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listComplianceLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listComplianceReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-compliance POLICY_ID"
+	cmd.Short = `List job policy compliance.`
+	cmd.Long = `List job policy compliance.
+
+  Returns the policy compliance status of all jobs that use a given policy. Jobs
+  could be out of compliance if a cluster policy they use was updated after the
+  job was last edited and its job clusters no longer comply with the updated
+  policy.
+
+  Arguments:
+    POLICY_ID: Canonical unique identifier for the cluster policy.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		listComplianceReq.PolicyId = &args[0]
+
+		if listComplianceLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listComplianceLimit)
+		}
+		if listComplianceLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listComplianceLimit)
+		}
+		items := c.ListJobComplianceForPolicyIter(sdkgo.WithPaginationUserAgent(ctx), listComplianceReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listComplianceModularOverrides {
 		fn(cmd, &listComplianceReq)
 	}
 

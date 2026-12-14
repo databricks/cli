@@ -1,15 +1,26 @@
 
 === the query flags
 
->>> [CLI] pipelines list-pipeline-events [UUID][0] --filter level='ERROR' --max-results 5
+>>> [CLI] pipelines list-pipeline-events [UUID][0] --filter level='INFO' --max-results 5
 [
-  
+  {
+    "event_type": "create_update",
+    "id": "[UUID][1]",
+    "level": "INFO",
+    "maturity_level": "STABLE",
+    "message": "Update [UUID][2] started by API_CALL.",
+    "origin": {
+      "pipeline_id": "[UUID][0]",
+      "update_id": "[UUID][2]"
+    },
+    "timestamp": "[TIMESTAMP]"
+  }
 ]
 
 === a pipeline that doesn't exist
 
->>> musterr [CLI] pipelines list-pipeline-events [UUID][1]
-Error: The specified pipeline [UUID][1] was not found.
+>>> musterr [CLI] pipelines list-pipeline-events [UUID][3]
+Error: The specified pipeline [UUID][3] was not found.
 
 === Recorded requests
 
@@ -18,11 +29,11 @@ Error: The specified pipeline [UUID][1] was not found.
   "method": "GET",
   "path": "/api/2.0/pipelines/[UUID][0]/events",
   "q": {
-    "filter": "level='ERROR'",
+    "filter": "level='INFO'",
     "max_results": "5"
   }
 }
 {
   "method": "GET",
-  "path": "/api/2.0/pipelines/[UUID][1]/events"
+  "path": "/api/2.0/pipelines/[UUID][3]/events"
 }

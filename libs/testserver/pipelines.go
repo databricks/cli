@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -277,6 +278,22 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 		FullRefreshSelectionByPath: start.FullRefreshSelectionByPath,
 	}
 
+	cause := start.Cause
+	if cause == "" {
+		cause = pipelines.StartUpdateCauseApiCall
+	}
+	// The API logs a create_update event for each update it starts. It isn't a progress
+	// event, so the progress output of bundle run and pipelines run leaves it out.
+	s.PipelineEventLog[pipelineId] = append(s.PipelineEventLog[pipelineId], pipelines.PipelineEvent{
+		Id:            nextUUID(),
+		EventType:     "create_update",
+		Level:         pipelines.EventLevelInfo,
+		MaturityLevel: pipelines.MaturityLevelStable,
+		Message:       fmt.Sprintf("Update %s started by %s.", updateId, cause),
+		Origin:        &pipelines.Origin{PipelineId: pipelineId, UpdateId: updateId},
+		Timestamp:     time.UnixMilli(nowMilli()).UTC().Format("2006-01-02T15:04:05.000Z"),
+	})
+
 	return Response{
 		Body: pipelines.StartUpdateResponse{
 			UpdateId: updateId,
@@ -298,7 +315,9 @@ func (s *FakeWorkspace) PipelineApplyEnvironment(pipelineId string) Response {
 	return Response{Body: pipelines.ApplyEnvironmentRequestResponse{}}
 }
 
-func (s *FakeWorkspace) PipelineEvents(pipelineId string) Response {
+// PipelineEvents lists the events of a pipeline that the request's filter selects, the most
+// recent first unless order_by asks for timestamp asc, max_results at a time.
+func (s *FakeWorkspace) PipelineEvents(req Request, pipelineId string) Response {
 	defer s.LockUnlock()()
 
 	_, exists := s.Pipelines[pipelineId]
@@ -309,11 +328,108 @@ func (s *FakeWorkspace) PipelineEvents(pipelineId string) Response {
 		}
 	}
 
-	return Response{
-		Body: map[string]any{
-			"events": []pipelines.PipelineEvent{},
-		},
+	query := req.URL.Query()
+	matches, err := parsePipelineEventFilter(query.Get("filter"))
+	if err == nil && len(query["order_by"]) > 1 {
+		err = fmt.Errorf("unsupported order_by: %v", query["order_by"])
 	}
+	order := strings.ToLower(query.Get("order_by"))
+	if err == nil && order != "" && order != "timestamp asc" && order != "timestamp desc" {
+		err = fmt.Errorf("unsupported order_by: %s", order)
+	}
+	if err != nil {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": err.Error()},
+		}
+	}
+
+	log := s.PipelineEventLog[pipelineId]
+	events := make([]pipelines.PipelineEvent, 0, len(log))
+	for _, event := range log {
+		if matches(event) {
+			events = append(events, event)
+		}
+	}
+	if order != "timestamp asc" {
+		slices.Reverse(events)
+	}
+
+	page, nextPageToken, invalid := pageByOffset(req, events, "max_results")
+	if invalid != nil {
+		return *invalid
+	}
+	body := map[string]any{"events": page}
+	if nextPageToken != "" {
+		body["next_page_token"] = nextPageToken
+	}
+	return Response{Body: body}
+}
+
+// parsePipelineEventFilter parses the terms of the events API's filter that the CLI sends,
+// joined by AND: update_id, level or event_type compared with = to a value or with in to a
+// list of values, and timestamp compared to a value. It rejects other terms instead of
+// ignoring them.
+func parsePipelineEventFilter(filter string) (func(event pipelines.PipelineEvent) bool, error) {
+	filter = strings.TrimSpace(filter)
+	if filter == "" {
+		return func(pipelines.PipelineEvent) bool { return true }, nil
+	}
+	term := regexp.MustCompile(`^(update_id|level|event_type|timestamp)\s*(=|>=|<=|>|<|in)\s*(?:'([^']*)'|\(\s*('[^']*'(?:\s*,\s*'[^']*')*)\s*\))$`)
+	var checks []func(event pipelines.PipelineEvent) bool
+	for _, text := range regexp.MustCompile(`\s+AND\s+`).Split(filter, -1) {
+		m := term.FindStringSubmatch(text)
+		isList := m != nil && m[4] != ""
+		if m == nil || isList != (m[2] == "in") || (m[1] != "timestamp" && m[2] != "=" && m[2] != "in") {
+			return nil, fmt.Errorf("unsupported filter: %s", filter)
+		}
+		field, op, values := m[1], m[2], []string{m[3]}
+		if isList {
+			values = nil
+			for _, quoted := range regexp.MustCompile(`'([^']*)'`).FindAllStringSubmatch(m[4], -1) {
+				values = append(values, quoted[1])
+			}
+		}
+		checks = append(checks, func(event pipelines.PipelineEvent) bool {
+			var value string
+			switch field {
+			case "update_id":
+				if event.Origin != nil {
+					value = event.Origin.UpdateId
+				}
+			case "level":
+				value = string(event.Level)
+			case "event_type":
+				value = event.EventType
+			case "timestamp":
+				value = event.Timestamp
+			}
+			// Timestamps compare as text, which orders the fake's fixed-width RFC 3339 times.
+			c := strings.Compare(value, values[0])
+			switch op {
+			case "in":
+				return slices.Contains(values, value)
+			case ">":
+				return c > 0
+			case ">=":
+				return c >= 0
+			case "<":
+				return c < 0
+			case "<=":
+				return c <= 0
+			default:
+				return c == 0
+			}
+		})
+	}
+	return func(event pipelines.PipelineEvent) bool {
+		for _, check := range checks {
+			if !check(event) {
+				return false
+			}
+		}
+		return true
+	}, nil
 }
 
 func (s *FakeWorkspace) PipelineGetUpdate(pipelineId, updateId string) Response {

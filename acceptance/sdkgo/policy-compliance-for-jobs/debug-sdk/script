@@ -1,0 +1,19 @@
+# sdk_line prints the name of a policy-compliance-for-jobs command and the line of its
+# --debug log that names its SDK.
+sdk_line() {
+    printf '%s: ' "$1"
+    $CLI policy-compliance-for-jobs "$@" --debug 2>&1 | grep -o 'Using the .* Go SDK for policy-compliance-for-jobs commands'
+}
+
+# KD-17: the line of the --debug log that names the SDK of each command.
+title "the SDK that --debug logs"
+{
+    sdk_line get-compliance 123
+    sdk_line list-compliance ABC123
+} &> out.log.$DATABRICKS_CLI_GO_SDK.txt
+
+title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
+env -u DATABRICKS_CLI_GO_SDK $CLI policy-compliance-for-jobs get-compliance 123 --debug 2>&1 | grep -o 'Using the .* Go SDK for policy-compliance-for-jobs commands'
+
+title "a command without a modular constructor logs no SDK"
+$CLI policy-compliance-for-jobs enforce-compliance 123 --debug 2>&1 | contains.py '!Go SDK for' &> LOG.enforce-compliance

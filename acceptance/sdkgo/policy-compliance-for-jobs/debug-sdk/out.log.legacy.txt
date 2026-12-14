@@ -1,0 +1,2 @@
+get-compliance: Using the legacy Go SDK for policy-compliance-for-jobs commands
+list-compliance: Using the legacy Go SDK for policy-compliance-for-jobs commands
