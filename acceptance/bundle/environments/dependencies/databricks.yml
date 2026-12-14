@@ -64,3 +64,8 @@ resources:
           - "beautifulsoup4>=1.0.0,~=1.2.0,<2.0.0"
           - "requests[security] @ https://github.com/psf/requests/archive/refs/heads/main.zip"
           - "--find-links=/Workspace/Users/test"
+      testing:
+        environment:
+          dependencies:
+            - " azure-communication-email==1.0.0b1"
+            - "com.databricks:spark-xml_2.12:0.17.0"

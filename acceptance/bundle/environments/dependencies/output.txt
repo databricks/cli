@@ -92,7 +92,15 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
         "--find-links=/Workspace/Users/test"
       ]
     },
-    "name": "Test Pipeline"
+    "name": "Test Pipeline",
+    "testing": {
+      "environment": {
+        "dependencies": [
+          " azure-communication-email==1.0.0b1",
+          "com.databricks:spark-xml_2.12:0.17.0"
+        ]
+      }
+    }
   }
 }
 
