@@ -2,12 +2,15 @@ package validate
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	iofs "io/fs"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"golang.org/x/sync/errgroup"
@@ -26,16 +29,20 @@ func (v *validateSyncPatterns) Name() string {
 func (v *validateSyncPatterns) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	s := b.Config.Sync
 
-	checkPatterns(ctx, s.Exclude, structpath.NewPath(nil, "sync", "exclude"), b)
+	checkPatterns(ctx, s.Exclude, structpath.NewPath(nil, "sync", "exclude"), b, true)
 	if logdiag.HasError(ctx) {
 		return nil
 	}
 
-	checkPatterns(ctx, s.Include, structpath.NewPath(nil, "sync", "include"), b)
+	checkPatterns(ctx, s.Include, structpath.NewPath(nil, "sync", "include"), b, false)
 	return nil
 }
 
-func checkPatterns(ctx context.Context, patterns []string, path *structpath.PathNode, b *bundle.Bundle) {
+// checkPatterns warns about patterns that match no files. With skipUnreadable, a pattern
+// whose listing hits a directory it cannot read is not checked: sync filters the files it
+// lists with excludes and never walks the tree for them, so failing here would fail
+// validate for a directory sync does not read.
+func checkPatterns(ctx context.Context, patterns []string, path *structpath.PathNode, b *bundle.Bundle, skipUnreadable bool) {
 	var errs errgroup.Group
 
 	for index, pattern := range patterns {
@@ -54,6 +61,10 @@ func checkPatterns(ctx context.Context, patterns []string, path *structpath.Path
 			}
 
 			all, err := fs.Files()
+			if skipUnreadable && errors.Is(err, iofs.ErrPermission) {
+				log.Debugf(ctx, "cannot check if pattern %s matches any files: %s", pattern, err)
+				return nil
+			}
 			if err != nil {
 				return err
 			}
