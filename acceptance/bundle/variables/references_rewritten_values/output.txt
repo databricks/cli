@@ -9,10 +9,14 @@
   "definition": "{\"spark_version\":{\"type\":\"fixed\",\"value\":\"15.4.x-scala2.12\"}}",
   "variables": {
     "first": [
-      "resources.pipelines.globs.libraries[0].file.path"
+      "resources.pipelines.globs.libraries[0].file.path",
+      "resources.pipelines.globs.libraries[1].file.path"
+    ],
+    "policy": [
+      "resources.cluster_policies.policy.definition"
     ],
     "second": [
-      "resources.pipelines.globs.libraries[1].file.path"
+      "resources.pipelines.globs.libraries[2].file.path"
     ]
   }
 }
