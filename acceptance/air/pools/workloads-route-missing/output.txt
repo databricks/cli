@@ -1,0 +1,23 @@
+
+=== get pool (text)
+
+>>> [CLI] air pools get pool-8xh100-alpha
+Pool ID:                 pool-8xh100-alpha
+Accelerator Type:        GPU_8xH100
+Reserved Accelerators:   64
+Used Accelerators:       40
+Idle Accelerators:       24
+Workload view is not enabled for this workspace yet.
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"}
+
+=== get with no pool id and several pools
+
+>>> [CLI] air pools get
+Error: workspace has 2 GPU Pools; specify one of: pool-8xh100-alpha, pool-1xh100-beta
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/-/workloads"}
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools", "q": {"page_size": "100"}}

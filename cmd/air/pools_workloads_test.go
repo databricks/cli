@@ -29,16 +29,20 @@ func TestAPIIDUnmarshal(t *testing.T) {
 	assert.Empty(t, s.Missing)
 }
 
-func TestPoolsClientReadsNewFieldsFromNewPath(t *testing.T) {
-	// The accelerator-pools paths answer with accelerator_pools and
-	// accelerator_pool_id. The bodies here carry only those, so the ids below
-	// can't have come from provisioned_capacities or name.
+func TestPoolsClientReadsAcceleratorPools(t *testing.T) {
+	// The accelerator-pools calls answer with accelerator_pools and the name
+	// "accelerator-pools/{id}". The first list page is empty and still carries a
+	// token: paging goes on until the token is empty.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case poolsAPIPath:
-			_, _ = w.Write([]byte(`{"accelerator_pools":[{"accelerator_pool_id":"pool-a","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64}}]}`))
+			if r.URL.Query().Get("page_token") == "" {
+				_, _ = w.Write([]byte(`{"accelerator_pools":[],"next_page_token":"tok2"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"accelerator_pools":[{"name":"accelerator-pools/pool-a","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64}}]}`))
 		case poolsAPIPath + "/pool-a":
-			_, _ = w.Write([]byte(`{"accelerator_pool_id":"pool-a","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64}}`))
+			_, _ = w.Write([]byte(`{"name":"accelerator-pools/pool-a","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64},"status":{"usage":{"used_accelerator_count":40,"idle_accelerator_count":24}}}`))
 		case legacyPoolsAPIPath, legacyPoolsAPIPath + "/pool-a":
 			t.Errorf("unexpected request to %s", r.URL.Path)
 		default:
@@ -54,11 +58,14 @@ func TestPoolsClientReadsNewFieldsFromNewPath(t *testing.T) {
 	pools, err := api.list(t.Context())
 	require.NoError(t, err)
 	require.Len(t, pools, 1)
-	assert.Equal(t, "pool-a", pools[0].AcceleratorPoolID)
+	assert.Equal(t, poolRow{ID: "pool-a", AcceleratorType: "GPU_8xH100", ReservedAccelerators: 64}, poolRowFrom(pools[0]))
 
 	pool, err := api.get(t.Context(), "pool-a")
 	require.NoError(t, err)
-	assert.Equal(t, "pool-a", pool.AcceleratorPoolID)
+	detail := poolDetailFrom(*pool)
+	assert.Equal(t, "pool-a", detail.ID)
+	require.NotNil(t, detail.UsedAccelerators)
+	assert.Equal(t, int64(40), *detail.UsedAccelerators)
 }
 
 func TestGetPoolWorkloadsFailureIsNotViewOff(t *testing.T) {

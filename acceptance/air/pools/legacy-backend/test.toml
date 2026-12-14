@@ -1,7 +1,6 @@
-# A backend released before the accelerator-pools paths: it serves the pool
-# calls only at provisioned-capacities, without the accelerator_pool_id and
-# accelerator_pools fields, and has no workloads route. Every accelerator-pools
-# route answers ENDPOINT_NOT_FOUND.
+# A backend released before the accelerator-pools calls: it serves the pools
+# only at provisioned-capacities and has no workloads route. Every
+# accelerator-pools route answers ENDPOINT_NOT_FOUND.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools"
 Response.StatusCode = 404

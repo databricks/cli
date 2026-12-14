@@ -25,18 +25,23 @@ import (
 // A "GPU Pool" is a pre-provisioned AI Runtime accelerator reservation — the
 // same reservation a run targets via compute.accelerator_pool_id. "GPU
 // Pool" (or "pool") is the product-facing name used across the Compute page and
-// this CLI. The backend still models these as AiWorkflowService
-// ProvisionedCapacity resources, so the wire structs below keep the API's
-// name; only the user-facing surface says "pool".
+// this CLI. The backend serves them as AiWorkflowService AcceleratorPool
+// resources and, under its older name, as ProvisionedCapacity resources. The
+// two have the same JSON shape, and the wire structs below keep the older name.
 const poolsAPIPath = "/api/2.0/ai-training/accelerator-pools"
 
-// legacyPoolsAPIPath is the older name of the same calls, the only one that
-// backends without the accelerator-pools paths serve.
+// legacyPoolsAPIPath serves the same pools through the older calls. It is the
+// only path on backends without the accelerator-pools calls, and the only one
+// that answers where their flag is off.
 const legacyPoolsAPIPath = "/api/2.0/ai-training/provisioned-capacities"
 
-// resourceNamePrefix is the AIP resource-name prefix on ProvisionedCapacity.name
-// ("provisioned-capacities/{id}"). The CLI shows and accepts the bare id.
-const resourceNamePrefix = "provisioned-capacities/"
+// The AIP resource-name prefixes on a pool's name: "accelerator-pools/{id}" from
+// poolsAPIPath, "provisioned-capacities/{id}" from legacyPoolsAPIPath. The CLI
+// shows and accepts the bare id.
+const (
+	resourceNamePrefix       = "accelerator-pools/"
+	legacyResourceNamePrefix = "provisioned-capacities/"
+)
 
 // poolListPageSize is the per-request page size for the list endpoint. A
 // workspace holds very few pools, so this is effectively a single page.
@@ -63,15 +68,12 @@ func (n *apiInt64) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// The wire structs below mirror the ProvisionedCapacity proto's JSON (the
-// backend name for a GPU Pool).
+// The wire structs below mirror the JSON of the AcceleratorPool and
+// ProvisionedCapacity protos (the backend names for a GPU Pool).
 type provisionedCapacity struct {
-	// AcceleratorPoolID is the bare pool ID. Backends that serve only the legacy
-	// path don't send it; poolsClient fills it from Name there.
-	AcceleratorPoolID string                     `json:"accelerator_pool_id"`
-	Name              string                     `json:"name"`
-	Spec              *provisionedCapacitySpec   `json:"spec"`
-	Status            *provisionedCapacityStatus `json:"status"`
+	Name   string                     `json:"name"`
+	Spec   *provisionedCapacitySpec   `json:"spec"`
+	Status *provisionedCapacityStatus `json:"status"`
 }
 
 type provisionedCapacitySpec struct {
@@ -89,9 +91,8 @@ type provisionedCapacityUsage struct {
 }
 
 type listProvisionedCapacitiesResponse struct {
-	// AcceleratorPools holds the same records as ProvisionedCapacities. It is
-	// read from the accelerator-pools path, ProvisionedCapacities from the
-	// legacy one.
+	// poolsAPIPath answers with AcceleratorPools, legacyPoolsAPIPath with
+	// ProvisionedCapacities.
 	AcceleratorPools      []provisionedCapacity `json:"accelerator_pools"`
 	ProvisionedCapacities []provisionedCapacity `json:"provisioned_capacities"`
 	NextPageToken         string                `json:"next_page_token"`
@@ -119,11 +120,14 @@ type poolDetailData struct {
 	IdleAccelerators     *int64 `json:"idle_accelerators"`
 }
 
-// poolID strips the AIP resource-name prefix, returning the bare id. Input may
+// poolID strips either AIP resource-name prefix, returning the bare id. Input may
 // already be the bare id (from a user argument) or the full resource name (from
 // a response's name field).
 func poolID(name string) string {
-	return strings.TrimPrefix(name, resourceNamePrefix)
+	if id, ok := strings.CutPrefix(name, resourceNamePrefix); ok {
+		return id
+	}
+	return strings.TrimPrefix(name, legacyResourceNamePrefix)
 }
 
 // poolAPIError classifies a pools call failure into the CLI's error envelope,
@@ -156,9 +160,8 @@ func hasErrorCode(err error, codes ...string) bool {
 type poolsClient struct {
 	api     *client.DatabricksClient
 	headers map[string]string
-	// legacyPaths is set once a pool call answers ENDPOINT_NOT_FOUND on
-	// poolsAPIPath: the backend predates that path, so the rest of the command
-	// calls legacyPoolsAPIPath directly.
+	// legacyPaths is set once a pool call finds poolsAPIPath unavailable (see
+	// call). The rest of the command then calls legacyPoolsAPIPath directly.
 	legacyPaths bool
 }
 
@@ -173,13 +176,15 @@ func newPoolsClient(w *databricks.WorkspaceClient) (*poolsClient, error) {
 }
 
 // call sends a GET for the pool collection (suffix "") or one pool (suffix
-// "/{id}"). When the backend has no accelerator-pools path it answers
-// ENDPOINT_NOT_FOUND, and the call is repeated once on the legacy path. Every
-// other answer is final, a missing pool included.
+// "/{id}"). The accelerator-pools calls are unavailable on a backend that
+// predates them (ENDPOINT_NOT_FOUND) and where their own flag is off
+// (FEATURE_DISABLED), while the legacy calls may still work there. On either
+// code the call is repeated once on the legacy path, whose answer is the
+// result. Every other answer is final, a missing pool included.
 func (p *poolsClient) call(ctx context.Context, suffix string, query, resp any) error {
 	if !p.legacyPaths {
 		err := p.api.Do(ctx, http.MethodGet, poolsAPIPath+suffix, p.headers, nil, query, resp)
-		if !hasErrorCode(err, "ENDPOINT_NOT_FOUND") {
+		if !hasErrorCode(err, "ENDPOINT_NOT_FOUND", "FEATURE_DISABLED") {
 			return err
 		}
 		p.legacyPaths = true
@@ -203,13 +208,11 @@ func (p *poolsClient) list(ctx context.Context) ([]provisionedCapacity, error) {
 			return nil, err
 		}
 		if p.legacyPaths {
-			for _, pc := range resp.ProvisionedCapacities {
-				pc.AcceleratorPoolID = poolID(pc.Name)
-				out = append(out, pc)
-			}
+			out = append(out, resp.ProvisionedCapacities...)
 		} else {
 			out = append(out, resp.AcceleratorPools...)
 		}
+		// A page may be empty while more remain, so only the token ends the loop.
 		if resp.NextPageToken == "" {
 			break
 		}
@@ -226,9 +229,6 @@ func (p *poolsClient) get(ctx context.Context, id string) (*provisionedCapacity,
 	// staying part of the resource id.
 	if err := p.call(ctx, "/"+url.PathEscape(id), nil, &pc); err != nil {
 		return nil, err
-	}
-	if p.legacyPaths {
-		pc.AcceleratorPoolID = poolID(pc.Name)
 	}
 	return &pc, nil
 }
@@ -432,13 +432,13 @@ func resolveSolePoolID(ctx context.Context, cmd *cobra.Command, api *poolsClient
 	}
 	switch len(pools) {
 	case 1:
-		return pools[0].AcceleratorPoolID, nil
+		return poolID(pools[0].Name), nil
 	case 0:
 		return "", noPoolsError(ctx, cmd)
 	default:
 		ids := make([]string, len(pools))
 		for i, p := range pools {
-			ids[i] = p.AcceleratorPoolID
+			ids[i] = poolID(p.Name)
 		}
 		return "", renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
 			fmt.Errorf("workspace has %d GPU Pools; specify one of: %s", len(pools), strings.Join(ids, ", ")))
@@ -447,7 +447,7 @@ func resolveSolePoolID(ctx context.Context, cmd *cobra.Command, api *poolsClient
 
 // poolRowFrom projects a wire ProvisionedCapacity to a list row.
 func poolRowFrom(p provisionedCapacity) poolRow {
-	row := poolRow{ID: p.AcceleratorPoolID}
+	row := poolRow{ID: poolID(p.Name)}
 	if p.Spec != nil {
 		row.AcceleratorType = p.Spec.AcceleratorType
 		row.ReservedAccelerators = int64(p.Spec.AcceleratorCount)
@@ -457,7 +457,7 @@ func poolRowFrom(p provisionedCapacity) poolRow {
 
 // poolDetailFrom projects a wire ProvisionedCapacity to the detail payload.
 func poolDetailFrom(p provisionedCapacity) poolDetailData {
-	data := poolDetailData{ID: p.AcceleratorPoolID}
+	data := poolDetailData{ID: poolID(p.Name)}
 	if p.Spec != nil {
 		data.AcceleratorType = p.Spec.AcceleratorType
 		data.ReservedAccelerators = int64(p.Spec.AcceleratorCount)

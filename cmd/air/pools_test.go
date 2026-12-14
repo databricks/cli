@@ -72,6 +72,7 @@ func TestAPIInt64Unmarshal(t *testing.T) {
 
 func TestPoolID(t *testing.T) {
 	// The full resource name is reduced to the bare id; a bare id is unchanged.
+	assert.Equal(t, "pool-a", poolID("accelerator-pools/pool-a"))
 	assert.Equal(t, "pool-a", poolID("provisioned-capacities/pool-a"))
 	assert.Equal(t, "pool-a", poolID("pool-a"))
 }
