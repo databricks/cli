@@ -1,5 +1,6 @@
 $CLI catalogs create mycatalog > LOG.catalog
 $CLI schemas create myschema mycatalog > LOG.schema
+rm -f "$OUT_REQUESTS"
 
 trace $CLI schemas update mycatalog.myschema --comment "updated" --enable-predictive-optimization DISABLE
 trace $CLI schemas update mycatalog.myschema --json '{"comment": "from json", "properties": {"k": "v"}}' --new-name renamed

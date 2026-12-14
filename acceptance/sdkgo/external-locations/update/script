@@ -1,4 +1,5 @@
 $CLI external-locations create myloc s3://bucket/path mycred > LOG.location
+rm -f "$OUT_REQUESTS"
 
 trace $CLI external-locations update myloc --comment "updated" --isolation-mode ISOLATION_MODE_ISOLATED --force
 trace $CLI external-locations update myloc --json '{"url": "s3://bucket/moved"}' --new-name renamed

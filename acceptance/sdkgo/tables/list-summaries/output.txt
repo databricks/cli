@@ -10,6 +10,17 @@
   }
 ]
 
+>>> [CLI] tables list-summaries main
+[
+  {
+    "full_name": "main.default.trips",
+    "table_type": "MANAGED"
+  },
+  {
+    "full_name": "main.default.bare"
+  }
+]
+
 === Recorded requests
 
 >>> print_requests.py --get //unity-catalog/table-summaries
@@ -21,5 +32,12 @@
     "max_results": "10",
     "schema_name_pattern": "def%",
     "table_name_pattern": "tr%"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/table-summaries",
+  "q": {
+    "catalog_name": "main"
   }
 }

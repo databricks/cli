@@ -38,13 +38,6 @@
 
 >>> print_requests.py --get //unity-catalog/catalogs
 {
-  "method": "POST",
-  "path": "/api/2.1/unity-catalog/catalogs",
-  "body": {
-    "name": "mycatalog"
-  }
-}
-{
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
   "body": {
