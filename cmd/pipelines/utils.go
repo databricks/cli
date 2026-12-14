@@ -7,13 +7,16 @@ import (
 	"slices"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/databricks/cli/bundle"
 	configresources "github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/bundle/run"
 	"github.com/databricks/cli/cmd/bundle/utils"
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/logdiag"
@@ -86,6 +89,48 @@ func resolvePipelineArgument(ctx context.Context, b *bundle.Bundle, args []strin
 		})
 	}
 	return "", errors.New("expected a KEY of the pipeline")
+}
+
+// resolvePipeline resolves args, either a PIPELINE_ID or the KEY of a
+// pipeline in the bundle, to the key to show the user, the pipeline ID and the
+// workspace client to query it. Without args it selects the bundle's pipeline.
+// A PIPELINE_ID doesn't need a bundle, so it is only loaded with --target.
+// When args name no pipeline of the bundle, the error suggests the command
+// with the bundle's pipeline followed by usageArgs.
+func resolvePipeline(cmd *cobra.Command, args, usageArgs []string) (string, string, *databricks.WorkspaceClient, error) {
+	if len(args) == 1 {
+		if id, err := uuid.Parse(args[0]); err == nil {
+			if cmd.Flag("target").Value.String() == "" {
+				cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
+			}
+			if err := root.MustWorkspaceClient(cmd, args); err != nil {
+				return "", "", nil, err
+			}
+			return id.String(), id.String(), cmdctx.WorkspaceClient(cmd.Context()), nil
+		}
+	}
+
+	b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
+		InitIDs: true,
+	})
+	if err != nil {
+		return "", "", nil, err
+	}
+	ctx := cmd.Context()
+	key, err := resolvePipelineArgument(ctx, b, args)
+	if err != nil {
+		return "", "", nil, err
+	}
+	// Only a pipeline KEY resolves; any other resource's KEY is not a pipeline.
+	ref, err := resources.Lookup(b, key, isPipeline)
+	if err != nil {
+		return "", "", nil, notPipelineKeyError(cmd, b, key, usageArgs)
+	}
+	pipelineId := ref.Resource.(*configresources.Pipeline).ID
+	if pipelineId == "" {
+		return "", "", nil, fmt.Errorf("pipeline ID for pipeline %s is not found", ref.Key)
+	}
+	return key, pipelineId, b.WorkspaceClient(ctx), nil
 }
 
 // resolvePipelineIdFromKey resolves a pipeline KEY to its actual pipeline ID.

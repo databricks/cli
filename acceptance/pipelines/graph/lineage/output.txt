@@ -1,0 +1,555 @@
+
+=== a dry run with a graph is the default; --last-run skips it
+
+>>> [CLI] pipelines datasets [PIPELINE_ID]
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --last-run
+
+=== help marks the command as Private Preview
+
+>>> [CLI] pipelines lineage --help
+This command is in Private Preview and may change without notice.
+
+Show the dependencies between the datasets of a pipeline identified by KEY, the
+unique name of the pipeline as defined in its YAML file, or by PIPELINE_ID, the
+unique identifier of the pipeline. Without DATASET, show each dataset with the
+datasets it reads from. DATASET is a full or partial dataset name with graph
+operators:
+
+  +DATASET      DATASET and everything upstream
+  DATASET+      DATASET and everything downstream
+  N+DATASET     DATASET and N levels upstream
+  DATASET+N     DATASET and N levels downstream
+  N+DATASET+M   DATASET, N levels upstream and M downstream
+  DATASET       both directions, all levels (the default for lineage)
+
+The graph comes from the most recent update, including a dry run; if it has
+none yet, the previous update is used.
+
+Usage:
+  databricks pipelines lineage [flags] [KEY|PIPELINE_ID] [DATASET]
+
+Examples:
+  # Show the dependencies of every dataset of the pipeline my_pipeline
+  databricks pipelines lineage my_pipeline
+
+  # Show main.sales.orders and 2 levels upstream of it
+  databricks pipelines lineage my_pipeline 2+main.sales.orders
+
+  # Quote a name in backticks, and in single quotes in a shell
+  databricks pipelines lineage my_pipeline '`my-table`+'
+
+Flags:
+      --describe[=true|false]   Use the most recent update, including a dry run. This is the default.
+  -h, --help[=true|false]       help for lineage
+      --last-run[=true|false]   Use the most recent update that is not a dry run or a test run.
+      --list[=true|false]       Show a list even when the lineage is small enough for a tree.
+      --update-id string        Read the graph of this update.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+      --var strings          set values for variables defined in project config. Example: --var="foo=bar"
+
+=== a pipeline of at most 5 datasets and sinks is drawn as a tree
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id update-1
+Lineage of pipeline [PIPELINE_ID] in update update-1:
+
+main.s.raw (streaming table)
+├── main.s.clean (streaming table)
+│   ├── alerts (kafka sink)
+│   └── main.s.report (materialized view)
+└── main.s.stats (materialized view)
+    └── main.s.report (materialized view)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id update-1 --list
+Lineage of pipeline [PIPELINE_ID] in update update-1:
+
+Name           Type               Reads from
+alerts         kafka sink         main.s.clean
+main.s.clean   streaming table    main.s.raw
+main.s.raw     streaming table    -
+main.s.report  materialized view  main.s.clean, main.s.stats
+main.s.stats   materialized view  main.s.raw
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id update-1 --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-1",
+  "nodes": [
+    {
+      "name": "alerts",
+      "kind": "sink",
+      "format": "kafka"
+    },
+    {
+      "name": "main.s.clean",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false
+    },
+    {
+      "name": "main.s.raw",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false
+    },
+    {
+      "name": "main.s.report",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false
+    },
+    {
+      "name": "main.s.stats",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false
+    }
+  ],
+  "edges": [
+    {
+      "source": "main.s.clean",
+      "target": "alerts",
+      "flow": "to_alerts"
+    },
+    {
+      "source": "main.s.raw",
+      "target": "main.s.clean",
+      "flow": "main.s.clean"
+    },
+    {
+      "source": "main.s.clean",
+      "target": "main.s.report",
+      "flow": "main.s.report"
+    },
+    {
+      "source": "main.s.stats",
+      "target": "main.s.report",
+      "flow": "main.s.report"
+    },
+    {
+      "source": "main.s.raw",
+      "target": "main.s.stats",
+      "flow": "main.s.stats"
+    }
+  ]
+}
+
+=== a larger pipeline is listed with the direct upstreams of each dataset
+
+>>> [CLI] pipelines lineage [PIPELINE_ID]
+Lineage of pipeline [PIPELINE_ID] in update update-4:
+
+Name                        Type               Reads from
+main.finance.daily_revenue  table              main.sales.daily_revenue
+main.sales.customer_ltv     materialized view  main.sales.customers, orders_enriched
+main.sales.customers        streaming table    main.sales.customers_raw
+main.sales.customers_raw    streaming table    -
+main.sales.daily_revenue    materialized view  orders_enriched
+main.sales.orders_archive   materialized view  -
+main.sales.orders_clean     streaming table    main.sales.orders_archive, main.sales.orders_raw
+main.sales.orders_raw       streaming table    -
+main.sales.returns          unknown            -
+orders_enriched             view               main.sales.customers, main.sales.orders_clean
+orders_events               kafka sink         main.sales.orders_clean
+
+=== a small lineage of a dataset is drawn as a tree
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] 1+customers+1
+Lineage of main.sales.customers (streaming table) in update update-4:
+
+Upstream:
+└── main.sales.customers_raw (streaming table)
+
+Downstream:
+├── main.sales.customer_ltv (materialized view)
+└── orders_enriched (view)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] +orders_clean
+Lineage of main.sales.orders_clean (streaming table) in update update-4:
+
+Upstream:
+├── main.sales.orders_archive (materialized view)
+└── main.sales.orders_raw (streaming table)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] clean --update-id update-1 --list
+Lineage of main.s.clean (streaming table) in update update-1:
+
+Direction   Depth  Name           Type
+upstream    1      main.s.raw     streaming table
+downstream  1      alerts         kafka sink
+downstream  1      main.s.report  materialized view
+
+=== a dataset reached along two paths appears under each, within the depth
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] s+2 --update-id update-cases
+Lineage of s (streaming table) in update update-cases:
+
+Downstream:
+├── x (materialized view)
+│   └── y (materialized view)
+└── y (materialized view)
+    └── z (materialized view)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] 1+x+1 --update-id update-cases --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-cases",
+  "dataset": {
+    "name": "x",
+    "kind": "dataset",
+    "dataset_type": "MATERIALIZED_VIEW",
+    "is_private": false
+  },
+  "upstream": [
+    {
+      "name": "s",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "depth": 1
+    }
+  ],
+  "downstream": [
+    {
+      "name": "y",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false,
+      "depth": 1
+    }
+  ],
+  "edges": [
+    {
+      "source": "s",
+      "target": "x",
+      "flow": "x"
+    },
+    {
+      "source": "s",
+      "target": "y",
+      "flow": "y"
+    },
+    {
+      "source": "x",
+      "target": "y",
+      "flow": "y"
+    }
+  ]
+}
+
+=== a cycle is marked, and its edges are listed once
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] c1 --update-id update-cases
+Lineage of c1 (view) in update update-cases:
+
+Upstream:
+├── c2 (view)
+│   └── c1 (view) (cycle)
+└── r (streaming table)
+
+Downstream:
+└── c2 (view)
+    └── c1 (view) (cycle)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] c1 --update-id update-cases --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-cases",
+  "dataset": {
+    "name": "c1",
+    "kind": "dataset",
+    "dataset_type": "VIEW",
+    "is_private": false
+  },
+  "upstream": [
+    {
+      "name": "c2",
+      "kind": "dataset",
+      "dataset_type": "VIEW",
+      "is_private": false,
+      "depth": 1
+    },
+    {
+      "name": "r",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "depth": 1
+    }
+  ],
+  "downstream": [
+    {
+      "name": "c2",
+      "kind": "dataset",
+      "dataset_type": "VIEW",
+      "is_private": false,
+      "depth": 1
+    }
+  ],
+  "edges": [
+    {
+      "source": "c2",
+      "target": "c1",
+      "flow": "c1"
+    },
+    {
+      "source": "r",
+      "target": "c1",
+      "flow": "c1"
+    },
+    {
+      "source": "c1",
+      "target": "c2",
+      "flow": "c2"
+    }
+  ]
+}
+
+=== flows that name datasets missing from the graph
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id update-truncated
+Warning: some flows read or write datasets that are not in the graph (3 unresolved), for example because a name was truncated; the lineage may be incomplete.
+Lineage of pipeline [PIPELINE_ID] in update update-truncated:
+
+a (streaming table)
+└── b (materialized view)
+
+=== names that need backticks
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] `my-table` --update-id update-cases
+Lineage of main.s.my-table (materialized view) in update update-cases:
+
+Upstream:
+└── main.s.+orders (streaming table)
+
+Downstream:
+└── main.s.a`b (view)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] +`a``b` --update-id update-cases
+Lineage of main.s.a`b (view) in update update-cases:
+
+Upstream:
+└── main.s.my-table (materialized view)
+    └── main.s.+orders (streaming table)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] `+orders` --update-id update-cases
+Lineage of main.s.+orders (streaming table) in update update-cases:
+
+Upstream:
+(none)
+
+Downstream:
+└── main.s.my-table (materialized view)
+    └── main.s.a`b (view)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] +orders --update-id update-cases
+Error: dataset "orders" not found in update update-cases; run `pipelines datasets` to list them. To select main.s.+orders, quote the name: '`+orders`'
+
+=== an empty graph
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id update-empty
+Lineage of pipeline [PIPELINE_ID] in update update-empty:
+
+No datasets found.
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id update-empty --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-empty",
+  "nodes": [],
+  "edges": []
+}
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --update-id update-empty
+Datasets of pipeline [PIPELINE_ID] in update update-empty:
+No datasets found.
+
+=== a dataset without lineage, as a list
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] +main.s.raw --update-id update-1 --list
+Lineage of main.s.raw (streaming table) in update update-1:
+
+No upstream datasets.
+
+=== a larger lineage of a dataset is listed; a flow reads two inputs
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] orders_enriched
+Lineage of orders_enriched (view) in update update-4:
+
+Direction   Depth  Name                        Type
+upstream    1      main.sales.customers        streaming table
+upstream    1      main.sales.orders_clean     streaming table
+upstream    2      main.sales.customers_raw    streaming table
+upstream    2      main.sales.orders_archive   materialized view
+upstream    2      main.sales.orders_raw       streaming table
+downstream  1      main.sales.customer_ltv     materialized view
+downstream  1      main.sales.daily_revenue    materialized view
+downstream  2      main.finance.daily_revenue  table
+
+=== short names resolve against fully qualified names
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] +sales.daily_revenue
+Lineage of main.sales.daily_revenue (materialized view) in update update-4:
+
+Direction  Depth  Name                       Type
+upstream   1      orders_enriched            view
+upstream   2      main.sales.customers       streaming table
+upstream   2      main.sales.orders_clean    streaming table
+upstream   3      main.sales.customers_raw   streaming table
+upstream   3      main.sales.orders_archive  materialized view
+upstream   3      main.sales.orders_raw      streaming table
+
+=== json output
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] 2+orders_enriched+2 --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-4",
+  "dataset": {
+    "name": "orders_enriched",
+    "kind": "dataset",
+    "dataset_type": "VIEW",
+    "is_private": true
+  },
+  "upstream": [
+    {
+      "name": "main.sales.customers",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "depth": 1
+    },
+    {
+      "name": "main.sales.orders_clean",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "depth": 1
+    },
+    {
+      "name": "main.sales.customers_raw",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "depth": 2
+    },
+    {
+      "name": "main.sales.orders_archive",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false,
+      "depth": 2
+    },
+    {
+      "name": "main.sales.orders_raw",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "depth": 2
+    }
+  ],
+  "downstream": [
+    {
+      "name": "main.sales.customer_ltv",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false,
+      "depth": 1
+    },
+    {
+      "name": "main.sales.daily_revenue",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false,
+      "depth": 1
+    },
+    {
+      "name": "main.finance.daily_revenue",
+      "kind": "dataset",
+      "dataset_type": "MANAGED_TABLE",
+      "is_private": false,
+      "depth": 2
+    }
+  ],
+  "edges": [
+    {
+      "source": "main.sales.customers",
+      "target": "orders_enriched",
+      "flow": "orders_enriched"
+    },
+    {
+      "source": "main.sales.orders_clean",
+      "target": "orders_enriched",
+      "flow": "orders_enriched"
+    },
+    {
+      "source": "main.sales.customers_raw",
+      "target": "main.sales.customers",
+      "flow": "main.sales.customers"
+    },
+    {
+      "source": "main.sales.orders_archive",
+      "target": "main.sales.orders_clean",
+      "flow": "main.sales.orders_backfill"
+    },
+    {
+      "source": "main.sales.orders_raw",
+      "target": "main.sales.orders_clean",
+      "flow": "main.sales.orders_clean"
+    },
+    {
+      "source": "main.sales.customers",
+      "target": "main.sales.customer_ltv",
+      "flow": "main.sales.customer_ltv"
+    },
+    {
+      "source": "orders_enriched",
+      "target": "main.sales.customer_ltv",
+      "flow": "main.sales.customer_ltv"
+    },
+    {
+      "source": "orders_enriched",
+      "target": "main.sales.daily_revenue",
+      "flow": "main.sales.daily_revenue"
+    },
+    {
+      "source": "main.sales.daily_revenue",
+      "target": "main.finance.daily_revenue",
+      "flow": "main.finance.daily_revenue"
+    }
+  ]
+}
+
+=== errors
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] daily_revenue
+Error: dataset "daily_revenue" is ambiguous, it matches: main.finance.daily_revenue (dataset), main.sales.daily_revenue (dataset)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] no_such_table
+Error: dataset "no_such_table" not found in update update-4; run `pipelines datasets` to list them
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] @orders_clean
+Error: invalid DATASET "@orders_clean": "@" is reserved for a future operator
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] *
+Error: invalid DATASET "*": "*" is reserved; omit DATASET to show the whole pipeline
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] orders_clean,customers
+Error: invalid DATASET "orders_clean,customers": "," is reserved; name one dataset
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] 0+orders_clean
+Error: invalid DATASET "0+orders_clean": the depth 0 must be a positive integer
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] orders-clean
+Error: invalid DATASET "orders-clean": "-" is reserved; quote the name part in backticks: `orders-clean`
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --list --output json
+Error: --list only applies to text output
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] 
+Error: DATASET must not be empty

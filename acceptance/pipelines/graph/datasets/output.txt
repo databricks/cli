@@ -1,0 +1,349 @@
+
+=== help marks the command as Private Preview
+
+>>> [CLI] pipelines datasets --help
+This command is in Private Preview and may change without notice.
+
+List the datasets and sinks of a pipeline identified by KEY, the unique name of
+the pipeline as defined in its YAML file, or by PIPELINE_ID, the unique
+identifier of the pipeline. Show the type of each, whether it is private, and
+the datasets of the pipeline it reads from.
+
+The graph comes from the most recent update, including a dry run; if it has
+none yet, the previous update is used.
+
+Usage:
+  databricks pipelines datasets [flags] [KEY|PIPELINE_ID]
+
+Examples:
+  # List the datasets of the pipeline my_pipeline
+  databricks pipelines datasets my_pipeline
+
+  # List them as JSON, from the most recent update that is not a dry run
+  databricks pipelines datasets my_pipeline --last-run --output json
+
+Flags:
+      --describe[=true|false]   Use the most recent update, including a dry run. This is the default.
+  -h, --help[=true|false]       help for datasets
+      --last-run[=true|false]   Use the most recent update that is not a dry run or a test run.
+      --update-id string        Read the graph of this update.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+      --var strings          set values for variables defined in project config. Example: --var="foo=bar"
+
+=== the most recent update is tried first, including a dry run
+
+>>> [CLI] pipelines datasets [PIPELINE_ID]
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+Datasets of pipeline [PIPELINE_ID] in update update-3:
+Name                        Type               Private  Reads from
+main.finance.daily_revenue  table              no       main.sales.daily_revenue
+main.sales.customer_ltv     materialized view  no       main.sales.customers, orders_enriched
+main.sales.customers        streaming table    no       main.sales.customers_raw
+main.sales.customers_raw    streaming table    no       -
+main.sales.daily_revenue    materialized view  no       orders_enriched
+main.sales.orders_archive   materialized view  no       -
+main.sales.orders_clean     streaming table    no       main.sales.orders_archive, main.sales.orders_raw
+main.sales.orders_raw       streaming table    no       -
+main.sales.returns          unknown            no       -
+orders_enriched             view               yes      main.sales.customers, main.sales.orders_clean
+orders_events               kafka sink         -        main.sales.orders_clean
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-4/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+
+=== --last-run skips dry runs
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --last-run
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+
+=== datasets of a given update
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --update-id update-3
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+
+=== an empty --update-id fails before any request
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --update-id 
+Error: --update-id must not be empty
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id 
+Error: --update-id must not be empty
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --describe=false
+Error: --describe takes no value; omit it, or use --last-run
+
+=== json output names the updates skipped on the way
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --output json
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-3",
+  "skipped_updates": [
+    "update-4"
+  ],
+  "datasets": [
+    {
+      "name": "main.finance.daily_revenue",
+      "kind": "dataset",
+      "dataset_type": "MANAGED_TABLE",
+      "is_private": false,
+      "inputs": [
+        "main.sales.daily_revenue"
+      ]
+    },
+    {
+      "name": "main.sales.customer_ltv",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false,
+      "inputs": [
+        "main.sales.customers",
+        "orders_enriched"
+      ]
+    },
+    {
+      "name": "main.sales.customers",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "inputs": [
+        "main.sales.customers_raw"
+      ]
+    },
+    {
+      "name": "main.sales.customers_raw",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "inputs": []
+    },
+    {
+      "name": "main.sales.daily_revenue",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false,
+      "inputs": [
+        "orders_enriched"
+      ]
+    },
+    {
+      "name": "main.sales.orders_archive",
+      "kind": "dataset",
+      "dataset_type": "MATERIALIZED_VIEW",
+      "is_private": false,
+      "inputs": []
+    },
+    {
+      "name": "main.sales.orders_clean",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "inputs": [
+        "main.sales.orders_archive",
+        "main.sales.orders_raw"
+      ]
+    },
+    {
+      "name": "main.sales.orders_raw",
+      "kind": "dataset",
+      "dataset_type": "STREAMING_TABLE",
+      "is_private": false,
+      "inputs": []
+    },
+    {
+      "name": "main.sales.returns",
+      "kind": "dataset",
+      "dataset_type": "DATASET_TYPE_UNKNOWN",
+      "is_private": false,
+      "inputs": []
+    },
+    {
+      "name": "orders_enriched",
+      "kind": "dataset",
+      "dataset_type": "VIEW",
+      "is_private": true,
+      "inputs": [
+        "main.sales.customers",
+        "main.sales.orders_clean"
+      ]
+    },
+    {
+      "name": "orders_events",
+      "kind": "sink",
+      "format": "kafka",
+      "inputs": [
+        "main.sales.orders_clean"
+      ]
+    }
+  ]
+}
+
+=== lineage selects the update the same way
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] orders_raw+1 --describe
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+Lineage of main.sales.orders_raw (streaming table) in update update-3:
+
+Downstream:
+└── main.sales.orders_clean (streaming table)
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] orders_events+ --output json
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-3",
+  "skipped_updates": [
+    "update-4"
+  ],
+  "dataset": {
+    "name": "orders_events",
+    "kind": "sink",
+    "format": "kafka"
+  },
+  "downstream": [],
+  "edges": []
+}
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] +orders_raw --last-run --output json
+{
+  "pipeline_id": "[PIPELINE_ID]",
+  "update_id": "update-3",
+  "dataset": {
+    "name": "main.sales.orders_raw",
+    "kind": "dataset",
+    "dataset_type": "STREAMING_TABLE",
+    "is_private": false
+  },
+  "upstream": [],
+  "edges": []
+}
+
+=== the update can be chosen one way only
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --describe --last-run
+Error: if any flags in the group [describe last-run update-id] are set none of the others can be; [describe last-run] were all set
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --last-run --update-id update-3
+Error: if any flags in the group [describe last-run update-id] are set none of the others can be; [last-run update-id] were all set
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --describe=false
+Error: --describe takes no value; omit it, or use --last-run
+
+=== elements are read from every page
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] 3+events_25 --update-id update-paged
+Lineage of main.bronze.events_25 (streaming table) in update update-paged:
+
+Upstream:
+└── main.bronze.events_24 (streaming table)
+    └── main.bronze.events_23 (streaming table)
+        └── main.bronze.events_22 (streaming table)
+
+>>> print_requests.py //api/2.0/pipelines/[PIPELINE_ID]/updates/update-paged/graph/elements --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-paged/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-paged/graph/elements",
+  "q": {
+    "page_token": "50"
+  }
+}
+
+=== the most recent update with a graph is used, after several without one
+
+>>> [CLI] pipelines datasets [FALLBACK_PIPELINE_ID]
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+Warning: skipping update update-2: GRAPH_NOT_READY: The graph of update update-2 is not available.
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[FALLBACK_PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[FALLBACK_PIPELINE_ID]/updates/update-4/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[FALLBACK_PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[FALLBACK_PIPELINE_ID]/updates/update-2/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[FALLBACK_PIPELINE_ID]/updates/update-1/graph/elements"
+}
+
+>>> [CLI] pipelines lineage [FALLBACK_PIPELINE_ID] orders_clean --update-id update-3
+Error: update update-3 has no graph: GRAPH_NOT_READY: The graph of update update-3 is not available.
+
+=== an error when no recent update has a graph
+
+>>> [CLI] pipelines datasets [NO_GRAPH_PIPELINE_ID]
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+Warning: skipping update update-2: GRAPH_NOT_READY: The graph of update update-2 is not available.
+Warning: skipping update update-1: GRAPH_NOT_READY: The graph of update update-1 is not available.
+Error: no graph found in the 4 most recent updates of pipeline [NO_GRAPH_PIPELINE_ID]; pass --update-id to pick an older update
+
+>>> [CLI] pipelines lineage [NO_GRAPH_PIPELINE_ID] --last-run
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+Warning: skipping update update-2: GRAPH_NOT_READY: The graph of update update-2 is not available.
+Warning: skipping update update-1: GRAPH_NOT_READY: The graph of update update-1 is not available.
+Error: no graph found in the 3 most recent updates of pipeline [NO_GRAPH_PIPELINE_ID], skipping dry runs and test runs; pass --update-id to pick an older update
+
+=== a disabled API fails at once instead of trying older updates
+
+>>> [CLI] pipelines datasets [DISABLED_PIPELINE_ID]
+Error: the pipeline graph API is not enabled for this workspace (Private Preview): API is disabled
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DISABLED_PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[DISABLED_PIPELINE_ID]/updates/update-4/graph/elements"
+}
+
+>>> [CLI] pipelines lineage [DISABLED_PIPELINE_ID] --update-id update-3
+Error: the pipeline graph API is not enabled for this workspace (Private Preview): API is disabled

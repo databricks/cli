@@ -1,0 +1,1 @@
+* Add the `pipelines datasets` and `pipelines lineage` commands (Private Preview) to list the datasets of a pipeline and show the dependencies between them. ([#8803](https://github.com/databricks/cli/pull/8803))

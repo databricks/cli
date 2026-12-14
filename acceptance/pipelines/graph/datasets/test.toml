@@ -1,0 +1,7 @@
+RecordRequests = true
+
+# The API is not enabled for every workspace while it is in Private Preview.
+[[Server]]
+Pattern = "GET /api/2.0/pipelines/0d15ab1e-0000-4000-8000-000000000000/updates/{update_id}/graph/elements"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "ENDPOINT_NOT_FOUND", "message": "API is disabled"}'

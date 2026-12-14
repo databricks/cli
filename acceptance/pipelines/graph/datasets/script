@@ -1,0 +1,64 @@
+# update-4, the most recent update, is a dry run without a graph yet.
+record_graph update-3 "@$TESTDIR/../graph.json"
+
+title "help marks the command as Private Preview"
+trace $CLI pipelines datasets --help | contains.py "This command is in Private Preview and may change without notice."
+
+title "the most recent update is tried first, including a dry run"
+trace $CLI pipelines datasets $PIPELINE_ID
+trace print_requests.py //api/2.0/pipelines --get
+
+title "--last-run skips dry runs"
+trace $CLI pipelines datasets $PIPELINE_ID --last-run | contains.py "in update update-3" > /dev/null
+trace print_requests.py //api/2.0/pipelines --get
+
+title "datasets of a given update"
+trace $CLI pipelines datasets $PIPELINE_ID --update-id update-3 | contains.py "in update update-3" > /dev/null
+trace print_requests.py //api/2.0/pipelines --get
+
+title "an empty --update-id fails before any request"
+musterr trace $CLI pipelines datasets $PIPELINE_ID --update-id ''
+musterr trace $CLI pipelines lineage $PIPELINE_ID --update-id ''
+musterr trace $CLI pipelines lineage $PIPELINE_ID --describe=false
+test ! -e "$OUT_REQUESTS"
+
+title "json output names the updates skipped on the way"
+trace $CLI pipelines datasets $PIPELINE_ID --output json
+
+title "lineage selects the update the same way"
+trace $CLI pipelines lineage $PIPELINE_ID orders_raw+1 --describe
+trace $CLI pipelines lineage $PIPELINE_ID orders_events+ --output json
+trace $CLI pipelines lineage $PIPELINE_ID +orders_raw --last-run --output json
+
+title "the update can be chosen one way only"
+musterr trace $CLI pipelines datasets $PIPELINE_ID --describe --last-run
+musterr trace $CLI pipelines datasets $PIPELINE_ID --last-run --update-id update-3
+musterr trace $CLI pipelines datasets $PIPELINE_ID --describe=false
+
+title "elements are read from every page"
+record_graph update-paged @paged.json
+trace $CLI pipelines lineage $PIPELINE_ID 3+events_25 --update-id update-paged
+trace print_requests.py //api/2.0/pipelines/$PIPELINE_ID/updates/update-paged/graph/elements --get
+
+title "the most recent update with a graph is used, after several without one"
+FALLBACK_ID=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+add_repl $FALLBACK_ID FALLBACK_PIPELINE_ID
+record_graph update-1 "@$TESTDIR/../graph.json" $FALLBACK_ID
+trace $CLI pipelines datasets $FALLBACK_ID | contains.py "in update update-1" > /dev/null
+trace print_requests.py //api/2.0/pipelines --get
+musterr trace $CLI pipelines lineage $FALLBACK_ID orders_clean --update-id update-3
+
+title "an error when no recent update has a graph"
+EMPTY_ID=1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e
+add_repl $EMPTY_ID NO_GRAPH_PIPELINE_ID
+musterr trace $CLI pipelines datasets $EMPTY_ID
+musterr trace $CLI pipelines lineage $EMPTY_ID --last-run
+rm -f "$OUT_REQUESTS"
+
+title "a disabled API fails at once instead of trying older updates"
+DISABLED_ID=0d15ab1e-0000-4000-8000-000000000000
+add_repl $DISABLED_ID DISABLED_PIPELINE_ID
+musterr trace $CLI pipelines datasets $DISABLED_ID
+trace print_requests.py //api/2.0/pipelines --get
+musterr trace $CLI pipelines lineage $DISABLED_ID --update-id update-3
+rm -f "$OUT_REQUESTS"

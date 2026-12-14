@@ -320,6 +320,9 @@ Response.Body = '<response body here>'
 	s.Handle("POST", "/__testserver/genie/agents/{genie_agent_id}/move", func(req Request) any {
 		return req.Workspace.GenieAgentMove(req)
 	})
+	s.Handle("POST", "/__testserver/pipelines/{pipeline_id}/updates/{update_id}/graph", func(req Request) any {
+		return req.Workspace.PipelineGraphRecord(req)
+	})
 	s.Handle("POST", "/__testserver/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
 		return req.Workspace.GitWebhooksPush(req)
 	})

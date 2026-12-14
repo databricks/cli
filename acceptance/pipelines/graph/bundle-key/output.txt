@@ -1,0 +1,53 @@
+
+=== a bundle KEY selects the pipeline
+
+>>> [CLI] pipelines datasets my_pipeline --update-id update-1
+Datasets of pipeline [MY_PIPELINE_ID] in update update-1:
+Name           Type               Private  Reads from
+alerts         kafka sink         -        main.s.clean
+main.s.clean   streaming table    no       main.s.raw
+main.s.raw     streaming table    no       -
+main.s.report  materialized view  no       main.s.clean, main.s.stats
+main.s.stats   materialized view  no       main.s.raw
+
+>>> [CLI] pipelines lineage my_pipeline clean --update-id update-1
+Lineage of main.s.clean (streaming table) in update update-1:
+
+Upstream:
+└── main.s.raw (streaming table)
+
+Downstream:
+├── alerts (kafka sink)
+└── main.s.report (materialized view)
+
+>>> [CLI] pipelines history my_pipeline
+Updates Summary for pipeline my_pipeline:
+Update ID: update-4
+   State: COMPLETED
+   Creation Time: [TIMESTAMP]
+   Full Refresh: false
+   Validate Only: true
+Update ID: update-3
+   State: COMPLETED
+   Creation Time: [TIMESTAMP]
+   Full Refresh: false
+   Validate Only: false
+Update ID: update-2
+   State: FAILED
+   Creation Time: [TIMESTAMP]
+   Full Refresh: false
+   Validate Only: false
+Update ID: update-1
+   State: COMPLETED
+   Creation Time: [TIMESTAMP]
+   Full Refresh: false
+   Validate Only: false
+
+=== without a KEY, the bundle's only pipeline is used
+
+>>> [CLI] pipelines lineage --update-id update-1
+
+=== a lone argument that is not a pipeline KEY
+
+>>> [CLI] pipelines lineage clean
+Error: "clean" is not a pipeline in this bundle (pipelines: my_pipeline). Usage: databricks pipelines lineage my_pipeline clean
