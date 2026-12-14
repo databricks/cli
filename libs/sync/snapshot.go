@@ -121,6 +121,36 @@ func newSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error) {
 	}, nil
 }
 
+// resolveSnapshotHost sets opts.Host, which names the snapshot file, from the workspace client.
+func resolveSnapshotHost(opts *SyncOptions) error {
+	// TODO: The host may be late-initialized in certain Azure setups where we
+	// specify the workspace by its resource ID. tracked in: https://databricks.atlassian.net/browse/DECO-194
+	opts.Host = opts.WorkspaceClient.Config.Host
+	if opts.Host == "" {
+		return errors.New("failed to resolve host for snapshot")
+	}
+	return nil
+}
+
+// RemoveSnapshot deletes the snapshot that a sync with opts loads, if there is one. A full sync
+// saves its snapshot only once it succeeds, so removing the old one first keeps a failed full sync
+// from leaving behind a snapshot that lists files it never uploaded.
+func RemoveSnapshot(opts SyncOptions) error {
+	err := resolveSnapshotHost(&opts)
+	if err != nil {
+		return err
+	}
+	path, err := SnapshotPath(&opts)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 func (s *Snapshot) Save(ctx context.Context) error {
 	// persist snapshot to disk
 	bytes, err := json.MarshalIndent(s, "", "  ")

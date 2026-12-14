@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	stdsync "sync"
 	"time"
@@ -108,11 +107,9 @@ func New(ctx context.Context, opts SyncOptions) (*Sync, error) {
 		}
 	}
 
-	// TODO: The host may be late-initialized in certain Azure setups where we
-	// specify the workspace by its resource ID. tracked in: https://databricks.atlassian.net/browse/DECO-194
-	opts.Host = opts.WorkspaceClient.Config.Host
-	if opts.Host == "" {
-		return nil, errors.New("failed to resolve host for snapshot")
+	err = resolveSnapshotHost(&opts)
+	if err != nil {
+		return nil, err
 	}
 
 	// For full sync, we start with an empty snapshot.

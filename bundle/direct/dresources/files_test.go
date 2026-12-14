@@ -93,7 +93,7 @@ func TestFilesCreateAfterRemoteDirectoryDeleted(t *testing.T) {
 
 // A full sync that fails leaves no stale snapshot behind, so a retry that finds the directory and
 // syncs incrementally still uploads every file.
-func TestFilesFailedFullSyncRemovesSnapshot(t *testing.T) {
+func TestFilesCreateRetryAfterFailedFullSync(t *testing.T) {
 	_, client := setupTestServerClient(t)
 	ctx, _ := withTestFilesSyncOptions(t, t.Context())
 	r := (*ResourceFiles)(nil).New(client)
@@ -101,18 +101,19 @@ func TestFilesFailedFullSyncRemovesSnapshot(t *testing.T) {
 
 	_, _, err := r.DoCreate(ctx, state)
 	require.NoError(t, err)
-	opts := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
-	opts.Host = client.Config.Host
-	snapshotPath, err := sync.SnapshotPath(&opts)
-	require.NoError(t, err)
-	require.FileExists(t, snapshotPath)
+	require.NoError(t, client.Workspace.Delete(ctx, workspace.Delete{Path: testFilesRemotePath, Recursive: true}))
 
-	// A local root that is gone makes the sync fail before it uploads anything.
+	// The full sync fails, here on a local root that is gone, after the directory is created.
+	opts := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	opts.LocalRoot = vfs.MustNew(filepath.Join(t.TempDir(), "missing"))
 	opts.WorktreeRoot = opts.LocalRoot
 	err = r.sync(WithFilesSyncOptions(ctx, opts), testFilesRemotePath, true)
 	require.Error(t, err)
-	assert.NoFileExists(t, snapshotPath)
+	require.NoError(t, client.Workspace.MkdirsByPath(ctx, testFilesRemotePath))
+
+	_, _, err = r.DoCreate(ctx, state)
+	require.NoError(t, err)
+	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
 }
 
 func TestFilesDoReadMissingDirectory(t *testing.T) {
