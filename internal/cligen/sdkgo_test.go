@@ -581,8 +581,8 @@ func TestPlanReasons(t *testing.T) {
 			change: func(p *modularPlanner, m *MethodJSON) {
 				addScore(p, m)
 			},
-			classic: "request field score is a float32 in sdk-go, which rounds a value " +
-				"that the classic float64 sends as typed, such as 0.30000001 to 0.3",
+			classic: "request field score is a float32 in sdk-go, which rounds or refuses " +
+				"some values that the classic float64 keeps, such as 0.30000001 and 1e39",
 		},
 		{
 			name: "a float positional argument that sdk-go holds in a float32",
@@ -592,8 +592,8 @@ func TestPlanReasons(t *testing.T) {
 				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, score)
 			},
 			classic: "positional argument score: request field score is a float32 in " +
-				"sdk-go, which rounds a value that the classic float64 sends as typed, " +
-				"such as 0.30000001 to 0.3",
+				"sdk-go, which rounds or refuses some values that the classic float64 " +
+				"keeps, such as 0.30000001 and 1e39",
 		},
 		{
 			name: "an integer flag that sdk-go holds in a float32",
