@@ -1,0 +1,40 @@
+# A backend that serves the accelerator-pools paths while the workload view's
+# flag is off: the workloads route answers FEATURE_DISABLED. No
+# provisioned-capacities stub exists, so a call to the legacy path fails the test.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}/workloads"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "FEATURE_DISABLED", "message": "The GPU Pool workload view is not enabled for this workspace."}'
+
+# Each pool carries accelerator_pool_id next to name, and the list carries
+# accelerator_pools next to provisioned_capacities, with the same records.
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools"
+Response.Body = '''
+{
+  "accelerator_pools": [
+    {"accelerator_pool_id": "pool-8xh100-alpha", "name": "provisioned-capacities/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64}},
+    {"accelerator_pool_id": "pool-1xh100-beta", "name": "provisioned-capacities/pool-1xh100-beta", "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 8}}
+  ],
+  "provisioned_capacities": [
+    {"accelerator_pool_id": "pool-8xh100-alpha", "name": "provisioned-capacities/pool-8xh100-alpha", "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64}},
+    {"accelerator_pool_id": "pool-1xh100-beta", "name": "provisioned-capacities/pool-1xh100-beta", "spec": {"accelerator_type": "GPU_1xH100", "accelerator_count": 8}}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/{id}"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "GPU Pool does not exist."}'
+
+[[Server]]
+Pattern = "GET /api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha"
+Response.Body = '''
+{
+  "accelerator_pool_id": "pool-8xh100-alpha",
+  "name": "provisioned-capacities/pool-8xh100-alpha",
+  "spec": {"accelerator_type": "GPU_8xH100", "accelerator_count": 64},
+  "status": {"usage": {"used_accelerator_count": 40, "idle_accelerator_count": 24}}
+}
+'''

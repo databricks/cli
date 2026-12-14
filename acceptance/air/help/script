@@ -13,6 +13,9 @@ trace $CLI air get --help
 title "pools help"
 trace $CLI air pools --help
 
+title "pools get help"
+trace $CLI air pools get --help
+
 title "images help"
 trace $CLI air images --help
 

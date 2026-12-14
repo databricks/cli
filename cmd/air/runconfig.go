@@ -1136,7 +1136,7 @@ var configDocsBases = []struct{ cloud, base, markdownSuffix string }{
 
 // configFieldGroupOrder lists help headings from most to least commonly needed.
 // Ungrouped fields come first; unlisted groups follow in declaration order.
-var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "Provisioned capacity (optional)"}
+var configFieldGroupOrder = []string{"", "Workload", "Execution", "MLflow tracking", "Access and cost attribution", "GPU Pools (optional)"}
 
 // groupFieldsRequiredFirst returns the visible fields under one heading, with
 // required fields first so a reader sees what every config must set.

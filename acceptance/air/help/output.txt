@@ -25,8 +25,8 @@ Package and deploy:
   convert-to-dabs Convert a workload YAML into a Databricks Asset Bundle
   images          Push container images for custom environments
 
-Provisioned capacity:
-  pools           View provisioned GPU Pools, if any (not required to run)
+GPU Pools:
+  pools           View GPU Pools, if any (not required to run)
 
 Flags:
   -h, --help[=true|false]   help for air
@@ -130,7 +130,7 @@ Usage:
   databricks air pools [command]
 
 Available Commands:
-  get         Show a GPU Pool and its accelerator usage
+  get         Show GPU Pools with their running and queued workloads
   list        List the GPU Pools available to the current workspace
 
 Flags:
@@ -143,6 +143,38 @@ Global Flags:
   -t, --target string        bundle target to use (if applicable)
 
 Use "databricks air pools [command] --help" for more information about a command.
+
+=== pools get help
+
+>>> [CLI] air pools get --help
+Show GPU Pools with their running and queued workloads.
+
+With POOL_ID, shows that pool. Without it, shows every GPU Pool you can use.
+Each pool lists its running workloads first, then its queued workloads in
+queue position order. Notebooks are listed next to job runs.
+
+POS is the order in which the scheduler tries the queued workloads of a pool:
+HIGH priority first, then NORMAL, then PREEMPTABLE, oldest first within each.
+It is approximate, not a promised start order: the scheduler starts whatever
+fits, so a workload behind position 1 can start first, and a HIGH workload
+submitted later moves ahead of a waiting NORMAL one. A preempted job is queued
+again behind the other PREEMPTABLE jobs.
+
+Where the workload view is not enabled yet, the command shows the pool's
+accelerator usage only, and POOL_ID may be omitted only when the workspace has
+exactly one pool.
+
+Usage:
+  databricks air pools get [POOL_ID] [flags]
+
+Flags:
+  -h, --help[=true|false]   help for get
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
 
 === images help
 

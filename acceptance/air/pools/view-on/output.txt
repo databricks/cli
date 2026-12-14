@@ -1,0 +1,279 @@
+
+=== get pool (text)
+
+>>> [CLI] air pools get pool-8xh100-alpha
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  8         8     0     3
+
+POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
+-    8841    job       bob@team.test    NORMAL       8     RUNNING
+1    8850    job       alice@team.test  HIGH         8     QUEUED   Waiting for GPU Pool capacity
+2    nb-41c  notebook  cara@team.test   NORMAL       8     QUEUED   Waiting for GPU Pool capacity
+3    8846    job       dan@team.test    PREEMPTABLE  8     QUEUED   Waiting for GPU Pool capacity
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+
+=== get pool (json): the pool's fields, then its workloads
+
+>>> [CLI] air pools get pool-8xh100-alpha -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pool_id": "pool-8xh100-alpha",
+    "accelerator_type": "GPU_8xH100",
+    "reserved_accelerators": 8,
+    "used_accelerators": 8,
+    "idle_accelerators": 0,
+    "total_workloads": 4,
+    "queued_workloads": 3,
+    "more_not_shown": false,
+    "workloads": [
+      {
+        "position": null,
+        "run_id": "8841",
+        "kind": "job",
+        "owner": "bob@team.test",
+        "priority": "NORMAL",
+        "accelerators": 8,
+        "status": "RUNNING",
+        "message": ""
+      },
+      {
+        "position": 1,
+        "run_id": "8850",
+        "kind": "job",
+        "owner": "alice@team.test",
+        "priority": "HIGH",
+        "accelerators": 8,
+        "status": "QUEUED",
+        "message": "Waiting for GPU Pool capacity"
+      },
+      {
+        "position": 2,
+        "run_id": "nb-41c",
+        "kind": "notebook",
+        "owner": "cara@team.test",
+        "priority": "NORMAL",
+        "accelerators": 8,
+        "status": "QUEUED",
+        "message": "Waiting for GPU Pool capacity"
+      },
+      {
+        "position": 3,
+        "run_id": "8846",
+        "kind": "job",
+        "owner": "dan@team.test",
+        "priority": "PREEMPTABLE",
+        "accelerators": 8,
+        "status": "QUEUED",
+        "message": "Waiting for GPU Pool capacity"
+      }
+    ]
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
+
+=== get with no pool id (text): every pool
+
+>>> [CLI] air pools get
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-alpha  GPU_8xH100  8         8     0     3
+
+POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
+-    8841    job       bob@team.test    NORMAL       8     RUNNING
+1    8850    job       alice@team.test  HIGH         8     QUEUED   Waiting for GPU Pool capacity
+2    nb-41c  notebook  cara@team.test   NORMAL       8     QUEUED   Waiting for GPU Pool capacity
+3    8846    job       dan@team.test    PREEMPTABLE  8     QUEUED   Waiting for GPU Pool capacity
+
+POOL             TYPE       RESERVED  USED  IDLE  QUEUED
+pool-1xa10-beta  GPU_1xA10  4         3     1     0
+
+POS  RUN     KIND      OWNER            PRIORITY  GPUS  STATUS    MESSAGE
+-    8790    job       alice@team.test  NORMAL    1     RUNNING
+-    8851    job       bob@team.test    HIGH      1     STARTING
+-    nb-7f2  notebook  cara@team.test   NORMAL    1     STOPPING
+
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-1xh100-gamma  GPU_1xH100  2         0     2     0
+
+No running or queued workloads.
+
+POOL               TYPE        RESERVED  USED  IDLE  QUEUED
+pool-8xh100-delta  GPU_8xH100  800       -     -     -
+
+2 of 1240 workloads shown, in no order, without positions.
+POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
+-    9001  job   dan@team.test  NORMAL    8     QUEUED   Waiting for GPU Pool capacity
+-    8123  job   bob@team.test  NORMAL    8     RUNNING
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/-/workloads"}
+
+=== get with no pool id (json): a list of pools
+
+>>> [CLI] air pools get -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "pools": [
+      {
+        "pool_id": "pool-8xh100-alpha",
+        "accelerator_type": "GPU_8xH100",
+        "reserved_accelerators": 8,
+        "used_accelerators": 8,
+        "idle_accelerators": 0,
+        "total_workloads": 4,
+        "queued_workloads": 3,
+        "more_not_shown": false,
+        "workloads": [
+          {
+            "position": null,
+            "run_id": "8841",
+            "kind": "job",
+            "owner": "bob@team.test",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "status": "RUNNING",
+            "message": ""
+          },
+          {
+            "position": 1,
+            "run_id": "8850",
+            "kind": "job",
+            "owner": "alice@team.test",
+            "priority": "HIGH",
+            "accelerators": 8,
+            "status": "QUEUED",
+            "message": "Waiting for GPU Pool capacity"
+          },
+          {
+            "position": 2,
+            "run_id": "nb-41c",
+            "kind": "notebook",
+            "owner": "cara@team.test",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "status": "QUEUED",
+            "message": "Waiting for GPU Pool capacity"
+          },
+          {
+            "position": 3,
+            "run_id": "8846",
+            "kind": "job",
+            "owner": "dan@team.test",
+            "priority": "PREEMPTABLE",
+            "accelerators": 8,
+            "status": "QUEUED",
+            "message": "Waiting for GPU Pool capacity"
+          }
+        ]
+      },
+      {
+        "pool_id": "pool-1xa10-beta",
+        "accelerator_type": "GPU_1xA10",
+        "reserved_accelerators": 4,
+        "used_accelerators": 3,
+        "idle_accelerators": 1,
+        "total_workloads": 3,
+        "queued_workloads": 0,
+        "more_not_shown": false,
+        "workloads": [
+          {
+            "position": null,
+            "run_id": "8790",
+            "kind": "job",
+            "owner": "alice@team.test",
+            "priority": "NORMAL",
+            "accelerators": 1,
+            "status": "RUNNING",
+            "message": ""
+          },
+          {
+            "position": null,
+            "run_id": "8851",
+            "kind": "job",
+            "owner": "bob@team.test",
+            "priority": "HIGH",
+            "accelerators": 1,
+            "status": "STARTING",
+            "message": ""
+          },
+          {
+            "position": null,
+            "run_id": "nb-7f2",
+            "kind": "notebook",
+            "owner": "cara@team.test",
+            "priority": "NORMAL",
+            "accelerators": 1,
+            "status": "STOPPING",
+            "message": ""
+          }
+        ]
+      },
+      {
+        "pool_id": "pool-1xh100-gamma",
+        "accelerator_type": "GPU_1xH100",
+        "reserved_accelerators": 2,
+        "used_accelerators": 0,
+        "idle_accelerators": 2,
+        "total_workloads": 0,
+        "queued_workloads": 0,
+        "more_not_shown": false,
+        "workloads": []
+      },
+      {
+        "pool_id": "pool-8xh100-delta",
+        "accelerator_type": "GPU_8xH100",
+        "reserved_accelerators": 800,
+        "used_accelerators": null,
+        "idle_accelerators": null,
+        "total_workloads": 1240,
+        "queued_workloads": null,
+        "more_not_shown": true,
+        "workloads": [
+          {
+            "position": null,
+            "run_id": "9001",
+            "kind": "job",
+            "owner": "dan@team.test",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "status": "QUEUED",
+            "message": "Waiting for GPU Pool capacity"
+          },
+          {
+            "position": null,
+            "run_id": "8123",
+            "kind": "job",
+            "owner": "bob@team.test",
+            "priority": "NORMAL",
+            "accelerators": 8,
+            "status": "RUNNING",
+            "message": ""
+          }
+        ]
+      }
+    ]
+  }
+}
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/-/workloads"}
+
+=== "-" is refused as a pool id, before any call
+
+>>> [CLI] air pools get -
+Error: "-" is not a GPU Pool ID: check the id with `air pools list`
+
+=== get a pool that does not exist
+
+>>> [CLI] air pools get no-such-pool
+Error: GPU Pool "no-such-pool" not found: check the id with `air pools list`
+
+>>> print_requests.py --get --oneline //api/2.0/ai-training
+{"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/no-such-pool/workloads"}

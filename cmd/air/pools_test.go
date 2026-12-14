@@ -76,14 +76,29 @@ func TestPoolID(t *testing.T) {
 	assert.Equal(t, "pool-a", poolID("pool-a"))
 }
 
-// poolsServer serves the list and get endpoints from the given bodies. The list
-// body is returned for the collection path; getByID maps a bare id to its body
-// (missing ids return 404 RESOURCE_DOES_NOT_EXIST).
-func poolsServer(t *testing.T, listPages []string, getByID map[string]string) *httptest.Server {
+// poolsBackend is a test server that records the pool paths requested of it.
+type poolsBackend struct {
+	*httptest.Server
+	calls []string
+}
+
+// poolsServer models a backend released before the accelerator-pools paths. It
+// serves the list and get endpoints on the legacy path from the given bodies:
+// the list body is returned for the collection path; getByID maps a bare id to
+// its body (missing ids return 404 RESOURCE_DOES_NOT_EXIST). Every
+// accelerator-pools route, the workloads one included, answers ENDPOINT_NOT_FOUND.
+func poolsServer(t *testing.T, listPages []string, getByID map[string]string) *poolsBackend {
 	t.Helper()
 	call := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	backend := &poolsBackend{}
+	backend.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if path, ok := strings.CutPrefix(r.URL.Path, "/api/2.0/ai-training/"); ok {
+			backend.calls = append(backend.calls, path)
+		}
 		switch {
+		case strings.HasPrefix(r.URL.Path, poolsAPIPath):
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code":"ENDPOINT_NOT_FOUND","message":"No API found"}`))
 		case r.URL.Path == poolsBasePath:
 			body := listPages[min(call, len(listPages)-1)]
 			call++
@@ -101,8 +116,8 @@ func poolsServer(t *testing.T, listPages []string, getByID map[string]string) *h
 			_, _ = w.Write([]byte(`{}`))
 		}
 	}))
-	t.Cleanup(srv.Close)
-	return srv
+	t.Cleanup(backend.Close)
+	return backend
 }
 
 func TestListPoolsJSON(t *testing.T) {
@@ -237,7 +252,8 @@ func TestGetPoolText(t *testing.T) {
 }
 
 func TestGetPoolOmitIDResolvesSolePool(t *testing.T) {
-	// With exactly one pool, `air pools get` (no id) resolves it and shows usage.
+	// Where the workload view is off, `air pools get` (no id) still resolves the
+	// workspace's only pool and shows its usage.
 	list := `{"provisioned_capacities":[{"name":"provisioned-capacities/pool-only","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64}}]}`
 	detail := `{"name":"provisioned-capacities/pool-only","spec":{"accelerator_type":"GPU_8xH100","accelerator_count":64},"status":{"usage":{"used_accelerator_count":40,"idle_accelerator_count":24}}}`
 	srv := poolsServer(t, []string{list}, map[string]string{"pool-only": detail})
@@ -252,6 +268,14 @@ func TestGetPoolOmitIDResolvesSolePool(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "Pool ID:                 pool-only")
 	assert.Contains(t, out, "Used Accelerators:       40")
+	// The workloads call is tried once. After the list call falls back to the
+	// legacy path, the get call goes there directly.
+	assert.Equal(t, []string{
+		"accelerator-pools/-/workloads",
+		"accelerator-pools",
+		"provisioned-capacities",
+		"provisioned-capacities/pool-only",
+	}, srv.calls)
 }
 
 func TestGetPoolOmitIDNoPools(t *testing.T) {
