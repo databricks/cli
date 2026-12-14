@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -139,6 +140,11 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			wantErr: `--model-source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got "/dbfs/w"`,
 		},
 		{
+			name:    "a model source that ends before the volume",
+			opts:    registerOptions{modelSource: "/Volumes/a/b", ucModel: "a.b.c"},
+			wantErr: `--model-source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got "/Volumes/a/b"`,
+		},
+		{
 			name:    "a bad model",
 			opts:    registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "qwen"},
 			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
@@ -154,6 +160,16 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			_, err := loadRegisterConfig(t.Context(), tt.opts)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
+	}
+}
+
+func TestValidateVolumeDirectoryNeedsAVolume(t *testing.T) {
+	for _, v := range []string{"/Volumes/", "/Volumes/main", "/Volumes/main/", "/Volumes/main/models", "/Volumes/main/models/", "/Volumes/main//weights/qwen3_8b", "/Volumes//models/weights"} {
+		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf("model_source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got %q", v))
+	}
+	// A volume itself is a directory, with or without a trailing slash.
+	for _, v := range []string{"/Volumes/main/models/weights", "/Volumes/main/models/weights/", "/Volumes/main/models/weights/qwen3_8b"} {
+		assert.NoError(t, validateVolumeDirectory("model_source", v))
 	}
 }
 
@@ -190,6 +206,11 @@ func TestRegisterConfigValidation(t *testing.T) {
 			name:    "path outside volumes",
 			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/dbfs/weights"),
 			wantErr: "model_source must be a Unity Catalog volume directory",
+		},
+		{
+			name:    "path that ends before the volume",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/main/models"),
+			wantErr: `model_source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got "/Volumes/main/models"`,
 		},
 		{
 			name:    "path too long",
@@ -286,8 +307,8 @@ func TestRegisterConfigValidation(t *testing.T) {
 }
 
 func TestRegisterConfigCountsCharactersNotBytes(t *testing.T) {
-	// 1,000 two-byte characters fit the 1,024-character cap on a volume path.
-	_, err := loadRegisterConfigText(t, replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/"+strings.Repeat("é", 1000))(commandRegisterConfig))
+	// 990 two-byte characters fit the 1,024-character cap on a volume path.
+	_, err := loadRegisterConfigText(t, replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/main/models/weights/"+strings.Repeat("é", 990))(commandRegisterConfig))
 	assert.NoError(t, err)
 }
 

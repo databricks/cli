@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -122,6 +123,12 @@ func (e *registerEngineConfig) validate() error {
 func validateVolumeDirectory(field, v string) error {
 	if !strings.HasPrefix(v, volumeSourcePrefix) || serverLength(v) > maxVolumePathChars {
 		return fmt.Errorf("%s must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most %d characters, got %q", field, maxVolumePathChars, v)
+	}
+	// A path that ends before the volume names a catalog or a schema, which holds no
+	// files to copy. The server is only asked on a real run, so a dry run would pass it.
+	parts := strings.SplitN(strings.TrimPrefix(v, volumeSourcePrefix), "/", 4)
+	if len(parts) < 3 || slices.Contains(parts[:3], "") {
+		return fmt.Errorf("%s must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got %q", field, v)
 	}
 	return nil
 }
