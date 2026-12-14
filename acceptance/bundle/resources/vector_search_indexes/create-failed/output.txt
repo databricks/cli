@@ -1,0 +1,21 @@
+
+>>> [CLI] bundle deploy
+Bundle "vs-index-create-failed" path: /Workspace/Users/[USERNAME]/.bundle/vs-index-create-failed/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-create-failed/default/files...
+Created vector_search_endpoints.my_endpoint
+Warn: deploying resources.vector_search_indexes.my_index: Stopped waiting for creation of resources.vector_search_indexes.my_index after 3s (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT); it may still be in progress
+Created vector_search_indexes.my_index
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-create-failed/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] vector-search-indexes get-index main.default.vs_index_sync_failed
+{
+  "name": "main.default.vs_index_sync_failed",
+  "detailed_state": "OFFLINE_FAILED",
+  "ready": false
+}
