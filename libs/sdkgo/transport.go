@@ -287,7 +287,7 @@ func replaceDecodeError(ctx context.Context, err error) error {
 	}
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
-	if slot.err == nil || syntax.Error() != slot.syntax.Error() || syntax.Offset != slot.syntax.Offset {
+	if slot.err == nil || *syntax != slot.syntax {
 		return err
 	}
 	return slot.err
