@@ -75,11 +75,6 @@ type Release struct {
 	// pinned by DATABRICKS_SKILLS_REF, or by an entry that sets allow_downgrade,
 	// is installed even when it is older than the installed one.
 	Pinned bool
-	// Latest reports whether Ref is the skills repo's latest release, which
-	// the CLI tracks (a compatibility manifest entry with use_latest) and
-	// resolved. It is false for a pin, for the installed release kept over an
-	// older pin, and for the fallback after a failed lookup.
-	Latest bool
 	// LookupErr is set when the CLI tracks the latest release but could not
 	// resolve it. Ref is then the fallback: the newest of the compatibility
 	// manifest's release, the embedded manifest's release, the release known
@@ -133,7 +128,7 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	}
 	ref, lookupErr := lookupLatestRelease(ctx)
 	if lookupErr == nil {
-		return Release{Ref: ref, Latest: true}, nil
+		return Release{Ref: ref}, nil
 	}
 	if !allowFallback {
 		return Release{}, fmt.Errorf("resolve latest skills release: %w", lookupErr)
@@ -172,6 +167,24 @@ func WithLatestReleaseMemo(ctx context.Context) context.Context {
 		return ctx
 	}
 	return context.WithValue(ctx, latestReleaseMemoKey{}, &latestReleaseMemo{})
+}
+
+// LatestReleaseLookedUp returns the latest release that a lookup made with ctx,
+// a context from WithLatestReleaseMemo, resolved. It returns "" when no lookup
+// ran in ctx, which is the case when DATABRICKS_SKILLS_REF or a compatibility
+// pin chose the release, and when the lookup failed. It never looks the
+// release up itself.
+func LatestReleaseLookedUp(ctx context.Context) string {
+	memo, ok := ctx.Value(latestReleaseMemoKey{}).(*latestReleaseMemo)
+	if !ok {
+		return ""
+	}
+	memo.mu.Lock()
+	defer memo.mu.Unlock()
+	if !memo.done || memo.err != nil {
+		return ""
+	}
+	return memo.ref
 }
 
 func lookupLatestRelease(ctx context.Context) (string, error) {

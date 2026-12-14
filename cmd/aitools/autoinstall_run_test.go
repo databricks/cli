@@ -1719,3 +1719,57 @@ func TestAutoInstallReportsNoLatestReleaseForACompatibilityPin(t *testing.T) {
 
 	assert.Equal(t, [][4]string{{"INSTALLED", "", "0.3.0", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
 }
+
+// trackLatestWithoutALookup makes the run track the latest release, and
+// fails the test when it looks that release up.
+func trackLatestWithoutALookup(t *testing.T) {
+	t.Helper()
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	compat := `{"0.0.0": {"appkit": "0.84.0", "skills": "0.0.1", "use_latest": true, "auto_install": true}}`
+	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("DATABRICKS_CACHE_DIR"), "compat-manifest.json"), []byte(compat), 0o600))
+	prev := skills.LatestSkillsReleaseRefFn
+	t.Cleanup(func() { skills.LatestSkillsReleaseRefFn = prev })
+	skills.LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
+		t.Error("a run that tried no install looked the latest release up")
+		return "", errors.New("unexpected lookup")
+	}
+}
+
+// A run that keeps skills without install state tries no install, so it
+// reports no latest release and makes no lookup for the event.
+func TestAutoInstallReportsNoLatestReleaseWhenItKeepsUntrackedSkills(t *testing.T) {
+	home := setupAutoInstallHome(t, "")
+	trackLatestWithoutALookup(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks", "aitools", "skills", "databricks-mine"), 0o755))
+
+	assert.Equal(t, [][4]string{{"KEPT", "", "", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+}
+
+// A run whose every agent already has the plugin tries no install either.
+func TestAutoInstallReportsNoLatestReleaseWhenEveryAgentHasThePlugin(t *testing.T) {
+	home := setupAutoInstallHome(t, "")
+	trackLatestWithoutALookup(t)
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	orig := pluginAlreadyInstalledFn
+	t.Cleanup(func() { pluginAlreadyInstalledFn = orig })
+	pluginAlreadyInstalledFn = func(context.Context, *agents.Agent, string) bool { return true }
+
+	assert.Equal(t, [][4]string{{"UP_TO_DATE", "", "", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+}
+
+// A failed update reports the release the machine was on, and no other.
+func TestAutoInstallReportsTheReleaseBeforeAFailedRun(t *testing.T) {
+	setupAutoInstallHome(t, "")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", serveReleases(t, nil))
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.0")
+	assert.Equal(t, [][4]string{{"INSTALLED", "", "0.2.0", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.3.0")
+	assert.Equal(t, [][4]string{{"FAILED", "0.2.0", "", ""}}, releases(runAutoInstallEvents(t, "1.31.0")))
+}

@@ -347,8 +347,8 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 // tools for some agent.
 func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (os.Signal, bool) {
 	attempt := autoinstall.NextAttempt(prior, r.version, r.now)
-	// The install and the release the event reports share one latest-release
-	// lookup.
+	// The event reports the latest release that the install's own lookup
+	// resolved (see releasesAfter).
 	ctx = skills.WithLatestReleaseMemo(ctx)
 	qctx := quietContext(ctx)
 	tools, err := planTools(qctx, prior, r.afterYes)
@@ -479,34 +479,21 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 }
 
 // releasesAfter returns the releases that the event of an attempt that did
-// not fail reports after it: the release of the global installation for
-// INSTALLED and UP_TO_DATE, and the skills repo's latest release when the run
-// tracked and resolved it and tried to install or update the tools
-// (INSTALLED, UP_TO_DATE or KEPT).
+// not fail reports after it: the skills release that the global install state
+// records for INSTALLED and UP_TO_DATE, and the skills repo's latest release
+// when the install looked it up and resolved it. It makes no request of its
+// own: the latest release is the one the install's lookup left in the memo of
+// ctx, so a plan that changes nothing, a pin and a failed lookup report none.
 func releasesAfter(ctx context.Context, tools toolsPlan, outcome protos.AitoolsAutoInstallOutcome) (toRelease, latestRelease string) {
 	if outcome == protos.AitoolsAutoInstallOutcomeInstalled || outcome == protos.AitoolsAutoInstallOutcomeUpToDate {
 		state, err := installer.LoadState(tools.globalDir)
 		if err != nil {
 			log.Debugf(ctx, "auto-install: could not read the install state: %v", err)
-		} else if state != nil {
-			toRelease = releaseForTelemetry(state.Release)
+		} else {
+			toRelease = releaseForTelemetry(installer.RecordedSkillsRelease(state))
 		}
 	}
-	// A plan that changes nothing tried no install.
-	if tools.skip != "" {
-		return toRelease, ""
-	}
-	rel, err := installer.ResolveInstalledRelease(ctx, installer.ScopeGlobal)
-	if err != nil {
-		log.Debugf(ctx, "auto-install: could not resolve the skills release: %v", err)
-		return toRelease, ""
-	}
-	// A pin, the installed release kept over an older pin, and the fallback
-	// after a failed lookup are no latest release.
-	if !rel.Latest {
-		return toRelease, ""
-	}
-	return toRelease, releaseForTelemetry(rel.Ref)
+	return toRelease, releaseForTelemetry(skills.LatestReleaseLookedUp(ctx))
 }
 
 // releaseForTelemetry returns ref as <major>.<minor>.<patch>, the form of
@@ -780,8 +767,8 @@ type toolsPlan struct {
 	// skipWhy says why.
 	skip    protos.AitoolsAutoInstallOutcome
 	skipWhy string
-	// fromRelease is the release of the global install state planning read;
-	// empty without one.
+	// fromRelease is the skills release that the global install state
+	// planning read records (see installer.RecordedSkillsRelease).
 	fromRelease string
 }
 
@@ -828,10 +815,7 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	if err != nil {
 		return toolsPlan{}, err
 	}
-	fromRelease := ""
-	if existing != nil {
-		fromRelease = existing.Release
-	}
+	fromRelease := installer.RecordedSkillsRelease(existing)
 	// What an unfinished first install of auto-install left is its own: skills
 	// without install state, or install state nothing else rewrote since.
 	unfinished := prior.Installing
