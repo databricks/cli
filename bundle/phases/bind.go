@@ -305,6 +305,13 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	if current == nil {
 		createCtx, cancel := dms.BestEffortContext(ctx)
 		defer cancel()
+		// The deploy lock creates the state folder the deployment node goes in. Development mode
+		// turns the lock off, and bind pushes state only after recording, so create it here.
+		if !b.Config.Bundle.Deployment.Lock.IsEnabled() {
+			if err := w.Workspace.MkdirsByPath(createCtx, dms.CleanPath(b.Config.Workspace.StatePath)); err != nil {
+				return nil, budgetError(createCtx, fmt.Errorf("failed to create deployment: %w", err))
+			}
+		}
 		deploymentID, err = createDeployment(createCtx, b, deploymentMetadataForBind(b))
 		if err != nil {
 			return nil, budgetError(createCtx, err)
