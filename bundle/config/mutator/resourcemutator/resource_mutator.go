@@ -225,39 +225,14 @@ func NormalizeAndInitializeResources(
 	b *bundle.Bundle,
 	addedResources ResourceKeySet,
 ) {
-	if addedResources.IsEmpty() {
-		return
-	}
+	applyToSelectedResources(ctx, b, addedResources, func() {
+		applyNormalizeMutators(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
 
-	var snapshot dyn.Value
-
-	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		snapshot = root
-
-		return selectResources(root, addedResources)
+		applyInitializeMutators(ctx, b)
 	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to select resources: %w", err))
-		return
-	}
-
-	applyNormalizeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	applyInitializeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	// after mutators, we merge updated resources back to snapshot to preserve non-selected resources
-	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		return mergeResources(root, snapshot)
-	})
-	if err != nil {
-		logdiag.LogError(ctx, fmt.Errorf("failed to merge resources: %w", err))
-	}
 }
 
 // NormalizeResources normalizes resources specified resources,
@@ -267,7 +242,31 @@ func NormalizeResources(
 	b *bundle.Bundle,
 	updatedResources ResourceKeySet,
 ) {
-	if updatedResources.IsEmpty() {
+	applyToSelectedResources(ctx, b, updatedResources, func() {
+		applyNormalizeMutators(ctx, b)
+		if logdiag.HasError(ctx) {
+			return
+		}
+
+		// Permissions added to an existing resource by a Python mutator must still get the
+		// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
+		// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
+		// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
+		// intentionally not re-run here: it is not idempotent (it appends bundle-level
+		// permissions) and already ran for these resources in ProcessStaticResources.
+		bundle.ApplyContext(ctx, b, FixPermissions())
+	})
+}
+
+// applyToSelectedResources runs apply on a configuration that has only the given
+// resources, then merges them back into the full configuration.
+func applyToSelectedResources(
+	ctx context.Context,
+	b *bundle.Bundle,
+	resourceKeys ResourceKeySet,
+	apply func(),
+) {
+	if resourceKeys.IsEmpty() {
 		return
 	}
 
@@ -276,30 +275,17 @@ func NormalizeResources(
 	err := b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
 		snapshot = root
 
-		return selectResources(root, updatedResources)
+		return selectResources(root, resourceKeys)
 	})
 	if err != nil {
 		logdiag.LogError(ctx, fmt.Errorf("failed to select resources: %w", err))
 		return
 	}
 
-	applyNormalizeMutators(ctx, b)
-	if logdiag.HasError(ctx) {
-		return
-	}
+	apply()
 
-	// Permissions added to an existing resource by a Python mutator must still get the
-	// deploying user as IS_OWNER, otherwise the Permissions API rejects the PUT with
-	// "must have exactly one owner" (#5682). FixPermissions is idempotent, so re-running
-	// it on resources that already have an owner is a no-op. ApplyBundlePermissions is
-	// intentionally not re-run here: it is not idempotent (it appends bundle-level
-	// permissions) and already ran for these resources in ProcessStaticResources.
-	bundle.ApplyContext(ctx, b, FixPermissions())
-	if logdiag.HasError(ctx) {
-		return
-	}
-
-	// after mutators, we merge updated resources back to snapshot to preserve non-selected resources
+	// Merge back even if apply failed: commands such as "bundle validate --output json"
+	// still print the configuration, which must include the resources not selected here.
 	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
 		return mergeResources(root, snapshot)
 	})
