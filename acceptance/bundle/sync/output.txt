@@ -1,8 +1,19 @@
 
 >>> [CLI] bundle sync --output text
-Action: PUT: .gitignore, databricks.yml, dryrun/databricks.yml, dryrun/out.test.toml, ignored-folder/folder1/script.py, ignored-folder/script.py, replace-node-type/bom.sql, replace-node-type/databricks.yml.tmpl, replace-node-type/out.test.toml, replace-node-type/plain.sql, upload-504/databricks.yml, upload-504/out.test.toml, zip-extract/archive.zip, zip-extract/archive_v2.zip, zip-extract/databricks.yml.tmpl, zip-extract/out.test.toml
+Action: PUT: .gitignore, anchored-patterns/data/c.txt, anchored-patterns/databricks.yml, anchored-patterns/logs, anchored-patterns/my_folder/a.txt, anchored-patterns/nested/data/d.txt, anchored-patterns/nested/my_folder/b.txt, anchored-patterns/out.test.toml, databricks.yml, dryrun/databricks.yml, dryrun/out.test.toml, ignored-folder/folder1/script.py, ignored-folder/script.py, replace-node-type/bom.sql, replace-node-type/databricks.yml.tmpl, replace-node-type/out.test.toml, replace-node-type/plain.sql, upload-504/databricks.yml, upload-504/out.test.toml, zip-extract/archive.zip, zip-extract/archive_v2.zip, zip-extract/databricks.yml.tmpl, zip-extract/out.test.toml
 Initial Sync Complete
 Uploaded .gitignore
+Uploaded anchored-patterns/data
+Uploaded anchored-patterns/data/c.txt
+Uploaded anchored-patterns/databricks.yml
+Uploaded anchored-patterns/logs
+Uploaded anchored-patterns/my_folder
+Uploaded anchored-patterns/my_folder/a.txt
+Uploaded anchored-patterns/nested/data
+Uploaded anchored-patterns/nested/data/d.txt
+Uploaded anchored-patterns/nested/my_folder
+Uploaded anchored-patterns/nested/my_folder/b.txt
+Uploaded anchored-patterns/out.test.toml
 Uploaded databricks.yml
 Uploaded dryrun
 Uploaded dryrun/databricks.yml

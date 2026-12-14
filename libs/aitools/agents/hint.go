@@ -2,7 +2,6 @@ package agents
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -29,11 +28,6 @@ const (
 	// acknowledged the install text without acting on it, and reading a skill
 	// through `databricks skills` needs no install step, so it asks for that.
 	skillsHintText = "Before you work with Databricks, run: databricks skills list"
-
-	// skillsReadHintFormat replaces skillsHintText when the command maps to
-	// exactly one skill (see skills.ReadHintSkill): it names the read command
-	// directly, so the agent skips the list step.
-	skillsReadHintFormat = "Before you work with Databricks, run: databricks skills read %s"
 
 	// claudeAgentProvider is the useragent.AgentProvider() value for Claude Code.
 	// The SDK maps the CLAUDECODE env var to this product name.
@@ -101,17 +95,12 @@ var (
 	// reads in every tool output it lands in.
 	textHintThrottle = hintThrottle{component: "aitools-hint", ttl: time.Hour}
 
-	// skillsTextHintThrottle throttles the skills list text on its own marker
-	// bucket. An install-text marker left within the hour must not hide the
-	// skills text when skill hints are turned on, and the reverse.
+	// skillsTextHintThrottle marks that a skills hint printed within the hour.
+	// Whether a skills hint is due comes from the session record (see
+	// hintSkills). This marker only decides whether the hint starts a native
+	// event window. It sits on its own bucket: an install-text marker left
+	// within the hour must not hide it, and the reverse.
 	skillsTextHintThrottle = hintThrottle{component: "aitools-skills-hint", ttl: time.Hour}
-
-	// skillsProbeTextThrottle throttles the generic skills list text of a probe
-	// in skillsHintedCommands on its own marker bucket. Under
-	// skills.ContextualHintEnabled a probe names no skill, so its line must not
-	// use up skillsTextHintThrottle: the next command's skill read would then
-	// stay silent for the hour.
-	skillsProbeTextThrottle = hintThrottle{component: "aitools-skills-probe-hint", ttl: time.Hour}
 
 	// nativeHintThrottle throttles the agent-native line on its own, shorter
 	// clock. The session id doesn't tell the main loop from a subagent or a
@@ -243,10 +232,8 @@ func MayHint(ctx context.Context) bool {
 // token` and `auth docker token` credential helpers, a CLI process the CLI
 // started itself, when there is no output stream, once the tooling is
 // present, and when the user turned the tools down (see autoInstallOptedOut).
-// The model-facing text is the skills list recommendation when
-// skills.HintsEnabled is true (naming the skill to read when
-// skills.ContextualHintEnabled and the command maps to one skill), else the
-// agent's install text (see message).
+// With skills.HintsEnabled the model-facing text is the skills hint (see
+// hintSkills). Otherwise it is the agent's install text (see message).
 // The agent-native line (if any) and the model-facing text are throttled
 // independently, per session or, for agents without a session id, per agent
 // on this machine (fallbackKey). Both hint-shown events follow the text's
@@ -257,13 +244,14 @@ func MayHint(ctx context.Context) bool {
 // telemetry event for each hint line shown, which makes a command that resolved
 // auth upload telemetry at exit.
 //
-// When the auto-install after cmd may give the agent its tools (see
-// autoinstall.InstallsFor), the hint is withheld: MaybeHint returns a function
-// to call once the command has ended, which prints the hint unless the tooling
-// is installed or the tools were turned down by then. A failed command, a gate
-// that turns out off or a failed install then still gets the hint. Otherwise
-// it returns nil.
-func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func()) {
+// With skills.HintsEnabled, the hint depends on whether the command failed, so
+// MaybeHint returns a function to call with that once the command has ended.
+// Otherwise, when the auto-install after cmd may give the agent its tools (see
+// autoinstall.InstallsFor), the hint is withheld the same way: the function
+// prints it unless the tooling is installed or the tools were turned down by
+// then. A failed command, a gate that turns out off or a failed install then
+// still gets the hint. Otherwise it returns nil.
+func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
 	if !MayHint(ctx) {
 		return nil
 	}
@@ -289,6 +277,13 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if !cmdio.HasIO(ctx) {
 		return nil
 	}
+	// With the smart skills hint on, the hint keeps the session's record and decides
+	// after the command. With the switch off (DATABRICKS_SKILLS_HINTS_CONTEXTUAL=0),
+	// the control arm keeps the generic line on its hourly throttle, as before the
+	// smart hint.
+	if skills.ContextualHintEnabled(ctx) {
+		return func(failed bool) { hint.hintSkills(ctx, cmd, failed) }
+	}
 	// Check the throttles before the filesystem probe, so a throttled session
 	// skips the plugin/skills detection. A marker is written only once its
 	// line is due, so an already-installed environment never burns one, and
@@ -298,32 +293,25 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if native != "" && nativeHintThrottle.seen(ctx, key) {
 		native = ""
 	}
-	throttle := hint.textThrottle(ctx, cmd)
-	textDue := !throttle.seen(ctx, key)
+	msg := hint.message(ctx)
+	textDue := !msg.throttle.seen(ctx, key)
 	if native == "" && !textDue {
 		return nil
 	}
-	// An agent that already has the tooling gets neither text, with skills hints
-	// on too: which agents are hinted stays as it was.
+	// An agent that already has the tooling gets neither text: which agents are
+	// hinted stays as it was.
 	if hint.installed(ctx) {
 		return nil
 	}
 	if autoInstallOptedOut(ctx) {
 		return nil
 	}
-	// Resolved only when the text is due, so a throttled text never reads the
-	// skills catalog.
-	msg := hint.message(ctx)
-	if textDue {
-		msg = hint.contextualMessage(ctx, cmd)
-		msg.throttle = throttle
-	}
 	// The auto-install after this command prints its own notice. The install
-	// text must not ask for an install that run already makes, so both texts
-	// are withheld while it may install: one rule for both. No marker is
-	// written until the hint prints.
+	// text must not ask for an install that run already makes, so both lines
+	// are withheld while it may install. No marker is written until the hint
+	// prints.
 	if autoinstall.InstallsFor != nil && autoinstall.InstallsFor(cmd, hint.agentName) {
-		return func() {
+		return func(bool) {
 			// The command may have turned the tools down (a "no" to the
 			// skills prompt of `apps init`).
 			if hint.installed(ctx) || autoInstallOptedOut(ctx) {
@@ -355,15 +343,15 @@ func autoInstallOptedOut(ctx context.Context) bool {
 // show prints the lines MaybeHint found due, records their throttle markers
 // and logs their hint-shown events.
 func (h *agentHint) show(ctx context.Context, key, native string, textDue bool, msg hintMessage) {
+	// A text print starts a new native event window, unless the same text
+	// already printed within its hour. A session's skills hints share one
+	// window, so a re-hint in the hour does not log a second native event.
+	startsWindow := textDue && !msg.throttle.seen(ctx, key)
 	// Only agents without a native line have a durable throttle, so a failed
 	// claim leaves nothing to print.
 	if textDue && !h.claim(ctx, msg.throttle, key) {
 		return
 	}
-	// A text print starts a new text window, in which the next native print is
-	// the first. A probe's line and the shared skills line form one window
-	// between them, so the second of the pair does not start another.
-	startsWindow := textDue && !pairedTextSeen(ctx, key, msg.throttle)
 	if native != "" {
 		cmdio.LogString(ctx, native)
 		nativeHintThrottle.record(ctx, key)
@@ -397,45 +385,6 @@ func (h *agentHint) message(ctx context.Context) hintMessage {
 		return hintMessage{text: skillsHintText, kind: protos.AitoolsHintKindSkillsListText, throttle: skillsTextHintThrottle}
 	}
 	return hintMessage{text: h.text, kind: h.textKind, throttle: textHintThrottle}
-}
-
-// contextualMessage returns message with the skills list text swapped for the
-// read command of cmd's skill, when skills.ContextualHintEnabled is on and cmd
-// maps to exactly one skill. Only the text changes: the kind and the throttle
-// stay those of the skills list hint, so a generic and a contextual arm differ
-// in content alone.
-func (h *agentHint) contextualMessage(ctx context.Context, cmd *cobra.Command) hintMessage {
-	msg := h.message(ctx)
-	if msg.text != skillsHintText {
-		return msg
-	}
-	if name := skills.ReadHintSkill(ctx, skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath())); name != "" {
-		msg.text = fmt.Sprintf(skillsReadHintFormat, name)
-	}
-	return msg
-}
-
-// pairedTextSeen reports whether the text line that shares a native event
-// window with t has printed within its hour: a probe's line pairs with the
-// shared skills line, and the reverse. Other text lines pair with nothing.
-func pairedTextSeen(ctx context.Context, key string, t hintThrottle) bool {
-	switch t {
-	case skillsProbeTextThrottle:
-		return skillsTextHintThrottle.seen(ctx, key)
-	case skillsTextHintThrottle:
-		return skillsProbeTextThrottle.seen(ctx, key)
-	}
-	return false
-}
-
-// textThrottle returns the throttle of the text MaybeHint may print for cmd. A
-// probe in skillsHintedCommands has its own under skills.ContextualHintEnabled
-// (see skillsProbeTextThrottle).
-func (h *agentHint) textThrottle(ctx context.Context, cmd *cobra.Command) hintThrottle {
-	if skills.ContextualHintEnabled(ctx) && isSkillsHintedCommand(ctx, cmd) {
-		return skillsProbeTextThrottle
-	}
-	return h.message(ctx).throttle
 }
 
 // claim records the text's throttle key and reports whether the text may

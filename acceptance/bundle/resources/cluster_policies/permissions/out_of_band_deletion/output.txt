@@ -49,7 +49,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Plan recreates the gone policy
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create cluster_policies.test_cluster_policy
 update cluster_policies.test_cluster_policy.permissions
 

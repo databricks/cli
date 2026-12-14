@@ -727,12 +727,18 @@ func normalizeLoginHost(authArguments *auth.AuthArguments) error {
 	return nil
 }
 
+// trimLoginHost drops the spaces around host and a trailing slash, as login
+// does before it reads the query.
+func trimLoginHost(host string) string {
+	return strings.TrimSuffix(strings.TrimSpace(host), "/")
+}
+
 // parseLoginHost trims host and extracts its query params. It returns
 // errInvalidHost if host is not a URL with a hostname.
 func parseLoginHost(host string) (auth.HostParams, error) {
 	// Extract query parameters from the host URL (?o=workspace_id, ?a=account_id).
 	// URL params from explicit --host override stale profile values.
-	params := auth.ExtractHostQueryParams(strings.TrimSuffix(strings.TrimSpace(host), "/"))
+	params := auth.ExtractHostQueryParams(trimLoginHost(host))
 	if !hasHostname(params.Host) {
 		return auth.HostParams{}, fmt.Errorf("%w %q", errInvalidHost, host)
 	}
