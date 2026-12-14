@@ -693,7 +693,7 @@ func (p *modularPlanner) field(schema, name string) *sdkgo.Field {
 
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or why
-// sdk-go holds one of a request's in a float32, or "".
+// sdk-go holds a request field they reach, or its items, in a float32, or "".
 func (p *modularPlanner) missing(kind, classicKey, climodKey string) classicOnly {
 	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{})
 }

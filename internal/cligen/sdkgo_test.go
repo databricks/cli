@@ -601,6 +601,15 @@ func TestPlanReasons(t *testing.T) {
 				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
 		},
 		{
+			name: "a float flag that sdk-go holds in a float32, of a command with --json",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m)
+				m.CanUseJson = true
+			},
+			classic: "request field score is a float32 in sdk-go, which rounds some " +
+				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
+		},
+		{
 			name: "a float positional argument that sdk-go holds in a float32",
 			change: func(p *modularPlanner, m *MethodJSON) {
 				score := addScore(p, m)
