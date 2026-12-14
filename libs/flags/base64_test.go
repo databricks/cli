@@ -78,9 +78,8 @@ func TestDecodeBase64OrBase64URL(t *testing.T) {
 			want:  []byte("echo ~>"),
 		},
 		{
-			name:  "empty",
-			value: "",
-			want:  []byte{},
+			name: "empty",
+			want: []byte{},
 		},
 	}
 	for _, tc := range testCases {
@@ -164,8 +163,7 @@ func TestDecodeJacksonBase64(t *testing.T) {
 			want:  []byte("echo hi"),
 		},
 		{
-			name:  "probe: empty",
-			value: "",
+			name: "probe: empty",
 		},
 		{
 			name:  "spaces, tabs and line breaks around the groups",
