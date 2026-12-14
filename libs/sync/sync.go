@@ -234,11 +234,17 @@ func (s *Sync) FileCounts() FileCounts {
 
 // GetFileList returns the local files selected for sync, without syncing them.
 func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
-	files, err := s.fileList.Files(ctx)
+	return selectFiles(ctx, s.fileList, s.ProtectedPaths)
+}
+
+// selectFiles lists the local files a sync considers: the file list minus
+// protected paths. [ContentHash] starts from the same list.
+func selectFiles(ctx context.Context, fileList *FileList, protected []string) ([]fileset.File, error) {
+	files, err := fileList.Files(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return withoutProtected(files, s.ProtectedPaths), nil
+	return withoutProtected(files, protected), nil
 }
 
 func (s *Sync) RunContinuous(ctx context.Context) error {
