@@ -142,7 +142,7 @@ account private-access delete: modular
 account private-access get: modular
 account private-access list: classic-only: cli.json has no schema provisioning.PrivateAccessSettingsList for the response
 account private-access replace: classic-only: path parameter account_id is customer_facing_private_access_settings.account_id in sdk-go
-account private-network-gateways create-private-network-gateway: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+account private-network-gateways create-private-network-gateway: classic-only: sdk-go exports no operation for --no-wait to print
 account private-network-gateways delete-private-network-gateway: modular
 account private-network-gateways get-private-network-gateway-operation: modular
 account private-network-gateways get-private-network-gateway: modular
@@ -324,11 +324,11 @@ alerts-v2 get-alert: modular
 alerts-v2 list-alerts: modular
 alerts-v2 trash-alert: modular
 alerts-v2 update-alert: classic-only: path parameter id is alert.id in sdk-go
-apps create-space: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+apps create-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps create-update: classic-only: the override hook in overrides.go has no modular counterpart
 apps create: classic-only: the override hook in overrides.go has no modular counterpart
 apps delete-app-thumbnail: modular
-apps delete-space: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+apps delete-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps delete: classic-only: the override hook in overrides.go has no modular counterpart
 apps deploy: classic-only: the override hook in overrides.go has no modular counterpart
 apps get-app-deployment-scan-finding: modular
@@ -533,15 +533,15 @@ entity-tag-assignments delete: modular
 entity-tag-assignments get: modular
 entity-tag-assignments list: modular
 entity-tag-assignments update: classic-only: path parameter entity_type is tag_assignment.entity_type in sdk-go
-environments create-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+environments create-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 environments delete-workspace-base-environment: modular
 environments get-default-workspace-base-environment: modular
 environments get-operation: modular
 environments get-workspace-base-environment: modular
 environments list-workspace-base-environments: modular
-environments refresh-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+environments refresh-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go
-environments update-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+environments update-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
 experiments create-issue: classic-only: flag --last-seen-time is a timestamp, which the modular path doesn't parse yet
@@ -603,18 +603,18 @@ external-metadata delete-external-metadata: modular
 external-metadata get-external-metadata: modular
 external-metadata list-external-metadata: modular
 external-metadata update-external-metadata: classic-only: path parameter name is external_metadata.name in sdk-go
-feature-engineering backfill-features: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering backfill-features: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering cancel-operation: modular
 feature-engineering create-feature-spec: modular
 feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
-feature-engineering create-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering create-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering create-materialized-feature: modular
 feature-engineering create-stream: classic-only: positional argument source_config: request field source_config has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering delete-feature-spec: modular
 feature-engineering delete-feature: modular
 feature-engineering delete-kafka-config: modular
-feature-engineering delete-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering delete-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering delete-materialized-feature: modular
 feature-engineering delete-stream: modular
 feature-engineering get-feature-spec: modular
@@ -628,8 +628,8 @@ feature-engineering list-features: modular
 feature-engineering list-kafka-configs: modular
 feature-engineering list-materialized-features: modular
 feature-engineering list-streams: modular
-feature-engineering purge-feature-entities: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-feature-engineering trigger-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering purge-feature-entities: classic-only: sdk-go exports no operation for --no-wait to print
+feature-engineering trigger-materialization-set: classic-only: flag --materialization-time is a timestamp, which the modular path doesn't parse yet
 feature-engineering update-feature: classic-only: path parameter full_name is feature.full_name in sdk-go
 feature-engineering update-kafka-config: classic-only: path parameter name is kafka_config.name in sdk-go
 feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go
@@ -686,7 +686,7 @@ genie-agents list-genie-agents: modular
 genie-agents update-genie-agent: classic-only: path parameter name is genie_agent.name in sdk-go
 genie-migrate add-files: modular
 genie-migrate cancel-operation: modular
-genie-migrate convert-project-files: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+genie-migrate convert-project-files: classic-only: sdk-go exports no operation for --no-wait to print
 genie-migrate create: classic-only: positional argument project_config: request field project_config has type non-scalar in the classic SDK and object in sdk-go
 genie-migrate delete: modular
 genie-migrate get-file: modular
@@ -933,30 +933,30 @@ policy-compliance-for-jobs get-compliance: modular
 policy-compliance-for-jobs list-compliance: modular
 policy-families get: modular
 policy-families list: modular
-postgres acknowledge-assessment-warnings: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres assess-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres acknowledge-assessment-warnings: classic-only: sdk-go exports no operation for --no-wait to print
+postgres assess-migration: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-branch: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-catalog: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-cdf-config: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-data-api: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-database: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-endpoint: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres create-catalog: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-cdf-config: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-data-api: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-database: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-endpoint: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-migration: classic-only: positional argument database_mappings: request field database_mappings has type non-scalar in the classic SDK and array in sdk-go
+postgres create-project: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-role: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-snapshot: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-synced-table: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-branch: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-catalog: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-cdf-config: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-data-api: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-database: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-endpoint: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-role: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-snapshot: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-synced-table: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres create-snapshot: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-synced-table: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-branch: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-catalog: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-cdf-config: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-data-api: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-database: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-endpoint: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-migration: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-project: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-role: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-snapshot: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-synced-table: classic-only: sdk-go exports no operation for --no-wait to print
 postgres generate-database-credential: classic-only: flag --expire-time sets a member of a oneof
 postgres get-assessment: modular
 postgres get-branch: modular
@@ -984,10 +984,10 @@ postgres list-projects: modular
 postgres list-roles: modular
 postgres list-snapshots: modular
 postgres reveal-role-password: modular
-postgres start-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-branch: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres start-migration: classic-only: sdk-go exports no operation for --no-wait to print
+postgres undelete-branch: classic-only: sdk-go exports no operation for --no-wait to print
+postgres undelete-migration: classic-only: sdk-go exports no operation for --no-wait to print
+postgres undelete-project: classic-only: sdk-go exports no operation for --no-wait to print
 postgres update-branch: classic-only: path parameter name is branch.name in sdk-go
 postgres update-data-api: classic-only: path parameter name is data_api.name in sdk-go
 postgres update-database: classic-only: path parameter name is database.name in sdk-go
