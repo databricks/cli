@@ -3,10 +3,10 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -26,38 +26,49 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 	}
 }
 
-// PipelineList lists the pipelines that match the request's filter in the API's default
-// order, by ID, max_results at a time.
+// PipelineList lists the pipelines. Of the filters the Pipelines API supports, it implements
+// "name LIKE '<pattern>'", with % and _ as wildcards, and rejects others. It pages them in
+// the order of their IDs, max_results at a time.
 func (s *FakeWorkspace) PipelineList(req Request) Response {
 	defer s.LockUnlock()()
 
-	matchesName, err := parsePipelineNameFilter(req.URL.Query().Get("filter"))
-	if err != nil {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": err.Error()},
+	var match *regexp.Regexp
+	if filter := req.URL.Query().Get("filter"); filter != "" {
+		m := pipelineNameFilter().FindStringSubmatch(filter)
+		if m == nil {
+			return Response{
+				StatusCode: 400,
+				Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "unsupported filter in the test server: " + filter},
+			}
 		}
+		var pattern strings.Builder
+		for _, r := range strings.ReplaceAll(m[1], "''", "'") {
+			switch r {
+			case '%':
+				pattern.WriteString(".*")
+			case '_':
+				pattern.WriteString(".")
+			default:
+				pattern.WriteString(regexp.QuoteMeta(string(r)))
+			}
+		}
+		match = regexp.MustCompile("(?s)^" + pattern.String() + "$")
 	}
 
-	var statuses []pipelines.PipelineStateInfo
-	for _, pipeline := range s.Pipelines {
-		if !matchesName(pipeline.Name) {
+	statuses := make([]pipelines.PipelineStateInfo, 0, len(s.Pipelines))
+	for _, p := range s.Pipelines {
+		if match != nil && !match.MatchString(p.Name) {
 			continue
 		}
 		statuses = append(statuses, pipelines.PipelineStateInfo{
-			ClusterId:       pipeline.ClusterId,
-			CreatorUserName: pipeline.CreatorUserName,
-			Health:          pipelines.PipelineStateInfoHealth(pipeline.Health),
-			LatestUpdates:   pipeline.LatestUpdates,
-			Name:            pipeline.Name,
-			PipelineId:      pipeline.PipelineId,
-			RunAsUserName:   pipeline.RunAsUserName,
-			State:           pipeline.State,
+			CreatorUserName: p.CreatorUserName,
+			Name:            p.Name,
+			PipelineId:      p.PipelineId,
+			RunAsUserName:   p.RunAsUserName,
+			State:           p.State,
 		})
 	}
-	slices.SortFunc(statuses, func(a, b pipelines.PipelineStateInfo) int {
-		return strings.Compare(a.PipelineId, b.PipelineId)
-	})
+	slices.SortFunc(statuses, func(a, b pipelines.PipelineStateInfo) int { return strings.Compare(a.PipelineId, b.PipelineId) })
 
 	page, nextPageToken, invalid := pageByOffset(req, statuses, "max_results")
 	if invalid != nil {
@@ -66,32 +77,10 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 	return Response{Body: pipelines.ListPipelinesResponse{Statuses: page, NextPageToken: nextPageToken}}
 }
 
-// parsePipelineNameFilter parses the API's name LIKE filter, in which % matches any text and
-// _ one character. It rejects the API's other filters, such as notebook=, instead of
-// ignoring them.
-func parsePipelineNameFilter(filter string) (func(name string) bool, error) {
-	if filter == "" {
-		return func(string) bool { return true }, nil
-	}
-	pattern, ok := strings.CutPrefix(filter, "name LIKE '")
-	if !ok || !strings.HasSuffix(pattern, "'") {
-		return nil, fmt.Errorf("unsupported filter: %s", filter)
-	}
-	var expr strings.Builder
-	expr.WriteString("(?s)^")
-	for _, r := range strings.TrimSuffix(pattern, "'") {
-		switch r {
-		case '%':
-			expr.WriteString(".*")
-		case '_':
-			expr.WriteString(".")
-		default:
-			expr.WriteString(regexp.QuoteMeta(string(r)))
-		}
-	}
-	expr.WriteString("$")
-	return regexp.MustCompile(expr.String()).MatchString, nil
-}
+// pipelineNameFilter matches the name filter; a quote in the value is doubled.
+var pipelineNameFilter = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^name LIKE '((?:[^']|'')*)'$`)
+})
 
 func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	defer s.LockUnlock()()
@@ -135,6 +124,22 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	r.Parameters = create.Parameters
 	if response := validatePipelineRunAs(create.RunAs); response != nil {
 		return *response
+	}
+
+	// Like the Pipelines API, reject a name another pipeline has unless allow_duplicate_names is set.
+	// Pipelines in a workspace folder (parent_path) are checked by the folder instead.
+	if !create.AllowDuplicateNames && spec.ParentPath == "" && spec.Name != "" {
+		for _, p := range s.Pipelines {
+			if p.Name == spec.Name {
+				return Response{
+					StatusCode: 409,
+					Body: map[string]string{
+						"error_code": "RESOURCE_CONFLICT",
+						"message":    fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name),
+					},
+				}
+			}
+		}
 	}
 
 	pipelineId := nextUUID()

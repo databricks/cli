@@ -1,6 +1,8 @@
 package testserver
 
 import (
+	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
@@ -126,50 +128,63 @@ func TestPipelineGetUpdatePreservesRefreshSelections(t *testing.T) {
 	}
 }
 
-func TestParsePipelineNameFilter(t *testing.T) {
-	tests := []struct {
-		name    string
-		filter  string
-		matches []string
-		misses  []string
-		wantErr bool
-	}{
-		{
-			name:    "no filter matches every name",
-			matches: []string{"", "anything"},
-		},
-		{
-			name:    "percent matches any text and underscore one character",
-			filter:  "name LIKE 'r_n%'",
-			matches: []string{"run", "ran-a"},
-			misses:  []string{"rn", "a-run"},
-		},
-		{
-			name:    "other characters match only themselves",
-			filter:  "name LIKE 'a.b'",
-			matches: []string{"a.b"},
-			misses:  []string{"axb"},
-		},
-		{
-			name:    "a filter other than name LIKE is rejected",
-			filter:  "notebook='/x'",
-			wantErr: true,
-		},
+func TestPipelineCreate_RejectsDuplicateName(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	require.Equal(t, 0, workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`)}).StatusCode)
+
+	response := workspace.PipelineCreate(Request{Body: []byte(`{"name": "p"}`)})
+	assert.Equal(t, 409, response.StatusCode)
+	body, ok := response.Body.(map[string]string)
+	require.True(t, ok)
+	assert.Equal(t, "RESOURCE_CONFLICT", body["error_code"])
+
+	assert.Equal(t, 0, workspace.PipelineCreate(Request{Body: []byte(`{"name": "p", "allow_duplicate_names": true}`)}).StatusCode)
+}
+
+func TestPipelineList_FiltersByName(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	for _, name := range []string{"a_b", "aXb", "it's", "other"} {
+		require.Equal(t, 0, workspace.PipelineCreate(Request{Body: []byte(`{"name": "` + name + `"}`)}).StatusCode)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			matchesName, err := parsePipelineNameFilter(tt.filter)
-			if tt.wantErr {
-				assert.Error(t, err)
-				return
-			}
-			require.NoError(t, err)
-			for _, name := range tt.matches {
-				assert.True(t, matchesName(name), name)
-			}
-			for _, name := range tt.misses {
-				assert.False(t, matchesName(name), name)
-			}
-		})
+	names := func(filter string) []string {
+		u, err := url.Parse("/api/2.0/pipelines?filter=" + url.QueryEscape(filter))
+		require.NoError(t, err)
+		response := workspace.PipelineList(Request{URL: u})
+		require.Equal(t, 0, response.StatusCode)
+		var out []string
+		for _, p := range response.Body.(pipelines.ListPipelinesResponse).Statuses {
+			out = append(out, p.Name)
+		}
+		slices.Sort(out)
+		return out
 	}
+	assert.Equal(t, []string{"aXb", "a_b"}, names("name LIKE 'a_b'"))
+	assert.Equal(t, []string{"it's"}, names("name LIKE 'it''s'"))
+	assert.Equal(t, []string{"other"}, names("name LIKE 'ot%'"))
+}
+
+func TestPipelineList_PagesByMaxResults(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	for _, name := range []string{"a", "b", "c"} {
+		require.Equal(t, 0, workspace.PipelineCreate(Request{Body: []byte(`{"name": "` + name + `"}`)}).StatusCode)
+	}
+	var ids []string
+	pageToken := ""
+	for range 3 {
+		u, err := url.Parse("/api/2.0/pipelines?max_results=2&page_token=" + pageToken)
+		require.NoError(t, err)
+		response := workspace.PipelineList(Request{URL: u})
+		require.Equal(t, 0, response.StatusCode)
+		page := response.Body.(pipelines.ListPipelinesResponse)
+		for _, p := range page.Statuses {
+			ids = append(ids, p.PipelineId)
+		}
+		pageToken = page.NextPageToken
+		if pageToken == "" {
+			break
+		}
+	}
+	assert.Len(t, ids, 3)
+	assert.True(t, slices.IsSorted(ids))
+	assert.Empty(t, pageToken)
 }
