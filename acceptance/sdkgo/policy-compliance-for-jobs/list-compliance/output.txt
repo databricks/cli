@@ -7,7 +7,7 @@
     "is_compliant": false,
     "job_id": [JOB_A_ID],
     "violations": {
-      "job_clusters.main.spark_version": "Validation failed for spark_version must be 16.4.x-scala2.12 (is \"15.4.x-scala2.12\")"
+      "job_clusters[main].new_cluster.spark_version": "Validation failed for spark_version must be 16.4.x-scala2.12 (is \"15.4.x-scala2.12\")"
     }
   },
   {

@@ -76,9 +76,9 @@ func (s *FakeWorkspace) JobsListPolicyCompliance(req Request) Response {
 }
 
 // jobPolicyViolations checks the clusters of a job that use policyID, or any policy when
-// policyID is empty, and reports whether the job has one. The API only says that each key
-// starts with an identifier of the cluster, so the key's form is approximated: the cluster's
-// place in the job, such as job_clusters.<key>., then the attribute's path.
+// policyID is empty, and reports whether the job has one. Each key is the path of the
+// cluster spec in the job settings, then the attribute's path, as in the API reference's
+// example job_clusters[<key>].new_cluster.<path>; the form for task clusters is assumed.
 func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID string) (map[string]string, bool) {
 	var violations map[string]string
 	usesPolicy := false
@@ -95,20 +95,19 @@ func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID
 		}
 	}
 	for _, cluster := range settings.JobClusters {
-		check("job_clusters."+cluster.JobClusterKey+".", cluster.NewCluster)
+		check("job_clusters["+cluster.JobClusterKey+"].new_cluster.", cluster.NewCluster)
 	}
 	for _, task := range settings.Tasks {
-		check("tasks."+task.TaskKey+".new_cluster.", task.NewCluster)
+		check("tasks["+task.TaskKey+"].new_cluster.", task.NewCluster)
 		if task.ForEachTask != nil {
-			check("tasks."+task.TaskKey+".for_each_task.task.new_cluster.", task.ForEachTask.Task.NewCluster)
+			check("tasks["+task.TaskKey+"].for_each_task.task.new_cluster.", task.ForEachTask.Task.NewCluster)
 		}
 	}
 	return violations, usesPolicy
 }
 
-// clusterPolicyViolations returns the attributes of spec whose value breaks a "fixed" element
-// of the current definition of its policy, which applyClusterPolicy rejects, keyed by their
-// path.
+// clusterPolicyViolations returns the attributes of spec that applyClusterPolicy rejects
+// against the current definition of its policy, keyed by their path.
 func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[string]string {
 	policy, ok := s.ClusterPolicies[spec.PolicyId]
 	if !ok {
@@ -122,5 +121,10 @@ func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[s
 	raw, _ := json.Marshal(spec)
 	var doc map[string]any
 	_ = json.Unmarshal(raw, &doc)
-	return fixedValueMismatches(definition, doc)
+
+	violations := fixedValueMismatches(definition, doc)
+	for _, path := range missingFixedAutoscale(definition, doc) {
+		violations[path] = fixedValueMissing(path)
+	}
+	return violations
 }
