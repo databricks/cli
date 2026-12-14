@@ -337,8 +337,8 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	// Download old CLI versions and build the agent CLI stand-ins in parallel, overlapping with the builds below.
 	var cli293Path, cli18Path, cli1161Path string
 	var setup errgroup.Group
-	// Locally invariant/continue_293 replays fixtures (acceptance/bin/replay_cli.py); only a real
-	// workspace or a re-capture (CAPTURE_CLI) runs v0.293.0.
+	// Locally invariant/continue_293 replays fixtures (acceptance/bin/replay_cli.py) instead of
+	// running v0.293.0; cloud runs (CLOUD_ENV) and re-captures (CAPTURE_CLI) still run the binary.
 	needCLI293 := os.Getenv("CLOUD_ENV") != "" || os.Getenv("CAPTURE_CLI") != ""
 	if !inprocessMode && needCLI293 {
 		setup.Go(func() (err error) {
