@@ -91,18 +91,21 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
-Pass it with --endpoint or the profile key zerobus_endpoint. --endpoint cannot be
-combined with --workspace-id, --region or --cloud. Without an endpoint, the CLI
-builds it from --workspace-id or the profile key workspace_id (or looks up the
-workspace ID), --region or the profile key zerobus_region (or the metastore),
-and --cloud or the profile key zerobus_cloud (or the workspace's public config or
-the metastore). If all three parts are set by flags or profile keys, the CLI does
-not look up the workspace ID, call the public well-known endpoint or query the
-metastore. The workspace ID and metastore API lookups need the
-service principal to have workspace access; without it, set workspace_id,
-zerobus_region and zerobus_cloud in the profile. Building works for public-cloud
-workspaces only: with private networking or in a non-public cloud such as GovCloud,
-pass --endpoint.
+Pass it with --endpoint or the profile key zerobus_endpoint. --endpoint cannot
+be combined with --workspace-id, --region or --cloud. Without an endpoint, the
+CLI builds it from --workspace-id or the profile key workspace_id (or looks up
+the workspace ID), --region or the profile key zerobus_region (or the
+metastore), and --cloud or the profile key zerobus_cloud (or the workspace's
+public config or the metastore). The flags --workspace-id, --region and --cloud
+override a zerobus_endpoint in the profile. The profile keys workspace_id,
+zerobus_region and zerobus_cloud do not.
+
+If all three parts are set by flags or profile keys, the CLI does not look up
+the workspace ID or the cloud, or query the metastore. The workspace ID and
+metastore lookups need the service principal to have workspace access; without
+it, set workspace_id, zerobus_region and zerobus_cloud in the profile. Building
+works for public-cloud workspaces only: with private networking or in a
+non-public cloud such as GovCloud, pass --endpoint.
 
 Exit codes:
 
@@ -251,28 +254,35 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, workspace
 		}
 	}
 
-	settings := endpointSettings(ctx, w.Config, endpoint, workspaceID, region, cloud)
-	if settings.endpoint == "" {
-		if settings.workspaceID != "" && !zb.ValidWorkspaceID(settings.workspaceID) {
-			return zb.WithExit(zb.ExitConfig, zb.InvalidWorkspaceIDError(settings.workspaceID, settings.workspaceIDSource))
+	parts := endpointSettings(ctx, w.Config, endpoint, workspaceID, region, cloud)
+	if parts.endpoint == "" {
+		if parts.workspaceID != "" && !zb.ValidWorkspaceID(parts.workspaceID) {
+			return zb.WithExit(zb.ExitConfig, zb.InvalidWorkspaceIDError(parts.workspaceID, parts.workspaceIDSource))
 		}
-		if settings.workspaceIDSource == zb.FlagWorkspaceID && w.Config.WorkspaceID != "" && settings.workspaceID != w.Config.WorkspaceID {
-			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the workspace ID %s from %s does not match the configured workspace ID %s. Use matching IDs, or use the configuration for the requested workspace", settings.workspaceID, zb.FlagWorkspaceID, w.Config.WorkspaceID))
+		if parts.workspaceIDSource == zb.FlagWorkspaceID && w.Config.WorkspaceID != "" && parts.workspaceID != w.Config.WorkspaceID {
+			return zb.WithExit(zb.ExitConfig, mismatchedWorkspaceIDError(ctx, w.Config, parts.workspaceID))
 		}
-		if settings.region != "" && !zb.ValidRegion(settings.region) {
-			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s, or set %s in the profile", settings.region, settings.regionSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
+		if parts.region != "" && !zb.ValidRegion(parts.region) {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s, or set %s in the profile", parts.region, parts.regionSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
 		}
-		if settings.cloud != "" && !zb.ValidCloud(settings.cloud) {
-			return zb.WithExit(zb.ExitConfig, zb.InvalidCloudError(settings.cloud, settings.cloudSource))
+		if parts.cloud != "" && !zb.ValidCloud(parts.cloud) {
+			return zb.WithExit(zb.ExitConfig, zb.InvalidCloudError(parts.cloud, parts.cloudSource))
 		}
 	}
 	// The public well-known lookup and the token mint send raw requests to the
-	// workspace host, so they share one client with the profile's transport settings.
+	// workspace host, so they share one client with the profile's transport parts.
 	hc := rawHTTPClient(w.Config)
 	var built zb.BuiltEndpoint
-	endpoint, endpointSource := settings.endpoint, settings.endpointSource
+	endpoint, endpointSource := parts.endpoint, parts.endpointSource
 	if endpoint == "" {
-		built, err = resolveEndpoint(ctx, w, hc, settings.workspaceID, settings.workspaceIDSource, settings.region, settings.regionSource, settings.cloud, settings.cloudSource)
+		built, err = resolveEndpoint(ctx, w, hc, zb.BuiltEndpoint{
+			WorkspaceID:       parts.workspaceID,
+			WorkspaceIDSource: parts.workspaceIDSource,
+			Region:            parts.region,
+			RegionSource:      parts.regionSource,
+			Cloud:             parts.cloud,
+			CloudSource:       parts.cloudSource,
+		})
 		if err != nil {
 			return err
 		}
@@ -423,7 +433,9 @@ func rawHTTPClient(cfg *config.Config) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: transport}
 }
 
-type endpointInputs struct {
+// endpointParts holds the endpoint, or the parts to build it from, with their
+// sources.
+type endpointParts struct {
 	endpoint          string
 	endpointSource    string
 	workspaceID       string
@@ -436,36 +448,48 @@ type endpointInputs struct {
 
 // endpointSettings returns endpoint parts with their sources. A part flag wins
 // over the profile and takes precedence over a profile endpoint, as --region did.
-func endpointSettings(ctx context.Context, cfg *config.Config, endpoint, workspaceID, region, cloud string) endpointInputs {
+func endpointSettings(ctx context.Context, cfg *config.Config, endpoint, workspaceID, region, cloud string) endpointParts {
 	if endpoint != "" {
-		return endpointInputs{endpoint: endpoint, endpointSource: zb.FlagEndpoint}
+		return endpointParts{endpoint: endpoint, endpointSource: zb.FlagEndpoint}
 	}
 	if workspaceID == "" && region == "" && cloud == "" {
 		if v := profileValue(ctx, cfg, zb.ProfileKeyEndpoint); v != "" {
-			return endpointInputs{endpoint: v, endpointSource: "profile key " + zb.ProfileKeyEndpoint}
+			return endpointParts{endpoint: v, endpointSource: zb.ProfileKeySource(zb.ProfileKeyEndpoint)}
 		}
 	}
 
-	inputs := endpointInputs{}
+	parts := endpointParts{}
 	if workspaceID != "" {
-		inputs.workspaceID, inputs.workspaceIDSource = workspaceID, zb.FlagWorkspaceID
+		parts.workspaceID, parts.workspaceIDSource = workspaceID, zb.FlagWorkspaceID
 	} else if cfg.WorkspaceID != "" {
-		inputs.workspaceID, inputs.workspaceIDSource = cfg.WorkspaceID, "configuration"
-		if cfg.Profile != "" {
-			inputs.workspaceIDSource = "profile key " + zb.ProfileKeyWorkspaceID
+		// The SDK also sets cfg.WorkspaceID from the host metadata or from
+		// DATABRICKS_WORKSPACE_ID, so only the profile file shows where it came from.
+		parts.workspaceID, parts.workspaceIDSource = cfg.WorkspaceID, zb.WorkspaceIDFromConfig
+		if profileValue(ctx, cfg, zb.ProfileKeyWorkspaceID) == cfg.WorkspaceID {
+			parts.workspaceIDSource = zb.ProfileKeySource(zb.ProfileKeyWorkspaceID)
 		}
 	}
 	if region != "" {
-		inputs.region, inputs.regionSource = region, zb.FlagRegion
+		parts.region, parts.regionSource = region, zb.FlagRegion
 	} else if v := profileValue(ctx, cfg, zb.ProfileKeyRegion); v != "" {
-		inputs.region, inputs.regionSource = v, "profile key "+zb.ProfileKeyRegion
+		parts.region, parts.regionSource = v, zb.ProfileKeySource(zb.ProfileKeyRegion)
 	}
 	if cloud != "" {
-		inputs.cloud, inputs.cloudSource = cloud, zb.FlagCloud
+		parts.cloud, parts.cloudSource = cloud, zb.FlagCloud
 	} else if v := profileValue(ctx, cfg, zb.ProfileKeyCloud); v != "" {
-		inputs.cloud, inputs.cloudSource = v, "profile key "+zb.ProfileKeyCloud
+		parts.cloud, parts.cloudSource = v, zb.ProfileKeySource(zb.ProfileKeyCloud)
 	}
-	return inputs
+	return parts
+}
+
+// mismatchedWorkspaceIDError is the exit 10 error for a --workspace-id that
+// differs from the workspace ID of the configuration.
+func mismatchedWorkspaceIDError(ctx context.Context, cfg *config.Config, flagID string) error {
+	from := zb.WorkspaceIDFromConfig
+	if profileValue(ctx, cfg, zb.ProfileKeyWorkspaceID) == cfg.WorkspaceID {
+		from = "the profile"
+	}
+	return fmt.Errorf("the workspace ID %s from %s does not match the workspace ID %s of %s. Remove %s, or use a profile for workspace %s", flagID, zb.FlagWorkspaceID, cfg.WorkspaceID, from, zb.FlagWorkspaceID, flagID)
 }
 
 // profileValue returns the value of key in the current profile. The SDK config

@@ -33,13 +33,20 @@ const (
 )
 
 const (
-	workspaceIDFromLookup  = "the workspace API"
-	workspaceIDFromProfile = "profile key " + ProfileKeyWorkspaceID
-	cloudFromWellKnown     = "the workspace's public /.well-known/databricks-config"
-	cloudFromProfile       = "profile key " + ProfileKeyCloud
-	cloudFromMetastore     = "the workspace's metastore"
-	regionFromMetastore    = "the workspace's metastore"
+	workspaceIDFromLookup = "the workspace API"
+	// WorkspaceIDFromConfig labels a workspace ID that the SDK set in the
+	// configuration without the profile having it, for example from the host
+	// metadata or DATABRICKS_WORKSPACE_ID.
+	WorkspaceIDFromConfig = "the workspace configuration"
+	cloudFromWellKnown    = "the workspace's public /.well-known/databricks-config"
+	cloudFromMetastore    = "the workspace's metastore"
+	regionFromMetastore   = "the workspace's metastore"
 )
+
+// ProfileKeySource is the source label of a value read from a profile key.
+func ProfileKeySource(key string) string {
+	return "profile key " + key
+}
 
 // ValidWorkspaceID reports whether id contains only ASCII digits.
 func ValidWorkspaceID(id string) bool {
@@ -54,20 +61,16 @@ func ValidCloud(cloud string) bool {
 
 // InvalidCloudError explains which cloud names the CLI accepts and how to set one.
 func InvalidCloudError(cloud, source string) error {
-	from := ""
-	if source != "" {
-		from = fmt.Sprintf(" (from %s)", source)
-	}
-	return fmt.Errorf("the cloud %q%s is invalid. Use aws, azure or gcp with %s, set %s = <cloud> in the profile, or pass the full endpoint with %s", cloud, from, FlagCloud, ProfileKeyCloud, FlagEndpoint)
+	return fmt.Errorf("the cloud %q (from %s) is invalid. Use aws, azure or gcp with %s, set %s = <cloud> in the profile, or pass the full endpoint with %s", cloud, source, FlagCloud, ProfileKeyCloud, FlagEndpoint)
 }
 
 // InvalidWorkspaceIDError explains how to fix a non-numeric workspace ID.
 func InvalidWorkspaceIDError(id, source string) error {
-	from := ""
-	if source != "" {
-		from = fmt.Sprintf(" (from %s)", source)
+	advice := fmt.Sprintf("Set %s in the profile to the number after ?o= in the workspace URL", ProfileKeyWorkspaceID)
+	if source == FlagWorkspaceID {
+		advice = fmt.Sprintf("Pass a numeric ID with %s, or omit it", FlagWorkspaceID)
 	}
-	return fmt.Errorf("the workspace ID %q%s must contain only digits. Pass a numeric ID with %s, set %s = <id> in the profile, or omit the ID to look it up", id, from, FlagWorkspaceID, ProfileKeyWorkspaceID)
+	return fmt.Errorf("the workspace ID %q (from %s) must contain only digits. %s", id, source, advice)
 }
 
 // EndpointFormatHint explains what a given endpoint must look like and what to
@@ -155,46 +158,48 @@ type BuiltEndpoint struct {
 	RegionSource      string
 }
 
+// workspaceIDFromUser reports whether the user gave the workspace ID, by flag or
+// profile key. A lookup or the SDK's configuration is not the user.
+func (b BuiltEndpoint) workspaceIDFromUser() bool {
+	return b.WorkspaceIDSource != workspaceIDFromLookup && b.WorkspaceIDSource != WorkspaceIDFromConfig
+}
+
+// cloudFromUser reports whether the user gave the cloud.
+func (b BuiltEndpoint) cloudFromUser() bool {
+	return b.CloudSource != cloudFromWellKnown && b.CloudSource != cloudFromMetastore
+}
+
 // regionFromUser reports whether the user gave the region.
 func (b BuiltEndpoint) regionFromUser() bool {
 	return b.RegionSource != regionFromMetastore
 }
 
 // ResolveEndpoint builds the Zerobus endpoint of the workspace w is logged in
-// to. The caller validates user-supplied IDs, clouds and regions first; this
-// function validates values returned by lookups. It looks up only missing parts.
+// to. parts holds the workspace ID, region and cloud with their sources that
+// the caller already has; empty ones are looked up. The caller validates
+// user-supplied parts first; this function validates values returned by
+// lookups. It writes the workspace ID to w.Config.WorkspaceID when that is
+// empty: auth.WorkspaceIDHeaders reads it for the well-known lookup, and the SDK
+// uses it to route the metastore call on unified hosts.
 // Workspace ID lookup and metastore lookups need workspace access. Errors are
 // exit errors: exit 10 when the endpoint can't be built or a lookup fails, exit
 // 12 when a lookup rejects the service principal's credentials, and exit 17
 // when a lookup stays unavailable.
-func ResolveEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc *http.Client, workspaceID, workspaceIDSource, region, regionSource, cloud, cloudSource string) (BuiltEndpoint, error) {
+func ResolveEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc *http.Client, parts BuiltEndpoint) (BuiltEndpoint, error) {
 	if err := checkPublicHost(w.Config.Host); err != nil {
 		return BuiltEndpoint{}, WithExit(ExitConfig, fmt.Errorf("%w. The Zerobus endpoint of such workspaces can't be built from its parts; pass the full endpoint with %s, or set %s in the profile",
 			err, FlagEndpoint, ProfileKeyEndpoint))
 	}
-	return resolveBuiltEndpoint(ctx, w, hc, workspaceID, workspaceIDSource, region, regionSource, cloud, cloudSource)
+	return resolveBuiltEndpoint(ctx, w, hc, parts)
 }
 
 // resolveBuiltEndpoint does the lookups of ResolveEndpoint for a host that
 // passed checkPublicHost. It is separate so tests can run the lookups against
 // a local test server, which checkPublicHost refuses.
-func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc *http.Client, workspaceID, workspaceIDSource, region, regionSource, cloud, cloudSource string) (BuiltEndpoint, error) {
-	b := BuiltEndpoint{
-		WorkspaceID:       workspaceID,
-		WorkspaceIDSource: workspaceIDSource,
-		Region:            region,
-		RegionSource:      regionSource,
-		Cloud:             strings.ToLower(cloud),
-		CloudSource:       cloudSource,
-	}
+func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc *http.Client, parts BuiltEndpoint) (BuiltEndpoint, error) {
+	b := parts
+	b.Cloud = strings.ToLower(parts.Cloud)
 	host := w.Config.Host
-	if b.WorkspaceID == "" && w.Config.WorkspaceID != "" {
-		b.WorkspaceID = w.Config.WorkspaceID
-		b.WorkspaceIDSource = "configuration"
-		if w.Config.Profile != "" {
-			b.WorkspaceIDSource = workspaceIDFromProfile
-		}
-	}
 	if b.WorkspaceID == "" {
 		n, err := w.CurrentWorkspaceID(ctx)
 		if err != nil {
@@ -214,7 +219,8 @@ func resolveBuiltEndpoint(ctx context.Context, w *databricks.WorkspaceClient, hc
 		b.WorkspaceID = strconv.FormatInt(n, 10)
 		b.WorkspaceIDSource = workspaceIDFromLookup
 	}
-	// WorkspaceIDHeaders reads this field for the public cloud lookup.
+	// WorkspaceIDHeaders reads this field for the well-known lookup, and the SDK
+	// uses it to route the metastore call on unified hosts.
 	if w.Config.WorkspaceID == "" {
 		w.Config.WorkspaceID = b.WorkspaceID
 	}
@@ -406,10 +412,10 @@ func rejectedCredentials(cfg *config.Config, err error) error {
 // It names the parts the endpoint was built from and what to do if one is wrong.
 func BuiltEndpointHint(b BuiltEndpoint) string {
 	check := ""
-	if b.WorkspaceIDSource == FlagWorkspaceID || b.WorkspaceIDSource == workspaceIDFromProfile {
+	if b.workspaceIDFromUser() {
 		check += fmt.Sprintf(" Check that workspace ID %s (from %s) is correct.", b.WorkspaceID, b.WorkspaceIDSource)
 	}
-	if b.CloudSource == FlagCloud || b.CloudSource == cloudFromProfile {
+	if b.cloudFromUser() {
 		check += fmt.Sprintf(" Check that cloud %s (from %s) is correct.", b.Cloud, b.CloudSource)
 	}
 	if b.regionFromUser() {

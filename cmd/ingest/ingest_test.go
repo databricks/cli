@@ -78,7 +78,7 @@ func TestRunWorkspaceIDFlagMustMatchProfile(t *testing.T) {
 	exitErr, ok := errors.AsType[*zb.ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, zb.ExitConfig, exitErr.Code)
-	assert.ErrorContains(t, err, "does not match the configured workspace ID 42")
+	assert.ErrorContains(t, err, "does not match the workspace ID 42 of the workspace configuration. Remove --workspace-id, or use a profile for workspace 1")
 }
 
 func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
@@ -99,11 +99,11 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 
 func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
-	// The endpoint that resolveEndpoint returns when the profile gives zerobus_region.
+	// The endpoint that resolveEndpoint returns when the profile gives workspace_id and zerobus_region.
 	builtEndpoint := zb.BuiltEndpoint{
 		Endpoint:          endpoint,
 		WorkspaceID:       "1",
-		WorkspaceIDSource: "profile key " + zb.ProfileKeyWorkspaceID,
+		WorkspaceIDSource: zb.ProfileKeySource(zb.ProfileKeyWorkspaceID),
 		Cloud:             "aws",
 		CloudSource:       "the workspace's public /.well-known/databricks-config",
 		Region:            "us-west-2",
@@ -182,14 +182,14 @@ func TestRunIngestResult(t *testing.T) {
 			originalResolve := resolveEndpoint
 			t.Cleanup(func() { resolveEndpoint = originalResolve })
 			resolved := false
-			resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, workspaceID, workspaceIDSource, region, regionSource, cloud, cloudSource string) (zb.BuiltEndpoint, error) {
+			resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, parts zb.BuiltEndpoint) (zb.BuiltEndpoint, error) {
 				resolved = true
-				assert.Equal(t, "1", workspaceID)
-				assert.Equal(t, "profile key workspace_id", workspaceIDSource)
-				assert.Equal(t, "us-west-2", region)
-				assert.Equal(t, "profile key zerobus_region", regionSource)
-				assert.Empty(t, cloud)
-				assert.Empty(t, cloudSource)
+				assert.Equal(t, zb.BuiltEndpoint{
+					WorkspaceID:       "1",
+					WorkspaceIDSource: "profile key workspace_id",
+					Region:            "us-west-2",
+					RegionSource:      "profile key zerobus_region",
+				}, parts)
 				return builtEndpoint, nil
 			}
 			called := false
@@ -271,13 +271,13 @@ func TestEndpointSettingsPrecedence(t *testing.T) {
 		workspaceID string
 		region      string
 		cloud       string
-		want        endpointInputs
+		want        endpointParts
 	}{
 		{
 			name:        "part flags override profile values and endpoint",
 			workspaceID: "99",
 			cloud:       "AWS",
-			want: endpointInputs{
+			want: endpointParts{
 				workspaceID:       "99",
 				workspaceIDSource: zb.FlagWorkspaceID,
 				region:            "us-west-2",
@@ -288,7 +288,7 @@ func TestEndpointSettingsPrecedence(t *testing.T) {
 		},
 		{
 			name: "profile endpoint ignores profile parts",
-			want: endpointInputs{
+			want: endpointParts{
 				endpoint:       "https://42.zerobus.us-west-2.cloud.databricks.test",
 				endpointSource: "profile key " + zb.ProfileKeyEndpoint,
 			},
@@ -296,9 +296,9 @@ func TestEndpointSettingsPrecedence(t *testing.T) {
 		{
 			name:   "region flag overrides profile endpoint",
 			region: "us-east-1",
-			want: endpointInputs{
+			want: endpointParts{
 				workspaceID:       "42",
-				workspaceIDSource: "profile key " + zb.ProfileKeyWorkspaceID,
+				workspaceIDSource: zb.ProfileKeySource(zb.ProfileKeyWorkspaceID),
 				region:            "us-east-1",
 				regionSource:      zb.FlagRegion,
 				cloud:             "azure",
@@ -308,7 +308,7 @@ func TestEndpointSettingsPrecedence(t *testing.T) {
 		{
 			name:     "endpoint flag ignores profile parts",
 			endpoint: "https://1.zerobus.us-west-2.cloud.databricks.test",
-			want: endpointInputs{
+			want: endpointParts{
 				endpoint:       "https://1.zerobus.us-west-2.cloud.databricks.test",
 				endpointSource: zb.FlagEndpoint,
 			},
@@ -317,6 +317,39 @@ func TestEndpointSettingsPrecedence(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := endpointSettings(t.Context(), cfg, tc.endpoint, tc.workspaceID, tc.region, tc.cloud)
 			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestEndpointSettingsWorkspaceIDSource(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		profile string
+		want    string
+	}{
+		{
+			name:    "workspace_id in the profile file",
+			profile: "[P]\nworkspace_id = 42\n",
+			want:    "profile key workspace_id",
+		},
+		{
+			name:    "workspace ID set by the SDK, not in the profile file",
+			profile: "[P]\nhost = https://ws.test\n",
+			want:    zb.WorkspaceIDFromConfig,
+		},
+		{
+			name:    "workspace_id in the file differs from the configuration",
+			profile: "[P]\nworkspace_id = 7\n",
+			want:    zb.WorkspaceIDFromConfig,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte(tc.profile), 0o600))
+			cfg := &config.Config{Profile: "P", ConfigFile: path, WorkspaceID: "42"}
+			got := endpointSettings(t.Context(), cfg, "", "", "", "")
+			assert.Equal(t, "42", got.workspaceID)
+			assert.Equal(t, tc.want, got.workspaceIDSource)
 		})
 	}
 }

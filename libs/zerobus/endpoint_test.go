@@ -251,10 +251,29 @@ func TestBuiltEndpointHintNamesPartSources(t *testing.T) {
 	assert.Contains(t, h, "Check that us-west-9 (from --region) is the workspace's region")
 	assert.Contains(t, h, "--endpoint")
 
+	// Lookups and the SDK's configuration are not the user's values.
+	for _, source := range []string{workspaceIDFromLookup, WorkspaceIDFromConfig} {
+		b.WorkspaceIDSource = source
+		assert.NotContains(t, BuiltEndpointHint(b), "Check that workspace ID", source)
+	}
 	b.WorkspaceIDSource = workspaceIDFromLookup
 	b.CloudSource = cloudFromWellKnown
 	b.RegionSource = regionFromMetastore
 	assert.NotContains(t, BuiltEndpointHint(b), "Check that")
+	b.CloudSource = cloudFromMetastore
+	assert.False(t, b.cloudFromUser())
+	b.WorkspaceIDSource = ProfileKeySource(ProfileKeyWorkspaceID)
+	b.CloudSource = ProfileKeySource(ProfileKeyCloud)
+	assert.True(t, b.workspaceIDFromUser())
+	assert.True(t, b.cloudFromUser())
+}
+
+func TestInvalidWorkspaceIDErrorAdviceFollowsSource(t *testing.T) {
+	flagErr := InvalidWorkspaceIDError("abc", FlagWorkspaceID)
+	assert.ErrorContains(t, flagErr, "(from --workspace-id)")
+	assert.ErrorContains(t, flagErr, "Pass a numeric ID with --workspace-id")
+	profileErr := InvalidWorkspaceIDError("abc", ProfileKeySource(ProfileKeyWorkspaceID))
+	assert.ErrorContains(t, profileErr, "Set workspace_id in the profile to the number after ?o=")
 }
 
 func TestRejectedCredentialsTextIsShared(t *testing.T) {
@@ -288,7 +307,7 @@ func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
 		w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: host, Token: "t", WorkspaceID: "1", HTTPTransport: sdkCounting})
 		require.NoError(t, err, host)
 		sdkCalls = 0
-		_, err = ResolveEndpoint(t.Context(), w, &http.Client{Transport: counting}, "", "", "us-gov-west-1", FlagRegion, "", "")
+		_, err = ResolveEndpoint(t.Context(), w, &http.Client{Transport: counting}, BuiltEndpoint{WorkspaceID: "1", WorkspaceIDSource: WorkspaceIDFromConfig, Region: "us-gov-west-1", RegionSource: FlagRegion})
 		require.Error(t, err, host)
 		assert.Contains(t, err.Error(), "pass the full endpoint with --endpoint", host)
 		exit, ok := errors.AsType[*ExitError](err)
@@ -486,9 +505,11 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 		wantID            string
 	}{
 		{
-			name:        "ID in the profile: no Me call",
-			workspaceID: "42",
-			wantID:      "42",
+			name:             "ID from the configuration: no Me call",
+			workspaceID:      "42",
+			inputWorkspaceID: "42",
+			inputSource:      WorkspaceIDFromConfig,
+			wantID:           "42",
 		},
 		{
 			name:             "ID from the flag: no Me call",
@@ -536,7 +557,7 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 					}, nil
 				})}
 			}
-			b, err := resolveBuiltEndpoint(t.Context(), w, hc, c.inputWorkspaceID, c.inputSource, "us-west-2", FlagRegion, "", "")
+			b, err := resolveBuiltEndpoint(t.Context(), w, hc, BuiltEndpoint{WorkspaceID: c.inputWorkspaceID, WorkspaceIDSource: c.inputSource, Region: "us-west-2", RegionSource: FlagRegion})
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.ErrorContains(t, err, c.wantErr)
@@ -651,7 +672,7 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 			if c.canceled {
 				cancel()
 			}
-			_, err := resolveBuiltEndpoint(ctx, w, srv.Client(), "", "", "", "", "", "")
+			_, err := resolveBuiltEndpoint(ctx, w, srv.Client(), BuiltEndpoint{WorkspaceID: c.workspaceID, WorkspaceIDSource: WorkspaceIDFromConfig})
 			if c.canceled {
 				// A canceled run keeps its own error, with no configuration exit code.
 				require.ErrorIs(t, err, context.Canceled)
@@ -692,7 +713,7 @@ func TestResolveBuiltEndpointCloud(t *testing.T) {
 				pathSummary:   replyWith(http.StatusOK, `{"cloud":"azure"}`),
 			})
 			w := lookupClient(t, srv.URL, "")
-			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "", "us-west-2", FlagRegion, "", "")
+			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), BuiltEndpoint{Region: "us-west-2", RegionSource: FlagRegion})
 			require.NoError(t, err)
 			assert.Equal(t, c.wantEndpoint, b.Endpoint)
 			assert.Equal(t, c.wantSummary, hasLookup(*calls, pathSummary))
@@ -719,7 +740,14 @@ func TestResolveBuiltEndpointSkipsLookupsWhenAllPartsAreKnown(t *testing.T) {
 		wellKnownCalls++
 		return nil, errors.New("unexpected public cloud lookup")
 	})}
-	b, err := resolveBuiltEndpoint(t.Context(), w, hc, "42", FlagWorkspaceID, "us-west-2", FlagRegion, "aws", FlagCloud)
+	b, err := resolveBuiltEndpoint(t.Context(), w, hc, BuiltEndpoint{
+		WorkspaceID:       "42",
+		WorkspaceIDSource: FlagWorkspaceID,
+		Region:            "us-west-2",
+		RegionSource:      FlagRegion,
+		Cloud:             "aws",
+		CloudSource:       FlagCloud,
+	})
 	require.NoError(t, err)
 	assert.Equal(t, "https://42.zerobus.us-west-2.cloud.databricks.com", b.Endpoint)
 	assert.Equal(t, "42", w.Config.WorkspaceID)
@@ -743,7 +771,7 @@ func TestResolveBuiltEndpointCloudSkipsWellKnownLookup(t *testing.T) {
 			Request:    r,
 		}, nil
 	})}
-	b, err := resolveBuiltEndpoint(t.Context(), w, hc, "", "", "", "", "aws", FlagCloud)
+	b, err := resolveBuiltEndpoint(t.Context(), w, hc, BuiltEndpoint{WorkspaceID: "42", WorkspaceIDSource: WorkspaceIDFromConfig, Cloud: "aws", CloudSource: FlagCloud})
 	require.NoError(t, err)
 	assert.Equal(t, "https://42.zerobus.us-west-2.cloud.databricks.com", b.Endpoint)
 	assert.True(t, hasLookup(*calls, pathSummary))
@@ -797,7 +825,7 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			srv, _ := newLookupServer(t, routes)
 			// The workspace ID is in the profile, so only the region and cloud lookups run.
 			w := lookupClient(t, srv.URL, "42")
-			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "", "", "", "", "")
+			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), BuiltEndpoint{WorkspaceID: "42", WorkspaceIDSource: WorkspaceIDFromConfig})
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.ErrorContains(t, err, c.wantErr)

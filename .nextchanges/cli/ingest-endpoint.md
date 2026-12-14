@@ -1,1 +1,1 @@
-* Add the `--workspace-id` and `--cloud` flags and the `zerobus_cloud` profile key to `databricks ingest`; set `workspace_id`, `zerobus_region` and `zerobus_cloud` to avoid endpoint lookups. ([#8721](https://github.com/databricks/cli/pull/8721))
+* Add the `--workspace-id`, `--region` and `--cloud` flags and the `zerobus_region` and `zerobus_cloud` profile keys to `databricks ingest`; the workspace ID, cloud and metastore lookups are skipped for each part that is given. ([#8721](https://github.com/databricks/cli/pull/8721))
