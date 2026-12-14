@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -854,6 +855,60 @@ func TestStreamBricklensWaitingLineAfterFailureSummary(t *testing.T) {
 			}
 			assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
 			assert.Equal(t, []int{1 + bricklensTerminalEmptyPolls}, got.linePolls)
+		})
+	}
+}
+
+// reversedLogPage returns page's records newest first, as the tail request
+// returns them.
+func reversedLogPage(t *testing.T, page string) string {
+	t.Helper()
+	var resp struct {
+		LogRecords []json.RawMessage `json:"log_records"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(page), &resp))
+	slices.Reverse(resp.LogRecords)
+	out, err := json.Marshal(resp)
+	require.NoError(t, err)
+	return string(out)
+}
+
+func TestStreamBricklensWaitingLineAfterSummaryInAttachTail(t *testing.T) {
+	// Attaching to a running attempt (air logs --follow) prints the initial
+	// tail first. When that tail ends in the attempt's summary, the summary
+	// counts as if a poll had emitted it. Log request 1 is the tail and 2 the
+	// baseline page; polls 2-4 are quiet and RUNNING, and the run turns
+	// terminal after that. max_retries is unknown, as for air logs --follow.
+	tests := []struct {
+		name     string
+		summary  string
+		wantLine bool
+	}{
+		{
+			name:     "success summary",
+			summary:  summaryRecords,
+			wantLine: true,
+		},
+		{
+			name:    "failure summary that may be retried",
+			summary: failureSummaryRecords,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			srv := summaryStreamServer(t, terminalAfter(4), []string{reversedLogPage(t, tt.summary), emptyLogPage}, &logRequests)
+
+			got := streamWaitingLineTestWith(t, srv, logRequest{boundInitialLogs: true}, &logRequests)
+
+			assert.True(t, got.ok)
+			assert.True(t, strings.HasSuffix(got.stdout, "================================\n"), "the tail ends in the summary: %q", got.stdout)
+			if !tt.wantLine {
+				assert.Empty(t, got.stderr)
+				return
+			}
+			assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+			assert.Equal(t, []int{2 + bricklensTerminalEmptyPolls}, got.linePolls, "printed at the third quiet poll after the tail")
 		})
 	}
 }
