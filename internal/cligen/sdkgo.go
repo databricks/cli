@@ -222,6 +222,12 @@ type modularPlanner struct {
 	// hooks gives, for a service, the file that registers each of its methods' override
 	// hooks, keyed by the method's camel name.
 	hooks map[*ServiceJSON]map[string]string
+
+	// fieldMasks takes a field mask that sdkgo.SetFieldMask sets from the classic
+	// command's string. It is off until a known difference with a case records that
+	// sdk-go sorts, deduplicates and checks the paths, which the classic command sends as
+	// given.
+	fieldMasks bool
 }
 
 func newModularPlanner(
@@ -453,7 +459,7 @@ func (p *modularPlanner) planCall(
 		case isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
 			plan.Required = append(plan.Required, fp)
-		case fp.Climod.Type == sdkgo.JSONTypeFieldMask:
+		case p.fieldMasks && fp.Climod.Type == sdkgo.JSONTypeFieldMask:
 			// The classic SDK sends a field mask that nothing sets as "".
 			plan.Required = append(plan.Required, fp)
 		}
@@ -523,8 +529,8 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 
 // planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field:
 // a flag of pflag, flags.PtrVar and fmt.Sscan then parse it as the classic command does.
-// It also takes an sdk-go field mask that cli_v1 holds as a field mask or a string, which
-// sdkgo.SetFieldMask sets from the string, and leaves its Go type empty.
+// It also plans an sdk-go field mask that cli_v1 holds as a field mask or a string with
+// planFieldMask.
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
@@ -532,7 +538,7 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 			return reason
 		}
 		if e.IsFieldMask {
-			return ""
+			return p.planFieldMask(fp)
 		}
 		return classicOnlyf(
 			"request field %s is a %s, %s", fp.Field.Name, fp.Climod.Type, wellKnownUnparsed)
@@ -545,7 +551,7 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeFieldMask {
-		return ""
+		return p.planFieldMask(fp)
 	}
 	sdkGo := goType(fp.Climod)
 	if classic == "" || classic != sdkGo {
@@ -558,10 +564,21 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
+// planFieldMask takes fp's sdk-go field mask, which sdkgo.SetFieldMask sets from the
+// classic command's string and which has no Go type of its own, when p takes field masks.
+func (p *modularPlanner) planFieldMask(fp *FieldPlan) classicOnly {
+	if !p.fieldMasks {
+		return classicOnlyf("request field %s is a field_mask, whose paths sdk-go sorts, "+
+			"deduplicates and checks against its message, "+
+			"while the classic command sends them as given", fp.Field.Name)
+	}
+	return ""
+}
+
 // wellKnownUnparsed ends the reason of a command whose input is a timestamp or a
 // duration, or whose flag is a field mask that the classic command parses in RunE.
-// sdk-go's types for them are core/types.Time, Duration and FieldMask[T], which the
-// modular commands parse from a string only for a field mask's argument or string flag.
+// sdk-go's types for them are core/types.Time, Duration and FieldMask[T]; of them, the
+// modular commands set only a field mask from a string, with planFieldMask.
 const wellKnownUnparsed = "which the modular path doesn't parse yet"
 
 // planEnum sets fp's Go type to its sdk-go enum, when the sdk-go field holds an enum

@@ -723,10 +723,11 @@ func fieldMask(goName string) *sdkgo.Field {
 	return &sdkgo.Field{Go: goName, Pointer: true, Type: sdkgo.JSONTypeFieldMask}
 }
 
-// fieldMaskPlanner is testPlanner with an UpdateWidget method, whose update_mask and
-// clear_mask sdk-go holds as field masks.
+// fieldMaskPlanner is testPlanner that takes field masks, with an UpdateWidget method,
+// whose update_mask and clear_mask sdk-go holds as field masks.
 func fieldMaskPlanner() *modularPlanner {
 	p := testPlanner()
+	p.fieldMasks = true
 	p.climod.Schemas["widgets/v1.UpdateWidgetRequest"] = &sdkgo.Schema{
 		Fields: map[string]*sdkgo.Field{
 			"id":          str("Id"),
@@ -813,6 +814,27 @@ func TestPlanRefusesAFieldMask(t *testing.T) {
 		change  func(*modularPlanner, *MethodJSON)
 		classic classicOnly
 	}{
+		{
+			name: "a positional field mask of a planner that doesn't take field masks",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				p.fieldMasks = false
+				m.AllFields = slices.DeleteFunc(m.AllFields, func(f *FieldJSON) bool {
+					return f.Name == "clear_mask"
+				})
+			},
+			classic: "positional argument update_mask: request field update_mask " +
+				"is a field_mask, whose paths sdk-go sorts, deduplicates and checks " +
+				"against its message, while the classic command sends them as given",
+		},
+		{
+			name: "a string flag of a planner that doesn't take field masks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.fieldMasks = false
+			},
+			classic: "request field clear_mask is a field_mask, whose paths sdk-go " +
+				"sorts, deduplicates and checks against its message, " +
+				"while the classic command sends them as given",
+		},
 		{
 			name: "a flag that the classic command parses as a field mask",
 			change: func(_ *modularPlanner, m *MethodJSON) {
