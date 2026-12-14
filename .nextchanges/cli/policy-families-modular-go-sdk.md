@@ -1,1 +1,1 @@
-* Experimental: with `DATABRICKS_CLI_GO_SDK=modular`, `policy-families get` and `list` send their requests through the modular Go SDK (`github.com/databricks/sdk-go`). Unset or `legacy`, they use the classic SDK, and their output is unchanged. ([#8830](https://github.com/databricks/cli/pull/8830))
+* Support the modular Go SDK (`github.com/databricks/sdk-go`) in `policy-families get` and `list` with `DATABRICKS_CLI_GO_SDK=modular` (experimental). Unset or `legacy`, they keep the classic SDK and their output. ([#8830](https://github.com/databricks/cli/pull/8830))
