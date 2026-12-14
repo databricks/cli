@@ -1,0 +1,1 @@
+Badness = '''--json '{"scope": "stray-brace"}} {"scope_backend_type": "AZURE_KEYVAULT"}' creates a DATABRICKS-backed scope: the JSON loader stops at the stray "}" and silently drops what follows it, so scope_backend_type never reaches the request. The CLI should reject the input as invalid JSON, as encoding/json does ("invalid character '}' after top-level value").'''
