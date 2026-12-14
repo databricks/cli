@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/render"
 	"github.com/databricks/cli/cmd/bundle/utils"
@@ -16,7 +18,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
+// renderJsonOutput writes the configuration as JSON. withVariableOrigins adds the
+// __variable_origins key, which only summary exposes.
+func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins bool) error {
 	if b == nil {
 		return nil
 	}
@@ -28,7 +32,19 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
 	if err != nil {
 		return err
 	}
-	buf, err := json.MarshalIndent(converted.AsAny(), "", "  ")
+	tree := converted.AsAny()
+	if withVariableOrigins {
+		origins, err := variableOriginsOutput(b)
+		if err != nil {
+			return err
+		}
+		m, ok := tree.(map[string]any)
+		if !ok {
+			return errors.New("configuration root is not a map")
+		}
+		m["__variable_origins"] = origins
+	}
+	buf, err := json.MarshalIndent(tree, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -36,6 +52,42 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
 	_, _ = out.Write(buf)
 	_, _ = out.Write([]byte{'\n'})
 	return nil
+}
+
+// variableOriginsOutput returns the recorded variable origins with file paths relative
+// to the bundle root, the same form __locations uses.
+func variableOriginsOutput(b *bundle.Bundle) (map[string]variable.Provenance, error) {
+	out := map[string]variable.Provenance{}
+	for name, p := range b.Config.VariableProvenance() {
+		winner, err := relativeOrigin(b.BundleRootPath, p.Winner)
+		if err != nil {
+			return nil, err
+		}
+		prov := variable.Provenance{Winner: winner}
+		if p.ReplacedDefault != nil {
+			rel, err := filepath.Rel(b.BundleRootPath, p.ReplacedDefault.File)
+			if err != nil {
+				return nil, err
+			}
+			replaced := *p.ReplacedDefault
+			replaced.File = filepath.ToSlash(rel)
+			prov.ReplacedDefault = &replaced
+		}
+		out[name] = prov
+	}
+	return out, nil
+}
+
+func relativeOrigin(root string, o variable.Origin) (variable.Origin, error) {
+	if o.File == "" {
+		return o, nil
+	}
+	rel, err := filepath.Rel(root, o.File)
+	if err != nil {
+		return o, err
+	}
+	o.File = filepath.ToSlash(rel)
+	return o, nil
 }
 
 func newValidateCommand() *cobra.Command {
@@ -83,7 +135,7 @@ Please run this command before deploying to ensure configuration quality.`,
 		}
 
 		if root.OutputType(cmd) == flags.OutputJSON {
-			err1 := renderJsonOutput(cmd, b)
+			err1 := renderJsonOutput(cmd, b, false)
 			if err1 != nil {
 				return err1
 			}
