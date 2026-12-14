@@ -9,11 +9,16 @@
 === a link that was already used
 
 >>> musterr [CLI] recipient-activation retrieve-token [ACTIVATION_TOKEN]
-Error: Activation token [ACTIVATION_TOKEN] does not exist or was already used.
+Error: Activation nonce not found. The activation link you used is invalid or has expired. Regenerate the activation link and try again.
 
-=== a token that expires, given by its whole activation URL
+=== a whole activation link, which names no API, as on dogfood
 
->>> [CLI] recipient-activation retrieve-token [DATABRICKS_URL]/delta_sharing/retrieve_config.html?[EXPIRING_ACTIVATION_TOKEN]
+>>> musterr [CLI] recipient-activation retrieve-token [DATABRICKS_URL]/delta_sharing/retrieve_config.html?[EXPIRING_ACTIVATION_TOKEN]
+Error: No API found for 'GET /unity-catalog/public/data_sharing_activation/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html'
+
+=== a token that expires
+
+>>> [CLI] recipient-activation retrieve-token [EXPIRING_ACTIVATION_TOKEN]
 {
   "bearerToken": "bearer-[UUID][2]",
   "endpoint": "[DATABRICKS_URL]/api/2.0/delta-sharing/metastores/[UUID][1]",
@@ -38,4 +43,8 @@ Error: Activation token [ACTIVATION_TOKEN] does not exist or was already used.
   "q": {
     "[EXPIRING_ACTIVATION_TOKEN]?": ""
   }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/[EXPIRING_ACTIVATION_TOKEN]"
 }

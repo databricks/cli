@@ -29,28 +29,44 @@ func TestRecipientRetrieveTokenWithoutCredentials(t *testing.T) {
 }
 
 func TestActivationToken(t *testing.T) {
+	request := Request{Vars: map[string]string{"activation_url": "abc"}, URL: &url.URL{}}
+
+	token, errResponse := activationToken(request)
+
+	assert.Nil(t, errResponse)
+	assert.Equal(t, "abc", token)
+}
+
+func TestActivationTokenOfWholeLink(t *testing.T) {
+	const prefix = "/api/2.1/unity-catalog/public/data_sharing_activation"
 	for _, tt := range []struct {
-		name     string
-		value    string
-		rawQuery string
+		name  string
+		value string
 	}{
 		{
-			name:  "the token",
-			value: "abc",
+			name:  "the link as the classic SDK sends it, its token starting the query",
+			value: "http:/host.test/delta_sharing/retrieve_config.html",
 		},
 		{
-			name:  "the link with its token in the path",
-			value: "http://host.test/delta_sharing/retrieve_config.html?abc",
-		},
-		{
-			name:     "the link sent unescaped, with its token starting the query",
-			value:    "http:/host.test/delta_sharing/retrieve_config.html",
-			rawQuery: "abc?",
+			name:  "the link as sdk-go sends it, with its token in the path",
+			value: "http:/host.test/delta_sharing/retrieve_config.html?abc",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			request := Request{Vars: map[string]string{"activation_url": tt.value}, URL: &url.URL{RawQuery: tt.rawQuery}}
-			assert.Equal(t, "abc", activationToken(request))
+			request := Request{
+				Method: "GET",
+				Vars:   map[string]string{"activation_url": tt.value},
+				URL:    &url.URL{Path: prefix + "/" + tt.value},
+			}
+
+			_, errResponse := activationToken(request)
+
+			require.NotNil(t, errResponse)
+			assert.Equal(t, http.StatusNotFound, errResponse.StatusCode)
+			assert.Equal(t, map[string]string{
+				"error_code": "ENDPOINT_NOT_FOUND",
+				"message":    "No API found for 'GET /unity-catalog/public/data_sharing_activation/" + tt.value + "'",
+			}, errResponse.Body)
 		})
 	}
 }

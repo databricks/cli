@@ -1,14 +1,15 @@
 
 >>> [CLI] recipient-activation get-activation-url-info [ACTIVATION_TOKEN]
 
-=== the activation URL, which the command takes as well as its token
+=== a whole activation link, which names no API, as on dogfood
 
->>> [CLI] recipient-activation get-activation-url-info [DATABRICKS_URL]/delta_sharing/retrieve_config.html?[ACTIVATION_TOKEN]
+>>> musterr [CLI] recipient-activation get-activation-url-info [DATABRICKS_URL]/delta_sharing/retrieve_config.html?[ACTIVATION_TOKEN]
+Error: No API found for 'GET /unity-catalog/public/data_sharing_activation_info/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html'
 
 === a token that names no activation link
 
 >>> musterr [CLI] recipient-activation get-activation-url-info unknown-token
-Error: Activation token unknown-token does not exist or was already used.
+Error: Activation nonce not found. The activation link you used is invalid or has expired. Regenerate the activation link and try again.
 
 === Recorded requests
 
