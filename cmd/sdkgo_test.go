@@ -165,6 +165,22 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 	// is set.
 	assert.Equal(t, jsonArgsErrors(t, "legacy"), jsonArgsErrors(t, "modular"))
 	assert.ElementsMatch(t, []string{
+		"account federation-policy create",
+		"account federation-policy delete",
+		"account federation-policy get",
+		"account federation-policy list",
+		"account network-connectivity create-network-connectivity-configuration",
+		"account network-connectivity create-private-endpoint-rule",
+		"account network-connectivity delete-network-connectivity-configuration",
+		"account network-connectivity delete-private-endpoint-rule",
+		"account network-connectivity get-network-connectivity-configuration",
+		"account network-connectivity get-private-endpoint-rule",
+		"account network-connectivity list-network-connectivity-configurations",
+		"account network-connectivity list-private-endpoint-rules",
+		"account service-principal-federation-policy create",
+		"account service-principal-federation-policy delete",
+		"account service-principal-federation-policy get",
+		"account service-principal-federation-policy list",
 		"cluster-policies create",
 		"cluster-policies delete",
 		"cluster-policies edit",

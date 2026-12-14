@@ -1,0 +1,9 @@
+[[Server]]
+Pattern = "POST /api/2.0/accounts/abc-123/network-connectivity-configs"
+Response.Body = '''
+{
+  "network_connectivity_config_id": "ncc-1",
+  "name": "ncc-name",
+  "region": "westeurope"
+}
+'''

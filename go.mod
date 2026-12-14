@@ -18,9 +18,11 @@ require (
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
 	github.com/databricks/databricks-sdk-go v0.209.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
+	github.com/databricks/sdk-go/authentication v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
 	github.com/databricks/sdk-go/files v0.13.0 // Apache-2.0
+	github.com/databricks/sdk-go/networking v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.4.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.18.0 // Apache-2.0
 	github.com/google/jsonschema-go v0.4.3 // MIT
