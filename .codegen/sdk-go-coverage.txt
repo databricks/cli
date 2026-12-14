@@ -309,11 +309,11 @@ ai-search scan-index: modular
 ai-search sync-index: modular
 ai-search update-endpoint: classic-only: path parameter name is endpoint.name in sdk-go
 ai-search upsert-data: modular
-alerts create: modular
+alerts create: classic-only: sdk-go's alerts/v1.AlertOperand stands for classic messages with different fields
 alerts delete: modular
 alerts get: modular
 alerts list: modular
-alerts update: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+alerts update: classic-only: sdk-go's alerts/v1.AlertOperand stands for classic messages with different fields
 alerts-legacy create: classic-only: no sdk-go method for POST /api/2.0/preview/sql/alerts
 alerts-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview/sql/alerts/{}
 alerts-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts/{}
