@@ -1,0 +1,96 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "line-break",
+    "script": "ZWNobyBmaXJz\ndCBsaW5l"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "nonzero-bits",
+    "script": "ZWNobyBoaR=="
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
+  "body": {
+    "name": "update-line-break",
+    "script": "ZWNobyBmaXJz\ndCBsaW5l"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-space",
+    "script": "ZWNo byBoaQ=="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "unpadded",
+    "script": "ZWNobyBoaQ"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "url-safe",
+    "script": "ZWNobyB-Pn4_"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "text",
+    "script": "echo hi"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "empty",
+    "script": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
+  "body": {
+    "name": "update-empty",
+    "script": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-line-break",
+    "script": "ZWN\nobyBoaQ=="
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
+  "body": {
+    "name": "json-empty",
+    "script": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
+  "body": {
+    "name": "json-missing",
+    "script": ""
+  }
+}

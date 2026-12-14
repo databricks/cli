@@ -272,15 +272,15 @@ ai-functions create-batch: modular
 ai-functions get-batch: modular
 ai-functions list-batches: modular
 ai-gateway create-mcp-service-user-mapped-credential: modular
-ai-gateway create-mcp-service: modular
-ai-gateway create-model-provider-service: modular
-ai-gateway create-model-service: modular
-ai-gateway create-skill: modular
+ai-gateway create-mcp-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway create-model-provider-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway create-model-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway create-skill: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
 ai-gateway delete-mcp-service-user-mapped-credential: modular
-ai-gateway delete-mcp-service: classic-only: request field etag is bytes in sdk-go, which writes canonical base64, and the server takes other base64 text that the classic command sends as given
-ai-gateway delete-model-provider-service: classic-only: request field etag is bytes in sdk-go, which writes canonical base64, and the server takes other base64 text that the classic command sends as given
-ai-gateway delete-model-service: classic-only: request field etag is bytes in sdk-go, which writes canonical base64, and the server takes other base64 text that the classic command sends as given
-ai-gateway delete-skill: classic-only: request field etag is bytes in sdk-go, which writes canonical base64, and the server takes other base64 text that the classic command sends as given
+ai-gateway delete-mcp-service: modular
+ai-gateway delete-model-provider-service: modular
+ai-gateway delete-model-service: modular
+ai-gateway delete-skill: modular
 ai-gateway finalize-skill: modular
 ai-gateway get-mcp-service-user-mapped-credential: modular
 ai-gateway get-mcp-service: modular
@@ -347,7 +347,7 @@ apps set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permission
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
 apps update-app-deployment-scan-finding: classic-only: path parameter name is app_deployment_scan_finding.name in sdk-go
-apps update-app-thumbnail: modular
+apps update-app-thumbnail: classic-only: --json field app_thumbnail.thumbnail is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
 apps update-space: classic-only: path parameter name is space.name in sdk-go
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
@@ -703,11 +703,11 @@ git-credentials delete: classic-only: path parameter credential_id is id in sdk-
 git-credentials get: classic-only: path parameter credential_id is id in sdk-go
 git-credentials list: modular
 git-credentials update: classic-only: path parameter credential_id is id in sdk-go
-global-init-scripts create: classic-only: positional argument script: request field script is bytes in sdk-go, which writes canonical base64, and the server takes other base64 text that the classic command sends as given
+global-init-scripts create: modular
 global-init-scripts delete: modular
 global-init-scripts get: classic-only: response field script isn't in sdk-go's globalinitscripts/v2.GlobalInitScriptDetails
 global-init-scripts list: modular
-global-init-scripts update: classic-only: positional argument script: request field script is bytes in sdk-go, which writes canonical base64, and the server takes other base64 text that the classic command sends as given
+global-init-scripts update: modular
 grants get-effective: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants get: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants list-effective: classic-only: response field effective_privilege_assignments[*].privileges[*].inherited_from_type is an enum in the classic SDK and string in sdk-go

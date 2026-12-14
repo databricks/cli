@@ -4,9 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/internal/clijson"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -311,6 +313,80 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Nil(t, plan.Prompt)
 }
 
+// withBase64Fields gives m, a create command of p, the flag --etag and the positional
+// argument script on string fields of the classic SDK that sdk-go holds as bytes, with a
+// decoder for each.
+func withBase64Fields(p *modularPlanner, m *MethodJSON) {
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["etag"] = &sdkgo.Field{Go: "Etag", Type: sdkgo.JSONTypeBytes}
+	fields["script"] = &sdkgo.Field{Go: "Script", Type: sdkgo.JSONTypeBytes}
+	classicFields := p.classic["compute.CreateWidget"].Fields
+	classicFields["etag"] = &clijson.SchemaFieldJSON{}
+	classicFields["script"] = &clijson.SchemaFieldJSON{}
+	p.base64Decoders = map[string]string{
+		"widgets/v1.CreateWidgetRequest.etag":   "DecodeBase64OrBase64URL",
+		"widgets/v1.CreateWidgetRequest.script": "DecodeJacksonBase64",
+	}
+	script := &FieldJSON{
+		Name:               "script",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{IsString: true},
+	}
+	etag := &FieldJSON{Name: "etag", Entity: &EntityJSON{IsString: true}}
+	m.AllFields = append(m.AllFields, etag, script)
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, script)
+}
+
+func TestPlanDecodesBase64IntoABytesField(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	withBase64Fields(p, m)
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+
+	etag := plan.Flags[len(plan.Flags)-1]
+	assert.Equal(t, "etag", etag.Name)
+	assert.Equal(t, "Etag", etag.Climod.Go)
+	assert.Equal(t, FlagBase64, etag.Kind)
+	assert.Equal(t, "[]byte", etag.GoType)
+	assert.Equal(t, "DecodeBase64OrBase64URL", etag.Decoder)
+
+	require.Len(t, plan.Args, 2)
+	assert.Equal(t, "Script", plan.Args[1].Climod.Go)
+	assert.Equal(t, "[]byte", plan.Args[1].GoType)
+	assert.Equal(t, "DecodeJacksonBase64", plan.Args[1].Decoder)
+
+	// The command sets the required owner to its zero value, as the classic SDK sends it,
+	// and refuses an empty script, which sdk-go leaves out.
+	require.Len(t, plan.Required, 1)
+	assert.Equal(t, "Owner", plan.Required[0].Climod.Go)
+	require.Len(t, plan.RequiredBytes, 1)
+	assert.Equal(t, "Script", plan.RequiredBytes[0].Climod.Go)
+	assert.Equal(t, "[]byte", plan.RequiredBytes[0].GoType)
+}
+
+// TestBase64DecodersNameBytesFields checks that each key of base64Decoders names a bytes
+// field of climod's cli.json and each value a decoder of libs/flags, so that a renamed
+// message or function doesn't drop a command back to classic-only or break its build.
+func TestBase64DecodersNameBytesFields(t *testing.T) {
+	doc, err := parseClimod("../../.codegen/climod/.codegen/cli.json")
+	require.NoError(t, err)
+	decoders := map[string]func(string) ([]byte, error){
+		"DecodeBase64OrBase64URL": flags.DecodeBase64OrBase64URL,
+		"DecodeJacksonBase64":     flags.DecodeJacksonBase64,
+	}
+	for key, decoder := range base64Decoders {
+		dot := strings.LastIndex(key, ".")
+		schema := doc.Schemas[key[:dot]]
+		require.NotNil(t, schema, key)
+		f := schema.Fields[key[dot+1:]]
+		require.NotNil(t, f, key)
+		assert.Equal(t, sdkgo.JSONTypeBytes, f.Type, key)
+		assert.Contains(t, decoders, decoder, key)
+	}
+}
+
 func TestPlanListsTheOnlyListFieldOfAResponse(t *testing.T) {
 	plan, reason := testPlanner().plan(testService(), listWidgets())
 	require.Empty(t, reason)
@@ -561,27 +637,54 @@ func TestPlanReasons(t *testing.T) {
 				"and int64 in sdk-go",
 		},
 		{
-			name: "a flag that sdk-go holds as bytes",
-			change: func(p *modularPlanner, _ *MethodJSON) {
+			name: "a flag that sdk-go holds as bytes without a decoder",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				m.CanUseJson = false
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
 			},
-			classic: "request field name is bytes in sdk-go, which writes canonical base64, " +
-				"and the server takes other base64 text that the classic command sends as given",
+			classic: "request field name is bytes in sdk-go, " +
+				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
-			name: "a positional argument that sdk-go holds as bytes",
-			change: func(p *modularPlanner, _ *MethodJSON) {
+			name: "a positional argument that sdk-go holds as bytes without a decoder",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				m.CanUseJson = false
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["id"] = &sdkgo.Field{Go: "Id", Type: sdkgo.JSONTypeBytes}
 			},
 			classic: "positional argument id: request field id is bytes in sdk-go, " +
-				"which writes canonical base64, " +
-				"and the server takes other base64 text that the classic command sends as given",
+				"and cligen doesn't know which base64 text its server takes",
+		},
+		{
+			name: "a --json field that sdk-go holds as bytes without a decoder",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.Part"].Fields
+				fields["label"] = &sdkgo.Field{Go: "Label", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "--json field parts[*].label is bytes in sdk-go, " +
+				"and cligen doesn't know which base64 text its server takes",
+		},
+		{
+			name: "a --json list of bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.Part"].Fields
+				fields["label"] = &sdkgo.Field{
+					Go:    "Label",
+					Type:  sdkgo.JSONTypeArray,
+					Items: sdkgo.JSONTypeBytes,
+				}
+				p.base64Decoders = map[string]string{
+					"widgets/v1.Part.label": "DecodeJacksonBase64",
+				}
+			},
+			classic: "--json field parts[*].label is bytes in sdk-go, " +
+				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
 			name: "an int that sdk-go holds as bytes",
-			change: func(p *modularPlanner, _ *MethodJSON) {
+			change: func(p *modularPlanner, m *MethodJSON) {
+				m.CanUseJson = false
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["size"] = &sdkgo.Field{Go: "Size", Type: sdkgo.JSONTypeBytes}
 			},

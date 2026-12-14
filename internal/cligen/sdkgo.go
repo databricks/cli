@@ -121,6 +121,11 @@ type ModularPlan struct {
 	Args     []FieldPlan
 	Required []FieldPlan
 
+	// RequiredBytes are the required bytes fields of the body, which the classic SDK
+	// sends as "" when they are empty, and which sdk-go leaves out of the request then, so
+	// the command refuses to send them empty.
+	RequiredBytes []FieldPlan
+
 	// List is how a paginated command iterates over its items, and Prompt how its name
 	// prompt lists names; each is nil for a command without one.
 	List   *ListPlan
@@ -136,11 +141,16 @@ type FieldPlan struct {
 	// the request.
 	InBody bool
 
-	// Climod is the field in climod's schema of the message that holds it.
+	// Schema is the climod key of the message that holds the field, and Climod is the
+	// field in its schema.
+	Schema string
 	Climod *sdkgo.Field
 
-	// GoType is the field's Go type, a scalar type or the climod key of an enum.
-	GoType string
+	// GoType is the field's Go type, a scalar type, bytesGoType or the climod key of an
+	// enum. Decoder is the libs/flags function that decodes the base64 text of a bytes
+	// field.
+	GoType  string
+	Decoder string
 }
 
 // FlagKind is how a flag sets its field.
@@ -155,6 +165,9 @@ const (
 
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
+
+	// FlagBase64 sets a bytes field through flags.Base64Var.
+	FlagBase64
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -217,6 +230,9 @@ type modularPlanner struct {
 	// hooks gives, for a service, the file that registers each of its methods' override
 	// hooks, keyed by the method's camel name.
 	hooks map[*ServiceJSON]map[string]string
+
+	// base64Decoders is the package's base64Decoders, which tests replace.
+	base64Decoders map[string]string
 }
 
 func newModularPlanner(
@@ -228,7 +244,13 @@ func newModularPlanner(
 	for _, m := range doc.Methods {
 		byKey[m.JoinKey] = m
 	}
-	return &modularPlanner{climod: doc, classic: classic, byKey: byKey, hooks: hooks}
+	return &modularPlanner{
+		climod:         doc,
+		classic:        classic,
+		byKey:          byKey,
+		hooks:          hooks,
+		base64Decoders: base64Decoders,
+	}
 }
 
 // findOverrideHooks returns the override hooks that the hand-written files next to each
@@ -384,6 +406,9 @@ func (p *modularPlanner) planCall(
 		if reason := p.missing("request", classicKey, bodySchema); reason != "" {
 			return nil, reason
 		}
+		if reason := p.undecodedJSONBytes(bodySchema, "", map[string]bool{}); reason != "" {
+			return nil, reason
+		}
 		plan.JSONSchema = bodySchema
 	}
 
@@ -400,7 +425,7 @@ func (p *modularPlanner) planCall(
 			return FieldPlan{}, classicOnlyf("request field %s isn't in sdk-go's %s",
 				f.Name, schema)
 		}
-		return FieldPlan{Field: f, InBody: inBody, Climod: mf}, ""
+		return FieldPlan{Field: f, InBody: inBody, Schema: schema, Climod: mf}, ""
 	}
 
 	for _, f := range slices.Concat(m.FieldFlags(), m.PaginationFlags()) {
@@ -441,9 +466,16 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		if fp.Climod.Pointer && fp.Climod.OneofVariant == "" && isScalar(fp.Climod) {
+		if fp.Climod.OneofVariant != "" {
+			continue
+		}
+		switch {
+		case fp.Climod.Pointer && isScalar(fp.Climod):
 			fp.GoType = goType(fp.Climod)
 			plan.Required = append(plan.Required, fp)
+		case fp.Climod.Type == sdkgo.JSONTypeBytes:
+			fp.GoType = bytesGoType
+			plan.RequiredBytes = append(plan.RequiredBytes, fp)
 		}
 	}
 
@@ -497,9 +529,13 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if reason := p.planScalar(&flag.FieldPlan); reason != "" {
 			return flag, reason
 		}
-		flag.Kind = FlagValue
-		if mf.Pointer {
+		switch {
+		case flag.GoType == bytesGoType:
+			flag.Kind = FlagBase64
+		case mf.Pointer:
 			flag.Kind = FlagPtr
+		default:
+			flag.Kind = FlagValue
 		}
 	}
 	return flag, ""
@@ -507,6 +543,8 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 
 // planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field:
 // a flag of pflag, flags.PtrVar and fmt.Sscan then parse it as the classic command does.
+// A bytes field of cli_v1's string field gets bytesGoType and its decoder from
+// base64Decoders.
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
@@ -524,8 +562,13 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes {
-		return classicOnlyf("request field %s is bytes in sdk-go, %s",
-			fp.Field.Name, base64Unsent)
+		fp.Decoder = p.base64Decoders[fp.Schema+"."+fp.Field.Name]
+		if fp.Decoder == "" {
+			return classicOnlyf("request field %s is bytes in sdk-go, %s",
+				fp.Field.Name, base64Unknown)
+		}
+		fp.GoType = bytesGoType
+		return ""
 	}
 	sdkGo := goType(fp.Climod)
 	if classic == "" || classic != sdkGo {
@@ -538,13 +581,68 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
-// base64Unsent ends the reason of a command whose input sets an sdk-go bytes field. The
-// OpenAPI spec writes a proto bytes field as a base64 string, which the classic command
-// sends as the user gives it, and the server takes base64 that sdk-go can't send as
-// given, since it writes the bytes as canonical standard base64: a script with a line
-// break, or an etag in URL-safe base64 without padding.
-const base64Unsent = "which writes canonical base64, " +
-	"and the server takes other base64 text that the classic command sends as given"
+// bytesGoType is the Go type of an sdk-go bytes field.
+const bytesGoType = "[]byte"
+
+// base64Unknown ends the reason of a command whose input sets an sdk-go bytes field that
+// base64Decoders has no decoder for.
+const base64Unknown = "and cligen doesn't know which base64 text its server takes"
+
+// undecodedJSONBytes returns why --json can't set a bytes field of climod's schema key,
+// or of the messages that it holds, as the field's server takes it, or "". The mapping
+// that renderMapping writes gives each field of base64Decoders its decoder, and
+// normalizeMessage of libs/sdkgo decodes no list or map of bytes.
+func (p *modularPlanner) undecodedJSONBytes(
+	key, prefix string, seen map[string]bool,
+) classicOnly {
+	if seen[key] {
+		return ""
+	}
+	seen[key] = true
+	s := p.climod.Schemas[key]
+	if s == nil {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Fields)) {
+		f := s.Fields[name]
+		if f.Items == sdkgo.JSONTypeBytes ||
+			f.Type == sdkgo.JSONTypeBytes && p.base64Decoders[key+"."+name] == "" {
+			return classicOnlyf("--json field %s%s is bytes in sdk-go, %s",
+				prefix, name, base64Unknown)
+		}
+		if f.Ref == "" {
+			continue
+		}
+		path := prefix + name + "."
+		if f.Type != sdkgo.JSONTypeObject {
+			path = prefix + name + "[*]."
+		}
+		if reason := p.undecodedJSONBytes(f.Ref, path, seen); reason != "" {
+			return reason
+		}
+	}
+	return ""
+}
+
+// base64Decoders gives the libs/flags function that decodes the base64 text of each
+// sdk-go bytes field that a flag, a positional argument or --json sets, keyed by the
+// climod key of the field's message and the field's JSON name. The OpenAPI spec writes a proto
+// bytes field as a base64 string, which the classic command sends as the user gives it,
+// and sdk-go writes the bytes as canonical standard base64. The function takes the text
+// that the field's server takes, so that the server decodes the same bytes from either
+// command's request; the probes in databricks/cli#8853 show what each server takes.
+var base64Decoders = map[string]string{
+	// The AI Gateway server refuses an etag query parameter that java.util.Base64's basic
+	// and URL decoders both refuse with 400 Malformed etag.
+	"aigateway/v1.DeleteMcpServiceRequest.etag":           "DecodeBase64OrBase64URL",
+	"aigateway/v1.DeleteModelProviderServiceRequest.etag": "DecodeBase64OrBase64URL",
+	"aigateway/v1.DeleteModelServiceRequest.etag":         "DecodeBase64OrBase64URL",
+	"aigateway/v1.DeleteSkillRequest.etag":                "DecodeBase64OrBase64URL",
+
+	// The global init scripts server parses its JSON body with Jackson.
+	"globalinitscripts/v2.CreateGlobalInitScriptRequest.script": "DecodeJacksonBase64",
+	"globalinitscripts/v2.UpdateGlobalInitScriptRequest.script": "DecodeJacksonBase64",
+}
 
 // wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
 // or a field mask. sdk-go's types for them are core/types.Time, Duration and
