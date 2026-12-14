@@ -24,7 +24,8 @@ const testAutoscalePolicyDefinition = `{
 	"autoscale.min_workers": {"type": "fixed", "value": 1}
 }`
 
-// A map attribute's key can hold dots, and a policy can give its string value as a number.
+// A map attribute's key can hold dots, and a policy can give its string value as a
+// number.
 const testDottedKeyPolicyDefinition = `{
 	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 200}
 }`

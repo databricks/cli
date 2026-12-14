@@ -365,9 +365,9 @@ func (s *FakeWorkspace) DashboardGetPublished(req Request) Response {
 	}
 }
 
-// DashboardGetPublishedTokenInfo returns what an application needs to mint a token that views
-// only the published dashboard. The permission set and the scopes are assumed, since the API
-// doesn't document their values.
+// DashboardGetPublishedTokenInfo returns what an application needs to mint a token that
+// views only the published dashboard. The permission set and the scopes are assumed,
+// since the API doesn't document their values.
 func (s *FakeWorkspace) DashboardGetPublishedTokenInfo(req Request) Response {
 	defer s.LockUnlock()()
 

@@ -140,9 +140,9 @@ func (s *FakeWorkspace) ClustersEdit(req Request) any {
 	// Refresh the .spec snapshot from the new settings, matching cloud behavior on edit.
 	request.Spec = specSnapshot(req.Body)
 	s.Clusters[request.ClusterId] = request
-	// A pending enforcement's changes were computed from the settings this edit replaced, so
-	// the fake drops it rather than write them back over the edit. The backend's behavior here
-	// isn't pinned.
+	// A pending enforcement's changes were computed from the settings this edit replaced,
+	// so the fake drops it rather than write them back over the edit. The backend's
+	// behavior here isn't pinned.
 	delete(s.clusterPendingEnforcements, request.ClusterId)
 
 	// Clear venv cache when cluster is edited to match cloud behavior where
@@ -152,8 +152,8 @@ func (s *FakeWorkspace) ClustersEdit(req Request) any {
 	return Response{}
 }
 
-// dropClusterVenv drops the cached Python venv of a cluster. Callers must hold the workspace
-// lock.
+// dropClusterVenv drops the cached Python venv of a cluster. Callers must hold the
+// workspace lock.
 func (s *FakeWorkspace) dropClusterVenv(clusterID string) {
 	if env, ok := s.clusterVenvs[clusterID]; ok {
 		os.RemoveAll(env.dir)

@@ -61,8 +61,8 @@ func (s *FakeWorkspace) WorkspaceSettingPatch(req Request) Response {
 	return Response{Body: setting}
 }
 
-// settingType names the message that holds a setting's value. The API documents the field only
-// as a sample of the type, so the message name is assumed.
+// settingType names the message that holds a setting's value. The API documents the field
+// only as a sample of the type, so the message name is assumed.
 func settingType(setting settingsv2.Setting) string {
 	switch {
 	case setting.BooleanVal != nil:
@@ -75,8 +75,8 @@ func settingType(setting settingsv2.Setting) string {
 	return ""
 }
 
-// WorkspaceSettingsMetadataList lists the settings that the fake knows: port forwarding to
-// serverless compute and each setting a test wrote.
+// WorkspaceSettingsMetadataList lists the settings that the fake knows: port forwarding
+// to serverless compute and each setting a test wrote.
 func (s *FakeWorkspace) WorkspaceSettingsMetadataList(req Request) Response {
 	defer s.LockUnlock()()
 

@@ -338,7 +338,8 @@ type FakeWorkspace struct {
 
 	// Recipients holds the Delta Sharing recipients, keyed by name.
 	Recipients map[string]sharing.RecipientInfo
-	// RecipientActivationTokens maps the token of each unused activation link to its recipient.
+	// RecipientActivationTokens maps the token of each unused activation link to its
+	// recipient.
 	RecipientActivationTokens map[string]string
 	// RecipientFederationPolicies is keyed by "<recipient name>/<policy name>".
 	RecipientFederationPolicies map[string]sharing.FederationPolicy

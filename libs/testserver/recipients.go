@@ -85,7 +85,8 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 	return Response{Body: recipient}
 }
 
-// activationTokenNotFound answers an activation token that names no unused activation link.
+// activationTokenNotFound answers an activation token that names no unused activation
+// link.
 func activationTokenNotFound(token string) Response {
 	return Response{
 		StatusCode: http.StatusNotFound,
@@ -96,9 +97,9 @@ func activationTokenNotFound(token string) Response {
 	}
 }
 
-// activationWorkspace returns the workspace whose recipient has the unused activation link with
-// the given token, or nil. The activation API is public: a caller with any credentials, or
-// none, reaches the provider's recipient.
+// activationWorkspace returns the workspace whose recipient has the unused activation
+// link with the given token, or nil. The activation API is public: a caller with any
+// credentials, or none, reaches the provider's recipient.
 func (s *Server) activationWorkspace(token string) *FakeWorkspace {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -113,10 +114,10 @@ func (s *Server) activationWorkspace(token string) *FakeWorkspace {
 	return nil
 }
 
-// activationToken returns the token of the activation link that a request names, by its token
-// or by the whole link, which ends in "?<token>". The classic SDK sends a link unescaped in the
-// path and then appends "?" and its own query, so the token starts the query string. The
-// backend is assumed to read such a link the same way.
+// activationToken returns the token of the activation link that a request names, by its
+// token or by the whole link, which ends in "?<token>". The classic SDK sends a link
+// unescaped in the path and then appends "?" and its own query, so the token starts the
+// query string. The backend is assumed to read such a link the same way.
 func activationToken(req Request) string {
 	value := req.Vars["activation_url"]
 	if _, token, ok := strings.Cut(value, "?"); ok {
@@ -191,8 +192,8 @@ func federationPolicyDoesNotExist(name string) Response {
 	}
 }
 
-// RecipientFederationPolicyCreate adds a federation policy to an OIDC_FEDERATION recipient,
-// the only kind of recipient that authenticates with one.
+// RecipientFederationPolicyCreate adds a federation policy to an OIDC_FEDERATION
+// recipient, the only kind of recipient that authenticates with one.
 func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 	var policy sharing.FederationPolicy
 	if err := json.Unmarshal(req.Body, &policy); err != nil {
@@ -219,8 +220,8 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 		}
 	}
 	policy.Id = nextUUID()
-	// The name is optional. The backend's name for an unnamed policy isn't pinned, so the fake
-	// names it after its ID.
+	// The name is optional. The backend's name for an unnamed policy isn't pinned, so the
+	// fake names it after its ID.
 	if policy.Name == "" {
 		policy.Name = policy.Id
 	}

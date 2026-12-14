@@ -10,9 +10,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
 
-// The quotas the fake keeps, with Unity Catalog's documented limits: catalogs per metastore
-// and schemas per catalog. Counts are current on every read, while the real API refreshes
-// them asynchronously.
+// The quotas the fake keeps, with Unity Catalog's documented limits: catalogs per
+// metastore and schemas per catalog. Counts are current on every read, while the real API
+// refreshes them asynchronously.
 const (
 	catalogQuotaName  = "catalog-quota"
 	catalogQuotaLimit = 1000
@@ -20,9 +20,9 @@ const (
 	schemaQuotaLimit  = 10000
 )
 
-// resourceQuotas returns every quota of the metastore: its catalog quota, then the schema
-// quota of each catalog. Each quota force-sends its count, so that a count of 0 is printed
-// rather than left out. Callers must hold the workspace lock.
+// resourceQuotas returns every quota of the metastore: its catalog quota, then the
+// schema quota of each catalog. Each quota force-sends its count, so that a count of 0 is
+// printed rather than left out. Callers must hold the workspace lock.
 func (s *FakeWorkspace) resourceQuotas(refreshedAt int64) []catalog.QuotaInfo {
 	quotas := []catalog.QuotaInfo{{
 		ParentSecurableType: catalog.SecurableTypeMetastore,
