@@ -68,7 +68,7 @@ func resolveHostToProfile(ctx context.Context, host string, profiler profile.Pro
 	if hasUnparsedWorkspaceID(host) || hasUnparsedAccountID(host) {
 		// Without the ID it names, the URL would match the profiles of every
 		// workspace or account of the host.
-		return "", fmt.Errorf("cannot read the workspace or account ID in %q. Pass the workspace ID as a number (?o=123) or pass a profile name", host)
+		return "", fmt.Errorf("cannot read the workspace or account ID in %q. Pass each ID once (?o= takes a number), or pass a profile name", host)
 	}
 	if params.WorkspaceID == profile.WorkspaceIDNone {
 		params.WorkspaceID = ""

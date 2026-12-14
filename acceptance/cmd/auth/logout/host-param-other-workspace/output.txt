@@ -18,7 +18,7 @@ Logged out of and deleted profile "two-b".
 === The URL names a workspace with an ID that is not a number; the profile's host URL names 1001
 
 >>> musterr [CLI] auth logout https://plain.test/?o=ws-1002 --auto-approve --delete
-Error: cannot read the workspace or account ID in "https://plain.test/?o=ws-1002". Pass the workspace ID as a number (?o=123) or pass a profile name
+Error: cannot read the workspace or account ID in "https://plain.test/?o=ws-1002". Pass each ID once (?o= takes a number), or pass a profile name
 
 === Config after the logouts
 ; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
