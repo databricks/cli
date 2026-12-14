@@ -196,11 +196,12 @@ func TestRender_States(t *testing.T) {
 		},
 	}
 
-	t.Run("legacy workspace success renders clickable https Workspace link and escapes HTML", func(t *testing.T) {
+	t.Run("legacy workspace success renders clickable https Workspace link without ?w= and escapes HTML", func(t *testing.T) {
 		html := renderForTest(t, Data{
 			CSPNonce:      "test-nonce",
 			Profile:       "dev",
 			WorkspaceHost: "https://ws.databricks.test",
+			WorkspaceID:   "6051921418418893",
 			Card:          sampleCard,
 		})
 		assert.Contains(t, html, "Authenticated")

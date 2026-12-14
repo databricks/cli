@@ -178,7 +178,7 @@ func prepareFields(d Data) []preparedField {
 	wsID := strings.TrimSpace(d.WorkspaceID)
 	switch {
 	case d.WorkspaceHost != "":
-		if target := formatTargetURL(d.WorkspaceHost, wsID); target != "" {
+		if target := formatTargetURL(d.WorkspaceHost, ""); target != "" {
 			fields = append(fields, preparedField{
 				Label: "Workspace",
 				Value: target,

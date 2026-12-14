@@ -2179,6 +2179,14 @@ func TestIsWorkspaceLogin(t *testing.T) {
 			profileName:     "spog",
 			want:            false,
 		},
+		{
+			name:            "re-login into legacy workspace_id=none account-only unified profile is ineligible",
+			oauthArg:        unifiedArg,
+			authArgs:        auth.AuthArguments{Host: "https://spog.databricks.test", AccountID: "acct-1", WorkspaceID: profile.WorkspaceIDNone},
+			existingProfile: &profile.Profile{AccountID: "acct-1", WorkspaceID: profile.WorkspaceIDNone},
+			profileName:     "spog",
+			want:            false,
+		},
 	}
 
 	for _, tc := range tests {

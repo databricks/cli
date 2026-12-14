@@ -3,6 +3,7 @@ package u2m
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -42,10 +43,6 @@ type callbackServer struct {
 	// arg is the OAuth argument used to authenticate.
 	arg OAuthArgument
 
-	// renderErrCh is a channel that receives an error if rendering the
-	// landing/page.tmpl template fails.
-	renderErrCh chan error
-
 	// feedbackCh is a channel that receives the result of the authentication
 	// attempt.
 	feedbackCh chan oauthResult
@@ -74,7 +71,6 @@ func (a *PersistentAuth) newCallbackServer() (*callbackServer, error) {
 	}
 	cb := &callbackServer{
 		feedbackCh:  make(chan oauthResult),
-		renderErrCh: make(chan error),
 		tmpl:        tmpl,
 		ctx:         a.ctx,
 		browser:     a.browser,
@@ -114,37 +110,67 @@ func (cb *callbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Host:              cb.getHost(),
 	}
 
-	nonce, err := landing.GenerateCSPNonce()
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		cb.renderErrCh <- err
-		return
-	}
-	var buf bytes.Buffer
-	err = landing.Render(&buf, cb.tmpl, cb.landingData(nonce, res))
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		cb.renderErrCh <- err
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	nonce, body, err := cb.renderPage(res)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
-	w.Header().Set("Content-Security-Policy", landing.CSPHeader(nonce))
-	if res.Error != "" {
-		w.WriteHeader(http.StatusBadRequest)
+	if err != nil {
+		// Fall back to a plain-text page and still deliver the OAuth callback
+		// result so a cosmetic rendering failure never breaks login.
+		fallback := "Authenticated. Return to your terminal to finish login. You can close this tab.\n"
+		if res.Error != "" {
+			fallback = "Authentication failed. Close this tab and check your terminal for details.\n"
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Length", strconv.Itoa(len(fallback)))
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		if res.Error != "" {
+			w.WriteHeader(http.StatusBadRequest)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+		_, _ = w.Write([]byte(fallback))
 	} else {
-		w.WriteHeader(http.StatusOK)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		w.Header().Set("Content-Security-Policy", landing.CSPHeader(nonce))
+		if res.Error != "" {
+			w.WriteHeader(http.StatusBadRequest)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+		_, _ = w.Write(body)
 	}
-	_, _ = w.Write(buf.Bytes())
 	// Flush before signaling feedbackCh so cb.Close() does not cut off the
-	// buffered response body on immediate error returns.
+	// buffered response body on immediate error returns. Do not select on
+	// r.Context().Done(): once the browser receives Content-Length bytes it may
+	// close the connection before awaitResult reads feedbackCh.
 	_ = http.NewResponseController(w).Flush()
-	cb.feedbackCh <- res
+	select {
+	case cb.feedbackCh <- res:
+	case <-cb.ctx.Done():
+	}
+}
+
+func (cb *callbackServer) renderPage(res oauthResult) (nonce string, body []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("landing page panic: %v", r)
+		}
+	}()
+	if cb.tmpl == nil {
+		return "", nil, errors.New("landing page template is nil")
+	}
+	nonce, err = landing.GenerateCSPNonce()
+	if err != nil {
+		return "", nil, err
+	}
+	var buf bytes.Buffer
+	if err = landing.Render(&buf, cb.tmpl, cb.landingData(nonce, res)); err != nil {
+		return "", nil, err
+	}
+	return nonce, buf.Bytes(), nil
 }
 
 func (cb *callbackServer) landingData(nonce string, res oauthResult) landing.Data {
@@ -153,7 +179,6 @@ func (cb *callbackServer) landingData(nonce string, res oauthResult) landing.Dat
 		Error:            res.Error,
 		ErrorDescription: res.ErrorDescription,
 		Profile:          cb.profile,
-		WorkspaceID:      cb.workspaceID,
 		Card:             cb.card,
 	}
 	switch a := cb.arg.(type) {
@@ -165,6 +190,7 @@ func (cb *callbackServer) landingData(nonce string, res oauthResult) landing.Dat
 	case UnifiedOAuthArgument:
 		d.AccountID = a.GetAccountId()
 		d.AccountHost = a.GetHost()
+		d.WorkspaceID = cb.workspaceID
 	}
 	return d
 }
@@ -190,8 +216,6 @@ func (cb *callbackServer) awaitResult(authCodeURL string) (oauthResult, error) {
 	select {
 	case <-cb.ctx.Done():
 		return oauthResult{}, cb.ctx.Err()
-	case renderErr := <-cb.renderErrCh:
-		return oauthResult{}, renderErr
 	case res := <-cb.feedbackCh:
 		if res.Error != "" {
 			return oauthResult{}, fmt.Errorf("%s: %s", res.Error, res.ErrorDescription)

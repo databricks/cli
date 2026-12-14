@@ -925,7 +925,8 @@
         function announce(msg) {
           if (!statusEl) return;
           statusEl.textContent = "";
-          window.requestAnimationFrame(function () {
+          var schedule = window.requestAnimationFrame || function (fn) { setTimeout(fn, 0); };
+          schedule(function () {
             statusEl.textContent = msg;
           });
         }
@@ -978,9 +979,10 @@
 
         function selectCode() {
           if (!codeEl || !window.getSelection) return;
+          var sel = window.getSelection();
+          if (!sel) return;
           var range = document.createRange();
           range.selectNodeContents(codeEl);
-          var sel = window.getSelection();
           sel.removeAllRanges();
           sel.addRange(range);
         }
@@ -1007,14 +1009,18 @@
             var text = panel.getAttribute("data-command") || "";
             if (!text) return;
             if (navigator.clipboard && window.isSecureContext) {
-              navigator.clipboard.writeText(text).then(
-                function () {
-                  showCopyResult(true);
-                },
-                function () {
-                  showCopyResult(fallbackCopy(text));
-                }
-              );
+              try {
+                navigator.clipboard.writeText(text).then(
+                  function () {
+                    showCopyResult(true);
+                  },
+                  function () {
+                    showCopyResult(fallbackCopy(text));
+                  }
+                );
+              } catch (e) {
+                showCopyResult(fallbackCopy(text));
+              }
             } else {
               showCopyResult(fallbackCopy(text));
             }

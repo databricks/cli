@@ -26,9 +26,8 @@ func TestCallbackServer_AwaitResultBindsIssuerToResult(t *testing.T) {
 			browserOpened <- redirect
 			return nil
 		},
-		renderErrCh: make(chan error),
-		feedbackCh:  make(chan oauthResult, 2),
-		tmpl:        template.Must(template.New("page").Parse("")),
+		feedbackCh: make(chan oauthResult, 2),
+		tmpl:       template.Must(template.New("page").Parse("")),
 	}
 
 	const authCodeURL = "https://login.databricks.test/?destination_url=%2Foidc%2Fv1%2Fauthorize"
@@ -256,7 +255,6 @@ func newTestLandingCallbackServer(t *testing.T, tmpl *template.Template, arg OAu
 		ctx:         t.Context(),
 		browser:     func(string) error { return nil },
 		arg:         arg,
-		renderErrCh: make(chan error, 1),
 		feedbackCh:  make(chan oauthResult, 1),
 		tmpl:        tmpl,
 		profile:     "dev",
@@ -341,16 +339,36 @@ func TestCallbackServer_LandingPageHeadersAndFavicon(t *testing.T) {
 		}
 	})
 
-	t.Run("template error returns 500 and reports renderErrCh", func(t *testing.T) {
-		cb := newTestLandingCallbackServer(t, template.Must(template.New("broken").Parse("{{.NonExistentField}}")), unifiedArg)
+	t.Run("classic account arg ignores workspaceID and links to account host", func(t *testing.T) {
+		acctArg, err := NewBasicAccountOAuthArgument("https://accounts.cloud.databricks.test", "acct-1")
+		require.NoError(t, err)
+		cb := newTestLandingCallbackServer(t, tmpl, acctArg)
 		rec := httptest.NewRecorder()
 		cb.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?code=abc&state=xyz", nil))
-		assert.Equal(t, http.StatusInternalServerError, rec.Code)
-		select {
-		case err := <-cb.renderErrCh:
-			require.Error(t, err)
-		case <-time.After(time.Second):
-			t.Fatal("timed out waiting for renderErrCh")
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), `<dt class="identity-label">Account</dt>`)
+		assert.Contains(t, rec.Body.String(), `href="https://accounts.cloud.databricks.test"`)
+		assert.NotContains(t, rec.Body.String(), "?w=")
+	})
+
+	t.Run("template error or nil template falls back to plain text and still delivers OAuth callback", func(t *testing.T) {
+		for _, badTmpl := range []*template.Template{
+			template.Must(template.New("broken").Parse("{{.NonExistentField}}")),
+			nil,
+		} {
+			cb := newTestLandingCallbackServer(t, badTmpl, unifiedArg)
+			rec := httptest.NewRecorder()
+			cb.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?code=abc&state=xyz", nil))
+			assert.Equal(t, http.StatusOK, rec.Code)
+			assert.Equal(t, "text/plain; charset=utf-8", rec.Header().Get("Content-Type"))
+			assert.Contains(t, rec.Body.String(), "Authenticated.")
+			select {
+			case res := <-cb.feedbackCh:
+				assert.Equal(t, "abc", res.Code)
+				assert.Equal(t, "xyz", res.State)
+			case <-time.After(time.Second):
+				t.Fatal("timed out waiting for feedbackCh")
+			}
 		}
 	})
 }

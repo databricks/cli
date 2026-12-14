@@ -505,7 +505,7 @@ a new profile is created.
 		}
 		if !useDeviceCode && !nonInteractive && !completeLogin {
 			workspace := isWorkspaceLogin(oauthArgument, authArguments, existingProfile, skipWorkspace, resources, profileName)
-			persistentAuthOpts = append(persistentAuthOpts, landingPageOptions(ctx, profileName, authArguments.WorkspaceID, workspace)...)
+			persistentAuthOpts = append(persistentAuthOpts, landingPageOptions(ctx, profileName, realWorkspaceID(authArguments.WorkspaceID), workspace)...)
 		}
 		if clientID != "" {
 			persistentAuthOpts = append(persistentAuthOpts, u2m.WithClientID(clientID))
@@ -992,6 +992,15 @@ func landingPageOptions(ctx context.Context, profileName, workspaceID string, wo
 	}
 }
 
+// realWorkspaceID returns id unless it is empty or the legacy "none" sentinel
+// used by account-only profiles.
+func realWorkspaceID(id string) string {
+	if id == profile.WorkspaceIDNone {
+		return ""
+	}
+	return id
+}
+
 // isWorkspaceLogin reports whether a browser OAuth login produces a saved
 // workspace-capable profile, so account-only and resource-scoped logins do not
 // suggest workspace-only commands on the callback landing page.
@@ -1010,7 +1019,7 @@ func isWorkspaceLogin(
 	case u2m.AccountOAuthArgument:
 		return false
 	case u2m.UnifiedOAuthArgument:
-		return authArgs.WorkspaceID != "" || shouldPromptWorkspace(authArgs, existingProfile, skipWorkspace)
+		return realWorkspaceID(authArgs.WorkspaceID) != "" || shouldPromptWorkspace(authArgs, existingProfile, skipWorkspace)
 	default:
 		return true
 	}
