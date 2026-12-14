@@ -111,6 +111,12 @@ func isAccountID(path string) bool {
 
 // planPathParam returns the plan of path parameter f, which sets the field of cm's request
 // at the JSON path path. body is the plan of the request body field, or nil.
+//
+// sdk-go holds a path parameter that it nests, such as policy.policy_id, in the message
+// that --json decodes, so the path and the body have one value. The command sets the
+// positional argument after --json, so the argument replaces the value that --json gives
+// the field, and sdk-go sends the argument in both. The classic command sends the
+// argument in the path and the --json value in the body.
 func (p *modularPlanner) planPathParam(
 	cm *climodMethod, body *FieldPlan, f *FieldJSON, path string,
 ) (FieldPlan, classicOnly) {
@@ -143,12 +149,12 @@ func (p *modularPlanner) planPathParam(
 	return fp, ""
 }
 
-// pathParamInJSON returns why sdk-go's --json, which decodes jsonSchema, takes a field
-// named after path parameter fp, which sdk-go's path names path, that the classic --json,
-// which decodes classicKey, drops, or "". cli.json leaves path parameters out of the
-// classic schemas, while sdk-go's message can have a field of the name besides the one
-// it renames the path parameter to, such as name beside name_arg, which sdk-go would
-// send, as a rename for example.
+// pathParamInJSON returns why the command stays classic-only when sdk-go renames path
+// parameter fp to path, such as name to name_arg, and the message that --json decodes,
+// jsonSchema, still has a field with the old name that the classic schema classicKey
+// lacks, or "". sdk-go would send that field, as a rename for example, while the classic
+// --json drops it. A field that is fp's own, as for policy.policy_id, is the one that
+// the positional argument sets, as planPathParam says.
 func (p *modularPlanner) pathParamInJSON(
 	fp FieldPlan, path, jsonSchema, classicKey string,
 ) classicOnly {
