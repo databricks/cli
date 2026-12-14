@@ -1033,6 +1033,22 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.ModelVersionsList(req, req.Vars["full_name"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsGet(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("PATCH", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsUpdate(req, req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/models/{full_name}/versions/{version}", func(req Request) any {
+		return req.Workspace.ModelVersionsDelete(req.Vars["full_name"], req.Vars["version"])
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/models/{full_name}/aliases/{alias}", func(req Request) any {
+		return req.Workspace.ModelVersionsGetByAlias(req, req.Vars["full_name"], req.Vars["alias"])
+	})
+
 	// Model versions of Unity Catalog models are registered through the MLflow registry API.
 	server.Handle("POST", "/api/2.0/mlflow/unity-catalog/model-versions/create", func(req Request) any {
 		return req.Workspace.RegisteredModelsCreateVersion(req)

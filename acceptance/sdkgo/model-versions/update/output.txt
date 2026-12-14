@@ -1,35 +1,37 @@
 
 >>> [CLI] model-versions update main.default.mymodel 1 --comment updated
 {
-  "aliases": [
-    {
-      "alias_name": "champion",
-      "version_num": 1
-    }
-  ],
   "catalog_name": "main",
   "comment": "updated",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][0]",
+  "metastore_id": "[UUID][1]",
   "model_name": "mymodel",
   "schema_name": "default",
   "source": "dbfs:/tmp/model",
-  "status": "READY",
+  "status": "PENDING_REGISTRATION",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][1]/models/[UUID][2]/versions/[UUID][0]",
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]",
   "version": 1
 }
 
 >>> [CLI] model-versions update main.default.mymodel 1 --json {"comment": "from json"}
 {
-  "aliases": [
-    {
-      "alias_name": "champion",
-      "version_num": 1
-    }
-  ],
   "catalog_name": "main",
-  "comment": "updated",
+  "comment": "from json",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "id": "[UUID][0]",
+  "metastore_id": "[UUID][1]",
   "model_name": "mymodel",
   "schema_name": "default",
   "source": "dbfs:/tmp/model",
-  "status": "READY",
+  "status": "PENDING_REGISTRATION",
+  "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][1]/models/[UUID][2]/versions/[UUID][0]",
+  "updated_at": [UNIX_TIME_MILLIS][2],
+  "updated_by": "[USERNAME]",
   "version": 1
 }
 
