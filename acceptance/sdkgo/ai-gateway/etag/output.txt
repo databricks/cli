@@ -19,7 +19,7 @@
 
 === Recorded requests
 
->>> print_requests.py //unity-catalog
+>>> print_requests.py --method DELETE //unity-catalog
 {
   "method": "DELETE",
   "path": "/api/2.1/unity-catalog/mcp-services/main.default.canonical",

@@ -61,7 +61,9 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type, bytesGoType or a qualified enum type. Decoder is FieldPlan's.
+	// type, bytesGoType or a qualified enum type. Decoder names the libs/flags function
+	// that decodes the base64 text of a bytes field, from base64Decoders, and is empty
+	// for any other field.
 	Pointer bool
 	GoType  string
 	Decoder string
