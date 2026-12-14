@@ -773,20 +773,8 @@ func AddDefaultHandlers(server *Server) {
 
 	// Quality monitors:
 
-	// Simple handler for table existence check - returns a basic table info
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
-		parts := strings.Split(req.Vars["full_name"], ".")
-		if len(parts) != 3 {
-			return Response{StatusCode: 400, Body: "Invalid table name"}
-		}
-		return Response{
-			Body: catalog.TableInfo{
-				CatalogName: parts[0],
-				SchemaName:  parts[1],
-				Name:        parts[2],
-				FullName:    req.Vars["full_name"],
-			},
-		}
+		return req.Workspace.TablesGet(req.Vars["full_name"])
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/tables", func(req Request) any {

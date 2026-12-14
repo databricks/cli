@@ -21,11 +21,22 @@ func (s *FakeWorkspace) TablesCreate(req Request) Response {
 		}
 	}
 
+	fullName := createRequest.CatalogName + "." + createRequest.SchemaName + "." + createRequest.Name
+	if _, exists := s.Tables[strings.ToLower(fullName)]; exists {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "TABLE_ALREADY_EXISTS",
+				"message":    fmt.Sprintf("Table '%s' already exists", fullName),
+			},
+		}
+	}
+
 	table := catalog.TableInfo{
 		Name:             createRequest.Name,
 		CatalogName:      createRequest.CatalogName,
 		SchemaName:       createRequest.SchemaName,
-		FullName:         createRequest.CatalogName + "." + createRequest.SchemaName + "." + createRequest.Name,
+		FullName:         fullName,
 		TableType:        createRequest.TableType,
 		DataSourceFormat: createRequest.DataSourceFormat,
 		StorageLocation:  createRequest.StorageLocation,
@@ -40,8 +51,31 @@ func (s *FakeWorkspace) TablesCreate(req Request) Response {
 	}
 	table.UpdatedAt = table.CreatedAt
 
-	s.Tables[table.FullName] = table
+	s.Tables[strings.ToLower(fullName)] = table
 	return Response{Body: table}
+}
+
+// TablesGet returns the table that TablesCreate stored, which UC finds by any case of its
+// name. For another three-part name it makes up a table with only its names, since tests
+// of quality monitors and other table-backed resources don't create the table first.
+func (s *FakeWorkspace) TablesGet(fullName string) Response {
+	defer s.LockUnlock()()
+
+	if table, ok := s.Tables[strings.ToLower(fullName)]; ok {
+		return Response{Body: table}
+	}
+	parts := strings.Split(fullName, ".")
+	if len(parts) != 3 {
+		return Response{StatusCode: 400, Body: "Invalid table name"}
+	}
+	return Response{
+		Body: catalog.TableInfo{
+			CatalogName: parts[0],
+			SchemaName:  parts[1],
+			Name:        parts[2],
+			FullName:    fullName,
+		},
+	}
 }
 
 func (s *FakeWorkspace) TablesList(req Request) Response {

@@ -187,8 +187,9 @@ func TestUnityCatalogListsPage(t *testing.T) {
 				items, err := w.Metastores.ListAll(ctx, catalog.ListMetastoresRequest{MaxResults: 1})
 				return namesOf(items, err, func(m catalog.MetastoreInfo) string { return m.Name })
 			},
-			// Metastores list in creation order, which their IDs follow.
-			want: []string{"c", "a", "b"},
+			// Metastores list in the order of their IDs: the workspace's own metastore, then
+			// the others in creation order.
+			want: []string{"deco-uc-prod-isolated-aws-us-east-1", "c", "a", "b"},
 		},
 		{
 			name: "model versions",
@@ -251,9 +252,13 @@ func TestUnityCatalogListsPage(t *testing.T) {
 
 			// With one item per page, the iterator asks for each page after the first with
 			// the token of the page before it.
+			var wantTokens []string
+			for offset := 1; offset < len(tt.want); offset++ {
+				wantTokens = append(wantTokens, strconv.Itoa(offset))
+			}
 			mu.Lock()
 			defer mu.Unlock()
-			assert.Equal(t, []string{"1", "2"}, pageTokens)
+			assert.Equal(t, wantTokens, pageTokens)
 		})
 	}
 }
@@ -313,6 +318,41 @@ func newUCWorkspace(t *testing.T) *databricks.WorkspaceClient {
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
 	return w
+}
+
+func TestUnityCatalogCreatesRejectATakenName(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal})
+	require.NoError(t, err)
+	_, err = w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "T", CatalogName: "MAIN", SchemaName: "default", TableType: catalog.TableTypeExternal})
+	assert.ErrorContains(t, err, "Table 'MAIN.default.T' already exists")
+
+	_, err = w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "f", CatalogName: "main", SchemaName: "default"}})
+	require.NoError(t, err)
+	_, err = w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "F", CatalogName: "main", SchemaName: "default"}})
+	assert.ErrorIs(t, err, apierr.ErrResourceAlreadyExists)
+
+	_, err = w.Connections.Create(ctx, catalog.CreateConnection{Name: "c", ConnectionType: catalog.ConnectionTypePostgresql})
+	require.NoError(t, err)
+	_, err = w.Connections.Create(ctx, catalog.CreateConnection{Name: "C", ConnectionType: catalog.ConnectionTypePostgresql})
+	assert.ErrorIs(t, err, apierr.ErrResourceAlreadyExists)
+}
+
+func TestTablesGetReadsWhatCreateStored(t *testing.T) {
+	w := newUCWorkspace(t)
+	_, err := w.Tables.Create(t.Context(), catalog.CreateTableRequest{Name: "trips", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal, StorageLocation: "s3://bucket/trips"})
+	require.NoError(t, err)
+
+	table, err := w.Tables.Get(t.Context(), catalog.GetTableRequest{FullName: "MAIN.default.trips"})
+	require.NoError(t, err)
+	assert.Equal(t, "s3://bucket/trips", table.StorageLocation)
+
+	// A table that was never created still gets its names, for the tests that rely on it.
+	made, err := w.Tables.Get(t.Context(), catalog.GetTableRequest{FullName: "main.default.other"})
+	require.NoError(t, err)
+	assert.Equal(t, "other", made.Name)
+	assert.Empty(t, made.StorageLocation)
 }
 
 func TestTablesListOmitsWhatTheRequestAsks(t *testing.T) {

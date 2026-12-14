@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
@@ -25,6 +26,10 @@ func (s *FakeWorkspace) FunctionsCreate(req Request) Response {
 
 	function := createRequest.FunctionInfo
 	function.FullName = function.CatalogName + "." + function.SchemaName + "." + function.Name
+	// UC names a taken function name as it does a model's, since both are routines.
+	if _, exists := s.Functions[strings.ToLower(function.FullName)]; exists {
+		return registeredModelAlreadyExists(function.Name)
+	}
 	function.FunctionId = nextUUID()
 	function.MetastoreId = TestMetastore.MetastoreId
 	function.Owner = s.CurrentUser().UserName
@@ -33,7 +38,7 @@ func (s *FakeWorkspace) FunctionsCreate(req Request) Response {
 	function.UpdatedAt = function.CreatedAt
 	function.UpdatedBy = s.CurrentUser().UserName
 
-	s.Functions[function.FullName] = function
+	s.Functions[strings.ToLower(function.FullName)] = function
 	return Response{Body: function}
 }
 

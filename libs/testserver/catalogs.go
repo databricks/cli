@@ -175,7 +175,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		delete(s.Tables, key)
 		table.CatalogName = newCatalogName
 		table.FullName = newCatalogName + "." + table.SchemaName + "." + table.Name
-		s.Tables[table.FullName] = table
+		s.Tables[strings.ToLower(table.FullName)] = table
 	}
 	for key, function := range s.Functions {
 		if !strings.EqualFold(function.CatalogName, oldCatalogName) {
@@ -184,7 +184,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		delete(s.Functions, key)
 		function.CatalogName = newCatalogName
 		function.FullName = newCatalogName + "." + function.SchemaName + "." + function.Name
-		s.Functions[function.FullName] = function
+		s.Functions[strings.ToLower(function.FullName)] = function
 	}
 	for key, model := range s.RegisteredModels {
 		if model.CatalogName != oldCatalogName {
