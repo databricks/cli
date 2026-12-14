@@ -1,0 +1,9 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners"}}' > LOG.exchange
+$CLI provider-exchanges add-listing-to-exchange weather-listing $(jq -r .exchange_id LOG.exchange) > LOG.link
+ID=$(jq -r .exchange_for_listing.id LOG.link)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchanges delete-listing-from-exchange $ID
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange

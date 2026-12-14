@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
@@ -1266,6 +1267,103 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
+	})
+
+	// Marketplace providers:
+	server.Handle("POST", "/api/2.0/marketplace-provider/provider", func(req Request) any {
+		return req.Workspace.MarketplaceProviderCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/providers", func(req Request) any {
+		return req.Workspace.MarketplaceProviderList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/providers/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderGet(req.Vars["id"])
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/providers/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-provider/providers/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderDelete(req.Vars["id"])
+	})
+
+	// Marketplace provider files:
+	server.Handle("POST", "/api/2.0/marketplace-provider/files", func(req Request) any {
+		return req.Workspace.MarketplaceFileCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/files", func(req Request) any {
+		return req.Workspace.MarketplaceFileList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/files/{file_id}", func(req Request) any {
+		return req.Workspace.MarketplaceFileGet(req.Vars["file_id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-provider/files/{file_id}", func(req Request) any {
+		return req.Workspace.MarketplaceFileDelete(req.Vars["file_id"])
+	})
+
+	// Marketplace provider analytics dashboards:
+	server.Handle("POST", "/api/2.0/marketplace-provider/analytics_dashboard", func(req Request) any {
+		return req.Workspace.MarketplaceAnalyticsDashboardCreate()
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/analytics_dashboard", func(req Request) any {
+		return req.Workspace.MarketplaceAnalyticsDashboardGet()
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/analytics_dashboard/latest", func(req Request) any {
+		return marketplace.GetLatestVersionProviderAnalyticsDashboardResponse{Version: marketplaceAnalyticsDashboardTemplateVersion}
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/analytics_dashboard/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceAnalyticsDashboardUpdate(req, req.Vars["id"])
+	})
+
+	// Marketplace personalization requests, which consumers create and providers answer:
+	server.Handle("POST", "/api/2.1/marketplace-consumer/listings/{listing_id}/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestCreate(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestList(req)
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/listings/{listing_id}/personalization-requests/{request_id}/request-status", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestUpdate(req, req.Vars["listing_id"], req.Vars["request_id"])
+	})
+
+	// Marketplace exchanges:
+	server.Handle("POST", "/api/2.0/marketplace-exchange/exchanges", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/exchanges", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/exchanges/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeGet(req.Vars["id"])
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-exchange/exchanges/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-exchange/exchanges/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeDelete(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/marketplace-exchange/filters", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/filters", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterList(req)
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-exchange/filters/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-exchange/filters/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeFilterDelete(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/marketplace-exchange/exchanges-for-listing", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeListingAdd(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/exchanges-for-listing", func(req Request) any {
+		return req.Workspace.MarketplaceExchangesForListing(req)
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-exchange/exchanges-for-listing/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceExchangeListingDelete(req.Vars["id"])
+	})
+	server.Handle("GET", "/api/2.0/marketplace-exchange/listings-for-exchange", func(req Request) any {
+		return req.Workspace.MarketplaceListingsForExchange(req)
 	})
 
 	// SQL Statement Execution lifecycle. Tests program these by registering

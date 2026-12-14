@@ -24,6 +24,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
+	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
@@ -304,6 +305,17 @@ type FakeWorkspace struct {
 
 	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
 	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
+
+	// The Marketplace objects of the provider and exchange APIs, keyed by ID (see
+	// marketplace.go).
+	MarketplaceProviders               map[string]marketplace.ProviderInfo
+	MarketplaceFiles                   map[string]marketplace.FileInfo
+	MarketplaceExchanges               map[string]marketplace.Exchange
+	MarketplaceExchangeFilters         map[string]marketplace.ExchangeFilter
+	MarketplaceExchangeListings        map[string]marketplace.ExchangeListing
+	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
+	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -714,6 +726,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
 		RegisteredModelVersions:            map[string]int{},
+		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
+		MarketplaceFiles:                   map[string]marketplace.FileInfo{},
+		MarketplaceExchanges:               map[string]marketplace.Exchange{},
+		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
+		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
+		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 	}
 }
 

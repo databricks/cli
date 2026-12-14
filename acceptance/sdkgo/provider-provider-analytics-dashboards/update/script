@@ -1,0 +1,10 @@
+$CLI provider-provider-analytics-dashboards create > LOG.create
+ID=$(jq -r .id LOG.create)
+rm -f "$OUT_REQUESTS"
+
+# A new dashboard is on the latest version of the template, so the API refuses to
+# update it.
+trace musterr $CLI provider-provider-analytics-dashboards update $ID --version 5
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider

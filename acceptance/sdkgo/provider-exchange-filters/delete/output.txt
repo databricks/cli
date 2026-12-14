@@ -1,0 +1,10 @@
+
+>>> [CLI] provider-exchange-filters delete [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "DELETE",
+  "path": "/api/2.0/marketplace-exchange/filters/[UUID]"
+}

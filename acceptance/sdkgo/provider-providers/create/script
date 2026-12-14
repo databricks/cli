@@ -1,0 +1,4 @@
+trace $CLI provider-providers create --json '{"provider": {"name": "acme", "description": "Weather data", "business_contact_email": "business@acme.test", "support_contact_email": "support@acme.test", "company_website_link": "https://acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-provider

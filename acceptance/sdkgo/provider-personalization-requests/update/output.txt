@@ -1,0 +1,78 @@
+
+>>> [CLI] provider-personalization-requests update weather-listing [UUID][0] --reason Shared the full data set --json {"status": "FULFILLED", "share": {"name": "weather_share", "type": "FULL"}}
+{
+  "request": {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][0]",
+    "intended_use": "Forecasting",
+    "listing_id": "weather-listing",
+    "metastore_id": "[UUID][1]",
+    "share": {
+      "name": "weather_share",
+      "type": "FULL"
+    },
+    "status": "FULFILLED",
+    "status_message": "Shared the full data set",
+    "updated_at": [UNIX_TIME_MILLIS][1]
+  }
+}
+
+>>> [CLI] provider-personalization-requests update weather-listing [UUID][0] DENIED --reason Contract ended
+{
+  "request": {
+    "consumer_region": {
+      "cloud": "aws",
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS][0],
+    "id": "[UUID][0]",
+    "intended_use": "Forecasting",
+    "listing_id": "weather-listing",
+    "metastore_id": "[UUID][1]",
+    "share": {
+      "name": "weather_share",
+      "type": "FULL"
+    },
+    "status": "DENIED",
+    "status_message": "Contract ended",
+    "updated_at": [UNIX_TIME_MILLIS][2]
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/weather-listing/personalization-requests/[UUID][0]/request-status",
+  "body": {
+    "reason": "Shared the full data set",
+    "share": {
+      "name": "weather_share",
+      "type": "FULL"
+    },
+    "status": "FULFILLED"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/weather-listing/personalization-requests/[UUID][0]/request-status",
+  "body": {
+    "reason": "Contract ended",
+    "status": "DENIED"
+  }
+}

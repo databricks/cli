@@ -1,0 +1,10 @@
+
+>>> [CLI] provider-providers delete [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "DELETE",
+  "path": "/api/2.0/marketplace-provider/providers/[UUID]"
+}

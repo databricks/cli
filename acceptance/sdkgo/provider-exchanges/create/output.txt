@@ -1,0 +1,19 @@
+
+>>> [CLI] provider-exchanges create --json {"exchange": {"name": "partners", "comment": "Listings for our partners"}}
+{
+  "exchange_id": "[UUID]"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-exchange
+{
+  "method": "POST",
+  "path": "/api/2.0/marketplace-exchange/exchanges",
+  "body": {
+    "exchange": {
+      "comment": "Listings for our partners",
+      "name": "partners"
+    }
+  }
+}

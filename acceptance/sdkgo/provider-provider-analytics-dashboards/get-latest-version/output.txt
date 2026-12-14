@@ -1,0 +1,13 @@
+
+>>> [CLI] provider-provider-analytics-dashboards get-latest-version
+{
+  "version": 5
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-provider
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/analytics_dashboard/latest"
+}
