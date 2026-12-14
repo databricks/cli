@@ -63,6 +63,9 @@ type ModularFieldJSON struct {
 	// type or a qualified enum type.
 	Pointer bool
 	GoType  string
+
+	// FieldMask reports a field mask, which sdkgo.SetFieldMask sets from a string.
+	FieldMask bool
 }
 
 // ModularFlagJSON is a request field that a flag sets.
@@ -71,8 +74,8 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind is "ptr", "value" or "enum", as FlagKind, and ArgType is the FlagSet method of
-	// a value flag.
+	// Kind is "ptr", "value", "enum" or "field_mask", as FlagKind, and ArgType is the
+	// FlagSet method of a value flag.
 	Kind    string
 	ArgType string
 
@@ -178,10 +181,11 @@ func newModularJSON(
 			holder = mod.Body
 		}
 		f := ModularFieldJSON{
-			Field:   fp.Field,
-			Target:  holder + "." + fp.Climod.Go,
-			Pointer: fp.Climod.Pointer,
-			GoType:  fp.GoType,
+			Field:     fp.Field,
+			Target:    holder + "." + fp.Climod.Go,
+			Pointer:   fp.Climod.Pointer,
+			GoType:    fp.GoType,
+			FieldMask: fp.Climod.Type == sdkgo.JSONTypeFieldMask,
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
@@ -205,6 +209,8 @@ func newModularJSON(
 			flag.ArgType = flagMethods[f.GoType]
 		case FlagEnum:
 			flag.Kind = "enum"
+		case FlagFieldMask:
+			flag.Kind = "field_mask"
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}

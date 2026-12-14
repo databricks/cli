@@ -312,6 +312,37 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateSetsAFieldMask checks that the modular constructor sets each field
+// mask from its string: a classic field mask only when it isn't empty, a classic string
+// always, and a required one of the body to "" when nothing sets it.
+func TestServiceTemplateSetsAFieldMask(t *testing.T) {
+	groups := map[string]bool{"widgets": true}
+	update := funcSource(t, renderService(t, testService(updateWidget()), fieldMaskPlanner(), groups),
+		"func newUpdateModular() *cobra.Command")
+	for _, line := range []string{
+		`sdkgo.FieldMaskVar(cmd.Flags(), &updateReq.ClearMask, "clear-mask", ` + "``)",
+		`cmd.Use = "update ID UPDATE_MASK"`,
+		"updateReq.Id = &args[0]",
+		`if args[1] != "" {`,
+		"\terr = sdkgo.SetFieldMask(&updateReq.UpdateMask, args[1])",
+		"\tif err != nil {",
+		`		return fmt.Errorf("invalid UPDATE_MASK: %w", err)`,
+		"response, err := c.UpdateWidget(ctx, updateReq)",
+	} {
+		assert.Contains(t, update, "\t"+line+"\n")
+	}
+	assert.NotContains(t, update, "updateReq.UpdateMask == nil")
+
+	m := updateWidget()
+	bodyUpdateMask(m)
+	update = funcSource(t, renderService(t, testService(m), fieldMaskPlanner(), groups),
+		"func newUpdateModular() *cobra.Command")
+	assert.NotContains(t, update, `if args[1] != "" {`)
+	assert.Contains(t, update, "\n\t\terr = sdkgo.SetFieldMask(&updateReq.UpdateMask, args[1])\n")
+	assert.Contains(t, update, "\tif updateReq.UpdateMask == nil {\n"+
+		"\t\t\terr = sdkgo.SetFieldMask(&updateReq.UpdateMask, \"\")\n")
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {
