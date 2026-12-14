@@ -82,8 +82,9 @@ func hashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string
 			// Sync uploads no file whose notebook type it can't read: a .ipynb
 			// with invalid JSON, a file it lacks permission to read, any other
 			// read error, or a file removed since it was listed. None is hashed.
-			// An incremental sync still keeps such a file's remote copy if an
-			// earlier sync uploaded it, which a hash of the local tree can't see.
+			// Except for a removed file, an incremental sync still keeps such a
+			// file's remote copy if an earlier sync uploaded it, which a hash of
+			// the local tree can't see.
 			continue
 		}
 		kind := contentHashKindFile
