@@ -351,6 +351,13 @@ func TestFunctionsAndModelsShareTheirNames(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.RegisteredModels.Create(ctx, catalog.CreateRegisteredModelRequest{Name: "f", CatalogName: "main", SchemaName: "default"})
 	assert.ErrorContains(t, err, "Routine or Model 'f' already exists")
+
+	// A model renamed onto the function's name fails too, while a rename onto its own name
+	// still succeeds.
+	_, err = w.RegisteredModels.Update(ctx, catalog.UpdateRegisteredModelRequest{FullName: "main.default.m", NewName: "f"})
+	assert.ErrorContains(t, err, "Routine or Model 'f' already exists")
+	_, err = w.RegisteredModels.Update(ctx, catalog.UpdateRegisteredModelRequest{FullName: "main.default.m", NewName: "M"})
+	assert.NoError(t, err)
 }
 
 func TestTablesGetReadsWhatCreateStored(t *testing.T) {

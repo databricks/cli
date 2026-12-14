@@ -771,7 +771,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.PipelineStop(req.Vars["pipeline_id"])
 	})
 
-	// Quality monitors:
+	// Tables:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{full_name}", func(req Request) any {
 		return req.Workspace.TablesGet(req.Vars["full_name"])
@@ -788,6 +788,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.1/unity-catalog/table-summaries", func(req Request) any {
 		return req.Workspace.TableSummariesList(req)
 	})
+
+	// Quality monitors:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/tables/{table_name}/monitor", func(req Request) any {
 		return MapGet(req.Workspace, req.Workspace.Monitors, req.Vars["table_name"])
