@@ -322,34 +322,44 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 // planService returns the plan of each method of service s that can call the modular Go
 // SDK, and why each other method can't. The group's mapping holds one schema for each
 // sdk-go message, so a method that leaves other fields out of one than an earlier method
-// does is classic-only.
+// does is classic-only, with a reason that names the earlier method.
 func (p *modularPlanner) planService(
 	s *ServiceJSON,
 ) (map[*MethodJSON]*ModularPlan, map[*MethodJSON]classicOnly) {
 	plans := map[*MethodJSON]*ModularPlan{}
 	reasons := map[*MethodJSON]classicOnly{}
 	omits := map[string][]string{}
+	// owners gives, for each sdk-go message in omits, the method that recorded it.
+	owners := map[string]*MethodJSON{}
 	for _, m := range s.Methods {
 		plan, reason := p.plan(s, m)
 		if reason == "" {
-			reason = conflictingOmits(omits, plan.JSONOmits)
+			if key := conflictingOmits(omits, plan.JSONOmits); key != "" {
+				reason = classicOnlyf("%s leaves other fields out of sdk-go's %s",
+					owners[key].KebabName(), key)
+			}
 		}
 		if reason != "" {
 			reasons[m] = reason
 			continue
 		}
-		maps.Copy(omits, plan.JSONOmits)
+		for key, names := range plan.JSONOmits {
+			if _, ok := omits[key]; !ok {
+				omits[key] = names
+				owners[key] = m
+			}
+		}
 		plans[m] = plan
 	}
 	return plans, reasons
 }
 
-// conflictingOmits returns why omits leaves other fields out of an sdk-go message than
-// earlier does, or "".
-func conflictingOmits(earlier, omits map[string][]string) classicOnly {
+// conflictingOmits returns the first sdk-go message that omits leaves other fields out of
+// than earlier does, or "".
+func conflictingOmits(earlier, omits map[string][]string) string {
 	for _, key := range slices.Sorted(maps.Keys(omits)) {
 		if prev, ok := earlier[key]; ok && !slices.Equal(prev, omits[key]) {
-			return differentClassicFields(key)
+			return key
 		}
 	}
 	return ""

@@ -581,8 +581,7 @@ func TestPlanServiceKeepsALaterConflictingCommandClassicOnly(t *testing.T) {
 	plans, reasons := p.planService(testService(create, replace))
 	require.Contains(t, plans, create)
 	assert.NotContains(t, plans, replace)
-	assert.Equal(t, classicOnly(
-		"sdk-go's widgets/v1.Part stands for classic messages with different fields"),
+	assert.Equal(t, classicOnly("create leaves other fields out of sdk-go's widgets/v1.Part"),
 		reasons[replace])
 }
 
