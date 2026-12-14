@@ -1,0 +1,14 @@
+title "create with flags"
+trace $CLI groups-v2 create --display-name flags --external-id ext-1 --id 42
+
+title "create with --json"
+trace $CLI groups-v2 create --json '{"displayName": "json", "members": [{"value": "100", "display": "member"}], "entitlements": [{"value": "workspace-access"}], "meta": {"resourceType": "WorkspaceGroup"}}'
+
+title "--json sets its keys over the flags"
+trace $CLI groups-v2 create --display-name from-flag --external-id from-flag --json '{"displayName": "from-json"}'
+
+title "an unknown field in --json warns"
+trace $CLI groups-v2 create --json '{"displayName": "unknown", "not_a_field": true}'
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/Groups

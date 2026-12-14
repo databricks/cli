@@ -1,0 +1,11 @@
+$CLI users-v2 set-permissions --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "update-permissions keeps the entries that it doesn't name"
+trace $CLI users-v2 update-permissions --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}'
+
+title "without --json, it sends an empty body"
+trace $CLI users-v2 update-permissions
+
+title "Recorded requests"
+trace print_requests.py //permissions/authorization/passwords

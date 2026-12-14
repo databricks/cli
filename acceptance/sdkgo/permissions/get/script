@@ -1,0 +1,15 @@
+title "permissions that were never set"
+trace $CLI permissions get clusters 1234-567890-abcde123
+trace print_requests.py --get //permissions
+
+$CLI permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_ATTACH_TO"}, {"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "permissions that were set"
+trace $CLI permissions get clusters 1234-567890-abcde123
+
+title "an object type that doesn't exist"
+trace musterr $CLI permissions get not-a-type 1234
+
+title "Recorded requests"
+trace print_requests.py --get //permissions

@@ -1,0 +1,65 @@
+
+>>> [CLI] assume-group create-restricted-sharing-group [SCIM_ID][0]
+{
+  "group_display_name": "first",
+  "name": "restricted-sharing-groups/[SCIM_ID][0]",
+  "restricted_sharing_group_id": "[SCIM_ID][0]"
+}
+
+=== create with --json
+
+>>> [CLI] assume-group create-restricted-sharing-group [SCIM_ID][1] --json {"name": "restricted-sharing-groups/ignored", "group_display_name": "ignored"}
+{
+  "group_display_name": "second",
+  "name": "restricted-sharing-groups/[SCIM_ID][1]",
+  "restricted_sharing_group_id": "[SCIM_ID][1]"
+}
+
+=== a group that is restricted already
+
+>>> musterr [CLI] assume-group create-restricted-sharing-group [SCIM_ID][0]
+Error: Restricted sharing group [SCIM_ID][0] already exists.
+
+=== a group that doesn't exist
+
+>>> musterr [CLI] assume-group create-restricted-sharing-group 1234
+Error: Group 1234 does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py //access-control
+{
+  "method": "POST",
+  "path": "/api/2.0/access-control/restricted-sharing-groups",
+  "q": {
+    "restricted_sharing_group_id": "[SCIM_ID][0]"
+  },
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/access-control/restricted-sharing-groups",
+  "q": {
+    "restricted_sharing_group_id": "[SCIM_ID][1]"
+  },
+  "body": {
+    "group_display_name": "ignored",
+    "name": "restricted-sharing-groups/ignored"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/access-control/restricted-sharing-groups",
+  "q": {
+    "restricted_sharing_group_id": "[SCIM_ID][0]"
+  },
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/access-control/restricted-sharing-groups",
+  "q": {
+    "restricted_sharing_group_id": "1234"
+  },
+  "body": {}
+}

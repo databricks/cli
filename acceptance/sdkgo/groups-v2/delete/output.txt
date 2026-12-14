@@ -1,0 +1,19 @@
+
+>>> [CLI] groups-v2 delete [SCIM_ID]
+
+=== a group that doesn't exist
+
+>>> musterr [CLI] groups-v2 delete [SCIM_ID]
+Error: Group with id [SCIM_ID] not found.
+
+=== Recorded requests
+
+>>> print_requests.py //scim/v2/Groups
+{
+  "method": "DELETE",
+  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]"
+}

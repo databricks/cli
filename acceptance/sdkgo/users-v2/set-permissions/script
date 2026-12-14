@@ -1,0 +1,10 @@
+trace $CLI users-v2 set-permissions --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}, {"service_principal_name": "aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee", "permission_level": "CAN_USE"}]}'
+
+title "set-permissions replaces the list"
+trace $CLI users-v2 set-permissions --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}'
+
+title "without --json, it sends an empty body"
+trace $CLI users-v2 set-permissions
+
+title "Recorded requests"
+trace print_requests.py //permissions/authorization/passwords

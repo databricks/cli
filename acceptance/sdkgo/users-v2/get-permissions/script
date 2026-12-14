@@ -1,0 +1,10 @@
+title "password permissions that were never set"
+trace $CLI users-v2 get-permissions
+trace print_requests.py --get //permissions/authorization/passwords
+
+$CLI users-v2 set-permissions --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}, {"user_name": "alpha@example.com", "permission_level": "CAN_USE"}]}' > LOG.set
+rm -f "$OUT_REQUESTS"
+
+title "password permissions that were set"
+trace $CLI users-v2 get-permissions
+trace print_requests.py --get //permissions/authorization/passwords

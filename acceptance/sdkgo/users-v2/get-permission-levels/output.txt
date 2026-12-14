@@ -1,0 +1,17 @@
+
+>>> [CLI] users-v2 get-permission-levels
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_USE"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/authorization/passwords
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/authorization/passwords/permissionLevels"
+}

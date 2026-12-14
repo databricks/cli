@@ -1,0 +1,19 @@
+
+>>> [CLI] assume-group delete-restricted-sharing-group restricted-sharing-groups/[SCIM_ID]
+
+=== a restricted sharing group that doesn't exist
+
+>>> musterr [CLI] assume-group delete-restricted-sharing-group restricted-sharing-groups/[SCIM_ID]
+Error: Restricted sharing group [SCIM_ID] does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py //access-control
+{
+  "method": "DELETE",
+  "path": "/api/2.0/access-control/restricted-sharing-groups/[SCIM_ID]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/access-control/restricted-sharing-groups/[SCIM_ID]"
+}

@@ -1,0 +1,6 @@
+# Each command runs once on each Go SDK in the matrix, which holds only the classic one
+# until these commands support the modular one.
+RecordRequests = true
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+# An account command needs an account ID, which the test server accepts in any form.
+Env.DATABRICKS_ACCOUNT_ID = "abc-123"

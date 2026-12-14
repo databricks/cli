@@ -1,0 +1,14 @@
+title "create with flags"
+trace $CLI service-principals-v2 create --display-name flags --application-id 11111111-2222-4333-8444-555555555555 --external-id ext-1 --active
+
+title "create with --json, without an application ID"
+trace $CLI service-principals-v2 create --json '{"displayName": "json", "entitlements": [{"value": "allow-cluster-create"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a", "primary": true}]}'
+
+title "--active=false"
+trace $CLI service-principals-v2 create --display-name inactive --active=false
+
+title "--json sets its keys over the flags, a false value included"
+trace $CLI service-principals-v2 create --display-name from-flag --active --json '{"displayName": "from-json", "active": false}'
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/ServicePrincipals

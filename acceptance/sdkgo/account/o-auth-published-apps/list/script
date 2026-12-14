@@ -1,0 +1,6 @@
+trace $CLI account o-auth-published-apps list
+trace $CLI account o-auth-published-apps list --page-size 1
+trace $CLI account o-auth-published-apps list --limit 1
+
+title "Recorded requests"
+trace print_requests.py --get //oauth2/published-apps
