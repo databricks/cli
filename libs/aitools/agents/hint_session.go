@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -15,8 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// sessionHintThrottle keeps each session's sessionRecord in the file cache. Each
-// write restarts its ttl, so a session that keeps running keeps its record.
+// sessionHintThrottle keeps the help catalog record for a 24-hour session window.
 var sessionHintThrottle = hintThrottle{component: "aitools-skills-session", ttl: 24 * time.Hour}
 
 // sessionNamedMax is the most skills a MUST line names, and the most skills one
@@ -27,11 +25,7 @@ const sessionNamedMax = 3
 // sessionLikelyMax is the most skills the Likely block names.
 const sessionLikelyMax = 3
 
-// sessionHistoryMax bounds sessionRecord.History.
-const sessionHistoryMax = 20
-
-// sessionProbeCommands are read-only lookups. Their help names none of their
-// own skills and leaves no mark in the session's history.
+// sessionProbeCommands are read-only lookups whose help names none of their own skills.
 var sessionProbeCommands = []string{
 	"catalogs list", "catalogs get",
 	"schemas list", "schemas get",
@@ -41,7 +35,7 @@ var sessionProbeCommands = []string{
 	"workspace list",
 }
 
-// The lines of the smart skills hint. The MUST lines are worded as a
+// The lines of the smart help hint. The MUST lines are worded as a
 // requirement: an agent reads a skill more often when the line says it must.
 const (
 	mustOneHint     = "Coding agent: you MUST read and follow this skill before you continue or finish: "
@@ -52,10 +46,6 @@ const (
 
 // sessionRecord is what one session was hinted, kept under the session's key.
 type sessionRecord struct {
-	// History holds the skills the session's earlier help pages map to, the most
-	// recent first.
-	History []string `json:"history,omitempty"`
-
 	// CatalogShown reports that the session already printed the catalog, on a help
 	// page, so it is not printed again.
 	CatalogShown bool `json:"catalog_shown,omitempty"`
@@ -65,26 +55,9 @@ type sessionRecord struct {
 	Started time.Time `json:"started,omitempty"`
 }
 
-// withHistory returns the record with named moved to the front of the history.
-// A help page without skills leaves the history alone.
-func (r sessionRecord) withHistory(named []string) sessionRecord {
-	out := r
-	if len(named) == 0 {
-		return out
-	}
-	history := slices.Clone(named)
-	for _, name := range r.History {
-		if !slices.Contains(history, name) {
-			history = append(history, name)
-		}
-	}
-	out.History = history[:min(len(history), sessionHistoryMax)]
-	return out
-}
-
 // hintedSkills returns the skills cmd maps to, which the skills hint may name, and
 // whether cmd maps more than sessionNamedMax skills. A probe maps to none. A
-// command that maps more gets no names, and its hint is the generic line.
+// command that maps more falls back to its group footer.
 func hintedSkills(ctx context.Context, cmd *cobra.Command) (names []string, many bool) {
 	for _, path := range sessionProbeCommands {
 		if isUnder(cmd, path) {
@@ -100,9 +73,9 @@ func hintedSkills(ctx context.Context, cmd *cobra.Command) (names []string, many
 
 // introLines returns what a session's first help page adds to its MUST line:
 // the Likely block and catalog, so the agent can pick a skill without a list call.
-func introLines(ctx context.Context, lead []string, scan skills.ProjectScan, history []string) string {
+func introLines(ctx context.Context, lead []string, scan skills.ProjectScan) string {
 	var lines []string
-	if block := likelyBlock(ctx, lead, scan.Skills, history); block != "" {
+	if block := likelyBlock(ctx, lead, scan.Skills); block != "" {
 		lines = append(lines, block)
 	}
 	if catalog := skills.CompactCatalog(ctx); catalog != "" {
@@ -123,9 +96,8 @@ func smartHelpAgent(ctx context.Context) *agentHint {
 // SkillsHelp renders the smart skills hint of the help of cmd for a coding agent.
 // footer is the MUST line that ends the help. stderr is what the help writes to
 // stderr before it: the MUST line, and on the session's first help page the
-// intro lines too. The page is recorded: its skills join the session's history,
-// and its catalog counts as shown. ok is false when the smart hint does not apply
-// to the caller.
+// intro lines too. The catalog is recorded as shown. ok is false when the smart
+// hint does not apply to the caller.
 func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string, ok bool) {
 	hint := smartHelpAgent(ctx)
 	if hint == nil {
@@ -140,19 +112,17 @@ func SkillsHelp(ctx context.Context, cmd *cobra.Command) (footer, stderr string,
 		return "", "", false
 	}
 	scan := projectScan(ctx)
-	// A help page names no skill from the session's history: that skill is only
-	// shown in the Likely block, on the first page (see introLines).
 	lead := leadSkills(ctx, named, scan.MustSkills())
 	footer = mustLine(ctx, lead)
 	stderr = footer
 	if !before.CatalogShown {
-		if intro := introLines(ctx, lead, scan, before.History); intro != "" {
+		if intro := introLines(ctx, lead, scan); intro != "" {
 			stderr += "\n" + intro
 		}
 	}
-	after := before.withHistory(named)
+	after := before
 	after.CatalogShown = true
-	hint.storeSession(ctx, key, before, after)
+	storeSession(ctx, key, before, after)
 	return footer, stderr, true
 }
 
@@ -189,11 +159,11 @@ func mustLine(ctx context.Context, lead []string) string {
 }
 
 // likelyBlock returns the Likely block: up to sessionLikelyMax skills that the
-// project files or the session's history suggest, apart from the ones the MUST
-// line names. It returns "" when none is left.
-func likelyBlock(ctx context.Context, lead, project, history []string) string {
+// project files suggest, apart from the ones the MUST line names.
+// It returns "" when none is left.
+func likelyBlock(ctx context.Context, lead, project []string) string {
 	var likely []string
-	for _, name := range slices.Concat(project, history) {
+	for _, name := range project {
 		if !slices.Contains(likely, name) && !slices.Contains(lead, name) {
 			likely = append(likely, name)
 		}
@@ -232,8 +202,8 @@ func loadSession(ctx context.Context, key string) sessionRecord {
 
 // storeSession writes after as the record of key when it differs from before.
 // The record is not locked, so simultaneous help requests may both include the catalog.
-func (h *agentHint) storeSession(ctx context.Context, key string, before, after sessionRecord) {
-	if reflect.DeepEqual(before, after) {
+func storeSession(ctx context.Context, key string, before, after sessionRecord) {
+	if before == after {
 		return
 	}
 	if after.Started.IsZero() {

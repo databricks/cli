@@ -53,6 +53,22 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 >>> DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 [CLI] jobs get 123
 Error: Job 123 does not exist.
 
+=== Native install hints stay off probes and skills commands
+
+>>> CLAUDE_CODE_SESSION_ID=native-control [CLI] jobs list
+<claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />
+
+>>> CLAUDE_CODE_SESSION_ID=native-probes [CLI] current-user me
+
+>>> CLAUDE_CODE_SESSION_ID=native-probes DATABRICKS_SKILLS_DIR=[TESTROOT]/cmd/skills/release [CLI] skills list
+Pick the skill whose description matches the task.
+Read the skill before you act on it.
+
+demo-skill: A skill for tests.
+future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
+guide-skill: A skill with a supporting file.
+To read a skill, run: databricks skills read <name>
+
 === Install hint remains when skill hints are off
 
 >>> CODEX_CI=1 CODEX_THREAD_ID=thread-8 [CLI] jobs list -o json

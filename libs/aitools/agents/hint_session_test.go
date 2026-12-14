@@ -13,7 +13,7 @@ import (
 )
 
 // hintSessionManifest maps one group to each of alpha, beta and gamma, and a
-// group with four skills, which gets the generic line. zeta maps the catalogs
+// group with four skills, which falls back to the group footer. zeta maps the catalogs
 // probe.
 const hintSessionManifest = `{"version": "1.0.0", "skills": {
 	"alpha": {"version": "1.0.0", "description": "Skill alpha.", "files": ["SKILL.md"], "commands": ["jobs"]},
@@ -25,7 +25,7 @@ const hintSessionManifest = `{"version": "1.0.0", "skills": {
 	"many-3": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]},
 	"many-4": {"version": "1.0.0", "description": "Skill many.", "files": ["SKILL.md"], "commands": ["many"]}}}`
 
-// hintSessionCatalog is the catalog a session's first hint carries for
+// hintSessionCatalog is the catalog a session's first help page carries for
 // hintSessionManifest.
 const hintSessionCatalog = `You MUST read and follow the skill that matches your TASK (not only this command). Read one with: databricks skills read <name>
   alpha — Skill alpha. (commands: jobs)
@@ -62,8 +62,7 @@ func TestSkillsHelp(t *testing.T) {
 	assert.Equal(t, mustOne("alpha"), footer)
 	assert.Equal(t, mustOne("alpha")+"\n"+hintSessionCatalog, stderr)
 
-	// A later page is the MUST line alone. A help page names no skill from the
-	// session's history, so an unmapped command gets the generic line.
+	// A later page is the MUST line alone; an unmapped command gets the generic line.
 	footer, stderr, ok = SkillsHelp(ctx, commandAt("pipelines list"))
 	require.True(t, ok)
 	assert.Equal(t, mustOne("beta"), footer)
@@ -72,8 +71,7 @@ func TestSkillsHelp(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, mustGenericHint, footer)
 
-	// A probe's own skill never reaches the session's history, and the help names
-	// none from it either.
+	// A probe's help does not name its mapped skill.
 	_, _, ok = SkillsHelp(ctx, commandAt("catalogs list"))
 	require.True(t, ok)
 	footer, _, _ = SkillsHelp(ctx, commandAt("auth profiles"))
@@ -108,4 +106,24 @@ func TestSkillsHelpIncludesProjectRecommendations(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "Coding agent: you MUST read and follow ALL of: databricks skills read beta (Skill beta.); databricks skills read alpha (Skill alpha.) before you continue or finish.", footer)
 	assert.Contains(t, stderr, "You MUST read and follow the skill that matches your TASK")
+}
+
+func TestSkillsHelpLikelyProjectSkillsOnlyOnFirstPage(t *testing.T) {
+	setClaudeAgent(t)
+	dir := t.TempDir()
+	manifest := `{"version":"1.0.0","skills":{
+		"alpha":{"version":"1.0.0","description":"Skill alpha.","files":["SKILL.md"],"project_files":["app.yaml"]},
+		"beta":{"version":"1.0.0","description":"Skill beta.","files":["SKILL.md"],"commands":["jobs"]}}}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o644))
+	require.NoError(t, os.WriteFile("app.yaml", []byte("app: {}"), 0o644))
+	ctx, _ := hintSessionEnv(t, dir, t.TempDir(), t.TempDir(), "session-1")
+
+	footer, stderr, ok := SkillsHelp(ctx, commandAt("jobs list"))
+	require.True(t, ok)
+	assert.Equal(t, mustOne("beta"), footer)
+	assert.Contains(t, stderr, "Likely for your task:\n  databricks skills read alpha (Skill alpha.)")
+
+	_, stderr, ok = SkillsHelp(ctx, commandAt("jobs list"))
+	require.True(t, ok)
+	assert.Equal(t, mustOne("beta"), stderr)
 }

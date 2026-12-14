@@ -172,10 +172,6 @@ func TestMaybeHint_PluginInstalledSilent(t *testing.T) {
 	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
-
-	runHint(withContextualSkills(ctx, ""), regularCmd(), noPluginRecorded)
-	assert.Empty(t, stderr.String())
-	assert.Empty(t, hintKinds(t, ctx))
 }
 
 // A project or local plugin only loads inside its own project, so elsewhere

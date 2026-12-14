@@ -41,6 +41,7 @@ for contextual in 0 1; do
     test ! -s LOG.normal-err
     DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 DATABRICKS_SKILLS_HINTS_CONTEXTUAL=$contextual CODEX_CI=1 CODEX_THREAD_ID=streams-$contextual $CLI jobs list -o json > LOG.json-out 2> LOG.json-err
     gron.py < LOG.json-out > LOG.json-gron
+    contains.py 'json = [];' < LOG.json-gron > LOG.check
     contains.py '[' '!databricks skills' < LOG.json-out > LOG.check
     test ! -s LOG.json-err
 done
@@ -50,6 +51,19 @@ trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THR
 musterr trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 $CLI jobs get 123
 musterr env DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-11 DATABRICKS_CONFIG_FILE= $CLI auth profiles --skip-validate > LOG.auth-out 2> LOG.auth-err
 contains.py 'Error:' '!databricks skills' < LOG.auth-err > LOG.check
+
+# A native install hint is due for a regular command in this subprocess, but
+# the exempt probes and skills commands must not print it.
+title "Native install hints stay off probes and skills commands"
+(
+    unset_ci_env
+    export DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CLAUDECODE=1 CLAUDE_CODE_CHILD_SESSION=1
+    trace CLAUDE_CODE_SESSION_ID=native-control $CLI jobs list
+    trace CLAUDE_CODE_SESSION_ID=native-probes $CLI current-user me > LOG.native-user
+    musterr env CLAUDE_CODE_SESSION_ID=native-probes DATABRICKS_CONFIG_FILE= $CLI auth profiles --skip-validate > LOG.native-auth-out 2> LOG.native-auth-err
+    contains.py 'Error:' '!<claude-code-hint' '!databricks skills' < LOG.native-auth-err > LOG.check
+    trace CLAUDE_CODE_SESSION_ID=native-probes DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release $CLI skills list
+)
 
 title "Install hint remains when skill hints are off"
 trace CODEX_CI=1 CODEX_THREAD_ID=thread-8 $CLI jobs list -o json

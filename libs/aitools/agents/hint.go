@@ -221,7 +221,7 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if hint == nil {
 		return nil
 	}
-	if isHintExemptCommand(cmd) && !isSkillsHintedCommand(ctx, cmd) {
+	if isHintExemptCommand(cmd) {
 		return nil
 	}
 	// Only with skill hints on: with them off, the skills commands keep the
@@ -398,8 +398,7 @@ func IsCredentialHelperCommand(cmd *cobra.Command) bool {
 // runs aitools makes no sense. The rest are plumbing or one-shot lookups (auth
 // checks, "who am I", version, help, shell completion): the agent has no task
 // to apply the skills to. The nudge eval measured only "who am I": 0 of 20
-// runs installed the tooling. Under skills.HintsEnabled, the probes in
-// skillsHintedCommands can still receive the native install hint.
+// runs installed the tooling.
 var hintExemptCommands = []string{
 	"aitools",
 	"experimental aitools",
@@ -429,24 +428,6 @@ func isHintExemptCommand(cmd *cobra.Command) bool {
 // fallback.
 func HelpFallbackExempt(cmd *cobra.Command) bool {
 	return isHintExemptCommand(cmd) && !isUnder(cmd, authCommandName)
-}
-
-// skillsHintedCommands are exempt probes that can receive the native hint
-// when skills.HintsEnabled is true.
-var skillsHintedCommands = []string{"auth profiles", "current-user me"}
-
-// isSkillsHintedCommand reports whether cmd is one of skillsHintedCommands or a
-// subcommand of one, and skills.HintsEnabled is on.
-func isSkillsHintedCommand(ctx context.Context, cmd *cobra.Command) bool {
-	if !skills.HintsEnabled(ctx) {
-		return false
-	}
-	for _, path := range skillsHintedCommands {
-		if isUnder(cmd, path) {
-			return true
-		}
-	}
-	return false
 }
 
 // isUnder reports whether cmd is the command at path, relative to the root

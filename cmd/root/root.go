@@ -356,8 +356,8 @@ func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
 // slot (see deferredHintKey), it stores the hint to print once the command has
 // ended. Without one, it prints the hint now, unless it is withheld for auto-install.
 func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed bool)) {
-	// With skill hints enabled, preserve the native install hint's existing
-	// timing: auto-install may give the agent its tools during the command.
+	// With skill hints enabled, defer the native install hint until the command
+	// ends, so auto-install has a chance to give the agent its tools.
 	if slot != nil && agents.MayHint(ctx) && skills.HintsEnabled(ctx) {
 		*slot = func(failed bool) {
 			if deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded); deferred != nil {

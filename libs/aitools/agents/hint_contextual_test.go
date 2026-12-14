@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // withContextualSkills turns the skills preview, hints and the contextual
@@ -24,16 +24,18 @@ func TestMaybeHint_SkillsPreviewProducesNoText(t *testing.T) {
 	for _, contextual := range []string{"", "0", "1"} {
 		t.Run("contextual="+contextual, func(t *testing.T) {
 			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", contextual)
-			for _, path := range []string{"jobs list", "current-user me", "auth profiles", "skills list"} {
-				runHint(ctx, commandAt(path), noPluginRecorded)
+			for _, path := range []string{"current-user me", "auth profiles", "skills list", "skills search"} {
+				t.Run(path, func(t *testing.T) {
+					ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
+					ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+					ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+					ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", contextual)
+					require.Equal(t, wantNativeHint, claudeNativeHintLine(ctx))
+					runHint(ctx, commandAt(path), noPluginRecorded)
+					assert.Empty(t, stderr.String())
+					assert.Empty(t, hintKinds(t, ctx))
+				})
 			}
-			assert.Empty(t, stderr.String())
-			assert.Empty(t, hintKinds(t, ctx))
 		})
 	}
 }
@@ -43,7 +45,13 @@ func TestMaybeHint_SkillsPreviewKeepsNativeInstallHint(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 	ctx, stderr := sessionCtx(t, home, cacheDir, true)
 	ctx = withContextualSkills(ctx, "")
-	runHint(ctx, commandAt("current-user me"), noPluginRecorded)
+	for _, path := range []string{"current-user me", "auth profiles"} {
+		runHint(ctx, commandAt(path), noPluginRecorded)
+		assert.Empty(t, stderr.String())
+		assert.Empty(t, hintKinds(t, ctx))
+	}
+
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n", stderr.String())
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx))
 

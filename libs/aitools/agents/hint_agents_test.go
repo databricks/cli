@@ -307,7 +307,7 @@ func TestMaybeHint_AgentAIToolsCommandSilent(t *testing.T) {
 
 func TestMaybeHint_SessionMarkersAreIsolatedPerAgent(t *testing.T) {
 	// Claude and Codex both report the same session id. A Claude marker must not
-	// silence Codex's first hint.
+	// silence Codex's install hint.
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	setClaudeAgent(t)

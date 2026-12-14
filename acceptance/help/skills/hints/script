@@ -1,7 +1,7 @@
 export DATABRICKS_SKILLS_DIR="$TESTDIR/../../../cmd/skills/release"
 
-# The session id keys the catalog of the first help page and the skills the session
-# read. Set one, so the output does not depend on the shell that runs the test.
+# The session id keys the catalog of the first help page. Set one, so the output
+# does not depend on the shell that runs the test.
 export CLAUDE_CODE_SESSION_ID=help-session
 
 # The root help ends with the generic hint for coding agents.
@@ -28,8 +28,7 @@ trace $CLI fs --help 2>&1 >/dev/null
 # Without a session id the record is kept per machine: the first help page on this machine adds the catalog on stderr.
 trace CLAUDECODE=1 CLAUDE_CODE_SESSION_ID= $CLI fs --help 2>&1 >/dev/null
 
-# A coding agent on a group no skill covers gets the MUST line on stderr and on stdout. The
-# line names the session's latest skill: the fs page above read demo-skill.
+# A coding agent on a group no skill covers gets the generic MUST line on stderr and stdout.
 trace CLAUDECODE=1 $CLI auth --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI auth --help | tail -n 2
 
@@ -41,7 +40,7 @@ trace $CLI auth --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI skills --help 2>&1 >/dev/null
 trace CLAUDECODE=1 $CLI skills list --help 2>&1 >/dev/null
 
-# The fallback also skips the commands the first-use hint keeps quiet, such as version.
+# The fallback also skips the commands the install hint keeps quiet, such as version.
 trace CLAUDECODE=1 $CLI version --help 2>&1 >/dev/null
 
 # A reader that closes stdout before the CLI writes does not drop the stderr hint:
@@ -54,7 +53,7 @@ trace CLAUDECODE=1 closed_stdout.py $CLI air --help || true
 
 # Custom air and schema-field help render the same contextual hint on stderr.
 title "Agent help remains available on custom help surfaces"
-trace CLAUDECODE=1 $CLI air --help > LOG.air-help 2> LOG.air-err
+CLAUDECODE=1 $CLI air --help > LOG.air-help 2> LOG.air-err
 contains.py 'databricks skills read demo-skill' < LOG.air-err > LOG.check
-trace CLAUDECODE=1 $CLI air run -h config > LOG.schema-help 2> LOG.schema-err
+CLAUDECODE=1 $CLI air run -h config > LOG.schema-help 2> LOG.schema-err
 contains.py 'databricks skills' < LOG.schema-err > LOG.check
