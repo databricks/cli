@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 )
 
 // The pin tests record what the interactive components do today, including
@@ -111,9 +111,9 @@ func quoted(b []byte) string {
 
 // typeKeys writes each key and then waits for output to settle. That does not
 // show the program has read the key, so use a screen wait where a key's
-// meaning depends on the one before it. Use [termtest.Term.TypeBurst] to test
+// meaning depends on the one before it. Use typeBurst to test
 // a burst on purpose.
-func typeKeys[T any](tm *termtest.Term[T], keys ...string) {
+func typeKeys[T any](tm *cmdiotest.Program[T], keys ...string) {
 	for _, k := range keys {
 		tm.Type(k)
 		tm.Settle()

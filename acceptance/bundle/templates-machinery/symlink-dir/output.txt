@@ -1,0 +1,15 @@
+
+=== A symlink to a file is rendered as a regular file
+
+>>> [CLI] bundle init . --output-dir out
+✨ Successfully initialized template
+out/linked_file.txt
+out/regular.txt
+shared file
+
+=== A symlink to a directory fails
+
+>>> [CLI] bundle init . --output-dir out
+Error: [COPY_ERROR] linked_dir: is a directory
+out/linked_dir
+out/linked_dir size: 0

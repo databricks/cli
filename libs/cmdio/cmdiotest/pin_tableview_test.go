@@ -6,8 +6,9 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/cli/libs/tableview"
+	"github.com/databricks/cli/libs/termemu"
 )
 
 // TestTableviewPin_SearchInput pins what tableview's search input does with
@@ -18,25 +19,25 @@ func TestTableviewPin_SearchInput(t *testing.T) {
 	for i := 1; i <= 20; i++ {
 		rows = append(rows, []string{fmt.Sprintf("item-%02d", i), "ready"})
 	}
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
-		in, out := termtest.Streams(ctx)
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
+		in, out := cmdiotest.Streams(ctx)
 		return struct{}{}, tableview.RunWithOptions(ctx, out, []string{"NAME", "STATE"}, rows, tableview.RunOptions{
 			Input:  in,
 			Width:  cmdio.TestTerminalWidth,
 			Height: cmdio.TestTerminalHeight,
 		})
 	})
-	tm.WaitFor("item-01")
-	tm.GoldenStyled("01-initial")
+	tm.WaitForScreen("item-01")
+	goldenStyled(t, tm, "01-initial")
 	tm.Type("/")
 	// Settle only waits for output to go quiet, which can happen before the
 	// "/" was read. The prompt on screen shows it was.
 	tm.WaitForScreen("/ █")
-	typeKeys(tm, "it", termtest.KeyAltF, termtest.Paste("em-1"))
+	typeKeys(tm, "it", termemu.KeyAltF, paste("em-1"))
 	tm.Golden("02-search-input")
-	tm.Type(termtest.KeyEnter)
-	tm.GoldenStyled("03-after-search")
+	tm.Type(termemu.KeyEnter)
+	goldenStyled(t, tm, "03-after-search")
 	tm.Type("q")
 	_, err := tm.Result()
-	termtest.GoldenText(t, "04-result", fmt.Sprintf("err: %v", err))
+	goldenText(t, "04-result", fmt.Sprintf("err: %v", err))
 }

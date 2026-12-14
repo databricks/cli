@@ -1,19 +1,26 @@
 
-=== plan: actions and summary
+=== plan: resources with their fields, and summary
 
 >>> [CLI] bundle plan
 create experiments.my_experiment
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
-=== plan -q: summary only
+=== plan -q: one line per resource, and summary
 
 >>> [CLI] bundle plan -q
+create experiments.my_experiment
+
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
-=== plan -qq: nothing
+=== plan -qq: summary only
 
 >>> [CLI] bundle plan -qq
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+=== plan -qqq: nothing
+
+>>> [CLI] bundle plan -qqq
 
 === deploy: per-resource lines, progress and summary
 

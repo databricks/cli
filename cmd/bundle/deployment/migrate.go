@@ -210,8 +210,8 @@ To undo the migration, remove %s and rename %s to %s
 	return cmd
 }
 
-// readMissingInternalIDs reads the resources whose migrated state at path lacks their internal ID,
-// and records it there: the terraform state has no volume_id.
+// readMissingInternalIDs reads the resources whose migrated state at path has a stale internal ID
+// (see direct.ReadMissingInternalIDs), and records it there: the terraform state has no volume_id.
 func readMissingInternalIDs(ctx context.Context, b *bundle.Bundle, path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {

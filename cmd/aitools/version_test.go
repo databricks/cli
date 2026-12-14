@@ -37,6 +37,8 @@ func TestVersionShowsPlugin(t *testing.T) {
 	require.NoError(t, cmd.RunE(cmd, nil))
 
 	assert.Contains(t, stderr.String(), "Plugin (Codex CLI, global, user scope): v0.2.6")
+	assert.NotContains(t, stderr.String(), "Skills (project)")
+	assert.NotContains(t, stderr.String(), "Codex CLI, project")
 }
 
 func TestVersionClarifiesLatest(t *testing.T) {
@@ -65,6 +67,8 @@ func TestVersionClarifiesLatest(t *testing.T) {
 	output := stderr.String()
 	assert.Contains(t, output, "Skills (global): main")
 	assert.Contains(t, output, "Plugin (Codex CLI, global, user scope): latest (tracking main)")
+	assert.NotContains(t, output, "Skills (project)")
+	assert.NotContains(t, output, "Codex CLI, project")
 }
 
 func TestVersionShowsBothScopes(t *testing.T) {
@@ -178,6 +182,119 @@ func TestVersionMCPOnlyStateReportsNothingInstalled(t *testing.T) {
 
 	assert.Contains(t, stderr.String(), "No Databricks skills or plugins installed.")
 	assert.NotContains(t, stderr.String(), "Databricks skills and plugins:")
+}
+
+// runVersion runs `databricks aitools version` and returns its output.
+func runVersion(t *testing.T) string {
+	t.Helper()
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+	return stderr.String()
+}
+
+// A plugin installed with the agent's own CLI (`claude plugin install`) has no
+// install state, and is still reported.
+func TestVersionShowsPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Chdir(tmp)
+	writeClaudeManifest(t, tmp, "user", "")
+
+	output := runVersion(t)
+	assert.Contains(t, output, "Plugin (Claude Code, global, installed outside aitools): v0.2.9")
+	assert.NotContains(t, output, "No Databricks skills or plugins installed.")
+}
+
+// A plugin recorded in the install state is reported once, from the state.
+func TestVersionDoesNotRepeatRecordedPlugin(t *testing.T) {
+	isolateAgents(t)
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Chdir(tmp)
+	writeClaudeManifest(t, tmp, "user", "")
+
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.2.9",
+		LastUpdated:   time.Date(2026, 6, 24, 0, 0, 0, 0, time.UTC),
+		Plugins: map[string]installer.PluginRecord{
+			"claude-code": {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.9"},
+		},
+	}))
+
+	output := runVersion(t)
+	assert.Contains(t, output, "Plugin (Claude Code, global, user scope): v0.2.9")
+	assert.NotContains(t, output, "installed outside aitools")
+}
+
+// A project-scope plugin of another project does not apply here.
+func TestVersionIgnoresPluginOfAnotherProject(t *testing.T) {
+	isolateAgents(t)
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Chdir(tmp)
+	writeClaudeManifest(t, tmp, "project", t.TempDir())
+
+	assert.Contains(t, runVersion(t), "No Databricks skills or plugins installed.")
+}
+
+// A plugin installed outside aitools is listed after the skills in the state.
+func TestVersionShowsSkillsAndPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.1.0")
+	t.Chdir(tmp)
+	writeClaudeManifest(t, tmp, "user", "")
+
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
+		SchemaVersion: 1,
+		Release:       "v0.1.0",
+		LastUpdated:   time.Date(2026, 3, 22, 10, 0, 0, 0, time.UTC),
+		Skills:        map[string]string{"databricks-sql": "0.1.0"},
+	}))
+
+	output := runVersion(t)
+	assert.Contains(t, output, "Skills (global): v0.1.0")
+	assert.Contains(t, output, "Plugin (Claude Code, global, installed outside aitools): v0.2.9")
+}
+
+// Codex records no plugin version, so its plugin shows without one.
+func TestVersionShowsCodexPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Chdir(tmp)
+	codexHome := filepath.Join(tmp, ".codex")
+	require.NoError(t, os.MkdirAll(filepath.Join(codexHome, "plugins", "cache", "databricks-agent-skills", "databricks", "0.2.50"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(codexHome, "config.toml"), []byte("[plugins.\"databricks@databricks-agent-skills\"]\nenabled = true\n"), 0o600))
+
+	assert.Contains(t, runVersion(t), "Plugin (Codex CLI, global, installed outside aitools): version unknown")
+}
+
+// A project-scope plugin of the current project is labeled with the project
+// scope.
+func TestVersionShowsProjectPluginInstalledOutsideAitools(t *testing.T) {
+	isolateAgents(t)
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Chdir(tmp)
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	writeClaudeManifest(t, tmp, "project", cwd)
+
+	assert.Contains(t, runVersion(t), "Plugin (Claude Code, project, installed outside aitools): v0.2.9")
 }
 
 // writeClaudeManifestBody writes body as Claude Code's installed_plugins.json
@@ -328,4 +445,30 @@ func TestVersionInHomeShowsGlobalStateOnce(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Plugin (Claude Code, global, user scope): v0.2.28")
 	assert.NotContains(t, stderr.String(), "project")
 	assert.NotContains(t, stderr.String(), "not installed in Claude Code")
+}
+
+func TestVersionHomeDirRespectsRecordedProjectScope(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("HOME", tmp)
+	t.Setenv("USERPROFILE", tmp)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.1.0")
+	t.Chdir(tmp)
+
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, installer.SaveState(globalDir, &installer.InstallState{
+		SchemaVersion: 1,
+		Release:       "v0.1.0",
+		LastUpdated:   time.Date(2026, 3, 22, 10, 0, 0, 0, time.UTC),
+		Skills:        map[string]string{"databricks-sql": "0.1.0"},
+		Scope:         installer.ScopeProject,
+	}))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	cmd := NewVersionCmd()
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	output := stderr.String()
+	assert.Contains(t, output, "Skills (project): v0.1.0")
+	assert.NotContains(t, output, "Skills (global)")
 }

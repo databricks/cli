@@ -118,6 +118,12 @@ func (locker *Locker) GetActiveLockState(ctx context.Context) (*LockState, error
 	return &remoteLock, nil
 }
 
+// AssertLockHeld returns an error naming the current holder if locker no longer holds the lock,
+// for example because another run forced it.
+func (locker *Locker) AssertLockHeld(ctx context.Context) error {
+	return locker.assertLockHeld(ctx)
+}
+
 // asserts whether lock is held by locker. Returns descriptive error with current
 // holder details if locker does not hold the lock
 func (locker *Locker) assertLockHeld(ctx context.Context) error {
