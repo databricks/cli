@@ -10,16 +10,16 @@ reset_home() {
 
 reset_home
 title "The profile's host URL names workspace 1002 with a trailing slash; the URL asks for 1001"
-trace $CLI auth logout "https://slash.test/?o=1001" --auto-approve --delete
+trace musterr $CLI auth logout "https://slash.test/?o=1001" --auto-approve --delete
 
 title "The profile's host URL names a workspace with an ID that is not a number; the URL asks for 1001"
-trace $CLI auth logout "https://word.test/?o=1001" --auto-approve --delete
+trace musterr $CLI auth logout "https://word.test/?o=1001" --auto-approve --delete
 
 title "The URL names workspace 1002 with a trailing slash; two-a (1001) is the default profile"
 trace $CLI auth logout "https://two.test/?o=1002/" --auto-approve --delete
 
 title "The URL names a workspace with an ID that is not a number; the profile's host URL names 1001"
-trace $CLI auth logout "https://plain.test/?o=ws-1002" --auto-approve --delete
+trace musterr $CLI auth logout "https://plain.test/?o=ws-1002" --auto-approve --delete
 
 title "Config after the logouts"
 cat "./home/.databrickscfg"
@@ -30,3 +30,17 @@ jq -r '.tokens | keys[]' "./home/.databricks/token-cache.json"
 reset_home
 title "The URL's workspace picks its profile over the default profile"
 trace $CLI auth logout "https://two.test/?o=1002" --auto-approve --delete
+
+title "An account profile next to a workspace profile whose host ID can't be read"
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[ws]
+host      = https://acct.test/?o=ws-1002
+auth_type = databricks-cli
+
+[acct]
+host       = https://acct.test
+account_id = acc-1
+auth_type  = databricks-cli
+ENDCFG
+trace musterr $CLI auth logout "https://acct.test/?o=1001" --auto-approve --delete
+cat "./home/.databrickscfg"
