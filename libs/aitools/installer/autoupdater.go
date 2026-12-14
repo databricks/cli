@@ -290,6 +290,9 @@ type autoResult struct {
 	updated    bool
 	agents     []string
 	unfinished bool
+	// noticeShown is set when the run printed installingNotice, which the
+	// run then ends with the outcome.
+	noticeShown bool
 }
 
 // check is the second phase of a run: it finds what the global installation
@@ -328,15 +331,22 @@ func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool, err err
 func (r *autoRun) update(ctx context.Context, plan GlobalPlan) error {
 	result, err := r.updater.repairOrUpdate(ctx, quietContext(ctx), plan)
 	if err != nil {
-		return r.fail(ctx, err)
+		err = r.fail(ctx, err)
+		if result.noticeShown {
+			cmdio.LogString(ctx, closingNotice(plan, true))
+		}
+		return err
 	}
 	if result.unfinished {
 		r.settleUnfinished(ctx, result.outcome)
 	} else {
 		r.settle(ctx, result.outcome)
 	}
-	if result.outcome == protos.AitoolsAutoInstallOutcomeInstalled && len(result.agents) > 0 {
+	switch {
+	case result.outcome == protos.AitoolsAutoInstallOutcomeInstalled && len(result.agents) > 0:
 		printInstallNotice(ctx, result)
+	case result.noticeShown:
+		cmdio.LogString(ctx, closingNotice(plan, false))
 	}
 	return nil
 }
@@ -366,11 +376,13 @@ func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan)
 	} else {
 		result, err = u.repair(runCtx, plan)
 	}
-	stopNotice()
+	shown := stopNotice()
 	if ctx.Err() != nil {
+		// The signal ends the CLI, so the line is left as it is.
 		log.Debugf(ctx, "auto-install: stopped: %v", ctx.Err())
 		return autoResult{}, WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
 	}
+	result.noticeShown = shown
 	return result, err
 }
 
@@ -410,9 +422,27 @@ func installingNotice(plan GlobalPlan) string {
 	return "Installing Databricks AI tools for " + joinWithAnd(names) + "..."
 }
 
-func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func()) {
+// closingNotice is the line that ends installingNotice for a run that showed
+// it and gave no agent new tools, so that no progress line is left open:
+// failed reports whether the attempt failed.
+func closingNotice(plan GlobalPlan, failed bool) string {
+	switch {
+	case plan.Installed == nil:
+		return "Databricks AI tools were not installed; a later command tries again."
+	case failed:
+		return "Databricks AI tools were not updated; a later command tries again."
+	default:
+		return "Databricks AI tools are up to date."
+	}
+}
+
+// noticeAfter prints line on stderr once delay has passed, unless the
+// returned function is called first. Once that function returns, the line is
+// either printed or never will be, and stop reports which.
+func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func() (shown bool)) {
 	done := make(chan struct{})
 	exited := make(chan struct{})
+	shown := false
 	go func() {
 		defer close(exited)
 		t := time.NewTimer(delay)
@@ -420,12 +450,14 @@ func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop fu
 		select {
 		case <-t.C:
 			cmdio.LogString(ctx, line)
+			shown = true
 		case <-done:
 		}
 	}()
-	return func() {
+	return func() bool {
 		close(done)
 		<-exited
+		return shown
 	}
 }
 

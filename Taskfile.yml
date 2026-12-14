@@ -570,7 +570,7 @@ tasks:
       - "go test ./acceptance -run '^TestAccept$' -v -regr-main -regr-release -timeout=${LOCAL_TIMEOUT:-60m}"
 
   regr-main:
-    desc: Run acceptance tests changed in this branch against a CLI built from main, write regression_report.md
+    desc: Run acceptance tests changed in this branch against a CLI and a databricks-bundles wheel built from main, write regression_report.md
     cmds:
       - "go test ./acceptance -run '^TestAccept$' -v -regr-main -timeout=${LOCAL_TIMEOUT:-60m}"
 

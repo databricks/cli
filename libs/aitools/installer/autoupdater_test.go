@@ -157,3 +157,15 @@ func TestRunDoesNothingAfterAGlobalInstallInTheSameExecution(t *testing.T) {
 	require.NoError(t, u.Run(WithInstallRecord(ctx)))
 	assert.Equal(t, 1, lookups, "the run after the next command did not look the gate up")
 }
+
+// A run that showed its progress line and gave no agent new tools ends the
+// line with the outcome, so the line never stays open.
+func TestClosingNotice(t *testing.T) {
+	first := GlobalPlan{}
+	update := GlobalPlan{Installed: &InstallState{}}
+
+	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", closingNotice(first, true))
+	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", closingNotice(first, false), "a first install that was refused installed nothing")
+	assert.Equal(t, "Databricks AI tools were not updated; a later command tries again.", closingNotice(update, true))
+	assert.Equal(t, "Databricks AI tools are up to date.", closingNotice(update, false))
+}
