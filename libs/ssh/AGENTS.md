@@ -35,7 +35,8 @@ unzip -p ./dist/databricks_cli_linux_amd64.zip databricks | strings | grep <a-st
 ```
 
 **RULE: Start a fresh server after rebuilding.** `uploadReleases`
-(`internal/client/releases.go`) always re-uploads dev and snapshot builds, but
+(`internal/client/releases.go`) re-uploads a dev or snapshot build only when its
+archive's sha256 differs from the `databricks.sha256` recorded beside the binary, but
 `connect` reuses a server that is already running for the same version, and that
 server still runs the previous binary. Connect with a fresh `--name` on serverless,
 or a fresh cluster on dedicated.
