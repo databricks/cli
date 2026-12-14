@@ -98,11 +98,11 @@ func TestNormalizeMessageDecodesBase64(t *testing.T) {
 			wantErr: "invalid script: must be standard base64 with padding",
 		},
 		{
-			// sdk-go leaves an empty bytes field out of the request.
-			name:    "empty",
-			input:   `{"script": ""}`,
-			want:    map[string]any{},
-			wantErr: "invalid script: must not be empty",
+			// The field stays empty, which sdk-go leaves out of the request, since only a
+			// required one must not be empty, which the command checks after --json.
+			name:  "empty",
+			input: `{"script": ""}`,
+			want:  map[string]any{"script": ""},
 		},
 	}
 	for _, tc := range cases {
