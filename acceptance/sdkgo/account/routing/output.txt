@@ -25,7 +25,19 @@
 
 === Recorded requests
 
->>> print_requests.py --get //accounts/
+>>> print_requests.py --get //accounts/ //.well-known/databricks-config
+{
+  "headers": {
+    "Accept": [
+      "application/json"
+    ],
+    "User-Agent": [
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS]"
+    ]
+  },
+  "method": "GET",
+  "path": "/.well-known/databricks-config"
+}
 {
   "headers": {
     "Accept": [

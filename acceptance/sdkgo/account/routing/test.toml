@@ -1,6 +1,8 @@
 # An account command sends its requests to the host it is configured with, with the account ID
 # in the path. It sends no workspace routing header, even with DATABRICKS_WORKSPACE_ID set.
-RecordRequests = true
+# The first command also fetches the host's metadata, which the cache then serves to the other
+# two. The cache stays on even when the environment turns it off, so that count is fixed.
+Env.DATABRICKS_CACHE_ENABLED = "true"
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
 IncludeRequestHeaders = ["Accept", "Authorization", "Content-Type", "User-Agent", "X-Databricks-Org-Id", "X-Databricks-Workspace-Id"]
 
