@@ -16,7 +16,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQ
 Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
-=== Attaching the deployment_id to resources that never had one is not a change
+=== Attaching the deployment_id to resources whose remote has none is not a change
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
@@ -52,6 +52,17 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQUE_NAME]/default/state/metadata.json",
   "version_id": "3"
 }
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A pipeline change that needs no API call does not leave the deployment_id only in state
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQUE_NAME]/default/files...
+Updated pipelines.bar
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged

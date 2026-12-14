@@ -4,7 +4,7 @@
 # updated for any other reason, DoUpdate sends the full config via Reset, so
 # the current version_id is still recorded. deployment_id is intentionally
 # left out: it is stable across versions, so a change to it is worth showing.
-# Setting it on a job that never had one is skipped in OverrideChangeDesc.
+# Setting it on a job whose remote has none is skipped in OverrideChangeDesc.
 ignore_local_changes:
   - field: deployment.version_id
     reason: auto

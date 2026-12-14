@@ -9,7 +9,7 @@ trace $CLI bundle deploy
 deployment_id=$($CLI bundle plan -o json | jq -r '.plan["resources.jobs.foo"].changes["deployment.deployment_id"].new')
 add_repl.py "$deployment_id" DMS_DEPLOYMENT_ID
 
-title "Attaching the deployment_id to resources that never had one is not a change"
+title "Attaching the deployment_id to resources whose remote has none is not a change"
 trace $CLI bundle plan
 $CLI bundle plan -o json | jq '.plan | map_values({action, deployment_id: .changes["deployment.deployment_id"]})'
 
@@ -20,6 +20,12 @@ update_file.py databricks.yml "name: job-$UNIQUE_NAME" "name: job-$UNIQUE_NAME
       description: changed"
 trace $CLI bundle deploy
 print_requests.py //api/2.2/jobs/reset | jq '.body.new_settings.deployment'
+trace $CLI bundle plan
+
+title "A pipeline change that needs no API call does not leave the deployment_id only in state"
+update_file.py databricks.yml "name: pipeline-$UNIQUE_NAME" "name: pipeline-$UNIQUE_NAME
+      cascade_on_destroy: false"
+trace $CLI bundle deploy
 trace $CLI bundle plan
 
 rm -f "$OUT_REQUESTS"
