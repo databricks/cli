@@ -11,8 +11,9 @@ import (
 // normalizeMessage is convert.Normalize for a message of sdk-go, whose structs have no
 // JSON tags: it walks the message by schema in m and gives the same conversions and
 // diagnostics. Each scalar, and each value that isn't the object or array its type
-// needs, goes through convert.NormalizeAt itself. It takes each field in unknown of the
-// message schema, but not of the messages that it holds, as an unknown field.
+// needs, goes through convert.NormalizeAt itself. It warns about each field of the root
+// message whose name is in unknown, as about an unknown field, and leaves it out; a
+// field of that name in a nested message decodes as usual.
 func normalizeMessage(m *Mapping, schema string, src dyn.Value, unknown []string) (dyn.Value, diag.Diagnostics) {
 	return normalizer{mapping: m, unknown: unknown}.object(schema, src, dyn.EmptyPath)
 }
