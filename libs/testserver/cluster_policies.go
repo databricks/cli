@@ -236,11 +236,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			// A "fixed" element enforces its value as well as supplying it; anything else
 			// only supplies a default, which the request is free to override.
 			if element.Type == "fixed" && !clusterpolicy.ValueEquals(value, existing) {
-				// Message shape copied from the real backend for a nested attribute
-				// ("custom_tags, CostCenter must be ..."); the wording for a top-level
-				// attribute has not been observed, so it is only approximated here.
-				return fmt.Sprintf("Validation failed for %s must be %v (is %q)",
-					strings.Join(segments, ", "), value, existing)
+				return fixedValueMismatch(path, value, existing)
 			}
 			continue
 		}
@@ -250,7 +246,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 	var failures []string
 	for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
 		if missing[path] {
-			failures = append(failures, fmt.Sprintf("Validation failed for %s, the value must be present", path))
+			failures = append(failures, fixedValueMissing(path))
 		}
 	}
 	if len(failures) > 0 {
@@ -264,6 +260,20 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		_ = json.Unmarshal(raw, spec)
 	}
 	return ""
+}
+
+// fixedValueMismatch is the backend's message for an attribute whose value breaks a "fixed"
+// element. Its shape is copied from the real backend for a nested attribute ("custom_tags,
+// CostCenter must be ..."); the wording for a top-level attribute has not been observed, so
+// it is only approximated here.
+func fixedValueMismatch(path string, value, existing any) string {
+	return fmt.Sprintf("Validation failed for %s must be %v (is %q)",
+		strings.ReplaceAll(path, ".", ", "), value, existing)
+}
+
+// fixedValueMissing is the backend's message for an attribute that a "fixed" element requires.
+func fixedValueMissing(path string) string {
+	return fmt.Sprintf("Validation failed for %s, the value must be present", path)
 }
 
 // lookup returns the value at the given key path in doc.

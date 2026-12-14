@@ -284,6 +284,20 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 	}
 }
 
+// PipelineApplyEnvironment applies the environment of a pipeline, of which the fake keeps no
+// state.
+func (s *FakeWorkspace) PipelineApplyEnvironment(pipelineId string) Response {
+	defer s.LockUnlock()()
+
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId)},
+		}
+	}
+	return Response{Body: pipelines.ApplyEnvironmentRequestResponse{}}
+}
+
 func (s *FakeWorkspace) PipelineEvents(pipelineId string) Response {
 	defer s.LockUnlock()()
 

@@ -4,6 +4,7 @@ $CLI pipelines create --json '{"name": "stop-b"}' > LOG.stop-b
 $CLI pipelines create --json '{"name": "run-c"}' > LOG.run-c
 rm -f "$OUT_REQUESTS"
 
+title "every pipeline, in one page"
 trace $CLI pipelines list-pipelines
 
 title "the query flags go in the request for each page"

@@ -1,17 +1,24 @@
+JOB_ID=$($CLI jobs create --json '{"name": "cancel-all", "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "/Workspace/n"}}]}' | jq -r .job_id)
+add_repl "$JOB_ID" JOB_ID
+rm -f "$OUT_REQUESTS"
+
 title "cancel the runs of a job, with flags"
-trace $CLI jobs cancel-all-runs --job-id 123 --all-queued-runs
+trace $CLI jobs cancel-all-runs --job-id $JOB_ID --all-queued-runs
 
 title "cancel the queued runs of every job"
 trace $CLI jobs cancel-all-runs --all-queued-runs
 
 title "--json with a quoted integer"
-trace $CLI jobs cancel-all-runs --json '{"job_id": "456"}'
+trace $CLI jobs cancel-all-runs --json '{"job_id": "'$JOB_ID'"}'
 
 title "--json sets its keys over the flags, a zero value included"
-trace $CLI jobs cancel-all-runs --job-id 7 --all-queued-runs --json '{"all_queued_runs": false}'
+trace $CLI jobs cancel-all-runs --job-id 1 --all-queued-runs --json '{"job_id": '$JOB_ID', "all_queued_runs": false}'
 
 title "an unknown field in --json warns"
-trace $CLI jobs cancel-all-runs --json '{"job_id": 8, "not_a_field": true}'
+trace $CLI jobs cancel-all-runs --json '{"job_id": '$JOB_ID', "not_a_field": true}'
+
+title "a job that doesn't exist"
+trace musterr $CLI jobs cancel-all-runs --job-id 1
 
 title "Recorded requests"
 trace print_requests.py //jobs/runs/cancel-all

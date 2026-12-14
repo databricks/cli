@@ -1,4 +1,6 @@
 
+=== every pipeline, in one page
+
 >>> [CLI] pipelines list-pipelines
 [
   {
