@@ -1,7 +1,7 @@
 
 === create the experiment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create experiments.my_experiment
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -44,7 +44,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> update_file.py databricks.yml userName}/original- userName}/new-name-
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update experiments.my_experiment
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -87,7 +87,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> update_file.py databricks.yml s3://original- s3://new-
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate experiments.my_experiment
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
@@ -130,7 +130,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> update_file.py databricks.yml #ADD_K2# 
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 
 >>> [CLI] bundle deploy -qq
 

@@ -16,8 +16,14 @@ tag is initial
 
 >>> [CLI] bundle plan
 update experiments.e
+  ~ tags[key='owner'].value: "initial" → "${resources.jobs.new_job.id}"
+
 create jobs.new_job
+
 update jobs.reader
+  ~ description:
+      - "tag is initial"
+      + "tag is ${resources.experiments.e.tags[0].value}"
 
 Plan: 1 to add, 2 to change, 0 to delete, 0 unchanged
 
