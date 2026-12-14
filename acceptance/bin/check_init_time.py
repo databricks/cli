@@ -13,6 +13,7 @@ the threshold, more runs are added (up to --max-runs) to ride out bursts of load
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -28,6 +29,14 @@ def measure(command):
     if not clocks:
         sys.exit(f"no inittrace output from {command}:\n{cp.stderr}")
     return clocks
+
+
+def is_coverage_build(path):
+    # -cover adds coverage registration to the init of main (~1 ms locally, ~3 ms on CI runners,
+    # growing with the code size), which release builds don't have.
+    path = shutil.which(path) or path
+    cp = subprocess.run(["go", "version", "-m", path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return any(line.split() == ["build", "-cover=true"] for line in cp.stdout.splitlines())
 
 
 def min_clocks(runs):
@@ -54,8 +63,13 @@ def main():
         print(f"{ms:5.2f} {pkg}", file=sys.stderr)
 
     # Clocks elsewhere are too coarse or noisy to enforce (on Windows they can be quantized
-    # to the ~15.6 ms system tick).
-    if total > args.max_ms and sys.platform == "linux":
+    # to the ~15.6 ms system tick). Coverage builds (CI on main) are not what users run; PR
+    # builds are not instrumented and still enforce the limit.
+    enforce = sys.platform == "linux"
+    if enforce and is_coverage_build(args.command[0]):
+        print("Coverage build: the limit is not enforced", file=sys.stderr)
+        enforce = False
+    if total > args.max_ms and enforce:
         print(
             f"FAIL: package init() takes {total:.2f} ms in total, over {args.max_ms:g} ms; this delays every CLI invocation."
         )
