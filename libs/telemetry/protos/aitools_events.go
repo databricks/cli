@@ -242,6 +242,20 @@ type AitoolsAutoInstallEvent struct {
 
 	// Set for FAILED and RETRIES_EXHAUSTED.
 	ErrorCategory AitoolsErrorCategory `json:"error_category,omitempty"`
+
+	// Skills release of the global installation before the run, as
+	// <major>.<minor>.<patch>. Unset for a first install, and when the
+	// recorded release is not of that form.
+	FromRelease string `json:"from_release,omitempty"`
+	// Skills release of the global installation after the run, in the same
+	// form. Set for INSTALLED and UP_TO_DATE.
+	ToRelease string `json:"to_release,omitempty"`
+	// The skills repo's latest release, in the same form, as the run resolved
+	// it while tracking latest (use_latest in the compatibility manifest). Set
+	// for INSTALLED, UP_TO_DATE, and KEPT after an install or update was
+	// tried; unset when a compatibility pin or DATABRICKS_SKILLS_REF chose the
+	// release, and when the latest-release lookup failed.
+	LatestRelease string `json:"latest_release,omitempty"`
 }
 
 // AitoolsConsentOccasion mirrors AitoolsConsentOccasion.Type: where the CLI

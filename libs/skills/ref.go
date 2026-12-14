@@ -75,6 +75,11 @@ type Release struct {
 	// pinned by DATABRICKS_SKILLS_REF, or by an entry that sets allow_downgrade,
 	// is installed even when it is older than the installed one.
 	Pinned bool
+	// Latest reports whether Ref is the skills repo's latest release, which
+	// the CLI tracks (a compatibility manifest entry with use_latest) and
+	// resolved. It is false for a pin, for the installed release kept over an
+	// older pin, and for the fallback after a failed lookup.
+	Latest bool
 	// LookupErr is set when the CLI tracks the latest release but could not
 	// resolve it. Ref is then the fallback: the newest of the compatibility
 	// manifest's release, the embedded manifest's release, the release known
@@ -128,7 +133,7 @@ func ResolveRelease(ctx context.Context, installedRef string, allowFallback bool
 	}
 	ref, lookupErr := lookupLatestRelease(ctx)
 	if lookupErr == nil {
-		return Release{Ref: ref}, nil
+		return Release{Ref: ref, Latest: true}, nil
 	}
 	if !allowFallback {
 		return Release{}, fmt.Errorf("resolve latest skills release: %w", lookupErr)

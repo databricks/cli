@@ -56,4 +56,26 @@ func TestAitoolsEventsWireKeys(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"aitools_consent_event":{"occasion":"AUTH_LOGIN_QUESTION","answer":"UNANSWERED","previous":"UNKNOWN"}}`, string(b))
+
+	b, err = json.Marshal(DatabricksCliLog{
+		AitoolsAutoInstallEvent: &AitoolsAutoInstallEvent{
+			Outcome:       AitoolsAutoInstallOutcomeInstalled,
+			HoldoutArm:    AitoolsHoldoutArmTreatment,
+			FromRelease:   "0.3.0",
+			ToRelease:     "0.4.0",
+			LatestRelease: "0.4.0",
+		},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false,
+		"from_release":"0.3.0","to_release":"0.4.0","latest_release":"0.4.0"}}`, string(b))
+
+	b, err = json.Marshal(DatabricksCliLog{
+		AitoolsAutoInstallEvent: &AitoolsAutoInstallEvent{
+			Outcome:    AitoolsAutoInstallOutcomeInstalled,
+			HoldoutArm: AitoolsHoldoutArmTreatment,
+		},
+	})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}`, string(b))
 }

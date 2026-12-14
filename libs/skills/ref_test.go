@@ -48,3 +48,25 @@ func TestWithLatestReleaseMemoLooksUpOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, lookups, "without a memo each call looks the release up")
 }
+
+// Only a release that the latest-release lookup resolved is the latest one.
+func TestResolveReleaseLatest(t *testing.T) {
+	for _, tc := range []struct {
+		name, entry, installed string
+		want                   Release
+	}{
+		{name: "tracking latest", entry: `{"appkit": "0.24.0", "skills": "1.0.0", "use_latest": true}`, want: Release{Ref: "v2.0.0", Latest: true}},
+		{name: "a pin", entry: `{"appkit": "0.24.0", "skills": "1.0.0"}`, want: Release{Ref: "v1.0.0", Pinned: true}},
+		{name: "a pin older than the installation", entry: `{"appkit": "0.24.0", "skills": "1.0.0"}`, installed: "v1.5.0", want: Release{Ref: "v1.5.0"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withCompatManifest(t, tc.entry)
+			LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
+				return "v2.0.0", nil
+			}
+			rel, err := ResolveRelease(t.Context(), tc.installed, true)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, rel)
+		})
+	}
+}
