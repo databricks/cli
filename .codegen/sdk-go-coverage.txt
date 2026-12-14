@@ -132,9 +132,9 @@ account network-policies delete-network-policy-rpc: modular
 account network-policies get-network-policy-rpc: modular
 account network-policies list-network-policies-rpc: modular
 account network-policies update-network-policy-rpc: modular
-account networks create: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
-account networks delete: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
-account networks get: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
+account networks create: modular
+account networks delete: modular
+account networks get: modular
 account networks list: classic-only: the override hook in overrides.go has no modular counterpart
 account o-auth-published-apps list: modular
 account private-access create: modular
@@ -378,7 +378,7 @@ bundle-deployments list-resources: classic-only: no sdk-go method for GET /api/2
 bundle-deployments list-versions: classic-only: no sdk-go method for GET /api/2.0/bundle/{=deployments/*}/versions
 bundle-deployments update-deployment: classic-only: no sdk-go method for PATCH /api/2.0/bundle/{=deployments/*}
 bundle-deployments update-operation: classic-only: no sdk-go method for PATCH /api/2.0/bundle/{=deployments/*/versions/*/operations/*}
-catalogs create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
+catalogs create: modular
 catalogs delete: classic-only: path parameter name is name_arg in sdk-go
 catalogs get: classic-only: path parameter name is name_arg in sdk-go
 catalogs list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -710,7 +710,7 @@ global-init-scripts list: modular
 global-init-scripts update: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
 grants get-effective: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants get: classic-only: path parameter full_name is securable_full_name in sdk-go
-grants list-effective: classic-only: response field effective_privilege_assignments[*].privileges[*].inherited_from_type is an enum in the classic SDK and string in sdk-go
+grants list-effective: modular
 grants list: modular
 grants update: classic-only: path parameter full_name is securable_full_name in sdk-go
 groups-v2 create: modular
@@ -740,24 +740,24 @@ ip-access-lists replace: classic-only: path parameter ip_access_list_id is list_
 ip-access-lists update: classic-only: path parameter ip_access_list_id is list_id in sdk-go
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs create: classic-only: request field git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs create: modular
 jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
 jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
 jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
-jobs get-run-output: classic-only: response field metadata.git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs get-run: classic-only: response field git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs get: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
+jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs reset: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs reset: modular
 jobs run-now: classic-only: the command waits for a state, which the modular path doesn't do yet
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
 jobs submit: classic-only: the command waits for a state, which the modular path doesn't do yet
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -904,21 +904,21 @@ permissions get: modular
 permissions set: modular
 permissions update: modular
 pipelines apply-environment: modular
-pipelines clone: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-pipelines create: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines clone: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines create: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines delete: modular
 pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}/permissionLevels
 pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
-pipelines get-update: classic-only: response field update.config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-pipelines get: classic-only: response field spec.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines get-update: classic-only: response field update.config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines get: classic-only: response field spec.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
-pipelines list-updates: classic-only: response field updates[*].config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines list-updates: classic-only: response field updates[*].config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
 pipelines start-update: modular
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
-pipelines update: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 policies create-policy: classic-only: positional argument to_principals: request field to_principals has type non-scalar in the classic SDK and array in sdk-go
 policies delete-policy: modular
 policies get-policy: modular
@@ -928,7 +928,7 @@ policy-compliance-for-clusters cancel-pending-cluster-enforcement: modular
 policy-compliance-for-clusters enforce-compliance: modular
 policy-compliance-for-clusters get-compliance: modular
 policy-compliance-for-clusters list-compliance: modular
-policy-compliance-for-jobs enforce-compliance: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+policy-compliance-for-jobs enforce-compliance: modular
 policy-compliance-for-jobs get-compliance: modular
 policy-compliance-for-jobs list-compliance: modular
 policy-families get: modular
@@ -1119,7 +1119,7 @@ sandbox rename-path: modular
 sandbox start-sandbox: modular
 sandbox stop-sandbox: modular
 sandbox update-sandbox: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-schemas create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
+schemas create: modular
 schemas delete: classic-only: path parameter full_name is full_name_arg in sdk-go
 schemas get: classic-only: path parameter full_name is full_name_arg in sdk-go
 schemas list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -1162,14 +1162,14 @@ serving-endpoints export-metrics: classic-only: the response is a byte stream
 serving-endpoints get-open-api: classic-only: the response is a byte stream
 serving-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}/permissionLevels
 serving-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints get: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints get: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints http-request: classic-only: the response is a byte stream
-serving-endpoints list: classic-only: response field endpoints[*].ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints list: modular
 serving-endpoints logs: modular
-serving-endpoints patch-telemetry-config: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints patch-telemetry-config: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints patch: modular
-serving-endpoints put-ai-gateway: classic-only: request field rate_limits[*].key is an enum in the classic SDK and string in sdk-go
-serving-endpoints put: classic-only: request field rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints put-ai-gateway: modular
+serving-endpoints put: modular
 serving-endpoints query: classic-only: sdk-go's modelservingquery/v1.QueryEndpointResponse has no JSON methods
 serving-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/serving-endpoints/{}
 serving-endpoints update-config: classic-only: the command waits for a state, which the modular path doesn't do yet
@@ -1218,10 +1218,10 @@ settings restrict-workspace-admins update: classic-only: no sdk-go method for PA
 settings sql-results-download delete: classic-only: no sdk-go method for DELETE /api/2.0/settings/types/sql_results_download/names/default
 settings sql-results-download get: classic-only: no sdk-go method for GET /api/2.0/settings/types/sql_results_download/names/default
 settings sql-results-download update: classic-only: no sdk-go method for PATCH /api/2.0/settings/types/sql_results_download/names/default
-shares create: classic-only: response field objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
+shares create: modular
 shares delete: modular
-shares get: classic-only: response field objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
-shares list-shares: classic-only: response field shares[*].objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
+shares get: modular
+shares list-shares: modular
 shares share-permissions: modular
 shares update-permissions: modular
 shares update: classic-only: path parameter name is name_arg in sdk-go
@@ -1267,7 +1267,7 @@ system-schemas enable: classic-only: path parameter schema_name is schema in sdk
 system-schemas list: modular
 table-constraints create: modular
 table-constraints delete: classic-only: path parameter full_name is full_name_arg in sdk-go
-tables create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
+tables create: modular
 tables delete: classic-only: path parameter full_name is full_name_arg in sdk-go
 tables exists: classic-only: path parameter full_name is full_name_arg in sdk-go
 tables get: classic-only: path parameter full_name is full_name_arg in sdk-go
