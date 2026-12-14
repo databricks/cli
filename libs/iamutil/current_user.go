@@ -115,8 +115,8 @@ func GetUserPrincipalUserName(ctx context.Context, w *databricks.WorkspaceClient
 	return userPrincipal(ctx, w, true, "userName")
 }
 
-func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attributes string) (*iam.User, error) {
-	p, err := readPrincipal(ctx, w, retry, attributes)
+func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*iam.User, error) {
+	p, err := readPrincipal(ctx, w, shouldRetry, attributes)
 	if err != nil {
 		return nil, err
 	}
@@ -127,11 +127,11 @@ func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry boo
 }
 
 // readPrincipal reads the authorizing principal from identity/me, retrying transient read failures
-// when retry is set. When identity/me is not enabled in the workspace it reads the user from SCIM
-// /Me instead. Any other error fails the read.
-func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attributes string) (*currentPrincipal, error) {
+// when shouldRetry is set. When identity/me is not enabled in the workspace it reads the user from
+// SCIM /Me instead. Any other error fails the read.
+func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*currentPrincipal, error) {
 	if !isRememberedNotEnabled(w, apiIdentityMe) {
-		p, err := readIdentityMe(ctx, w, retry)
+		p, err := readIdentityMe(ctx, w, shouldRetry)
 		if err == nil {
 			return p, nil
 		}
@@ -141,20 +141,20 @@ func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry boo
 		rememberNotEnabled(w, apiIdentityMe)
 	}
 	log.Debugf(ctx, "identity/me is not enabled in this workspace; reading the current user from SCIM /Me")
-	u, err := scimMe(ctx, w, retry, attributes)
+	u, err := scimMe(ctx, w, shouldRetry, attributes)
 	if err != nil {
 		return nil, err
 	}
 	return &currentPrincipal{user: u}, nil
 }
 
-// readIdentityMe reads the principal from identity/me, retrying transient read failures when retry is set.
-func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient, retry bool) (*currentPrincipal, error) {
+// readIdentityMe reads the principal from identity/me, retrying transient read failures when shouldRetry is set.
+func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool) (*currentPrincipal, error) {
 	c, err := newIdentityClient(w)
 	if err != nil {
 		return nil, err
 	}
-	return withRetry(ctx, retry, func(ctx context.Context) (*currentPrincipal, error) {
+	return withRetry(ctx, shouldRetry, func(ctx context.Context) (*currentPrincipal, error) {
 		return getIdentityMe(ctx, c)
 	})
 }
@@ -163,12 +163,12 @@ func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient, retry bo
 // identity/me is not enabled. attributes, when set, limits the response to those SCIM
 // attributes. The request carries the workspace routing header, as on identity/me, and is
 // tagged so it is told apart from the SCIM calls that stay on SCIM by design.
-func scimMe(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attributes string) (*iam.User, error) {
+func scimMe(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*iam.User, error) {
 	c, err := newSDKClient(w, false)
 	if err != nil {
 		return nil, err
 	}
-	return scimMeWith(ctx, c, w, retry, attributes)
+	return scimMeWith(ctx, c, w, shouldRetry, attributes)
 }
 
 // scimGroupsRead reads the groups from SCIM /Me in a single attempt, for the advisory groups
@@ -181,15 +181,15 @@ func scimGroupsRead(ctx context.Context, w *databricks.WorkspaceClient) (*iam.Us
 	return scimMeWith(ctx, c, w, false, "")
 }
 
-// scimMeWith reads /Me. Transient failures use the same idempotent-read retry policy as identity/me.
-func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *databricks.WorkspaceClient, retry bool, attributes string) (*iam.User, error) {
+// scimMeWith reads /Me with c, retrying transient read failures when shouldRetry is set.
+func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*iam.User, error) {
 	var query map[string]any
 	if attributes != "" {
 		query = map[string]any{"attributes": attributes}
 	}
 	headers := auth.WorkspaceIDHeaders(w.Config)
 	ctx = useragent.InContext(ctx, currentUserAPIKey, currentUserAPISCIMFallback) //nolint:fatcontext
-	return withRetry(ctx, retry, func(ctx context.Context) (*iam.User, error) {
+	return withRetry(ctx, shouldRetry, func(ctx context.Context) (*iam.User, error) {
 		var u iam.User
 		if err := c.Do(ctx, http.MethodGet, scimMePath, headers, query, nil, &u); err != nil {
 			return nil, err
@@ -198,12 +198,17 @@ func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *da
 	})
 }
 
-// withRetry runs get once, or uses the idempotent-read retry policy when retry is set.
+// withRetry runs get once, or retries transient read failures when shouldRetry is set.
 func withRetry[T any](ctx context.Context, shouldRetry bool, get func(context.Context) (T, error)) (T, error) {
 	if !shouldRetry {
 		return get(ctx)
 	}
-	return retry.With(ctx, retry.IsTransientRead, get)
+	return retry.With(ctx, isTransientUserRead, get)
+}
+
+// Not-enabled answers fall back to SCIM at once.
+func isTransientUserRead(ctx context.Context, err error) bool {
+	return !meNotEnabled(err) && retry.IsTransientRead(ctx, err)
 }
 
 // meNotEnabled reports whether err means identity/me, or its parent-groups endpoint, is not
@@ -245,7 +250,8 @@ func newSingleAttemptIdentityClient(w *databricks.WorkspaceClient) (*identityCli
 	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
 }
 
-// newSDKClient removes the CLI transport's read retrier so retry.With owns transient read retries.
+// newSDKClient removes the CLI transport's read retrier so the single-attempt reads make one attempt;
+// the retried reads run in retry.With.
 // For advisory groups reads it also disables the SDK retry layer.
 func newSDKClient(w *databricks.WorkspaceClient, singleAttempt bool) (*databricksclient.DatabricksClient, error) {
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
@@ -393,8 +399,9 @@ type CurrentUserAndGroups struct {
 }
 
 // GetUserPrincipalAndGroups is GetUserPrincipal and the groups read run concurrently, so a
-// command pays one round trip for both reads instead of two. The user read retries 500s; the
-// groups read is a single attempt bounded by groupsReadTimeout, since the groups are advisory.
+// command pays one round trip for both reads instead of two. The user read retries transient
+// failures; the groups read is a single attempt bounded by groupsReadTimeout, since the groups
+// are advisory.
 //
 // Only identity/me decides the result. Its error, including ErrGroupPrincipal, is returned,
 // and the groups read is canceled and waited for before returning, so no request outlives
