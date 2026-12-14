@@ -1,0 +1,40 @@
+bundle:
+  name: default-warehouse-id
+  default_warehouse_id: ${var.warehouse_id}
+
+variables:
+  warehouse_id:
+    default: "1111111111111111"
+
+resources:
+  sql_warehouses:
+    wh:
+      name: wh
+      cluster_size: 2X-Small
+
+targets:
+  root_default: {}
+
+  variable_override:
+    variables:
+      warehouse_id: "2222222222222222"
+
+  target_override:
+    default_warehouse_id: "3333333333333333"
+
+  target_bundle_override:
+    bundle:
+      default_warehouse_id: "4444444444444444"
+
+  # The target-level field is merged after targets.<name>.bundle, like cluster_id.
+  target_and_target_bundle_override:
+    default_warehouse_id: "3333333333333333"
+    bundle:
+      default_warehouse_id: "4444444444444444"
+
+  resource_reference:
+    default_warehouse_id: ${resources.sql_warehouses.wh.id}
+
+  resource_reference_through_variable:
+    variables:
+      warehouse_id: ${resources.sql_warehouses.wh.id}

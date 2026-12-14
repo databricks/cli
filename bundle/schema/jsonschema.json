@@ -4191,6 +4191,10 @@
                       "$ref": "#/$defs/string",
                       "markdownDescription": "The Databricks CLI version to use for the bundle. See [databricks_cli_version](https://docs.databricks.com/dev-tools/bundles/settings.html#databricks_cli_version)."
                     },
+                    "default_warehouse_id": {
+                      "description": "The ID of the default SQL warehouse used by SQL-backed resources during bundle deployment operations.",
+                      "$ref": "#/$defs/string"
+                    },
                     "deployment": {
                       "description": "The definition of the bundle deployment",
                       "$ref": "#/$defs/github.com/databricks/cli/bundle/config.Deployment",
@@ -4756,6 +4760,10 @@
                     "default": {
                       "description": "Whether this target is the default target.",
                       "$ref": "#/$defs/bool"
+                    },
+                    "default_warehouse_id": {
+                      "description": "The ID of the default SQL warehouse used by SQL-backed resources during bundle deployment operations for this target. Overrides `bundle.default_warehouse_id`.",
+                      "$ref": "#/$defs/string"
                     },
                     "git": {
                       "description": "The Git version control settings for the target.",

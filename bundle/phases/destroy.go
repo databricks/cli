@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/lock"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/log"
@@ -279,6 +280,10 @@ func removeEmptyDirs(dir string, depth int) (bool, error) {
 // The destroy phase deletes artifacts and resources.
 func Destroy(ctx context.Context, b *bundle.Bundle) {
 	log.Info(ctx, "Phase: destroy")
+
+	// Destroy plans without config (see CalculatePlan below), so attach the warehouse here for
+	// both reading and deleting resources.
+	ctx = dresources.WithDefaultWarehouseId(ctx, b.Config.Bundle.DefaultWarehouseId)
 
 	ok, err := assertRootPathExists(ctx, b)
 	if err != nil {

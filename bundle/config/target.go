@@ -30,6 +30,9 @@ type Target struct {
 	// Overrides the cluster used for jobs and other supported assets.
 	ClusterId string `json:"cluster_id,omitempty"`
 
+	// Overrides bundle.default_warehouse_id for this target.
+	DefaultWarehouseId string `json:"default_warehouse_id,omitempty"`
+
 	Bundle *Bundle `json:"bundle,omitempty"`
 
 	Workspace *Workspace `json:"workspace,omitempty"`

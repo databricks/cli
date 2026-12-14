@@ -40,6 +40,7 @@ bundle	config.Bundle	INPUT
 bundle.cluster_id	string	INPUT
 bundle.compute_id	string	INPUT
 bundle.databricks_cli_version	string	INPUT
+bundle.default_warehouse_id	string	INPUT
 bundle.deployment	config.Deployment	INPUT
 bundle.deployment.deployment_id	string	INPUT
 bundle.deployment.fail_on_active_runs	*bool	INPUT
@@ -86,6 +87,7 @@ environments.*.bundle	*config.Bundle	INPUT
 environments.*.bundle.cluster_id	string	INPUT
 environments.*.bundle.compute_id	string	INPUT
 environments.*.bundle.databricks_cli_version	string	INPUT
+environments.*.bundle.default_warehouse_id	string	INPUT
 environments.*.bundle.deployment	config.Deployment	INPUT
 environments.*.bundle.deployment.deployment_id	string	INPUT
 environments.*.bundle.deployment.fail_on_active_runs	*bool	INPUT
@@ -111,6 +113,7 @@ environments.*.bundle.uuid	string	INPUT
 environments.*.cluster_id	string	INPUT
 environments.*.compute_id	string	INPUT
 environments.*.default	*bool	INPUT
+environments.*.default_warehouse_id	string	INPUT
 environments.*.git	config.Git	INPUT
 environments.*.git.actual_branch	string	INPUT
 environments.*.git.branch	string	INPUT
@@ -308,6 +311,7 @@ targets.*.bundle	*config.Bundle	INPUT
 targets.*.bundle.cluster_id	string	INPUT
 targets.*.bundle.compute_id	string	INPUT
 targets.*.bundle.databricks_cli_version	string	INPUT
+targets.*.bundle.default_warehouse_id	string	INPUT
 targets.*.bundle.deployment	config.Deployment	INPUT
 targets.*.bundle.deployment.deployment_id	string	INPUT
 targets.*.bundle.deployment.fail_on_active_runs	*bool	INPUT
@@ -333,6 +337,7 @@ targets.*.bundle.uuid	string	INPUT
 targets.*.cluster_id	string	INPUT
 targets.*.compute_id	string	INPUT
 targets.*.default	*bool	INPUT
+targets.*.default_warehouse_id	string	INPUT
 targets.*.git	config.Git	INPUT
 targets.*.git.actual_branch	string	INPUT
 targets.*.git.branch	string	INPUT

@@ -165,6 +165,11 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
 	b.StateDB.AssertOpenedForRead()
 
+	// Without config (destroy), the caller's ctx carries the warehouse.
+	if configRoot != nil {
+		ctx = dresources.WithDefaultWarehouseId(ctx, configRoot.Bundle.DefaultWarehouseId)
+	}
+
 	err := b.init(client)
 	if err != nil {
 		return nil, err

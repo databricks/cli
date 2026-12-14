@@ -1,0 +1,68 @@
+
+>>> [CLI] bundle validate -o json -t root_default
+json.bundle.default_warehouse_id = "1111111111111111";
+
+>>> [CLI] bundle validate -o json -t variable_override
+json.bundle.default_warehouse_id = "2222222222222222";
+
+>>> [CLI] bundle validate -o json -t target_override
+json.bundle.default_warehouse_id = "3333333333333333";
+
+>>> [CLI] bundle validate -o json -t target_bundle_override
+json.bundle.default_warehouse_id = "4444444444444444";
+
+>>> [CLI] bundle validate -o json -t target_and_target_bundle_override
+json.bundle.default_warehouse_id = "3333333333333333";
+
+>>> [CLI] bundle validate -o json -t root_default --var warehouse_id=5555555555555555
+json.bundle.default_warehouse_id = "5555555555555555";
+
+>>> [CLI] bundle validate -t resource_reference
+Error: ${resources.sql_warehouses.wh.id} cannot be used in default_warehouse_id; it must resolve to a literal warehouse ID
+  at bundle.default_warehouse_id
+  in databricks.yml:36:27
+
+Set bundle.default_warehouse_id or targets.<name>.default_warehouse_id to a literal
+warehouse ID, or to a variable that resolves during initialization (for example,
+using lookup.warehouse):
+
+  variables:
+    warehouse_id:
+      lookup:
+        warehouse: "<warehouse name>"
+
+  bundle:
+    default_warehouse_id: ${var.warehouse_id}
+
+Name: default-warehouse-id
+Target: resource_reference
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/default-warehouse-id/resource_reference
+
+Found 1 error
+
+>>> [CLI] bundle validate -t resource_reference_through_variable
+Error: ${resources.sql_warehouses.wh.id} cannot be used in default_warehouse_id; it must resolve to a literal warehouse ID
+  at bundle.default_warehouse_id
+  in databricks.yml:3:25
+
+Set bundle.default_warehouse_id or targets.<name>.default_warehouse_id to a literal
+warehouse ID, or to a variable that resolves during initialization (for example,
+using lookup.warehouse):
+
+  variables:
+    warehouse_id:
+      lookup:
+        warehouse: "<warehouse name>"
+
+  bundle:
+    default_warehouse_id: ${var.warehouse_id}
+
+Name: default-warehouse-id
+Target: resource_reference_through_variable
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/default-warehouse-id/resource_reference_through_variable
+
+Found 1 error

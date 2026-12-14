@@ -1,0 +1,9 @@
+for target in root_default variable_override target_override target_bundle_override target_and_target_bundle_override; do
+  trace $CLI bundle validate -o json -t $target | gron.py | grep '^json\.bundle\.default_warehouse_id '
+done
+
+trace $CLI bundle validate -o json -t root_default --var warehouse_id=5555555555555555 | gron.py | grep '^json\.bundle\.default_warehouse_id '
+
+for target in resource_reference resource_reference_through_variable; do
+  musterr trace $CLI bundle validate -t $target
+done

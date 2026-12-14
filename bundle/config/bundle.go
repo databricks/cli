@@ -13,9 +13,10 @@ type Bundle struct {
 	// Default cluster to run commands on (Python, Scala).
 	// DefaultCluster string `json:"default_cluster,omitempty"`
 
-	// TODO
-	// Default warehouse to run SQL on.
-	// DefaultWarehouse string `json:"default_warehouse,omitempty"`
+	// ID of the default SQL warehouse that SQL-backed resources use during deployment
+	// operations. Variable references must resolve to a literal ID; references to
+	// resources or artifacts are rejected (see validate.DefaultWarehouseId).
+	DefaultWarehouseId string `json:"default_warehouse_id,omitempty"`
 
 	// Target is set by the mutator that selects the target.
 	Target string `json:"target,omitempty" bundle:"readonly"`

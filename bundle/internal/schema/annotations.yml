@@ -96,6 +96,9 @@ bundle:
         The Databricks CLI version to use for the bundle.
       "markdown_description": |-
         The Databricks CLI version to use for the bundle. See [\_](/dev-tools/bundles/settings.md#databricks_cli_version).
+    "default_warehouse_id":
+      "description": |-
+        The ID of the default SQL warehouse used by SQL-backed resources during bundle deployment operations.
     "deployment":
       "description": |-
         The definition of the bundle deployment
@@ -2123,6 +2126,9 @@ targets:
     "default":
       "description": |-
         Whether this target is the default target.
+    "default_warehouse_id":
+      "description": |-
+        The ID of the default SQL warehouse used by SQL-backed resources during bundle deployment operations for this target. Overrides `bundle.default_warehouse_id`.
     "git":
       "description": |-
         The Git version control settings for the target.

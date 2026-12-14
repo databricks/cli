@@ -441,6 +441,16 @@ func (r *Root) MergeTargetOverrides(name string) error {
 		}
 	}
 
+	// Merge `default_warehouse_id`. This field must be overwritten if set, not merged.
+	// Like `cluster_id`, it is set after `bundle` is merged above, so it takes precedence
+	// over `targets.<name>.bundle.default_warehouse_id`.
+	if v := target.Get("default_warehouse_id"); v.Kind() != dyn.KindInvalid {
+		root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("default_warehouse_id")), v)
+		if err != nil {
+			return err
+		}
+	}
+
 	// Merge `git`.
 	if v := target.Get("git"); v.Kind() != dyn.KindInvalid {
 		ref, err := dyn.GetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("git")))

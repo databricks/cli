@@ -139,6 +139,12 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// and variables prefixes
 		mutator.ResolveVariableReferencesWithoutResources(),
 
+		// Reads (typed): b.Config.Bundle.DefaultWarehouseId
+		// Rejects references left after variable resolution (e.g. ${resources.*}, ${artifacts.*}).
+		// Runs here rather than in validate.Validate so it also blocks deploy and destroy, which
+		// attach the warehouse to the deployment as-is.
+		validate.DefaultWarehouseId(),
+
 		// Check for invalid use of /Volumes in workspace paths
 		validate.ValidateVolumePath(),
 

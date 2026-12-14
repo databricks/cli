@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -60,6 +61,11 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 }
 
 func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
+	// The warehouse is ambient compute, like auth and the current user: deploy --plan applies a
+	// precomputed plan with this invocation's bundle.default_warehouse_id, not the one it was
+	// planned with.
+	ctx = dresources.WithDefaultWarehouseId(ctx, b.Config.Bundle.DefaultWarehouseId)
+
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
