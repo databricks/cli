@@ -48,3 +48,17 @@
     "omit_permissions_in_response": true
   }
 }
+
+=== The grants after the updates
+
+>>> [CLI] grants get catalog main
+{
+  "privilege_assignments": [
+    {
+      "principal": "someone@example.com",
+      "privileges": [
+        "USE_CATALOG"
+      ]
+    }
+  ]
+}
