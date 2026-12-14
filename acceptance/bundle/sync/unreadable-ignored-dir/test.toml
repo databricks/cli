@@ -1,4 +1,2 @@
-Badness = "A gitignored directory the user cannot read fails bundle validate, sync and deploy with 'open pgdata: permission denied', while plain sync of the same directory works. Bundles always pass an include pattern for their internal directory, and the include listing in libs/sync FileList.Files and the sync pattern check in validate walk the whole sync root, gitignored directories included. The error is reported twice, and deploy then blames workspace permissions. Expected: a directory that git ignores and that no include pattern can select is skipped, so all three commands succeed."
-
 # This test relies on chmod which does not work on Windows
 GOOS.windows = false

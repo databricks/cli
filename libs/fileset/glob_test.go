@@ -2,7 +2,10 @@ package fileset
 
 import (
 	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -131,4 +134,95 @@ func TestGlobFilesetDoubleQuotesWithFilePatterns(t *testing.T) {
 	files, err := g.Files()
 	require.NoError(t, err)
 	require.ElementsMatch(t, entries, collectRelativePaths(files))
+}
+
+func TestGlobFilesetUnreadableDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod does not restrict reads on Windows")
+	}
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.txt"), nil, 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".databricks", "bundle", "dev"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".databricks", "bundle", "dev", "s.json"), nil, 0o644))
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "locked"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "locked", "b.txt"), nil, 0o644))
+	require.NoError(t, os.Chmod(filepath.Join(dir, "locked"), 0o000))
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "locked"), 0o755) })
+	if _, err := os.ReadDir(filepath.Join(dir, "locked")); err == nil {
+		t.Skip("running with permission to read any directory")
+	}
+	root := vfs.MustNew(dir)
+
+	// Patterns anchored outside the unreadable directory cannot select a file in it.
+	for _, patterns := range [][]string{{"/a.txt"}, {".databricks/bundle/dev/*.*"}, {"/a.txt", "other/*.txt"}, {"/a.txt "}, {"/a.txt", "!/locked/b.txt"}} {
+		g, err := NewGlobSet(root, patterns)
+		require.NoError(t, err)
+		files, err := g.Files()
+		require.NoError(t, err, patterns)
+		require.Len(t, files, 1, patterns)
+	}
+
+	// Patterns that can select a file in it still fail the listing.
+	for _, patterns := range [][]string{{"*.txt"}, {"b.txt"}, {"locked/*.txt"}, {"/a.txt", "**/*.txt"}, {"/lock*"}, {"/locked "}, {"/"}, {"/locked/ "}, {"/l+cked/b.txt"}, {"/a|locked/b.txt"}} {
+		g, err := NewGlobSet(root, patterns)
+		require.NoError(t, err)
+		_, err = g.Files()
+		require.ErrorIs(t, err, fs.ErrPermission, patterns)
+	}
+
+	// A plain fileset still reports the directory it cannot read.
+	_, err := New(root).Files()
+	require.ErrorIs(t, err, fs.ErrPermission)
+}
+
+func TestGlobMatcher(t *testing.T) {
+	m := NewGlobMatcher([]string{"*.go", "./dist/", "/top.txt"})
+	for _, p := range []string{"a.go", "x/y/a.go", "dist/a.whl", "top.txt"} {
+		require.True(t, m.Matches(p), p)
+	}
+	for _, p := range []string{"a.py", "x/top.txt", "distx/a.whl"} {
+		require.False(t, m.Matches(p), p)
+	}
+	require.False(t, NewGlobMatcher(nil).Matches("a.go"))
+
+	// Matching agrees with the files a glob set lists.
+	root := vfs.MustNew("./testdata")
+	patterns := []string{"*.txt", "dir1/"}
+	g, err := NewGlobSet(root, patterns)
+	require.NoError(t, err)
+	files, err := g.Files()
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	m = NewGlobMatcher(patterns)
+	for _, f := range files {
+		require.True(t, m.Matches(f.Relative), f.Relative)
+	}
+}
+
+// patternCanMatchUnder mirrors how go-gitignore anchors and compiles patterns. Check that
+// the patterns it rules out really match nothing under the directory, so a change in
+// go-gitignore fails here instead of silently dropping files.
+func TestPatternCanMatchUnderAgreesWithGitignore(t *testing.T) {
+	paths := []string{"locked/b.txt", "locked/x/b.txt", "locked/dist/a.whl", "locked/a.txt", "locked/.databricks/bundle/dev/s.json", "locked/other/c.txt"}
+	for _, pattern := range []string{"/a.txt", "/a.txt ", "/my project/.databricks/bundle/dev/*.*", "other/*.txt", "dist/*.whl", ".databricks/bundle/dev/*.*", "/dist/", "/x/y/*.txt", "!/locked/b.txt", "/a-b_c.txt", "/l?cked/b.txt"} {
+		require.False(t, patternCanMatchUnder(pattern, "locked"), pattern)
+		matcher := newIncluder([]string{pattern})
+		for _, p := range paths {
+			require.True(t, matcher.ignore(p), "%s matches %s", pattern, p)
+		}
+	}
+	// "/l/***" matches "locked/b.txt": go-gitignore joins "**" to the previous segment.
+	require.False(t, newIncluder([]string{"/l/***"}).ignore("locked/b.txt"))
+	for _, pattern := range []string{"*.txt", "b.txt", "x/b.txt", "/locked", "locked/*.txt", "/lock*", "/", "**/*.txt", "/l+cked/b.txt", "/a|locked/b.txt", "/l/***", "/locked/**", "l/**.*"} {
+		require.True(t, patternCanMatchUnder(pattern, "locked"), pattern)
+	}
+}
+
+func TestIncluderIgnoreDirectory(t *testing.T) {
+	i := newIncluder([]string{".databricks/bundle/dev/*.*"})
+	for dir, want := range map[string]bool{".": false, ".databricks": false, ".databricks/bundle": false, ".databricks/bundle/dev": false, ".databricks/bundle/dev/x": false, ".venv": true, "src": true, ".databricks/other": true} {
+		got, err := i.IgnoreDirectory(dir)
+		require.NoError(t, err)
+		require.Equal(t, want, got, dir)
+	}
 }
