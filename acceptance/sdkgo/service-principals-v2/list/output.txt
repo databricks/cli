@@ -67,3 +67,95 @@
 ]
 
 === Recorded requests
+
+>>> print_requests.py --get //scim/v2/ServicePrincipals
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "applicationId eq \"[UUID][1]\"",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "applicationId eq \"[UUID][1]\"",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "displayName eq 'alpha'",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "filter": "displayName eq 'alpha'",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "count": "10000",
+    "excludedAttributes": "schemas",
+    "sortBy": "displayName",
+    "sortOrder": "descending",
+    "startIndex": "1"
+  }
+}

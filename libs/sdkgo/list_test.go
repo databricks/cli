@@ -82,6 +82,42 @@ func TestWithPaginationUserAgent(t *testing.T) {
 	assert.Contains(t, useragent.FromContext(ctx), "sdk-feature/name-to-id sdk-feature/pagination")
 }
 
+func TestSCIMFirstPage(t *testing.T) {
+	testCases := []struct {
+		name       string
+		startIndex *int64
+		count      *int64
+		wantCount  int64
+	}{
+		{
+			name:      "unset",
+			wantCount: 10000,
+		},
+		{
+			name:       "start index and zero count",
+			startIndex: new(int64(3)),
+			count:      new(int64(0)),
+			wantCount:  10000,
+		},
+		{
+			name:       "count",
+			startIndex: new(int64(3)),
+			count:      new(int64(2)),
+			wantCount:  2,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			startIndex, count := tc.startIndex, tc.count
+			SCIMFirstPage(&startIndex, &count)
+			require.NotNil(t, startIndex)
+			require.NotNil(t, count)
+			assert.Equal(t, int64(1), *startIndex)
+			assert.Equal(t, tc.wantCount, *count)
+		})
+	}
+}
+
 func TestNameToIDMap(t *testing.T) {
 	var userAgent string
 	list := listOf(&userAgent,

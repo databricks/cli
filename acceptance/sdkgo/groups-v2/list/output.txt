@@ -90,6 +90,149 @@
   }
 ]
 
+>>> [CLI] groups-v2 list --start-index 3
+[
+  {
+    "displayName": "alpha",
+    "externalId": "ext-alpha",
+    "id": "[SCIM_ID][0]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  },
+  {
+    "displayName": "beta",
+    "id": "[SCIM_ID][1]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  },
+  {
+    "displayName": "gamma",
+    "id": "[SCIM_ID][2]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  }
+]
+
 === an invalid filter
 
 === Recorded requests
+
+>>> print_requests.py --get //scim/v2/Groups
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "startIndex": "4"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "2",
+    "startIndex": "4"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "filter": "displayName eq \"beta\"",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "filter": "displayName eq \"beta\"",
+    "startIndex": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "attributes": "displayName",
+    "count": "10000",
+    "excludedAttributes": "schemas",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "attributes": "displayName",
+    "count": "10000",
+    "sortBy": "displayName",
+    "sortOrder": "descending",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "attributes": "displayName",
+    "count": "10000",
+    "sortBy": "displayName",
+    "sortOrder": "descending",
+    "startIndex": "4"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "startIndex": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "startIndex": "4"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/Groups",
+  "q": {
+    "count": "10000",
+    "filter": "displayName",
+    "startIndex": "1"
+  }
+}

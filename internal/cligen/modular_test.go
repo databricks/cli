@@ -312,6 +312,24 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateStartsAnOffsetListAtTheFirstPage checks that the modular list
+// command and name prompt of a list that pages by offset set the classic SDK's first page
+// before the iterator runs.
+func TestServiceTemplateStartsAnOffsetListAtTheFirstPage(t *testing.T) {
+	p := testPlanner()
+	list := listWidgets()
+	offsetList(p, list)
+	src := renderService(t, testService(list, getWidget()), p, map[string]bool{"widgets": true})
+
+	assert.Contains(t, funcSource(t, src, "func newListModular() *cobra.Command"),
+		"\t\tsdkgo.SCIMFirstPage(&listReq.StartIndex, &listReq.Count)\n"+
+			"\t\titems := c.ListWidgetsIter(sdkgo.WithPaginationUserAgent(ctx), listReq)\n")
+	assert.Contains(t, funcSource(t, src, "func newGetModular() *cobra.Command"),
+		"\t\t\t\tvar req widgets.ListWidgetsRequest\n"+
+			"\t\t\t\tsdkgo.SCIMFirstPage(&req.StartIndex, &req.Count)\n"+
+			"\t\t\t\treturn c.ListWidgetsIter(ctx, req)\n")
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {
