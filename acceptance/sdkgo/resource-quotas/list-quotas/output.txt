@@ -1,0 +1,79 @@
+
+>>> [CLI] resource-quotas list-quotas
+[
+  {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][0],
+    "parent_full_name": "[UUID]",
+    "parent_securable_type": "METASTORE",
+    "quota_count": 2,
+    "quota_limit": 1000,
+    "quota_name": "catalog-quota"
+  },
+  {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][0],
+    "parent_full_name": "quotas_a",
+    "parent_securable_type": "CATALOG",
+    "quota_count": 2,
+    "quota_limit": 10000,
+    "quota_name": "schema-quota"
+  },
+  {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][0],
+    "parent_full_name": "quotas_b",
+    "parent_securable_type": "CATALOG",
+    "quota_count": 0,
+    "quota_limit": 10000,
+    "quota_name": "schema-quota"
+  }
+]
+
+>>> [CLI] resource-quotas list-quotas --max-results 2 -o json
+[
+  {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][1],
+    "parent_full_name": "[UUID]",
+    "parent_securable_type": "METASTORE",
+    "quota_count": 2,
+    "quota_limit": 1000,
+    "quota_name": "catalog-quota"
+  },
+  {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][1],
+    "parent_full_name": "quotas_a",
+    "parent_securable_type": "CATALOG",
+    "quota_count": 2,
+    "quota_limit": 10000,
+    "quota_name": "schema-quota"
+  },
+  {
+    "last_refreshed_at": [UNIX_TIME_MILLIS][2],
+    "parent_full_name": "quotas_b",
+    "parent_securable_type": "CATALOG",
+    "quota_count": 0,
+    "quota_limit": 10000,
+    "quota_name": "schema-quota"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //resource-quotas
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/resource-quotas/all-resource-quotas"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/resource-quotas/all-resource-quotas",
+  "q": {
+    "max_results": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/resource-quotas/all-resource-quotas",
+  "q": {
+    "max_results": "2",
+    "page_token": "2"
+  }
+}

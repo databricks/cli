@@ -1,0 +1,38 @@
+
+>>> [CLI] recipient-activation retrieve-token [ACTIVATION_TOKEN]
+{
+  "bearerToken": "bearer-[UUID][0]",
+  "endpoint": "[DATABRICKS_URL]/api/2.0/delta-sharing/metastores/[UUID][1]",
+  "shareCredentialsVersion": 1
+}
+
+=== a link that was already used
+
+>>> musterr [CLI] recipient-activation retrieve-token [ACTIVATION_TOKEN]
+Error: Activation token [ACTIVATION_TOKEN] does not exist or was already used.
+
+=== a token that expires
+
+>>> [CLI] recipient-activation retrieve-token [EXPIRING_ACTIVATION_TOKEN]
+{
+  "bearerToken": "bearer-[UUID][2]",
+  "endpoint": "[DATABRICKS_URL]/api/2.0/delta-sharing/metastores/[UUID][1]",
+  "expirationTime": "[TIMESTAMP]",
+  "shareCredentialsVersion": 1
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //data_sharing_activation
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/[ACTIVATION_TOKEN]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/[ACTIVATION_TOKEN]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/[EXPIRING_ACTIVATION_TOKEN]"
+}
