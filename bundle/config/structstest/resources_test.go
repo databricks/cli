@@ -14,7 +14,7 @@ import (
 )
 
 // knownDivergences is empty: #6542 added MarshalJSON to the resource types that were
-// previously inheriting an embedded SDK marshaler, so all resources now serialise their
+// previously inheriting an embedded SDK marshaler, so all resources now serialize their
 // BaseResource fields (id, url, lifecycle, permissions) correctly.
 var knownDivergences = map[string][]string{}
 
@@ -39,6 +39,7 @@ var freeFormFields = map[string][]string{
 	"dashboards":       {"serialized_dashboard"},
 	"genie_spaces":     {"serialized_space"},
 	"cluster_policies": {"definition", "policy_family_definition_overrides"},
+	"job_runs":         {"lifecycle"},
 }
 
 // freeFormFieldNames reduces the reported paths to the distinct top-level field each sits under,
