@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -37,6 +38,10 @@ func LoadJSON(data []byte, source string) (dyn.Value, error) {
 	// calling decoder.More(), which reports false for a stray '}' or ']' and would drop what follows it.
 	errorOffset := decoder.InputOffset()
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		// Point at the content itself, past the whitespace after the value.
+		for errorOffset < int64(len(data)) && strings.IndexByte(" \t\r\n", data[errorOffset]) >= 0 {
+			errorOffset++
+		}
 		errorLocation := offset.GetPosition(errorOffset)
 		return dyn.InvalidValue, fmt.Errorf("error decoding JSON at %s: unexpected additional content", errorLocation)
 	}
