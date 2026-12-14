@@ -58,10 +58,8 @@ func Enabled(ctx context.Context) bool {
 
 // WithHintsMemo returns ctx with the hints value resolved once for the run.
 // Every HintsEnabled call on the returned context, and on contexts derived from
-// it, gives the answer of the first call. A cache refresh later in the run,
-// such as the auto-install before the deferred hint prints, cannot then change
-// that hint's text, its throttle or the skills command exemption. The memo is
-// safe for concurrent use.
+// it, gives the answer of the first call. A cache refresh later in the run
+// cannot change the help hint. The memo is safe for concurrent use.
 func WithHintsMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, hintsMemoKey{}, &hintsMemo{})
 }

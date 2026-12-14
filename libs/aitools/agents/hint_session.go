@@ -44,7 +44,7 @@ const (
 	likelyHead      = "Likely for your task:"
 )
 
-// sessionRecord is what one session was hinted, kept under the session's key.
+// sessionRecord tracks whether the help catalog was shown and its session window.
 type sessionRecord struct {
 	// CatalogShown reports that the session already printed the catalog, on a help
 	// page, so it is not printed again.

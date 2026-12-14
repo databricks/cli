@@ -27,23 +27,24 @@ trace VSCODE_AGENT=1 $CLI jobs list
 title "Nested agents are not hinted"
 trace CODEX_CI=1 CURSOR_AGENT=1 CODEX_THREAD_ID=thread-3 $CLI jobs list
 
-# Skill hints no longer add a notice to completed commands, regardless of
-# contextual mode or whether stdout is JSON. Native install hints are separate.
-title "Skill hints do not add output to ordinary commands"
+# Install hints are identical regardless of the skills-hints setting.
+title "Install hints do not depend on skill hints"
 trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-4 $CLI jobs list
-trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 DATABRICKS_SKILLS_HINTS_CONTEXTUAL=0 CURSOR_AGENT=1 $CLI jobs list
+trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=0 CODEX_CI=1 CODEX_THREAD_ID=thread-8 $CLI jobs list
 trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-6 $CLI jobs list -o json
 
-# Assert each stream independently, including an agent without a session ID.
-for contextual in 0 1; do
-    DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 DATABRICKS_SKILLS_HINTS_CONTEXTUAL=$contextual CURSOR_AGENT=1 $CLI jobs list > LOG.normal-out 2> LOG.normal-err
-    test ! -s LOG.normal-out
-    test ! -s LOG.normal-err
-    DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 DATABRICKS_SKILLS_HINTS_CONTEXTUAL=$contextual CODEX_CI=1 CODEX_THREAD_ID=streams-$contextual $CLI jobs list -o json > LOG.json-out 2> LOG.json-err
-    gron.py < LOG.json-out > LOG.json-gron
-    contains.py 'json = [];' < LOG.json-gron > LOG.check
-    contains.py '[' '!databricks skills' < LOG.json-out > LOG.check
-    test ! -s LOG.json-err
+# Assert each stream independently, including JSON and both contextual settings.
+expected='Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global'
+for hints in 0 1; do
+    for contextual in 0 1; do
+        DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=$hints DATABRICKS_SKILLS_HINTS_CONTEXTUAL=$contextual CODEX_CI=1 CODEX_THREAD_ID=normal-$hints-$contextual $CLI jobs list > LOG.normal-out 2> LOG.normal-err
+        test ! -s LOG.normal-out
+        test "$(< LOG.normal-err)" = "$expected"
+        DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=$hints DATABRICKS_SKILLS_HINTS_CONTEXTUAL=$contextual CODEX_CI=1 CODEX_THREAD_ID=json-$hints-$contextual $CLI jobs list -o json > LOG.json-out 2> LOG.json-err
+        gron.py < LOG.json-out > LOG.json-gron
+        contains.py 'json = [];' < LOG.json-gron > LOG.check
+        test "$(< LOG.json-err)" = "$expected"
+    done
 done
 
 title "Probes and errors do not add a skills notice"
@@ -52,9 +53,9 @@ musterr trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 C
 musterr env DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-11 DATABRICKS_CONFIG_FILE= $CLI auth profiles --skip-validate > LOG.auth-out 2> LOG.auth-err
 contains.py 'Error:' '!databricks skills' < LOG.auth-err > LOG.check
 
-# A native install hint is due for a regular command in this subprocess, but
-# the exempt probes and skills commands must not print it.
-title "Native install hints stay off probes and skills commands"
+# A native install hint is due in this subprocess. Probes stay exempt, while
+# skills commands keep the same install hint as other ordinary commands.
+title "Native install hints skip probes but not skills commands"
 (
     unset_ci_env
     export DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CLAUDECODE=1 CLAUDE_CODE_CHILD_SESSION=1
@@ -65,16 +66,13 @@ title "Native install hints stay off probes and skills commands"
     trace CLAUDE_CODE_SESSION_ID=native-probes DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release $CLI skills list
 )
 
-title "Install hint remains when skill hints are off"
-trace CODEX_CI=1 CODEX_THREAD_ID=thread-8 $CLI jobs list -o json
-
-title "Skill commands still work without a notice"
+title "Skill commands still work with install hints"
 trace DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-5 $CLI skills list
 trace DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=skills-search $CLI skills search demo
 trace DATABRICKS_SKILLS_DIR=$TESTROOT/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=skills-read $CLI skills read demo-skill
 
 # execv replaces the CLI process before it can return from the command.
-title "Process handoff adds no skills notice"
+title "Process handoff retains the install hint"
 cd run-bundle
 trace DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-9 $CLI bundle run -- echo hello
 cd ..

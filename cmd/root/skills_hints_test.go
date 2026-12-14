@@ -41,8 +41,8 @@ func TestExecuteSkillHintsOncePerRun(t *testing.T) {
 	assert.True(t, after, "a cache refresh during the command changed skills hints for that run")
 }
 
-// A command run without execute has no deferred-hint slot and prints no skills notice.
-func TestStartAgentHintWithoutSlotPrintsNoSkillsHint(t *testing.T) {
+// A command run without execute has no deferred-hint slot and still prints the install hint.
+func TestStartAgentHintWithoutSlotPrintsInstallHint(t *testing.T) {
 	testutil.SetAgentEnv(t, "CLAUDECODE", "1")
 	dir := t.TempDir()
 	const manifest = `{"version": "0.0.1", "skills": {"demo": {"version": "0.0.1", "description": "A skill for tests.", "files": ["SKILL.md"], "commands": ["clusters"]}}}`
@@ -58,26 +58,6 @@ func TestStartAgentHintWithoutSlotPrintsNoSkillsHint(t *testing.T) {
 	cmd := &cobra.Command{Use: "clusters"}
 	(&cobra.Command{Use: "databricks"}).AddCommand(cmd)
 	startAgentHint(ctx, cmd, nil)
-	assert.Empty(t, stderr.String())
-}
-
-func TestStartAgentHintDefersNativeInstallHintWithSkillsPreview(t *testing.T) {
-	testutil.SetAgentEnv(t, "CLAUDECODE", "1")
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-	ctx = env.Set(ctx, "CLAUDE_CODE_CHILD_SESSION", "1")
-	ctx = env.Set(ctx, "CLAUDE_CODE_SESSION_ID", "session")
-	ctx = env.Set(ctx, "CI", "false")
-	ctx = env.WithUserHomeDir(ctx, t.TempDir())
-	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
-
-	cmd := &cobra.Command{Use: "clusters"}
-	(&cobra.Command{Use: "databricks"}).AddCommand(cmd)
-	var deferred func(bool)
-	startAgentHint(ctx, cmd, &deferred)
-	assert.Empty(t, stderr.String())
-	require.NotNil(t, deferred)
-	deferred(false)
-	assert.Equal(t, `<claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />`+"\n", stderr.String())
+	assert.Contains(t, stderr.String(), "databricks aitools install")
+	assert.NotContains(t, stderr.String(), "databricks skills read demo")
 }

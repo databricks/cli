@@ -3,7 +3,6 @@ package agents
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -20,16 +19,15 @@ func withContextualSkills(ctx context.Context, dir string) context.Context {
 	return env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
 }
 
-func TestMaybeHint_SkillsPreviewProducesNoText(t *testing.T) {
-	for _, contextual := range []string{"", "0", "1"} {
-		t.Run("contextual="+contextual, func(t *testing.T) {
+func TestMaybeHint_SkillsHintsKeepProbesExempt(t *testing.T) {
+	for _, hints := range []string{"0", "1"} {
+		t.Run("hints="+hints, func(t *testing.T) {
 			setClaudeAgent(t)
-			for _, path := range []string{"current-user me", "auth profiles", "skills list", "skills search"} {
+			for _, path := range []string{"current-user me", "auth profiles"} {
 				t.Run(path, func(t *testing.T) {
 					ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
 					ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-					ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-					ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", contextual)
+					ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 					require.Equal(t, wantNativeHint, claudeNativeHintLine(ctx))
 					runHint(ctx, commandAt(path), noPluginRecorded)
 					assert.Empty(t, stderr.String())
@@ -40,31 +38,22 @@ func TestMaybeHint_SkillsPreviewProducesNoText(t *testing.T) {
 	}
 }
 
-func TestMaybeHint_SkillsPreviewKeepsNativeInstallHint(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-	ctx, stderr := sessionCtx(t, home, cacheDir, true)
-	ctx = withContextualSkills(ctx, "")
-	for _, path := range []string{"current-user me", "auth profiles"} {
-		runHint(ctx, commandAt(path), noPluginRecorded)
-		assert.Empty(t, stderr.String())
-		assert.Empty(t, hintKinds(t, ctx))
+func TestMaybeHint_SkillsHintsKeepClaudePerCommandFallback(t *testing.T) {
+	for _, hints := range []string{"0", "1"} {
+		t.Run("hints="+hints, func(t *testing.T) {
+			setClaudeAgent(t)
+			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
+			ctx = env.Set(ctx, claudeSessionEnv, "")
+			for range 2 {
+				runHint(ctx, regularCmd(), noPluginRecorded)
+			}
+			assert.Equal(t, (wantNativeHint+"\n"+hintText+"\n")+(wantNativeHint+"\n"+hintText+"\n"), stderr.String())
+			assert.Equal(t, []protos.AitoolsHintKind{
+				protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText,
+				protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText,
+			}, hintKinds(t, ctx))
+		})
 	}
-
-	runHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n", stderr.String())
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx))
-
-	ctx, stderr = sessionCtx(t, home, cacheDir, true)
-	ctx = withContextualSkills(ctx, "")
-	runHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Empty(t, stderr.String())
-	assert.Empty(t, hintKinds(t, ctx))
-
-	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
-	ctx, stderr = sessionCtx(t, home, cacheDir, true)
-	ctx = withContextualSkills(ctx, "")
-	runHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n", stderr.String())
-	assert.Empty(t, hintKinds(t, ctx))
 }

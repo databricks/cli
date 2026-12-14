@@ -70,7 +70,8 @@ const (
 	selfExecEnv = "DATABRICKS_CLI_SELF_EXEC"
 
 	// claudeSessionEnv is Claude Code's per-session identifier. It keys the
-	// per-session throttles of the text and native lines.
+	// per-session throttles of the text and native lines; when unset (older
+	// Claude) both lines degrade to per-command.
 	claudeSessionEnv = "CLAUDE_CODE_SESSION_ID"
 )
 
@@ -208,11 +209,28 @@ func MayHint(ctx context.Context) bool {
 	return isHintedAgent(useragent.AgentProvider())
 }
 
-// MaybeHint nudges a supported agent to install Databricks AI tooling. When
-// skills hints are enabled, only the native install hint remains. Both opt-outs,
-// exempt commands, installed tooling and auto-install consent are respected.
-// If auto-install may run after the command, the install hint is deferred until
-// that run finishes. Hints and their telemetry are best-effort.
+// MaybeHint nudges a supported agent toward Databricks AI tooling when it drives
+// the CLI without it installed. It is a no-op when DATABRICKS_CLI_DISABLE_AGENT_FEATURES
+// or DATABRICKS_NOT_AN_AGENT is true, and for human callers, unsupported agents,
+// hint-exempt commands (isHintExemptCommand), the `auth token` and `auth docker
+// token` credential helpers, a CLI process the CLI started itself, when there
+// is no output stream, once the tooling is present, and when the user turned
+// the tools down (see autoInstallOptedOut).
+// The agent-native line (if any) and the model-facing text are throttled
+// independently, per session or, for agents without a session id, per agent
+// on this machine (fallbackKey). Both hint-shown events follow the text's
+// clock (see nativeEventThrottle).
+// pluginRecorded reads the CLI install record for agents whose plugin has no
+// manifest reader here (see Agent.DatabricksTooling).
+// Best-effort: it never fails the command. Besides the stderr lines, it logs a
+// telemetry event for each hint line shown, which makes a command that resolved
+// auth upload telemetry at exit.
+//
+// When auto-install after cmd may give the agent its tools (see
+// autoinstall.InstallsFor), MaybeHint returns a function to call once the command
+// has ended. It prints the hint unless the tools were installed or turned down.
+// A failed command, a gate that turns out off or a failed install then still
+// gets the hint. Otherwise it returns nil.
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
 	if !MayHint(ctx) {
 		return nil
@@ -222,12 +240,6 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 		return nil
 	}
 	if isHintExemptCommand(cmd) {
-		return nil
-	}
-	// Only with skill hints on: with them off, the skills commands keep the
-	// install hint they had before skills hints existed. Reading a skill
-	// is the task itself, so a native install hint would be redundant.
-	if skills.HintsEnabled(ctx) && skills.InSkillsGroup(skills.GroupPath(cmd.CommandPath(), cmd.Root().CommandPath())) {
 		return nil
 	}
 	if IsCredentialHelperCommand(cmd) {
@@ -249,7 +261,7 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 		native = ""
 	}
 	msg := hint.message()
-	textDue := !skills.HintsEnabled(ctx) && !msg.throttle.seen(ctx, key)
+	textDue := !msg.throttle.seen(ctx, key)
 	if native == "" && !textDue {
 		return nil
 	}
@@ -298,7 +310,8 @@ func autoInstallOptedOut(ctx context.Context) bool {
 // show prints the lines MaybeHint found due, records their throttle markers
 // and logs their hint-shown events.
 func (h *agentHint) show(ctx context.Context, key, native string, textDue bool, msg hintMessage) {
-	// A text print starts a new native event window.
+	// A text print starts a new native event window, unless the same text
+	// already printed within its hour.
 	startsWindow := textDue && !msg.throttle.seen(ctx, key)
 	// Only agents without a native line have a durable throttle, so a failed
 	// claim leaves nothing to print.
@@ -424,8 +437,8 @@ func isHintExemptCommand(cmd *cobra.Command) bool {
 }
 
 // HelpFallbackExempt reports whether help for cmd gets no coding-agent fallback
-// line. It uses the install-hint exempt list, except that auth help keeps the
-// fallback.
+// line. Auth help keeps the fallback so agents can discover workflow skills,
+// even though auth commands are exempt from install hints.
 func HelpFallbackExempt(cmd *cobra.Command) bool {
 	return isHintExemptCommand(cmd) && !isUnder(cmd, authCommandName)
 }

@@ -8,7 +8,7 @@ unset XDG_CONFIG_HOME
 # machine with no session id (CI) prints the hint on every call, so pin it.
 export CLAUDE_CODE_SESSION_ID=session-1
 
-title "Claude Code receives help, but no post-command notice"
+title "Claude Code receives the install hint and help"
 trace CLAUDECODE=1 $CLI jobs list
 # Each help hint shows twice: tail keeps the stdout copy, and the agent's stderr copy passes by tail.
 trace CLAUDECODE=1 $CLI fs --help | tail -n 2

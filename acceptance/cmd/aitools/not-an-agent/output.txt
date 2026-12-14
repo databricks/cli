@@ -1,7 +1,8 @@
 
-=== Claude Code receives help, but no post-command notice
+=== Claude Code receives the install hint and help
 
 >>> CLAUDECODE=1 [CLI] jobs list
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 
 >>> CLAUDECODE=1 [CLI] fs --help
 

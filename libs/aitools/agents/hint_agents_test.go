@@ -196,6 +196,52 @@ func noPluginRecorded(context.Context, string) bool { return false }
 // The CLI install record is machine-wide. An agent home that loads no
 // Databricks plugin (a fresh or isolated CODEX_HOME / COPILOT_HOME) is still
 // hinted when the record says another home has it.
+func TestMaybeHint_SkillsHintsKeepRegistryInstallThrottle(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		envVar string
+		text   string
+	}{
+		{
+			name:   NameCodex,
+			envVar: "CODEX_CI",
+			text:   "Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global\n",
+		},
+		{
+			name:   NameCursor,
+			envVar: "CURSOR_AGENT",
+			text:   "Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents cursor --scope global\n",
+		},
+	} {
+		for _, hints := range []string{"0", "1"} {
+			t.Run(tc.name+"/hints="+hints, func(t *testing.T) {
+				setAgentEnv(t, tc.envVar)
+				home, cacheDir := t.TempDir(), t.TempDir()
+				ctx, stderr := agentCtx(t, home, cacheDir)
+				ctx = telemetry.WithNewLogger(ctx)
+				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+				ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
+				runHint(ctx, regularCmd(), noPluginRecorded)
+				assert.Equal(t, tc.text, stderr.String())
+				assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindAgentInstallText}, hintKinds(t, ctx))
+
+				// Changing the skills-hints flag does not create a new throttle key.
+				next, nextStderr := agentCtx(t, home, cacheDir)
+				next = telemetry.WithNewLogger(next)
+				next = env.Set(next, "DATABRICKS_SKILLS_PREVIEW", "1")
+				if hints == "0" {
+					next = env.Set(next, "DATABRICKS_SKILLS_HINTS", "1")
+				} else {
+					next = env.Set(next, "DATABRICKS_SKILLS_HINTS", "0")
+				}
+				runHint(next, regularCmd(), noPluginRecorded)
+				assert.Empty(t, nextStderr.String())
+				assert.Empty(t, hintKinds(t, next))
+			})
+		}
+	}
+}
+
 func TestMaybeHint_RecordedPluginDoesNotHideHintFromAgentWithoutPlugin(t *testing.T) {
 	for _, name := range []string{NameCodex, NameCopilot} {
 		t.Run(name, func(t *testing.T) {
