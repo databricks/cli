@@ -86,6 +86,16 @@ var createRecoveryNoCreatorCheck = map[string]string{
 	"postgres_synced_tables": "the read response does not name the creator; the Unity Catalog table it registers would have to be read for it",
 }
 
+// createRecoveryStamped lists the resources that recover with recoverStampedCreate, which finds
+// only a resource carrying this deploy's deployment history stamp and checks no creator: another
+// principal's resource carries its own deployment's stamp. The other principal in
+// TestCreateRecoveryRejectsResourceOfAnotherPrincipal creates from the same state, stamp included,
+// so the deploy takes its resource; the test fails for a listed resource that does not.
+var createRecoveryStamped = map[string]string{
+	"jobs":      "found by the deployment history stamp",
+	"pipelines": "found by the deployment history stamp",
+}
+
 // createRecoveryGuestCannotCreate lists the resources that another principal cannot create from the
 // test's state, so there is no resource of theirs for DoCreate to take.
 // TestCreateRecoveryRejectsResourceOfAnotherPrincipal fails for a listed resource that the other
@@ -324,6 +334,7 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 			adapter, err := NewAdapter(resource, resourceType, client)
 			require.NoError(t, err)
 			state := prepareTestState(t, resourceType, adapter, client)
+			ctx = withPlannedName(ctx, state)
 
 			// Another principal creates the resource.
 			guestAdapter, err := NewAdapter(resource, resourceType, newGuestClient(t, client))
@@ -340,6 +351,10 @@ func TestCreateRecoveryRejectsResourceOfAnotherPrincipal(t *testing.T) {
 			if repeated || transport.injected == nil {
 				// An idempotent create sets the desired value whoever set it before, and sends no
 				// request when the value is already set.
+				return
+			}
+			if reason, ok := createRecoveryStamped[resourceType]; ok {
+				require.NoError(t, err, "%s does not take a resource carrying its stamp; remove it from createRecoveryStamped (%s)", resourceType, reason)
 				return
 			}
 			if reason, ok := createRecoveryNoCreatorCheck[resourceType]; ok {
