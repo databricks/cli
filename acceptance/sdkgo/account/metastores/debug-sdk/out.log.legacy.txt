@@ -1,1 +1,0 @@
-Using the legacy Go SDK for account metastores commands
