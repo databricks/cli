@@ -1,0 +1,20 @@
+
+=== Python updates job_a with an unknown variable reference
+
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+Error: reference does not exist: ${var.missing}
+
+[
+  "job_a"
+]
+
+=== Python adds job_c with an unknown variable reference
+
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+Error: reference does not exist: ${var.missing}
+
+[
+  "job_c"
+]
