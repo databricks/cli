@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf16"
 
@@ -62,6 +64,14 @@ func (e *modelError) Unwrap() error { return e.err }
 
 func withCode(code string, retryable bool, err error) error {
 	return &modelError{code: code, retryable: retryable, err: err}
+}
+
+// notifyStop returns a context canceled on the first Ctrl-C or SIGTERM, as
+// notifyInterrupt does for Ctrl-C. SIGTERM is what a canceled CI job, `timeout` and
+// a container that shuts down send. Unhandled, it kills the command before it
+// prints anything, which in JSON mode leaves no command to continue with.
+func notifyStop(parent context.Context) (context.Context, context.CancelFunc) {
+	return notifySignals(parent, os.Interrupt, syscall.SIGTERM)
 }
 
 // stoppedWaiting returns why a model command stopped waiting, or nil if it didn't.

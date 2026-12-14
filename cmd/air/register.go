@@ -223,7 +223,7 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
-	ctx, stop := notifyInterrupt(ctx)
+	ctx, stop := notifyStop(ctx)
 	defer stop()
 
 	key := effectiveIdempotencyToken(opts.idempotencyKey, nil)

@@ -215,7 +215,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
-	ctx, stop := notifyInterrupt(ctx)
+	ctx, stop := notifyStop(ctx)
 	defer stop()
 
 	version, err := resolveModelVersion(ctx, w, cfg)

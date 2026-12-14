@@ -441,9 +441,14 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 // before cancel restores SIG_DFL first, so the cancellation is only observable
 // once a second signal is guaranteed to terminate the process.
 func notifyInterrupt(parent context.Context) (context.Context, context.CancelFunc) {
+	return notifySignals(parent, os.Interrupt)
+}
+
+// notifySignals is notifyInterrupt for the first of signals.
+func notifySignals(parent context.Context, signals ...os.Signal) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt)
+	signal.Notify(sigCh, signals...)
 	go func() {
 		// Selecting on ctx.Done() too lets the goroutine exit on the normal (no
 		// signal) path rather than parking on sigCh for the life of the process.
