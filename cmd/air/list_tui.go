@@ -109,15 +109,51 @@ type detailMsg struct {
 	err   error
 }
 
-// listModel is the inline, navigable runs table. It lazily pages older runs from
-// the fetcher as the cursor nears the end of the loaded rows. fetcher is nil for
-// a fixed, non-paging table (e.g. in tests).
-type listModel struct {
-	rows    []listRow
+// tableCols is a source's computed column layout. The table itself only needs
+// the titles of the columns a narrow terminal has hidden, for the hint line.
+type tableCols interface {
+	hiddenNames() []string
+}
+
+// rowAction is what a key does on the selected row: it runs cmd and, when
+// detailTitle is set, opens the detail pane under that title for cmd's
+// detailMsg to fill in.
+type rowAction struct {
+	detailTitle string
+	cmd         tea.Cmd
+}
+
+// tableSource supplies the interactive table's rows, columns and per-row
+// actions. R is the row type and C the source's column layout.
+type tableSource[R any, C tableCols] interface {
+	// next returns up to n more rows. more reports whether a later call can
+	// return any, so a source that loads all its rows up front returns false.
+	next(n int) ([]R, error)
+	more() bool
+
+	// layout sizes the columns for rows in a terminal width cells wide. A width
+	// of 0 means the size is unknown and gives the natural widths.
+	layout(rows []R, width int) C
+	renderHeader(cols C) string
+	renderRow(cols C, row R, selected bool) string
+
+	// action returns what key does on row, and false when the key does nothing
+	// there (for example the details key on a row that has no details).
+	action(key string, row R) (rowAction, bool)
+
+	// legend is the hint line's key legend: in full, and as the keys alone.
+	legend() (full, short string)
+	// emptyText is shown in place of the table when there are no rows.
+	emptyText() string
+}
+
+// tableModel is the inline, navigable table. It lazily pages more rows from its
+// source as the cursor nears the end of the loaded rows.
+type tableModel[R any, C tableCols] struct {
+	rows    []R
 	styles  listStyles
-	cols    listCols
-	links   bool
-	fetcher *runFetcher
+	cols    C
+	source  tableSource[R, C]
 	loading bool
 	loadErr error
 
@@ -136,43 +172,65 @@ type listModel struct {
 // detailHorizontalStep is how many columns ←/→ pan the detail pane.
 const detailHorizontalStep = 8
 
-func newListModel(r *cmdio.Renderer, f *runFetcher, rows []listRow, links bool) listModel {
+func newTableModel[R any, C tableCols](r *cmdio.Renderer, source tableSource[R, C], rows []R) tableModel[R, C] {
 	vp := viewport.New()
 	vp.SetHorizontalStep(detailHorizontalStep)
-	return listModel{
+	return tableModel[R, C]{
 		rows:     rows,
 		styles:   newListStyles(r),
-		cols:     computeListCols(rows),
-		links:    links,
-		fetcher:  f,
+		cols:     source.layout(rows, 0),
+		source:   source,
 		mode:     modeList,
 		viewport: vp,
 	}
 }
 
-func (m listModel) Init() tea.Cmd { return nil }
+// listModel is the `air list` table: the shared table over Jobs runs. fetcher
+// is what its source pages older runs from, and is nil for a fixed, non-paging
+// table (e.g. in tests).
+type listModel struct {
+	tableModel[listRow, listCols]
+	fetcher *runFetcher
+}
 
-// moreRowsMsg carries a lazily fetched batch of rows, or the error that ended paging.
-type moreRowsMsg struct {
-	rows []listRow
+func newListModel(r *cmdio.Renderer, f *runFetcher, rows []listRow, links bool) listModel {
+	source := runsSource{styles: newListStyles(r), fetcher: f, links: links}
+	return listModel{tableModel: newTableModel(r, source, rows), fetcher: f}
+}
+
+// Update keeps the program's model a listModel across updates.
+func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+	m.tableModel, cmd = m.update(msg)
+	return m, cmd
+}
+
+func (m tableModel[R, C]) Init() tea.Cmd { return nil }
+
+// rowsMsg carries a lazily fetched batch of rows, or the error that ended paging.
+type rowsMsg[R any] struct {
+	rows []R
 	err  error
 }
 
+// moreRowsMsg is a batch of runs for the `air list` table.
+type moreRowsMsg = rowsMsg[listRow]
+
 // fetchCmd pulls the next batch of rows in the background; sets loading so only
 // one runs at a time, and returns the updated model with the fetch command.
-func (m listModel) fetchCmd() (listModel, tea.Cmd) {
+func (m tableModel[R, C]) fetchCmd() (tableModel[R, C], tea.Cmd) {
 	m.loading = true
-	f := m.fetcher
+	s := m.source
 	return m, func() tea.Msg {
-		rows, err := f.next(listPageRows)
-		return moreRowsMsg{rows: rows, err: err}
+		rows, err := s.next(listPageRows)
+		return rowsMsg[R]{rows: rows, err: err}
 	}
 }
 
 // maybeFetch starts a fetch when the cursor nears the end of the loaded rows and
-// more runs may still exist.
-func (m listModel) maybeFetch() (listModel, tea.Cmd) {
-	if m.fetcher == nil || m.loading || m.loadErr != nil || m.fetcher.exhausted {
+// more rows may still exist.
+func (m tableModel[R, C]) maybeFetch() (tableModel[R, C], tea.Cmd) {
+	if m.loading || m.loadErr != nil || !m.source.more() {
 		return m, nil
 	}
 	if m.cursor < len(m.rows)-m.visibleCount() {
@@ -186,7 +244,7 @@ const listPageRows = 20
 
 // visibleCount is how many rows a page shows: at most listPageRows, and never
 // more than fits below the header and hint.
-func (m listModel) visibleCount() int {
+func (m tableModel[R, C]) visibleCount() int {
 	n := min(listPageRows, len(m.rows))
 	if m.height > 0 {
 		n = min(n, m.height-3)
@@ -194,19 +252,22 @@ func (m listModel) visibleCount() int {
 	return max(1, n)
 }
 
-func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) { return m.update(msg) }
+
+// update is Update with the model's own type, for a model that embeds the table.
+func (m tableModel[R, C]) update(msg tea.Msg) (tableModel[R, C], tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
 		m.width = msg.Width
-		m.cols = layoutListCols(m.rows, m.width)
+		m.cols = m.source.layout(m.rows, m.width)
 		m.viewport.SetWidth(msg.Width)
 		m.viewport.SetHeight(max(msg.Height-3, 1))
 		m.viewport.SetContent(m.wrappedDetail())
 		m.offset = m.clampedOffset()
 		return m.maybeFetch()
 
-	case moreRowsMsg:
+	case rowsMsg[R]:
 		m.loading = false
 		if msg.err != nil {
 			m.loadErr = msg.err
@@ -215,11 +276,11 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rows = append(m.rows, msg.rows...)
 		// A new page can only widen the natural columns, so the layout moves one
 		// way as pages load: a column may compact or disappear, never reappear.
-		m.cols = layoutListCols(m.rows, m.width)
+		m.cols = m.source.layout(m.rows, m.width)
 		m.offset = m.clampedOffset()
 		// A page with no matches but more to scan: keep paging so the cursor isn't
 		// stuck at the end of the loaded rows.
-		if len(msg.rows) == 0 && !m.fetcher.exhausted {
+		if len(msg.rows) == 0 && m.source.more() {
 			return m.fetchCmd()
 		}
 		return m, nil
@@ -282,30 +343,17 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 		case "end", "G":
 			m.cursor = len(m.rows) - 1
-		case "enter":
-			// Open the selected run's MLflow page in the browser.
-			if m.fetcher != nil && len(m.rows) > 0 {
-				if url := m.rows[m.cursor].MLflowURL; url != "" && url != "-" {
-					return m, m.openURL(url)
+		default:
+			// Every other key belongs to the source, as an action on the selected row.
+			if len(m.rows) > 0 {
+				if a, ok := m.source.action(teainput.KeyName(msg), m.rows[m.cursor]); ok {
+					if a.detailTitle != "" {
+						m.mode = modeDetail
+						m.detailLoading = true
+						m.detailTitle = a.detailTitle
+					}
+					return m, a.cmd
 				}
-			}
-		case "i":
-			// Open the run details pane; the fetch fills it in.
-			if m.fetcher != nil && len(m.rows) > 0 {
-				m.mode = modeDetail
-				m.detailLoading = true
-				m.detailTitle = "Run Details"
-				runID, _ := parseRunID(m.rows[m.cursor].RunID)
-				return m, m.fetchRunDetail(runID, m.rows[m.cursor].taskKey())
-			}
-		case "L", "l":
-			// Open the logs snapshot pane; the fetch fills it in.
-			if m.fetcher != nil && len(m.rows) > 0 {
-				m.mode = modeDetail
-				m.detailLoading = true
-				m.detailTitle = "Logs Snapshot"
-				runID, _ := parseRunID(m.rows[m.cursor].RunID)
-				return m, m.fetchRunLogs(runID, m.rows[m.cursor].taskKey())
 			}
 		}
 		m.offset = m.clampedOffset()
@@ -318,7 +366,7 @@ func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // since the viewport clips them at the pane edge. Box rows and URLs stay on one
 // row, because wrapping would break the box borders or the link; ←/→ pans to
 // their clipped ends.
-func (m listModel) wrappedDetail() string {
+func (m tableModel[R, C]) wrappedDetail() string {
 	lines := strings.Split(m.detailContent, "\n")
 	for i, line := range lines {
 		plain := strings.TrimSpace(ansi.Strip(line))
@@ -331,7 +379,7 @@ func (m listModel) wrappedDetail() string {
 }
 
 // clampedOffset returns the scroll offset that keeps the cursor visible.
-func (m listModel) clampedOffset() int {
+func (m tableModel[R, C]) clampedOffset() int {
 	visible := m.visibleCount()
 	offset := min(m.offset, m.cursor)
 	if m.cursor >= offset+visible {
@@ -340,9 +388,9 @@ func (m listModel) clampedOffset() int {
 	return max(offset, 0)
 }
 
-func (m listModel) View() tea.View { return tea.NewView(m.render()) }
+func (m tableModel[R, C]) View() tea.View { return tea.NewView(m.render()) }
 
-func (m listModel) render() string {
+func (m tableModel[R, C]) render() string {
 	if m.mode == modeDetail {
 		faint := m.styles.r.NewStyle().Foreground(colN7)
 		lines := []string{m.detailTitle}
@@ -357,25 +405,20 @@ func (m listModel) render() string {
 	}
 
 	if len(m.rows) == 0 {
-		return m.styles.r.NewStyle().Foreground(colN9).Render("No runs found.") + "\n"
+		return m.styles.r.NewStyle().Foreground(colN9).Render(m.source.emptyText()) + "\n"
 	}
 
 	visible := m.visibleCount()
-	lines := []string{m.styles.renderHeader(m.cols)}
+	lines := []string{m.source.renderHeader(m.cols)}
 	for i := m.offset; i < m.offset+visible && i < len(m.rows); i++ {
-		row := m.rows[i]
-		// Experiment names often share a prefix and differ at the end, so a
-		// shrunk cell keeps the end. The one-shot table keeps the start, so its
-		// output stays as scripts already see it.
-		row.Experiment = truncateStart(row.Experiment, m.cols.experiment)
-		lines = append(lines, m.styles.renderRow(m.cols, row, i == m.cursor, m.links))
+		lines = append(lines, m.source.renderRow(m.cols, m.rows[i], i == m.cursor))
 	}
 	lines = append(lines, m.renderHint())
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// Key legends for the hint line: the full one, and the keys alone for when the
-// full one leaves no room for the rest of the hint.
+// Key legends for the runs table's hint line: the full one, and the keys alone
+// for when the full one leaves no room for the rest of the hint.
 const (
 	hintLegend      = "↑/↓ navigate · ←/→ page · ↵ mlflow · i info · L logs · q quit"
 	hintLegendShort = "↑/↓ ←/→ ↵ i L q"
@@ -387,16 +430,17 @@ const (
 // off its end, so it gives up detail in steps: the legend shrinks to its keys,
 // then the hidden columns are counted instead of named, then the legend goes,
 // and as a last resort the line is truncated.
-func (m listModel) renderHint() string {
+func (m tableModel[R, C]) renderHint() string {
 	faint := m.styles.r.NewStyle().Foreground(colN7)
 	hidden := m.cols.hiddenNames()
+	legend, legendShort := m.source.legend()
 	variants := []struct {
 		legend string
 		note   string
 	}{
-		{hintLegend, hiddenNote(hidden, true)},
-		{hintLegendShort, hiddenNote(hidden, true)},
-		{hintLegendShort, hiddenNote(hidden, false)},
+		{legend, hiddenNote(hidden, true)},
+		{legendShort, hiddenNote(hidden, true)},
+		{legendShort, hiddenNote(hidden, false)},
 		{"", hiddenNote(hidden, false)},
 	}
 	for _, v := range variants {
@@ -413,7 +457,7 @@ func (m listModel) renderHint() string {
 // the widest form they have while pages load ("row N/N (loading…)"), so the
 // choice of variant doesn't change as the cursor moves or a page loads. A load
 // failure is permanent, so it is measured as is.
-func (m listModel) hintText(legend, note string, widest bool) string {
+func (m tableModel[R, C]) hintText(legend, note string, widest bool) string {
 	row, state := m.cursor+1, ""
 	switch {
 	case m.loadErr != nil:
@@ -447,11 +491,63 @@ func hiddenNote(hidden []string, names bool) string {
 	}
 }
 
+// runsSource is the `air list` table source: Jobs runs, paged from fetcher. A
+// nil fetcher gives a fixed table with no paging and no row actions.
+type runsSource struct {
+	styles  listStyles
+	fetcher *runFetcher
+	links   bool
+}
+
+func (s runsSource) next(n int) ([]listRow, error) { return s.fetcher.next(n) }
+
+func (s runsSource) more() bool { return s.fetcher != nil && !s.fetcher.exhausted }
+
+func (s runsSource) layout(rows []listRow, width int) listCols {
+	return layoutListCols(rows, width)
+}
+
+func (s runsSource) renderHeader(cols listCols) string { return s.styles.renderHeader(cols) }
+
+func (s runsSource) renderRow(cols listCols, row listRow, selected bool) string {
+	// Experiment names often share a prefix and differ at the end, so a
+	// shrunk cell keeps the end. The one-shot table keeps the start, so its
+	// output stays as scripts already see it.
+	row.Experiment = truncateStart(row.Experiment, cols.experiment)
+	return s.styles.renderRow(cols, row, selected, s.links)
+}
+
+func (s runsSource) action(key string, row listRow) (rowAction, bool) {
+	if s.fetcher == nil {
+		return rowAction{}, false
+	}
+	switch key {
+	case "enter":
+		// Open the selected run's MLflow page in the browser.
+		if url := row.MLflowURL; url != "" && url != "-" {
+			return rowAction{cmd: s.openURL(url)}, true
+		}
+	case "i":
+		// Open the run details pane; the fetch fills it in.
+		runID, _ := parseRunID(row.RunID)
+		return rowAction{detailTitle: "Run Details", cmd: s.fetchRunDetail(runID, row.taskKey())}, true
+	case "L", "l":
+		// Open the logs snapshot pane; the fetch fills it in.
+		runID, _ := parseRunID(row.RunID)
+		return rowAction{detailTitle: "Logs Snapshot", cmd: s.fetchRunLogs(runID, row.taskKey())}, true
+	}
+	return rowAction{}, false
+}
+
+func (s runsSource) legend() (full, short string) { return hintLegend, hintLegendShort }
+
+func (s runsSource) emptyText() string { return "No runs found." }
+
 // fetchRunDetail returns a tea.Cmd that fetches the details of the run's task
 // in the background.
-func (m listModel) fetchRunDetail(runID int64, taskKey string) tea.Cmd {
-	ctx := m.fetcher.ctx
-	w := m.fetcher.w
+func (s runsSource) fetchRunDetail(runID int64, taskKey string) tea.Cmd {
+	ctx := s.fetcher.ctx
+	w := s.fetcher.w
 	return func() tea.Msg {
 		body, err := runDetailText(ctx, w, runID, taskKey)
 		if err != nil {
@@ -462,9 +558,9 @@ func (m listModel) fetchRunDetail(runID int64, taskKey string) tea.Cmd {
 }
 
 // fetchRunLogs returns a tea.Cmd that fetches a log snapshot in the background.
-func (m listModel) fetchRunLogs(runID int64, taskKey string) tea.Cmd {
-	ctx := m.fetcher.ctx
-	w := m.fetcher.w
+func (s runsSource) fetchRunLogs(runID int64, taskKey string) tea.Cmd {
+	ctx := s.fetcher.ctx
+	w := s.fetcher.w
 	return func() tea.Msg {
 		body, err := runLogsSnapshot(ctx, w, runID, taskKey)
 		if err != nil {
@@ -475,8 +571,8 @@ func (m listModel) fetchRunLogs(runID int64, taskKey string) tea.Cmd {
 }
 
 // openURL opens a URL in the user's default browser, best-effort.
-func (m listModel) openURL(url string) tea.Cmd {
-	ctx := m.fetcher.ctx
+func (s runsSource) openURL(url string) tea.Cmd {
+	ctx := s.fetcher.ctx
 	return func() tea.Msg {
 		_ = browser.Open(ctx, url)
 		return nil
