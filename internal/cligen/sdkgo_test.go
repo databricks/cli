@@ -823,8 +823,9 @@ func TestPlanRefusesAFieldMask(t *testing.T) {
 				})
 			},
 			classic: "positional argument update_mask: request field update_mask " +
-				"is a field_mask, whose paths sdk-go sorts, deduplicates and checks " +
-				"against its message, while the classic command sends them as given",
+				"is a field_mask, whose paths sdk-go sorts, deduplicates, collapses " +
+				"into a parent path or * and checks against its message, " +
+				"while the classic command sends them as given",
 		},
 		{
 			name: "a string flag of a planner that doesn't take field masks",
@@ -832,8 +833,8 @@ func TestPlanRefusesAFieldMask(t *testing.T) {
 				p.fieldMasks = false
 			},
 			classic: "request field clear_mask is a field_mask, whose paths sdk-go " +
-				"sorts, deduplicates and checks against its message, " +
-				"while the classic command sends them as given",
+				"sorts, deduplicates, collapses into a parent path or * and checks " +
+				"against its message, while the classic command sends them as given",
 		},
 		{
 			name: "a flag that the classic command parses as a field mask",

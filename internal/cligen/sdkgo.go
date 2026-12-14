@@ -225,8 +225,8 @@ type modularPlanner struct {
 
 	// fieldMasks takes a field mask that sdkgo.SetFieldMask sets from the classic
 	// command's string. It is off until a known difference with a case records that
-	// sdk-go sorts, deduplicates and checks the paths, which the classic command sends as
-	// given.
+	// sdk-go sorts, deduplicates, collapses and checks the paths, which the classic
+	// command sends as given.
 	fieldMasks bool
 }
 
@@ -569,8 +569,8 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 func (p *modularPlanner) planFieldMask(fp *FieldPlan) classicOnly {
 	if !p.fieldMasks {
 		return classicOnlyf("request field %s is a field_mask, whose paths sdk-go sorts, "+
-			"deduplicates and checks against its message, "+
-			"while the classic command sends them as given", fp.Field.Name)
+			"deduplicates, collapses into a parent path or * and checks against its "+
+			"message, while the classic command sends them as given", fp.Field.Name)
 	}
 	return ""
 }
