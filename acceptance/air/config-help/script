@@ -9,6 +9,9 @@ trace $CLI air run --help
 title "schema overview"
 trace $CLI air run -h config
 
+title "command execution options"
+trace $CLI air run -h config.command
+
 title "nested object lists its fields"
 trace $CLI air run -h config.compute
 

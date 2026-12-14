@@ -63,7 +63,7 @@ config
   Workload:
     experiment_name              (required) Name of the experiment.
     compute                      (required) Which accelerators to run on and how many.
-    command                      (required unless containers is set) Shell command that starts the workload.
+    command                      (required unless containers is set) Shell command that starts the workload under bash -euo pipefail (errexit, nounset, and pipefail).
     environment                  Python dependencies, runtime version, or a Unity Catalog image for a single-command run.
     containers                   Rank-partitioned containers for heterogeneous workloads.
     env_variables                Plain environment variables, as NAME: value.
@@ -109,6 +109,15 @@ Let a coding agent write this YAML for you with the databricks-ai-runtime skill:
   databricks aitools install --skills-only --skills databricks-ai-runtime
   (add --scope project to install into the current project)
   https://github.com/databricks/databricks-agent-skills/tree/main/skills/databricks-ai-runtime
+
+=== command execution options
+
+>>> [CLI] air run -h config.command
+config.command
+  Shell command that starts the workload under bash -euo pipefail (errexit, nounset, and pipefail). Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source.
+
+  Type:     string
+  Required: unless containers is set
 
 === nested object lists its fields
 
