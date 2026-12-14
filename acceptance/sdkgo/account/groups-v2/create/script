@@ -1,0 +1,8 @@
+trace $CLI account groups-v2 create --display-name analysts --external-id ext-1 | tee LOG.analysts
+add_repl "$(jq -r .id LOG.analysts)" ANALYSTS_ID
+
+trace $CLI account groups-v2 create --json '{"displayName": "engineers", "members": [{"value": "100"}], "roles": [{"value": "account_admin"}]}' | tee LOG.engineers
+add_repl "$(jq -r .id LOG.engineers)" ENGINEERS_ID
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

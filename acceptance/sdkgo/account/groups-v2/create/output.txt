@@ -1,0 +1,52 @@
+
+>>> [CLI] account groups-v2 create --display-name analysts --external-id ext-1
+{
+  "displayName": "analysts",
+  "externalId": "ext-1",
+  "id": "[ANALYSTS_ID]"
+}
+
+>>> [CLI] account groups-v2 create --json {"displayName": "engineers", "members": [{"value": "100"}], "roles": [{"value": "account_admin"}]}
+{
+  "displayName": "engineers",
+  "id": "[ENGINEERS_ID]",
+  "members": [
+    {
+      "value": "100"
+    }
+  ],
+  "roles": [
+    {
+      "value": "account_admin"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "body": {
+    "displayName": "analysts",
+    "externalId": "ext-1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Groups",
+  "body": {
+    "displayName": "engineers",
+    "members": [
+      {
+        "value": "100"
+      }
+    ],
+    "roles": [
+      {
+        "value": "account_admin"
+      }
+    ]
+  }
+}

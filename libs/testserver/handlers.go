@@ -1420,6 +1420,28 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GroupsCreate(req)
 	})
 
+	// Account groups:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.AccountGroupsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups", func(req Request) any {
+		return req.Workspace.AccountGroupsList(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/scim/v2/Groups/{id}", func(req Request) any {
+		return MapGet(req.Workspace, req.Workspace.AccountGroups, req.Vars["id"])
+	})
+
+	// Custom OAuth app integrations:
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/custom-app-integrations", func(req Request) any {
+		return req.Workspace.CustomAppIntegrationsList(req)
+	})
+
 	// Database Instances:
 
 	server.Handle("POST", "/api/2.0/database/instances", func(req Request) any {

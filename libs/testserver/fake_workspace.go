@@ -35,6 +35,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/ml"
+	"github.com/databricks/databricks-sdk-go/service/oauth2"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
@@ -336,6 +337,11 @@ type FakeWorkspace struct {
 	Permissions map[string]iam.ObjectPermissions
 
 	Groups map[string]iam.Group
+
+	// AccountGroups and CustomAppIntegrations hold account resources, keyed by ID. The
+	// fake ignores the account ID in their paths.
+	AccountGroups         map[string]iam.AccountGroup
+	CustomAppIntegrations map[string]oauth2.GetCustomAppIntegrationOutput
 
 	Repos map[string]workspace.RepoInfo
 
@@ -667,6 +673,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		Groups:                    map[string]iam.Group{},
+		AccountGroups:             map[string]iam.AccountGroup{},
+		CustomAppIntegrations:     map[string]oauth2.GetCustomAppIntegrationOutput{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},

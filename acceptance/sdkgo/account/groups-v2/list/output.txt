@@ -1,0 +1,40 @@
+
+=== list reads each page
+
+>>> [CLI] account groups-v2 list --count 2
+[
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]"
+  }
+]
+
+=== list without --count
+
+>>> [CLI] account groups-v2 list
+[
+  {
+    "displayName": "alpha",
+    "id": "[ALPHA_ID]"
+  },
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]"
+  }
+]
+
+=== list --start-index 2
+
+=== Recorded requests

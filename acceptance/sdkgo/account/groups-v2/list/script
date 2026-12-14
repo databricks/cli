@@ -1,0 +1,20 @@
+# Three groups, which --count 2 splits into two pages.
+add_repl "$($CLI account groups-v2 create --display-name alpha | jq -r .id)" ALPHA_ID
+add_repl "$($CLI account groups-v2 create --display-name beta | jq -r .id)" BETA_ID
+add_repl "$($CLI account groups-v2 create --display-name gamma | jq -r .id)" GAMMA_ID
+rm -f "$OUT_REQUESTS"
+
+title "list reads each page"
+trace $CLI account groups-v2 list --count 2
+
+title "list without --count"
+trace $CLI account groups-v2 list
+
+# KD-21: the legacy command starts at index 1, whatever --start-index says.
+title "list --start-index 2"
+trace $CLI account groups-v2 list --start-index 2 --count 2 &> out.start-index.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-21: the legacy command asks for startIndex 1 on the first page and, without --count,
+# for count 10000 on each page.
+title "Recorded requests"
+trace print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

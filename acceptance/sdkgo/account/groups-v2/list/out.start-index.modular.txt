@@ -1,0 +1,12 @@
+
+>>> [CLI] account groups-v2 list --start-index 2 --count 2
+[
+  {
+    "displayName": "beta",
+    "id": "[BETA_ID]"
+  },
+  {
+    "displayName": "gamma",
+    "id": "[GAMMA_ID]"
+  }
+]

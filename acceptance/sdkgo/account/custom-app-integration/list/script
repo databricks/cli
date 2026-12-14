@@ -1,0 +1,11 @@
+# Three integrations, which --page-size 2 splits into two pages.
+$CLI account custom-app-integration create --name alpha --json '{"redirect_urls": ["https://example.test/alpha"], "scopes": ["all-apis"]}' > LOG.alpha
+$CLI account custom-app-integration create --name beta --confidential > LOG.beta
+$CLI account custom-app-integration create --name gamma > LOG.gamma
+rm -f "$OUT_REQUESTS"
+
+title "list reads each page"
+trace $CLI account custom-app-integration list --page-size 2
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

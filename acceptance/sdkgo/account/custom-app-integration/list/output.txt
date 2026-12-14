@@ -1,0 +1,47 @@
+
+=== list reads each page
+
+>>> [CLI] account custom-app-integration list --page-size 2
+[
+  {
+    "client_id": "[UUID][0]",
+    "integration_id": "[UUID][1]",
+    "name": "alpha",
+    "redirect_urls": [
+      "https://example.test/alpha"
+    ],
+    "scopes": [
+      "all-apis"
+    ]
+  },
+  {
+    "client_id": "[UUID][2]",
+    "confidential": true,
+    "integration_id": "[UUID][3]",
+    "name": "beta"
+  },
+  {
+    "client_id": "[UUID][4]",
+    "integration_id": "[UUID][5]",
+    "name": "gamma"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations",
+  "q": {
+    "page_size": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/oauth2/custom-app-integrations",
+  "q": {
+    "page_size": "2",
+    "page_token": "2"
+  }
+}
