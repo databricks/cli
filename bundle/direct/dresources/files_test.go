@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/filer"
@@ -64,6 +65,10 @@ func TestFilesCreateAndUpdateSyncFiles(t *testing.T) {
 	assert.Equal(t, &FilesState{RemotePath: testFilesRemotePath}, r.RemapState(remote))
 
 	require.NoError(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("changed"), 0o600))
+	// The incremental sync uploads a file only when its mtime moved past the snapshot's, which a
+	// coarse filesystem clock may not show for two writes this close together.
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(root, "a.txt"), later, later))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o600))
 	state.ContentHash = "hash2"
 	_, err = r.DoUpdate(ctx, id, state, &PlanEntry{})
