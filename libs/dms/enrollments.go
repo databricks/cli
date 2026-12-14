@@ -3,8 +3,11 @@ package dms
 import (
 	"context"
 	"fmt"
+	"net/http"
 
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go"
+	databricksclient "github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -19,12 +22,26 @@ func CheckEnrollments(ctx context.Context, w *databricks.WorkspaceClient, featur
 	if len(features) == 0 {
 		return map[string]bool{}, nil
 	}
-	resp, err := w.BundleDeployments.CheckEnrollments(ctx, bundledeployments.CheckEnrollmentsRequest{Features: features})
+	resp, err := checkEnrollments(ctx, w, bundledeployments.CheckEnrollmentsRequest{Features: features})
 	if err != nil {
 		return nil, fmt.Errorf("checking enrollments: %w", err)
 	}
-	if resp.Enrollments == nil {
-		return map[string]bool{}, nil
-	}
 	return resp.Enrollments, nil
+}
+
+func checkEnrollments(ctx context.Context, w *databricks.WorkspaceClient, req bundledeployments.CheckEnrollmentsRequest) (*bundledeployments.CheckEnrollmentsResponse, error) {
+	if w.Config.WorkspaceID != profile.WorkspaceIDNone {
+		return w.BundleDeployments.CheckEnrollments(ctx, req)
+	}
+	// The generated method sends any non-empty WorkspaceID as X-Databricks-Workspace-Id, so it
+	// would send the CLI-only "none" sentinel as a routing identifier. The SDK has no per-call
+	// way to leave the header out, and the client's config is shared and must not be copied,
+	// so this case makes the same call without the header.
+	client, err := databricksclient.New(w.Config)
+	if err != nil {
+		return nil, err
+	}
+	var resp bundledeployments.CheckEnrollmentsResponse
+	err = client.Do(ctx, http.MethodGet, "/api/2.0/bundle/enrollments:check", nil, nil, req, &resp)
+	return &resp, err
 }
