@@ -18,6 +18,11 @@ import (
 // from the local snapshot, as files.Upload does. A content change that leaves the time unchanged
 // or older, such as `cp -p` or a deploy from another machine in between, uploads nothing while
 // the state still records the new ContentHash, so later plans skip until a file changes again.
+//
+// The resource only syncs. What files.Upload does around its sync stays with the caller that
+// registers this node and attaches the sync options, since only it has the bundle: skipping
+// source-linked deployments, the progress OutputHandler (on the options), recording b.Files and
+// b.FileCounts, and reporting fs.ErrPermission as a possible permission problem.
 type ResourceFiles struct {
 	client *databricks.WorkspaceClient
 }
