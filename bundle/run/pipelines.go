@@ -150,8 +150,8 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 }
 
 // WaitForPipelineUpdate polls the update until it ends and logs its progress events.
-// It returns the last state it read, and an error if the update fails or is canceled,
-// after logging the error events of a failed update.
+// It returns the last state it read, or an empty state if polling the update fails, and an
+// error if the update fails or is canceled, after logging the error events of a failed update.
 func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string) (pipelines.UpdateInfoState, error) {
 	// setup progress logger and tracker to query events
 	updateTracker := progress.NewUpdateTracker(pipelineID, updateID, w)

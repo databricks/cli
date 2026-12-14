@@ -143,10 +143,13 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 // waitForStartedUpdate waits for the update to end, or until the timeout passes.
 func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration) error {
 	ctx, stop := pipelinesCli.WithWaitTimeout(ctx, timeout)
-	defer stop()
-
 	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
-	if !errors.Is(err, context.Canceled) || !errors.Is(context.Cause(ctx), pipelinesCli.ErrWaitTimeout) {
+	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
+	stop()
+
+	// The error of a read that the timeout cut off need not wrap context.Canceled: the SDK
+	// returns the last API error when the timeout fires during its retry backoff.
+	if err == nil || !errors.Is(context.Cause(ctx), pipelinesCli.ErrWaitTimeout) {
 		return err
 	}
 	if state == pipelines.UpdateInfoStateFailed {
