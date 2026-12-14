@@ -755,3 +755,20 @@ func TestAppDoCreate_LooksUpOnceAfterUnappliedTimeout(t *testing.T) {
 	assert.Equal(t, "test-app", name)
 	assert.Equal(t, 1, s.getCount)
 }
+
+func TestAppDoCreate_GivesUpWhenTheLookupKeepsFailing(t *testing.T) {
+	// The lookup after the timed-out create fails on every attempt of its retries; recovery does
+	// not look again, and the create error is returned.
+	lookupFails := testserver.Response{
+		StatusCode: 500,
+		Body:       map[string]string{"error_code": "INTERNAL_ERROR", "message": ""},
+	}
+	s := &appCreateScript{
+		creates: []any{appTimeout},
+		gets:    []any{lookupFails, lookupFails, lookupFails},
+	}
+	_, err := s.doCreate(t)
+	requireStatus(t, err, 504)
+	assert.Equal(t, 1, s.createCount)
+	assert.Equal(t, 1+retry.MaxRetries, s.getCount)
+}
