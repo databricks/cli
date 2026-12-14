@@ -1,5 +1,12 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
+# Destroy on any early exit: this test runs on real workspaces. The traced destroy at the end
+# is the one the output records.
+cleanup() {
+    $CLI bundle destroy --auto-approve >> LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
+
 title "Deploy a schema with one grant: the grants node is recorded with its state"
 trace $CLI bundle deploy
 trace print_requests.py --dms //api/2.0/bundle
@@ -8,13 +15,8 @@ title "Revoke the grant, so the grants node empties out"
 trace update_file.py databricks.yml 'grants: [{principal: deco-test-user@databricks.com, privileges: [USE_SCHEMA]}]' 'grants: []'
 trace $CLI bundle deploy
 
-# KNOWN BUG (why this test is Cloud=false): emptying the grants node makes apply call
-# DeleteState, which records the operation as a delete with no state. The staged action
-# is still UPDATE, so the service sees a succeeded UPDATE that names no state while the
-# schema (a live resource) still exists, and rejects it (400 INVALID_PARAMETER_VALUE). The
-# fake does not model that check, so this passes locally; the recorded requests below are
-# the buggy output. Fix: emptying grants should record an update carrying the emptied
-# grants state, not a delete.
+# Emptying the grants node records its UPDATE with no state. The service accepts that and
+# stops tracking the node, as the list-resources step below shows.
 trace print_requests.py --dms //api/2.0/bundle
 
 title "Plan again: reading state back from the service works and reports no work"
@@ -32,4 +34,5 @@ title "The raw recorded state the service holds for this deployment"
 trace print_state.py --no-dms
 
 trace $CLI bundle destroy --auto-approve
+trap - EXIT
 rm -f "$OUT_REQUESTS"

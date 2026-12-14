@@ -1,0 +1,14 @@
+sethome "./home"
+
+# home/.databrickscfg and home/.databricks/token-cache.json are checked-in inputs.
+title "Two workspaces on one host: the URL names workspace 1002 (profile ws2)"
+trace $CLI auth logout "https://spog.test?o=1002" --auto-approve --delete
+
+title "A profile with only a host still matches the browser URL of its workspace"
+trace $CLI auth logout "https://classic.test/?o=2001" --auto-approve --delete
+
+title "Config after both logouts"
+cat "./home/.databrickscfg"
+
+title "Tokens left"
+jq -r '.tokens | keys[]' "./home/.databricks/token-cache.json"

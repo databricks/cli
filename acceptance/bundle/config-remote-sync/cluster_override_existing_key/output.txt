@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
@@ -8,6 +9,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Sync replaces the job_cluster_key the YAML already has and keeps the variables
 
 >>> [CLI] bundle config-remote-sync -t dev --save
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job
@@ -34,6 +37,8 @@ Resource: resources.jobs.my_job
 === The override still clears job_cluster_key, so the next sync detects it again
 
 >>> [CLI] bundle config-remote-sync -t dev
+Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
 Detected changes in 1 resource(s):
 
 Resource: resources.jobs.my_job

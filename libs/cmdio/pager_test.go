@@ -2,12 +2,16 @@ package cmdio
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"text/template"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/databricks-sdk-go/listing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,7 +141,7 @@ func TestPagerModelBatchPromptsWhenMore(t *testing.T) {
 	assert.True(t, m.hasPrinted)
 	assert.False(t, m.drainAll)
 	assert.True(t, m.printing)
-	assert.Equal(t, pagerPromptText, m.View())
+	assert.Equal(t, pagerPromptText, m.render())
 	cmds := unwrapCmds(t, runCmd(t, cmd))
 	require.Len(t, cmds, 2)
 	assert.Contains(t, printedText(t, runCmd(t, cmds[0])), "1\n2")
@@ -147,7 +151,7 @@ func TestPagerModelBatchPromptsWhenMore(t *testing.T) {
 	_, cmd = m.Update(printed)
 	assert.Nil(t, cmd)
 	assert.False(t, m.printing)
-	assert.Equal(t, pagerPromptText, m.View())
+	assert.Equal(t, pagerPromptText, m.render())
 }
 
 // TestPagerModelKeysWaitForPagePrint covers the window between a batchMsg
@@ -158,9 +162,9 @@ func TestPagerModelKeysWaitForPagePrint(t *testing.T) {
 	m.fetching = true
 	_, _ = m.Update(batchMsg{lines: []string{"1", "2"}, done: false})
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	_, cmd := m.Update(teainput.Press("space"))
 	assert.Nil(t, cmd, "SPACE before the page is printed must not fetch")
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = m.Update(teainput.Press("enter"))
 	assert.Nil(t, cmd, "ENTER before the page is printed must not fetch")
 	assert.True(t, m.drainAll)
 
@@ -174,7 +178,7 @@ func TestPagerModelQuitWaitsForPagePrint(t *testing.T) {
 	m.fetching = true
 	_, _ = m.Update(batchMsg{lines: []string{"1", "2"}, done: false})
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	_, cmd := m.Update(teainput.Press("q"))
 	assert.Nil(t, cmd, "q before the page is printed must not quit yet")
 
 	_, cmd = m.Update(pagePrintedMsg{})
@@ -207,10 +211,11 @@ func TestPagerModelBatchErrorTerminates(t *testing.T) {
 func TestPagerModelSpaceFetchesNext(t *testing.T) {
 	cases := []struct {
 		name string
-		key  tea.KeyMsg
+		key  tea.Msg
 	}{
-		{"KeySpace", tea.KeyMsg{Type: tea.KeySpace}},
-		{"KeyRunes space", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}}},
+		{name: "space key", key: teainput.Press("space")},
+		// Space arriving as typed text rather than as the Space key.
+		{name: "space text", key: teainput.Type(" ")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -223,12 +228,33 @@ func TestPagerModelSpaceFetchesNext(t *testing.T) {
 	}
 }
 
+func TestPagerModelAltSpaceIsInert(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 5)
+	m.hasPrinted = true
+	_, cmd := m.Update(teainput.Press("alt+space"))
+	assert.Nil(t, cmd, "Alt+Space is an Alt key, not Space")
+}
+
+func TestPagerModelIgnoresPaste(t *testing.T) {
+	// Pasted text must not act as the keys it spells.
+	for _, text := range []string{"q", " ", "enter"} {
+		t.Run(text, func(t *testing.T) {
+			m := newTestPager(t, &numberIterator{n: 100}, 5)
+			m.hasPrinted = true
+			_, cmd := m.Update(teainput.Paste(text))
+			assert.Nil(t, cmd, "a paste must not fetch or quit")
+			assert.False(t, m.drainAll)
+			assert.Equal(t, pagerPromptText, m.render())
+		})
+	}
+}
+
 func TestPagerModelEnterSetsDrainAll(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.hasPrinted = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(teainput.Press("enter"))
 	assert.True(t, m.drainAll)
-	assert.NotContains(t, m.View(), pagerPromptText, "no prompt while draining")
+	assert.NotContains(t, m.render(), pagerPromptText, "no prompt while draining")
 	_, ok := runCmd(t, cmd).(batchMsg)
 	assert.True(t, ok, "enter should fire a fetch")
 }
@@ -237,7 +263,7 @@ func TestPagerModelEnterIsNoOpWhileAlreadyDraining(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.hasPrinted = true
 	m.drainAll = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(teainput.Press("enter"))
 	assert.Nil(t, cmd, "re-entering drain shouldn't stack another fetch")
 }
 
@@ -246,7 +272,7 @@ func TestPagerModelSpaceIgnoredDuringFetch(t *testing.T) {
 	// fetch: doing so would run the iterator from two goroutines at once.
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.fetching = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	_, cmd := m.Update(teainput.Press("space"))
 	assert.Nil(t, cmd, "SPACE while fetching must not dispatch another fetch")
 }
 
@@ -255,26 +281,17 @@ func TestPagerModelEnterDuringFetchDefersFetch(t *testing.T) {
 	// fetch; the pagePrintedMsg after the pending batch chains one.
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.fetching = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(teainput.Press("enter"))
 	assert.True(t, m.drainAll)
 	assert.Nil(t, cmd, "ENTER during fetch must defer to pagePrintedMsg chaining")
 }
 
 func TestPagerModelQuitKeys(t *testing.T) {
-	cases := []struct {
-		name string
-		key  tea.KeyMsg
-	}{
-		{"q", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}}},
-		{"Q", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Q'}}},
-		{"esc", tea.KeyMsg{Type: tea.KeyEsc}},
-		{"ctrl+c", tea.KeyMsg{Type: tea.KeyCtrlC}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, key := range []string{"q", "Q", "esc", "alt+esc", "ctrl+c"} {
+		t.Run(key, func(t *testing.T) {
 			m := newTestPager(t, &numberIterator{n: 100}, 5)
 			m.hasPrinted = true
-			_, cmd := m.Update(tc.key)
+			_, cmd := m.Update(teainput.Press(key))
 			_, ok := runCmd(t, cmd).(tea.QuitMsg)
 			assert.True(t, ok)
 		})
@@ -282,37 +299,51 @@ func TestPagerModelQuitKeys(t *testing.T) {
 }
 
 func TestPagerModelQuitKeysInterruptDrain(t *testing.T) {
-	for _, key := range []tea.KeyMsg{
-		{Type: tea.KeyRunes, Runes: []rune{'q'}},
-		{Type: tea.KeyEsc},
-		{Type: tea.KeyCtrlC},
-	} {
+	for _, key := range []string{"q", "esc", "ctrl+c"} {
 		m := newTestPager(t, &numberIterator{n: 100}, 5)
 		m.hasPrinted = true
 		m.drainAll = true
-		_, cmd := m.Update(key)
+		_, cmd := m.Update(teainput.Press(key))
 		_, ok := runCmd(t, cmd).(tea.QuitMsg)
 		assert.True(t, ok, "quit keys must interrupt a drain")
 	}
 }
 
+// The quit waits for the terminal's answer, so a fetch in flight can land
+// after it. That page is dropped and no further fetch starts.
+func TestPagerModelDropsBatchAfterQuit(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 5)
+	m.hasPrinted = true
+	m.fetching = true
+	m.drainAll = true
+	_, cmd := m.Update(teainput.Press("q"))
+	_, ok := runCmd(t, cmd).(tea.QuitMsg)
+	require.True(t, ok)
+
+	_, cmd = m.Update(batchMsg{lines: []string{"6", "7"}, count: 2})
+	assert.Nil(t, cmd, "a page that lands after quit is neither printed nor followed by a fetch")
+	_, cmd = m.Update(batchMsg{err: errors.New("boom")})
+	assert.Nil(t, cmd)
+	assert.NoError(t, m.err, "an error that lands after quit is dropped too")
+}
+
 func TestPagerModelIgnoresKeysAfterDone(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 0}, 5)
 	m.iterDone = true
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	_, cmd := m.Update(teainput.Press("ctrl+c"))
 	assert.Nil(t, cmd, "keys after completion should be no-ops")
 }
 
 func TestPagerModelViewHiddenUntilFirstBatch(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 10}, 5)
-	assert.Empty(t, m.View(), "prompt must not flash before any output is rendered")
+	assert.Empty(t, m.render(), "prompt must not flash before any output is rendered")
 }
 
 func TestPagerModelViewShowsSpinnerWhileFetching(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 5)
 	m.fetching = true
-	assert.Contains(t, m.View(), pagerLoadingText)
-	assert.NotContains(t, m.View(), pagerPromptText)
+	assert.Contains(t, m.render(), pagerLoadingText)
+	assert.NotContains(t, m.render(), pagerPromptText)
 }
 
 func TestPagerModelWindowSizeResizesPage(t *testing.T) {
@@ -326,4 +357,86 @@ func TestPagerModelWindowSizeFloorsAtMin(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 50)
 	_, _ = m.Update(tea.WindowSizeMsg{Height: 3, Width: 80})
 	assert.Equal(t, pagerMinPageSize, m.pageSize)
+}
+
+// printedPages runs the prints of a batch's Sequence, without its last cmd,
+// and returns each print's lines.
+func printedPages(t *testing.T, cmd tea.Cmd) [][]string {
+	t.Helper()
+	cmds := unwrapCmds(t, runCmd(t, cmd))
+	var pages [][]string
+	for _, c := range cmds[:len(cmds)-1] {
+		pages = append(pages, strings.Split(printedText(t, runCmd(t, c)), "\n"))
+	}
+	return pages
+}
+
+func numberedLines(n int, format string) []string {
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = fmt.Sprintf(format, i+1)
+	}
+	return lines
+}
+
+// A page taller than the screen above the view is printed in pieces that fit,
+// in order: Bubble Tea pushes the view off the screen for a taller print.
+func TestPagerModelSplitsATallPageToFitTheScreen(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	lines := numberedLines(50, "item-%02d")
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: lines})
+
+	pages := printedPages(t, cmd)
+	require.Len(t, pages, 3)
+	assert.Len(t, pages[0], 20-pagerViewOverhead)
+	assert.Len(t, pages[1], 20-pagerViewOverhead)
+	assert.Equal(t, lines, slices.Concat(pages...))
+}
+
+// A line wider than the screen wraps, so it takes more than one row.
+func TestPagerModelCountsWrappedRows(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+	// Each line is 100 columns, three rows at width 40, so three fit above the
+	// one-row prompt.
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: numberedLines(7, "line %02d "+strings.Repeat("x", 92))})
+
+	pages := printedPages(t, cmd)
+	require.Len(t, pages, 3)
+	assert.Len(t, pages[0], 3)
+	assert.Len(t, pages[1], 3)
+	assert.Len(t, pages[2], 1)
+}
+
+// Without a known height the page is one print.
+func TestPagerModelPrintsAPageWholeWithoutAHeight(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: numberedLines(50, "item-%02d")})
+	assert.Len(t, printedPages(t, cmd), 1)
+}
+
+// A ZWJ sequence is 2 columns as graphemes and 4 by wcwidth. Bubble Tea counts
+// by wcwidth until the terminal enables Unicode core mode, so the wider count
+// is the one that keeps every print on the screen.
+func TestPagerModelCountsRowsByTheWiderWidth(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 1}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 3, Height: 10})
+	assert.Equal(t, 2, m.screenRows("\U0001F469\u200d\U0001F4BB"))
+}
+
+// On a terminal narrower than the prompt, the prompt wraps, and the pieces leave
+// room for both of its rows.
+func TestPagerModelLeavesRoomForAWrappedPrompt(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 30, Height: 20})
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: numberedLines(50, "item-%02d")})
+
+	pages := printedPages(t, cmd)
+	require.Equal(t, 2, m.screenRows(pagerPromptText))
+	assert.Len(t, pages[0], 20-2)
 }

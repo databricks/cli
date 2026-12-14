@@ -129,7 +129,7 @@ func (b *Bridge) Run(ctx context.Context) error {
 				}
 				return nil
 			}
-			// select picks at random when several cases are ready, so a line read after ctx is cancelled is
+			// select picks at random when several cases are ready, so a line read after ctx is canceled is
 			// not handled.
 			if ctx.Err() != nil {
 				c.shutdown(ctx)
@@ -228,7 +228,7 @@ func (c *conn) handle(base context.Context, gate <-chan struct{}, line []byte) <
 		return gate
 	}
 	switch m.Method {
-	case methodCancelled:
+	case methodCanceled:
 		c.cancelRequest(line)
 	case methodInitialized:
 		c.remember(m, line)
@@ -532,7 +532,7 @@ func (c *conn) untrack(key string) {
 	delete(c.inflight, key)
 }
 
-// cancelRequest cancels the in-flight request named by the requestId of a notifications/cancelled.
+// cancelRequest cancels the in-flight request named by the requestId of a notifications/canceled.
 func (c *conn) cancelRequest(line []byte) {
 	var n struct {
 		Params struct {
@@ -540,7 +540,7 @@ func (c *conn) cancelRequest(line []byte) {
 		} `json:"params"`
 	}
 	if err := json.Unmarshal(line, &n); err != nil {
-		c.logf("notifications/cancelled: %v", err)
+		c.logf("notifications/canceled: %v", err)
 		return
 	}
 	c.mu.Lock()
@@ -629,7 +629,7 @@ func (x *exchange) sending() upstreamState {
 	return s
 }
 
-// send posts the message and writes its answer. Both contexts are cancelled by the idle timeout. Hooks receive reqCtx.
+// send posts the message and writes its answer. Both contexts are canceled by the idle timeout. Hooks receive reqCtx.
 func (x *exchange) send(ctx, reqCtx context.Context, retry bool) error {
 	x.status = 0 // an attempt that fails before a response has no status of its own
 	sent := x.sending()
@@ -986,7 +986,7 @@ func (x *exchange) deliver(reqCtx context.Context, msg []byte) error {
 }
 
 // fail logs err and, for a request the client still waits on, answers it with a JSON-RPC error. A request
-// that the client or shutdown cancelled is neither logged nor answered. ctx is the idle-watched context; reqCtx is
+// that the client or shutdown canceled is neither logged nor answered. ctx is the idle-watched context; reqCtx is
 // the request's context, which hooks receive.
 func (x *exchange) fail(ctx, reqCtx context.Context, err error) {
 	cause := context.Cause(ctx)

@@ -77,7 +77,7 @@ func skipAndOrder(mv dyn.Value, order *Order, skipFields []string, dst map[strin
 		}
 
 		// If the value is already defined in destination, it means it was
-		// manually set due to custom ordering or other customisation required
+		// manually set due to custom ordering or other customization required
 		// So we're skipping processing it again
 		if _, ok := dst[k]; ok {
 			continue

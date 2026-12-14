@@ -1,0 +1,5 @@
+title "update-permissions"
+trace $CLI cluster-policies update-permissions a-policy --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}'
+
+title "Recorded requests"
+trace print_requests.py //permissions/cluster-policies

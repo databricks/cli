@@ -214,6 +214,33 @@ func TestFetchManifest_CacheHit(t *testing.T) {
 	assert.Equal(t, int32(1), callCount.Load(), "server should only be called once; second call should be a cache hit")
 }
 
+func TestFetchManifest_FutureModTimeIsStale(t *testing.T) {
+	// A cache file with a mod time in the future (clock skew, a restored
+	// backup) has a negative age. It must not count as fresh, or the machine
+	// does not see a manifest change until its clock passes that mod time.
+	ctx := testContext(t)
+	writeCachedManifestFile(t, ctx, `{"0.296.0": {"appkit": "0.88.0", "skills": "0.8.8"}}`, time.Now().Add(time.Hour))
+
+	var callCount atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callCount.Add(1)
+		_, _ = w.Write([]byte(`{"0.296.0": {"appkit": "0.99.0", "skills": "0.9.9"}}`))
+	}))
+	defer srv.Close()
+	redirectToServer(t, srv)
+
+	result, err := FetchManifest(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "0.99.0", result["0.296.0"].AppKit)
+	assert.Equal(t, int32(1), callCount.Load())
+
+	// The fetch rewrote the cache with a current mod time, so the next call is a hit.
+	result, err = FetchManifest(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "0.99.0", result["0.296.0"].AppKit)
+	assert.Equal(t, int32(1), callCount.Load())
+}
+
 func TestFetchManifest_RetryOnTransientError(t *testing.T) {
 	ctx := testContext(t)
 	want := Manifest{
@@ -704,6 +731,7 @@ func TestResolveSkillsHintsNeverFetches(t *testing.T) {
 		{name: "fresh cache", cached: true, status: http.StatusOK, want: true},
 		{name: "stale cache, remote fails", cached: true, age: 2 * cacheTTL, status: http.StatusInternalServerError, wantErr: true},
 		{name: "stale cache, remote on", cached: true, age: 2 * cacheTTL, status: http.StatusOK, wantErr: true},
+		{name: "future cache", cached: true, age: -time.Hour, status: http.StatusOK, wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

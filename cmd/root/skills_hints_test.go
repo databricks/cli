@@ -1,10 +1,12 @@
 package root
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/clicompat"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -37,4 +39,24 @@ func TestExecuteSkillHintsOncePerRun(t *testing.T) {
 	require.NoError(t, execute(ctx, cmd, nil))
 	require.True(t, before)
 	assert.True(t, after, "a cache refresh during the command changed skills hints for that run")
+}
+
+// A command run without execute has no deferred-hint slot. Its skills hint prints
+// when the command starts, instead of being dropped.
+func TestStartAgentHintWithoutSlotPrintsTheSkillsHint(t *testing.T) {
+	testutil.SetAgentEnv(t, "CLAUDECODE", "1")
+	dir := t.TempDir()
+	const manifest = `{"version": "0.0.1", "skills": {"demo": {"version": "0.0.1", "description": "A skill for tests.", "files": ["SKILL.md"], "commands": ["clusters"]}}}`
+	testutil.WriteFile(t, filepath.Join(dir, "manifest.json"), manifest)
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
+	ctx = env.WithUserHomeDir(ctx, t.TempDir())
+	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
+
+	cmd := &cobra.Command{Use: "clusters"}
+	(&cobra.Command{Use: "databricks"}).AddCommand(cmd)
+	startAgentHint(ctx, cmd, nil)
+	assert.Contains(t, stderr.String(), "databricks skills read demo")
 }

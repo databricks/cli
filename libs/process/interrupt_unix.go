@@ -31,7 +31,7 @@ func Raise(sig os.Signal) {
 }
 
 // BackgroundInGroup runs args as Background does, with WithProcessGroup, so a
-// cancelled ctx stops the child's descendants too.
+// canceled ctx stops the child's descendants too.
 //
 // The new process group takes the child out of the terminal's foreground
 // group, so neither Ctrl-C nor the terminal closing reaches it. While the

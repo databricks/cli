@@ -11,7 +11,7 @@ import (
 // comparison of the version strings. Returned slice preserves the order of the input slice – the
 // first occurrence of the chosen wheel for every distribution is retained.
 //
-// The comparison is *heuristic*: the algorithm tokenises version strings into alternating numeric
+// The comparison is *heuristic*: the algorithm tokenizes version strings into alternating numeric
 // and non-numeric chunks. Numeric chunks are compared as integers, while non-numeric chunks are
 // compared lexicographically. This covers common cases such as "1.2.10" > "1.2.3" and timestamps
 // added via calculateNewVersion (e.g. "1.2.3+1741091696…" > "1.2.3"). It does not attempt to

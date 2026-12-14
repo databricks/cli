@@ -1,0 +1,21 @@
+bundle:
+  name: plan-text-remote
+
+resources:
+  jobs:
+    etl:
+      name: etl
+      description: Loads raw order events from the landing volume, deduplicates them by order_id, joins them with the customer dimension and writes the result to the sales.orders table every night at 02:00 UTC. Owned by the data platform team.
+      max_concurrent_runs: 1
+      tags:
+        env: dev
+        owner: alice
+      trigger:
+        periodic:
+          interval: 6
+          unit: HOURS
+      tasks:
+        - task_key: ingest
+          timeout_seconds: 600
+          notebook_task:
+            notebook_path: /Workspace/Shared/etl/ingest

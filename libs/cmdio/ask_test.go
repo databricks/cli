@@ -180,29 +180,29 @@ func TestAskYesOrNo(t *testing.T) {
 	}
 }
 
-func TestAskCancellable(t *testing.T) {
+func TestAskCancelable(t *testing.T) {
 	ctx := t.Context()
 	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, strings.NewReader("answer\n"), io.Discard, io.Discard, "", ""))
-	got, err := AskCancellable(ctx, "Question", "")
+	got, err := AskCancelable(ctx, "Question", "")
 	require.NoError(t, err)
 	assert.Equal(t, "answer", got)
 }
 
-func TestAskCancellable_ReadError(t *testing.T) {
+func TestAskCancelable_ReadError(t *testing.T) {
 	ctx := t.Context()
 	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, strings.NewReader(""), io.Discard, io.Discard, "", ""))
-	_, err := AskCancellable(ctx, "Question", "")
+	_, err := AskCancelable(ctx, "Question", "")
 	assert.ErrorIs(t, err, io.EOF)
 }
 
-func TestAskCancellable_Cancelled(t *testing.T) {
+func TestAskCancelable_Canceled(t *testing.T) {
 	// The pipe is never written to, so the read blocks until ctx is done.
 	stdin, _ := io.Pipe()
 	defer stdin.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, stdin, io.Discard, io.Discard, "", ""))
 	cancel()
-	_, err := AskCancellable(ctx, "Question", "")
+	_, err := AskCancelable(ctx, "Question", "")
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
@@ -219,12 +219,12 @@ func (w slowWriter) Write(p []byte) (int, error) {
 // The time of the answer starts when the question's write returns, so an
 // answer that was there before the question is read at once even when the
 // write is slow.
-func TestAskCancellableAfterQuestion_StartsAfterTheQuestion(t *testing.T) {
+func TestAskCancelableAfterQuestion_StartsAfterTheQuestion(t *testing.T) {
 	const delay = 200 * time.Millisecond
 	ctx := t.Context()
 	ctx = InContext(ctx, NewIO(ctx, flags.OutputText, strings.NewReader("answer\n"), io.Discard, slowWriter{delay}, "", ""))
 	start := time.Now()
-	got, after, err := AskCancellableAfterQuestion(ctx, "Question", "")
+	got, after, err := AskCancelableAfterQuestion(ctx, "Question", "")
 	require.NoError(t, err)
 	assert.Equal(t, "answer", got)
 	assert.GreaterOrEqual(t, time.Since(start), delay)

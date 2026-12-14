@@ -47,7 +47,7 @@ type DashboardConfig struct {
 	// SerializedDashboard holds the contents of the dashboard in serialized JSON form.
 	// Even though the SDK represents this as a string, we override it as any to allow for inlining as YAML.
 	// If the value is a string, it is used as is.
-	// If it is not a string, its contents is marshalled as JSON.
+	// If it is not a string, its contents is marshaled as JSON.
 	SerializedDashboard any `json:"serialized_dashboard,omitempty"`
 
 	// EmbedCredentials is a flag to indicate if the publisher's credentials should

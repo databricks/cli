@@ -8,12 +8,11 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
-	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 )
 
 // createTimeSkew is how much earlier than our first create request a found resource's create time
@@ -84,7 +83,7 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 
 	lastErr := createErr
 	for attempt := 1; ; attempt++ {
-		found, err := retry.With(ctx, isUncertainRead, func() (*T, error) {
+		found, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (*T, error) {
 			return rc.get(ctx)
 		})
 		if ctx.Err() != nil {
@@ -141,7 +140,7 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 
 // isUncertainCreateError reports whether a create request failed in a way that leaves it unknown
 // whether the resource was created. Besides the transient errors retry.IsTransient covers, these are:
-//   - 499 CANCELLED: the backend cancelled its own handling of the request (observed on model
+//   - 499 CANCELLED: the backend canceled its own handling of the request (observed on model
 //     provider service creates, 2026-11), possibly after the resource was written;
 //   - an HTTP/2 stream reset, e.g. "response body: stream error: stream ID N; INTERNAL_ERROR"
 //     (observed on AI Gateway creates, 2026-11). It may come before or after the request was
@@ -155,14 +154,13 @@ func isUncertainCreateError(ctx context.Context, err error) bool {
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		// Match the status, not apierr.ErrCancelled: a mapped error_code takes precedence over it.
-		return apiErr.StatusCode == statusCancelled
+		return apiErr.StatusCode == statusCanceled
 	}
-	// net/http bundles its http2 types unexported, so match the message of http2StreamError.
-	return strings.Contains(err.Error(), "stream error: stream ID ")
+	return httptransport.IsStreamError(err)
 }
 
-// statusCancelled is the non-standard status the API uses for CANCELLED.
-const statusCancelled = 499
+// statusCanceled is the non-standard status the API uses for CANCELLED.
+const statusCanceled = 499
 
 // isUncertainRead reports whether the lookup after a failed create is worth repeating.
 func isUncertainRead(ctx context.Context, err error) bool {
@@ -216,13 +214,15 @@ func isAlreadyExists(err error) bool {
 
 // createdByCurrentUser is createRecovery.createdByCaller for resources whose read response names
 // the principal that created them, as Unity Catalog's created_by does: a user name, or the
-// application id of a service principal.
-func createdByCurrentUser(ctx context.Context, client *databricks.WorkspaceClient, createdBy string) (bool, error) {
-	me, err := client.CurrentUser.Me(ctx, iam.MeRequest{Attributes: "", ExcludedAttributes: "", ForceSendFields: nil})
-	if err != nil {
-		return false, err
+// application id of a service principal. It compares createdBy with the user name attached by
+// [WithCurrentUser]; without one it returns an error, so recoverCreate returns the create error
+// instead of taking the resource over.
+func createdByCurrentUser(ctx context.Context, createdBy string) (bool, error) {
+	me := currentUser(ctx)
+	if me == "" {
+		return false, errors.New("the deploying user is not known")
 	}
-	return createdBy == me.UserName, nil
+	return createdBy == me, nil
 }
 
 // isPostgresAlreadyExists is isAlreadyExists for Lakebase resources. Besides 409 ALREADY_EXISTS,

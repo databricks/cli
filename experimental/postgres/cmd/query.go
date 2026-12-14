@@ -68,7 +68,7 @@ Output:
                         Single-input only; multi-input + csv is rejected
                         pre-flight. Use --output json for multi-input.
 
-DATABRICKS_OUTPUT_FORMAT is honoured when --output is not explicitly set.
+DATABRICKS_OUTPUT_FORMAT is honored when --output is not explicitly set.
 
 Limitations (this release):
 
@@ -137,7 +137,7 @@ func runQuery(ctx context.Context, cmd *cobra.Command, args []string, f queryFla
 	}
 
 	// IsOutputTTY checks the file-descriptor only. SupportsColor would also
-	// AND in NO_COLOR / TERM=dumb, which are colour preferences and have
+	// AND in NO_COLOR / TERM=dumb, which are color preferences and have
 	// nothing to do with whether stdout is a pipe; folding them in here
 	// would silently demote interactive text output to JSON for users who
 	// have NO_COLOR set on a real terminal.
@@ -178,9 +178,9 @@ func runQuery(ctx context.Context, cmd *cobra.Command, args []string, f queryFla
 		MaxDelay:     10 * time.Second,
 	}
 
-	// Invocation-scoped context: cancelled by Ctrl+C/SIGTERM. Owns the
+	// Invocation-scoped context: canceled by Ctrl+C/SIGTERM. Owns the
 	// connection lifecycle. Per-statement timeouts are children of this so
-	// a cancelled invocation also cancels the in-flight statement.
+	// a canceled invocation also cancels the in-flight statement.
 	signalCtx, signalCancel := context.WithCancel(ctx)
 	defer signalCancel()
 
@@ -197,7 +197,7 @@ func runQuery(ctx context.Context, cmd *cobra.Command, args []string, f queryFla
 	if err != nil {
 		return err
 	}
-	// Close on a background ctx so a cancelled signalCtx does not abort a
+	// Close on a background ctx so a canceled signalCtx does not abort a
 	// clean teardown handshake.
 	defer conn.Close(context.WithoutCancel(ctx))
 
@@ -207,7 +207,7 @@ func runQuery(ctx context.Context, cmd *cobra.Command, args []string, f queryFla
 	if len(units) == 1 {
 		// Single-input path: stream directly through the per-format sink.
 		// Avoids buffering rows for large exports and matches the v1 single-
-		// input behaviour PR 2 shipped. Wrap the error so DETAIL / HINT
+		// input behavior PR 2 shipped. Wrap the error so DETAIL / HINT
 		// from a *pgconn.PgError surface even on the single-input path.
 		// Promote-to-interactive only when stdout is a prompt-capable TTY so
 		// a pipe falls back to the static table rather than launching a TUI
@@ -247,8 +247,8 @@ func runQuery(ctx context.Context, cmd *cobra.Command, args []string, f queryFla
 			msg, invocationScoped := reportCancellation(signalCtx, stmtCtx, err, f.timeout)
 			if invocationScoped {
 				// User cancel / timeout is invocation-scoped; the source
-				// prefix is redundant ("--file foo.sql: Query cancelled."
-				// reads worse than just "Query cancelled.").
+				// prefix is redundant ("--file foo.sql: Query canceled."
+				// reads worse than just "Query canceled.").
 				return errors.New(msg)
 			}
 			return errors.New(u.Source + ": " + msg)
@@ -276,18 +276,18 @@ func withStatementTimeout(parent context.Context, timeout time.Duration) (contex
 }
 
 // reportCancellation distinguishes the three error cases that look the same
-// from `executeOne`'s POV (a wrapped pgconn / network error): user cancelled
+// from `executeOne`'s POV (a wrapped pgconn / network error): user canceled
 // via Ctrl+C, --timeout fired, or the statement just plain errored. Returns
 // the human-readable message and whether the cause is invocation-scoped
 // (cancel/timeout) rather than statement-scoped.
 //
 // Precedence: user cancel beats deadline. If both contexts fire near-
-// simultaneously (race), we report "cancelled" because the user's intent
+// simultaneously (race), we report "canceled" because the user's intent
 // dominates a coincidental timeout.
 func reportCancellation(signalCtx, stmtCtx context.Context, err error, timeout time.Duration) (msg string, invocationScoped bool) {
 	switch {
 	case errors.Is(signalCtx.Err(), context.Canceled):
-		return "Query cancelled.", true
+		return "Query canceled.", true
 	case timeout > 0 && errors.Is(stmtCtx.Err(), context.DeadlineExceeded):
 		return fmt.Sprintf("Query timed out after %s.", timeout), true
 	default:

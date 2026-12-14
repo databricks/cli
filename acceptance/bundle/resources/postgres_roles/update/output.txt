@@ -20,6 +20,7 @@ Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy
+Bundle "update-postgres-role-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-postgres-role-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-role-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_projects.my_project
@@ -96,6 +97,7 @@ resources:
 
 >>> [CLI] bundle plan
 update postgres_roles.my_role
+  ~ attributes.createdb: false → true
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
@@ -133,6 +135,7 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan
 update postgres_roles.my_role
+  ~ attributes.createdb: true → false
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 

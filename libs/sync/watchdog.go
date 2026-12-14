@@ -37,7 +37,7 @@ func (s *Sync) applyRmdir(ctx context.Context, remoteName string) error {
 			// but we must not report a directory that is still there as deleted.
 			switch {
 			case ctx.Err() != nil:
-				// The sync is being cancelled. The snapshot does not track
+				// The sync is being canceled. The snapshot does not track
 				// directories; groupRunParallel fails the run if later work is skipped.
 				log.Debugf(ctx, "error removing directory %s: %s", remoteName, err)
 			case filer.IsDirectoryNotEmpty(err):
@@ -100,9 +100,9 @@ func (s *Sync) applyPut(ctx context.Context, localName string) error {
 }
 
 // groupRunSingle schedules fn for path and reports false if it skipped path
-// because ctx is already cancelled.
+// because ctx is already canceled.
 func groupRunSingle(ctx context.Context, group *errgroup.Group, fn func(context.Context, string) error, path string) bool {
-	// Return early if the context has already been cancelled.
+	// Return early if the context has already been canceled.
 	select {
 	case <-ctx.Done():
 		return false
@@ -134,7 +134,7 @@ func groupRunParallel(ctx context.Context, paths []string, fn func(context.Conte
 		return err
 	}
 
-	// Without an error from fn, a path is skipped only when ctx is cancelled.
+	// Without an error from fn, a path is skipped only when ctx is canceled.
 	// Report it, so that RunOnce does not save a snapshot that records it.
 	return ctx.Err()
 }

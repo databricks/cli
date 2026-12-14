@@ -1,4 +1,4 @@
-Cloud = false # This currently fails on Cloud due to incorrect API behaviour.
+Cloud = false # This currently fails on Cloud due to incorrect API behavior.
 RecordRequests = false
 
 Ignore = [".databricks", "databricks.yml"]

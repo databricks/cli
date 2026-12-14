@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/yamlutil"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
-	"github.com/muesli/termenv"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -37,7 +37,7 @@ func hyperlink(ctx context.Context, out io.Writer, label, url string) string {
 	if url == "" || !cmdio.SupportsColor(ctx, out) {
 		return label
 	}
-	return termenv.Hyperlink(url, label)
+	return cmdio.Hyperlink(url, label)
 }
 
 // reformatYAMLForDisplay re-renders a training-config YAML so multi-line strings
@@ -155,9 +155,10 @@ func detailedDisplayRunStatus(run *jobs.Run, statusMessage string) string {
 
 func terminationReason(run *jobs.Run) *string {
 	status := runStatus(run.State)
-	// A cancelled run gets its reason too: it may have been cancelled by another
+	// A canceled run gets its reason too: it may have been canceled by another
 	// session of the same user, which is otherwise hard to tell apart.
-	if status != "FAILED" && status != "TIMEDOUT" && status != "INTERNAL_ERROR" && status != "CANCELED" {
+	if status != "FAILED" && status != "TIMEDOUT" && status != "INTERNAL_ERROR" && status != "CANCELED" &&
+		status != string(resultStatePreempted) {
 		return nil
 	}
 	if run.Status != nil && run.Status.TerminationDetails != nil {
@@ -278,34 +279,38 @@ func dashboardURL(host string, runID, workspaceID int64) string {
 	return fmt.Sprintf("%s?o=%d", url, workspaceID)
 }
 
-// formatDuration turns a number of seconds into a compact human string such as
-// "1h 2m 3s". Trailing zero units are dropped, but a lone "0s" is kept so the
-// result is never empty.
 func formatDuration(totalSeconds int64) string {
-	hours := totalSeconds / 3600
-	minutes := (totalSeconds % 3600) / 60
-	seconds := totalSeconds % 60
-
-	var parts []string
-	if hours > 0 {
-		parts = append(parts, fmt.Sprintf("%dh", hours))
-	}
-	if minutes > 0 {
-		parts = append(parts, fmt.Sprintf("%dm", minutes))
-	}
-	if seconds > 0 || len(parts) == 0 {
-		parts = append(parts, fmt.Sprintf("%ds", seconds))
-	}
-	return strings.Join(parts, " ")
+	return airio.FormatDuration(totalSeconds)
 }
 
-// latestAttemptNumber returns the retry count of the run's most recent task.
-// Tasks start at attempt 0, so a value of 0 means the run has not been retried.
+// latestAttemptNumber is the Jobs attempt index, including preemptions.
 func latestAttemptNumber(run *jobs.Run) int {
 	if len(run.Tasks) == 0 {
 		return 0
 	}
 	return run.Tasks[len(run.Tasks)-1].AttemptNumber
+}
+
+func retryAndPreemptionCounts(run *jobs.Run) (int, int) {
+	retries := latestAttemptNumber(run)
+	if len(run.Tasks) == 0 {
+		if run.State != nil && run.State.ResultState == resultStatePreempted {
+			return retries, 1
+		}
+		return retries, 0
+	}
+	latest := run.Tasks[len(run.Tasks)-1]
+	preemptions := 0
+	for _, task := range run.Tasks {
+		if task.TaskKey != latest.TaskKey || task.State == nil || task.State.ResultState != resultStatePreempted {
+			continue
+		}
+		preemptions++
+		if task.AttemptNumber < latest.AttemptNumber {
+			retries--
+		}
+	}
+	return max(0, retries), preemptions
 }
 
 // experimentName returns the MLflow experiment name for the run, or nil if there
