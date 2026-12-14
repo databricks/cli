@@ -90,6 +90,7 @@ func (s *FakeWorkspace) MetastoresDelete(id string) Response {
 		}
 	}
 	delete(s.Metastores, id)
+	delete(s.Grants, grantsKey("metastore", id))
 	return Response{}
 }
 

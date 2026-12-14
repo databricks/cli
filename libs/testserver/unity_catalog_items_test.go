@@ -239,12 +239,15 @@ func TestMetastoresGetUpdateDelete(t *testing.T) {
 	assert.False(t, updated.ExternalAccessEnabled)
 	assert.Equal(t, "us-west-2", updated.Region)
 
+	grantSelect(t, w, "metastore", created.MetastoreId)
+	require.Len(t, securableGrants(t, w, "metastore", created.MetastoreId), 1)
 	require.NoError(t, w.Metastores.Delete(ctx, catalog.DeleteMetastoreRequest{Id: created.MetastoreId, Force: true}))
 	listed, err := w.Metastores.ListAll(ctx, catalog.ListMetastoresRequest{})
 	require.NoError(t, err)
 	// Only the workspace's own metastore is left.
 	require.Len(t, listed, 1)
 	assert.NotEqual(t, created.MetastoreId, listed[0].MetastoreId)
+	assert.Empty(t, securableGrants(t, w, "metastore", created.MetastoreId))
 }
 
 func TestMetastoresDeleteOfTheWorkspaceMetastore(t *testing.T) {
