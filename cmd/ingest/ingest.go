@@ -270,7 +270,7 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, workspace
 		}
 	}
 	// The public well-known lookup and the token mint send raw requests to the
-	// workspace host, so they share one client with the profile's transport parts.
+	// workspace host, so they share one client with the profile's transport settings.
 	hc := rawHTTPClient(w.Config)
 	var built zb.BuiltEndpoint
 	endpoint, endpointSource := parts.endpoint, parts.endpointSource
