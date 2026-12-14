@@ -12,5 +12,6 @@ trace musterr $CLI recipient-activation retrieve-token $ACTIVATION_TOKEN
 title "a token that expires, given by its whole activation URL"
 trace $CLI recipient-activation retrieve-token "$EXPIRING_URL"
 
+# KD-30: the "?" of the activation URL in the path.
 title "Recorded requests"
-trace print_requests.py --get //data_sharing_activation
+trace print_requests.py --get //data_sharing_activation &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,17 @@
+
+>>> print_requests.py --get //data_sharing_activation
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/[ACTIVATION_TOKEN]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/[ACTIVATION_TOKEN]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html",
+  "q": {
+    "[EXPIRING_ACTIVATION_TOKEN]?": ""
+  }
+}

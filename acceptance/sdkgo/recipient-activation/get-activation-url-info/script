@@ -11,5 +11,6 @@ trace $CLI recipient-activation get-activation-url-info "$ACTIVATION_URL"
 title "a token that names no activation link"
 trace musterr $CLI recipient-activation get-activation-url-info unknown-token
 
+# KD-30: the "?" of the activation URL in the path.
 title "Recorded requests"
-trace print_requests.py --get //data_sharing_activation_info
+trace print_requests.py --get //data_sharing_activation_info &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
