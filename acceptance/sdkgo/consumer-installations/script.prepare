@@ -1,4 +1,6 @@
-# Standard listings that the marketplace of every workspace lists, which a consumer installs at
-# once (libs/testserver/marketplace_consumer.go).
+# Listings that the marketplace of every workspace lists (libs/testserver/marketplace_consumer.go).
+# A consumer installs the standard ones without requesting access first.
 TAXI_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01
 WEATHER_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c03
+# The personalized one needs a fulfilled personalization request first.
+FORECAST_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02

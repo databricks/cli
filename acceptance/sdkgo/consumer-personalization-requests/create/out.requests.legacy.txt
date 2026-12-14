@@ -15,3 +15,13 @@
     "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS"
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID]/personalization-requests",
+  "body": {
+    "accepted_consumer_terms": {
+      "version": "1"
+    },
+    "intended_use": "Demand planning"
+  }
+}

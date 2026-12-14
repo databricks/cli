@@ -52,8 +52,8 @@ type marketplaceListing struct {
 	content      []marketplace.SharedDataObject
 }
 
-// marketplaceListings holds two standard listings, which a consumer installs at once, and a
-// personalized one, which a consumer requests access to first.
+// marketplaceListings holds two standard listings, which a consumer installs without requesting
+// access first, and a personalized one, which a consumer requests access to first.
 var marketplaceListings = []marketplaceListing{
 	{
 		id:          marketplaceTaxiListingID,
