@@ -388,7 +388,8 @@ func TestBestEffortWriteRetriesWithAShortPause(t *testing.T) {
 }
 
 // A best-effort write that keeps failing reports the API error, not Drain's deadline: its retries
-// end within the budget per operation.
+// end within the budget per operation. The read-back after each attempt fails too, and is not
+// repeated, so that it does not eat into that budget.
 func TestBestEffortWriteReportsTheAPIErrorWhenRetriesRunOut(t *testing.T) {
 	server := testserver.New(t)
 	patches := 0
@@ -396,8 +397,10 @@ func TestBestEffortWriteReportsTheAPIErrorWhenRetriesRunOut(t *testing.T) {
 		patches++
 		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
 	})
+	gets := 0
 	server.Handle("GET", fooOperationPath, func(testserver.Request) any {
-		return bundledeployments.Operation{Status: StatusPending}
+		gets++
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
 	})
 	ctx, b := writerFor(t, server)
 	b.bestEffort = true
@@ -409,6 +412,7 @@ func TestBestEffortWriteReportsTheAPIErrorWhenRetriesRunOut(t *testing.T) {
 	require.True(t, ok, "want an API error, got %v", err)
 	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 	assert.Equal(t, 1+retry.MaxRetries, patches)
+	assert.Equal(t, patches, gets, "one read-back per attempt")
 }
 
 // While a failed write waits for its retry, WaitErr waits too, so the apply does not change a
