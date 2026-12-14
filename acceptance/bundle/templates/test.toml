@@ -2,10 +2,9 @@
 
 # Template tests materialize and deploy full projects, taking tens of seconds each.
 # Recording adds minutes without new coverage the rest of the suite provides.
-EnvMatrix.DMS = [""]
-# DMS="" asks the workspace's enrollment, and the cloud test workspaces are enrolled, so turn
-# recording off explicitly: the outputs are the same locally and on every cloud.
-Env.DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY = "false"
+# Recording is off explicitly: DMS="" would ask the workspace, and the cloud test workspaces
+# are enrolled, so outputs would differ between local and cloud runs.
+EnvMatrix.DMS = ["false"]
 
 [[Server]]
 Pattern = "POST /telemetry-ext"
