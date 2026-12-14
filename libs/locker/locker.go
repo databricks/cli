@@ -64,6 +64,8 @@ const LockFileName = "deploy.lock"
 //     locks might have
 type Locker struct {
 	filer filer.Filer
+	// unlockFiler is filer without its retries, for Unlock's delete. nil uses filer.
+	unlockFiler filer.Filer
 
 	// deleteLockOnce deletes the lock file in a single request, without the SDK's own retries.
 	// nil uses filer's unretried Delete, which suits filers that do not retry.
@@ -254,7 +256,7 @@ func (locker *Locker) Unlock(ctx context.Context, opts ...UnlockOption) error {
 	if err != nil {
 		return fmt.Errorf("unlock called when lock is not held: %w", err)
 	}
-	err = locker.filer.Delete(ctx, LockFileName)
+	err = locker.deleteOwnLock(ctx)
 	if err != nil {
 		// The next command must not replace our lock while this delete may still land on its lock.
 		// The window starts now, not when the delete was sent: the retrying filer and the SDK may
@@ -433,6 +435,28 @@ func (locker *Locker) removeStaleLock(ctx context.Context) bool {
 	return err == nil || errors.Is(err, fs.ErrNotExist)
 }
 
+// deleteOwnLock deletes the lock this locker holds. Another deployer may take the lock as soon as
+// the delete lands, and a repeat after that would remove their lock. A delete answered with a 5xx is
+// repeated, as before. One whose response was cut off has most likely landed, so the lock is read
+// back instead: if it is gone or no longer ours, ours was released.
+func (locker *Locker) deleteOwnLock(ctx context.Context) error {
+	if locker.unlockFiler == nil {
+		return locker.filer.Delete(ctx, LockFileName)
+	}
+	err := retry.DeleteWith(ctx, retry.IsTransient, func(err error) bool { return errors.Is(err, fs.ErrNotExist) }, func(ctx context.Context) error {
+		return locker.unlockFiler.Delete(ctx, LockFileName)
+	})
+	if err == nil || !retry.IsTransientRead(ctx, err) {
+		return err
+	}
+	state, readErr := locker.GetActiveLockState(ctx)
+	if errors.Is(readErr, fs.ErrNotExist) || (readErr == nil && state.ID != locker.State.ID) {
+		log.Debugf(ctx, "lock release failed (%s), but the lock is no longer ours", err)
+		return nil
+	}
+	return err
+}
+
 func CreateLocker(user, targetDir string, w *databricks.WorkspaceClient) (*Locker, error) {
 	filer, err := filer.NewWorkspaceFilesClient(w, targetDir)
 	if err != nil {
@@ -446,6 +470,7 @@ func CreateLocker(user, targetDir string, w *databricks.WorkspaceClient) (*Locke
 
 	locker := &Locker{
 		filer:          retryfiler.New(filer),
+		unlockFiler:    filer,
 		deleteLockOnce: deleteLockOnce,
 
 		TargetDir: targetDir,

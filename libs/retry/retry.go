@@ -217,10 +217,16 @@ func RetriedByCaller(ctx context.Context) bool {
 // fn sends the delete with the context it is given, as a read under With does, so that the
 // transport leaves its retries to Delete.
 func Delete(ctx context.Context, isMissing func(error) bool, fn func(context.Context) error) error {
-	retried := false
 	// A delete leaves the same result however often it is applied, so the transport errors of a
 	// read are worth repeating too, such as a response cut off after the backend applied it.
-	_, err := With(ctx, IsTransientRead, func(ctx context.Context) (struct{}, error) {
+	return DeleteWith(ctx, IsTransientRead, isMissing, fn)
+}
+
+// DeleteWith is Delete repeating the delete while check returns true for its error, for a target
+// that someone else may create again in the meantime, so that fewer failures are repeated.
+func DeleteWith(ctx context.Context, check func(context.Context, error) bool, isMissing func(error) bool, fn func(context.Context) error) error {
+	retried := false
+	_, err := With(ctx, check, func(ctx context.Context) (struct{}, error) {
 		err := fn(ctx)
 		if retried && isMissing(err) {
 			return struct{}{}, nil
