@@ -5,7 +5,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/databricks/cli/libs/log"
 
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
@@ -49,12 +52,39 @@ func CreateKeysSecretScope(ctx context.Context, client *databricks.WorkspaceClie
 	// may have created it since the check above. And in a workspace that is at its scope limit,
 	// the create reports the limit even for a scope that exists.
 	if _, err := client.Secrets.ListSecretsByScope(ctx, secretScopeName); err != nil {
-		return "", fmt.Errorf("failed to create secrets scope: %w", createErr)
+		return "", scopeCreateError(ctx, client, me.UserName, createErr)
 	}
 	if err := checkExistingScope(ctx, client, secretScopeName, me.UserName); err != nil {
 		return "", err
 	}
 	return secretScopeName, nil
+}
+
+// scopeCreateError wraps the error of a failed scope create. If the user has scopes that CLI
+// versions before the per-user keys scope created, one per session, it names them: in a workspace
+// at its scope limit, the create fails until a scope is deleted, and the user's own old scopes are
+// the ones this version no longer uses.
+func scopeCreateError(ctx context.Context, client *databricks.WorkspaceClient, userName string, createErr error) error {
+	err := fmt.Errorf("failed to create secrets scope: %w", createErr)
+	scopes, listErr := client.Secrets.ListScopesAll(ctx)
+	if listErr != nil {
+		log.Debugf(ctx, "Failed to list secret scopes to find old SSH keys scopes: %v", listErr)
+		return err
+	}
+	var old []string
+	for _, s := range scopes {
+		// The per-user scope matches the pattern too, if another connection created it meanwhile.
+		if s.Name != userName+keysScopeSuffix && strings.HasPrefix(s.Name, userName+"-") && strings.HasSuffix(s.Name, keysScopeSuffix) {
+			old = append(old, s.Name)
+		}
+	}
+	if len(old) == 0 {
+		return err
+	}
+	slices.Sort(old)
+	return fmt.Errorf("%w. Earlier CLI versions kept the SSH keys of each connection in a scope of its own, which this version no longer uses: %s. "+
+		"If the workspace is at its limit of secret scopes, delete those you no longer need with `databricks secrets delete-scope <scope>` and connect again",
+		err, strings.Join(old, ", "))
 }
 
 // checkExistingScope returns an error unless the CLI may use the keys of the existing scope.

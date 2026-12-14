@@ -90,7 +90,9 @@ server keeps authorizing the client key it read when it started, and the CLI reu
 server.
 
 Earlier CLI versions kept the keys of each session in a scope of its own,
-`<user>-<session>-ssh-tunnel-keys`, which the CLI never reads. A connection that an IDE
+`<user>-<session>-ssh-tunnel-keys`, which the CLI never reads or deletes. In a workspace at
+its scope limit the per-user scope can't be created, so connecting fails until a scope is
+deleted; the error then names the user's old scopes. A connection that an IDE
 re-establishes through its saved SSH configuration goes to the server it connected to before.
 If an earlier CLI version started that server, the per-user scope has no keys for the session
 and the connection fails; run `databricks ssh connect` again to start a new server.

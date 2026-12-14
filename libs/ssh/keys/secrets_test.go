@@ -116,10 +116,37 @@ func TestCreateKeysSecretScopeReturnsCreateErrorWhenScopeIsStillMissing(t *testi
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing).Twice()
 	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(createErr)
+	secrets.EXPECT().ListScopesAll(t.Context()).Return([]workspace.SecretScope{
+		{Name: "other@example.test-0123-ssh-tunnel-keys"},
+		{Name: "my-own-scope"},
+	}, nil)
 
 	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
 	require.ErrorIs(t, err, createErr)
 	assert.Equal(t, "failed to create secrets scope: scope limit reached", err.Error())
+}
+
+// A user at the scope limit after an upgrade learns which of their scopes the CLI no longer uses.
+func TestCreateKeysSecretScopeNamesOldScopesWhenCreateFails(t *testing.T) {
+	createErr := &apierr.APIError{StatusCode: 400, ErrorCode: "RESOURCE_LIMIT_EXCEEDED", Message: "scope limit reached"}
+	m := newScopeMock(t)
+	secrets := m.GetMockSecretsAPI()
+	secrets.EXPECT().ListSecretsByScope(t.Context(), testScopeName).Return(nil, errScopeMissing).Twice()
+	secrets.EXPECT().CreateScope(t.Context(), workspace.CreateScope{Scope: testScopeName}).Return(createErr)
+	secrets.EXPECT().ListScopesAll(t.Context()).Return([]workspace.SecretScope{
+		{Name: testUserName + "-conn-b-ssh-tunnel-keys"},
+		{Name: "other@example.test-0123-ssh-tunnel-keys"},
+		{Name: testUserName + "-0123-abcd-ssh-tunnel-keys"},
+		{Name: testUserName + "-notes"},
+		{Name: testScopeName},
+	}, nil)
+
+	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient)
+	require.ErrorIs(t, err, createErr)
+	assert.Equal(t, "failed to create secrets scope: scope limit reached. "+
+		"Earlier CLI versions kept the SSH keys of each connection in a scope of its own, which this version no longer uses: "+
+		testUserName+"-0123-abcd-ssh-tunnel-keys, "+testUserName+"-conn-b-ssh-tunnel-keys. "+
+		"If the workspace is at its limit of secret scopes, delete those you no longer need with `databricks secrets delete-scope <scope>` and connect again", err.Error())
 }
 
 func TestCreateKeysSecretScopeReusesOwnScope(t *testing.T) {
