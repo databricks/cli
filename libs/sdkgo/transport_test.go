@@ -665,6 +665,68 @@ func TestOptionsReturnVisitorErrorLikeClassic(t *testing.T) {
 	}
 }
 
+func TestReplaceDecodeErrorOnlyForItsBody(t *testing.T) {
+	testCases := []struct {
+		name string
+		// otherHost reports whether a request to another host goes out after the delete.
+		otherHost bool
+		// sdkGoBody is the body whose decode fails in the error of sdk-go.
+		sdkGoBody   string
+		wantClassic bool
+	}{
+		{
+			name:        "the same body",
+			sdkGoBody:   "oops",
+			wantClassic: true,
+		},
+		{
+			name:      "another body",
+			sdkGoBody: `{"policy_id": oops}`,
+		},
+		{
+			name:      "the same body after a request to another host",
+			otherHost: true,
+			sdkGoBody: "oops",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			server := newTestServer(t)
+			w, _ := clients(t, server, &databricks.Config{})
+			ctx := withDecodeErrorSlot(t.Context())
+
+			// sdk-go doesn't read the body of a delete, so the classic error stays in the slot.
+			server.record(func() {
+				_, err := deletePolicyModular(ctx, w)
+				require.NoError(t, err)
+			}, respond(http.StatusOK, nil, "oops"))
+			if tc.otherHost {
+				other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+				t.Cleanup(other.Close)
+				httpClient, err := newHTTPClient(w.Config)
+				require.NoError(t, err)
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, other.URL, nil)
+				require.NoError(t, err)
+				resp, err := httpClient.Do(req)
+				require.NoError(t, err)
+				require.NoError(t, resp.Body.Close())
+			}
+
+			var v any
+			sdkGoErr := fmt.Errorf("failed to unmarshal response body: %w", json.Unmarshal([]byte(tc.sdkGoBody), &v))
+			got := replaceDecodeError(ctx, sdkGoErr)
+
+			if tc.wantClassic {
+				assert.Contains(t, got.Error(), "invalid character 'o' looking for beginning of value. This is likely a bug")
+				assert.Contains(t, got.Error(), "\nPOST /api/2.0/policies/clusters/delete\n")
+			} else {
+				assert.Equal(t, sdkGoErr, got)
+			}
+		})
+	}
+}
+
 // deadlineTransport records whether the context of each request at createPath has a deadline.
 type deadlineTransport struct {
 	mu        sync.Mutex

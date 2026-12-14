@@ -130,13 +130,13 @@ type transport struct {
 }
 
 func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clearDecodeError(req.Context())
 	// The classic client sends a request to the config's host with the config's credentials
 	// whatever its URL, so a request to another host goes out as sdk-go built it.
 	if req.URL.Scheme != t.host.Scheme || req.URL.Host != t.host.Host {
 		return t.otherHosts.RoundTrip(req)
 	}
 
-	keepDecodeError(req.Context(), nil)
 	accept := req.Header.Get("Accept")
 	ex := &exchange{request: req, asksForJSON: accept == "" || accept == "application/json"}
 	opts, err := requestOptions(ex)
@@ -174,7 +174,7 @@ func (t transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// classic client failed to decode, such as that of a delete, which neither SDK reads.
 	if err == nil || responded.Contents != nil {
 		if err != nil {
-			keepDecodeError(ctx, err)
+			keepDecodeError(ctx, err, ex.body.Bytes())
 		}
 		if ex.asksForJSON {
 			body = io.NopCloser(bytes.NewReader(ex.body.Bytes()))
@@ -227,10 +227,15 @@ func unwrapTransportError(err error) error {
 type decodeErrorKey struct{}
 
 // decodeErrorSlot holds the classic client's error decoding the body of the latest request
-// that transport sent through the classic client on a context, or nil when it had none.
+// that transport got on a context, or nil when it had none.
 type decodeErrorSlot struct {
 	mu  sync.Mutex
 	err error
+
+	// syntax is the error of json.Unmarshal on that body. It depends only on the bytes, as
+	// Unmarshal checks the whole input before decoding it, so sdk-go's decode of the same
+	// body fails with an equal one.
+	syntax json.SyntaxError
 }
 
 // withDecodeErrorSlot returns ctx with a slot for the classic decode error, which
@@ -239,20 +244,32 @@ func withDecodeErrorSlot(ctx context.Context) context.Context {
 	return context.WithValue(ctx, decodeErrorKey{}, &decodeErrorSlot{})
 }
 
-// keepDecodeError puts err in the slot of ctx, when ctx has one. The request log in the
-// classic error masks only Authorization, as the classic log misses the canonical keys of
-// the secondary token headers, so the error is masked as the debug log is.
-func keepDecodeError(ctx context.Context, err error) {
+// clearDecodeError empties the slot of ctx, when ctx has one.
+func clearDecodeError(ctx context.Context) {
+	if slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot); ok {
+		slot.mu.Lock()
+		defer slot.mu.Unlock()
+		slot.err = nil
+	}
+}
+
+// keepDecodeError puts err, the classic client's error decoding body, in the slot of ctx,
+// when ctx has one. The request log in the classic error masks only Authorization, as the
+// classic log misses the canonical keys of the secondary token headers, so the error is
+// masked as the debug log is.
+func keepDecodeError(ctx context.Context, err error, body []byte) {
 	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
 	if !ok {
 		return
 	}
-	if err != nil {
-		err = &describedError{msg: maskCredentialHeaders(err.Error()), err: err}
+	syntax, ok := errors.AsType[*json.SyntaxError](json.Unmarshal(body, new(json.RawMessage)))
+	if !ok {
+		return
 	}
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
-	slot.err = err
+	slot.err = &describedError{msg: maskCredentialHeaders(err.Error()), err: err}
+	slot.syntax = *syntax
 }
 
 // replaceDecodeError returns the classic decode error in the slot of ctx in place of err
@@ -260,7 +277,8 @@ func keepDecodeError(ctx context.Context, err error) {
 // bug-report prompt and request log. Any other error comes back as is, as does a wrapper.
 func replaceDecodeError(ctx context.Context, err error) error {
 	// sdk-go wraps the error of json.Unmarshal once (decodeJSONResponse in genhelper.go).
-	if _, ok := errors.Unwrap(err).(*json.SyntaxError); !ok { //nolint:errorlint // Only sdk-go's own wrapper.
+	syntax, ok := errors.Unwrap(err).(*json.SyntaxError) //nolint:errorlint // Only sdk-go's own wrapper.
+	if !ok {
 		return err
 	}
 	slot, ok := ctx.Value(decodeErrorKey{}).(*decodeErrorSlot)
@@ -269,7 +287,7 @@ func replaceDecodeError(ctx context.Context, err error) error {
 	}
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
-	if slot.err == nil {
+	if slot.err == nil || syntax.Error() != slot.syntax.Error() || syntax.Offset != slot.syntax.Offset {
 		return err
 	}
 	return slot.err
