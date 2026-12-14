@@ -1,0 +1,19 @@
+# cluster_policy_fields projects a policy to the fields the tests assert on.
+cluster_policy_fields() {
+    jq '{policy_id, name, description, definition, max_clusters_per_user, libraries} | with_entries(select(.value != null))'
+}
+
+# cluster_policy_ids projects a list of policies to their IDs.
+cluster_policy_ids() {
+    jq -c '[.[].policy_id]'
+}
+
+# trace_fails_on_modular traces a command of a known difference that fails on the modular
+# SDK and succeeds on the legacy one, asserting each outcome.
+trace_fails_on_modular() {
+    if [ "$DATABRICKS_CLI_GO_SDK" = modular ]; then
+        trace musterr "$@"
+    else
+        trace "$@"
+    fi
+}

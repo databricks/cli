@@ -17,15 +17,13 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True)
 class PythonOperatorTask:
-    """
-    :meta private: [EXPERIMENTAL]
-    """
+    """"""
 
     main: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Fully qualified name of the main class or function.
+    [Beta] Fully qualified name of the main class or function.
     For example, `my_project.my_function` or `my_project.MyOperator`.
     """
 
@@ -35,7 +33,7 @@ class PythonOperatorTask:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] An ordered list of task parameters.
+    [Beta] An ordered list of task parameters.
     """
 
     @classmethod
@@ -53,7 +51,7 @@ class PythonOperatorTaskDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Fully qualified name of the main class or function.
+    [Beta] Fully qualified name of the main class or function.
     For example, `my_project.my_function` or `my_project.MyOperator`.
     """
 
@@ -61,7 +59,7 @@ class PythonOperatorTaskDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] An ordered list of task parameters.
+    [Beta] An ordered list of task parameters.
     """
 
 

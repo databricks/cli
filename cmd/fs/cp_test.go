@@ -124,7 +124,7 @@ func TestCp_cpDirToDir_contextCancellation(t *testing.T) {
 		wantErr error
 	}{
 		{
-			// The source filer's Read method blocks until context is cancelled,
+			// The source filer's Read method blocks until context is canceled,
 			// simulating a slow file copy operation. The target filer's Mkdir
 			// method returns an error which should cancel the walk and all file
 			// copy goroutines.
@@ -136,7 +136,7 @@ func TestCp_cpDirToDir_contextCancellation(t *testing.T) {
 					stat:    mockSourceStat,
 					readDir: mockSourceReadDir,
 					read: func(ctx context.Context, path string) (io.ReadCloser, error) {
-						<-ctx.Done() // block until context is cancelled
+						<-ctx.Done() // block until context is canceled
 						return nil, ctx.Err()
 					},
 				},
@@ -151,7 +151,7 @@ func TestCp_cpDirToDir_contextCancellation(t *testing.T) {
 		{
 			// The target filer's Write method returns an error when writing the
 			// file1.txt file. This error is expected to be returned by the file copy
-			// goroutine and all other file copy goroutines should be cancelled.
+			// goroutine and all other file copy goroutines should be canceled.
 			desc: "cancel go routines on file copy error",
 			c: &copy{
 				recursive:   true,
@@ -168,7 +168,7 @@ func TestCp_cpDirToDir_contextCancellation(t *testing.T) {
 						if path == "dst/file1.txt" {
 							return testError
 						}
-						<-ctx.Done() // block until context is cancelled
+						<-ctx.Done() // block until context is canceled
 						return ctx.Err()
 					},
 				},

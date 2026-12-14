@@ -192,7 +192,7 @@ func TestRenderJSONColorGate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			out := &bytes.Buffer{}
 			c := &cmdIO{
-				capabilities: Capabilities{stdoutIsTTY: tt.stdoutIsTTY, noColor: !tt.color},
+				capabilities: withEnv(Capabilities{stdoutIsTTY: tt.stdoutIsTTY}, colorEnviron(tt.color)...),
 				outputFormat: flags.OutputJSON,
 				out:          out,
 				err:          out,
@@ -241,7 +241,7 @@ func TestRenderJSONBytesColorGate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			out := &bytes.Buffer{}
 			c := &cmdIO{
-				capabilities: Capabilities{stdoutIsTTY: tt.stdoutIsTTY, noColor: !tt.color},
+				capabilities: withEnv(Capabilities{stdoutIsTTY: tt.stdoutIsTTY}, colorEnviron(tt.color)...),
 				out:          out,
 				err:          out,
 			}
@@ -281,4 +281,13 @@ func TestRender(t *testing.T) {
 			}
 		})
 	}
+}
+
+// colorEnviron is the environment for a terminal stream that should or
+// should not be colored.
+func colorEnviron(color bool) []string {
+	if color {
+		return []string{"TERM=xterm-256color"}
+	}
+	return []string{"TERM=xterm-256color", "NO_COLOR=1"}
 }

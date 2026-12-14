@@ -17,6 +17,7 @@ import (
 // readFileOutput is the JSON output of read-file. ContentBase64 holds the bytes
 // of the file, base64-encoded.
 type readFileOutput struct {
+	Skill         string `json:"skill"`
 	Path          string `json:"path"`
 	MediaType     string `json:"media_type"`
 	ContentBase64 string `json:"content_base64"`
@@ -37,14 +38,25 @@ func runReadFile(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	name, file := args[0], args[1]
+	// Catalog first, so the file is read at the release the command served.
+	catalog, err := src.Catalog(ctx)
+	if err != nil {
+		return err
+	}
+	printProvenance(ctx, catalog)
+	name, file, err := libskills.ResolveFile(catalog, args[0], args[1])
+	if err != nil {
+		return err
+	}
 	data, err := src.ReadFile(ctx, name, file)
+	printReadProvenance(ctx, src, catalog)
 	if err != nil {
 		return err
 	}
 	mediaType := http.DetectContentType(data)
 	if root.OutputType(cmd) == flags.OutputJSON {
 		return cmdio.Render(ctx, readFileOutput{
+			Skill:         name,
 			Path:          file,
 			MediaType:     mediaType,
 			ContentBase64: base64.StdEncoding.EncodeToString(data),

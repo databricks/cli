@@ -37,6 +37,32 @@ Import complete
 {"object_type":"NOTEBOOK","language":"PYTHON"}
 "-- Databricks notebook source\nselect 1"
 
+=== get-status with return_export_info reports the format a notebook was imported in
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pyNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"SOURCE"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/pythonJupyterNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/rJupyterNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/scalaJupyterNb&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+
+>>> [CLI] api get /api/2.0/workspace/get-status?path=/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/sqlJupyterNotebook&return_export_info=true
+{"object_type":"NOTEBOOK","repos_export_format":"JUPYTER"}
+
 === import-dir without --overwrite skips every existing notebook
 
 >>> [CLI] workspace import-dir ./testdata/v2 /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]
@@ -130,6 +156,16 @@ Import complete
 "-- Databricks notebook source\nselect 2"
 --- sqlNb.sql
 "-- Databricks notebook source\n SELECT \"second upload\""
+
+=== list of a file returns the file, with its modification time
+
+>>> [CLI] workspace list /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/plain.txt -o json
+{"is_requested_path":true,"object_type":"FILE","modified_after_1970":true}
+
+=== delete of a missing path fails
+
+>>> [CLI] workspace delete /Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/missing
+Error: Path (/Users/[USERNAME]/import-dir-notebooks-[UNIQUE_NAME]/missing) doesn't exist.
 
 === delete removes the test directory
 

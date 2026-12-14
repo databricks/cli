@@ -1,0 +1,49 @@
+bundle:
+  name: job-runs-on-value-change
+
+# Lines prefixed with #<version># are alternatives; the script uncomments one
+# version of each block on a fresh copy of this file.
+variables:
+  stamp:
+    default: v1
+  other:
+    default: a1
+  number:
+    default: 42
+  config:
+    type: complex
+    default:
+#C0#      b: 1
+#C0#      a:
+#C0#        - x
+#C0#        - y
+#C1#      a:
+#C1#        - x
+#C1#        - y
+#C1#      b: 1
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+  job_runs:
+    my_run:
+      job_id: ${resources.jobs.my_job.id}
+      lifecycle:
+        triggers:
+          #V0#- on_value_change: ${var.stamp}
+          #V0#- on_value_change: ${var.other}
+          #V0#- on_value_change: ${var.number}
+          #V0#- on_value_change: ${var.config}
+          #V0#- on_value_change: ${workspace.root_path}
+          #V1#- on_value_change: ${workspace.root_path}
+          #V1#- on_value_change: ${var.config}
+          #V1#- on_value_change: ${var.number}
+          #V1#- on_value_change: ${var.other}
+          #V1#- on_value_change: ${var.stamp}
+          - on_file_change: watched.txt

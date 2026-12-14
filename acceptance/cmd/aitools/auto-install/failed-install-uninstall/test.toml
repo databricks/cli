@@ -1,0 +1,55 @@
+# The first install fails part-way: the manifest lists three skills and the
+# last one's file answers 500, so the install writes the first two skills
+# before it fails.
+Env.DATABRICKS_SKILLS_REF = "partial-ref"
+
+[[Server]]
+Pattern = "GET /partial-ref/manifest.json"
+Response.Body = '''
+{
+  "version": "2",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "skills": {
+    "databricks-a": {
+      "version": "1.0.0",
+      "description": "Skill A",
+      "files": ["SKILL.md"],
+      "repo_dir": "skills"
+    },
+    "databricks-b": {
+      "version": "1.0.0",
+      "description": "Skill B",
+      "files": ["SKILL.md"],
+      "repo_dir": "skills"
+    },
+    "databricks-c": {
+      "version": "1.0.0",
+      "description": "Skill C",
+      "files": ["SKILL.md"],
+      "repo_dir": "skills"
+    }
+  }
+}
+'''
+
+[[Server]]
+Pattern = "GET /partial-ref/skills/databricks-a/SKILL.md"
+Response.Body = '''---
+name: databricks-a
+---
+'''
+
+[[Server]]
+Pattern = "GET /partial-ref/skills/databricks-b/SKILL.md"
+Response.Body = '''---
+name: databricks-b
+---
+'''
+
+[[Server]]
+Pattern = "GET /partial-ref/skills/databricks-c/SKILL.md"
+Response.StatusCode = 500
+
+[[Repls]]
+Old = '"last_attempt": "[^"]+"'
+New = '"last_attempt": "[LAST_ATTEMPT]"'

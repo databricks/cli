@@ -3,10 +3,8 @@ package skills
 import (
 	"fmt"
 	"io"
-	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
@@ -48,9 +46,7 @@ func runList(cmd *cobra.Command, src libskills.Source, experimental bool) error 
 	if err != nil {
 		return err
 	}
-	if catalog.Stale {
-		cmdio.LogString(cmd.Context(), provenanceLine(catalog))
-	}
+	printProvenance(cmd.Context(), catalog)
 
 	list := visibleSkills(catalog.Skills, experimental)
 	if root.OutputType(cmd) == flags.OutputJSON {
@@ -78,21 +74,6 @@ func visibleSkills(all []libskills.Skill, experimental bool) []libskills.Skill {
 	return list
 }
 
-// provenanceLine says where a stale catalog came from. A bundled copy was never
-// refreshed, so its line names no fetch time and claims no failed refresh.
-func provenanceLine(catalog *libskills.Catalog) string {
-	label := filepath.ToSlash(catalog.Label)
-	if catalog.Label == libskills.BundledLabel {
-		return fmt.Sprintf("Skills come from %s (release %s). The skills may be out of date.", label, catalog.Version)
-	}
-	if catalog.FetchedAt.IsZero() {
-		return fmt.Sprintf("Skills come from %s (release %s). The source could not be refreshed, so the skills may be out of date.",
-			label, catalog.Version)
-	}
-	return fmt.Sprintf("Skills come from %s (release %s, fetched %s). The source could not be refreshed, so the skills may be out of date.",
-		label, catalog.Version, catalog.FetchedAt.UTC().Format(time.RFC3339))
-}
-
 // renderText returns the text output of `skills list`: the catalog rules, then
 // one line per skill, then a line on how to read a skill. A skill that needs a
 // newer CLI keeps its line and gets a note after it. When the whole output is
@@ -105,10 +86,7 @@ func renderText(rules string, list []libskills.Skill) string {
 	// Every width lays the list out again, so each description is joined into
 	// one line once, here.
 	list = oneLineSkills(list)
-	notes := make([]string, len(list))
-	for i, s := range list {
-		notes[i] = newerCLINote(s)
-	}
+	notes := newerCLINotes(list)
 	// A description only makes its line longer, and the search hint is the one
 	// line a wider width can leave out. So when the names do not fit even with
 	// the hint, no width does, and the names-only text is the answer.
@@ -197,6 +175,15 @@ func layoutText(rules string, list []libskills.Skill, notes []string, width int)
 	}
 	b.WriteString(readHint + "\n")
 	return b.String()
+}
+
+// newerCLINotes returns the newer-CLI note of each skill, in the order of list.
+func newerCLINotes(list []libskills.Skill) []string {
+	notes := make([]string, len(list))
+	for i, s := range list {
+		notes[i] = newerCLINote(s)
+	}
+	return notes
 }
 
 // newerCLINote returns the note that marks a skill which needs a newer CLI than

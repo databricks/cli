@@ -77,7 +77,7 @@ func (l *UpdateTracker) Events(ctx context.Context) ([]ProgressEvent, error) {
 	// we only check the most recent 100 events for progress
 	// The events API intermittently fails with a 500 ("An unexpected error happened."). Listing is a
 	// read, so retry it instead of aborting the whole run.
-	events, err := retry.With(ctx, retry.IsTransientRead, func() ([]pipelines.PipelineEvent, error) {
+	events, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]pipelines.PipelineEvent, error) {
 		return l.w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
 			PipelineId: l.PipelineId,
 			MaxResults: 100,

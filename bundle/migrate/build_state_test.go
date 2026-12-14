@@ -331,6 +331,69 @@ resources:
 	assert.NotContains(t, state, "resources.alerts.new_alert")
 }
 
+// A new task refers to another job's new task: neither is in the terraform state, so the field
+// is recorded as unset and the first direct plan applies it.
+func TestBuildStateFromTFRefBetweenNewTasksIsUnset(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    job_a:
+      name: "a"
+      tasks:
+        - task_key: a
+          description: "${resources.jobs.job_b.tasks[0].task_key}"
+    job_b:
+      name: "b"
+      tasks:
+        - task_key: b
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"job_a": json.RawMessage(`{"id": "1", "name": "a", "task": []}`),
+				"job_b": json.RawMessage(`{"id": "2", "name": "b", "task": []}`),
+			},
+		},
+		map[string]string{"resources.jobs.job_a": "1", "resources.jobs.job_b": "2"},
+	)
+
+	entry, ok := state["resources.jobs.job_a"]
+	require.True(t, ok)
+	assert.Contains(t, string(entry.State), `"description": ""`)
+	assert.NotContains(t, string(entry.State), "${")
+}
+
+// The referenced field is in a block added since the last deploy, so terraform has no value for it
+// (an empty block): a number field in a new task is recorded as unset, not set to "<nil>".
+func TestBuildStateFromTFRefToNewBlockInNumberFieldOfNewTask(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    job_a:
+      name: "a"
+      tasks:
+        - task_key: a
+          timeout_seconds: "${resources.jobs.job_b.trigger.periodic.interval}"
+    job_b:
+      name: "b"
+      trigger:
+        periodic:
+          interval: 1
+          unit: HOURS
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"job_a": json.RawMessage(`{"id": "1", "name": "a", "task": []}`),
+				"job_b": json.RawMessage(`{"id": "2", "name": "b", "task": [], "trigger": []}`),
+			},
+		},
+		map[string]string{"resources.jobs.job_a": "1", "resources.jobs.job_b": "2"},
+	)
+
+	entry, ok := state["resources.jobs.job_a"]
+	require.True(t, ok)
+	assert.NotContains(t, string(entry.State), "timeout_seconds")
+}
+
 func TestBuildStateFromTFRefToUndeployedResourceInNumberField(t *testing.T) {
 	state := runBuildStateFromTF(t, `
 resources:

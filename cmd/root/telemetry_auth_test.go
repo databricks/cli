@@ -51,7 +51,7 @@ func TestTelemetryAuthFinishedResolutionSurvivesAnExpiredBudget(t *testing.T) {
 	})
 	for range 50 {
 		cmd, _ := authTestCmd(t)
-		p := startTelemetryAuth(cmd, nil)
+		p := startTelemetryAuth(cmd, nil, TelemetryAuthBudget)
 		<-p.Done
 		telemetry.Log(cmd.Context(), protos.DatabricksCliLog{AitoolsInstallEvent: &protos.AitoolsInstallEvent{}})
 		p.apply(cmd, true)
@@ -68,10 +68,40 @@ func TestTelemetryAuthNoWaitUsesFinishedResolution(t *testing.T) {
 	})
 	for range 50 {
 		cmd, _ := authTestCmd(t)
-		p := startTelemetryAuth(cmd, nil)
+		p := startTelemetryAuth(cmd, nil, TelemetryAuthBudget)
 		<-p.Done
 		telemetry.Log(cmd.Context(), protos.DatabricksCliLog{AitoolsInstallEvent: &protos.AitoolsInstallEvent{}})
 		p.apply(cmd, false)
 		require.True(t, cmdctx.HasConfigUsed(cmd.Context()))
 	}
+}
+
+// A command's own Budget bounds its wait instead of the global one, and a resolution that outlasts it is dropped.
+func TestTelemetryAuthCommandBudgetBoundsTheWait(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	setTelemetryAuth(t, time.Minute, func(cmd *cobra.Command, args []string) error {
+		<-release
+		return nil
+	})
+	cmd := &cobra.Command{
+		Use: "test",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			telemetry.Log(cmd.Context(), protos.DatabricksCliLog{AitoolsInstallEvent: &protos.AitoolsInstallEvent{}})
+			return nil
+		},
+	}
+	cmd.Flags().String("profile", "", "")
+	auth := WithTelemetryAuth(cmd)
+	auth.WaitAtExit = true
+	auth.Budget = 100 * time.Millisecond
+	cmd.SetContext(env.Set(telemetry.WithNewLogger(t.Context()), "DATABRICKS_CLI_DISABLE_TELEMETRY", ""))
+	start := time.Now()
+	require.NoError(t, cmd.PreRunE(cmd, nil))
+
+	require.NoError(t, cmd.RunE(cmd, nil))
+	elapsed := time.Since(start)
+	require.GreaterOrEqual(t, elapsed, auth.Budget)
+	require.Less(t, elapsed, 5*time.Second)
+	require.False(t, cmdctx.HasConfigUsed(cmd.Context()))
 }

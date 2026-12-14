@@ -12,6 +12,7 @@ import (
 	configresources "github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/resources"
 	"github.com/databricks/cli/bundle/run"
+	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
@@ -22,25 +23,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Copied from cmd/bundle/run.go
 // promptResource prompts the user to select a pipeline.
 // If filter is provided, only resources that pass the filter will be included.
 func promptResource(ctx context.Context, b *bundle.Bundle, filters ...resources.Filter) (string, error) {
-	// Compute map of "Human readable name of resource" -> "resource key".
-	inv := make(map[string]string)
-	completions := resources.Completions(b, filters...)
-
-	for k, ref := range completions {
-		title := fmt.Sprintf("%s: %s", ref.Description.SingularTitle, ref.Resource.GetName())
-		inv[title] = k
-	}
-
-	key, err := cmdio.Select(ctx, inv, "Select a pipeline")
-	if err != nil {
-		return "", err
-	}
-
-	return key, nil
+	return utils.PromptResource(ctx, b, "Select a pipeline", nil, filters...)
 }
 
 // autoSelectSinglePipeline checks if there's exactly one pipeline resource in the bundle and returns its key.

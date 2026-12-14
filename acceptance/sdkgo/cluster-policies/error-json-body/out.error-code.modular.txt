@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies list
+Error: API request failed with 400 Bad Request (X)

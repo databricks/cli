@@ -1,0 +1,3 @@
+# thumbnail_path is only in the current wheel.
+EnvMatrix.PYDAB_VERSION = ["current"]
+RecordRequests = true

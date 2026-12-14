@@ -1,6 +1,7 @@
 resources.model_services.*.comment	string	ALL
 resources.model_services.*.config	*catalog.ModelServiceConfig	ALL
 resources.model_services.*.config.inference_table	*catalog.InferenceTableConfig	ALL
+resources.model_services.*.config.inference_table.disabled	bool	ALL
 resources.model_services.*.config.inference_table.is_deleted	bool	ALL
 resources.model_services.*.config.inference_table.parent	string	ALL
 resources.model_services.*.config.inference_table.table	string	ALL

@@ -1,0 +1,20 @@
+# Only the build resolves a ${artifacts.*} reference, so a failed build still fails the sync.
+trap "rm -rf dist build.sh" EXIT
+printf '#!/bin/bash\nmkdir -p dist && touch dist/my_test_code-0.0.1-py3-none-any.whl\n' > build.sh
+chmod +x build.sh
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Edit the job remotely"
+edit_resource.py jobs $job_id <<EOF2
+r["max_concurrent_runs"] = 5
+EOF2
+
+title "Sync when the artifact build fails"
+printf '#!/bin/bash\necho "build tool is not installed"; exit 1\n' > build.sh
+cp databricks.yml databricks.yml.backup
+musterr $CLI bundle config-remote-sync --save
+
+title "Configuration changes"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup

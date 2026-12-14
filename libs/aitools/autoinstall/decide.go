@@ -9,12 +9,13 @@ import (
 
 const (
 	// MaxAttempts is how many failed attempts one CLI version gets. A new
-	// version starts over.
-	MaxAttempts = 10
+	// version starts over. A source that stays broken costs one bounded wait
+	// (see installTimeout in cmd/aitools) per attempt.
+	MaxAttempts = 3
 
 	// firstRetryDelay is the wait after the first failed attempt of a
 	// version before the next one. It doubles with each failed attempt, so
-	// the last of MaxAttempts comes about 42 hours after the first.
+	// the last of MaxAttempts comes about 15 minutes after the first.
 	firstRetryDelay = 5 * time.Minute
 
 	// HoldoutPercent is the share of machines (by Bucket) that never

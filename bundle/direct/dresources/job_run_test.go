@@ -271,7 +271,8 @@ func TestJobRunStateOmitsEmptyLifecycle(t *testing.T) {
 func TestJobRunPrepareStateCopiesResolvedTriggers(t *testing.T) {
 	enabled := true
 	triggers := &resources.JobRunTriggersState{
-		OnFileChange: map[string]string{"*.txt": "hash"},
+		OnFileChange:  map[string]string{"*.txt": "hash"},
+		OnValueChange: map[string]string{"${var.a}": "resolved"},
 	}
 	input := &resources.JobRun{
 		Lifecycle: &resources.JobRunLifecycle{
@@ -286,6 +287,7 @@ func TestJobRunPrepareStateCopiesResolvedTriggers(t *testing.T) {
 	require.NotNil(t, state.Lifecycle.TriggersState)
 	assert.NotSame(t, triggers, state.Lifecycle.TriggersState)
 	assert.Equal(t, triggers.OnFileChange, state.Lifecycle.TriggersState.OnFileChange)
+	assert.Equal(t, triggers.OnValueChange, state.Lifecycle.TriggersState.OnValueChange)
 	assert.NotEmpty(t, state.Lifecycle.TriggersState.OnBundleDeploy)
 	assert.Empty(t, triggers.OnBundleDeploy)
 }
@@ -486,6 +488,54 @@ func TestJobRunOverrideChangeDescTriggerRemoved(t *testing.T) {
 			path:   "lifecycle.triggers_state.on_file_change['*.txt']",
 			old:    "old",
 			new:    "new",
+			action: deployplan.Recreate,
+			reason: "",
+		},
+		{
+			name:   "added on_value_change map",
+			path:   "lifecycle.triggers_state.on_value_change",
+			old:    nil,
+			new:    map[string]string{"${var.a}": "1"},
+			action: deployplan.Recreate,
+			reason: "",
+		},
+		{
+			name:   "cleared on_value_change",
+			path:   "lifecycle.triggers_state.on_value_change",
+			old:    map[string]string{"${var.a}": "1"},
+			new:    nil,
+			action: deployplan.Recreate,
+			reason: deployplan.ReasonDrop,
+		},
+		{
+			name:   "changed on_value_change map",
+			path:   "lifecycle.triggers_state.on_value_change",
+			old:    map[string]string{"${var.a}": "1"},
+			new:    map[string]string{"${var.a}": "2"},
+			action: deployplan.Recreate,
+			reason: deployplan.ReasonDrop,
+		},
+		{
+			name:   "removed on_value_change expression",
+			path:   "lifecycle.triggers_state.on_value_change['${var.a}']",
+			old:    "1",
+			new:    nil,
+			action: deployplan.Recreate,
+			reason: deployplan.ReasonDrop,
+		},
+		{
+			name:   "added on_value_change expression",
+			path:   "lifecycle.triggers_state.on_value_change['${var.a}']",
+			old:    nil,
+			new:    "1",
+			action: deployplan.Recreate,
+			reason: "",
+		},
+		{
+			name:   "changed on_value_change expression",
+			path:   "lifecycle.triggers_state.on_value_change['${var.a}']",
+			old:    "1",
+			new:    "2",
 			action: deployplan.Recreate,
 			reason: "",
 		},

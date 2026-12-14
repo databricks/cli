@@ -1,0 +1,46 @@
+
+=== export prints a file or notebook on stdout, or writes it with --file
+export script.sh: stdout is the uploaded file, stderr is empty
+export file-a: stdout is the uploaded file
+export pyNotebook: stdout is the uploaded notebook
+export pyNotebook --format JUPYTER: stdout is a Jupyter notebook
+{"has_cells":true,"has_metadata":true}
+export --file: stdout is empty, the file has the content
+{"has_cells":true,"has_metadata":true}
+
+=== export-dir keeps existing local files without --overwrite
+
+>>> [CLI] workspace export-dir /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export [TEST_TMP_DIR]/export/keep
+Exporting files from /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export
+file-a -> [TEST_TMP_DIR]/export/keep/file-a (skipped; already exists)
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/pyNotebook -> [TEST_TMP_DIR]/export/keep/pyNotebook.py
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/rNotebook -> [TEST_TMP_DIR]/export/keep/rNotebook.r
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/scalaNotebook -> [TEST_TMP_DIR]/export/keep/scalaNotebook.scala
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/script.sh -> [TEST_TMP_DIR]/export/keep/script.sh
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/sqlNotebook -> [TEST_TMP_DIR]/export/keep/sqlNotebook.sql
+Export complete
+
+>>> cat [TEST_TMP_DIR]/export/keep/file-a
+local content
+
+
+=== export-dir --overwrite replaces existing local files
+
+>>> [CLI] workspace export-dir /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export [TEST_TMP_DIR]/export/overwrite --overwrite
+Exporting files from /Users/[USERNAME]/import-export-[UNIQUE_NAME]/export
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/file-a -> [TEST_TMP_DIR]/export/overwrite/file-a
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/pyNotebook -> [TEST_TMP_DIR]/export/overwrite/pyNotebook.py
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/rNotebook -> [TEST_TMP_DIR]/export/overwrite/rNotebook.r
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/scalaNotebook -> [TEST_TMP_DIR]/export/overwrite/scalaNotebook.scala
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/script.sh -> [TEST_TMP_DIR]/export/overwrite/script.sh
+/Users/[USERNAME]/import-export-[UNIQUE_NAME]/export/sqlNotebook -> [TEST_TMP_DIR]/export/overwrite/sqlNotebook.sql
+Export complete
+header-only notebooks are exported with their language's header:
+--- pyNotebook.py
+# Databricks notebook source
+--- sqlNotebook.sql
+-- Databricks notebook source
+--- rNotebook.r
+# Databricks notebook source
+--- scalaNotebook.scala
+// Databricks notebook source

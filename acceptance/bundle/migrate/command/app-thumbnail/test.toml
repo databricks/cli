@@ -1,0 +1,1 @@
+Badness = "migrate records the hash of the config's thumbnail_path image in state, but the terraform deployment (from before thumbnail_path) never uploaded it: the deploy after migrate plans no change and sends no PATCH .../thumbnail, so the app never gets the thumbnail (thumbnail_url stays unset). The deploy after migrate should upload it."

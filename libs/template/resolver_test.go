@@ -3,10 +3,14 @@ package template
 import (
 	"testing"
 
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestTemplateResolverRequiresTemplate(t *testing.T) {
+	_, err := Resolver{}.Resolve(t.Context())
+	assert.EqualError(t, err, "template path, name or URL is required")
+}
 
 func TestTemplateResolverBothTagAndBranch(t *testing.T) {
 	r := Resolver{
@@ -16,14 +20,6 @@ func TestTemplateResolverBothTagAndBranch(t *testing.T) {
 
 	_, err := r.Resolve(t.Context())
 	assert.EqualError(t, err, "only one of tag or branch can be specified")
-}
-
-func TestTemplateResolverErrorsWhenPromptingIsNotSupported(t *testing.T) {
-	r := Resolver{}
-	ctx := cmdio.MockDiscard(t.Context())
-
-	_, err := r.Resolve(ctx)
-	assert.EqualError(t, err, "prompting is not supported. Please specify the path, name or URL of the template to use")
 }
 
 func TestTemplateResolverForDefaultTemplates(t *testing.T) {

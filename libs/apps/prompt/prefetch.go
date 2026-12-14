@@ -55,7 +55,7 @@ var firstStepPrefetch = map[string]struct {
 //
 // Goroutine lifecycle: each goroutine makes one SDK API call to fetch the
 // first page. The goroutines respect the provided context — when the context
-// is cancelled (e.g. Ctrl+C), the SDK HTTP client aborts the request and the
+// is canceled (e.g. Ctrl+C), the SDK HTTP client aborts the request and the
 // goroutine terminates shortly after. Callers do not need to explicitly join
 // the goroutines; they are short-lived and self-draining.
 func PrefetchResources(ctx context.Context, resources []manifest.Resource) context.Context {

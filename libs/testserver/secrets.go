@@ -104,7 +104,7 @@ func (s *FakeWorkspace) SecretsGet(req Request) Response {
 	if s.Secrets == nil || s.Secrets[scope] == nil {
 		return Response{
 			StatusCode: 404,
-			Body:       map[string]string{"message": fmt.Sprintf("Secret %s/%s not found", scope, key)},
+			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Secret %s/%s not found", scope, key)},
 		}
 	}
 
@@ -112,7 +112,7 @@ func (s *FakeWorkspace) SecretsGet(req Request) Response {
 	if !exists {
 		return Response{
 			StatusCode: 404,
-			Body:       map[string]string{"message": fmt.Sprintf("Secret %s/%s not found", scope, key)},
+			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Secret %s/%s not found", scope, key)},
 		}
 	}
 

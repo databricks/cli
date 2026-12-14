@@ -1,0 +1,10 @@
+ID=$($CLI cluster-policies create --json '{"name": "get", "definition": "{\"spark_version\": {\"type\": \"fixed\", \"value\": \"13.3.x-scala2.12\"}}", "description": "a policy", "max_clusters_per_user": 4, "libraries": [{"maven": {"coordinates": "a:b:1"}}]}' | jq -r .policy_id)
+
+title "get renders the definition"
+trace $CLI cluster-policies get $ID
+
+title "get -o json"
+trace $CLI cluster-policies get $ID -o json
+
+title "Recorded requests"
+trace print_requests.py --get //policies/clusters/get

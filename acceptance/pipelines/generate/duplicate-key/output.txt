@@ -1,0 +1,8 @@
+Warning: duplicate key "name" (first defined at line 1, column 1); the last value is used
+  at name
+  in src/my_pipeline/spark-pipeline.yml:2:1
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
+Generated pipeline configuration: resources/my_pipeline.pipeline.yml
+
