@@ -1432,7 +1432,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.1/unity-catalog/recipients", func(req Request) any {
 		return req.Workspace.RecipientCreate(req)
 	})
-	// The activation link can be given whole, so it can span several path segments.
+	// A whole activation link spans several path segments, which the handlers answer as
+	// the backend does.
 	server.Handle("GET", "/api/2.1/unity-catalog/public/data_sharing_activation_info/{activation_url...}", func(req Request) any {
 		return server.RecipientActivationUrlInfo(req)
 	})

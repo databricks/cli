@@ -85,14 +85,14 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 	return Response{Body: recipient}
 }
 
-// activationTokenNotFound answers an activation token that names no unused activation
-// link.
-func activationTokenNotFound(token string) Response {
+// activationTokenNotFound is the backend's answer to an activation token that names no
+// unused activation link, as dogfood gives it for a made-up token.
+func activationTokenNotFound() Response {
 	return Response{
 		StatusCode: http.StatusNotFound,
 		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Activation token %s does not exist or was already used.", token),
+			"error_code": "RECIPIENT_DOES_NOT_EXIST",
+			"message":    "Activation nonce not found. The activation link you used is invalid or has expired. Regenerate the activation link and try again.",
 		},
 	}
 }
@@ -114,35 +114,43 @@ func (s *Server) activationWorkspace(token string) *FakeWorkspace {
 	return nil
 }
 
-// activationToken returns the token of the activation link that a request names, by its
-// token or by the whole link, which ends in "?<token>". The classic SDK sends a link
-// unescaped in the path and then appends "?" and its own query, so the token starts the
-// query string. The backend is assumed to read such a link the same way.
-func activationToken(req Request) string {
-	value := req.Vars["activation_url"]
-	if _, token, ok := strings.Cut(value, "?"); ok {
-		return token
+// activationToken returns the activation token that a request's path names. The
+// backend's route takes one path segment, so a request that names more, such as a whole
+// activation link, matches no API: dogfood answers a link so on both Go SDKs, and words
+// the path without its /api/2.1 prefix.
+func activationToken(req Request) (string, *Response) {
+	token := req.Vars["activation_url"]
+	if !strings.Contains(token, "/") {
+		return token, nil
 	}
-	if strings.Contains(value, "/") && req.URL.RawQuery != "" {
-		token, _, _ := strings.Cut(req.URL.RawQuery, "?")
-		return token
+	return "", &Response{
+		StatusCode: http.StatusNotFound,
+		Body: map[string]string{
+			"error_code": "ENDPOINT_NOT_FOUND",
+			"message":    fmt.Sprintf("No API found for '%s %s'", req.Method, strings.TrimPrefix(req.URL.Path, "/api/2.1")),
+		},
 	}
-	return value
 }
 
 func (s *Server) RecipientActivationUrlInfo(req Request) Response {
-	token := activationToken(req)
+	token, errResponse := activationToken(req)
+	if errResponse != nil {
+		return *errResponse
+	}
 	if s.activationWorkspace(token) == nil {
-		return activationTokenNotFound(token)
+		return activationTokenNotFound()
 	}
 	return Response{Body: map[string]any{}}
 }
 
 func (s *Server) RecipientRetrieveToken(req Request) Response {
-	token := activationToken(req)
+	token, errResponse := activationToken(req)
+	if errResponse != nil {
+		return *errResponse
+	}
 	workspace := s.activationWorkspace(token)
 	if workspace == nil {
-		return activationTokenNotFound(token)
+		return activationTokenNotFound()
 	}
 	return workspace.retrieveRecipientToken(token)
 }
@@ -154,7 +162,7 @@ func (s *FakeWorkspace) retrieveRecipientToken(token string) Response {
 
 	name, ok := s.RecipientActivationTokens[token]
 	if !ok {
-		return activationTokenNotFound(token)
+		return activationTokenNotFound()
 	}
 	delete(s.RecipientActivationTokens, token)
 
