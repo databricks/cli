@@ -56,7 +56,7 @@ func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle)
 
 	var diags diag.Diagnostics
 	for _, r := range refs {
-		if !isSensitiveVariable(b, r.name) || isSensitiveLocation(b, r.path) {
+		if !isSensitiveVariable(b, r.name) || IsSensitiveLocation(b, r.path) {
 			continue
 		}
 		diags = append(diags, diag.Diagnostic{
@@ -69,7 +69,7 @@ A variable is sensitive when it is marked with "sensitive: true" or used as the 
 		})
 	}
 	for _, r := range fieldRefs {
-		if !dresources.RefersToSensitiveResourceField(r.target) || isSensitiveLocation(b, r.path) {
+		if !dresources.RefersToSensitiveResourceField(r.target) || IsSensitiveLocation(b, r.path) {
 			continue
 		}
 		diags = append(diags, diag.Diagnostic{
@@ -108,7 +108,7 @@ func unresolvedReferences(root dyn.Value) ([]variableReference, []fieldReference
 		}
 		for _, r := range ref.References() {
 			// The walk reuses the path's backing array for sibling nodes.
-			if name, ok := referencedVariable(r); ok {
+			if name, ok := dynvar.VariableName(r); ok {
 				refs = append(refs, variableReference{path: slices.Clone(p), name: name, value: v})
 			} else if target, ok := referencedField(r); ok {
 				fieldRefs = append(fieldRefs, fieldReference{path: slices.Clone(p), target: target, value: v})
@@ -144,21 +144,6 @@ func isSensitiveVariable(b *bundle.Bundle, name string) bool {
 	return ok && config.IsExplicitlyEnabled(v.Sensitive)
 }
 
-// referencedVariable returns the variable a reference like "var.foo" or
-// "variables.foo.value" points to.
-func referencedVariable(ref string) (string, bool) {
-	p, err := dyn.NewPathFromString(ref)
-	if err != nil || len(p) < 2 {
-		return "", false
-	}
-	switch p[0].Key() {
-	case "var", "variables":
-		return p[1].Key(), true
-	default:
-		return "", false
-	}
-}
-
 // referencedField returns the resource field a reference like "resources.secrets.s.value" points to.
 func referencedField(ref string) (dyn.Path, bool) {
 	p, err := dyn.NewPathFromString(ref)
@@ -168,9 +153,9 @@ func referencedField(ref string) (dyn.Path, bool) {
 	return p, true
 }
 
-// isSensitiveLocation reports whether a value at path p may hold a secret: it is part
+// IsSensitiveLocation reports whether a value at path p may hold a secret: it is part
 // of the definition of a sensitive variable or a sensitive resource field.
-func isSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
+func IsSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
 	if len(p) >= 2 && p[0].Key() == "variables" {
 		return isSensitiveVariable(b, p[1].Key())
 	}
