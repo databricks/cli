@@ -319,6 +319,57 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 	return cm, ""
 }
 
+// planService returns the plan of each method of service s that can call the modular Go
+// SDK, and why each other method can't. The group's mapping holds one schema for each
+// sdk-go message, so a method that leaves other fields out of one than an earlier method
+// does is classic-only, with a reason that names the earlier method.
+func (p *modularPlanner) planService(
+	s *ServiceJSON,
+) (map[*MethodJSON]*ModularPlan, map[*MethodJSON]classicOnly) {
+	plans := map[*MethodJSON]*ModularPlan{}
+	reasons := map[*MethodJSON]classicOnly{}
+	omits := map[string][]string{}
+	// owners gives, for each sdk-go message in omits, the method that recorded it.
+	owners := map[string]*MethodJSON{}
+	for _, m := range s.Methods {
+		plan, reason := p.plan(s, m)
+		if reason == "" {
+			if key := conflictingOmits(omits, plan.JSONOmits); key != "" {
+				reason = classicOnlyf("%s leaves other fields out of sdk-go's %s",
+					owners[key].KebabName(), key)
+			}
+		}
+		if reason != "" {
+			reasons[m] = reason
+			continue
+		}
+		for key, names := range plan.JSONOmits {
+			if _, ok := omits[key]; !ok {
+				omits[key] = names
+				owners[key] = m
+			}
+		}
+		plans[m] = plan
+	}
+	return plans, reasons
+}
+
+// conflictingOmits returns the first sdk-go message that omits leaves other fields out of
+// than earlier does, or "".
+func conflictingOmits(earlier, omits map[string][]string) string {
+	for _, key := range slices.Sorted(maps.Keys(omits)) {
+		if prev, ok := earlier[key]; ok && !slices.Equal(prev, omits[key]) {
+			return key
+		}
+	}
+	return ""
+}
+
+func differentClassicFields(climodKey string) classicOnly {
+	return classicOnlyf(
+		"sdk-go's %s stands for classic messages with different fields", climodKey)
+}
+
 // plan returns how method m of service s calls the modular Go SDK, or why it can't.
 func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, classicOnly) {
 	// A hook can change anything about the command, so the modular path needs its own,
@@ -678,7 +729,8 @@ func (p *modularPlanner) field(schema, name string) *sdkgo.Field {
 // missing returns why the fields of the classic schema classicKey, and of the messages
 // they hold, aren't all in climod's schema climodKey under the same JSON names, or "".
 // Unless lacks is nil, it records in it, for each climod schema that it compares, the
-// fields that its classic schema lacks.
+// fields that its classic schema lacks, and returns a reason when one climod schema stands
+// for classic schemas with different fields.
 func (p *modularPlanner) missing(
 	kind, classicKey, climodKey string, lacks map[string][]string,
 ) classicOnly {
@@ -711,8 +763,7 @@ func (p *modularPlanner) walk(
 		// The group's mapping holds one schema for each sdk-go message, so it can't leave
 		// out other fields where the message stands for another classic one.
 		if prev, ok := lacks[climodKey]; ok && !slices.Equal(prev, extra) {
-			return classicOnlyf(
-				"sdk-go's %s stands for classic messages with different fields", climodKey)
+			return differentClassicFields(climodKey)
 		}
 		lacks[climodKey] = extra
 	}
@@ -754,6 +805,11 @@ func (p *modularPlanner) walk(
 		switch {
 		case mf.Type == sdkgo.JSONTypeObject:
 			if classicRef == nil {
+				// No classic schema describes the message, so the mapping keeps all of its
+				// fields, and those of the messages it holds.
+				if reason := p.keepAll(mf.Ref, lacks, map[string]bool{}); reason != "" {
+					return reason
+				}
 				continue
 			}
 			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", seen, lacks)
@@ -771,6 +827,35 @@ func (p *modularPlanner) walk(
 			}
 			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen, lacks)
 			if reason != "" {
+				return reason
+			}
+		}
+	}
+	return ""
+}
+
+// keepAll records in lacks, unless it is nil, that the mapping leaves out no field of
+// climod schema key or of the schemas it holds, and returns a reason when a classic schema
+// already lacks one of their fields.
+func (p *modularPlanner) keepAll(
+	key string, lacks map[string][]string, seen map[string]bool,
+) classicOnly {
+	if lacks == nil || seen[key] {
+		return ""
+	}
+	seen[key] = true
+	s := p.climod.Schemas[key]
+	// renderMapping reports a schema that climod lacks.
+	if s == nil {
+		return ""
+	}
+	if prev := lacks[key]; prev != nil {
+		return differentClassicFields(key)
+	}
+	lacks[key] = nil
+	for _, name := range slices.Sorted(maps.Keys(s.Fields)) {
+		if ref := s.Fields[name].Ref; ref != "" {
+			if reason := p.keepAll(ref, lacks, seen); reason != "" {
 				return reason
 			}
 		}

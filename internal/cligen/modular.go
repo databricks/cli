@@ -136,17 +136,16 @@ func planModularGroups(
 		if err != nil {
 			return nil, fmt.Errorf("read the imports of %s: %w", s.Name, err)
 		}
+		plans, _ := planner.planService(s)
 		for _, m := range s.Methods {
 			cm, reason := planner.join(m)
 			if reason != "" {
 				continue
 			}
 			m.ModularRequest = imports.qualify(cm.Request)
-			plan, reason := planner.plan(s, m)
-			if reason != "" {
-				continue
+			if plan := plans[m]; plan != nil {
+				m.Modular = newModularJSON(m, plan, planner, imports)
 			}
-			m.Modular = newModularJSON(m, plan, planner, imports)
 		}
 		s.ModularImports = imports.list()
 		mapping, err := renderMapping(s, planner.climod)
@@ -360,20 +359,12 @@ func mappingFilename(s *ServiceJSON) string {
 // importable package, and the commands need only these schemas of it. It fails on a
 // schema or enum that climod lacks, which the planner doesn't check for every field, and
 // without which the command's --json fails. Each schema leaves out the fields that the
-// commands' JSONOmits give for it.
+// commands' JSONOmits give for it, which planService keeps the same across commands.
 func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	omits := map[string][]string{}
 	for _, m := range s.Methods {
-		if m.Modular == nil {
-			continue
-		}
-		for _, key := range slices.Sorted(maps.Keys(m.Modular.JSONOmits)) {
-			names := m.Modular.JSONOmits[key]
-			if prev, ok := omits[key]; ok && !slices.Equal(prev, names) {
-				return nil, fmt.Errorf("commands of %s leave different fields out of %s",
-					s.Name, key)
-			}
-			omits[key] = names
+		if m.Modular != nil {
+			maps.Copy(omits, m.Modular.JSONOmits)
 		}
 	}
 
