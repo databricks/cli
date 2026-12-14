@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,6 +43,14 @@ const (
 	maxVolumePathChars     = 1024
 	maxDependencies        = 1000
 )
+
+// volumeDirectoryRe matches a volume, or a path in one: the names of the volume's
+// catalog and schema and its own, in the characters Unity Catalog accepts in a
+// name, as registeredModelRe has them. An empty part, a blank one and "." or ".."
+// are no names.
+var volumeDirectoryRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile("^/Volumes/[^\\s./`]+/[^\\s./`]+/[^\\s./`]+(/|$)")
+})
 
 // registrationKeyRe matches the registration keys the server records.
 var registrationKeyRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`) })
@@ -126,8 +133,7 @@ func validateVolumeDirectory(field, v string) error {
 	}
 	// A path that ends before the volume names a catalog or a schema, which holds no
 	// files to copy. The server is only asked on a real run, so a dry run would pass it.
-	parts := strings.SplitN(strings.TrimPrefix(v, volumeSourcePrefix), "/", 4)
-	if len(parts) < 3 || slices.Contains(parts[:3], "") {
+	if !volumeDirectoryRe().MatchString(v) {
 		return fmt.Errorf("%s must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got %q", field, v)
 	}
 	return nil

@@ -164,7 +164,12 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 }
 
 func TestValidateVolumeDirectoryNeedsAVolume(t *testing.T) {
-	for _, v := range []string{"/Volumes/", "/Volumes/main", "/Volumes/main/", "/Volumes/main/models", "/Volumes/main/models/", "/Volumes/main//weights/qwen3_8b", "/Volumes//models/weights"} {
+	for _, v := range []string{
+		"/Volumes/", "/Volumes/main", "/Volumes/main/", "/Volumes/main/models", "/Volumes/main/models/",
+		// A part that is empty, blank or dots is no name.
+		"/Volumes/main//weights/qwen3_8b", "/Volumes//models/weights", "/Volumes/main/models/ ", "/Volumes/ /models/weights",
+		"/Volumes/./models/weights", "/Volumes/main/../weights", "/Volumes/main/models/..",
+	} {
 		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf("model_source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got %q", v))
 	}
 	// A volume itself is a directory, with or without a trailing slash.
