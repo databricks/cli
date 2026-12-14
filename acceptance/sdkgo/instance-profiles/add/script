@@ -1,0 +1,4 @@
+trace $CLI instance-profiles add arn:aws:iam::123456789012:instance-profile/first --iam-role-arn arn:aws:iam::123456789012:role/first --skip-validation
+
+title "Recorded requests"
+trace print_requests.py --get //instance-profiles
