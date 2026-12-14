@@ -161,6 +161,9 @@ func TestRunIngestResult(t *testing.T) {
 			built:    true,
 		},
 		"text success": {},
+		"text success from a built endpoint": {
+			built: true,
+		},
 		"JSON success": {
 			json: true,
 		},
@@ -249,7 +252,7 @@ func TestRunIngestResult(t *testing.T) {
 					delete(result, "ingest_ms")
 					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "batches": float64(1), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": endpointSource}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(`+regexp.QuoteMeta(endpointSource)+`\)\.\n$`, out.String())
 				}
 			}
 		})
