@@ -43,9 +43,10 @@ trace print_requests.py --get --dms //versions --oneline | jq -c "{method, path,
 # The after-handler fault leaves a real version that the CLI correctly refuses to own.
 # Close it as the fixture owner so its DMS lease cannot block the next scenario.
 close_test_version() {
-    MSYS_NO_PATHCONV=1 $CLI bundle-deployments complete-version "deployments/${deployment_id}/versions/$1" VERSION_COMPLETE_FAILURE >> LOG.cleanup
+    MSYS_NO_PATHCONV=1 $CLI bundle-deployments complete-version "deployments/${deployment_id}/versions/$1" VERSION_COMPLETE_FAILURE > /dev/null
+    trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments get-version "deployments/${deployment_id}/versions/$1" -o json | jq -S '{status, completion_reason}'
     # Resets the whole recorded-request file, so the cleanup stays out of the next scenario's request list.
-    print_requests.py >> LOG.cleanup
+    print_requests.py > /dev/null
 }
 close_test_version 4
 
