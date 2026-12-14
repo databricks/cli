@@ -1,0 +1,7 @@
+bundle:
+  name: graph-bundle-key
+
+resources:
+  pipelines:
+    my_pipeline:
+      name: graph-bundle-key

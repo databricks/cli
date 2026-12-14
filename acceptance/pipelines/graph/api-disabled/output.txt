@@ -1,0 +1,18 @@
+
+=== a disabled API fails at once instead of trying older updates
+
+>>> [CLI] pipelines datasets [PIPELINE_ID]
+Error: the pipeline graph API is not enabled for this workspace (Private Preview): API is disabled
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-4/graph/elements"
+}
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --update-id update-3
+Error: the pipeline graph API is not enabled for this workspace (Private Preview): API is disabled

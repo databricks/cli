@@ -1,0 +1,68 @@
+
+=== elements are read from every page
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --update-id update-3
+Datasets of pipeline [PIPELINE_ID] in update update-3:
+Name                   Type             Private  Reads from
+main.bronze.events_00  streaming table  no       -
+main.bronze.events_01  streaming table  no       main.bronze.events_00
+main.bronze.events_02  streaming table  no       main.bronze.events_01
+main.bronze.events_03  streaming table  no       main.bronze.events_02
+main.bronze.events_04  streaming table  no       main.bronze.events_03
+main.bronze.events_05  streaming table  no       main.bronze.events_04
+main.bronze.events_06  streaming table  no       main.bronze.events_05
+main.bronze.events_07  streaming table  no       main.bronze.events_06
+main.bronze.events_08  streaming table  no       main.bronze.events_07
+main.bronze.events_09  streaming table  no       main.bronze.events_08
+main.bronze.events_10  streaming table  no       main.bronze.events_09
+main.bronze.events_11  streaming table  no       main.bronze.events_10
+main.bronze.events_12  streaming table  no       main.bronze.events_11
+main.bronze.events_13  streaming table  no       main.bronze.events_12
+main.bronze.events_14  streaming table  no       main.bronze.events_13
+main.bronze.events_15  streaming table  no       main.bronze.events_14
+main.bronze.events_16  streaming table  no       main.bronze.events_15
+main.bronze.events_17  streaming table  no       main.bronze.events_16
+main.bronze.events_18  streaming table  no       main.bronze.events_17
+main.bronze.events_19  streaming table  no       main.bronze.events_18
+main.bronze.events_20  streaming table  no       main.bronze.events_19
+main.bronze.events_21  streaming table  no       main.bronze.events_20
+main.bronze.events_22  streaming table  no       main.bronze.events_21
+main.bronze.events_23  streaming table  no       main.bronze.events_22
+main.bronze.events_24  streaming table  no       main.bronze.events_23
+main.bronze.events_25  streaming table  no       main.bronze.events_24
+main.bronze.events_26  streaming table  no       main.bronze.events_25
+main.bronze.events_27  streaming table  no       main.bronze.events_26
+main.bronze.events_28  streaming table  no       main.bronze.events_27
+main.bronze.events_29  streaming table  no       main.bronze.events_28
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] 3+events_29 --update-id update-3
+Lineage of main.bronze.events_29 (streaming table) in update update-3:
+
+Upstream:
+└── main.bronze.events_28 (streaming table)
+    └── main.bronze.events_27 (streaming table)
+        └── main.bronze.events_26 (streaming table)
+
+>>> print_requests.py //api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements",
+  "q": {
+    "page_token": "50"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements",
+  "q": {
+    "page_token": "50"
+  }
+}

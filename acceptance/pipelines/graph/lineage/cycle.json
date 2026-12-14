@@ -1,0 +1,43 @@
+{
+  "graph_elements": [
+    {
+      "identifier": "r",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "c1",
+      "dataset": {
+        "dataset_type": "VIEW"
+      }
+    },
+    {
+      "identifier": "c2",
+      "dataset": {
+        "dataset_type": "VIEW"
+      }
+    },
+    {
+      "identifier": "c1",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "c1",
+        "input_datasets": [
+          "r",
+          "c2"
+        ]
+      }
+    },
+    {
+      "identifier": "c2",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "c2",
+        "input_datasets": [
+          "c1"
+        ]
+      }
+    }
+  ]
+}

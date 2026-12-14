@@ -1,0 +1,49 @@
+
+=== the most recent update with a graph is used
+
+>>> [CLI] pipelines datasets [PIPELINE_ID]
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+Warning: skipping update update-2: GRAPH_NOT_READY: The graph of update update-2 is not available.
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-4/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-2/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-1/graph/elements"
+}
+
+=== a given update without a graph is an error
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] orders_clean --update-id update-3
+Error: update update-3 has no graph: GRAPH_NOT_READY: The graph of update update-3 is not available.
+
+=== an error when no recent update has a graph
+
+>>> [CLI] pipelines datasets [OTHER_PIPELINE_ID]
+Warning: skipping update update-4: GRAPH_NOT_READY: The graph of update update-4 is not available.
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+Warning: skipping update update-2: GRAPH_NOT_READY: The graph of update update-2 is not available.
+Warning: skipping update update-1: GRAPH_NOT_READY: The graph of update update-1 is not available.
+Error: no graph found in the 4 most recent updates of pipeline [OTHER_PIPELINE_ID]; pass --update-id to pick an older update
+
+>>> [CLI] pipelines lineage [OTHER_PIPELINE_ID] --last-run
+Warning: skipping update update-3: GRAPH_NOT_READY: The graph of update update-3 is not available.
+Warning: skipping update update-2: GRAPH_NOT_READY: The graph of update update-2 is not available.
+Warning: skipping update update-1: GRAPH_NOT_READY: The graph of update update-1 is not available.
+Error: no graph found in the 3 most recent updates of pipeline [OTHER_PIPELINE_ID], skipping dry runs and test runs; pass --update-id to pick an older update

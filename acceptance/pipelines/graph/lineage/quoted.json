@@ -1,0 +1,49 @@
+{
+  "graph_elements": [
+    {
+      "identifier": "main.s.+orders",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.s.my-table",
+      "dataset": {
+        "dataset_type": "MATERIALIZED_VIEW"
+      }
+    },
+    {
+      "identifier": "main.s.a`b",
+      "dataset": {
+        "dataset_type": "VIEW"
+      }
+    },
+    {
+      "identifier": "main.s.+orders",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "main.s.+orders"
+      }
+    },
+    {
+      "identifier": "main.s.my-table",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "main.s.my-table",
+        "input_datasets": [
+          "main.s.+orders"
+        ]
+      }
+    },
+    {
+      "identifier": "main.s.a`b",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "main.s.a`b",
+        "input_datasets": [
+          "main.s.my-table"
+        ]
+      }
+    }
+  ]
+}
