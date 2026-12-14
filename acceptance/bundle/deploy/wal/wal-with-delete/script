@@ -5,6 +5,9 @@ cp resources.json.wal .databricks/bundle/default/
 echo "=== WAL content ==="
 cat .databricks/bundle/default/resources.json.wal
 
+echo "=== Reading a deleted resource ID from WAL returns no ID ==="
+trace read_id.py --state-file .databricks/bundle/default/resources.json.wal test_job
+
 echo "=== Deploy (should recover delete from WAL) ==="
 trace $CLI bundle deploy
 

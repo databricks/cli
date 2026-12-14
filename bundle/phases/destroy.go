@@ -203,8 +203,16 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// local state behind would also let a later fresh deploy (e.g. from another machine with no local
 	// state) mint a mismatched lineage. Log a removal failure but keep going; the destroy already
 	// succeeded and its summary is printed above.
-	_, localTerraformPath := b.StateFilenameTerraform(ctx)
-	_, localDirectPath := b.StateFilenameDirect(ctx)
+	_, localTerraformPath, err := b.StateFilenameTerraform(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
+	_, localDirectPath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 	for _, path := range []string{localTerraformPath, localTerraformPath + ".backup", localDirectPath} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			logdiag.LogError(ctx, err)
@@ -217,7 +225,11 @@ func destroyCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// within the target's state dir, so a sibling engine's state (terraform/) or
 	// another target is untouched. Cosmetic cleanup: a failure here does not fail the
 	// destroy.
-	stateDir := b.GetLocalStateDir(ctx)
+	stateDir, err := b.GetLocalStateDir(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 	if _, err := removeEmptyDirs(stateDir, 0); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Debugf(ctx, "cannot prune empty state directories under %s: %v", stateDir, err)
 	}

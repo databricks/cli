@@ -1,0 +1,35 @@
+{
+  "bundle": {
+    "name": "test-bundle-immutable-metachar-$UNIQUE_NAME"
+  },
+  "workspace": {
+    "sync_mode": "immutable"
+  },
+  "sync": {
+    "exclude": ["*.plan.json"]
+  },
+  "resources": {
+    "jobs": {
+      "my_job": {
+        "name": "my json glob job",
+        "tasks": [
+          {
+            "task_key": "main",
+            "spark_python_task": {
+              "python_file": "./src/main.py"
+            },
+            "environment_key": "env"
+          }
+        ],
+        "environments": [
+          {
+            "environment_key": "env",
+            "spec": {
+              "environment_version": "4"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

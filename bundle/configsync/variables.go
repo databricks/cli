@@ -137,6 +137,7 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 	fresh := &bundle.Bundle{
 		BundleRootPath: b.BundleRootPath,
 		BundleRoot:     b.BundleRoot,
+		ConfigFilePath: b.ConfigFilePath,
 	}
 	mutator.DefaultMutators(ctx, fresh)
 	unselected = fresh.Config.Value()

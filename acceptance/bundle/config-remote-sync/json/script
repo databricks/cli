@@ -1,0 +1,51 @@
+envsubst < databricks.json.tmpl > databricks.json
+
+mkdir -p .databricks
+export DATABRICKS_CONFIG_FILE="$PWD/.databricks/test-profile"
+# Authentication comes from the harness environment, using PAT locally and OAuth on cloud.
+cat > "$DATABRICKS_CONFIG_FILE" <<EOF
+[DEFAULT]
+host = $DATABRICKS_HOST
+EOF
+
+cleanup() {
+  trace $CLI --profile DEFAULT bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "Deploy the discovered JSON root"
+trace $CLI --profile DEFAULT bundle deploy
+job_id="$(read_id.py --state-file .databricks/bundle/default/resources.json my_job)"
+
+title "Selecting the same deployment by exact file pulls its existing remote state"
+trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle plan
+trace DATABRICKS_BUNDLE_ROOT=databricks.json $CLI --profile DEFAULT bundle deploy --auto-approve
+test "$job_id" = "$(read_id.py --state-file .databricks/bundle/default/resources.json my_job)"
+trace $CLI --profile DEFAULT -o json jobs get "$job_id" | gron.py | grep -E '^json\.(job_id|settings.max_concurrent_runs) =' | contains.py "json.job_id = $job_id;" 'json.settings.max_concurrent_runs = 1;'
+
+title "Save remote changes as JSON"
+edit_resource.py jobs "$job_id" <<EOF
+r["max_concurrent_runs"] = 5
+EOF
+trace $CLI --profile DEFAULT bundle config-remote-sync --save
+trace cat databricks.json
+trace gron.py databricks.json | grep max_concurrent_runs | contains.py ' = 5;'
+
+title "A second sync finds no changes"
+trace $CLI --profile DEFAULT bundle config-remote-sync --save
+
+title "An explicit JSON root ignores the conventional YAML sibling"
+cp databricks.json custom.JSON
+cp other.txt databricks.yml
+export DATABRICKS_BUNDLE_ROOT="$PWD/custom.JSON"
+edit_resource.py jobs "$job_id" <<EOF
+r["max_concurrent_runs"] = 10
+EOF
+trace $CLI --profile DEFAULT bundle config-remote-sync --save
+trace cat custom.JSON
+trace gron.py custom.JSON | grep max_concurrent_runs | contains.py ' = 10;'
+trace gron.py databricks.json | grep max_concurrent_runs | contains.py ' = 5;'
+trace diff.py other.txt databricks.yml
+
+title "The updated JSON configuration can be loaded again"
+trace $CLI --profile DEFAULT bundle config-remote-sync --save

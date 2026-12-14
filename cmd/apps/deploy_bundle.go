@@ -16,22 +16,13 @@ import (
 	"github.com/databricks/cli/libs/apps/validation"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/spf13/cobra"
 )
 
 // ErrorWrapper is a function type for wrapping deployment errors.
 type ErrorWrapper func(cmd *cobra.Command, appName string, err error) error
-
-// hasBundleConfig checks if the current directory contains a bundle configuration file.
-func hasBundleConfig() bool {
-	wd, err := os.Getwd()
-	if err != nil {
-		return false
-	}
-	_, err = config.FileNames.FindInPath(wd)
-	return err == nil
-}
 
 // bundleDeployOptions holds flags for the bundle-aware deploy path.
 type bundleDeployOptions struct {
@@ -84,15 +75,16 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 		deployCmd.Flags().BoolVar(&opts.skipValidation, "skip-validation", false, "Skip project validation (build, typecheck, lint)")
 		deployCmd.Flags().BoolVar(&opts.skipTests, "skip-tests", true, "Skip running tests during validation")
 
-		makeArgsOptionalWithBundle(deployCmd, "deploy [APP_NAME]")
+		makeArgsOptionalAtBundleRoot(deployCmd, "deploy [APP_NAME]")
 
 		originalRunE := deployCmd.RunE
 		deployCmd.RunE = func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				b := root.TryConfigureBundle(cmd)
-				if b != nil {
-					return runBundleDeploy(cmd, opts)
+				b := root.MustConfigureBundle(cmd)
+				if b == nil || logdiag.HasError(cmd.Context()) {
+					return root.ErrAlreadyPrinted
 				}
+				return runBundleDeploy(cmd, opts)
 			}
 
 			err := originalRunE(cmd, args)
@@ -101,8 +93,9 @@ func BundleDeployOverrideWithWrapper(wrapError ErrorWrapper) func(*cobra.Command
 
 		deployCmd.Long = `Create an app deployment.
 
-When run from a Databricks Apps project directory (containing databricks.yml)
-without an APP_NAME argument, this command runs an enhanced deployment pipeline:
+When run from a Databricks Apps project directory (containing a bundle configuration file),
+without an APP_NAME argument, this command validates the current app directory and runs
+an enhanced deployment pipeline:
 1. Validates the project (build, typecheck, lint for Node.js projects)
 2. Deploys the project to the workspace
 3. Runs the app, unless step 2 deployed it: for an app that sets
@@ -110,12 +103,16 @@ without an APP_NAME argument, this command runs an enhanced deployment pipeline:
    step 2 starts it and deploys it whenever its configuration or source
    changes
 
-When an APP_NAME argument is provided (or when not in a project directory),
-creates an app deployment using the API directly.
+DATABRICKS_BUNDLE_ROOT can select a bundle directory or configuration file.
+Without APP_NAME, run from a directory containing a conventional bundle configuration,
+or from the selected configuration file's directory.
+
+When an APP_NAME argument is provided, creates an app deployment using the API directly.
 
 Arguments:
-  APP_NAME: The name of the app. Required when not in a project directory.
-            When provided in a project directory, uses API deploy instead of project deploy.
+  APP_NAME: The name of the app. Required unless the working directory contains a bundle
+            configuration file, or is the selected configuration file's directory.
+            When provided, uses API deploy instead of project deploy.
 
 Examples:
   # Deploy from a project directory (enhanced flow with validation)

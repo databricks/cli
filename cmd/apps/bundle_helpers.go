@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -28,11 +30,88 @@ func makeArgsOptionalWithBundle(cmd *cobra.Command, usage string) {
 		if len(args) > 1 {
 			return fmt.Errorf("accepts at most 1 arg(s), received %d", len(args))
 		}
-		if !hasBundleConfig() && len(args) != 1 {
+		if len(args) == 1 {
+			return nil
+		}
+		file, err := bundle.ConfigFileFromEnv(cmd.Context())
+		if err != nil || file != "" {
+			return err
+		}
+		wd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		_, err = config.FileNames.FindInPath(wd)
+		if errors.Is(err, config.ErrConfigFileNotFound) {
+			return missingAppNameError(cmd)
+		}
+		if err != nil {
+			return err
+		}
+		selected, diags := bundle.FindConfigFile(cmd.Context(), false)
+		if err := diags.Error(); err != nil {
+			return err
+		}
+		currentDir, err := os.Stat(wd)
+		if err != nil {
+			return err
+		}
+		selectedDir, err := os.Stat(filepath.Dir(selected))
+		if err != nil {
+			return err
+		}
+		// Filename-first discovery can select a parent YAML over this directory's JSON.
+		if !os.SameFile(currentDir, selectedDir) {
 			return missingAppNameError(cmd)
 		}
 		return nil
 	}
+}
+
+func makeArgsOptionalAtBundleRoot(cmd *cobra.Command, usage string) {
+	makeArgsOptionalWithBundle(cmd, usage)
+	originalArgs := cmd.Args
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if err := originalArgs(cmd, args); err != nil {
+			return err
+		}
+		if len(args) == 0 {
+			return requireCwdAtBundleRoot(cmd)
+		}
+		return nil
+	}
+}
+
+// Preserve explicit overrides from conventional bundle projects, while an
+// arbitrary config filename also identifies its own project directory.
+func requireCwdAtBundleRoot(cmd *cobra.Command) error {
+	file, err := bundle.ConfigFileFromEnv(cmd.Context())
+	if err != nil || file == "" {
+		return err
+	}
+	root := filepath.Dir(file)
+	selected, err := os.Stat(root)
+	if err != nil {
+		return err
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	current, err := os.Stat(dir)
+	if err != nil {
+		return err
+	}
+	if os.SameFile(current, selected) {
+		return nil
+	}
+	if _, err := config.FileNames.FindInPath(dir); err == nil {
+		return nil
+	} else if !errors.Is(err, config.ErrConfigFileNotFound) {
+		return err
+	}
+	name := positionalArgName(cmd.Use)
+	return fmt.Errorf("apps %s without %s requires a bundle configuration in the working directory or the selected root %s; change to a bundle project directory or provide %s to %s a single app", cmd.Name(), name, filepath.ToSlash(root), name, cmd.Name())
 }
 
 // missingAppNameError returns an error message that explains what the positional
@@ -57,7 +136,7 @@ Usage: %s %s
 
 %s is the name of the Databricks app to operate on.
 Alternatively, run this command from a project directory containing
-databricks.yml to auto-detect the app name.`, argName, commandPath, argName, argName)
+a bundle configuration file to auto-detect the app name.`, argName, commandPath, argName, argName)
 
 	if hint != "" {
 		msg += fmt.Sprintf("\n\nDid you mean?\n  %s %s", commandPath, hint)
@@ -113,16 +192,19 @@ func getAppNameFromArgs(cmd *cobra.Command, args []string) (string, bool, error)
 func updateCommandHelp(cmd *cobra.Command, commandVerb, commandName string) {
 	cmd.Long = fmt.Sprintf(`%s an app.
 
-When run from a Databricks Apps project directory (containing databricks.yml)
+When run from a Databricks Apps project directory (containing a bundle configuration file)
 without a NAME argument, this command automatically detects the app name from
 the project configuration and %ss it.
 
-When a NAME argument is provided (or when not in a project directory),
-%ss the specified app using the API directly.
+DATABRICKS_BUNDLE_ROOT can also select a bundle directory or configuration file
+for app name detection.
+
+When a NAME argument is provided, %ss the specified app using the API directly.
 
 Arguments:
-  NAME: The name of the app. Required when not in a project directory.
-        When provided in a project directory, uses the specified name instead of auto-detection.
+  NAME: The name of the app. Required unless the working directory contains a bundle
+        configuration file or DATABRICKS_BUNDLE_ROOT selects a bundle.
+        When provided, uses the specified name instead of auto-detection.
 
 Examples:
   # %s app from a project directory (auto-detects app name)

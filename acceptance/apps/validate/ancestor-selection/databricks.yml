@@ -1,0 +1,10 @@
+bundle:
+  name: parent-app
+targets:
+  from_parent:
+    default: true
+resources:
+  apps:
+    parent:
+      name: parent-app
+      source_code_path: .

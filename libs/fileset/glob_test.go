@@ -3,10 +3,12 @@ package fileset
 import (
 	"io/fs"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/require"
 )
@@ -17,6 +19,31 @@ func collectRelativePaths(files []File) []string {
 		relativePaths = append(relativePaths, f.Relative)
 	}
 	return relativePaths
+}
+
+func TestGlobFilesetInLiteralDirectory(t *testing.T) {
+	dir := t.TempDir()
+	const selected = "entrypoints/bundle[prod]+(x){y}^$.json.d/.internal"
+	const other = "entrypoints/bundlep.json.d/.internal"
+	for _, name := range []string{
+		selected + "/notebook.py",
+		selected + "/README",
+		selected + "/sub/ignored.py",
+		selected + "/sub.d/child",
+		other + "/unexpected.py",
+	} {
+		testutil.Touch(t, dir, filepath.FromSlash(name))
+	}
+	root := vfs.MustNew(dir)
+	g := NewGlobSetInPath(root, selected, []string{"/*.*"})
+	files, err := g.Files()
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{selected + "/notebook.py", selected + "/sub.d/child"}, collectRelativePaths(files))
+	for i := range files {
+		// The returned relative path must still belong to its original filesystem root.
+		_, err := files[i].IsNotebook()
+		require.NoError(t, err)
+	}
 }
 
 func TestGlobFileset(t *testing.T) {

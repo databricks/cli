@@ -1,0 +1,11 @@
+{
+  "plugins": {
+    "analytics": {
+      "resources": {
+        "required": [
+          {"type": "sql_warehouse", "resourceKey": "sql-warehouse", "scope": "sql", "fields": {"id": {"env": "WAREHOUSE_ID"}}}
+        ]
+      }
+    }
+  }
+}

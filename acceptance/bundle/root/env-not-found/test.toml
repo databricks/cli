@@ -2,3 +2,11 @@
 [[Repls]]
 Old = "GetFileAttributesEx doesnotexist: The system cannot find the file specified."
 New = "stat doesnotexist: no such file or directory"
+
+[[Repls]]
+Old = "GetFileAttributesEx missing.json: The system cannot find the file specified."
+New = "stat missing.json: no such file or directory"
+
+[[Repls]]
+Old = "Stat : The system cannot find the path specified."
+New = "stat : no such file or directory"

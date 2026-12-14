@@ -1,0 +1,5 @@
+{
+  "bundle": {"name": "split-binding"},
+  "include": ["auth-fragments/source.yml"],
+  "resources": {"apps": {"b": {"resources": [{"name": "sql-warehouse"}]}}}
+}

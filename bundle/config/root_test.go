@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -30,6 +31,36 @@ func TestRootLoad(t *testing.T) {
 	root, diags := Load("../tests/basic/databricks.yml")
 	require.NoError(t, diags.Error())
 	assert.Equal(t, "basic", root.Bundle.Name)
+}
+
+func TestRootLoadDiagnosticPath(t *testing.T) {
+	for _, tc := range []struct {
+		filename string
+		input    string
+		prefix   string
+	}{
+		{
+			filename: "databricks.yml",
+			input:    "{",
+			prefix:   "failed to load",
+		},
+		{
+			filename: "databricks.json",
+			input:    "{",
+			prefix:   "failed to load",
+		},
+		{
+			filename: "custom.json",
+			input:    `{"targets":{"dev":{"variables":"invalid"}}}`,
+			prefix:   "failed to rewrite",
+		},
+	} {
+		t.Run(tc.filename, func(t *testing.T) {
+			_, diags := LoadFromBytes(filepath.Join("project", tc.filename), []byte(tc.input))
+			require.Error(t, diags.Error())
+			assert.Contains(t, diags.Error().Error(), tc.prefix+" project/"+tc.filename+":")
+		})
+	}
 }
 
 func TestInitializeVariables(t *testing.T) {

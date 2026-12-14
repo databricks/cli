@@ -4,6 +4,92 @@
 >>> [CLI] air convert-to-dabs workloads/eval.yaml
 Error: code_source root_path "../src" ([TEST_TMP_DIR]/src) is not inside the bundle directory "workloads", and convert-to-dabs can package only code inside the bundle directory; pass --output-dir [TEST_TMP_DIR] to write the bundle to the code directory's parent, or move the code inside the bundle directory
 
+=== a JSON bundle root blocks conversion, including with --force
+
+>>> withdir bundle-json [CLI] --profile DEFAULT air convert-to-dabs workload.yaml
+Error: databricks.json already exists in .; move or remove it before converting
+
+>>> withdir bundle-json [CLI] --profile DEFAULT air convert-to-dabs workload.yaml --force
+Error: databricks.json already exists in .; move or remove it before converting
+
+>>> assert_not_exists.py bundle-json/databricks.yml
+
+=== a parent with a JSON bundle is not suggested as an output directory
+
+>>> withdir bundle-json/nested [CLI] --profile DEFAULT air convert-to-dabs workload.yaml
+Error: code_source root_path "../src" ([TEST_TMP_DIR]/bundle-json/src) is not inside the bundle directory ".", and convert-to-dabs can package only code inside the bundle directory; [TEST_TMP_DIR]/bundle-json already holds a bundle (databricks.json), and converting there would replace it; pass --output-dir with another directory that contains the code directory, or move the code inside the bundle directory
+
+=== a competing JSON root prevents suggesting --force for this workload's YAML bundle
+
+>>> withdir mixed-json/nested [CLI] --profile DEFAULT air convert-to-dabs workload.yaml
+Error: code_source root_path "../src" ([TEST_TMP_DIR]/mixed-json/src) is not inside the bundle directory ".", and convert-to-dabs can package only code inside the bundle directory; [TEST_TMP_DIR]/mixed-json already holds a bundle (databricks.yml), and converting there would replace it; pass --output-dir with another directory that contains the code directory, or move the code inside the bundle directory
+
+>>> withdir mixed-json [CLI] --profile DEFAULT air convert-to-dabs nested/workload.yaml --output-dir . --force
+Error: databricks.json already exists in .; move or remove it before converting
+
+>>> assert_not_exists.py mixed-json/generated_artifacts
+
+=== ordinary job JSON does not hide a usable parent or block conversion
+
+>>> withdir job-json/nested [CLI] --profile DEFAULT air convert-to-dabs workload.yaml
+Error: code_source root_path "../src" ([TEST_TMP_DIR]/job-json/src) is not inside the bundle directory ".", and convert-to-dabs can package only code inside the bundle directory; pass --output-dir [TEST_TMP_DIR]/job-json to write the bundle to the code directory's parent, or move the code inside the bundle directory
+
+>>> withdir job-json [CLI] --profile DEFAULT air convert-to-dabs workload.yaml
+Wrote a Databricks Asset Bundle to .:
+  databricks.yml
+  generated_artifacts/training_config.yaml
+  generated_artifacts/command.sh
+
+To deploy and run this workload as a bundle:
+  1. [CLI] bundle validate
+  2. [CLI] bundle deploy
+  3. [CLI] bundle run job-json-conversion --no-wait
+
+bundle deploy uploads the code source and launch scripts automatically.
+To see what it deployed and where: [CLI] bundle summary
+
+Unlike `air run` (which submits an ephemeral run), bundle deploy creates a
+persistent job that is not garbage-collected. When you are done, remove the
+job and its uploaded files with:
+  [CLI] bundle destroy
+
+Note: the YAML does not set max_retries, so the job uses the `air run` default
+(max_retries: 3, retry_on_timeout: true). Edit databricks.yml to change it.
+
+>>> cat job-json/databricks.json
+{"name": "ordinary-job", "tasks": []}
+
+>>> assert_exists.py job-json/databricks.yml
+
+=== a JSON array is preserved while conversion creates the YAML bundle
+
+>>> withdir array-json [CLI] --profile DEFAULT air convert-to-dabs workload.yaml
+Wrote a Databricks Asset Bundle to .:
+  databricks.yml
+  generated_artifacts/training_config.yaml
+  generated_artifacts/command.sh
+
+To deploy and run this workload as a bundle:
+  1. [CLI] bundle validate
+  2. [CLI] bundle deploy
+  3. [CLI] bundle run array-json-conversion --no-wait
+
+bundle deploy uploads the code source and launch scripts automatically.
+To see what it deployed and where: [CLI] bundle summary
+
+Unlike `air run` (which submits an ephemeral run), bundle deploy creates a
+persistent job that is not garbage-collected. When you are done, remove the
+job and its uploaded files with:
+  [CLI] bundle destroy
+
+Note: the YAML does not set max_retries, so the job uses the `air run` default
+(max_retries: 3, retry_on_timeout: true). Edit databricks.yml to change it.
+
+>>> cat array-json/databricks.json
+[{"name": "ordinary-job", "tasks": []}]
+
+>>> assert_exists.py array-json/databricks.yml
+
 === convert an AIR run YAML into a DABs bundle (in place, next to the source)
 
 >>> [CLI] air convert-to-dabs train.yaml

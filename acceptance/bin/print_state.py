@@ -35,7 +35,16 @@ def get_state_files(target, backup):
     elif os.path.exists(default_target_dir):
         target_dir = default_target_dir
     else:
-        targets = glob.glob(".databricks/bundle/*")
+        targets = [
+            path
+            for path in glob.glob(".databricks/bundle/*")
+            if os.path.isdir(path)
+            and (
+                os.path.basename(path) != "entrypoints"
+                or os.path.exists(f"{path}/resources.json")
+                or os.path.exists(f"{path}/terraform")
+            )
+        ]
         if not targets:
             return
         targets = [os.path.basename(x) for x in targets]

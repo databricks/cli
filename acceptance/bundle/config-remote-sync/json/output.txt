@@ -1,0 +1,126 @@
+
+=== Deploy the discovered JSON root
+
+>>> [CLI] --profile DEFAULT bundle deploy
+Bundle "json-writeback-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/json-writeback-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-writeback-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Selecting the same deployment by exact file pulls its existing remote state
+
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> DATABRICKS_BUNDLE_ROOT=databricks.json [CLI] --profile DEFAULT bundle deploy --auto-approve
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/json-writeback-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] --profile DEFAULT -o json jobs get [MY_JOB_ID]
+json.job_id = [MY_JOB_ID];
+json.settings.max_concurrent_runs = 1;
+
+=== Save remote changes as JSON
+
+>>> [CLI] --profile DEFAULT bundle config-remote-sync --save
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.my_job
+  max_concurrent_runs: replace
+
+
+
+>>> cat databricks.json
+{
+  "bundle": {
+    "name": "json-writeback-[UNIQUE_NAME]"
+  },
+  "resources": {
+    "jobs": {
+      "my_job": {
+        "name": "JSON job",
+        "max_concurrent_runs": 5
+      }
+    }
+  },
+  "variables": {
+    "precise": {
+      "type": "complex",
+      "default": [
+        9007199254740993,
+        1.234567890123456789,
+        "001",
+        null
+      ]
+    }
+  }
+}
+
+>>> gron.py databricks.json
+json.resources.jobs.my_job.max_concurrent_runs = 5;
+
+=== A second sync finds no changes
+
+>>> [CLI] --profile DEFAULT bundle config-remote-sync --save
+No changes detected.
+
+
+=== An explicit JSON root ignores the conventional YAML sibling
+
+>>> [CLI] --profile DEFAULT bundle config-remote-sync --save
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.my_job
+  max_concurrent_runs: replace
+
+
+
+>>> cat custom.JSON
+{
+  "bundle": {
+    "name": "json-writeback-[UNIQUE_NAME]"
+  },
+  "resources": {
+    "jobs": {
+      "my_job": {
+        "name": "JSON job",
+        "max_concurrent_runs": 10
+      }
+    }
+  },
+  "variables": {
+    "precise": {
+      "type": "complex",
+      "default": [
+        9007199254740993,
+        1.234567890123456789,
+        "001",
+        null
+      ]
+    }
+  }
+}
+
+>>> gron.py custom.JSON
+json.resources.jobs.my_job.max_concurrent_runs = 10;
+
+>>> gron.py databricks.json
+json.resources.jobs.my_job.max_concurrent_runs = 5;
+
+>>> diff.py other.txt databricks.yml
+
+=== The updated JSON configuration can be loaded again
+
+>>> [CLI] --profile DEFAULT bundle config-remote-sync --save
+No changes detected.
+
+
+>>> [CLI] --profile DEFAULT bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/json-writeback-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

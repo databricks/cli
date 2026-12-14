@@ -1,7 +1,9 @@
 package aircmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -128,7 +130,7 @@ func TestConvertToDabsExistingBundleRoot(t *testing.T) {
 			loaded, err := loadRunConfig(path)
 			require.NoError(t, err)
 			existing := filepath.Join(dir, name)
-			edited := []byte("# hand-edited\n")
+			edited := []byte("{\"bundle\": {}}\n")
 			require.NoError(t, os.WriteFile(existing, edited, 0o600))
 
 			_, err = writeBundle(t.Context(), loaded, path, dir, false)
@@ -149,6 +151,7 @@ func TestConvertToDabsExistingBundleRoot(t *testing.T) {
 
 func TestConvertToDabsRejectsAlternateRoot(t *testing.T) {
 	const canonical = "databricks.yml"
+	const contents = "{\"bundle\": {}}\n"
 	script := filepath.Join(generatedArtifactsDir, commandScriptName)
 	for _, alias := range config.FileNames {
 		if alias == canonical {
@@ -182,13 +185,13 @@ func TestConvertToDabsRejectsAlternateRoot(t *testing.T) {
 				dir := t.TempDir()
 				cfg, path := rayLayoutConfig(t, dir, "core")
 				for _, name := range tc.files {
-					testutil.WriteFile(t, filepath.Join(dir, name), name)
+					testutil.WriteFile(t, filepath.Join(dir, name), contents)
 				}
 
 				_, err := writeBundle(t.Context(), cfg, path, dir, tc.force)
 				assert.EqualError(t, err, fmt.Sprintf(tc.want, alias, filepath.ToSlash(dir)))
 				for _, name := range tc.files {
-					assert.Equal(t, name, testutil.ReadFile(t, filepath.Join(dir, name)))
+					assert.Equal(t, contents, testutil.ReadFile(t, filepath.Join(dir, name)))
 				}
 				if !slices.Contains(tc.files, canonical) {
 					assert.NoFileExists(t, filepath.Join(dir, canonical))
@@ -199,6 +202,20 @@ func TestConvertToDabsRejectsAlternateRoot(t *testing.T) {
 			})
 		}
 	}
+	t.Run("unreadable JSON", func(t *testing.T) {
+		dir := t.TempDir()
+		cfg, path := rayLayoutConfig(t, dir, "core")
+		jsonPath := filepath.Join(dir, "databricks.json")
+		require.NoError(t, os.WriteFile(jsonPath, []byte(contents), 0o000))
+		if _, err := os.ReadFile(jsonPath); !errors.Is(err, fs.ErrPermission) {
+			t.Skip("file read permissions are not enforced")
+		}
+		assert.Equal(t, "databricks.json", bundleFileIn(dir))
+		_, err := writeBundle(t.Context(), cfg, path, dir, true)
+		assert.EqualError(t, err, fmt.Sprintf("databricks.json already exists in %s; move or remove it before converting", filepath.ToSlash(dir)))
+		assert.NoFileExists(t, filepath.Join(dir, canonical))
+		assert.NoDirExists(t, filepath.Join(dir, generatedArtifactsDir))
+	})
 }
 
 func TestConvertToDabsPreflightsAllCollisions(t *testing.T) {
@@ -347,15 +364,19 @@ func TestConvertToDabsPreflightsArtifactParent(t *testing.T) {
 }
 
 func TestConvertToDabsPreflightsForcedRootDirectory(t *testing.T) {
-	path := writeConfig(t, minimalConfig)
-	cfg, err := loadRunConfig(path)
-	require.NoError(t, err)
-	dir := filepath.Dir(path)
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "databricks.yml"), 0o700))
+	for _, name := range []string{"databricks.yml", "databricks.json"} {
+		t.Run(name, func(t *testing.T) {
+			path := writeConfig(t, minimalConfig)
+			cfg, err := loadRunConfig(path)
+			require.NoError(t, err)
+			dir := filepath.Dir(path)
+			require.NoError(t, os.Mkdir(filepath.Join(dir, name), 0o700))
 
-	_, err = writeBundle(t.Context(), cfg, path, dir, true)
-	require.EqualError(t, err, fmt.Sprintf("databricks.yml already exists in %s; move or remove it before converting", filepath.ToSlash(dir)))
-	assert.NoDirExists(t, filepath.Join(dir, generatedArtifactsDir))
+			_, err = writeBundle(t.Context(), cfg, path, dir, true)
+			require.EqualError(t, err, fmt.Sprintf("%s already exists in %s; move or remove it before converting", name, filepath.ToSlash(dir)))
+			assert.NoDirExists(t, filepath.Join(dir, generatedArtifactsDir))
+		})
+	}
 }
 
 // command.sh is the user's command copied verbatim — convert injects no cd. The
@@ -1127,7 +1148,7 @@ func TestConvertToDabsCodeOutsideBundleSkipsParentWithBundle(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			rayLayoutConfig(t, dir, "core")
-			require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("bundle:\n  name: ray-core\n"), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("{\"bundle\": {\"name\": \"ray-core\"}}\n"), 0o600))
 			loaded, path := rayLayoutConfig(t, dir, "data")
 
 			_, _, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
@@ -1231,6 +1252,12 @@ func TestConvertToDabsReconvertSharedCode(t *testing.T) {
 	require.True(t, ok)
 	require.ErrorContains(t, reconvertSharedCode(t, path), "--output-dir "+quoted+" --force")
 	require.NoError(t, reconvertSharedCode(t, path, "--output-dir", dir, "--force"))
+	jsonRoot := filepath.Join(dir, "databricks.json")
+	require.NoError(t, os.WriteFile(jsonRoot, []byte(`{"bundle":{"name":"another-bundle"}}`), 0o600))
+	err := reconvertSharedCode(t, path)
+	require.ErrorContains(t, err, "already holds a bundle")
+	assert.NotContains(t, err.Error(), "--force")
+	require.NoError(t, os.Remove(jsonRoot))
 	for _, content := range []string{"bundle: {name: ray-data}", "bundle: {}", "bundle: ["} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks.yml"), []byte(content), 0o600))
 		err := reconvertSharedCode(t, path)

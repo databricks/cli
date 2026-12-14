@@ -1,0 +1,5 @@
+{
+  "bundle": {"name": "independent-custom"},
+  "include": ["*.json", "*.yml", "*.yaml"],
+  "targets": {"custom_target": {"default": true}}
+}

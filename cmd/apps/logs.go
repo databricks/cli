@@ -50,7 +50,7 @@ func newLogsCommand() *cobra.Command {
 		Short: "Show Databricks app logs",
 		Long: `Show Databricks app logs.
 
-When run from a Databricks Apps project directory (containing databricks.yml)
+When run from a Databricks Apps project directory (containing a bundle configuration file)
 without a NAME argument, this command automatically detects the app name from
 the project configuration and shows its logs.
 

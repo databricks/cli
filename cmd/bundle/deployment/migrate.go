@@ -103,7 +103,10 @@ New bundles use the direct engine automatically, no migration is needed.`)
 			return fmt.Errorf("already using direct engine\nDetails: %s", stateDesc.String())
 		}
 
-		_, localTerraformPath := b.StateFilenameTerraform(ctx)
+		_, localTerraformPath, err := b.StateFilenameTerraform(ctx)
+		if err != nil {
+			return err
+		}
 		if _, err = os.Stat(localTerraformPath); err != nil {
 			return fmt.Errorf("reading %s: %w", localTerraformPath, err)
 		}
@@ -119,7 +122,10 @@ New bundles use the direct engine automatically, no migration is needed.`)
 			}
 		}
 
-		_, localPath := b.StateFilenameDirect(ctx)
+		_, localPath, err := b.StateFilenameDirect(ctx)
+		if err != nil {
+			return err
+		}
 		tempStatePath := localPath + ".temp-migration"
 		// The state DB writes the migrated resources to a WAL next to the temporary state first.
 		tempWALPath := tempStatePath + ".wal"

@@ -1,0 +1,9 @@
+{
+  "bundle": {"name": "shared-source-auth"},
+  "resources": {
+    "apps": {
+      "a": {"source_code_path": "json-root", "user_api_scopes": ["sql"]},
+      "b": {"source_code_path": "json-root"}
+    }
+  }
+}

@@ -1,0 +1,44 @@
+for filename in databricks.yml databricks.yaml bundle.yml bundle.yaml; do
+    project="pairs/${filename/./-}"
+    title "$filename and databricks.json are competing roots"
+    musterr trace withdir "$project" $CLI --profile DEFAULT bundle debug list-targets
+    musterr trace DATABRICKS_BUNDLE_ROOT="$project" $CLI --profile DEFAULT bundle debug list-targets
+    musterr trace DATABRICKS_BUNDLE_ROOT="$project/databricks.json" $CLI --profile DEFAULT bundle debug list-targets
+    musterr trace DATABRICKS_BUNDLE_ROOT="$project/$filename" $CLI --profile DEFAULT bundle debug list-targets
+done
+
+title "Multiple conventional roots fail before reading or writing cached recovery"
+musterr trace withdir ambiguous $CLI --profile DEFAULT bundle debug list-targets
+musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous $CLI --profile DEFAULT bundle debug list-targets
+musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.json $CLI --profile DEFAULT bundle debug list-targets
+musterr trace DATABRICKS_BUNDLE_ROOT=ambiguous/databricks.yml DATABRICKS_BUNDLE_TMP="$TEST_TMP_DIR/unmarked-cache" $CLI --profile DEFAULT bundle plan
+trace cat unmarked-cache/default/resources.json.wal
+trace assert_not_exists.py unmarked-cache/entrypoints
+
+title "A custom entrypoint remains independent of competing conventional roots"
+trace DATABRICKS_BUNDLE_ROOT=ambiguous/custom.json $CLI --profile DEFAULT bundle debug list-targets
+
+title "Invalid YAML and valid JSON are still competing roots"
+musterr trace withdir invalid-yaml $CLI --profile DEFAULT bundle debug list-targets
+musterr trace DATABRICKS_BUNDLE_ROOT=invalid-yaml $CLI --profile DEFAULT bundle debug list-targets
+musterr trace DATABRICKS_BUNDLE_ROOT=invalid-yaml/databricks.json $CLI --profile DEFAULT bundle debug list-targets
+
+title "A YAML root can include a fragment named databricks.json"
+trace withdir included-fragment $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=included-fragment $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=included-fragment/databricks.yml $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=json-included-fragment/custom.json $CLI --profile DEFAULT bundle debug list-targets
+
+title "Warn when filename priority skips a nearer JSON root"
+trace withdir precedence/nested $CLI --profile DEFAULT bundle debug list-targets
+trace withdir precedence/nested/child $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=precedence/nested $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=precedence/nested/databricks.json $CLI --profile DEFAULT bundle debug list-targets
+
+title "Ordinary JSON and arrays do not warn about a skipped root"
+trace withdir precedence/job $CLI --profile DEFAULT bundle debug list-targets
+trace withdir precedence/array $CLI --profile DEFAULT bundle debug list-targets
+
+title "Existing legacy YAML roots retain priority over parent JSON"
+trace withdir legacy-precedence/nested $CLI --profile DEFAULT bundle debug list-targets
+trace DATABRICKS_BUNDLE_ROOT=legacy-precedence/nested $CLI --profile DEFAULT bundle debug list-targets

@@ -1,0 +1,4 @@
+{
+  "bundle": {"name": "parent"},
+  "targets": {"parent_json": {"default": true}}
+}

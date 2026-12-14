@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/libs/dms"
+	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/sync"
 )
@@ -41,17 +42,18 @@ func GetSyncOptions(ctx context.Context, b *bundle.Bundle) (*sync.SyncOptions, e
 		return nil, fmt.Errorf("cannot get bundle cache directory: %w", err)
 	}
 
-	includes, err := b.GetSyncIncludePatterns(ctx)
+	internalFiles, err := b.GetSyncInternalFiles(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("cannot get list of sync includes: %w", err)
 	}
 
 	opts := &sync.SyncOptions{
-		WorktreeRoot: b.WorktreeRoot,
-		LocalRoot:    b.SyncRoot,
-		Paths:        b.Config.Sync.Paths,
-		Include:      includes,
-		Exclude:      b.Config.Sync.Exclude,
+		WorktreeRoot:    b.WorktreeRoot,
+		LocalRoot:       b.SyncRoot,
+		Paths:           b.Config.Sync.Paths,
+		Include:         b.Config.Sync.Include,
+		Exclude:         b.Config.Sync.Exclude,
+		IncludeFileSets: []*fileset.FileSet{internalFiles},
 
 		ProtectedPaths: protectedSyncPaths(b),
 

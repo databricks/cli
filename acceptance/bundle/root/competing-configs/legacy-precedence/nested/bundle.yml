@@ -1,0 +1,5 @@
+bundle:
+  name: nested
+targets:
+  nested_yaml:
+    default: true

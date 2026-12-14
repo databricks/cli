@@ -1,8 +1,16 @@
 # convert-to-dabs writes the bundle in place (next to train.yaml + src/). These are
 # generated artifacts, not committed inputs, so exclude them from the repo-diff check.
-Ignore = ["databricks.yml", "generated_artifacts", "generated-b300", "generated-databricks-ai", "generated-docker"]
+Ignore = ["databricks.yml", "generated_artifacts", "generated-b300", "generated-databricks-ai", "generated-docker", "job-json/databricks.yml", "job-json/generated_artifacts", "array-json/databricks.yml", "array-json/generated_artifacts"]
 
 [[Repls]]
 # Fix path with reverse slashes in the output for Windows.
 Old = 'TEST_TMP_DIR]\\src'
 New = 'TEST_TMP_DIR]/src'
+
+[[Repls]]
+Old = 'TEST_TMP_DIR]\\(bundle-json|job-json|mixed-json)\\src'
+New = 'TEST_TMP_DIR]/$1/src'
+
+[[Repls]]
+Old = 'TEST_TMP_DIR]\\(bundle-json|job-json|mixed-json)'
+New = 'TEST_TMP_DIR]/$1'

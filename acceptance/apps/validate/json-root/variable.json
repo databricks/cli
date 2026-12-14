@@ -1,0 +1,11 @@
+{
+  "bundle": {"name": "variable-source-app"},
+  "resources": {
+    "apps": {
+      "app": {
+        "source_code_path": "${var.src}",
+        "user_api_scopes": ["sql"]
+      }
+    }
+  }
+}

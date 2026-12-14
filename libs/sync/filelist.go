@@ -14,16 +14,17 @@ import (
 // plus explicit includes, minus excludes. It is the "what would be synced"
 // listing concern, independent of the sync snapshot and remote upload.
 type FileList struct {
-	fileSet        *git.FileSet
-	includeFileSet *fileset.FileSet
-	excludeFileSet *fileset.FileSet
+	fileSet         *git.FileSet
+	includeFileSets []*fileset.FileSet
+	excludeFileSet  *fileset.FileSet
 }
 
 // NewFileList builds a FileList for the directory tree at root, located within
 // the Git worktree at worktreeRoot so gitignore rules are honored. paths selects
 // which entries under root to list; empty paths select nothing, so callers that
 // want the whole root must pass ["."] explicitly.
-func NewFileList(ctx context.Context, worktreeRoot, root vfs.Path, paths, include, exclude []string) (*FileList, error) {
+// additionalIncludes also use paths relative to root and remain subject to exclude.
+func NewFileList(ctx context.Context, worktreeRoot, root vfs.Path, paths, include, exclude []string, additionalIncludes ...*fileset.FileSet) (*FileList, error) {
 	fileSet, err := git.NewFileSet(ctx, worktreeRoot, root, paths)
 	if err != nil {
 		return nil, err
@@ -40,9 +41,9 @@ func NewFileList(ctx context.Context, worktreeRoot, root vfs.Path, paths, includ
 	}
 
 	return &FileList{
-		fileSet:        fileSet,
-		includeFileSet: includeFileSet,
-		excludeFileSet: excludeFileSet,
+		fileSet:         fileSet,
+		includeFileSets: append([]*fileset.FileSet{includeFileSet}, additionalIncludes...),
+		excludeFileSet:  excludeFileSet,
 	}, nil
 }
 
@@ -61,13 +62,14 @@ func (l *FileList) Files(ctx context.Context) ([]fileset.File, error) {
 
 	all.Add(gitFiles...)
 
-	include, err := l.includeFileSet.Files()
-	if err != nil {
-		log.Errorf(ctx, "cannot list include files: %s", err)
-		return nil, err
+	for _, fileSet := range l.includeFileSets {
+		include, err := fileSet.Files()
+		if err != nil {
+			log.Errorf(ctx, "cannot list include files: %s", err)
+			return nil, err
+		}
+		all.Add(include...)
 	}
-
-	all.Add(include...)
 
 	exclude, err := l.excludeFileSet.Files()
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,6 +24,7 @@ func TestResolveJobRunFileTriggersHashesThroughSyncRoot(t *testing.T) {
 	pattern := "watched.txt"
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
+		ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
 		SyncRootPath:   dir,
 		SyncRoot:       root,
 		WorktreeRoot:   root,
@@ -68,6 +70,7 @@ func TestResolveJobRunFileTriggersRejectsRootedPatterns(t *testing.T) {
 			root := vfs.MustNew(dir)
 			b := &bundle.Bundle{
 				BundleRootPath: dir,
+				ConfigFilePath: testutil.Touch(t, dir, "databricks.yml"),
 				SyncRootPath:   dir,
 				SyncRoot:       root,
 				WorktreeRoot:   root,

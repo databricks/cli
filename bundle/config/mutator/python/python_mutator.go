@@ -275,7 +275,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 			return dyn.InvalidValue, fmt.Errorf("failed to get Python interpreter path: %w", err)
 		}
 
-		cacheDir, cleanup, err := createCacheDir(ctx)
+		cacheDir, cleanup, err := createCacheDir(ctx, b)
 		if err != nil {
 			return dyn.InvalidValue, fmt.Errorf("failed to create cache dir: %w", err)
 		}
@@ -370,15 +370,19 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 }
 
 // createCacheDir returns the directory for input/output files of the Python subprocess, and a cleanup function.
-func createCacheDir(ctx context.Context) (string, func(), error) {
+func createCacheDir(ctx context.Context, b *bundle.Bundle) (string, func(), error) {
 	// b.LocalStateDir doesn't work because target isn't yet selected
 
 	// support the same env variable as in b.LocalStateDir
-	if tempDir, exists := env.TempDir(ctx); exists {
+	if tempDir, exists := env.TempDir(ctx); exists && tempDir != "" {
+		base, err := b.ScopeLocalCacheDir(tempDir)
+		if err != nil {
+			return "", nil, err
+		}
 		// use 'default' as target name
-		cacheDir := filepath.Join(tempDir, "default", "python")
+		cacheDir := filepath.Join(base, "default", "python")
 
-		err := os.MkdirAll(cacheDir, 0o700)
+		err = os.MkdirAll(cacheDir, 0o700)
 		if err != nil {
 			return "", nil, err
 		}

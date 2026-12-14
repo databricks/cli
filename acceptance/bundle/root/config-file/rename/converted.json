@@ -1,0 +1,4 @@
+{
+  "bundle": {"name": "yaml-rename"},
+  "resources": {"jobs": {"my_job": {"name": "yaml-rename"}}}
+}

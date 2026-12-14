@@ -114,7 +114,7 @@ func TestBundleDeployOverrideHelpText(t *testing.T) {
 	assert.NotEmpty(t, cmd.Long)
 	assert.Contains(t, cmd.Long, "app deployment")
 	assert.Contains(t, cmd.Long, "project directory")
-	assert.Contains(t, cmd.Long, "databricks.yml")
+	assert.Contains(t, cmd.Long, "bundle configuration file")
 	assert.Contains(t, cmd.Long, "--auto-approve")
 	assert.Contains(t, cmd.Long, "--force-lock")
 }

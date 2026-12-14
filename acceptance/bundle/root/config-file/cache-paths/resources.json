@@ -1,0 +1,21 @@
+{
+  "bundle": {"name": "cache-json"},
+  "variables": {
+    "order": {"description": "Deployment creation order"}
+  },
+  "targets": {
+    "entrypoints": {"default": true}
+  },
+  "workspace": {
+    "root_path": "/Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}-${var.order}/${bundle.target}"
+  },
+  "resources": {
+    "jobs": {
+      "json_job": {"name": "json-${var.order}"},
+      "json_next": {
+        "name": "json-next-${var.order}",
+        "description": "Depends on ${resources.jobs.json_job.id}"
+      }
+    }
+  }
+}

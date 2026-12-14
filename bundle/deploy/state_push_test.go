@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	mockfiler "github.com/databricks/cli/internal/mocks/libs/filer"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -44,8 +45,10 @@ func TestStatePush(t *testing.T) {
 		return f, nil
 	}}
 
+	tmpDir := t.TempDir()
 	b := &bundle.Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: tmpDir,
+		ConfigFilePath: testutil.Touch(t, tmpDir, "databricks.yml"),
 		Config: config.Root{
 			Bundle: config.Bundle{
 				Target: "default",

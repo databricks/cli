@@ -1,0 +1,5 @@
+resources:
+  apps:
+    b:
+      user_api_scopes:
+        - sql

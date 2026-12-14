@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -113,7 +114,11 @@ func stageZip(ctx context.Context, b *bundle.Bundle, snap *resources.Snapshot, p
 		return "", nil, fmt.Errorf("failed to build snapshot zip: %w", err)
 	}
 
-	if err := os.RemoveAll(b.GetLocalStateDir(ctx, "snapshots")); err != nil {
+	stateDir, err := b.GetLocalStateDir(ctx, "snapshots")
+	if err != nil {
+		return "", nil, err
+	}
+	if err := os.RemoveAll(stateDir); err != nil {
 		return "", nil, fmt.Errorf("failed to clean snapshot dir: %w", err)
 	}
 	dir, err := b.LocalStateDir(ctx, "snapshots")
@@ -160,14 +165,18 @@ func snapshotName(snap *resources.Snapshot, prev *dresources.SnapshotState, dir,
 // stagedZipPath returns the zip staged when the plan being applied was produced. Each fresh
 // plan clears the directory before staging, so it holds exactly that one zip.
 func stagedZipPath(ctx context.Context, b *bundle.Bundle) (string, error) {
-	zips, err := filepath.Glob(filepath.Join(b.GetLocalStateDir(ctx, "snapshots"), "*.zip"))
+	stateDir, err := b.GetLocalStateDir(ctx, "snapshots")
+	if err != nil {
+		return "", err
+	}
+	zips, err := fs.Glob(os.DirFS(stateDir), "*.zip")
 	if err != nil {
 		return "", err
 	}
 	if len(zips) != 1 {
 		return "", fmt.Errorf("expected one staged snapshot zip, found %d; run 'bundle plan' again", len(zips))
 	}
-	return zips[0], nil
+	return filepath.Join(stateDir, zips[0]), nil
 }
 
 // BundleID returns a stable hash that identifies the bundle deployment.

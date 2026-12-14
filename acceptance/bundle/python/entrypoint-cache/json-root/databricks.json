@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "name": "python-json-cache"
+  },
+  "python": {
+    "resources": [
+      "resources:load_resources"
+    ]
+  }
+}

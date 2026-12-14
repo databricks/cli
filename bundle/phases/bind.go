@@ -79,7 +79,11 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 
 	// Direct engine: import into temp state, run plan, check for changes.
 	resourceKey := fmt.Sprintf("resources.%s.%s", opts.Group, opts.ResourceKey)
-	_, statePath := b.StateFilenameDirect(ctx)
+	_, statePath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
 
 	result, err := b.DeploymentBundle.Bind(ctx, b.WorkspaceClient(ctx), &b.Config, statePath, resourceKey, opts.ResourceId)
 	if err != nil {
@@ -190,8 +194,12 @@ func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, en
 	}
 
 	fullResourceKey := fmt.Sprintf("resources.%s.%s", group, resourceKey)
-	_, statePath := b.StateFilenameDirect(ctx)
-	err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey)
+	_, statePath, err := b.StateFilenameDirect(ctx)
+	if err != nil {
+		logdiag.LogError(ctx, err)
+		return
+	}
+	err = b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return

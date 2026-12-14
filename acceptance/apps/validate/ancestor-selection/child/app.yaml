@@ -1,0 +1,3 @@
+env:
+  - name: WAREHOUSE_ID
+    value: wh1

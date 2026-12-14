@@ -1,6 +1,9 @@
 === WAL content ===
 {"lineage":"delete-test-lineage","serial":2}
-{"k":"resources.jobs.test_job","v":null}
+{"k":"resources.jobs.test_job"}
+=== Reading a deleted resource ID from WAL returns no ID ===
+
+>>> read_id.py --state-file .databricks/bundle/default/resources.json.wal test_job
 === Deploy (should recover delete from WAL) ===
 
 >>> [CLI] bundle deploy
