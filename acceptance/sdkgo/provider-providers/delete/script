@@ -4,5 +4,8 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI provider-providers delete $ID
 
+title "the provider is gone"
+trace musterr $CLI provider-providers get $ID
+
 title "Recorded requests"
-trace print_requests.py --get //marketplace-provider
+trace print_requests.py //marketplace-provider

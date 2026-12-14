@@ -1,10 +1,15 @@
 
->>> [CLI] provider-exchanges delete-listing-from-exchange [UUID]
+>>> [CLI] provider-exchanges delete-listing-from-exchange [UUID][0]
+
+=== the exchange links no listing
+
+>>> [CLI] provider-exchanges list-listings-for-exchange [UUID][1] -o json
+[]
 
 === Recorded requests
 
->>> print_requests.py --get //marketplace-exchange
+>>> print_requests.py //marketplace-exchange
 {
   "method": "DELETE",
-  "path": "/api/2.0/marketplace-exchange/exchanges-for-listing/[UUID]"
+  "path": "/api/2.0/marketplace-exchange/exchanges-for-listing/[UUID][0]"
 }

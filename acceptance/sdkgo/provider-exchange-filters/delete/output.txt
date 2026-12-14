@@ -1,10 +1,15 @@
 
->>> [CLI] provider-exchange-filters delete [UUID]
+>>> [CLI] provider-exchange-filters delete [UUID][0]
+
+=== the exchange has no filters left
+
+>>> [CLI] provider-exchange-filters list [UUID][1] -o json
+[]
 
 === Recorded requests
 
->>> print_requests.py --get //marketplace-exchange
+>>> print_requests.py //marketplace-exchange
 {
   "method": "DELETE",
-  "path": "/api/2.0/marketplace-exchange/filters/[UUID]"
+  "path": "/api/2.0/marketplace-exchange/filters/[UUID][0]"
 }

@@ -1311,7 +1311,7 @@ func AddDefaultHandlers(server *Server) {
 		return marketplace.GetLatestVersionProviderAnalyticsDashboardResponse{Version: marketplaceAnalyticsDashboardTemplateVersion}
 	})
 	server.Handle("PUT", "/api/2.0/marketplace-provider/analytics_dashboard/{id}", func(req Request) any {
-		return req.Workspace.MarketplaceAnalyticsDashboardUpdate(req, req.Vars["id"])
+		return req.Workspace.MarketplaceAnalyticsDashboardUpdate(req.Vars["id"])
 	})
 
 	// Marketplace personalization requests, which consumers create and providers answer:

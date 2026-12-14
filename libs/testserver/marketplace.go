@@ -220,6 +220,7 @@ func (s *FakeWorkspace) MarketplaceFileCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
+	// The API answers a missing parent with a 500, not a 404.
 	if _, ok := s.MarketplaceProviders[parent.ParentId]; parent.FileParentType == marketplace.FileParentTypeProvider && !ok {
 		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("File parent provider id %s is not found.", parent.ParentId))
 	}
@@ -431,6 +432,8 @@ func (s *FakeWorkspace) MarketplaceExchangeFilterCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	filter := request.Filter
+	// The API finds a missing exchange only when its insert matches no row, which it
+	// answers with a 500, not a 404.
 	if _, ok := s.MarketplaceExchanges[filter.ExchangeId]; !ok {
 		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s with the given account and metastore information.", filter.ExchangeId))
 	}
@@ -511,6 +514,7 @@ func (s *FakeWorkspace) MarketplaceExchangeListingAdd(req Request) Response {
 	if linked >= maxExchangesPerListing {
 		return marketplaceInvalid(fmt.Sprintf("A listing can only have %d exchanges linked at max.", maxExchangesPerListing))
 	}
+	// As for a filter, the API answers a missing exchange with a 500, not a 404.
 	if _, ok := s.MarketplaceExchanges[request.ExchangeId]; !ok {
 		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s or listing for id %s with the given account and metastore information.", request.ExchangeId, request.ListingId))
 	}
@@ -597,16 +601,10 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardGet() Response {
 	return Response{Body: *s.MarketplaceAnalyticsDashboard}
 }
 
-// MarketplaceAnalyticsDashboardUpdate updates the dashboard to the template version that
-// the request names. A dashboard on the latest version is already up to date, and an
-// older one can't be downgraded, but the API accepts its own version, which reimports the
-// template, though the command's help asks for a newer one.
-func (s *FakeWorkspace) MarketplaceAnalyticsDashboardUpdate(req Request, id string) Response {
-	var request marketplace.UpdateProviderAnalyticsDashboardRequest
-	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
-		return *errResponse
-	}
-
+// MarketplaceAnalyticsDashboardUpdate refuses to update the dashboard, which the API does
+// for a dashboard on the latest template version: create puts it there, and the fake has
+// no newer version.
+func (s *FakeWorkspace) MarketplaceAnalyticsDashboardUpdate(id string) Response {
 	defer s.LockUnlock()()
 
 	dashboard := s.MarketplaceAnalyticsDashboard
@@ -615,17 +613,8 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardUpdate(req Request, id stri
 		return marketplaceInvalid("Provider analytics dashboard does not exists")
 	case dashboard.Id != id:
 		return marketplaceInvalid("Provider analytics dashboard invalid id was supplied")
-	case dashboard.Version == marketplaceAnalyticsDashboardTemplateVersion:
-		return marketplaceInvalid("Provider analytics dashboard is already up to date")
-	case dashboard.Version > request.Version:
-		return marketplaceInvalid("Provider analytics downgrade version is not allowed")
 	}
-	dashboard.Version = request.Version
-	return Response{Body: marketplace.UpdateProviderAnalyticsDashboardResponse{
-		Id:          dashboard.Id,
-		DashboardId: dashboard.DashboardId,
-		Version:     dashboard.Version,
-	}}
+	return marketplaceInvalid("Provider analytics dashboard is already up to date")
 }
 
 // MarketplacePersonalizationRequestCreate is a consumer's request for a listing, which the
