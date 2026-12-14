@@ -54,6 +54,7 @@ func newCommand(
 	if selectErr == nil && isModular && cmd.RunE != nil {
 		runE := cmd.RunE
 		cmd.RunE = func(cmd *cobra.Command, args []string) error {
+			cmd.SetContext(withDecodeErrorSlot(cmd.Context()))
 			return formatCommandError(cmd.Context(), runE(cmd, args))
 		}
 	}

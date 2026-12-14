@@ -23,13 +23,15 @@ func (e *describedError) Error() string { return e.msg }
 func (e *describedError) Unwrap() error { return e.err }
 
 // formatCommandError gives an error returned by a modular command's RunE the text the CLI
-// prints for a classic one: it strips the *url.Error net/http adds around a transport
-// error, replaces sdk-go's placeholder APIError text with the message or status/code
-// description, and adds the auth guidance to a 401 or 403 when a config is on ctx.
+// prints for a classic one: it puts the classic decode error in place of sdk-go's, strips
+// the *url.Error net/http adds around a transport error, replaces sdk-go's placeholder
+// APIError text with the message or status/code description, and adds the auth guidance
+// to a 401 or 403 when a config is on ctx.
 func formatCommandError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
+	err = replaceDecodeError(ctx, err)
 	err = unwrapTransportError(err)
 	err = describeAPIError(err)
 	if cmdctx.HasConfigUsed(ctx) {
