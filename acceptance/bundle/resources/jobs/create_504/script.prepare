@@ -1,0 +1,4 @@
+# The jobs named etl, and how many deployments and versions they come from.
+jobs_named_etl() {
+    $CLI jobs list --name etl -o json | jq -c '{jobs: length, deployments: (map(.settings.deployment.deployment_id) | unique | length), versions: (map(.settings.deployment.version_id) | unique)}'
+}

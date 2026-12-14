@@ -1,6 +1,8 @@
 package sync
 
 import (
+	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,6 +48,15 @@ func TestContentHashIsStable(t *testing.T) {
 	later := time.Now().Add(time.Hour)
 	require.NoError(t, os.Chtimes(filepath.Join(dir, "a.txt"), later, later))
 	assert.Equal(t, before, contentHash(t, dir, nil, nil))
+}
+
+// The same tree under two different roots hashes the same, so the hash holds
+// no absolute path.
+func TestContentHashIgnoresRootLocation(t *testing.T) {
+	first := setupContentHashTree(t)
+	second := setupContentHashTree(t)
+	require.NotEqual(t, first, second)
+	assert.Equal(t, contentHash(t, first, nil, nil), contentHash(t, second, nil, nil))
 }
 
 func TestContentHashChanges(t *testing.T) {
@@ -102,6 +113,41 @@ func TestContentHashNotebookKind(t *testing.T) {
 	asNotebook, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")})
 	require.NoError(t, err)
 	assert.NotEqual(t, asFile, asNotebook)
+}
+
+// A source file's type is known without reading it, so a file removed after it
+// was listed first fails when its bytes are read. Sync fails the same way.
+func TestContentHashFailsOnFileRemovedBeforeRead(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "x.py"), "print(1)")
+	root := vfs.MustNew(dir)
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	_, err = hashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestContentHashHonorsCanceledContext(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "x.py"), "print(1)")
+	root := vfs.MustNew(dir)
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	// The check before each file stops the loop before the missing file's
+	// read error.
+	_, err = hashFiles(ctx, root, []fileset.File{fileset.NewSourceFile(root, entries[0], "gone.py")})
+	assert.ErrorIs(t, err, context.Canceled)
+
+	// With no file to hash, only the check before the digest sees it.
+	_, err = hashFiles(ctx, root, nil)
+	assert.ErrorIs(t, err, context.Canceled)
 }
 
 func TestContentHashFollowsSyncFileSelection(t *testing.T) {
