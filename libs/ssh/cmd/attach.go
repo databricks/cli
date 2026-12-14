@@ -18,8 +18,8 @@ import (
 // The server a caller starts here runs this CLI's own `ssh server`, so it uses the secret scope
 // `ssh connect` uses. The caller decides the order of the steps and what to clean up.
 // Each session leaves a secret scope, key pair, known_hosts file and SSH config host under its
-// name. A later launch in the same workspace removes them, through CleanupEndedSessions, once the
-// run recorded in the scope has ended.
+// name, which a reconnect reuses. A later launch in the same workspace removes them, through
+// CleanupEndedSessions, once the run recorded in the scope has ended.
 
 const scopeCleanupTimeout = 30 * time.Second
 
@@ -32,7 +32,8 @@ const DefaultShutdownDelay = defaultShutdownDelay
 
 // AttachOptions is a connection to an SSH server the caller starts.
 type AttachOptions struct {
-	// Must be new: the first server found under the name is used.
+	// The first server found under the name is used, so a name is reused only for a name read back
+	// from a run that is still up and was started by the caller.
 	ConnectionName string
 	// Returns an error once the server can no longer come up, for example when its run ended.
 	Check func(ctx context.Context) error
@@ -45,6 +46,9 @@ type AttachOptions struct {
 	// As `ssh connect --auto-approve` and `--skip-settings-check`.
 	AutoApprove       bool
 	SkipSettingsCheck bool
+	// The CLI version a server already running under ConnectionName runs. Empty means this CLI's
+	// version. See client.ClientOptions.
+	ServerVersion string
 }
 
 // CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
@@ -141,6 +145,7 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		SkipSettingsCheck:     a.SkipSettingsCheck,
 		ExternalServerCheck:   a.Check,
 		ExternalServerTimeout: a.Timeout,
+		ServerVersion:         a.ServerVersion,
 		ShutdownDelay:         defaultShutdownDelay,
 		MaxClients:            defaultMaxClients,
 		HandoverTimeout:       defaultHandoverTimeout,

@@ -139,6 +139,30 @@ func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 	assert.True(t, IsNotConnected(err))
 }
 
+// An externally started server authorized the pair its session stored, so its run never creates
+// the scope: a missing scope fails before any key is generated or written.
+func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
+	m.GetMockSecretsAPI().EXPECT().ListScopesAll(mock.Anything).Return(nil, nil)
+	keysDir := t.TempDir()
+	opts := ClientOptions{
+		ConnectionName:        "air-run-1",
+		ExternalServerCheck:   runAlive,
+		ExternalServerTimeout: time.Hour,
+		SSHKeysDir:            keysDir,
+	}
+
+	err := Run(ctx, m.WorkspaceClient, opts)
+
+	require.ErrorContains(t, err, "does not exist")
+	assert.True(t, IsNotConnected(err))
+	entries, readErr := os.ReadDir(keysDir)
+	require.NoError(t, readErr)
+	assert.Empty(t, entries, "no key pair is written")
+}
+
 func TestValidateExternalServer(t *testing.T) {
 	valid := func() ClientOptions {
 		return ClientOptions{ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour}

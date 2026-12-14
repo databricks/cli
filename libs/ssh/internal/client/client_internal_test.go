@@ -1048,6 +1048,42 @@ func TestBuildSshTunnelEvent(t *testing.T) {
 	}
 }
 
+// An air ssh --run reconnect sets ServerVersion but no metadata, so it must not count as a first
+// start: a first session's external attach sets neither.
+func TestIsReconnectAttach(t *testing.T) {
+	tests := []struct {
+		name string
+		opts ClientOptions
+		want bool
+	}{
+		{
+			name: "first air ssh session",
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }},
+		},
+		{
+			name: "air ssh --run reconnect",
+			opts: ClientOptions{ServerVersion: "1.31.0"},
+			want: true,
+		},
+		{
+			name: "proxy reconnect with metadata",
+			opts: ClientOptions{ServerMetadata: "user,7772,cluster"},
+			want: true,
+		},
+		{
+			name: "plain connect",
+			opts: ClientOptions{ClusterID: "abc-123"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, isReconnectAttach(tt.opts))
+			got := buildSshTunnelEvent(tt.opts, connectOutcome{isReconnect: isReconnectAttach(tt.opts)})
+			assert.Equal(t, tt.want, got.IsReconnect)
+		})
+	}
+}
+
 func TestBuildSshTunnelEventReportsLocalSSHClient(t *testing.T) {
 	outcome := connectOutcome{localClient: openssh.Client{Version: "9.6p1", Kex: []string{openssh.KexSNTRUP761X25519}}}
 	got := buildSshTunnelEvent(ClientOptions{ClusterID: "abc"}, outcome)
