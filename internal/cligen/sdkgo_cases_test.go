@@ -42,6 +42,7 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 			"widgets get-permissions: classic-only: no sdk-go method\r\n" +
 			"widgets get: modular\r\n" +
 			"widgets list: modular\r\n" +
+			"widgets reset: modular\r\n" +
 			"widgets set: modular\r\n" +
 			"widgets update: modular\r\n",
 		"acceptance/sdkgo/widgets/test.toml":     both,
@@ -61,9 +62,13 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 			"trace $CLI widgets get-permissions 1\n",
 		// A case of another command that also runs list is not list's case.
 		"acceptance/sdkgo/widgets/errors/script": "trace $CLI widgets list\n",
-		// A script.prepare that sets the SDK for the script runs set on one SDK only.
-		"acceptance/sdkgo/widgets/set/script.prepare": "export OTHER=1 DATABRICKS_CLI_GO_SDK=legacy # all\n",
+		// A script.prepare that sets the SDK for the script runs set on one SDK only, even
+		// when it doesn't end with a newline.
+		"acceptance/sdkgo/widgets/set/script.prepare": "DATABRICKS_CLI_GO_SDK=legacy",
 		"acceptance/sdkgo/widgets/set/script":         "trace $CLI widgets set 1\n",
+		// An assignment before a separator holds for the rest of the script.
+		"acceptance/sdkgo/widgets/reset/script": "DATABRICKS_CLI_GO_SDK=legacy; trace $CLI widgets create\n" +
+			"trace $CLI widgets reset 1\n",
 		// A case in a folder below the command's counts, an SDK set for one setup command
 		// only keeps it, and so does an exclusion that leaves a variant on each SDK.
 		"acceptance/sdkgo/widgets/update/no-wait/script": "DATABRICKS_CLI_GO_SDK=legacy $CLI widgets create\n" +
@@ -84,6 +89,7 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 		"widgets edit",
 		"widgets get",
 		"widgets list",
+		"widgets reset",
 		"widgets set",
 	}, commandsWithoutSDKGoCase(t, root, groups))
 }
@@ -136,7 +142,8 @@ func hasSDKGoCase(t *testing.T, root, command string) bool {
 		// The runner runs the script.prepare files of the case's folders before its script.
 		var prepares strings.Builder
 		for _, d := range chain {
-			prepares.WriteString(readScript(t, filepath.Join(d, "script.prepare")))
+			// A file can end without a newline, which would join its last line to the next.
+			prepares.WriteString(readScript(t, filepath.Join(d, "script.prepare")) + "\n")
 		}
 		found = !overridesSDK(prepares.String()+script) && runsCommand(script, command)
 		return nil
@@ -156,13 +163,17 @@ func readScript(t *testing.T, path string) string {
 	return regexp.MustCompile(`\\\r?\n`).ReplaceAllString(string(b), " ")
 }
 
-// overridesSDK reports whether a line of script sets or unsets DATABRICKS_CLI_GO_SDK
-// without running $CLI, which holds for the lines after it, unlike an assignment before a
-// command, which holds for that command only.
+// overridesSDK reports whether a line of script sets or unsets DATABRICKS_CLI_GO_SDK for
+// the lines after it. An assignment right before $CLI, as in
+// `DATABRICKS_CLI_GO_SDK=legacy musterr $CLI ...`, holds for that command only.
 func overridesSDK(script string) bool {
-	sets := regexp.MustCompile(`DATABRICKS_CLI_GO_SDK=|\bunset\s.*\bDATABRICKS_CLI_GO_SDK\b`)
+	exports := regexp.MustCompile(`\b(export|unset)\s.*\bDATABRICKS_CLI_GO_SDK\b`)
+	// A value ends at a command separator, after which the assignment holds for the shell.
+	prefix := regexp.MustCompile(
+		`DATABRICKS_CLI_GO_SDK=[^\s;&|]*\s+((\w+=[^\s;&|]*|musterr)\s+)*"?\$CLI"?\s`)
 	for line := range strings.Lines(script) {
-		if sets.MatchString(line) && !strings.Contains(line, "$CLI") {
+		if exports.MatchString(line) ||
+			strings.Contains(prefix.ReplaceAllString(line, ""), "DATABRICKS_CLI_GO_SDK=") {
 			return true
 		}
 	}
