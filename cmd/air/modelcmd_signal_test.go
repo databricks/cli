@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/signal"
 	"sync"
 	"syscall"
 	"testing"
@@ -20,14 +22,19 @@ import (
 
 // sigtermOn serves next, and sends the test process a SIGTERM on the first request
 // that trigger matches. The trigger must be a request the command sends itself:
-// those come after it started listening for the signal, so the signal reaches the
-// command. One the workspace client sends while it is set up comes before, and the
-// default handler would kill the test.
+// those come after it started listening for the signal. One the workspace client
+// sends while it is set up comes before, and the command would miss the signal.
 func sigtermOn(t *testing.T, next http.Handler, trigger func(*http.Request) bool) *httptest.Server {
-	var once sync.Once
+	// Caught here as well, the signal doesn't kill the test binary when the command
+	// isn't listening for it: the command then runs into its --timeout, and the
+	// test fails on the error code.
+	guard := make(chan os.Signal, 1)
+	signal.Notify(guard, syscall.SIGTERM)
+	t.Cleanup(func() { signal.Stop(guard) })
+	sigterm := sync.OnceFunc(func() { assert.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM)) })
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if trigger(r) {
-			once.Do(func() { assert.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM)) })
+			sigterm()
 		}
 		next.ServeHTTP(w, r)
 	}))
@@ -42,14 +49,14 @@ func TestRegisterEndsOnSIGTERMWithTheCommandToContinue(t *testing.T) {
 
 	// The copy never ends, so only the signal ends the command before --timeout.
 	var buf bytes.Buffer
-	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "timeout", "1m")
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "timeout", "10s")
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INTERRUPTED", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
 	assert.Contains(t, got.Error.Message, "air models register was interrupted while registering a version of main.models.qwen.")
-	assert.Contains(t, got.Error.Message, " --idempotency-key key-1 --timeout 1m0s -o json")
+	assert.Contains(t, got.Error.Message, " --idempotency-key key-1 --timeout 10s -o json")
 }
 
 func TestServeEndsOnSIGTERMWithTheCommandToContinue(t *testing.T) {
@@ -64,12 +71,12 @@ func TestServeEndsOnSIGTERMWithTheCommandToContinue(t *testing.T) {
 
 	// The endpoint never becomes ready, so only the signal ends the command before --timeout.
 	var buf bytes.Buffer
-	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true", "timeout", "1m")
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true", "timeout", "10s")
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	var got errorEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INTERRUPTED", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
 	assert.Contains(t, got.Error.Message, "air serve was interrupted while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ")
-	assert.Contains(t, got.Error.Message, " --model-version 4 --watch --timeout 1m0s -o json")
+	assert.Contains(t, got.Error.Message, " --model-version 4 --watch --timeout 10s -o json")
 }

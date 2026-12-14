@@ -444,7 +444,8 @@ func notifyInterrupt(parent context.Context) (context.Context, context.CancelFun
 	return notifySignals(parent, os.Interrupt)
 }
 
-// notifySignals is notifyInterrupt for the first of signals.
+// notifySignals returns a context canceled on the first of signals, and leaves the
+// next one to end the process, as notifyInterrupt describes for Ctrl-C.
 func notifySignals(parent context.Context, signals ...os.Signal) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	sigCh := make(chan os.Signal, 1)

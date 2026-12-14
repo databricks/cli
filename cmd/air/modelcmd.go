@@ -6,13 +6,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"regexp"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -66,12 +65,13 @@ func withCode(code string, retryable bool, err error) error {
 	return &modelError{code: code, retryable: retryable, err: err}
 }
 
-// notifyStop returns a context canceled on the first Ctrl-C or SIGTERM, as
-// notifyInterrupt does for Ctrl-C. SIGTERM is what a canceled CI job, `timeout` and
-// a container that shuts down send. Unhandled, it kills the command before it
-// prints anything, which in JSON mode leaves no command to continue with.
+// notifyStop returns a context canceled on the first signal that asks the CLI to
+// stop, as notifyInterrupt does for Ctrl-C alone. The others are SIGTERM, which a
+// canceled CI job, `timeout` and a container that shuts down send, and the
+// terminal closing. Unhandled, they kill the command before it prints anything,
+// which in JSON mode leaves no error and no command to continue with.
 func notifyStop(parent context.Context) (context.Context, context.CancelFunc) {
-	return notifySignals(parent, os.Interrupt, syscall.SIGTERM)
+	return notifySignals(parent, process.InterruptSignals()...)
 }
 
 // stoppedWaiting returns why a model command stopped waiting, or nil if it didn't.
