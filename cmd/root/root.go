@@ -189,19 +189,29 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		// Set the error so that the CLI exits with a non-zero exit code.
 		err = fmt.Errorf("panic: %v", r)
 
-		// A supported coding agent gets a local pointer to `databricks feedback`
-		// in place of the line for people.
 		stderr := cmd.ErrOrStderr()
-		suggest := agents.ClaimFeedbackNotice(ctx, active)
-		fmt.Fprintf(stderr, "The Databricks CLI unexpectedly had a fatal error.\n")
-		if !suggest {
-			fmt.Fprintf(stderr, "Please report this issue to Databricks in the form of a GitHub issue at:\nhttps://github.com/databricks/cli\n")
-		}
-		fmt.Fprintf(stderr, "\nCLI Version: %s\n\nPanic Payload: %v\n\nStack Trace:\n%s", version, r, string(trace))
-		if suggest {
+		fmt.Fprintf(stderr, `The Databricks CLI unexpectedly had a fatal error.
+Please report this issue to Databricks in the form of a GitHub issue at:
+https://github.com/databricks/cli
+
+CLI Version: %s
+
+Panic Payload: %v
+
+Stack Trace:
+%s`, version, r, string(trace))
+
+		// A supported coding agent also gets the pointer to `databricks feedback`,
+		// after the diagnostic, so that the cache read cannot delay or hide it.
+		if agents.ClaimFeedbackNotice(ctx, active) {
 			fmt.Fprintln(stderr, agents.FeedbackNoticeText)
 		}
 	}()
+
+	// Resolved first, so a panic in the setup below still knows the command.
+	if found, _, findErr := cmd.Find(args); findErr == nil {
+		active = found
+	}
 
 	// Configure a telemetry logger and store it in the context.
 	ctx = telemetry.WithNewLogger(ctx)
@@ -217,9 +227,6 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		args = []string{}
 	}
 	cmd.SetArgs(args)
-	if found, _, findErr := cmd.Find(args); findErr == nil {
-		active = found
-	}
 
 	startTime := time.Now()
 
@@ -262,7 +269,7 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
 	// The error as the command returned it, before the enrichment below.
-	cliDefect := suggestsFeedback(err)
+	failure := suggestsFeedback(err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
@@ -278,10 +285,10 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
 	}
 
-	// A coding agent that hits a CLI defect or an API error gets the pointer to `databricks
+	// A coding agent that hits a CLI defect or a server error gets the pointer to `databricks
 	// feedback` after the diagnostic. It drops the skills hint that is still deferred;
 	// a hint printed before the command ran stays.
-	if cliDefect && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
+	if failure && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
 		fmt.Fprintln(cmd.ErrOrStderr(), agents.FeedbackNoticeText)
 		deferredHint = nil
 	}

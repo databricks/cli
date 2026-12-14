@@ -10,8 +10,9 @@ import (
 )
 
 // FeedbackNoticeText points a coding agent at the feedback command after a CLI
-// defect. It is only a pointer: nothing is sent unless the agent runs the command.
-const FeedbackNoticeText = "To report this CLI failure to Databricks, see `databricks feedback --help`. A report includes your message and workspace, user and CLI metadata."
+// failure. It is only a pointer: nothing is sent unless the agent runs the
+// command, and it asks the user first. A report is sent even with telemetry off.
+const FeedbackNoticeText = "To report this failure to Databricks, ask the user first, then see `databricks feedback --help`. A report includes your message and workspace, user and CLI metadata, even when telemetry is disabled."
 
 // feedbackCommandName names `databricks feedback`, which never suggests itself.
 const feedbackCommandName = "feedback"

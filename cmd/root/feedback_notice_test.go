@@ -73,12 +73,10 @@ func TestFeedbackNoticeForAPIErrors(t *testing.T) {
 		notice bool
 	}{
 		"api 400": {
-			err:    &apierr.APIError{StatusCode: 400, Message: "bad"},
-			notice: true,
+			err: &apierr.APIError{StatusCode: 400, Message: "bad"},
 		},
 		"api 429": {
-			err:    &apierr.APIError{StatusCode: 429, Message: "bad"},
-			notice: true,
+			err: &apierr.APIError{StatusCode: 429, Message: "bad"},
 		},
 		"api 500": {
 			err:    &apierr.APIError{StatusCode: 500, Message: "bad"},
@@ -91,6 +89,12 @@ func TestFeedbackNoticeForAPIErrors(t *testing.T) {
 		"wrapped 500": {
 			err:    fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 500}),
 			notice: true,
+		},
+		"api 400 does not exist": {
+			err: &apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "Cluster 1 does not exist"},
+		},
+		"api 409": {
+			err: &apierr.APIError{StatusCode: 409, ErrorCode: "RESOURCE_ALREADY_EXISTS", Message: "exists"},
 		},
 		"api 401": {
 			err: &apierr.APIError{StatusCode: 401, Message: "bad"},
@@ -117,7 +121,11 @@ func TestFeedbackNoticeForAPIErrors(t *testing.T) {
 			r := runNotice(t, ctx, []string{"clusters"}, func(*cobra.Command) error { return c.err })
 			require.Error(t, r.err)
 			assert.Empty(t, r.stdout)
-			assert.Equal(t, c.notice, strings.HasSuffix(r.stderr, agents.FeedbackNoticeText+"\n"), r.stderr)
+			if c.notice {
+				assert.True(t, strings.HasSuffix(r.stderr, agents.FeedbackNoticeText+"\n"), r.stderr)
+			} else {
+				assert.NotContains(t, r.stderr, "databricks feedback")
+			}
 			assert.LessOrEqual(t, strings.Count(r.stderr, "databricks feedback"), 1)
 		})
 	}
@@ -177,13 +185,17 @@ func TestFeedbackNoticeSkippedWhenIneligible(t *testing.T) {
 	}
 }
 
+// runInvariantWithCache runs a command that fails with an invariant error, as
+// the agent that agentVar detects, with its hint markers in cacheDir.
+func runInvariantWithCache(t *testing.T, cacheDir, agentVar string) noticeRun {
+	ctx := noticeCtx(t, agentVar)
+	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", cacheDir)
+	return runNotice(t, ctx, []string{"clusters"}, func(*cobra.Command) error { return invariant() })
+}
+
 func TestFeedbackNoticeCooldownPerProviderAndExpiry(t *testing.T) {
 	cacheDir := t.TempDir()
-	run := func(agentVar string) noticeRun {
-		ctx := noticeCtx(t, agentVar)
-		ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", cacheDir)
-		return runNotice(t, ctx, []string{"clusters"}, func(*cobra.Command) error { return invariant() })
-	}
+	run := func(agentVar string) noticeRun { return runInvariantWithCache(t, cacheDir, agentVar) }
 	assert.Contains(t, run("CLAUDECODE").stderr, "databricks feedback")
 	// Repeated call within the cooldown: quiet.
 	assert.NotContains(t, run("CLAUDECODE").stderr, "databricks feedback")
@@ -219,12 +231,12 @@ func TestFeedbackNoticeOnPanicKeepsDiagnosticAndStatus(t *testing.T) {
 	assert.Contains(t, r.stderr, "The Databricks CLI unexpectedly had a fatal error.")
 	assert.Contains(t, r.stderr, "Panic Payload: kaboom")
 	assert.Contains(t, r.stderr, "Stack Trace:")
-	assert.NotContains(t, r.stderr, "github.com/databricks/cli\n\nCLI Version")
+	assert.Contains(t, r.stderr, "https://github.com/databricks/cli\n\nCLI Version")
 	assert.True(t, strings.HasSuffix(r.stderr, agents.FeedbackNoticeText+"\n"))
 	assert.Equal(t, 1, strings.Count(r.stderr, "databricks feedback"))
 }
 
-func TestPanicKeepsGitHubLineForPeopleAndInFeedback(t *testing.T) {
+func TestPanicKeepsGitHubLineAndNoNoticeForPeopleAndExcludedCommands(t *testing.T) {
 	for name, c := range map[string]struct {
 		agentVar string
 		args     []string
@@ -235,6 +247,10 @@ func TestPanicKeepsGitHubLineForPeopleAndInFeedback(t *testing.T) {
 		"feedback itself": {
 			agentVar: "CLAUDECODE",
 			args:     []string{"feedback"},
+		},
+		"credential helper": {
+			agentVar: "CLAUDECODE",
+			args:     []string{"auth", "token"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -250,8 +266,6 @@ func TestPanicKeepsGitHubLineForPeopleAndInFeedback(t *testing.T) {
 func TestPlaceholderErrorIsInvariant(t *testing.T) {
 	tree := NewTree(t.Context())
 	tree.Add(CommandSpec{Use: "demo", Short: "demo"})
-	var stderr bytes.Buffer
-	tree.SetErr(&stderr)
 	// Run the placeholder without building it.
 	err := tree.cmd.Commands()[0].RunE(tree.cmd.Commands()[0], nil)
 	require.Error(t, err)

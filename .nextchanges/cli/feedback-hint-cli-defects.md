@@ -1,1 +1,1 @@
-* Point coding agents at `databricks feedback --help` when the CLI hits a panic, an internal error or an API error other than 401, 403 or 404, and reword its description in `databricks --help`. ([#8787](https://github.com/databricks/cli/pull/8787))
+* Point coding agents at `databricks feedback --help`, with a reminder to ask the user first, when the CLI panics or the API returns a server error (5xx), and reword the command's description in `databricks --help`. ([#8787](https://github.com/databricks/cli/pull/8787))
