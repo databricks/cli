@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/variable"
@@ -13,6 +12,7 @@ import (
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/dyn/dynloc"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
@@ -81,8 +81,7 @@ func relativeFile(root, file string) (string, error) {
 	if file == "" {
 		return "", nil
 	}
-	rel, err := filepath.Rel(root, file)
-	return filepath.ToSlash(rel), err
+	return dynloc.RelativePath(root, file)
 }
 
 func newValidateCommand() *cobra.Command {

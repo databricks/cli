@@ -29,8 +29,8 @@ type Origin struct {
 // Provenance is the winning origin of a variable. ReplacedDefault is the bundle
 // default that the winning target override (its default or its lookup) replaced; it is
 // absent when another input wins, since that input did not replace the bundle default.
-// It is the only replaced input the resolver witnesses, so it is a single origin and not
-// a history of everything that lost.
+// Only a replaced bundle default is reported: a bundle lookup that a target default
+// replaces is not, and neither is any other input that lost.
 type Provenance struct {
 	Winner          Origin          `json:"winner"`
 	ReplacedDefault *OriginLocation `json:"replaced_default,omitempty"`
@@ -43,9 +43,11 @@ type OriginLocation struct {
 	Column int    `json:"column"`
 }
 
-// OriginAt returns an origin of the given kind at the location of v, the file whose
-// definition wins when several files define it. Values without a file location get no
-// file coordinates.
+// OriginAt returns an origin of the given kind at the location of v. When several files
+// define a scalar, that is the definition whose value wins. A map or sequence merges the
+// definitions of all files, so it gets the last one merged in, which may hold only part
+// of the value, or none of it when that definition is null. Values without a file
+// location get no file coordinates.
 func OriginAt(kind OriginKind, v dyn.Value) Origin {
 	o := Origin{Kind: kind}
 	locs := v.Locations()

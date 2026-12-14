@@ -330,4 +330,3 @@
 === A bundle without variables has no variable origins
 
 >>> withdir no-variables [CLI] bundle summary -o json --include-locations
-false

@@ -24,4 +24,4 @@ trace diff.py without-flag.json with-flag.json
 rm without-flag.json with-flag.json
 
 title "A bundle without variables has no variable origins"
-trace withdir no-variables $CLI bundle summary -o json --include-locations | jq 'has("__variable_origins")'
+trace withdir no-variables $CLI bundle summary -o json --include-locations | contains.py '!__variable_origins' > LOG.no-variables
