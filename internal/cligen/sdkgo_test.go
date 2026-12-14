@@ -329,6 +329,16 @@ func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
 	return score
 }
 
+// The --json check comes before that of the flags, so on a command with --json, such as
+// ai-search query-index, it gives a float32 flag's field the reason.
+func TestMissingGivesAFloat32FlagsFieldTheReason(t *testing.T) {
+	p := testPlanner()
+	addScore(p, createWidgetWithoutTimestamp())
+	reason := p.missing("request", "compute.CreateWidget", "widgets/v1.CreateWidgetRequest")
+	assert.Equal(t, classicOnly("request field score is a float32 in sdk-go, which rounds "+
+		"some values, such as 0.30000001 to 0.3, and refuses others, such as 1e39"), reason)
+}
+
 func TestPlanKeepsAResponseFloat32(t *testing.T) {
 	p := testPlanner()
 	p.climod.Schemas["widgets/v1.Widget"].Fields["vector"] = &sdkgo.Field{
@@ -596,15 +606,6 @@ func TestPlanReasons(t *testing.T) {
 			name: "a float flag that sdk-go holds in a float32",
 			change: func(p *modularPlanner, m *MethodJSON) {
 				addScore(p, m)
-			},
-			classic: "request field score is a float32 in sdk-go, which rounds some " +
-				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
-		},
-		{
-			name: "a float flag that sdk-go holds in a float32, of a command with --json",
-			change: func(p *modularPlanner, m *MethodJSON) {
-				addScore(p, m)
-				m.CanUseJson = true
 			},
 			classic: "request field score is a float32 in sdk-go, which rounds some " +
 				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
