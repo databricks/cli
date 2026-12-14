@@ -29,6 +29,9 @@ var errInterrupted = errors.New("interrupted")
 // until every planned agent got its tools, so that the auto-updater repairs
 // an install that failed or stopped partway.
 type Installer struct {
+	// Caller is what asks for the install; it must be set. It decides the
+	// consent event and the install event that the install logs.
+	Caller Caller
 	// Plan is what the install does for each agent; see BuildPlan and
 	// PlanGlobal.
 	Plan []AgentPlanItem
@@ -37,15 +40,6 @@ type Installer struct {
 	Options InstallOptions
 	// Rerun is the command that the recovery steps repeat.
 	Rerun InstallInvocation
-	// Occasion is the occasion of the consent event of a global install. A
-	// global install must set it.
-	Occasion protos.AitoolsConsentOccasion
-	// Trigger is the trigger of the install event; empty for `databricks
-	// aitools install`.
-	Trigger protos.AitoolsInstallTrigger
-	// NoInstallEvent skips the install event, which covers `databricks aitools
-	// install` and first installs only: the install of `apps init` sets it.
-	NoInstallEvent bool
 	// Quiet prints nothing; the caller reports the outcomes.
 	Quiet bool
 	// Source is where the skills come from.
@@ -68,6 +62,10 @@ type Result struct {
 // ErrRunLocked while another process holds the run lock. A failure of an agent
 // that the user named, or a run that set up no agent, is an *AgentErrors.
 func (i Installer) Run(ctx context.Context) (Result, error) {
+	occasion, ok := i.Caller.consentOccasion()
+	if !ok {
+		return Result{}, fmt.Errorf("install: unknown caller %d", i.Caller)
+	}
 	switch i.Options.Scope {
 	case ScopeProject:
 		return i.install(ctx)
@@ -75,10 +73,7 @@ func (i Installer) Run(ctx context.Context) (Result, error) {
 	default:
 		return Result{}, fmt.Errorf("install scope %q is neither %s nor %s", i.Options.Scope, ScopeGlobal, ScopeProject)
 	}
-	if i.Occasion == "" {
-		return Result{}, errors.New("a global install needs the occasion of its consent")
-	}
-	storeConsent(ctx, i.Occasion)
+	storeConsent(ctx, occasion)
 	unlock, err := LockRun(ctx)
 	if err != nil {
 		i.logEvent(ctx, nil, err)
@@ -133,10 +128,11 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 
 // logEvent logs the install event of a run that ended with err.
 func (i Installer) logEvent(ctx context.Context, outcomes []AgentOutcome, err error) {
-	if i.NoInstallEvent {
+	trigger, logged := i.Caller.installEvent()
+	if !logged {
 		return
 	}
-	opts := installOpts{Scope: i.Options.Scope, Experimental: i.Options.IncludeExperimental, Trigger: i.Trigger}
+	opts := installOpts{Scope: i.Options.Scope, Experimental: i.Options.IncludeExperimental, Trigger: trigger}
 	logInstallEvent(ctx, i.Plan, opts, ErrorCategory(TopLevelFailure(err)), outcomes)
 }
 

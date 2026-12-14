@@ -110,8 +110,7 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	if t.skip != "" {
 		return installResult{outcome: t.skip}, nil
 	}
-	run := t.global.FirstInstaller(installDeps())
-	run.Occasion = protos.AitoolsConsentOccasionAuthLoginQuestion
+	run := t.global.FirstInstaller(installer.CallerAuthLogin, installDeps())
 	res, err := run.Run(ctx)
 	var names []string
 	for _, o := range res.Outcomes {

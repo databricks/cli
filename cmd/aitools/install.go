@@ -356,13 +356,13 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			auth.WaitAtExit = true
 
 			res, runErr := installer.Installer{
-				Plan:     plan,
-				Options:  opts,
-				Rerun:    rerun,
-				Occasion: protos.AitoolsConsentOccasionInstall,
-				Quiet:    jsonMode,
-				Source:   src,
-				Deps:     installDeps(),
+				Plan:    plan,
+				Options: opts,
+				Rerun:   rerun,
+				Caller:  installer.CallerInstallCommand,
+				Quiet:   jsonMode,
+				Source:  src,
+				Deps:    installDeps(),
 			}.Run(ctx)
 			if errors.Is(runErr, installer.ErrRunLocked) {
 				return runErr

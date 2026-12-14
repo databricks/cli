@@ -20,7 +20,6 @@ import (
 	"github.com/databricks/cli/libs/log/handler"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/skills"
-	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 )
@@ -149,8 +148,7 @@ func installAfterYes(ctx context.Context, offer installer.GlobalPlan) os.Signal 
 // agent got its tools. sigCtx is canceled by Ctrl+C; the spinner and the
 // per-agent table print on ctx.
 func installForLogin(sigCtx, ctx context.Context, offer installer.GlobalPlan) bool {
-	run := offer.FirstInstaller(installDeps())
-	run.Occasion = protos.AitoolsConsentOccasionAuthLoginQuestion
+	run := offer.FirstInstaller(installer.CallerAuthLogin, installDeps())
 	sp := cmdio.NewSpinner(ctx)
 	stopClose := context.AfterFunc(sigCtx, sp.Close)
 	sp.Update("Installing Databricks AI tools for " + joinWithAnd(displayNames(offer.NewAgents())) + "...")

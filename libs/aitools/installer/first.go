@@ -94,22 +94,22 @@ func (p GlobalPlan) NewAgents() []*agents.Agent {
 	return out
 }
 
-// FirstInstaller returns the Installer of the first install of p. It prints
-// nothing and keeps the skills that the user placed or edited. The caller
-// sets Occasion.
-func (p GlobalPlan) FirstInstaller(deps Deps) Installer {
+// FirstInstaller returns the Installer of the first install of p for
+// caller. It prints nothing and keeps the skills that the user placed or
+// edited.
+func (p GlobalPlan) FirstInstaller(caller Caller, deps Deps) Installer {
 	return Installer{
-		Plan: p.Plan,
+		Caller: caller,
+		Plan:   p.Plan,
 		Options: InstallOptions{
 			Scope:                ScopeGlobal,
 			KeepHandPlacedSkills: true,
 			KeepModified:         true,
 		},
-		Rerun:   InstallInvocation{Scope: ScopeGlobal},
-		Trigger: protos.AitoolsInstallTriggerAutoFirstRun,
-		Quiet:   true,
-		Source:  &GitHubManifestSource{},
-		Deps:    deps,
+		Rerun:  InstallInvocation{Scope: ScopeGlobal},
+		Quiet:  true,
+		Source: &GitHubManifestSource{},
+		Deps:   deps,
 	}
 }
 

@@ -375,7 +375,7 @@ func (u *AutoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan)
 // repair makes the first install of plan, or finishes one that stopped
 // partway, under the run lock of the auto-updater.
 func (u *AutoUpdater) repair(ctx context.Context, plan GlobalPlan) (autoResult, error) {
-	res, err := plan.FirstInstaller(u.deps).install(ctx)
+	res, err := plan.FirstInstaller(callerAutoUpdater, u.deps).install(ctx)
 	var names []string
 	for _, o := range res.Outcomes {
 		if o.Status == OutcomeInstalled {

@@ -88,11 +88,10 @@ func TestInstallerRunStoresTheConsent(t *testing.T) {
 			}
 			var during consent.Status
 			_, err := Installer{
-				Plan:           skillsPlan(),
-				Options:        InstallOptions{Scope: tc.scope},
-				Occasion:       protos.AitoolsConsentOccasionAuthLoginQuestion,
-				NoInstallEvent: true,
-				Quiet:          true,
+				Plan:    skillsPlan(),
+				Options: InstallOptions{Scope: tc.scope},
+				Caller:  CallerAuthLogin,
+				Quiet:   true,
 				Deps: fakeSkillsInstall(func(ctx context.Context) error {
 					s, err := consent.Load(ctx)
 					require.NoError(t, err)
@@ -120,10 +119,10 @@ func TestInstallerRunFailsAtOnceWhileTheRunLockIsHeld(t *testing.T) {
 	t.Cleanup(unlock)
 
 	_, err := Installer{
-		Plan:     skillsPlan(),
-		Options:  InstallOptions{Scope: ScopeGlobal},
-		Occasion: protos.AitoolsConsentOccasionInstall,
-		Quiet:    true,
+		Plan:    skillsPlan(),
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Caller:  CallerInstallCommand,
+		Quiet:   true,
 		Deps: fakeSkillsInstall(func(context.Context) error {
 			t.Error("installed while another process holds the run lock")
 			return nil
@@ -144,9 +143,8 @@ func TestInstallerRunFailsAtOnceWhileTheRunLockIsHeld(t *testing.T) {
 	assert.Equal(t, 1, installEvents)
 }
 
-// Run rejects a global install without the occasion of its consent, and a
-// scope it does not know.
-func TestInstallerRunNeedsAScopeAndAnOccasion(t *testing.T) {
+// Run rejects an install without its caller, and a scope it does not know.
+func TestInstallerRunNeedsACallerAndAScope(t *testing.T) {
 	ctx := installerTestContext(t)
 	deps := fakeSkillsInstall(func(context.Context) error {
 		t.Error("installed")
@@ -155,7 +153,9 @@ func TestInstallerRunNeedsAScopeAndAnOccasion(t *testing.T) {
 
 	_, err := Installer{Plan: skillsPlan(), Options: InstallOptions{Scope: ScopeGlobal}, Deps: deps}.Run(ctx)
 	assert.Error(t, err)
-	_, err = Installer{Plan: skillsPlan(), Occasion: protos.AitoolsConsentOccasionInstall, Deps: deps}.Run(ctx)
+	_, err = Installer{Plan: skillsPlan(), Options: InstallOptions{Scope: ScopeProject}, Deps: deps}.Run(ctx)
+	assert.Error(t, err)
+	_, err = Installer{Plan: skillsPlan(), Caller: CallerInstallCommand, Deps: deps}.Run(ctx)
 	assert.Error(t, err)
 }
 
@@ -177,11 +177,10 @@ func TestInstallerRunRecordsAFirstInstall(t *testing.T) {
 			ctx := installerTestContext(t)
 			var during consent.State
 			res, err := Installer{
-				Plan:           skillsPlan(),
-				Options:        InstallOptions{Scope: ScopeGlobal},
-				Occasion:       protos.AitoolsConsentOccasionInstall,
-				NoInstallEvent: true,
-				Quiet:          true,
+				Plan:    skillsPlan(),
+				Options: InstallOptions{Scope: ScopeGlobal},
+				Caller:  CallerAppsInit,
+				Quiet:   true,
 				Deps: fakeSkillsInstall(func(ctx context.Context) error {
 					var err error
 					during, err = consent.Load(ctx)
@@ -210,12 +209,11 @@ func TestInstallerRunRecordsNoFirstInstallOverAnInstallation(t *testing.T) {
 	require.NoError(t, SaveState(dir, &InstallState{SchemaVersion: CurrentSchemaVersion, Skills: map[string]string{"databricks-sql": "0.1.0"}}))
 
 	res, err := Installer{
-		Plan:           skillsPlan(),
-		Options:        InstallOptions{Scope: ScopeGlobal},
-		Occasion:       protos.AitoolsConsentOccasionInstall,
-		NoInstallEvent: true,
-		Quiet:          true,
-		Deps:           fakeSkillsInstall(func(context.Context) error { return errors.New("disk full") }),
+		Plan:    skillsPlan(),
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Caller:  CallerAppsInit,
+		Quiet:   true,
+		Deps:    fakeSkillsInstall(func(context.Context) error { return errors.New("disk full") }),
 	}.Run(ctx)
 	assert.Error(t, err)
 
@@ -224,4 +222,58 @@ func TestInstallerRunRecordsNoFirstInstallOverAnInstallation(t *testing.T) {
 	s, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.False(t, s.Installing)
+}
+
+// The caller of an install decides the consent event and the install event
+// that the install logs.
+func TestInstallerRunLogsTheEventsOfItsCaller(t *testing.T) {
+	type events struct {
+		Consents []protos.AitoolsConsentOccasion
+		Triggers []protos.AitoolsInstallTrigger
+	}
+	for _, tc := range []struct {
+		name   string
+		caller Caller
+		want   events
+	}{
+		{
+			name:   "aitools install",
+			caller: CallerInstallCommand,
+			want:   events{Consents: []protos.AitoolsConsentOccasion{protos.AitoolsConsentOccasionInstall}, Triggers: []protos.AitoolsInstallTrigger{""}},
+		},
+		{
+			name:   "auth login",
+			caller: CallerAuthLogin,
+			want:   events{Consents: []protos.AitoolsConsentOccasion{protos.AitoolsConsentOccasionAuthLoginQuestion}, Triggers: []protos.AitoolsInstallTrigger{protos.AitoolsInstallTriggerAutoFirstRun}},
+		},
+		{
+			// apps init logs no install event.
+			name:   "apps init",
+			caller: CallerAppsInit,
+			want:   events{Consents: []protos.AitoolsConsentOccasion{protos.AitoolsConsentOccasionAppsInitQuestion}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := installerTestContext(t)
+			_, err := Installer{
+				Caller:  tc.caller,
+				Plan:    skillsPlan(),
+				Options: InstallOptions{Scope: ScopeGlobal},
+				Quiet:   true,
+				Deps:    fakeSkillsInstall(func(context.Context) error { return nil }),
+			}.Run(ctx)
+			require.NoError(t, err)
+
+			var got events
+			for _, e := range telemetry.BufferedEvents(ctx) {
+				if e.AitoolsConsentEvent != nil {
+					got.Consents = append(got.Consents, e.AitoolsConsentEvent.Occasion)
+				}
+				if e.AitoolsInstallEvent != nil {
+					got.Triggers = append(got.Triggers, e.AitoolsInstallEvent.Trigger)
+				}
+			}
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
