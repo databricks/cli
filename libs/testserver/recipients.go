@@ -113,8 +113,24 @@ func (s *Server) activationWorkspace(token string) *FakeWorkspace {
 	return nil
 }
 
+// activationToken returns the token of the activation link that a request names, by its token
+// or by the whole link, which ends in "?<token>". The classic SDK sends a link unescaped in the
+// path and then appends "?" and its own query, so the token starts the query string. The
+// backend is assumed to read such a link the same way.
+func activationToken(req Request) string {
+	value := req.Vars["activation_url"]
+	if _, token, ok := strings.Cut(value, "?"); ok {
+		return token
+	}
+	if strings.Contains(value, "/") && req.URL.RawQuery != "" {
+		token, _, _ := strings.Cut(req.URL.RawQuery, "?")
+		return token
+	}
+	return value
+}
+
 func (s *Server) RecipientActivationUrlInfo(req Request) Response {
-	token := req.Vars["activation_url"]
+	token := activationToken(req)
 	if s.activationWorkspace(token) == nil {
 		return activationTokenNotFound(token)
 	}
@@ -122,7 +138,7 @@ func (s *Server) RecipientActivationUrlInfo(req Request) Response {
 }
 
 func (s *Server) RecipientRetrieveToken(req Request) Response {
-	token := req.Vars["activation_url"]
+	token := activationToken(req)
 	workspace := s.activationWorkspace(token)
 	if workspace == nil {
 		return activationTokenNotFound(token)

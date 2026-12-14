@@ -1,6 +1,10 @@
 
 >>> [CLI] recipient-activation get-activation-url-info [ACTIVATION_TOKEN]
 
+=== the activation URL, which the command takes as well as its token
+
+>>> [CLI] recipient-activation get-activation-url-info [DATABRICKS_URL]/delta_sharing/retrieve_config.html?[ACTIVATION_TOKEN]
+
 === a token that names no activation link
 
 >>> musterr [CLI] recipient-activation get-activation-url-info unknown-token
@@ -12,6 +16,13 @@ Error: Activation token unknown-token does not exist or was already used.
 {
   "method": "GET",
   "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/[ACTIVATION_TOKEN]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation_info/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html",
+  "q": {
+    "[ACTIVATION_TOKEN]?": ""
+  }
 }
 {
   "method": "GET",

@@ -158,8 +158,9 @@ func (s *FakeWorkspace) applyPendingEnforcement(clusterID string) {
 // being compliant. Callers must hold the workspace lock.
 func (s *FakeWorkspace) clusterCompliance(cluster compute.ClusterDetails) compute.ClusterCompliance {
 	compliance := compute.ClusterCompliance{
-		ClusterId:       cluster.ClusterId,
-		IsCompliant:     true,
+		ClusterId:   cluster.ClusterId,
+		IsCompliant: true,
+		// Sent also when false, so that a cluster that doesn't comply says so.
 		ForceSendFields: []string{"IsCompliant"},
 	}
 	if pending, ok := s.clusterPendingEnforcements[cluster.ClusterId]; ok {

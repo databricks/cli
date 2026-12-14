@@ -11,9 +11,9 @@
 >>> musterr [CLI] recipient-activation retrieve-token [ACTIVATION_TOKEN]
 Error: Activation token [ACTIVATION_TOKEN] does not exist or was already used.
 
-=== a token that expires
+=== a token that expires, given by its whole activation URL
 
->>> [CLI] recipient-activation retrieve-token [EXPIRING_ACTIVATION_TOKEN]
+>>> [CLI] recipient-activation retrieve-token [DATABRICKS_URL]/delta_sharing/retrieve_config.html?[EXPIRING_ACTIVATION_TOKEN]
 {
   "bearerToken": "bearer-[UUID][2]",
   "endpoint": "[DATABRICKS_URL]/api/2.0/delta-sharing/metastores/[UUID][1]",
@@ -34,5 +34,8 @@ Error: Activation token [ACTIVATION_TOKEN] does not exist or was already used.
 }
 {
   "method": "GET",
-  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/[EXPIRING_ACTIVATION_TOKEN]"
+  "path": "/api/2.1/unity-catalog/public/data_sharing_activation/http:/[DATABRICKS_HOST]/delta_sharing/retrieve_config.html",
+  "q": {
+    "[EXPIRING_ACTIVATION_TOKEN]?": ""
+  }
 }
