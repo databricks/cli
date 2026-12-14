@@ -6,5 +6,6 @@ trace $CLI statement-execution-v2 execute-statement $TEST_DEFAULT_WAREHOUSE_ID -
 title "a warehouse that doesn't exist"
 trace musterr $CLI statement-execution-v2 execute-statement missing-warehouse "SELECT 1"
 
+# KD-20: the request body also holds the path parameter warehouse_id.
 title "Recorded requests"
-trace print_requests.py --get //sql/warehouses
+trace print_requests.py --get //sql/warehouses &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

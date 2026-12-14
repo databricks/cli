@@ -3,8 +3,9 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI statement-execution-v2 get-result-data $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID 0
 
+# KD-1: the text of a 404 with an empty body.
 title "a chunk that the result doesn't have"
-trace musterr $CLI statement-execution-v2 get-result-data $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID 1
+trace musterr $CLI statement-execution-v2 get-result-data $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID 1 &> out.missing-chunk.$DATABRICKS_CLI_GO_SDK.txt
 
 title "a chunk index that isn't an integer"
 trace musterr $CLI statement-execution-v2 get-result-data $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID first

@@ -1,0 +1,27 @@
+
+>>> print_requests.py --get //sql/warehouses
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements",
+  "body": {
+    "statement": "SELECT 1",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements",
+  "body": {
+    "statement": "SELECT 2",
+    "wait_timeout": "0s",
+    "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/missing-warehouse/statements",
+  "body": {
+    "statement": "SELECT 1",
+    "warehouse_id": "missing-warehouse"
+  }
+}

@@ -26,13 +26,7 @@
 
 === a statement that doesn't exist
 
->>> musterr [CLI] statement-execution-v2 get-statement-result [TEST_DEFAULT_WAREHOUSE_ID] missing-statement
-Error: Not Found
-
 === a statement that another warehouse ran
-
->>> musterr [CLI] statement-execution-v2 get-statement-result [OTHER_WAREHOUSE_ID] statement-1
-Error: Not Found
 
 === Recorded requests
 

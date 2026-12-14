@@ -202,7 +202,11 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if len(fields) == 0 {
+	// The server takes id from the path, so an id in the body, which the modular Go SDK
+	// sends, updates nothing.
+	_, setsDisplayName := fields["display_name"]
+	_, setsConfig := fields["config"]
+	if !setsDisplayName && !setsConfig {
 		return Response{
 			StatusCode: http.StatusBadRequest,
 			Body: map[string]string{

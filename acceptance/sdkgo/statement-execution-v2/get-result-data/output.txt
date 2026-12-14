@@ -10,9 +10,6 @@
 
 === a chunk that the result doesn't have
 
->>> musterr [CLI] statement-execution-v2 get-result-data [TEST_DEFAULT_WAREHOUSE_ID] statement-1 1
-Error: Not Found
-
 === a chunk index that isn't an integer
 
 >>> musterr [CLI] statement-execution-v2 get-result-data [TEST_DEFAULT_WAREHOUSE_ID] statement-1 first

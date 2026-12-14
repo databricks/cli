@@ -6,8 +6,9 @@ trace $CLI statement-execution-v2 cancel-statement $TEST_DEFAULT_WAREHOUSE_ID $S
 title "a warehouse that doesn't exist"
 trace musterr $CLI statement-execution-v2 cancel-statement missing-warehouse $STATEMENT_ID
 
+# KD-20: the request body also holds the path parameters warehouse_id and statement_id.
 title "Recorded requests"
-trace print_requests.py --get //sql/warehouses
+trace print_requests.py --get //sql/warehouses &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
 
 title "The state of the statement after the cancel"
 trace $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID | jq .status.state

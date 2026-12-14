@@ -12,5 +12,6 @@ trace musterr $CLI notification-destinations update $DESTINATION_ID --json '{}'
 title "a config of another destination type"
 trace musterr $CLI notification-destinations update $DESTINATION_ID --json '{"config": {"slack": {"url": "https://hooks.slack.test/services/T0/B0/secret"}}}'
 
+# KD-20: the request body also holds the path parameter id.
 title "Recorded requests"
-trace print_requests.py --get //notification-destinations
+trace print_requests.py --get //notification-destinations &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

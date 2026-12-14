@@ -9,18 +9,6 @@ Error: Resource sql.GetWarehouseResponse not found: missing-warehouse
 
 === Recorded requests
 
->>> print_requests.py --get //sql/warehouses
-{
-  "method": "POST",
-  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements/statement-1/cancel",
-  "body": {}
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/sql/warehouses/missing-warehouse/statements/statement-1/cancel",
-  "body": {}
-}
-
 === The state of the statement after the cancel
 
 >>> [CLI] statement-execution-v2 get-statement-result [TEST_DEFAULT_WAREHOUSE_ID] statement-1

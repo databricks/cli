@@ -1,0 +1,44 @@
+
+>>> print_requests.py --get //notification-destinations
+{
+  "method": "PATCH",
+  "path": "/api/2.0/notification-destinations/[UUID]",
+  "body": {
+    "display_name": "Escalation",
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/notification-destinations/[UUID]",
+  "body": {
+    "config": {
+      "email": {
+        "addresses": [
+          "oncall@example.test",
+          "lead@example.test"
+        ]
+      }
+    },
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/notification-destinations/[UUID]",
+  "body": {
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/notification-destinations/[UUID]",
+  "body": {
+    "config": {
+      "slack": {
+        "url": "https://hooks.slack.test/services/T0/B0/secret"
+      }
+    },
+    "id": "[UUID]"
+  }
+}

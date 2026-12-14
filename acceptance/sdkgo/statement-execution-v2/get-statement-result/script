@@ -5,11 +5,13 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID $STATEMENT_ID
 
+# KD-1: the text of a 404 with an empty body.
 title "a statement that doesn't exist"
-trace musterr $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID missing-statement
+trace musterr $CLI statement-execution-v2 get-statement-result $TEST_DEFAULT_WAREHOUSE_ID missing-statement &> out.missing.$DATABRICKS_CLI_GO_SDK.txt
 
+# KD-1: the text of a 404 with an empty body.
 title "a statement that another warehouse ran"
-trace musterr $CLI statement-execution-v2 get-statement-result $OTHER_WAREHOUSE_ID $STATEMENT_ID
+trace musterr $CLI statement-execution-v2 get-statement-result $OTHER_WAREHOUSE_ID $STATEMENT_ID &> out.other-warehouse.$DATABRICKS_CLI_GO_SDK.txt
 
 title "Recorded requests"
 trace print_requests.py --get //sql/warehouses

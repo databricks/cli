@@ -1,0 +1,12 @@
+
+>>> print_requests.py --get //sql/warehouses
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/[TEST_DEFAULT_WAREHOUSE_ID]/statements/statement-1/cancel",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sql/warehouses/missing-warehouse/statements/statement-1/cancel",
+  "body": {}
+}
