@@ -101,7 +101,11 @@ func slowServer(t *testing.T, first, rest time.Duration, fsys fs.FS) {
 	t.Cleanup(func() {
 		HTTPClient = oldClient
 		transport.CloseIdleConnections()
-		_ = server.Close()
+		// Shutdown waits for a handler that still sleeps, which Close does
+		// not: a call that timed out returns before the server answers, and
+		// the bubble must not end with the handler still running. t.Context
+		// is canceled before cleanups run, so the wait must not depend on it.
+		_ = server.Shutdown(context.WithoutCancel(t.Context()))
 	})
 	t.Setenv("DATABRICKS_SKILLS_BASE_URL", "http://skills.test")
 	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
@@ -140,16 +144,19 @@ func (l *pipeListener) Close() error {
 
 func (l *pipeListener) Addr() net.Addr { return pipeAddr{} }
 
-func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) {
+func (l *pipeListener) dial(ctx context.Context, _, _ string) (_ net.Conn, err error) {
 	server, client := net.Pipe()
 	select {
 	case l.conns <- server:
 		return client, nil
 	case <-l.closed:
-		return nil, net.ErrClosed
+		err = net.ErrClosed
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		err = ctx.Err()
 	}
+	server.Close()
+	client.Close()
+	return nil, err
 }
 
 type pipeAddr struct{}
@@ -191,10 +198,12 @@ func TestChainOldCatalogRefreshesWithASlowFirstAnswer(t *testing.T) {
 		require.NoError(t, c.cache.putCatalog(fetchedAt(release("1.0.0"), t0)))
 		*now = t0.Add(catalogLongWaitAfter)
 
+		start := time.Now()
 		cat, err := c.Catalog(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, "1.2.0", cat.Version)
 		assert.False(t, cat.Stale, cat.Reason)
+		assert.Equal(t, 2*delay, time.Since(start), "both requests are answered, within liveBudget")
 		cached, ok := c.cache.Latest()
 		require.True(t, ok)
 		assert.Equal(t, "1.2.0", cached.Version)
