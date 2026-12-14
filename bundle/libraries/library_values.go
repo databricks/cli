@@ -11,7 +11,9 @@ import (
 // for_each_task and of cluster libraries, the environment dependencies of jobs and of
 // pipelines, and (codeSources) the code_source_path of AI Runtime tasks (also nested).
 // Empty values are not visited. It stops at the first error fn returns.
-func visitLibraryValues(r *config.Resources, codeSources bool, fn func(p *structpath.PathNode, s *string) error) error {
+// fn receives the check that tells whether the value is a local file: [IsEnvironmentDependencyLocal]
+// for environment dependencies, [IsLibraryLocal] for the others.
+func visitLibraryValues(r *config.Resources, codeSources bool, fn func(p *structpath.PathNode, s *string, isLocal func(string) bool) error) error {
 	v := &libraryValues{fn: fn}
 	r.IterateTaskLibraries(false, v.wheels)
 	r.IterateTaskLibraries(false, v.jars)
@@ -30,13 +32,17 @@ func visitLibraryValues(r *config.Resources, codeSources bool, fn func(p *struct
 
 // libraryValues visits library path values with fn until it returns an error.
 type libraryValues struct {
-	fn  func(p *structpath.PathNode, s *string) error
+	fn  func(p *structpath.PathNode, s *string, isLocal func(string) bool) error
 	err error
 }
 
 func (v *libraryValues) value(p *structpath.PathNode, s *string) bool {
+	return v.check(p, s, IsLibraryLocal)
+}
+
+func (v *libraryValues) check(p *structpath.PathNode, s *string, isLocal func(string) bool) bool {
 	if v.err == nil && *s != "" {
-		v.err = v.fn(p, s)
+		v.err = v.fn(p, s, isLocal)
 	}
 	return v.err == nil
 }
@@ -61,7 +67,7 @@ func (v *libraryValues) jars(p *structpath.PathNode, libs *[]compute.Library) bo
 
 func (v *libraryValues) dependencies(p *structpath.PathNode, deps *[]string) bool {
 	for i := range *deps {
-		if (*deps)[i] != "" && !v.value(structpath.NewIndex(p, i), &(*deps)[i]) {
+		if (*deps)[i] != "" && !v.check(structpath.NewIndex(p, i), &(*deps)[i], IsEnvironmentDependencyLocal) {
 			return false
 		}
 	}
