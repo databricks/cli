@@ -216,7 +216,9 @@ func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error
 		}
 		varyEnv = append(varyEnv, v+"="+value)
 	}
-	cacheDir := filepath.Join(f.buildDir, name)
+	// Under a directory of their own, so a fixture's name can't collide with what else is in
+	// the build directory (the harness before fixtures left a "selection" binary there).
+	cacheDir := filepath.Join(f.buildDir, "fixtures", name)
 	if len(varyEnv) > 0 {
 		key += "[" + strings.Join(varyEnv, ",") + "]"
 		// The values may not be valid in a path, e.g. UV_PYTHON=/usr/bin/python3.

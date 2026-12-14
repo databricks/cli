@@ -27,7 +27,7 @@ environment of the `go test` process, `TESTROOT` (the `acceptance` directory) an
 `acceptance/bin` on `PATH`. It has no network sandbox. These variables tell it where to
 put things and what to export:
 
-- `FIXTURE_CACHE_DIR`: the fixture's cache directory, `acceptance/build/<os>_<arch>/<name>`
+- `FIXTURE_CACHE_DIR`: the fixture's cache directory, `acceptance/build/<os>_<arch>/fixtures/<name>`
   (one per `Vary` value). It is kept between runs, so put the artifacts there and reuse
   what an earlier run left: a download that is already there, or a binary that `go build`
   finds up to date and does not link again. Write a file you replace (rather than

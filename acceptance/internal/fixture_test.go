@@ -79,6 +79,21 @@ func TestFixturesUnknownConfigKey(t *testing.T) {
 	assert.ErrorContains(t, err, `fixture "typo": unknown keys in fixture.toml: [Varies]`)
 }
 
+func TestFixturesBuildDirWithSameName(t *testing.T) {
+	srcDir := t.TempDir()
+	writeFixture(t, srcDir, "selection", `echo "OUT=$FIXTURE_CACHE_DIR" >> "$FIXTURE_ENV"`, "")
+	buildDir := t.TempDir()
+	// A file with the fixture's name, as the harness before fixtures left it.
+	require.NoError(t, os.WriteFile(filepath.Join(buildDir, "selection"), []byte("binary"), 0o755))
+	f := NewFixtures(t.Context(), srcDir, buildDir, os.Environ())
+	defer f.Close()
+
+	inst, err := f.Start("selection", []string{})
+	require.NoError(t, err)
+	_, err = inst.Wait(t.Context())
+	require.NoError(t, err)
+}
+
 func TestFixturesExportNativePaths(t *testing.T) {
 	srcDir := t.TempDir()
 	// Only the separators change: a trailing one is kept, so "${P}name" stays inside the directory.
@@ -91,7 +106,7 @@ func TestFixturesExportNativePaths(t *testing.T) {
 	require.NoError(t, err)
 	exports, err := inst.Wait(t.Context())
 	require.NoError(t, err)
-	out := filepath.Join(buildDir, "paths")
+	out := filepath.Join(buildDir, "fixtures", "paths")
 	assert.Equal(t, []string{"P=" + filepath.Join(out, "x") + string(filepath.Separator), "V=a/b"}, exports.Env)
 	assert.Equal(t, []string{filepath.Join(out, "bin")}, exports.Path)
 }
