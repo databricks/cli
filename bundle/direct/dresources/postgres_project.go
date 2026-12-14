@@ -172,7 +172,7 @@ func (*ResourcePostgresProject) IDFromState(config *PostgresProjectState) string
 
 // Creation reads the create time from the remote state.
 func (*ResourcePostgresProject) Creation(remote *PostgresProjectRemote) Creation {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: "", ThisDeploy: false}
 }
 
 // UseFound stands in for the create operation that DoCreate waits on, which a project found after a

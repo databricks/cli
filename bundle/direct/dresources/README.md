@@ -4,7 +4,7 @@
 
  - See adapter.go on what methods are needed and what constraints are present.
  - Return SDK errors directly, no need to wrap them. Things like current operation, resource key, id are already added by the caller and will be part of the error message.
- - Although the arguments to resource methods like DoCreate are pointers, they are never nil, so nil checks are not needed. The passed id argument is never empty string.
+ - Although the arguments to resource methods like DoCreate are pointers, they are never nil, so nil checks are not needed. The exception is OverrideChangeDesc's remoteState, which is nil when the resource is in state but missing remotely (see adapter.go). The passed id argument is never empty string.
  - When returning id from DoCreate() and from DoUpdateWithID() there is no need to check that returned id is non-empty, this will be done by the framework and converted to error.
    An exception could be made if default error message lacks the necessary context.
  - The arguments point to actual struct that will be persisted in state, any changes to it will affect what is stored in state. Usually there is no need to change it, but if there is, there should always be detailed explanation.
@@ -46,16 +46,19 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
  - If the create is idempotent (a PUT, or setting the desired value), return the error wrapped with `retrySafe(err)`; the framework repeats the request on transient errors.
  - If the bundle chooses the name and the API keeps it unique, implement `IDFromState` and `Creation`, which reads the create time, and for Unity Catalog the creator (`HasCreator`), from the remote state. The framework reads the resource at `IDFromState(newState)`, uses it if it was created after the first request (and, with `HasCreator`, by the deploying user), and repeats the request while the resource is missing. Without a create time, a found resource could predate the deploy, so such a resource cannot recover this way.
  - If the remote state lacks the create time (it comes from another read), or the backend assigns the ID but the name is still unique (a dashboard's path), implement `FindCreated` instead of `Creation`: it does the lookup and returns the ID, the remote state and the creation.
+ - If the create request marks the resource as this deploy's, `FindCreated` looks it up by that mark and returns `Creation.ThisDeploy`, which replaces the create-time check. Jobs and pipelines carry the deployment history deployment and version (deployment_recovery.go); they recover only with deployment history on, and when no other job (for a pipeline, no other pipeline) that the plan creates or updates has the same name. A name the plan cannot resolve yet turns recovery off for its whole type. Where a repeated create is not rejected for a resource that exists (job names are not unique), implement `RepeatMayDuplicate`: the framework then repeats the request at most once, after a second lookup.
  - Wrap errors from the steps of DoCreate other than an uncertain create request with `knownOutcome(err)`: a step after the create request succeeded (waits for the create operation, a publish, a setting the request cannot carry), or one before it was sent (creating a folder). The framework returns them as is and does not start recovery.
  - If DoCreate does more after its create request, implement `UseFound` to do it for a resource the framework found.
 
 A successful create records the ID `DoCreate` returns. A recovered resource is recorded under the ID `FindCreated` returns, or `IDFromState` of the remote state read back, which is the config's name as the backend stores it (Unity Catalog lowercases names).
 
-`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do neither, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
+`TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do none of these, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
 
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.
+
+If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
 
 ## Slice ordering: KeyedSlices
 

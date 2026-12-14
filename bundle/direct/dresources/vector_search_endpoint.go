@@ -97,7 +97,7 @@ func (*ResourceVectorSearchEndpoint) IDFromState(config *vectorsearch.CreateEndp
 // TEMPORARILY_UNAVAILABLE after it has created the endpoint; an older endpoint (another user's, or
 // the old one of a recreate that is still being deleted) keeps failing the deploy.
 func (*ResourceVectorSearchEndpoint) Creation(remote *VectorSearchEndpointRemote) Creation {
-	return Creation{Time: unixMilliTime(remote.CreationTimestamp), HasCreator: false, By: ""}
+	return Creation{Time: unixMilliTime(remote.CreationTimestamp), HasCreator: false, By: "", ThisDeploy: false}
 }
 
 func (r *ResourceVectorSearchEndpoint) WaitAfterCreate(ctx context.Context, id string, config *vectorsearch.CreateEndpoint) (*VectorSearchEndpointRemote, error) {

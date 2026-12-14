@@ -180,7 +180,7 @@ func (*ResourcePostgresRole) IDFromState(config *PostgresRoleState) string {
 
 // Creation reads the create time from the remote state.
 func (*ResourcePostgresRole) Creation(remote *PostgresRoleRemote) Creation {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: "", ThisDeploy: false}
 }
 
 func (r *ResourcePostgresRole) DoUpdate(ctx context.Context, id string, config *PostgresRoleState, entry *PlanEntry) (*PostgresRoleRemote, error) {

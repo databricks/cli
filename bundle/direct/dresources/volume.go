@@ -73,7 +73,7 @@ func (r *ResourceVolume) DoCreate(ctx context.Context, config *VolumeState) (str
 // Creation reads the create time and creator from the volume; its full name is unique in the
 // metastore.
 func (*ResourceVolume) Creation(remote *catalog.VolumeInfo) Creation {
-	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy, ThisDeploy: false}
 }
 
 // See schemaForceSend. Verified against a real workspace: {"comment": ""} clears it.

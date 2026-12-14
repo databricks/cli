@@ -72,7 +72,7 @@ func (r *ResourceSchema) DoCreate(ctx context.Context, config *SchemaState) (str
 // Creation reads the create time and creator from the schema; its full name is unique in the
 // metastore.
 func (*ResourceSchema) Creation(remote *catalog.SchemaInfo) Creation {
-	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy}
+	return Creation{Time: unixMilliTime(remote.CreatedAt), HasCreator: true, By: remote.CreatedBy, ThisDeploy: false}
 }
 
 // UC drops a field the payload omits, so a value the config stops declaring never

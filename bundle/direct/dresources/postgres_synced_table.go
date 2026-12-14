@@ -146,7 +146,7 @@ func (*ResourcePostgresSyncedTable) IDFromState(config *PostgresSyncedTableState
 
 // Creation reads the create time from the remote state.
 func (*ResourcePostgresSyncedTable) Creation(remote *PostgresSyncedTableRemote) Creation {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: ""}
+	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: "", ThisDeploy: false}
 }
 
 func (r *ResourcePostgresSyncedTable) DoDelete(ctx context.Context, id string, _ *PostgresSyncedTableState) error {
