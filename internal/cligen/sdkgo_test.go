@@ -633,6 +633,17 @@ func TestPlanReasons(t *testing.T) {
 				"and float32 in sdk-go",
 		},
 		{
+			// walk can't see the classic int, so --json gives the float32's reason, which
+			// fits it too: the classic int refuses 0.30000001, which sdk-go rounds.
+			name: "an integer flag that sdk-go holds in a float32, of a command with --json",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m).Entity = &EntityJSON{IsInt: true}
+				m.CanUseJson = true
+			},
+			classic: "request field score is a float32 in sdk-go, which rounds some " +
+				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
+		},
+		{
 			name: "a float32 of a message that only --json sets",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				p.climod.Schemas["widgets/v1.Spec"] = &sdkgo.Schema{
