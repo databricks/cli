@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -113,7 +114,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// Wait for any active Bubble Tea programs to finish and restore terminal state
 		cmdio.Wait(cmd.Context())
 
-		// On the first run of a new CLI version, install Databricks AI tools.
+		// Install or update Databricks AI tools when a daily or new-version check is due.
 		// Cobra runs post-run hooks only when the command succeeded.
 		if autoinstall.Run != nil {
 			sig := autoinstall.Run(cmd)
@@ -254,6 +255,8 @@ Stack Trace:
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
+		err = sdkgo.UnwrapTransportError(err)
+		err = sdkgo.DescribeAPIError(err)
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
 			cfg := cmdctx.ConfigUsed(cmd.Context())

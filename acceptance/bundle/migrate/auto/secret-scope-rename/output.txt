@@ -5,7 +5,7 @@
 
 === Rename the secret scope (a provided id field) and plan: the plan migrates in memory only
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -q
 Warn: migration to direct: secret_scopes.foo: name differs between config ("test-scope-[UNIQUE_NAME]-renamed") and terraform state ("test-scope-[UNIQUE_NAME]"); this resource will be recreated.
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 recreate secret_scopes.foo
@@ -33,7 +33,7 @@ test-scope-[UNIQUE_NAME]-renamed
 
 === Plan again on direct: the scope now matches config, so the plan is a clean no-op
 
->>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan
+>>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === The state after the deploy records the scope's name and id

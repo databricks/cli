@@ -12,5 +12,6 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update volumes.foo
+  ~ comment: "comment1" → "comment2"
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
