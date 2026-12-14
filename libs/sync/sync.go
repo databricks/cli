@@ -240,8 +240,8 @@ func (s *Sync) GetFileList(ctx context.Context) ([]fileset.File, error) {
 	return selectFiles(ctx, s.fileList, s.ProtectedPaths)
 }
 
-// selectFiles lists the files a sync uploads. [ContentHash] calls it too, so
-// the hash covers the same files as the sync.
+// selectFiles lists the local files a sync considers: the file list minus
+// protected paths. [ContentHash] starts from the same list.
 func selectFiles(ctx context.Context, fileList *FileList, protected []string) ([]fileset.File, error) {
 	files, err := fileList.Files(ctx)
 	if err != nil {
