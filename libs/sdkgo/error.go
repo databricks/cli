@@ -3,14 +3,14 @@ package sdkgo
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 
-	cliauth "github.com/databricks/cli/libs/auth"
-	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common"
@@ -27,32 +27,40 @@ type describedError struct {
 func (e *describedError) Error() string { return e.msg }
 func (e *describedError) Unwrap() error { return e.err }
 
-// formatCommandError gives the error of a modular command's RunE the text that the
-// classic SDK gives the same failure (see classicError). When that text is empty, it
-// describes the error by its status, error_code and request, as describeEmptyAPIError in
-// cmd/root does. With a config on ctx, it adds the auth guidance to a 401 or 403.
-func formatCommandError(ctx context.Context, err error) error {
-	if err == nil {
-		return nil
+// DescribeAPIError gives an API error of the modular Go SDK (github.com/databricks/sdk-go)
+// the text that the classic SDK gives the same response (see classicAPIError), or, when
+// that text is empty, the description of describeEmptyAPIError in cmd/root.
+//
+// Only the error itself is described: a wrapper's own text says something about the failure.
+func DescribeAPIError(ctx context.Context, err error) error {
+	apiErr, ok := err.(*sdkgoapierr.APIError) //nolint:errorlint // Only the error itself, as a wrapper keeps its text.
+	if !ok {
+		return err
 	}
-	err = classicError(ctx, err)
-	err = describeEmptyAPIError(ctx, err)
-	if cmdctx.HasConfigUsed(ctx) {
-		if apiErr, ok := errors.AsType[*sdkgoapierr.APIError](err); ok {
-			cfg := cmdctx.ConfigUsed(ctx)
-			err = cliauth.EnrichAuthStatusError(ctx, cfg, apiErr.HTTPStatusCode(), err)
-		}
+	classic := classicAPIError(ctx, apiErr)
+	if classic == nil {
+		return err
 	}
-	return err
+	if strings.TrimSpace(classic.Message) != "" {
+		return &describedError{msg: classic.Message, err: err}
+	}
+
+	desc := "API request failed with " + diag.FormatHTTPStatus(apiErr.HTTPStatusCode())
+	if code := APIErrorCode(apiErr); code != "" {
+		desc += " (" + code + ")"
+	}
+	if method, path := apiErr.HTTPMethod(), apiErr.HTTPPath(); method != "" && path != "" {
+		desc += " from " + method + " " + path
+	}
+	return &describedError{msg: desc, err: err}
 }
 
 // classicError returns err, the error of an sdk-go call, with the text that the classic
-// SDK gives the same failure: an API error reads as the classic SDK's message for its
-// response, and an error of the classic client comes out of the *url.Error that net/http
-// adds. A wrapper of either comes back as is, since its text is built, so a command calls
-// this before it wraps an error in its own text.
+// SDK gives the same failure, for a command that wraps it in its own text: an API error
+// reads as the classic SDK's message for its response, even an empty one, and an error of
+// the classic client comes out of the *url.Error that net/http adds.
 func classicError(ctx context.Context, err error) error {
-	err = unwrapTransportError(err)
+	err = UnwrapTransportError(err)
 	apiErr, ok := err.(*sdkgoapierr.APIError) //nolint:errorlint // Only the error itself, as a wrapper keeps its text.
 	if !ok {
 		return err
@@ -62,34 +70,6 @@ func classicError(ctx context.Context, err error) error {
 		return err
 	}
 	return &describedError{msg: classic.Message, err: err}
-}
-
-// describeEmptyAPIError describes an error that prints as nothing and holds an sdk-go API
-// error, as describeEmptyAPIError in cmd/root describes a classic one: by its status, the
-// error_code of its body and its request. A wrapper's own text already says something
-// about the failure, so only an error that prints as nothing is described.
-func describeEmptyAPIError(ctx context.Context, err error) error {
-	if strings.TrimSpace(err.Error()) != "" {
-		return err
-	}
-	apiErr, ok := errors.AsType[*sdkgoapierr.APIError](err)
-	if !ok {
-		return err
-	}
-	classic := classicAPIError(ctx, apiErr)
-	if classic == nil {
-		return err
-	}
-
-	desc := "API request failed with " + diag.FormatHTTPStatus(apiErr.HTTPStatusCode())
-	// The classic SDK formats a missing error_code as "<nil>".
-	if code := classic.ErrorCode; code != "" && code != "<nil>" {
-		desc += " (" + code + ")"
-	}
-	if method, path := apiErr.HTTPMethod(), apiErr.HTTPPath(); method != "" && path != "" {
-		desc += " from " + method + " " + path
-	}
-	return &describedError{msg: desc, err: err}
 }
 
 // classicAPIError returns the error that the classic SDK makes of the response that
@@ -124,4 +104,25 @@ func classicAPIError(ctx context.Context, apiErr *sdkgoapierr.APIError) *apierr.
 	})
 	classic, _ := errors.AsType[*apierr.APIError](err)
 	return classic
+}
+
+// HasAPIErrorMessage reports whether an API error of the modular Go SDK
+// (github.com/databricks/sdk-go) has a non-whitespace message to print.
+func HasAPIErrorMessage(apiErr *sdkgoapierr.APIError) bool {
+	return strings.TrimSpace(apiErr.Message()) != ""
+}
+
+// APIErrorCode returns the error_code of the JSON body of an sdk-go API error as the
+// classic SDK formats it, or "" when the body has none. sdk-go keeps only the canonical
+// code that it maps the error_code to. Like the classic SDK (standardErrorParser in
+// apierr/errors.go), it formats the decoded JSON value with %v, so a legacy API's integer
+// code reads as a number, such as 400.
+func APIErrorCode(apiErr *sdkgoapierr.APIError) string {
+	var body struct {
+		ErrorCode any `json:"error_code"`
+	}
+	if json.Unmarshal(apiErr.HTTPBody(), &body) != nil || body.ErrorCode == nil {
+		return ""
+	}
+	return fmt.Sprint(body.ErrorCode)
 }
