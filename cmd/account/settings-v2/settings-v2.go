@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
+	settings "github.com/databricks/sdk-go/settings/v2"
 	"github.com/spf13/cobra"
 )
 
@@ -36,12 +38,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newGetPublicAccountSetting())
-	cmd.AddCommand(newGetPublicAccountUserPreference())
-	cmd.AddCommand(newListAccountSettingsMetadata())
-	cmd.AddCommand(newListAccountUserPreferencesMetadata())
-	cmd.AddCommand(newPatchPublicAccountSetting())
-	cmd.AddCommand(newPatchPublicAccountUserPreference())
+	cmd.AddCommand(newGetPublicAccountSetting(ctx))
+	cmd.AddCommand(newGetPublicAccountUserPreference(ctx))
+	cmd.AddCommand(newListAccountSettingsMetadata(ctx))
+	cmd.AddCommand(newListAccountUserPreferencesMetadata(ctx))
+	cmd.AddCommand(newPatchPublicAccountSetting(ctx))
+	cmd.AddCommand(newPatchPublicAccountUserPreference(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -58,7 +60,19 @@ var getPublicAccountSettingOverrides []func(
 	*settingsv2.GetPublicAccountSettingRequest,
 )
 
-func newGetPublicAccountSetting() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPublicAccountSettingModularOverrides []func(
+	*cobra.Command,
+	*settings.GetPublicAccountSettingRequest,
+)
+
+func newGetPublicAccountSetting(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account settings-v2", newGetPublicAccountSettingLegacy, newGetPublicAccountSettingModular)
+}
+
+func newGetPublicAccountSettingLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPublicAccountSettingReq settingsv2.GetPublicAccountSettingRequest
@@ -107,6 +121,57 @@ func newGetPublicAccountSetting() *cobra.Command {
 	return cmd
 }
 
+func newGetPublicAccountSettingModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPublicAccountSettingReq settings.GetPublicAccountSettingRequest
+
+	cmd.Use = "get-public-account-setting NAME"
+	cmd.Short = `Get an account setting.`
+	cmd.Long = `Get an account setting.
+
+  Get a setting value at account level. See
+  :method:settingsv2/listaccountsettingsmetadata for list of setting available
+  via public APIs at account level.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+		getPublicAccountSettingReq.Name = &args[0]
+
+		response, err := c.GetPublicAccountSetting(ctx, getPublicAccountSettingReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPublicAccountSettingModularOverrides {
+		fn(cmd, &getPublicAccountSettingReq)
+	}
+
+	return cmd
+}
+
 // start get-public-account-user-preference command
 
 // Slice with functions to override default command behavior.
@@ -116,7 +181,19 @@ var getPublicAccountUserPreferenceOverrides []func(
 	*settingsv2.GetPublicAccountUserPreferenceRequest,
 )
 
-func newGetPublicAccountUserPreference() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var getPublicAccountUserPreferenceModularOverrides []func(
+	*cobra.Command,
+	*settings.GetPublicAccountUserPreferenceRequest,
+)
+
+func newGetPublicAccountUserPreference(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account settings-v2", newGetPublicAccountUserPreferenceLegacy, newGetPublicAccountUserPreferenceModular)
+}
+
+func newGetPublicAccountUserPreferenceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var getPublicAccountUserPreferenceReq settingsv2.GetPublicAccountUserPreferenceRequest
@@ -173,6 +250,65 @@ Get a user preference.
 	return cmd
 }
 
+func newGetPublicAccountUserPreferenceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var getPublicAccountUserPreferenceReq settings.GetPublicAccountUserPreferenceRequest
+
+	cmd.Use = "get-public-account-user-preference USER_ID NAME"
+	cmd.Short = `*Beta* Get a user preference.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a user preference.
+
+  Get a user preference for a specific user. User preferences are personal
+  settings that allow individual customization without affecting other users.
+  See :method:settingsv2/listaccountuserpreferencesmetadata for list of user
+  preferences available via public APIs.
+
+  Arguments:
+    USER_ID: User ID of the user whose setting is being retrieved.
+    NAME: Identifies the user preference to retrieve.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+		getPublicAccountUserPreferenceReq.UserId = &args[0]
+		getPublicAccountUserPreferenceReq.Name = &args[1]
+
+		response, err := c.GetPublicAccountUserPreference(ctx, getPublicAccountUserPreferenceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range getPublicAccountUserPreferenceModularOverrides {
+		fn(cmd, &getPublicAccountUserPreferenceReq)
+	}
+
+	return cmd
+}
+
 // start list-account-settings-metadata command
 
 // Slice with functions to override default command behavior.
@@ -182,7 +318,19 @@ var listAccountSettingsMetadataOverrides []func(
 	*settingsv2.ListAccountSettingsMetadataRequest,
 )
 
-func newListAccountSettingsMetadata() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listAccountSettingsMetadataModularOverrides []func(
+	*cobra.Command,
+	*settings.ListAccountSettingsMetadataRequest,
+)
+
+func newListAccountSettingsMetadata(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account settings-v2", newListAccountSettingsMetadataLegacy, newListAccountSettingsMetadataModular)
+}
+
+func newListAccountSettingsMetadataLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listAccountSettingsMetadataReq settingsv2.ListAccountSettingsMetadataRequest
@@ -245,6 +393,66 @@ func newListAccountSettingsMetadata() *cobra.Command {
 	return cmd
 }
 
+func newListAccountSettingsMetadataModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listAccountSettingsMetadataReq settings.ListAccountSettingsMetadataRequest
+	var listAccountSettingsMetadataLimit int
+	flags.PtrVar(cmd.Flags(), &listAccountSettingsMetadataReq.PageSize, "page-size", `The maximum number of settings to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listAccountSettingsMetadataLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listAccountSettingsMetadataReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-account-settings-metadata"
+	cmd.Short = `List valid setting keys and their metadata.`
+	cmd.Long = `List valid setting keys and their metadata.
+
+  List valid setting keys and metadata. These settings are available to be
+  referenced via GET :method:settingsv2/getpublicaccountsetting and PATCH
+  :method:settingsv2/patchpublicaccountsetting APIs`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(0)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+
+		if listAccountSettingsMetadataLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listAccountSettingsMetadataLimit)
+		}
+		if listAccountSettingsMetadataLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listAccountSettingsMetadataLimit)
+		}
+		items := c.ListAccountSettingsMetadataIter(sdkgo.WithPaginationUserAgent(ctx), listAccountSettingsMetadataReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listAccountSettingsMetadataModularOverrides {
+		fn(cmd, &listAccountSettingsMetadataReq)
+	}
+
+	return cmd
+}
+
 // start list-account-user-preferences-metadata command
 
 // Slice with functions to override default command behavior.
@@ -254,7 +462,19 @@ var listAccountUserPreferencesMetadataOverrides []func(
 	*settingsv2.ListAccountUserPreferencesMetadataRequest,
 )
 
-func newListAccountUserPreferencesMetadata() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listAccountUserPreferencesMetadataModularOverrides []func(
+	*cobra.Command,
+	*settings.ListAccountUserPreferencesMetadataRequest,
+)
+
+func newListAccountUserPreferencesMetadata(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account settings-v2", newListAccountUserPreferencesMetadataLegacy, newListAccountUserPreferencesMetadataModular)
+}
+
+func newListAccountUserPreferencesMetadataLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var listAccountUserPreferencesMetadataReq settingsv2.ListAccountUserPreferencesMetadataRequest
@@ -326,6 +546,74 @@ List user preferences and their metadata.
 	return cmd
 }
 
+func newListAccountUserPreferencesMetadataModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listAccountUserPreferencesMetadataReq settings.ListAccountUserPreferencesMetadataRequest
+	var listAccountUserPreferencesMetadataLimit int
+	flags.PtrVar(cmd.Flags(), &listAccountUserPreferencesMetadataReq.PageSize, "page-size", `The maximum number of settings to return.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listAccountUserPreferencesMetadataLimit, "limit", 0, `Maximum number of results to return.`)
+	flags.PtrVar(cmd.Flags(), &listAccountUserPreferencesMetadataReq.PageToken, "page-token", `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-account-user-preferences-metadata USER_ID"
+	cmd.Short = `*Beta* List user preferences and their metadata.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List user preferences and their metadata.
+
+  List valid user preferences and their metadata for a specific user. User
+  preferences are personal settings that allow individual customization without
+  affecting other users. These settings are available to be referenced via GET
+  :method:settingsv2/getpublicaccountuserpreference and PATCH
+  :method:settingsv2/patchpublicaccountuserpreference APIs
+
+  Arguments:
+    USER_ID: User ID of the user whose settings metadata is being retrieved.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+		listAccountUserPreferencesMetadataReq.UserId = &args[0]
+
+		if listAccountUserPreferencesMetadataLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listAccountUserPreferencesMetadataLimit)
+		}
+		if listAccountUserPreferencesMetadataLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listAccountUserPreferencesMetadataLimit)
+		}
+		items := c.ListAccountUserPreferencesMetadataIter(sdkgo.WithPaginationUserAgent(ctx), listAccountUserPreferencesMetadataReq)
+		return cmdio.RenderSeq(cmdio.WithSortedKeys(ctx), items)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listAccountUserPreferencesMetadataModularOverrides {
+		fn(cmd, &listAccountUserPreferencesMetadataReq)
+	}
+
+	return cmd
+}
+
 // start patch-public-account-setting command
 
 // Slice with functions to override default command behavior.
@@ -335,7 +623,19 @@ var patchPublicAccountSettingOverrides []func(
 	*settingsv2.PatchPublicAccountSettingRequest,
 )
 
-func newPatchPublicAccountSetting() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchPublicAccountSettingModularOverrides []func(
+	*cobra.Command,
+	*settings.PatchPublicAccountSettingRequest,
+)
+
+func newPatchPublicAccountSetting(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account settings-v2", newPatchPublicAccountSettingLegacy, newPatchPublicAccountSettingModular)
+}
+
+func newPatchPublicAccountSettingLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var patchPublicAccountSettingReq settingsv2.PatchPublicAccountSettingRequest
@@ -434,6 +734,78 @@ func newPatchPublicAccountSetting() *cobra.Command {
 	return cmd
 }
 
+func newPatchPublicAccountSettingModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchPublicAccountSettingReq settings.PatchPublicAccountSettingRequest
+	patchPublicAccountSettingReq.Setting = &settings.Setting{}
+	var patchPublicAccountSettingJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchPublicAccountSettingJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &patchPublicAccountSettingReq.Setting.Name, "name", `Name of the setting.`)
+
+	cmd.Use = "patch-public-account-setting NAME"
+	cmd.Short = `Update an account setting.`
+	cmd.Long = `Update an account setting.
+
+  Patch a setting value at account level. See
+  :method:settingsv2/listaccountsettingsmetadata for list of setting available
+  via public APIs at account level. To determine the correct field to include in
+  a patch request, refer to the type field of the setting returned in the
+  :method:settingsv2/listaccountsettingsmetadata response.
+
+  Note: Page refresh is required for changes to take effect in UI.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&patchPublicAccountSettingJson, patchPublicAccountSettingReq.Setting, &climodMapping, "settings/v2.Setting")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchPublicAccountSettingReq.Name = &args[0]
+
+		response, err := c.PatchPublicAccountSetting(ctx, patchPublicAccountSettingReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchPublicAccountSettingModularOverrides {
+		fn(cmd, &patchPublicAccountSettingReq)
+	}
+
+	return cmd
+}
+
 // start patch-public-account-user-preference command
 
 // Slice with functions to override default command behavior.
@@ -443,7 +815,19 @@ var patchPublicAccountUserPreferenceOverrides []func(
 	*settingsv2.PatchPublicAccountUserPreferenceRequest,
 )
 
-func newPatchPublicAccountUserPreference() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var patchPublicAccountUserPreferenceModularOverrides []func(
+	*cobra.Command,
+	*settings.PatchPublicAccountUserPreferenceRequest,
+)
+
+func newPatchPublicAccountUserPreference(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "account settings-v2", newPatchPublicAccountUserPreferenceLegacy, newPatchPublicAccountUserPreferenceModular)
+}
+
+func newPatchPublicAccountUserPreferenceLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var patchPublicAccountUserPreferenceReq settingsv2.PatchPublicAccountUserPreferenceRequest
@@ -520,6 +904,86 @@ Update a user preference.
 
 	// Apply optional overrides to this command.
 	for _, fn := range patchPublicAccountUserPreferenceOverrides {
+		fn(cmd, &patchPublicAccountUserPreferenceReq)
+	}
+
+	return cmd
+}
+
+func newPatchPublicAccountUserPreferenceModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var patchPublicAccountUserPreferenceReq settings.PatchPublicAccountUserPreferenceRequest
+	patchPublicAccountUserPreferenceReq.Setting = &settings.UserPreference{}
+	var patchPublicAccountUserPreferenceJson flags.JsonFlag
+
+	cmd.Flags().Var(&patchPublicAccountUserPreferenceJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+	flags.PtrVar(cmd.Flags(), &patchPublicAccountUserPreferenceReq.Setting.Name, "name", `Identifies the user preference.`)
+	flags.PtrVar(cmd.Flags(), &patchPublicAccountUserPreferenceReq.Setting.UserId, "user-id", `Identifies the user that the preference belongs to.`)
+
+	cmd.Use = "patch-public-account-user-preference USER_ID NAME"
+	cmd.Short = `*Beta* Update a user preference.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Update a user preference.
+
+  Update a user preference for a specific user. User preferences are personal
+  settings that allow individual customization without affecting other users.
+  See :method:settingsv2/listaccountuserpreferencesmetadata for list of user
+  preferences available via public APIs.
+
+  Note: Page refresh is required for changes to take effect in UI.
+
+  Arguments:
+    USER_ID: User ID of the user whose setting is being updated.
+    NAME: Identifies the user preference to update. The request body's name and
+      user_id are ignored; the path parameters select the preference.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+		c, err := sdkgo.NewClient(ctx, a.Config, settings.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&patchPublicAccountUserPreferenceJson, patchPublicAccountUserPreferenceReq.Setting, &climodMapping, "settings/v2.UserPreference")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		patchPublicAccountUserPreferenceReq.UserId = &args[0]
+		patchPublicAccountUserPreferenceReq.Name = &args[1]
+
+		response, err := c.PatchPublicAccountUserPreference(ctx, patchPublicAccountUserPreferenceReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range patchPublicAccountUserPreferenceModularOverrides {
 		fn(cmd, &patchPublicAccountUserPreferenceReq)
 	}
 

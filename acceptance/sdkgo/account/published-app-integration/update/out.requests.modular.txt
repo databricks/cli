@@ -1,0 +1,11 @@
+{
+  "method": "PATCH",
+  "path": "/api/2.0/accounts/abc-123/oauth2/published-app-integrations/integration-1",
+  "body": {
+    "integration_id": "integration-1",
+    "token_access_policy": {
+      "access_token_ttl_in_minutes": 120,
+      "refresh_token_ttl_in_minutes": 1440
+    }
+  }
+}

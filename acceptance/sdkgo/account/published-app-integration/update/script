@@ -1,4 +1,5 @@
 trace $CLI account published-app-integration update integration-1 --json '{"token_access_policy": {"access_token_ttl_in_minutes": 120, "refresh_token_ttl_in_minutes": 1440}}'
 
+# KD-20: a request body that is the whole request also holds the path parameters.
 title "Recorded requests"
-trace print_requests.py --get //accounts/
+print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

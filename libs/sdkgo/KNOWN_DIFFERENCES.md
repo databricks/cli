@@ -9,7 +9,7 @@ A generated command that runs on the modular Go SDK (`github.com/databricks/sdk-
 - A PR that removes a difference deletes its row and the `# KD-<n>` line of its case: the tables keep no fixed differences.
 - The case of a difference keeps its `out.<name>.legacy.txt` / `out.<name>.modular.txt` pair while the difference is Open or Accepted, and gets a shared `output.txt` once a PR removes it.
 
-Next ID: KD-18.
+Next ID: KD-21.
 
 ## Open
 
@@ -23,6 +23,7 @@ A difference that waits for the owner's decision, or that a planned fix will rem
 | KD-12 | A response body that ends before its `Content-Length`, inside a command's own text such as the name prompt's `failed to load names ... Original error: <error>`, has the URL first: `Get "<url>": response body: unexpected EOF` instead of `response body: unexpected EOF`. A command whose error is the read error alone prints the same on both SDKs. | net/http wraps an error that a transport returns in a `*url.Error`, which names the URL. The transport of `libs/sdkgo` marks the classic client's own errors, and `unwrapTransportError` (`transport.go`), which `NewCommand` calls on the error of a modular command's `RunE`, takes one back out of the `*url.Error` only when nothing wraps it. | Open. | cluster-policies | Yes |
 | KD-16 | A `policy_id` with invalid UTF-8 goes in the query as `%EF%BF%BD`, the encoding of U+FFFD, instead of `%FF`. The test server's request log decodes the query, so only the text of an error that names the URL shows it, such as a connection error's `Get "<host>/api/2.0/policies/clusters/get?policy_id=%FF": ...` on the legacy command. The case skips Windows, whose UTF-16 command line can't pass the byte. | sdk-go writes a query value through `json.Marshal` (`addQueryValue` in `clusterpolicies/v2/genhelper.go`), which replaces invalid UTF-8 with U+FFFD; the classic SDK encodes the bytes of the value. | Proposed: accept. | cluster-policies | No |
 | KD-17 | `--debug` logs `Using the modular Go SDK for cluster-policies commands` instead of `Using the legacy Go SDK for cluster-policies commands`. | `NewCommand` of `libs/sdkgo` logs the SDK that it selected for the group (`logSelection` in `selector.go`). | Proposed: accept. | cluster-policies | No |
+| KD-20 | A request whose body is the whole request message also sends its path parameters in the body: `account published-app-integration update` sends `"integration_id"`, `account workspace-assignment update` sends `"principal_id"` and `"workspace_id"`, and `patch` and `update` of `account users-v2` and `account service-principals-v2` send `"id"`. The legacy command sends them only in the path. | sdk-go encodes the whole wire message of such a request as its body (`json.Marshal(wireReq)`, such as in `UpdatePublishedOAuthAppIntegration` of `oauth/v1/client.go`), and the wire message holds the path fields (`integration_id` of `updatePublishedOAuthAppIntegrationRequestWire` in `oauth/v1/wire.go`). The classic SDK leaves them out of the body with `json:"-"` (`UpdatePublishedAppIntegration.IntegrationId` in `service/oauth2/model.go`). | Open. | account published-app-integration, account service-principals-v2, account users-v2, account workspace-assignment | Yes |
 
 ## Accepted
 
