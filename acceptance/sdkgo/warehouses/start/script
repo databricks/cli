@@ -1,0 +1,10 @@
+$CLI warehouses create --name setup --cluster-size 2X-Small --max-num-clusters 1 --no-wait > LOG.warehouse
+ID=$(jq -r .id LOG.warehouse)
+$CLI warehouses stop $ID --no-wait
+rm -f "$OUT_REQUESTS"
+
+# The first poll finds the warehouse starting, so the command polls again.
+trace $CLI warehouses start $ID
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses

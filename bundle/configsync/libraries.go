@@ -29,8 +29,12 @@ func holdsLocalLibrary(v dyn.Value) bool {
 		s, ok := v.AsString()
 		return ok && libraries.IsLibraryLocal(s)
 	}
+	isDepLocal := func(v dyn.Value) bool {
+		s, ok := v.AsString()
+		return ok && libraries.IsEnvironmentDependencyLocal(s)
+	}
 	seq, _ := v.AsSequence()
 	return isLocal(v) || slices.ContainsFunc(seq, func(lib dyn.Value) bool {
-		return isLocal(lib) || isLocal(lib.Get("whl")) || isLocal(lib.Get("jar"))
+		return isDepLocal(lib) || isLocal(lib.Get("whl")) || isLocal(lib.Get("jar"))
 	})
 }

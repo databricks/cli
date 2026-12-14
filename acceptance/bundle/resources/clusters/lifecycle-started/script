@@ -28,7 +28,7 @@ trace $CLI clusters get "$CLUSTER_ID" | jq '.state'
 
 title "Stop cluster externally while config says started=true: plan detects drift"
 trace $CLI clusters delete "$CLUSTER_ID" | jq '.state'
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 title "Deploy fixes the drift: cluster restarted"
 trace $CLI bundle deploy

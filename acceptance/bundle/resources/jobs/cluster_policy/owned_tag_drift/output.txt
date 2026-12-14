@@ -9,7 +9,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === An out-of-band change to a config-owned tag is drift, even with a policy attached
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update jobs.my_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged

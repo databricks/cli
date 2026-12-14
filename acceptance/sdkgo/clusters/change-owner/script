@@ -1,0 +1,4 @@
+trace $CLI clusters change-owner 0123-456789-abcdef01 someone@example.test
+
+title "Recorded requests"
+trace print_requests.py --get //clusters

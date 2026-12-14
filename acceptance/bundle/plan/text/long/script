@@ -1,0 +1,15 @@
+$CLI bundle deploy > LOG.deploy 2>&1
+
+title "A long expression as a key, and long values"
+trace $CLI bundle plan --var customer_orders_snapshot_watermark_for_the_nightly_reconciliation_of_the_sales_ledger_v2=bbbbbbbbb --var short=s2
+
+title "A long key and a long value of a job"
+update_file.py databricks.yml ": finance" ": finance-and-accounting-for-the-europe-middle-east-and-africa-region-of-the-company"
+update_file.py databricks.yml "every night at 02:00 UTC" "every hour"
+trace $CLI bundle plan
+
+title "On a terminal the plan is laid out as when piped, whatever the width"
+trace ptytest --svg --size 120x12 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot terminal
+TAPE
