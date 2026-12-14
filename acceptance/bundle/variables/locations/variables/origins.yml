@@ -28,3 +28,9 @@ targets:
       lookup_by_target:
         lookup:
           cluster: some-test-cluster
+      complex_later_empty:
+        default:
+          key: first-file
+      complex_later_null:
+        default:
+          key: first-file
