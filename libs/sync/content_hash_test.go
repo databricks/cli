@@ -108,7 +108,8 @@ func TestContentHashFollowsSyncFileSelection(t *testing.T) {
 	dir := setupContentHashTree(t)
 	base := contentHash(t, dir, nil, nil)
 
-	// Gitignored files are not synced, so they don't change the hash.
+	// Gitignored files are not synced, so they don't change the hash. The
+	// .gitignore is synced too, so adding it does.
 	testutil.WriteFile(t, filepath.Join(dir, ".gitignore"), "ignored.txt\n")
 	withGitignore := contentHash(t, dir, nil, nil)
 	assert.NotEqual(t, base, withGitignore)
@@ -163,20 +164,13 @@ func TestContentHashIgnoresListingOrder(t *testing.T) {
 	assert.Equal(t, forward, backward)
 }
 
-// Sync keeps the remote copy of a notebook it can't read and ignores its bytes
-// until it can read them, so the file's presence counts but its bytes don't.
-func TestContentHashIncludesUnreadableNotebook(t *testing.T) {
+// A sync with no previous snapshot uploads no notebook it can't read, so such
+// a file doesn't change the hash.
+func TestContentHashSkipsUnreadableNotebook(t *testing.T) {
 	dir := setupContentHashTree(t)
 	before := contentHash(t, dir, nil, nil)
 
 	testutil.WriteFile(t, filepath.Join(dir, "broken.ipynb"), "{not json")
-	withBroken := contentHash(t, dir, nil, nil)
-	assert.NotEqual(t, before, withBroken)
-
-	testutil.WriteFile(t, filepath.Join(dir, "broken.ipynb"), "{still not json")
-	assert.Equal(t, withBroken, contentHash(t, dir, nil, nil))
-
-	require.NoError(t, os.Remove(filepath.Join(dir, "broken.ipynb")))
 	assert.Equal(t, before, contentHash(t, dir, nil, nil))
 }
 
