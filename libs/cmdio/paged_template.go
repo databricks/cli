@@ -117,6 +117,9 @@ func renderIteratorPagedTemplateCore[T any](
 	if c := fromContext(ctx); c.teaWindowSize != nil {
 		size = &tea.WindowSizeMsg{Width: c.teaWindowSize.Width, Height: pagerFallbackPageSize + pagerViewOverhead}
 	}
+	if size == nil {
+		size = fallbackWindowSize(ctx, out)
+	}
 	teaOpts = append(teaOpts, teaContextOptions(ctx, out, size)...)
 	// Bubble Tea's first WindowSizeMsg can arrive after the first page, so the
 	// model starts with the size the program starts with.
