@@ -519,9 +519,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var secretScopeName string
 	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		// An external server authorized the pair its session stored, so its run adopts the scope
-		// and reads that pair: a scope or pair made here would be refused by the server.
-		if opts.ExternalServerCheck != nil {
+		// A reconnect's server authorized the pair its session stored, so the reconnect adopts the
+		// scope and reads that pair: a scope or pair made here would be refused by the server.
+		if reattachesExternalServer(opts) {
 			secretScopeName, err = keys.ExistingKeysSecretScope(ctx, client, sessionID)
 		} else {
 			secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
@@ -530,7 +530,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategorySecretScopeFailed
-		if opts.ExternalServerCheck != nil {
+		if reattachesExternalServer(opts) {
 			return fmt.Errorf("failed to read the session's secret scope: %w", err)
 		}
 		return fmt.Errorf("failed to create secret scope: %w", err)
@@ -539,7 +539,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var privateKeyBytes, publicKeyBytes []byte
 	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		if opts.ExternalServerCheck != nil {
+		if reattachesExternalServer(opts) {
 			privateKeyBytes, publicKeyBytes, err = keys.ExistingSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
 		} else {
 			privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
@@ -548,7 +548,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
-		if opts.ExternalServerCheck != nil {
+		if reattachesExternalServer(opts) {
 			return fmt.Errorf("failed to read the session's SSH key pair from secrets: %w", err)
 		}
 		return fmt.Errorf("failed to get or generate SSH key pair from secrets: %w", err)
@@ -2065,6 +2065,13 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 // reconnect passes the CLI version its run's server runs, which a first session never sets.
 func isReconnectAttach(opts ClientOptions) bool {
 	return opts.ServerMetadata != "" || opts.ServerVersion != ""
+}
+
+// reattachesExternalServer reports whether Run reconnects to a server a caller's earlier session
+// started, as `air ssh --run` does. A first session sets no ServerVersion: its caller just created
+// the scope and key, which Run adopts as `ssh connect` does.
+func reattachesExternalServer(opts ClientOptions) bool {
+	return opts.ExternalServerCheck != nil && opts.ServerVersion != ""
 }
 
 // connectOutcome is the observed result of a connection attempt, collected by Run for telemetry.

@@ -139,7 +139,7 @@ func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 	assert.True(t, IsNotConnected(err))
 }
 
-// An externally started server authorized the pair its session stored, so its run never creates
+// A reconnect's server authorized the pair its session stored, so the reconnect never creates
 // the scope: a missing scope fails before any key is generated or written.
 func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
@@ -152,11 +152,13 @@ func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
 		ExternalServerCheck:   runAlive,
 		ExternalServerTimeout: time.Hour,
 		SSHKeysDir:            keysDir,
+		// A reconnect: its server already runs, with the keys its session stored.
+		ServerVersion: "0.290.0",
 	}
 
 	err := Run(ctx, m.WorkspaceClient, opts)
 
-	require.ErrorContains(t, err, "does not exist")
+	require.ErrorContains(t, err, "is missing from the list of secret scopes")
 	assert.True(t, IsNotConnected(err))
 	entries, readErr := os.ReadDir(keysDir)
 	require.NoError(t, readErr)

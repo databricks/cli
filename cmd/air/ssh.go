@@ -218,10 +218,12 @@ A run that stays up ends at its time limit; cancel it sooner with:
 	cmd.Flags().StringVar(&releasesDir, "releases-dir", "", "Directory with locally built server binaries to upload, as for ssh connect")
 	_ = cmd.Flags().MarkHidden("releases-dir")
 	cmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip confirmation prompts, installing IDE extensions and applying IDE settings without asking")
-	cmd.MarkFlagsMutuallyExclusive("file", "run")
-	cmd.MarkFlagsOneRequired("file", "run")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		// Checked here rather than as a cobra flag group, whose message names neither use.
+		if cmd.Flags().Changed("file") == cmd.Flags().Changed("run") {
+			return errors.New("pass -f FILE to start a session, or --run RUN_ID to reconnect to one, but not both")
+		}
 		// As in ssh connect: the IDE's reconnects run outside any bundle, so auth must not come
 		// from one.
 		cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
@@ -492,8 +494,8 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 		}
 		return err
 	}
-	// Unlike a first session, a failed connect cancels nothing: the run was started for the user
-	// and stays up until its time limit, so it can be reconnected to.
+	// Unlike a first session, a reconnect never cancels its run, whether it connected or not:
+	// another session, an IDE window or a terminal elsewhere, may still be using it.
 	err = tunnel.Connect(ctx, w, server)
 	// As in runSSHSession, an interrupt before anything connected is reported as such.
 	if err != nil && tunnel.NotConnected(err) && ctx.Err() != nil {

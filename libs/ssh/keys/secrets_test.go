@@ -223,7 +223,7 @@ func TestCreateKeysSecretScopeFailsWhenScopeIsNotListed(t *testing.T) {
 
 	_, err := keys.CreateKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID, false)
 	require.Error(t, err)
-	assert.Equal(t, "secret scope "+testScopeName+" does not exist", err.Error())
+	assert.Equal(t, "secret scope "+testScopeName+" is missing from the list of secret scopes", err.Error())
 }
 
 func TestCreateNewKeysSecretScopeCreatesScope(t *testing.T) {
@@ -314,7 +314,7 @@ func TestExistingKeysSecretScopeFailsWhenScopeIsMissing(t *testing.T) {
 	}, nil)
 
 	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
-	assert.ErrorContains(t, err, "secret scope "+testScopeName+" does not exist: the session's SSH keys are gone")
+	assert.ErrorContains(t, err, "secret scope "+testScopeName+" is missing from the list of secret scopes: the session's SSH keys are gone")
 }
 
 // The scope checks CreateKeysSecretScope applies to an adopted scope apply to a reconnect too.
@@ -330,7 +330,7 @@ func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 	assert.Equal(t, "secret scope "+testScopeName+" already exists and is not exclusively owned by "+testUserName+
 		" (the scope must grant MANAGE to "+testUserName+" and no access to other principals), so this session cannot reconnect to its server. "+
 		"Fix the scope so the check passes (for an access problem, remove the extra entries from its ACL), "+
-		"or stop the session with `air cancel` and start a new one with `air ssh -f`", err.Error())
+		"or stop the session with `databricks air cancel RUN_ID` and start a new one with `databricks air ssh -f FILE`", err.Error())
 }
 
 // A reconnect reads the pair the session stored, and generates and writes nothing.

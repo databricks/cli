@@ -73,7 +73,7 @@ func checkKeysScope(ctx context.Context, client *databricks.WorkspaceClient, sco
 }
 
 // errScopeNotFound marks a scope missing from the workspace's list of scopes.
-var errScopeNotFound = errors.New("does not exist")
+var errScopeNotFound = errors.New("is missing from the list of secret scopes")
 
 // checkScopeBackend returns an error unless the existing scope is Databricks-backed. The ACL
 // of a scope backed by Azure Key Vault governs only access through Databricks: whoever
@@ -146,7 +146,7 @@ func scopeRefusedError(scope, problem string, use scopeUse) error {
 	if use == scopeUseReconnect {
 		return fmt.Errorf("secret scope %s already exists and %s, so this session cannot reconnect to its server. "+
 			"Fix the scope so the check passes (for an access problem, remove the extra entries from its ACL), "+
-			"or stop the session with `air cancel` and start a new one with `air ssh -f`", scope, problem)
+			"or stop the session with `databricks air cancel RUN_ID` and start a new one with `databricks air ssh -f FILE`", scope, problem)
 	}
 	msg := fmt.Sprintf("secret scope %s already exists and %s. "+
 		"Delete the scope with `databricks secrets delete-scope %s` (this needs MANAGE permission on the scope; otherwise ask a workspace admin) "+

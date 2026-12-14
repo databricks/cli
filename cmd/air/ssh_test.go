@@ -503,7 +503,7 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			w, tunnel := sessionFixtureInState(t, &calls, tc.connectErr, tc.notConnected, state)
 
 			server := tc.server
-			server.Session = "air-ssh-0123456789abcdef"
+			server.Session = "air-ssh-1"
 			err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, server, submitting(&calls, tc.submitErr))
 
 			if tc.wantErr == nil {
@@ -921,7 +921,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 
 	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{IDE: "vscode"})
 
-	// The attach uses the session and CLI version of the run, and the reconnect flag.
+	// The attach uses the session and CLI version of the run.
 	assert.EqualError(t, err, "no session")
 	assert.Equal(t, "air-ssh-0123456789abcdef", got.Session)
 	assert.Equal(t, "0.290.0", got.Version)
@@ -1010,8 +1010,8 @@ func TestRunSSHSessionHintsReconnect(t *testing.T) {
 	var out bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(nil, &out, &out))
 
-	// --time-limit keeps the run after the session, so there is something to reconnect to.
-	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef", TimeLimitSet: true}, submitting(&calls, nil)))
+	// The run outlives the session, so there is something to reconnect to.
+	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil)))
 
 	assert.Contains(t, out.String(), "The run keeps its compute until its time limit. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
