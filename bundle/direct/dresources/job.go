@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -252,6 +254,32 @@ func (r *ResourceJob) DoDelete(ctx context.Context, id string, _ *jobs.JobSettin
 		return err
 	}
 	return r.client.Jobs.DeleteByJobId(ctx, idInt)
+}
+
+// OverrideChangeDesc keeps attaching a deployment_id from causing an update; see
+// skipDeploymentIDAttach.
+func (*ResourceJob) OverrideChangeDesc(_ context.Context, path *structpath.PathNode, change *ChangeDesc, _ *JobRemote) error {
+	skipDeploymentIDAttach(path, change)
+	return nil
+}
+
+// skipDeploymentIDAttach skips setting deployment.deployment_id on a job or pipeline that has
+// never had one. A first deploy that records history has no deployment_id at plan time, so
+// resources it does not otherwise change stay without one, and the next plan would show an
+// update with no change to the config. Like version_id, the id is sent with the next update
+// made for another reason. Changing an id that is already set still shows as an update.
+func skipDeploymentIDAttach(path *structpath.PathNode, change *ChangeDesc) {
+	if path.String() != "deployment.deployment_id" || change.Action != deployplan.Update {
+		return
+	}
+	if isEmptyString(change.Old) && isEmptyString(change.Remote) {
+		change.Action = deployplan.Skip
+		change.Reason = deployplan.ReasonAuto
+	}
+}
+
+func isEmptyString(v any) bool {
+	return v == nil || v == ""
 }
 
 func makeCreateJob(config jobs.JobSettings) (jobs.CreateJob, error) {

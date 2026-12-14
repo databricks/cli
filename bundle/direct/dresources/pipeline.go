@@ -318,7 +318,8 @@ func (r *ResourcePipeline) DoDelete(ctx context.Context, id string, state *Pipel
 	})
 }
 
-// OverrideChangeDesc forces a state-only Update when cascade_on_destroy changes locally.
+// OverrideChangeDesc forces a state-only Update when cascade_on_destroy changes locally, and
+// keeps attaching a deployment_id from causing an update (see skipDeploymentIDAttach).
 // The field is absent from PipelineRemote, so unsetting puts us in the scenario where
 // old=false, new=nil, remote=nil.
 // The problem is that classifier skips the change if remote and new are "empty". There is a bug
@@ -327,6 +328,7 @@ func (*ResourcePipeline) OverrideChangeDesc(_ context.Context, path *structpath.
 	if path.String() == "cascade_on_destroy" && !structdiff.IsEqual(change.Old, change.New) {
 		change.Action = deployplan.Update
 	}
+	skipDeploymentIDAttach(path, change)
 	return nil
 }
 

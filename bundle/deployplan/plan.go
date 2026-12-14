@@ -213,6 +213,10 @@ const (
 	// than recreated.
 	ReasonParentRenamed = "parent_renamed"
 
+	// ReasonAuto: a field the CLI stamps on its own, such as deployment.version_id (set by the
+	// configs/*.yml rules under the same name) or a first deployment.deployment_id.
+	ReasonAuto = "auto"
+
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"
 )

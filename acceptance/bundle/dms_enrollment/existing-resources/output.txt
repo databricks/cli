@@ -1,0 +1,57 @@
+
+=== Deploy before recording is on: the job and pipeline get no deployment_id
+
+>>> [CLI] bundle deploy
+Bundle "dms-existing-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQUE_NAME]/default/files...
+Created jobs.foo
+Created pipelines.bar
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== The workspace is enrolled: the first recording deploy has no deployment_id at plan time, so nothing changes
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQUE_NAME]/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+=== Attaching the deployment_id to resources that never had one is not a change
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+{
+  "resources.jobs.foo": {
+    "action": "skip",
+    "deployment_id": {
+      "action": "skip",
+      "reason": "auto",
+      "new": "[DMS_DEPLOYMENT_ID]"
+    }
+  },
+  "resources.pipelines.bar": {
+    "action": "skip",
+    "deployment_id": {
+      "action": "skip",
+      "reason": "auto",
+      "new": "[DMS_DEPLOYMENT_ID]"
+    }
+  }
+}
+
+=== The next update made for another reason sends the deployment_id
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQUE_NAME]/default/files...
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+{
+  "deployment_id": "[DMS_DEPLOYMENT_ID]",
+  "kind": "BUNDLE",
+  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-existing-[UNIQUE_NAME]/default/state/metadata.json",
+  "version_id": "3"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
