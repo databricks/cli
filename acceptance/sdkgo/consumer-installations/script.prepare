@@ -2,5 +2,11 @@
 # A consumer installs the standard ones without requesting access first.
 TAXI_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01
 WEATHER_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c03
-# The personalized one needs a fulfilled personalization request first.
+# The personalized one can't be installed, since the fake has no provider to fulfill a
+# personalization request for it.
 FORECAST_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02
+
+# installation_ids projects a list of installations to their IDs.
+installation_ids() {
+    jq -c '[.[].id]'
+}
