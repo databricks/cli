@@ -4,3 +4,6 @@ GOOS.windows = false
 Cloud = false
 RecordRequests = false
 Ignore = [".databricks"]
+
+# The edited list item is a line of 151 columns.
+Env.PTYTEST_SIZE = "160x24"

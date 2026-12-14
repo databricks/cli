@@ -71,7 +71,7 @@ Use `ptytest` when the output depends on what is on screen: prompts, pickers, co
 
 Harness behavior:
 
-- Replacements apply to the output after the run, as for every test. ptytest prints the screen as the program drew it, so a `wait` matches the raw value and the golden shows its placeholder. Distinct values are numbered in order of first appearance across `output.txt`. A machine-specific value that crosses a row break is not replaced, so give the terminal enough columns with `--size`.
+- Replacements apply to the output after the run, as for every test. ptytest prints the screen as the program drew it, so a `wait` matches the raw value and the golden shows its placeholder. Distinct values are numbered in order of first appearance across `output.txt`. A machine-specific value that crosses a row break is not replaced, so give the terminal enough columns with `Env.PTYTEST_SIZE` in `test.toml` or `--size`.
 - A test that needs a terminal sets `GOOS.windows = false` in `test.toml`, which `getSkipReason` honors on Windows. `-forcerun` bypasses it.
 - Under `-inprocess`, a script that runs `ptytest` is skipped with a reason (`inprocessSkipReason` in `acceptance/acceptance_test.go`). The in-process CLI has no terminal, and `$CLI` is `callserver.py` in that mode, a stand-in rather than the binary. `-forcerun` runs it anyway.
 
