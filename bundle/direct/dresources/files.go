@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/sync"
@@ -16,6 +14,16 @@ import (
 
 // ResourceFiles syncs the bundle's source files to RemotePath. The files themselves are not
 // in its state: ContentHash stands for them, so a change to any file plans an update.
+//
+// Known limit: the update syncs incrementally, and that sync picks files by modification time
+// from the local snapshot, as files.Upload does. A content change that leaves the time unchanged
+// or older, such as `cp -p` or a deploy from another machine in between, uploads nothing while
+// the state still records the new ContentHash, so later plans skip until a file changes again.
+//
+// The resource only syncs. What files.Upload does around its sync stays with the caller that
+// registers this node and attaches the sync options, since only it has the bundle: skipping
+// source-linked deployments, the progress OutputHandler (on the options), recording b.Files and
+// b.FileCounts, and reporting fs.ErrPermission as a possible permission problem.
 type ResourceFiles struct {
 	client *databricks.WorkspaceClient
 }
@@ -127,8 +135,9 @@ func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, 
 // DoDelete is omitted: removing the node only drops its state, and leaves the files in place.
 // bundle destroy deletes them with the bundle root when workspace.file_path is under it.
 
-// sync runs an incremental sync from the local sync snapshot, as files.Upload did, or with full
-// a sync that starts from no snapshot. It returns what the sync uploaded and deleted.
+// sync uploads the local files to remotePath. Unless full is set, it starts from the local sync
+// snapshot, as files.Upload did. With full set, it starts from no snapshot and uploads every file.
+// It returns what the sync uploaded and deleted.
 func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) (sync.FileCounts, error) {
 	opts, ok := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	if !ok {
@@ -141,15 +150,10 @@ func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) 
 	opts.Full = full
 
 	if full {
-		// A full sync saves its snapshot only once it succeeds. Remove the stale one first, so that
-		// a retry after a partial upload, which finds the directory, still uploads every file.
-		// sync.New names the snapshot after the client's host.
-		opts.Host = r.client.Config.Host
-		snapshotPath, err := sync.SnapshotPath(&opts)
+		// Without the stale snapshot, a retry after a partial upload, which finds the directory and
+		// syncs incrementally, still uploads every file.
+		err := sync.RemoveSnapshot(opts)
 		if err != nil {
-			return sync.FileCounts{}, err
-		}
-		if err := os.Remove(snapshotPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return sync.FileCounts{}, err
 		}
 	}

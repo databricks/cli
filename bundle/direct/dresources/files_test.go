@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/filer"
@@ -64,6 +65,10 @@ func TestFilesCreateAndUpdateSyncFiles(t *testing.T) {
 	assert.Equal(t, &FilesState{RemotePath: testFilesRemotePath}, r.RemapState(remote))
 
 	require.NoError(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("changed"), 0o600))
+	// The incremental sync uploads a file only when its mtime moved past the snapshot's, which a
+	// coarse filesystem clock may not show for two writes this close together.
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(root, "a.txt"), later, later))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o600))
 	state.ContentHash = "hash2"
 	_, err = r.DoUpdate(ctx, id, state, &PlanEntry{})
@@ -91,9 +96,9 @@ func TestFilesCreateAfterRemoteDirectoryDeleted(t *testing.T) {
 	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
 }
 
-// A full sync that fails leaves no stale snapshot behind, so a retry that finds the directory and
-// syncs incrementally still uploads every file.
-func TestFilesFailedFullSyncRemovesSnapshot(t *testing.T) {
+// A full sync removes the stale snapshot before it can fail, so a later create that finds the
+// directory and syncs incrementally still uploads every file.
+func TestFilesCreateRetryAfterFailedFullSync(t *testing.T) {
 	_, client := setupTestServerClient(t)
 	ctx, _ := withTestFilesSyncOptions(t, t.Context())
 	r := (*ResourceFiles)(nil).New(client)
@@ -101,18 +106,20 @@ func TestFilesFailedFullSyncRemovesSnapshot(t *testing.T) {
 
 	_, _, err := r.DoCreate(ctx, state)
 	require.NoError(t, err)
-	opts := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
-	opts.Host = client.Config.Host
-	snapshotPath, err := sync.SnapshotPath(&opts)
-	require.NoError(t, err)
-	require.FileExists(t, snapshotPath)
+	require.NoError(t, client.Workspace.Delete(ctx, workspace.Delete{Path: testFilesRemotePath, Recursive: true}))
 
-	// A local root that is gone makes the sync fail before it uploads anything.
+	// The full sync fails locally, on a local root that is gone, before it uploads or creates
+	// anything. The directory a partial upload would leave is then recreated by hand.
+	opts := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	opts.LocalRoot = vfs.MustNew(filepath.Join(t.TempDir(), "missing"))
 	opts.WorktreeRoot = opts.LocalRoot
 	_, err = r.sync(WithFilesSyncOptions(ctx, opts), testFilesRemotePath, true)
 	require.Error(t, err)
-	assert.NoFileExists(t, snapshotPath)
+	require.NoError(t, client.Workspace.MkdirsByPath(ctx, testFilesRemotePath))
+
+	_, _, err = r.DoCreate(ctx, state)
+	require.NoError(t, err)
+	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
 }
 
 func TestFilesDoReadMissingDirectory(t *testing.T) {
