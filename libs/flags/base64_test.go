@@ -180,6 +180,11 @@ func TestDecodeProtoJSONBase64(t *testing.T) {
 			want:  []byte("echo ~>~?"),
 		},
 		{
+			name:  "probe: standard characters that aren't URL-safe",
+			value: "ZWNobyB+Pn4/",
+			want:  []byte("echo ~>~?"),
+		},
+		{
 			name:  "probe: URL-safe with short padding",
 			value: "ZWNobyB-Pg=",
 			want:  []byte("echo ~>"),
