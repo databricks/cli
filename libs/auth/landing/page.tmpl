@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{{if .Error}}{{.ErrorTitle}} — Databricks CLI{{else}}Authenticated — Databricks CLI{{end}}</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 241 266'%3E%3Cpath fill='%23FF3621' d='M228.085 109.654L120.615 171.674L5.535 105.41L0 108.475V156.582L120.615 225.911L228.085 164.128V189.596L120.615 251.615L5.535 185.351L0 188.417V196.67L120.615 266L241 196.67V148.564L235.465 145.498L120.615 211.527L12.915 149.743V124.275L120.615 186.059L241 116.729V69.33L235.004 65.792L120.615 131.585L18.45 73.103L120.615 14.385L204.562 62.727L211.942 58.482V52.587L120.615 0L0 69.33V76.876L120.615 146.206L228.085 84.186V109.654Z'/%3E%3C/svg%3E"
+    />
+    {{- if and .Card .Card.Command}}
+    <script nonce="{{.CSPNonce}}">document.documentElement.classList.add("js");</script>
+    {{- end}}
+    <style nonce="{{.CSPNonce}}">
+      /*
+       * Standalone light/dark CSS tokens copied from Databricks Du Bois
+       * (du-bois-theme.css and SemanticColors-{Light,Dark}.ts) so this local
+       * OAuth callback page renders offline with zero external requests.
+       */
+      :root {
+        --db-surface-base: #ffffff;
+        --db-surface-subtle: #f7f7f7;
+        --db-surface-raised: #ffffff;
+        --db-surface-tint: rgba(0, 0, 0, 0.03);
+        --db-surface-active: rgba(82, 82, 82, 0.08);
+
+        --db-text-base: #161616;
+        --db-text-subtle: #6f6f6f;
+
+        --db-border-base: #ebebeb;
+        --db-border-width-hairline: 1px;
+
+        --db-accent-text: #2272b4;
+        --db-accent-surface-subtle: rgba(34, 114, 180, 0.08);
+        --db-info-surface: #f1e6fd;
+        --db-info-text: #694596;
+        --db-info-border: #a57ddb;
+        --db-positive-text: #277c43;
+        --db-positive-surface-subtle: #f3fcf6;
+        --db-positive-border: #277c43;
+        --db-negative-text: #c82d4c;
+        --db-negative-surface-subtle: #fff5f7;
+        --db-negative-border: #c82d4c;
+        --db-brand-surface-strong: #ff3621;
+
+        --db-size-3: 0.75rem;
+        --db-size-4: 1rem;
+        --db-size-5: 1.25rem;
+        --db-size-7: 1.75rem;
+        --db-size-8: 2rem;
+
+        --db-action-size: var(--db-size-8);
+        --db-action-size-icon: var(--db-size-4);
+
+        --db-space-0-5: 0.125rem;
+        --db-space-1: 0.25rem;
+        --db-space-2: 0.5rem;
+        --db-space-3: 0.75rem;
+        --db-space-4: 1rem;
+        --db-space-6: 1.5rem;
+        --db-space-8: 2rem;
+        --db-space-10: 2.5rem;
+
+        --db-font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --db-mono-font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        --db-font-size-sm: 0.75rem;
+        --db-font-size-base: 0.8125rem;
+        --db-font-size-lg: 1.125rem;
+        --db-font-size-xl: 1.375rem;
+        --db-line-height-sm: 1rem;
+        --db-line-height-base: 1.25rem;
+        --db-line-height-lg: 1.5rem;
+        --db-line-height-xl: 1.75rem;
+        --db-font-weight-normal: 400;
+        --db-font-weight-semibold: 600;
+
+        --db-shape-control: 4px;
+        --db-shape-container-small: 8px;
+        --db-shape-container-large: 16px;
+
+        --db-focus-ring-color: #2272b4;
+        --db-focus-ring-width: 2px;
+        --db-focus-ring-offset: 2px;
+        --db-elevation-low: 0px 2px 3px -1px rgba(0, 0, 0, 0.05), 0px 1px 0px 0px rgba(0, 0, 0, 0.02);
+
+        --page-canvas: var(--db-surface-subtle);
+        --page-card-bg: var(--db-surface-raised);
+        --page-card-border: var(--db-border-base);
+        /* #8c8c8c gives >=3.1:1 non-text contrast against #f7f7f7 and #ffffff */
+        --page-control-border: #8c8c8c;
+        --page-tip-bg: var(--db-surface-tint);
+        --page-terminal-bg: var(--db-surface-base);
+        --page-code-bg: var(--db-surface-active);
+        --page-copy-hover-bg: #eef5fb;
+        --page-copy-hover-text: #1c5f96;
+        --page-copy-copied-bg: var(--db-positive-surface-subtle);
+        --page-copy-copied-text: var(--db-positive-text);
+        --page-copy-error-bg: var(--db-negative-surface-subtle);
+        --page-copy-error-text: var(--db-negative-text);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --db-surface-base: #11171c;
+          --db-surface-subtle: #1f272d;
+          --db-surface-raised: #1f272d;
+          --db-surface-strong: #37444f;
+          --db-surface-active: rgba(189, 205, 219, 0.12);
+
+          --db-text-base: #e8ecf0;
+          --db-text-subtle: #92a4b3;
+
+          --db-border-base: #1f272d;
+
+          /* #5caae8 gives >=5.6:1 AA contrast on dark card, tip, and canvas surfaces */
+          --db-accent-text: #5caae8;
+          --db-accent-surface-subtle: rgba(138, 202, 255, 0.1);
+          --db-info-surface: #261b33;
+          --db-info-text: #c9aaf9;
+          --db-info-border: #aa82e1;
+          --db-positive-text: #3ba65e;
+          --db-positive-surface-subtle: #1a3326;
+          --db-positive-border: #8ddda8;
+          --db-negative-text: #e65b77;
+          --db-negative-surface-subtle: #3a1e26;
+          --db-negative-border: #f3859b;
+
+          --db-focus-ring-color: #8acaff;
+
+          --page-canvas: var(--db-surface-base);
+          --page-card-bg: var(--db-surface-raised);
+          /* grey500 (#5f7281) gives >=3.0:1 non-text contrast against grey700 (#1f272d) */
+          --page-control-border: #5f7281;
+          --page-card-border: var(--db-surface-strong);
+          /* Intermediate elevated tint between canvas (#11171c) and raised card (#1f272d) */
+          --page-tip-bg: #171e24;
+          --page-terminal-bg: var(--db-surface-raised);
+          --page-code-bg: var(--db-surface-strong);
+          --page-copy-hover-bg: #233443;
+          --page-copy-hover-text: #7cc0f5;
+          --page-copy-copied-bg: var(--db-positive-surface-subtle);
+          --page-copy-copied-text: #6cd48d;
+          --page-copy-error-bg: var(--db-negative-surface-subtle);
+          --page-copy-error-text: #f3859b;
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+      }
+
+      body {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--db-space-1);
+        padding: var(--db-space-8) var(--db-space-6);
+        font-family: var(--db-font-family);
+        font-size: var(--db-font-size-base);
+        font-weight: var(--db-font-weight-normal);
+        line-height: var(--db-line-height-base);
+        color: var(--db-text-base);
+        background-color: var(--page-canvas);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      @media (max-height: 600px) {
+        body {
+          justify-content: flex-start;
+        }
+      }
+
+      a {
+        color: var(--db-accent-text);
+        font-weight: var(--db-font-weight-normal);
+        text-decoration: none;
+      }
+
+      a:hover {
+        color: var(--db-accent-text);
+        text-decoration: underline;
+        text-underline-offset: var(--db-space-0-5);
+      }
+
+      a:focus-visible,
+      button:focus-visible,
+      .terminal-line:focus-visible {
+        outline: var(--db-focus-ring-width) solid var(--db-focus-ring-color);
+        outline-offset: var(--db-focus-ring-offset);
+      }
+
+      .page-main {
+        width: 100%;
+        max-width: 760px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--db-space-6);
+      }
+
+      .page-main--compact {
+        max-width: 560px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        color: var(--db-text-base);
+      }
+
+      .brand-logo {
+        display: block;
+        width: 154px;
+        height: 24px;
+      }
+
+      .brand-mark-path {
+        fill: var(--db-brand-surface-strong);
+      }
+
+      .auth-container {
+        width: 100%;
+        background-color: var(--page-card-bg);
+        border: var(--db-border-width-hairline) solid var(--page-card-border);
+        border-radius: var(--db-shape-container-large);
+        box-shadow: var(--db-elevation-low);
+        overflow: hidden;
+      }
+
+      .status-section {
+        padding: var(--db-space-8);
+      }
+
+      .status-header {
+        display: flex;
+        align-items: center;
+        gap: var(--db-space-3);
+      }
+
+      .status-icon-slot {
+        width: var(--db-size-8);
+        height: var(--db-line-height-xl);
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+      }
+
+      .status-icon {
+        width: var(--db-size-7);
+        height: var(--db-size-7);
+        display: block;
+      }
+
+      .status-icon--success {
+        color: var(--db-positive-text);
+      }
+
+      .status-icon--error {
+        color: var(--db-negative-text);
+      }
+
+      .status-body {
+        margin-left: calc(var(--db-size-8) + var(--db-space-3));
+        min-width: 0;
+      }
+
+      .status-title {
+        margin: 0;
+        font-size: var(--db-font-size-xl);
+        font-weight: var(--db-font-weight-semibold);
+        line-height: var(--db-line-height-xl);
+        color: var(--db-text-base);
+      }
+
+      .status-description {
+        margin: var(--db-space-1) 0 0;
+        max-width: 65ch;
+        font-size: var(--db-font-size-base);
+        line-height: var(--db-line-height-base);
+        color: var(--db-text-subtle);
+        overflow-wrap: anywhere;
+        text-wrap: pretty;
+      }
+
+      .status-recovery {
+        margin: var(--db-space-2) 0 0;
+        max-width: 65ch;
+        font-size: var(--db-font-size-base);
+        line-height: var(--db-line-height-base);
+        color: var(--db-text-subtle);
+        text-wrap: pretty;
+      }
+
+      .identity-list {
+        margin: var(--db-space-3) 0 0;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: baseline;
+        column-gap: var(--db-space-4);
+        row-gap: var(--db-space-1);
+        font-size: var(--db-font-size-sm);
+        line-height: var(--db-line-height-base);
+      }
+
+      .identity-row {
+        display: contents;
+      }
+
+      .identity-label {
+        color: var(--db-text-subtle);
+        font-weight: var(--db-font-weight-normal);
+        white-space: nowrap;
+      }
+
+      .identity-value {
+        margin: 0;
+        min-width: 0;
+        color: var(--db-text-base);
+        font-weight: var(--db-font-weight-normal);
+        white-space: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+      }
+
+      .identity-value--emphasis {
+        font-weight: var(--db-font-weight-semibold);
+      }
+
+      .identity-value--tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .identity-link {
+        text-decoration: underline;
+        text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+        text-underline-offset: var(--db-space-0-5);
+      }
+
+      .identity-link:hover {
+        text-decoration-color: currentColor;
+      }
+
+      .ext-icon {
+        width: var(--db-size-3);
+        height: var(--db-size-3);
+        margin-left: var(--db-space-1);
+        display: inline-block;
+        vertical-align: -1px;
+      }
+
+      .tip-band {
+        border-top: var(--db-border-width-hairline) solid var(--page-card-border);
+        background-color: var(--page-tip-bg);
+        padding: var(--db-space-6) var(--db-space-8);
+        display: flex;
+        flex-direction: column;
+        gap: var(--db-space-3);
+      }
+
+      .tip-header {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--db-space-3);
+      }
+
+      .tip-icon-tile {
+        width: var(--db-size-8);
+        height: var(--db-size-8);
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--db-shape-container-small);
+        border: var(--db-border-width-hairline) solid var(--page-card-border);
+        background-color: var(--page-card-bg);
+        color: var(--db-accent-text);
+      }
+
+      .tip-icon-tile--ai {
+        background-color: var(--db-info-surface);
+        border-color: var(--db-info-border);
+        color: var(--db-info-text);
+      }
+
+      .tip-icon-tile--accent {
+        background-color: var(--db-accent-surface-subtle);
+        border-color: var(--db-accent-text);
+        color: var(--db-accent-text);
+      }
+
+      .tip-icon-tile svg {
+        width: var(--db-size-5);
+        height: var(--db-size-5);
+      }
+
+      .tip-header-copy {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--db-space-1);
+        min-width: 0;
+        flex: 1;
+      }
+
+      .tip-title {
+        margin: 0;
+        font-size: var(--db-font-size-lg);
+        font-weight: var(--db-font-weight-semibold);
+        line-height: var(--db-line-height-lg);
+        color: var(--db-text-base);
+        text-wrap: balance;
+      }
+
+      .tip-description {
+        margin: 0;
+        font-size: var(--db-font-size-base);
+        line-height: var(--db-line-height-base);
+        color: var(--db-text-subtle);
+        text-wrap: pretty;
+      }
+
+      .terminal {
+        background-color: var(--page-terminal-bg);
+        border: var(--db-border-width-hairline) solid var(--page-card-border);
+        border-radius: var(--db-shape-container-small);
+        overflow: hidden;
+      }
+
+      .terminal-panel {
+        position: relative;
+        min-height: 3.5rem;
+        display: flex;
+        align-items: center;
+        gap: var(--db-space-3);
+        padding: var(--db-space-2) var(--db-space-2) var(--db-space-2) var(--db-space-4);
+      }
+
+      .terminal-scroll {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .terminal-scroll::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 8px;
+        width: 36px;
+        pointer-events: none;
+        background: linear-gradient(to right, transparent, var(--page-terminal-bg));
+        opacity: 0;
+        transition: opacity 150ms ease;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .terminal-scroll::after {
+          transition: none;
+        }
+      }
+
+      @media (forced-colors: active) {
+        .terminal-scroll::after {
+          display: none;
+        }
+      }
+
+      .terminal-scroll.has-overflow::after {
+        opacity: 1;
+      }
+
+      .terminal-line {
+        display: flex;
+        align-items: center;
+        gap: var(--db-space-2);
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        min-height: var(--db-size-8);
+        padding-right: var(--db-space-6);
+      }
+
+      .terminal-line::-webkit-scrollbar,
+      .identity-value::-webkit-scrollbar {
+        height: 6px;
+      }
+
+      .terminal-line::-webkit-scrollbar-thumb,
+      .identity-value::-webkit-scrollbar-thumb {
+        background-color: var(--page-control-border);
+        border-radius: 3px;
+      }
+
+      .terminal-line::-webkit-scrollbar-track,
+      .identity-value::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .terminal-line:focus-visible {
+        outline-offset: -2px;
+      }
+
+      .terminal-prompt {
+        font-family: var(--db-mono-font-family);
+        font-size: var(--db-font-size-base);
+        line-height: var(--db-line-height-base);
+        color: var(--db-text-subtle);
+        user-select: none;
+        flex-shrink: 0;
+      }
+
+      .terminal-code {
+        font-family: var(--db-mono-font-family);
+        font-size: var(--db-font-size-base);
+        line-height: var(--db-line-height-base);
+        color: var(--db-text-base);
+        white-space: pre;
+      }
+
+      .copy-btn {
+        display: none;
+        appearance: none;
+        flex-shrink: 0;
+        margin-left: auto;
+        align-items: center;
+        justify-content: center;
+        gap: var(--db-space-2);
+        height: var(--db-action-size);
+        min-width: 6rem;
+        padding: 0 var(--db-space-3);
+        font-family: var(--db-font-family);
+        font-size: var(--db-font-size-sm);
+        font-weight: var(--db-font-weight-normal);
+        line-height: var(--db-line-height-sm);
+        color: var(--db-text-base);
+        background-color: var(--page-card-bg);
+        border: var(--db-border-width-hairline) solid var(--page-control-border);
+        border-radius: var(--db-shape-control);
+        cursor: pointer;
+      }
+
+      .js .copy-btn {
+        display: inline-flex;
+      }
+
+      .copy-btn:hover {
+        border-color: var(--db-accent-text);
+        background-color: var(--page-copy-hover-bg);
+        color: var(--page-copy-hover-text);
+      }
+
+      .copy-btn:active {
+        background-color: var(--db-surface-active);
+      }
+
+      .copy-btn:focus-visible {
+        outline: var(--db-focus-ring-width) solid var(--db-focus-ring-color);
+        outline-offset: -2px;
+      }
+
+      .copy-btn--copied,
+      .copy-btn--copied:hover {
+        border-color: var(--db-positive-border);
+        background-color: var(--page-copy-copied-bg);
+        color: var(--page-copy-copied-text);
+      }
+
+      .copy-btn--error,
+      .copy-btn--error:hover {
+        border-color: var(--db-negative-border);
+        background-color: var(--page-copy-error-bg);
+        color: var(--page-copy-error-text);
+      }
+
+      .copy-btn svg {
+        width: var(--db-action-size-icon);
+        height: var(--db-action-size-icon);
+        flex-shrink: 0;
+      }
+
+      .copy-btn .icon-check {
+        display: none;
+      }
+
+      .copy-btn--copied .icon-copy,
+      .copy-btn--error .icon-copy {
+        display: none;
+      }
+
+      .copy-btn--copied .icon-check {
+        display: block;
+      }
+
+      .tip-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--db-space-2) var(--db-space-4);
+      }
+
+      .tip-note {
+        margin: 0;
+        font-size: var(--db-font-size-base);
+        line-height: var(--db-line-height-base);
+        color: var(--db-text-subtle);
+        text-wrap: pretty;
+      }
+
+      .inline-code {
+        font-family: var(--db-mono-font-family);
+        font-size: var(--db-font-size-sm);
+        line-height: var(--db-line-height-sm);
+        padding: var(--db-space-0-5) var(--db-space-1);
+        border-radius: var(--db-shape-control);
+        background-color: var(--page-code-bg);
+        color: var(--db-text-base);
+        white-space: nowrap;
+      }
+
+      .tip-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--db-space-4);
+      }
+
+      .tip-link {
+        display: inline-block;
+        padding-block: var(--db-space-0-5);
+        font-size: var(--db-font-size-base);
+        line-height: var(--db-line-height-base);
+      }
+
+      .page-footer {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: var(--db-space-2);
+        font-size: var(--db-font-size-sm);
+        line-height: var(--db-line-height-sm);
+        color: var(--db-text-subtle);
+      }
+
+      .page-footer a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding: var(--db-space-2) var(--db-space-3);
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .copy-fallback {
+        position: fixed;
+        top: 0;
+        left: 0;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* Desktop-only tip cards: hide on phones and narrow viewports */
+      @media (max-width: 600px), (max-width: 900px) and (pointer: coarse) {
+        .tip-band {
+          display: none;
+        }
+      }
+
+      @media (max-width: 480px) {
+        body {
+          justify-content: flex-start;
+          padding: var(--db-space-10) var(--db-space-6) var(--db-space-6);
+        }
+
+        .status-section {
+          padding: var(--db-space-6);
+        }
+
+        .status-body {
+          margin-left: 0;
+          margin-top: var(--db-space-2);
+        }
+
+        .identity-list {
+          display: flex;
+          flex-direction: column;
+          gap: var(--db-space-3);
+        }
+
+        .identity-row {
+          display: flex;
+          flex-direction: column;
+          gap: var(--db-space-0-5);
+          min-width: 0;
+        }
+
+        .identity-label {
+          line-height: var(--db-line-height-sm);
+        }
+      }
+
+      @media (max-width: 360px) {
+        body {
+          padding: var(--db-space-8) var(--db-space-4) var(--db-space-6);
+        }
+
+        .status-section {
+          padding: var(--db-space-4);
+        }
+
+        .inline-code {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+      }
+
+      @media print {
+        body {
+          background-color: #ffffff;
+          color: #161616;
+        }
+
+        .auth-container {
+          box-shadow: none;
+        }
+
+        .copy-btn {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <main class="page-main{{if not .Card}} page-main--compact{{end}}">
+      <div class="brand" role="img" aria-label="Databricks">
+        <svg class="brand-logo" width="154" height="24" viewBox="0 0 154 24" fill="none" shape-rendering="geometricPrecision" aria-hidden="true">
+          <path d="M44.9137 20.4468V1.34042H41.9851V8.48936C41.9851 8.59574 41.9214 8.68085 41.8153 8.7234C41.7092 8.76595 41.6031 8.7234 41.5394 8.65957C40.542 7.48936 38.9928 6.82979 37.2951 6.82979C33.6662 6.82979 30.8225 9.89361 30.8225 13.8085C30.8225 15.7234 31.4804 17.4894 32.69 18.7872C33.8996 20.0851 35.5337 20.7872 37.2951 20.7872C38.9716 20.7872 40.5208 20.0851 41.5394 18.8723C41.6031 18.7872 41.7304 18.766 41.8153 18.7872C41.9214 18.8298 41.9851 18.9149 41.9851 19.0213V20.4468H44.9137ZM37.9318 18.1277C35.5974 18.1277 33.7723 16.234 33.7723 13.8085C33.7723 11.383 35.5974 9.48936 37.9318 9.48936C40.2661 9.48936 42.0912 11.383 42.0912 13.8085C42.0912 16.234 40.2661 18.1277 37.9318 18.1277Z" fill="currentColor" />
+          <path d="M60.5752 20.4468V7.14893H57.6679V8.48935C57.6679 8.59574 57.6042 8.68084 57.4981 8.7234C57.392 8.76595 57.2859 8.7234 57.2222 8.63829C56.246 7.46808 54.7181 6.8085 52.9779 6.8085C49.349 6.8085 46.5053 9.87233 46.5053 13.7872C46.5053 17.7021 49.349 20.7659 52.9779 20.7659C54.6544 20.7659 56.2036 20.0638 57.2222 18.8298C57.2859 18.7447 57.4132 18.7234 57.4981 18.7447C57.6042 18.7872 57.6679 18.8723 57.6679 18.9787V20.4255H60.5752V20.4468ZM53.6358 18.1277C51.3014 18.1277 49.4763 16.234 49.4763 13.8085C49.4763 11.383 51.3014 9.48935 53.6358 9.48935C55.9701 9.48935 57.7952 11.383 57.7952 13.8085C57.7952 16.234 55.9701 18.1277 53.6358 18.1277Z" fill="currentColor" />
+          <path d="M85.4682 20.4468V7.14893H82.5608V8.48935C82.5608 8.59574 82.4972 8.68084 82.3911 8.7234C82.2849 8.76595 82.1788 8.7234 82.1152 8.63829C81.139 7.46808 79.611 6.8085 77.8708 6.8085C74.2207 6.8085 71.3983 9.87233 71.3983 13.8085C71.3983 17.7447 74.242 20.7872 77.8708 20.7872C79.5474 20.7872 81.0965 20.0851 82.1152 18.8511C82.1788 18.7659 82.3062 18.7447 82.3911 18.7659C82.4972 18.8085 82.5608 18.8936 82.5608 19V20.4468H85.4682ZM78.5287 18.1277C76.1943 18.1277 74.3693 16.234 74.3693 13.8085C74.3693 11.383 76.1943 9.48935 78.5287 9.48935C80.8631 9.48935 82.6882 11.383 82.6882 13.8085C82.6882 16.234 80.8631 18.1277 78.5287 18.1277Z" fill="currentColor" />
+          <path d="M90.7948 18.8723C90.816 18.8723 90.8585 18.8511 90.8797 18.8511C90.9434 18.8511 91.0283 18.8936 91.0707 18.9362C92.0681 20.1064 93.6173 20.766 95.315 20.766C98.9439 20.766 101.788 17.7021 101.788 13.7872C101.788 11.8723 101.13 10.1064 99.9201 8.80851C98.7105 7.51064 97.0764 6.80851 95.315 6.80851C93.6385 6.80851 92.0893 7.51064 91.0707 8.7234C91.007 8.80851 90.9009 8.82978 90.7948 8.80851C90.6887 8.76595 90.625 8.68085 90.625 8.57447V1.34042H87.6965V20.4468H90.625V19.1064C90.625 19 90.6887 18.9149 90.7948 18.8723ZM90.4977 13.8085C90.4977 11.383 92.3228 9.48936 94.6572 9.48936C96.9915 9.48936 98.8166 11.383 98.8166 13.8085C98.8166 16.234 96.9915 18.1277 94.6572 18.1277C92.3228 18.1277 90.4977 16.2128 90.4977 13.8085Z" fill="currentColor" />
+          <path d="M110.255 9.87234C110.531 9.87234 110.786 9.89361 110.955 9.93617V6.91489C110.849 6.89361 110.658 6.87234 110.467 6.87234C108.939 6.87234 107.539 7.65957 106.796 8.91489C106.732 9.02127 106.626 9.06383 106.52 9.02127C106.414 9 106.329 8.89361 106.329 8.78723V7.14893H103.422V20.4681H106.35V14.5957C106.35 11.6808 107.836 9.87234 110.255 9.87234Z" fill="currentColor" />
+          <path d="M115.773 7.14893H112.802V20.4681H115.773V7.14893Z" fill="currentColor" />
+          <path d="M114.245 1.3617C113.247 1.3617 112.441 2.17021 112.441 3.17021C112.441 4.17021 113.247 4.97872 114.245 4.97872C115.242 4.97872 116.049 4.17021 116.049 3.17021C116.049 2.17021 115.242 1.3617 114.245 1.3617Z" fill="currentColor" />
+          <path d="M124.474 6.8085C120.399 6.8085 117.449 9.74467 117.449 13.8085C117.449 15.7872 118.149 17.5532 119.402 18.8298C120.675 20.1064 122.457 20.8085 124.452 20.8085C126.108 20.8085 127.381 20.4894 129.8 18.7021L128.124 16.9362C126.935 17.7234 125.832 18.1064 124.749 18.1064C122.288 18.1064 120.441 16.2553 120.441 13.8085C120.441 11.3617 122.288 9.51063 124.749 9.51063C125.917 9.51063 126.999 9.89361 128.081 10.6808L129.949 8.91489C127.763 7.04255 125.789 6.8085 124.474 6.8085Z" fill="currentColor" />
+          <path d="M134.957 14.5957C134.999 14.5532 135.063 14.5319 135.127 14.5319H135.148C135.212 14.5319 135.275 14.5745 135.339 14.617L140.029 20.4468H143.637L137.567 13.0851C137.482 12.9787 137.482 12.8298 137.589 12.7447L143.17 7.14894H139.583L134.766 12C134.702 12.0638 134.596 12.0851 134.49 12.0638C134.405 12.0213 134.342 11.9362 134.342 11.8298V1.3617H131.392V20.4681H134.32V15.2766C134.32 15.2128 134.342 15.1277 134.405 15.0851L134.957 14.5957Z" fill="currentColor" />
+          <path d="M148.412 20.7872C150.81 20.7872 153.25 19.3191 153.25 16.5319C153.25 14.7021 152.104 13.4468 149.77 12.6808L148.178 12.1489C147.096 11.7872 146.586 11.2766 146.586 10.5745C146.586 9.76595 147.308 9.21276 148.327 9.21276C149.303 9.21276 150.173 9.85106 150.725 10.9574L153.08 9.68085C152.21 7.89361 150.406 6.78723 148.327 6.78723C145.695 6.78723 143.785 8.48936 143.785 10.8085C143.785 12.6596 144.889 13.8936 147.159 14.617L148.794 15.1489C149.939 15.5106 150.428 15.9787 150.428 16.7234C150.428 17.8511 149.388 18.2553 148.496 18.2553C147.308 18.2553 146.247 17.4894 145.738 16.234L143.34 17.5106C144.125 19.5319 146.056 20.7872 148.412 20.7872Z" fill="currentColor" />
+          <path d="M68.7243 20.6596C69.6581 20.6596 70.4857 20.5745 70.9526 20.5106V17.9574C70.5706 18 69.8915 18.0425 69.4883 18.0425C68.2999 18.0425 67.3874 17.8298 67.3874 15.2553V9.78723C67.3874 9.63829 67.4935 9.53191 67.642 9.53191H70.507V7.12766H67.642C67.4935 7.12766 67.3874 7.02127 67.3874 6.87234V3.04255H64.4588V6.89361C64.4588 7.04255 64.3527 7.14893 64.2041 7.14893H62.1669V9.55319H64.2041C64.3527 9.55319 64.4588 9.65957 64.4588 9.80851V16C64.4588 20.6596 67.5571 20.6596 68.7243 20.6596Z" fill="currentColor" />
+          <path class="brand-mark-path" d="M20.9882 9.89362L11.0989 15.4894L0.509319 9.51064L0 9.78723V14.1277L11.0989 20.383L20.9882 14.8085V17.1064L11.0989 22.7021L0.509319 16.7234L0 17V17.7447L11.0989 24L22.1766 17.7447V13.4043L21.6673 13.1277L11.0989 19.0851L1.18841 13.5106V11.2128L11.0989 16.7872L22.1766 10.5319V6.25532L21.6248 5.93617L11.0989 11.8723L1.69773 6.59574L11.0989 1.29787L18.8236 5.65957L19.5027 5.2766V4.74468L11.0989 0L0 6.25532V6.93617L11.0989 13.1915L20.9882 7.59574V9.89362Z" />
+        </svg>
+      </div>
+
+      <div class="auth-container">
+        <section class="status-section" aria-labelledby="status-title">
+          {{- if .Error}}
+          <div class="status-header">
+            <div class="status-icon-slot" aria-hidden="true">
+              <svg class="status-icon status-icon--error" viewBox="0 0 16 16" fill="none">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M15.7803 11.5334L11.5377 15.776C11.397 15.9167 11.2063 15.9957 11.0074 15.9957L4.99695 15.9957C4.79804 15.9957 4.60727 15.9167 4.46662 15.776L0.223979 11.5334C0.0833273 11.3927 0.00430964 11.202 0.00430965 11.003L0.00431018 4.99264C0.0043102 4.79373 0.0833278 4.60296 0.223981 4.46231L4.46662 0.21967C4.60727 0.0790176 4.79804 -1.73895e-08 4.99695 0L11.0074 2.4328e-06C11.2063 1.49651e-06 11.397 0.0790191 11.5377 0.219672L15.7803 4.46231C15.921 4.60297 16 4.79373 16 4.99264L16 11.003C16 11.202 15.921 11.3927 15.7803 11.5334ZM7.25214 10.7479C7.25214 11.1621 7.58792 11.4979 8.00213 11.4979C8.41635 11.4979 8.75214 11.1621 8.75214 10.7479C8.75214 10.3337 8.41635 9.99789 8.00213 9.99789C7.58792 9.99789 7.25214 10.3337 7.25214 10.7479ZM8.75214 4.99789V8.99789H7.25214L7.25214 4.99789L8.75214 4.99789Z" fill="currentColor" />
+              </svg>
+            </div>
+            <h1 id="status-title" class="status-title">{{.ErrorTitle}}</h1>
+          </div>
+          <div class="status-body">
+            {{- if .ErrorDescription}}
+            <p class="status-description">{{.ErrorDescription}}</p>
+            {{- else}}
+            <p class="status-description">The authentication request did not complete.</p>
+            {{- end}}
+            <p class="status-recovery">Close this tab, check your terminal for details, and try again.</p>
+          </div>
+          {{- else}}
+          <div class="status-header">
+            <div class="status-icon-slot" aria-hidden="true">
+              <svg class="status-icon status-icon--success" viewBox="0 0 16 16" fill="none">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M0 8C0 3.58172 3.58172 0 8 0C12.4183 0 16 3.58172 16 8C16 12.4183 12.4183 16 8 16C3.58172 16 0 12.4183 0 8ZM11.5303 6.53033L10.4697 5.46967L7 8.93934L5.53033 7.46967L4.46967 8.53033L6.46967 10.5303L7 11.0607L7.53033 10.5303L11.5303 6.53033Z" fill="currentColor" />
+              </svg>
+            </div>
+            <h1 id="status-title" class="status-title">Authenticated</h1>
+          </div>
+          <div class="status-body">
+            <p class="status-description">Return to your terminal to finish login. You can close this tab.</p>
+            {{- if .Fields}}
+            <dl class="identity-list">
+              {{- range .Fields}}
+              <div class="identity-row">
+                <dt class="identity-label">{{.Label}}</dt>
+                <dd class="identity-value{{if .Emphasis}} identity-value--emphasis{{end}}{{if .Tabular}} identity-value--tabular{{end}}">
+                  {{- if .URL}}<a class="identity-link" href="{{.URL}}" rel="noopener noreferrer">{{.Value}}</a>
+                  {{- else}}{{.Value}}{{end -}}
+                </dd>
+              </div>
+              {{- end}}
+            </dl>
+            {{- end}}
+          </div>
+          {{- end}}
+        </section>
+
+        {{- with .Card}}
+        <aside class="tip-band" aria-labelledby="tip-title">
+          <div class="tip-header">
+            {{- if .IconSVG}}
+            <div class="tip-icon-tile{{if eq .IconTone "ai"}} tip-icon-tile--ai{{else if eq .IconTone "accent"}} tip-icon-tile--accent{{end}}" aria-hidden="true">
+              {{.IconSVG}}
+            </div>
+            {{- end}}
+            <div class="tip-header-copy">
+              <h2 id="tip-title" class="tip-title">{{.Title}}</h2>
+              {{- if .Description}}
+              <p class="tip-description">{{.Description}}</p>
+              {{- end}}
+            </div>
+          </div>
+
+          {{- with .Command}}
+          <div class="terminal">
+            <div class="terminal-panel" id="cmd-panel" data-command="{{.Text}}">
+              <div class="terminal-scroll">
+                <div class="terminal-line">
+                  <span class="terminal-prompt" aria-hidden="true">{{.Prompt}}</span>
+                  <code class="terminal-code" id="cmd-code">{{.Text}}</code>
+                </div>
+              </div>
+              <button type="button" class="copy-btn" id="terminal-copy-btn" aria-describedby="cmd-code">
+                <svg class="icon-copy" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path fill-rule="evenodd" clip-rule="evenodd" d="M1.75 1C1.33579 1 1 1.33579 1 1.75V10.25C1 10.6642 1.33579 11 1.75 11H5V14.25C5 14.6642 5.33579 15 5.75 15H14.25C14.6642 15 15 14.6642 15 14.25V5.75C15 5.33579 14.6642 5 14.25 5H11V1.75C11 1.33579 10.6642 1 10.25 1H1.75ZM9.5 5V2.5H2.5V9.5H5V5.75C5 5.33579 5.33579 5 5.75 5H9.5ZM6.5 13.5V6.5H13.5V13.5H6.5Z" fill="currentColor" />
+                </svg>
+                <svg class="icon-check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path fill-rule="evenodd" clip-rule="evenodd" d="M15.0607 3.56066L5.53033 13.091L1 8.56066L2.06066 7.5L5.53033 10.9697L14 2.5L15.0607 3.56066Z" fill="currentColor" />
+                </svg>
+                <span class="copy-label">Copy</span>
+              </button>
+            </div>
+          </div>
+          {{- end}}
+
+          {{- if or .Note .Links}}
+          <div class="tip-footer">
+            {{- if .Note}}
+            <p class="tip-note">
+              {{- range .Note -}}
+                {{- if .Code}}<code class="inline-code">{{.Text}}</code>
+                {{- else}}{{.Text}}{{end -}}
+              {{- end -}}
+            </p>
+            {{- end}}
+            {{- if .Links}}
+            <div class="tip-links">
+              {{- range .Links}}
+              <a class="tip-link" href="{{.URL}}" target="_blank" rel="noopener noreferrer">
+                {{- .Label -}}&#8288;<svg class="ext-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M10 1H15V6H13.5V3.56066L8.53033 8.53033L7.46967 7.46967L12.4393 2.5H10V1Z" fill="currentColor" />
+                  <path d="M1 2.75C1 2.33579 1.33579 2 1.75 2H8V3.5H2.5V13.5H12.5V8H14V14.25C14 14.6642 13.6642 15 13.25 15H1.75C1.33579 15 1 14.6642 1 14.25V2.75Z" fill="currentColor" />
+                </svg>
+                <span class="sr-only"> (opens in a new tab)</span>
+              </a>
+              {{- end}}
+            </div>
+            {{- end}}
+          </div>
+          {{- end}}
+          <span class="sr-only" role="status" aria-live="polite" id="copy-status"></span>
+        </aside>
+        {{- end}}
+      </div>
+    </main>
+
+    <footer class="page-footer">
+      <a href="https://docs.databricks.com/dev-tools/cli/databricks-cli.html" target="_blank" rel="noopener noreferrer">Databricks CLI documentation&#8288;<svg class="ext-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M10 1H15V6H13.5V3.56066L8.53033 8.53033L7.46967 7.46967L12.4393 2.5H10V1Z" fill="currentColor" />
+        <path d="M1 2.75C1 2.33579 1.33579 2 1.75 2H8V3.5H2.5V13.5H12.5V8H14V14.25C14 14.6642 13.6642 15 13.25 15H1.75C1.33579 15 1 14.6642 1 14.25V2.75Z" fill="currentColor" />
+      </svg><span class="sr-only"> (opens in a new tab)</span></a>
+    </footer>
+
+    {{- if and .Card .Card.Command}}
+    <script nonce="{{.CSPNonce}}">
+      (function () {
+        var panel = document.getElementById("cmd-panel");
+        var wrap = panel ? panel.querySelector(".terminal-scroll") : null;
+        var line = panel ? panel.querySelector(".terminal-line") : null;
+        var codeEl = document.getElementById("cmd-code");
+        var copyBtn = document.getElementById("terminal-copy-btn");
+        var statusEl = document.getElementById("copy-status");
+        var copyTimer = null;
+
+        function resetCopyButton() {
+          if (!copyBtn) return;
+          if (copyTimer) {
+            clearTimeout(copyTimer);
+            copyTimer = null;
+          }
+          copyBtn.classList.remove("copy-btn--copied", "copy-btn--error");
+          var label = copyBtn.querySelector(".copy-label");
+          if (label) label.textContent = "Copy";
+        }
+
+        function announce(msg) {
+          if (!statusEl) return;
+          statusEl.textContent = "";
+          window.requestAnimationFrame(function () {
+            statusEl.textContent = msg;
+          });
+        }
+
+        function updateScrollFade() {
+          if (!wrap || !line) return;
+          var overflows = line.scrollWidth > line.clientWidth + 2;
+          var hasMore = overflows && line.scrollLeft + line.clientWidth < line.scrollWidth - 2;
+          wrap.classList.toggle("has-overflow", hasMore);
+          if (overflows) {
+            line.setAttribute("tabindex", "0");
+            line.setAttribute("role", "region");
+            line.setAttribute("aria-label", "Command");
+          } else {
+            line.removeAttribute("tabindex");
+            line.removeAttribute("role");
+            line.removeAttribute("aria-label");
+          }
+        }
+
+        if (line) {
+          line.addEventListener("scroll", updateScrollFade, { passive: true });
+        }
+        window.addEventListener("resize", updateScrollFade, { passive: true });
+        updateScrollFade();
+
+        function fallbackCopy(text) {
+          var prevFocus = document.activeElement;
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.className = "copy-fallback";
+          document.body.appendChild(ta);
+          var ok = false;
+          try {
+            ta.focus();
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            ok = document.execCommand("copy");
+          } catch (e) {
+            ok = false;
+          } finally {
+            document.body.removeChild(ta);
+            if (prevFocus && typeof prevFocus.focus === "function") {
+              prevFocus.focus();
+            }
+          }
+          return ok;
+        }
+
+        function selectCode() {
+          if (!codeEl || !window.getSelection) return;
+          var range = document.createRange();
+          range.selectNodeContents(codeEl);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+
+        function showCopyResult(ok) {
+          if (!copyBtn) return;
+          resetCopyButton();
+          var label = copyBtn.querySelector(".copy-label");
+          if (ok) {
+            copyBtn.classList.add("copy-btn--copied");
+            if (label) label.textContent = "Copied";
+            announce("Copied. Paste the command in your terminal.");
+          } else {
+            selectCode();
+            copyBtn.classList.add("copy-btn--error");
+            if (label) label.textContent = "Copy failed";
+            announce("Copy failed. Press Ctrl+C or Command+C to copy the selected command.");
+          }
+          copyTimer = setTimeout(resetCopyButton, 2200);
+        }
+
+        if (copyBtn && panel) {
+          copyBtn.addEventListener("click", function () {
+            var text = panel.getAttribute("data-command") || "";
+            if (!text) return;
+            if (navigator.clipboard && window.isSecureContext) {
+              navigator.clipboard.writeText(text).then(
+                function () {
+                  showCopyResult(true);
+                },
+                function () {
+                  showCopyResult(fallbackCopy(text));
+                }
+              );
+            } else {
+              showCopyResult(fallbackCopy(text));
+            }
+          });
+        }
+      })();
+    </script>
+    {{- end}}
+  </body>
+</html>

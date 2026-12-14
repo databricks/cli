@@ -2102,6 +2102,93 @@ func TestDefaultDiscoveryClientHostAccountIDReportsTimeout(t *testing.T) {
 	assert.EqualError(t, err, "fetching the host's metadata timed out after 50ms")
 }
 
+func TestIsWorkspaceLogin(t *testing.T) {
+	wsArg, err := u2m.NewBasicWorkspaceOAuthArgument("https://ws.databricks.test")
+	require.NoError(t, err)
+	acctArg, err := u2m.NewBasicAccountOAuthArgument("https://accounts.cloud.databricks.test", "acct-1")
+	require.NoError(t, err)
+	unifiedArg, err := u2m.NewBasicUnifiedOAuthArgument("https://spog.databricks.test", "acct-1")
+	require.NoError(t, err)
+
+	tests := []struct {
+		name            string
+		oauthArg        u2m.OAuthArgument
+		authArgs        auth.AuthArguments
+		existingProfile *profile.Profile
+		skipWorkspace   bool
+		resources       []string
+		profileName     string
+		want            bool
+	}{
+		{
+			name:        "workspace login with profile is eligible",
+			oauthArg:    wsArg,
+			authArgs:    auth.AuthArguments{Host: "https://ws.databricks.test"},
+			profileName: "dev",
+			want:        true,
+		},
+		{
+			name:        "empty profile name is ineligible",
+			oauthArg:    wsArg,
+			authArgs:    auth.AuthArguments{Host: "https://ws.databricks.test"},
+			profileName: "",
+			want:        false,
+		},
+		{
+			name:        "resource-scoped login is ineligible",
+			oauthArg:    wsArg,
+			authArgs:    auth.AuthArguments{Host: "https://ws.databricks.test"},
+			resources:   []string{"https://app.databricks.test"},
+			profileName: "dev",
+			want:        false,
+		},
+		{
+			name:        "classic account login is ineligible",
+			oauthArg:    acctArg,
+			authArgs:    auth.AuthArguments{Host: "https://accounts.cloud.databricks.test", AccountID: "acct-1"},
+			profileName: "acct",
+			want:        false,
+		},
+		{
+			name:        "unified host with workspace ID is eligible",
+			oauthArg:    unifiedArg,
+			authArgs:    auth.AuthArguments{Host: "https://spog.databricks.test", AccountID: "acct-1", WorkspaceID: "12345"},
+			profileName: "spog",
+			want:        true,
+		},
+		{
+			name:        "unified host that prompts for workspace is eligible",
+			oauthArg:    unifiedArg,
+			authArgs:    auth.AuthArguments{Host: "https://spog.databricks.test", AccountID: "acct-1"},
+			profileName: "spog",
+			want:        true,
+		},
+		{
+			name:          "unified host with --skip-workspace is ineligible",
+			oauthArg:      unifiedArg,
+			authArgs:      auth.AuthArguments{Host: "https://spog.databricks.test", AccountID: "acct-1"},
+			skipWorkspace: true,
+			profileName:   "spog",
+			want:          false,
+		},
+		{
+			name:            "re-login into existing account-only unified profile is ineligible",
+			oauthArg:        unifiedArg,
+			authArgs:        auth.AuthArguments{Host: "https://spog.databricks.test", AccountID: "acct-1"},
+			existingProfile: &profile.Profile{AccountID: "acct-1"},
+			profileName:     "spog",
+			want:            false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := isWorkspaceLogin(tc.oauthArg, &tc.authArgs, tc.existingProfile, tc.skipWorkspace, tc.resources, tc.profileName)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestValidatePerAccountURL(t *testing.T) {
 	accepted := []struct {
 		name          string

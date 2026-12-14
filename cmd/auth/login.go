@@ -14,6 +14,7 @@ import (
 
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/auth/landing/cards"
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/browser"
@@ -502,6 +503,10 @@ a new profile is created.
 			u2m.WithOAuthArgument(oauthArgument),
 			u2m.WithBrowser(getBrowserFunc(cmd)),
 		}
+		if !useDeviceCode && !nonInteractive && !completeLogin {
+			workspace := isWorkspaceLogin(oauthArgument, authArguments, existingProfile, skipWorkspace, resources, profileName)
+			persistentAuthOpts = append(persistentAuthOpts, landingPageOptions(ctx, profileName, authArguments.WorkspaceID, workspace)...)
+		}
 		if clientID != "" {
 			persistentAuthOpts = append(persistentAuthOpts, u2m.WithClientID(clientID))
 		}
@@ -976,6 +981,41 @@ type discoveryLoginInputs struct {
 	mode            storage.StorageMode
 }
 
+func landingPageOptions(ctx context.Context, profileName, workspaceID string, workspace bool) []u2m.PersistentAuthOption {
+	return []u2m.PersistentAuthOption{
+		u2m.WithLandingPageProfile(profileName),
+		u2m.WithLandingPageWorkspaceID(workspaceID),
+		u2m.WithLandingPageCard(cards.Select(ctx, cards.Options{
+			Profile:   profileName,
+			Workspace: workspace,
+		})),
+	}
+}
+
+// isWorkspaceLogin reports whether a browser OAuth login produces a saved
+// workspace-capable profile, so account-only and resource-scoped logins do not
+// suggest workspace-only commands on the callback landing page.
+func isWorkspaceLogin(
+	oauthArg u2m.OAuthArgument,
+	authArgs *auth.AuthArguments,
+	existingProfile *profile.Profile,
+	skipWorkspace bool,
+	resources []string,
+	profileName string,
+) bool {
+	if profileName == "" || len(resources) > 0 {
+		return false
+	}
+	switch oauthArg.(type) {
+	case u2m.AccountOAuthArgument:
+		return false
+	case u2m.UnifiedOAuthArgument:
+		return authArgs.WorkspaceID != "" || shouldPromptWorkspace(authArgs, existingProfile, skipWorkspace)
+	default:
+		return true
+	}
+}
+
 // discoveryLogin runs the login.databricks.com discovery flow. The user
 // authenticates in the browser and selects a workspace. The CLI receives the
 // workspace host from the OAuth callback's iss parameter, or, for a workspace on
@@ -992,11 +1032,11 @@ func discoveryLogin(ctx context.Context, in discoveryLoginInputs) error {
 		scopesList = splitScopes(in.existingProfile.Scopes)
 	}
 
-	opts := []u2m.PersistentAuthOption{
+	opts := append([]u2m.PersistentAuthOption{
 		u2m.WithOAuthArgument(arg),
 		u2m.WithBrowser(in.browserFunc),
 		u2m.WithDiscoveryLogin(),
-	}
+	}, landingPageOptions(ctx, in.profileName, "", in.profileName != "")...)
 	if in.clientID != "" {
 		opts = append(opts, u2m.WithClientID(in.clientID))
 	}

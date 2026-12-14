@@ -645,6 +645,9 @@ func runInlineLogin(ctx context.Context, profiler profile.Profiler, tokenStore s
 	persistentAuthOpts := []u2m.PersistentAuthOption{
 		u2m.WithOAuthArgument(oauthArgument),
 		u2m.WithBrowser(func(url string) error { return browser.Open(ctx, url) }),
+		// Omit the landing-page tip card during inline token acquisition.
+		u2m.WithLandingPageProfile(profileName),
+		u2m.WithLandingPageWorkspaceID(loginArgs.WorkspaceID),
 	}
 
 	// Challenge uses the context passed to NewPersistentAuth, so the timeout

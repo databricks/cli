@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/libs/auth/landing"
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/browser"
 	"github.com/databricks/cli/libs/log"
@@ -147,6 +148,19 @@ type PersistentAuth struct {
 	// noRefresh makes Token() return the cached access token only while it is
 	// valid, and never refresh it.
 	noRefresh bool
+
+	// landingPageProfile is the optional CLI profile name shown on the OAuth
+	// callback landing page.
+	landingPageProfile string
+
+	// landingPageWorkspaceID is the optional workspace ID used to construct a
+	// clickable SPOG workspace URL (`https://<host>/?w=<id>`) on the callback
+	// landing page.
+	landingPageWorkspaceID string
+
+	// landingPageCard configures an optional desktop-only callout band rendered
+	// on the browser callback landing page after a successful login.
+	landingPageCard *landing.Card
 }
 
 type PersistentAuthOption func(*PersistentAuth)
@@ -284,6 +298,32 @@ func WithDiscoveryHost(host string) PersistentAuthOption {
 func WithDiscoveryAccountTarget() PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.discoveryAccountTarget = true
+	}
+}
+
+// WithLandingPageProfile sets the CLI profile name displayed on the OAuth
+// callback landing page.
+func WithLandingPageProfile(profile string) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.landingPageProfile = profile
+	}
+}
+
+// WithLandingPageWorkspaceID sets the target workspace ID used to format a
+// clickable SPOG workspace URL (`https://<host>/?w=<id>`) on the OAuth
+// callback landing page when logging in against a unified host.
+func WithLandingPageWorkspaceID(workspaceID string) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.landingPageWorkspaceID = workspaceID
+	}
+}
+
+// WithLandingPageCard configures an optional desktop-only callout band rendered
+// below the authentication status on the OAuth callback landing page. The card
+// is omitted on error pages and hidden on narrow/mobile viewports.
+func WithLandingPageCard(card *landing.Card) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.landingPageCard = card
 	}
 }
 

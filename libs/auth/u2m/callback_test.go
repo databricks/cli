@@ -6,9 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"strconv"
 	"testing"
+	"time"
 
+	"github.com/databricks/cli/libs/auth/landing"
 	"github.com/databricks/databricks-sdk-go/httpclient/fixtures"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
 
@@ -242,4 +248,109 @@ func TestCallbackServer_IssuerWithAccountPath(t *testing.T) {
 	if got := res.Issuer; got != issuerURL {
 		t.Fatalf("result Issuer: want %q, got %q", issuerURL, got)
 	}
+}
+
+func newTestLandingCallbackServer(t *testing.T, tmpl *template.Template, arg OAuthArgument) *callbackServer {
+	t.Helper()
+	return &callbackServer{
+		ctx:         t.Context(),
+		browser:     func(string) error { return nil },
+		arg:         arg,
+		renderErrCh: make(chan error, 1),
+		feedbackCh:  make(chan oauthResult, 1),
+		tmpl:        tmpl,
+		profile:     "dev",
+		workspaceID: "987654",
+		card: &landing.Card{
+			Title: "Test tip",
+			Command: landing.Command{
+				Text: "databricks bundle init",
+			},
+		},
+	}
+}
+
+func TestCallbackServer_LandingPageHeadersAndFavicon(t *testing.T) {
+	tmpl, err := landing.ParseTemplate()
+	require.NoError(t, err)
+	unifiedArg, err := NewBasicUnifiedOAuthArgument("https://unified.databricks.test", "acct-1")
+	require.NoError(t, err)
+
+	t.Run("ignores favicon requests without signaling feedbackCh", func(t *testing.T) {
+		cb := newTestLandingCallbackServer(t, tmpl, unifiedArg)
+		rec := httptest.NewRecorder()
+		cb.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/favicon.ico", nil))
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		select {
+		case res := <-cb.feedbackCh:
+			t.Fatalf("unexpected feedbackCh signal: %+v", res)
+		default:
+		}
+	})
+
+	t.Run("sets matching style and script CSP nonces and renders unified host", func(t *testing.T) {
+		cb := newTestLandingCallbackServer(t, tmpl, unifiedArg)
+		rec := httptest.NewRecorder()
+		cb.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?code=abc&state=xyz", nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
+		assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"))
+		assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+		assert.Equal(t, strconv.Itoa(rec.Body.Len()), rec.Header().Get("Content-Length"))
+
+		csp := rec.Header().Get("Content-Security-Policy")
+		assert.NotContains(t, csp, "unsafe-inline")
+		m := regexp.MustCompile(`style-src 'nonce-([^']+)'; script-src 'nonce-([^']+)'`).FindStringSubmatch(csp)
+		require.Len(t, m, 3)
+		require.NotEmpty(t, m[1])
+		assert.Equal(t, m[1], m[2])
+		assert.Contains(t, rec.Body.String(), `<style nonce="`+m[1]+`">`)
+		assert.Contains(t, rec.Body.String(), `<script nonce="`+m[1]+`">`)
+		assert.Contains(t, rec.Body.String(), `<dt class="identity-label">Workspace</dt>`)
+		assert.Contains(t, rec.Body.String(), `href="https://unified.databricks.test/?w=987654"`)
+		assert.Contains(t, rec.Body.String(), `<dt class="identity-label">Account ID</dt>`)
+		assert.Contains(t, rec.Body.String(), "acct-1")
+
+		select {
+		case res := <-cb.feedbackCh:
+			assert.Equal(t, "abc", res.Code)
+			assert.Equal(t, "https://unified.databricks.test", res.Host)
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for feedbackCh")
+		}
+	})
+
+	t.Run("error callback returns 400 with security headers, escaped description, and no card", func(t *testing.T) {
+		cb := newTestLandingCallbackServer(t, tmpl, unifiedArg)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/?error=access_denied&error_description=%3Cscript%3Ealert(1)%3C/script%3E", nil)
+		cb.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
+		assert.Equal(t, "no-referrer", rec.Header().Get("Referrer-Policy"))
+		assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+		assert.Contains(t, rec.Body.String(), "Access denied")
+		assert.Contains(t, rec.Body.String(), "&lt;script&gt;alert(1)&lt;/script&gt;")
+		assert.NotContains(t, rec.Body.String(), `<aside class="tip-band"`)
+
+		select {
+		case res := <-cb.feedbackCh:
+			assert.Equal(t, "access_denied", res.Error)
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for feedbackCh")
+		}
+	})
+
+	t.Run("template error returns 500 and reports renderErrCh", func(t *testing.T) {
+		cb := newTestLandingCallbackServer(t, template.Must(template.New("broken").Parse("{{.NonExistentField}}")), unifiedArg)
+		rec := httptest.NewRecorder()
+		cb.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?code=abc&state=xyz", nil))
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		select {
+		case err := <-cb.renderErrCh:
+			require.Error(t, err)
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for renderErrCh")
+		}
+	})
 }
