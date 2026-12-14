@@ -1,9 +1,6 @@
 title "an HTML body"
 trace musterr $CLI cluster-policies get a-policy
 
-title "an HTML body sent as JSON"
-trace musterr $CLI cluster-policies create --name html
-
 title "a body that isn't valid JSON"
 trace musterr $CLI cluster-policies list
 

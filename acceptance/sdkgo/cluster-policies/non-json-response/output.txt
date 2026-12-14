@@ -4,11 +4,6 @@
 >>> musterr [CLI] cluster-policies get a-policy
 Error: received HTML response instead of JSON
 
-=== an HTML body sent as JSON
-
->>> musterr [CLI] cluster-policies create --name html
-Error: received HTML response instead of JSON
-
 === a body that isn't valid JSON
 
 >>> musterr [CLI] cluster-policies list

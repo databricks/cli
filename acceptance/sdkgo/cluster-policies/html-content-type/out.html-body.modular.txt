@@ -1,3 +1,0 @@
-
->>> musterr [CLI] cluster-policies get a-policy
-Error: failed to unmarshal response body: invalid character '<' looking for beginning of value

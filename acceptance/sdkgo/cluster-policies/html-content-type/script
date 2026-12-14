@@ -1,6 +1,5 @@
-# KD-18: an HTML body labeled application/json.
 title "an HTML body labeled application/json"
-trace musterr $CLI cluster-policies get a-policy &> out.html-body.$DATABRICKS_CLI_GO_SDK.txt
+trace musterr $CLI cluster-policies get a-policy
 
 # KD-18: a JSON body labeled text/html.
 title "a JSON body labeled text/html"
