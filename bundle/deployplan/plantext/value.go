@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/databricks/cli/bundle/deployplan"
 )
 
 // value is one side of a change (old, new or remote), ready to print.
@@ -89,7 +91,7 @@ func writeFlow(w *strings.Builder, v any) {
 				w.WriteString(quote(key))
 			}
 			w.WriteString(": ")
-			if isHidden(key) {
+			if deployplan.IsPlaintextCredential(key) {
 				// A block holding a credential, such as a newly added served
 				// entity, would print it in full.
 				w.WriteString(hiddenText)

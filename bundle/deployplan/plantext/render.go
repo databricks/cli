@@ -310,7 +310,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		remoteVal = was
 	}
 	hasFieldsBelow := opts.hasFieldsBelow
-	hidden := isHidden(name) || isRedacted(was.raw) || isRedacted(now.raw) || isRedacted(remoteVal.raw)
+	hidden := deployplan.IsPlaintextCredential(name) || deployplan.IsRedacted(was.raw) || deployplan.IsRedacted(now.raw) || deployplan.IsRedacted(remoteVal.raw)
 
 	// label says what the change does beyond updating the field; it is the
 	// last note.
@@ -555,38 +555,8 @@ type fieldOptions struct {
 	verbose bool
 }
 
-// isHidden reports whether the field holds a credential given in plain text,
-// which the planner does not redact: the API key of an external model of a
-// serving endpoint (openai_api_key_plaintext), the plaintext of a model
-// provider service's key (api_key.plaintext), a Docker registry password, an
-// Azure Log Analytics key. A field is hidden by its own name, and inside a
-// block by its key; TestHiddenFieldsCoverSchema checks the rule against the
-// bundle schema. Fields that hold a reference to a Databricks secret instead,
-// such as openai_api_key, are shown.
-func isHidden(name string) bool {
-	last := name[strings.LastIndex(name, ".")+1:]
-	return last == "plaintext" || strings.HasSuffix(last, "_plaintext") || hiddenFieldNames[last]
-}
-
-// hiddenFieldNames are the other fields that hold a credential in plain text.
-var hiddenFieldNames = map[string]bool{
-	"password":                  true,
-	"log_analytics_primary_key": true,
-}
-
 // hiddenText is printed in place of a value that is not shown.
 const hiddenText = "(value not shown)"
-
-// isRedacted reports whether the planner replaced the value of a field the
-// resource declares as sensitive. The state stores such a field as an empty
-// string, so the old value says nothing either.
-func isRedacted(raw any) bool {
-	return raw == redactedValue
-}
-
-// redactedValue is what the planner (bundle/direct/redact.go) puts in place of
-// a sensitive value.
-const redactedValue = "[redacted]"
 
 // isContentHash reports whether raw is a digest as hashed_fields store it.
 func isContentHash(raw any) bool {

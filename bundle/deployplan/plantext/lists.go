@@ -4,6 +4,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/databricks/cli/bundle/deployplan"
 )
 
 // collectionContext is the number of unchanged entries shown on each side of a
@@ -152,7 +154,7 @@ func flowKey(key string) string {
 // entryValue is the value of a key of an object as writeFlow prints it: the
 // value of a key that holds a credential is not shown.
 func entryValue(key string, raw any) value {
-	if isHidden(key) {
+	if deployplan.IsPlaintextCredential(key) {
 		return value{raw: hiddenText, present: true, text: hiddenText}
 	}
 	return flowValues([]any{raw})[0]
