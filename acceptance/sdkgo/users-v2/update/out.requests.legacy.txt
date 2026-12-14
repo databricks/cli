@@ -1,0 +1,22 @@
+
+>>> print_requests.py //scim/v2/Users
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "body": {
+    "active": true,
+    "displayName": "Renamed",
+    "userName": "renamed@example.com"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "body": {
+    "active": false,
+    "name": {
+      "familyName": "Json"
+    },
+    "userName": "json@example.com"
+  }
+}

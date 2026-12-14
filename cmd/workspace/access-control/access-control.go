@@ -10,7 +10,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go/service/iam"
+	accessmanagement "github.com/databricks/sdk-go/accessmanagement/v1"
 	"github.com/spf13/cobra"
 )
 
@@ -39,7 +41,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCheckPolicy())
+	cmd.AddCommand(newCheckPolicy(ctx))
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -56,7 +58,19 @@ var checkPolicyOverrides []func(
 	*iam.CheckPolicyRequest,
 )
 
-func newCheckPolicy() *cobra.Command {
+// Slice with functions to override default command behavior on the modular Go SDK,
+// which take its request.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var checkPolicyModularOverrides []func(
+	*cobra.Command,
+	*accessmanagement.CheckPolicyRequest,
+)
+
+func newCheckPolicy(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "access-control", newCheckPolicyLegacy, newCheckPolicyModular)
+}
+
+func newCheckPolicyLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var checkPolicyReq iam.CheckPolicyRequest
@@ -108,6 +122,64 @@ func newCheckPolicy() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range checkPolicyOverrides {
+		fn(cmd, &checkPolicyReq)
+	}
+
+	return cmd
+}
+
+func newCheckPolicyModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var checkPolicyReq accessmanagement.CheckPolicyRequest
+	var checkPolicyJson flags.JsonFlag
+
+	cmd.Flags().Var(&checkPolicyJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "check-policy"
+	cmd.Short = `Check access policy to a resource.`
+	cmd.Long = `Check access policy to a resource.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, accessmanagement.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&checkPolicyJson, &checkPolicyReq, &climodMapping, "accessmanagement/v1.CheckPolicyRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		response, err := c.CheckPolicy(ctx, checkPolicyReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range checkPolicyModularOverrides {
 		fn(cmd, &checkPolicyReq)
 	}
 

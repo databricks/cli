@@ -11,5 +11,6 @@ $CLI groups-v2 get $ID | group_fields
 title "a group that doesn't exist"
 trace musterr $CLI groups-v2 update 1234 --display-name missing
 
+# KD-20: the modular request body also holds the path parameter id.
 title "Recorded requests"
-trace print_requests.py //scim/v2/Groups
+trace print_requests.py //scim/v2/Groups &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

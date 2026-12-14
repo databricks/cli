@@ -9,11 +9,16 @@ trace $CLI groups-v2 list --count 2
 trace $CLI groups-v2 list --filter 'displayName eq "beta"'
 trace $CLI groups-v2 list --attributes displayName --excluded-attributes schemas --limit 2
 trace $CLI groups-v2 list --sort-by displayName --sort-order descending --attributes displayName
-# The SDK starts each list at the first group, whatever --start-index says.
-trace $CLI groups-v2 list --start-index 3
 
+# KD-25: the legacy SDK starts each list at the first group, whatever --start-index says,
+# and the modular one starts at --start-index.
+trace $CLI groups-v2 list --start-index 3 &> out.start-index.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-1: the modular error drops the scimType of the SCIM error.
 title "an invalid filter"
-trace musterr $CLI groups-v2 list --filter 'displayName'
+trace musterr $CLI groups-v2 list --filter 'displayName' &> out.invalid-filter.$DATABRICKS_CLI_GO_SDK.txt
 
+# KD-25: the legacy SDK sends count=10000 unless --count sets it, and startIndex=1 on the
+# first page; the modular one sends only what the flags set.
 title "Recorded requests"
-trace print_requests.py --get //scim/v2/Groups
+trace print_requests.py --get //scim/v2/Groups &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

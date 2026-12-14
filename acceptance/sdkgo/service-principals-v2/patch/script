@@ -11,5 +11,6 @@ trace musterr $CLI service-principals-v2 patch 1234 --json '{"Operations": []}'
 title "the service principal after the patches"
 $CLI service-principals-v2 get $ID | service_principal_fields
 
+# KD-20: the modular request body also holds the path parameter id.
 title "Recorded requests"
-trace print_requests.py //scim/v2/ServicePrincipals
+trace print_requests.py //scim/v2/ServicePrincipals &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

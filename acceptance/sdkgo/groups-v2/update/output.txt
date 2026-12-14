@@ -24,37 +24,3 @@
 Error: Group with id 1234 not found.
 
 === Recorded requests
-
->>> print_requests.py //scim/v2/Groups
-{
-  "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
-  "body": {
-    "displayName": "renamed",
-    "externalId": "ext-1"
-  }
-}
-{
-  "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
-  "body": {
-    "displayName": "json",
-    "members": [
-      {
-        "value": "200"
-      }
-    ],
-    "roles": [
-      {
-        "value": "arn:aws:iam::123456789012:instance-profile/a"
-      }
-    ]
-  }
-}
-{
-  "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Groups/1234",
-  "body": {
-    "displayName": "missing"
-  }
-}

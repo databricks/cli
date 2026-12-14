@@ -57,7 +57,7 @@
   "object_type": "cluster"
 }
 
-=== without --json, it sends an empty body
+=== without --json, it sends no access control list
 
 >>> [CLI] permissions update clusters 1234-567890-abcde123
 {
@@ -87,34 +87,3 @@
 }
 
 === Recorded requests
-
->>> print_requests.py //permissions
-{
-  "method": "PATCH",
-  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
-  "body": {
-    "access_control_list": [
-      {
-        "permission_level": "CAN_MANAGE",
-        "user_name": "alpha@example.com"
-      }
-    ]
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
-  "body": {
-    "access_control_list": [
-      {
-        "group_name": "users",
-        "permission_level": "CAN_RESTART"
-      }
-    ]
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
-  "body": {}
-}

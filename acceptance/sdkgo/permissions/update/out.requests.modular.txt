@@ -1,0 +1,38 @@
+
+>>> print_requests.py //permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_MANAGE",
+        "user_name": "alpha@example.com"
+      }
+    ],
+    "request_object_id": "1234-567890-abcde123",
+    "request_object_type": "clusters"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_RESTART"
+      }
+    ],
+    "request_object_id": "1234-567890-abcde123",
+    "request_object_type": "clusters"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/clusters/1234-567890-abcde123",
+  "body": {
+    "request_object_id": "1234-567890-abcde123",
+    "request_object_type": "clusters"
+  }
+}

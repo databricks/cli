@@ -3,11 +3,13 @@ trace $CLI permissions set clusters 1234-567890-abcde123 --json '{"access_contro
 title "set replaces the list"
 trace $CLI permissions set clusters 1234-567890-abcde123 --json '{"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "CAN_MANAGE"}]}'
 
-title "without --json, it sends an empty body"
+title "without --json, it sends no access control list"
 trace $CLI permissions set clusters 1234-567890-abcde123
 
 title "the API's error for a level that the object type doesn't have"
 trace musterr $CLI permissions set cluster-policies a-policy --json '{"access_control_list": [{"group_name": "users", "permission_level": "CAN_MANAGE"}]}'
 
+# KD-20: the modular request body also holds the path parameters request_object_type and
+# request_object_id.
 title "Recorded requests"
-trace print_requests.py //permissions
+trace print_requests.py //permissions &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

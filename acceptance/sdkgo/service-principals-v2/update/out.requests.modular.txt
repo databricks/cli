@@ -1,0 +1,30 @@
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SCIM_ID]",
+  "body": {
+    "active": true,
+    "applicationId": "[UUID]",
+    "displayName": "renamed",
+    "id": "[SCIM_ID]"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SCIM_ID]",
+  "body": {
+    "active": false,
+    "applicationId": "[UUID]",
+    "displayName": "json",
+    "id": "[SCIM_ID]"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/1234",
+  "body": {
+    "displayName": "missing",
+    "id": "1234"
+  }
+}

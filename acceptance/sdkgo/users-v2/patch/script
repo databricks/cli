@@ -11,5 +11,6 @@ trace musterr $CLI users-v2 patch 1234 --json '{"Operations": []}'
 title "the user after the patches"
 $CLI users-v2 get $ID | user_fields
 
+# KD-20: the modular request body also holds the path parameter id.
 title "Recorded requests"
-trace print_requests.py //scim/v2/Users
+trace print_requests.py //scim/v2/Users &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,0 +1,11 @@
+
+>>> [CLI] groups-v2 list --start-index 3
+[
+  {
+    "displayName": "gamma",
+    "id": "[SCIM_ID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:Group"
+    ]
+  }
+]
