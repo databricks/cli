@@ -33,7 +33,7 @@ Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_state.py
-[]
+["resources.internal_files.bundle"]
 
 >>> print_requests.py --get --sort //clusters //libraries
 {

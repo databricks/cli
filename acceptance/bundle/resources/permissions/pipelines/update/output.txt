@@ -12,6 +12,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] permissions get pipelines [FOO_ID]
@@ -64,6 +70,12 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][2]"
+      + "[CONTENT_HASH][3]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Delete one permission and deploy again
@@ -79,6 +91,12 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][4]"
+      + "[CONTENT_HASH][5]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Delete the whole block and deploy again
@@ -102,6 +120,12 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle --sort
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][6]"
+      + "[CONTENT_HASH][7]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Restore original config
@@ -117,6 +141,12 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 >>> print_requests.py --nostamp //pipeline ^//api/2.0/bundle
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][8]"
+      + "[CONTENT_HASH][9]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

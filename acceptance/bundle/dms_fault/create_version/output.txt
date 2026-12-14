@@ -3,8 +3,8 @@
 
 >>> bundle deploy --auto-approve
   Bundle "dms-fault-create_version-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=1
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar
   Files: 4 uploaded, 0 deleted
@@ -13,10 +13,10 @@
 === commands: create_version fault enabled
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Updated jobs.foo
   Updated pipelines.bar
   Files: 3 uploaded, 0 deleted
@@ -96,10 +96,10 @@
   Validation OK!
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Updated pipelines.bar
   Files: 6 uploaded, 0 deleted
   Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
@@ -116,10 +116,10 @@
 === deployment_history: true
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-create_version-commands-[UNIQUE_NAME]/files...
   Updated jobs.foo
   Updated pipelines.bar
   Files: 2 uploaded, 0 deleted

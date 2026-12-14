@@ -17,6 +17,12 @@ json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default";
 json.workspace.root_path = "/Workspace/Users/[USERNAME]/.bundle/2024.1/default";
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

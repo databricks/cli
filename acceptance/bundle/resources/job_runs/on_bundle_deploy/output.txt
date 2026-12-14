@@ -31,7 +31,7 @@ recreate job_runs.my_run
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq .plan["resources.job_runs.my_run"].changes .databricks/tmp.plan.json
 {
   "lifecycle.triggers_state.on_bundle_deploy": {
     "action": "recreate",
@@ -52,7 +52,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-bundle
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_2]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 >>> [CLI] bundle summary
@@ -88,9 +88,11 @@ Resources:
 === removing on_bundle_deploy is unchanged and does not run
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
->>> jq .plan["resources.job_runs.my_run"].changes tmp.plan.json
+>>> jq .plan["resources.job_runs.my_run"].changes .databricks/tmp.plan.json
 {
   "result_state": {
     "action": "skip",
@@ -102,7 +104,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-bundle-deploy/default/files...
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now

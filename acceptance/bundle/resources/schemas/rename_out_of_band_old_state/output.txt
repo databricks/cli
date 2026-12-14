@@ -13,6 +13,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> jq .state | map_values(.state | {schema_id, volume_id} | with_entries(select(.value != null))) .databricks/bundle/default/resources.json
 {
+  "resources.internal_files.bundle": {},
   "resources.schemas.schema1": {},
   "resources.volumes.volume1": {}
 }
@@ -21,6 +22,26 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan --output json
 {
+  "resources.internal_files.bundle": {
+    "action": "update",
+    "new_state": {
+      "value": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+        "content_hash": "[CONTENT_HASH][0]"
+      }
+    },
+    "remote_state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+    },
+    "changes": {
+      "content_hash": {
+        "action": "update",
+        "old": "[CONTENT_HASH][1]",
+        "new": "[CONTENT_HASH][0]",
+        "remote": ""
+      }
+    }
+  },
   "resources.schemas.schema1": {
     "action": "update",
     "state_only": true,
@@ -97,6 +118,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> jq .state | map_values(.state | {schema_id, volume_id} | with_entries(select(.value != null))) .databricks/bundle/default/resources.json
 {
+  "resources.internal_files.bundle": {},
   "resources.schemas.schema1": {
     "schema_id": "[SCHEMA_ID]"
   },
@@ -117,6 +139,26 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan --output json
 {
+  "resources.internal_files.bundle": {
+    "action": "update",
+    "new_state": {
+      "value": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+        "content_hash": "[CONTENT_HASH][2]"
+      }
+    },
+    "remote_state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+    },
+    "changes": {
+      "content_hash": {
+        "action": "update",
+        "old": "[CONTENT_HASH][0]",
+        "new": "[CONTENT_HASH][2]",
+        "remote": ""
+      }
+    }
+  },
   "resources.schemas.schema1": {
     "id": "main.test-schema-renamed-[UNIQUE_NAME]",
     "action": "update_id",

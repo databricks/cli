@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -15,6 +16,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy

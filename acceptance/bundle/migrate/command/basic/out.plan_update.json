@@ -2,8 +2,28 @@
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
   "lineage": "[UUID][0]",
-  "serial": 6,
+  "serial": 7,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/dev/files",
+          "content_hash": "[CONTENT_HASH][0]"
+        }
+      },
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/migrate-basic-test/dev/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][1]",
+          "new": "[CONTENT_HASH][0]",
+          "remote": ""
+        }
+      }
+    },
     "resources.jobs.test_job": {
       "action": "update",
       "new_state": {

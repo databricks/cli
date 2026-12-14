@@ -3,6 +3,7 @@
 
 >>> [CLI] bundle plan -o json
 {
+  "resources.internal_files.bundle": null,
   "resources.jobs.a_job": [
     {
       "node": "resources.jobs.z_job",

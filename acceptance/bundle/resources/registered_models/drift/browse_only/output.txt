@@ -16,6 +16,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === The remote-only browse_only is skipped as output_only (confirms the matched rule)
 
 >>> [CLI] bundle plan --output json
+null
 {
   "action": "skip",
   "reason": "spec:output_only",

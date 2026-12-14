@@ -2,8 +2,28 @@
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
   "lineage": "[UUID]",
-  "serial": 1,
+  "serial": 2,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+          "content_hash": "[CONTENT_HASH][0]"
+        }
+      },
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][1]",
+          "new": "[CONTENT_HASH][0]",
+          "remote": ""
+        }
+      }
+    },
     "resources.jobs.foo": {
       "action": "update",
       "new_state": {

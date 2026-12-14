@@ -23,6 +23,8 @@ resize
 === Apply saved plan: resize fails with INVALID_STATE, falls back to edit
 
 >>> [CLI] bundle deploy --plan plan.json
+Warning: the bundle's files changed since the plan was made; deploying the current files
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Resized clusters.test_cluster
 Files: 2 uploaded, 0 deleted

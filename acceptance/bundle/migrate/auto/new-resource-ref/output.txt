@@ -45,6 +45,15 @@ Notice: migrating your bundle to direct deployment engine (https://github.com/da
         }
       }
     },
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
+    },
     "resources.jobs.test_job": {
       "depends_on": [
         {
@@ -154,8 +163,8 @@ Notice: migrating your bundle to direct deployment engine (https://github.com/da
 >>> [CLI] bundle deploy
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 1 resource to direct deployment engine.
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created alerts.new_alert
 Updated jobs.test_job
 Files: 1 uploaded, 0 deleted

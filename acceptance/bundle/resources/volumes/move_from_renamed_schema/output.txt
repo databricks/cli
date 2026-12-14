@@ -18,6 +18,26 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan --output json
 {
+  "resources.internal_files.bundle": {
+    "action": "update",
+    "new_state": {
+      "value": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+        "content_hash": "[CONTENT_HASH][0]"
+      }
+    },
+    "remote_state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+    },
+    "changes": {
+      "content_hash": {
+        "action": "update",
+        "old": "[CONTENT_HASH][1]",
+        "new": "[CONTENT_HASH][0]",
+        "remote": ""
+      }
+    }
+  },
   "resources.schemas.schema1": {
     "action": "update_id",
     "new_state": {
@@ -125,13 +145,13 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.
 For managed volumes, the files stored in the volume are also deleted from your
 cloud tenant within 30 days. For external volumes, the metadata about the volume
 is removed from the catalog, but the underlying files are not deleted:
   recreate resources.volumes.volume1
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Recreated volumes.volume1
 Updated schemas.schema1
 Files: 2 uploaded, 0 deleted

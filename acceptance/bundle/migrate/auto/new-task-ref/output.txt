@@ -9,6 +9,8 @@
 
 >>> [CLI] bundle plan
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+create internal_files.bundle
+
 update jobs.job_a
   ~ tasks: (remote: not set)
     ~ [task_key='a'].description: "" → "b"
@@ -25,8 +27,8 @@ Plan: 0 to add, 2 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle deploy
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "migrate-new-task-ref" path: /Workspace/Users/[USERNAME]/.bundle/migrate-new-task-ref/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-new-task-ref/default/files...
 Migrated 2 resources to direct deployment engine.
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-new-task-ref/default/files...
 Updated jobs.job_a
 Updated jobs.job_b
 Files: 1 uploaded, 0 deleted

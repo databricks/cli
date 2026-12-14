@@ -22,6 +22,13 @@ Resources: 1 created, 1 changed, 0 deleted, 0 unchanged
  "lineage": "test-lineage",
  "serial": 2,
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+    "content_hash": "[CONTENT_HASH]"
+   }
+  },
   "resources.jobs.my_job": {
    "__id__": "[MY_JOB_ID]",
    "state": {

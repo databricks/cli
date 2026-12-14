@@ -14,6 +14,7 @@ Validation OK!
 
 >>> [CLI] bundle plan
 create apps.my_app
+create internal_files.bundle
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 

@@ -18,22 +18,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] workspace delete --recursive /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete
 
-=== Redeploy reuses the stale snapshot, so the python_file is NOT re-uploaded
+=== Redeploy finds the files directory gone and uploads every file again
 
 >>> [CLI] bundle deploy
 Bundle "out-of-band-delete" path: /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
-Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
-
->>> musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py
-Error: Path (/Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files/hello_world.py) doesn't exist.
-
-=== Removing the sync snapshot forces a full re-upload, restoring the python_file
-
->>> rm -rf .databricks/bundle/default/sync-snapshots
-
->>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/out-of-band-delete/default/files...
 Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged

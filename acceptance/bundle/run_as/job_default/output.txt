@@ -51,6 +51,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Remove run_as and redeploy
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.job_with_run_as
   - run_as:
       - {user_name: "deco-test-user@databricks.com"}

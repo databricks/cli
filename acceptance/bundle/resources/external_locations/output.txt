@@ -6,6 +6,7 @@ create catalogs.test_catalog
 create catalogs.test_catalog.grants
 create external_locations.test_location
 create external_locations.test_location.grants
+create internal_files.bundle
 
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 
@@ -76,6 +77,12 @@ update external_locations.test_location
       - "Test external location from DABs"
       + "Updated external location from DABs"
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle deploy
@@ -101,6 +108,12 @@ update catalogs.test_catalog
   ~ comment:
       - "Test catalog for external locations"
       + "Updated catalog for external locations"
+
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][1]"
+      + "[CONTENT_HASH][2]"
+      @ ""
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 

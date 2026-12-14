@@ -1,3 +1,4 @@
+create internal_files.bundle
 create jobs.bar
 create jobs.test
 

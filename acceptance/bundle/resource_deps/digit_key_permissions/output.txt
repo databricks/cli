@@ -25,12 +25,11 @@ Error: planning failed
 
 
 >>> musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: cannot plan resources.jobs.00_job.permissions: cannot parse "/jobs/${resources.jobs.00_job.id}"
 
 Error: planning failed
 
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 
 === The failed deploy added no permissions to the state
 

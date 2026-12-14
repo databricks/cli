@@ -55,6 +55,26 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
       }
     }
   },
+  "resources.internal_files.bundle": {
+    "action": "update",
+    "new_state": {
+      "value": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+        "content_hash": "[CONTENT_HASH][0]"
+      }
+    },
+    "remote_state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+    },
+    "changes": {
+      "content_hash": {
+        "action": "update",
+        "old": "[CONTENT_HASH][1]",
+        "new": "[CONTENT_HASH][0]",
+        "remote": ""
+      }
+    }
+  },
   "resources.schemas.schema1": {
     "id": "test_catalog_renamed_[UNIQUE_NAME].myschema2",
     "depends_on": [

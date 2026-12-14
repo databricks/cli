@@ -15,6 +15,26 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan --output json
 {
+  "resources.internal_files.bundle": {
+    "action": "update",
+    "new_state": {
+      "value": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+        "content_hash": "[CONTENT_HASH][0]"
+      }
+    },
+    "remote_state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+    },
+    "changes": {
+      "content_hash": {
+        "action": "update",
+        "old": "[CONTENT_HASH][1]",
+        "new": "[CONTENT_HASH][0]",
+        "remote": ""
+      }
+    }
+  },
   "resources.registered_models.model1": {
     "depends_on": [
       {

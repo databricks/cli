@@ -2,6 +2,12 @@
 === A long expression as a key, and long values
 
 >>> [CLI] bundle plan --var customer_orders_snapshot_watermark_for_the_nightly_reconciliation_of_the_sales_ledger_v2=bbbbbbbbb --var short=s2
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 recreate job_runs.my_run
   ~ lifecycle.triggers_state:
     ~ on_value_change['${var.customer_orders_snapshot_watermark_for_the_nightly_reconciliation_of_the_sales_ledger_v2}']: (forces recreate)
@@ -14,6 +20,12 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
 === A long key and a long value of a job
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][2]"
+      @ ""
+
 update jobs.my_job
   ~ description:
       - "… table every night at 02:00 UTC. Owned by the data …"
@@ -28,6 +40,8 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> ptytest --svg --size 120x12 -- [CLI] bundle plan
 --- snapshot: terminal (120x12) ---
+      @ ""
+
 update jobs.my_job
   ~ description:
       - "… table every night at 02:00 UTC. Owned by the data …"

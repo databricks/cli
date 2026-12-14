@@ -29,6 +29,7 @@ Validation OK!
 }
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

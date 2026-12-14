@@ -36,6 +36,8 @@ Error: the plan references my_test_code-0.0.2-py3-none-any.whl, which no local f
 
 >>> [CLI] bundle deploy --plan tmp.plan.json
 Uploading dist/my_test_code-0.0.2-py3-none-any.whl...
+Warning: the bundle's files changed since the plan was made; deploying the current files
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-unselected-wheel/default/files...
 Updated jobs.b
 Files: 2 uploaded, 1 deleted

@@ -16,6 +16,18 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
 {
+  "resources.internal_files.bundle": {
+    "action": "skip",
+    "changes": {
+      "content_hash": {
+        "action": "skip",
+        "reason": "missing_in_remote",
+        "old": "[CONTENT_HASH]",
+        "new": "[CONTENT_HASH]",
+        "remote": ""
+      }
+    }
+  },
   "resources.pipelines.explicit_staging": {
     "action": "skip",
     "changes": null
@@ -60,6 +72,18 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json
 {
+  "resources.internal_files.bundle": {
+    "action": "skip",
+    "changes": {
+      "content_hash": {
+        "action": "skip",
+        "reason": "missing_in_remote",
+        "old": "[CONTENT_HASH]",
+        "new": "[CONTENT_HASH]",
+        "remote": ""
+      }
+    }
+  },
   "resources.pipelines.explicit_staging": {
     "action": "update",
     "changes": {

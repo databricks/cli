@@ -15,6 +15,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -q
 update genie_spaces.my_space
+update internal_files.bundle
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

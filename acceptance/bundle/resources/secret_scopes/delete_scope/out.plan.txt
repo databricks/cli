@@ -1,5 +1,11 @@
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 delete secret_scopes.second
 
 Plan: 0 to add, 0 to change, 1 to delete, 2 unchanged

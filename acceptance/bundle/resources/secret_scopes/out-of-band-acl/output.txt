@@ -15,6 +15,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 === the next deploy removes it
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update secret_scopes.appsecrets.permissions
   - acls[principal='[OUT_OF_BAND_SP]']:
       @ {permission: "READ", principal: "[OUT_OF_BAND_SP]"}

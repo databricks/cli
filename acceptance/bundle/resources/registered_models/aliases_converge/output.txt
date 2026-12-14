@@ -52,6 +52,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === Edit the comment: an in-place update, not a recreate
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update registered_models.my_registered_model
   ~ comment: "original comment" → "updated comment"
 

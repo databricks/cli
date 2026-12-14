@@ -12,6 +12,12 @@
 >>> update_file.py .databricks/bundle/default/resources.json "serial": 2 "serial": 3
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === 1. Config false and env false: newer remote file state replaces the local copy

@@ -31,6 +31,12 @@ update apps.mykey
   - compute_size: "LARGE"
   ~ description: "MY_APP_DESCRIPTION" → "MY_APP_DESCRIPTION_2"
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy

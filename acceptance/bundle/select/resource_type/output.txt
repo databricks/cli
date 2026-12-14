@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan --select jobs.*
+create internal_files.bundle
 create jobs.alpha
 create jobs.alpha.permissions
 create jobs.beta
@@ -8,6 +9,7 @@ create pipelines.etl
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select pipelines.*,schemas.*
+create internal_files.bundle
 create pipelines.adhoc
 create pipelines.etl
 create schemas.bronze
@@ -16,6 +18,7 @@ create schemas.bronze.grants
 Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select schemas.* --select beta
+create internal_files.bundle
 create jobs.beta
 create schemas.bronze
 create schemas.bronze.grants
@@ -35,6 +38,12 @@ Files: 1 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged, 3 not selected
 
 >>> [CLI] bundle plan --select jobs.*
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 delete jobs.beta
 
 Plan: 0 to add, 0 to change, 1 to delete, 3 unchanged, 3 not selected

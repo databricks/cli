@@ -41,6 +41,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> rm resources.yml
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 delete jobs.foo
 delete pipelines.bar
 
@@ -49,7 +55,6 @@ Plan: 0 to add, 0 to change, 2 to delete, 0 unchanged
 === Try to redeploy the bundle - should fail without --auto-approve
 
 >>> musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 
 This action will result in the deletion or recreation of the following Lakeflow Spark Declarative Pipelines along with the
 Streaming Tables (STs) and Materialized Views (MVs) managed by them. Recreating the pipelines will
@@ -60,7 +65,7 @@ Error: the deployment requires destructive actions, but the current console does
 Deleting data assets such as schemas, pipelines, or volumes may cause permanent data loss and should be carefully reviewed.
 To proceed, use --auto-approve after reviewing the plan above.
 
-Files: 0 uploaded, 1 deleted
+Files: 0 uploaded, 0 deleted
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

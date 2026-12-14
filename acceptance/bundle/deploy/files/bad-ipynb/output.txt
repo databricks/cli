@@ -13,10 +13,8 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 >>> echo {"cells": [
 
 >>> musterr [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zz-bad-ipynb-[UNIQUE_NAME]/default/files...
 Error: n.ipynb: error loading Jupyter notebook file: unexpected EOF
 
-Files: 0 uploaded, 0 deleted
 
 >>> list_notebook
 [{"path":"/Workspace/Users/[USERNAME]/.bundle/zz-bad-ipynb-[UNIQUE_NAME]/default/files/n","object_type":"NOTEBOOK","language":"PYTHON"}]
@@ -27,7 +25,7 @@ Files: 0 uploaded, 0 deleted
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/zz-bad-ipynb-[UNIQUE_NAME]/default/files...
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> list_notebook

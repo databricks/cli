@@ -24,7 +24,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/empty-id-in-state/
 Created jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
-["resources.jobs.baz","resources.jobs.foo"]
+["resources.internal_files.bundle","resources.jobs.baz","resources.jobs.foo"]
 
 === An empty-ID entry on destroy
 

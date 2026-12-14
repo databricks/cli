@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -18,6 +19,12 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml DAYS HOURS
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.foo
   ~ trigger.periodic.unit: "DAYS" → "HOURS"
 
@@ -32,6 +39,12 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> print_requests.py //jobs --nostamp
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][2]"
+      + "[CONTENT_HASH][3]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Fetch job ID and verify remote state

@@ -54,6 +54,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 === setting the value re-fires
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 recreate job_runs.my_run
   ~ lifecycle.triggers_state.on_value_change['${var.optional}']: "" → "set" (forces recreate)
 
@@ -80,6 +86,12 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 === clearing the value again re-fires
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][1]"
+      + "[CONTENT_HASH][0]"
+      @ ""
+
 recreate job_runs.my_run
   ~ lifecycle.triggers_state.on_value_change['${var.optional}']: "set" → "" (forces recreate)
 

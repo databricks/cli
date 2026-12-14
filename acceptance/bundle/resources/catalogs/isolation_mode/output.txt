@@ -87,6 +87,15 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
     "remote": "ISOLATED"
   }
 }
+{
+  "content_hash": {
+    "action": "skip",
+    "reason": "missing_in_remote",
+    "old": "[CONTENT_HASH]",
+    "new": "[CONTENT_HASH]",
+    "remote": ""
+  }
+}
 
 === Setting OPEN patches the catalog
 

@@ -8,7 +8,7 @@ Created jobs.my_job
 Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID]: SUCCESS
 Created job_runs.my_run
-Files: 4 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> read_id.py my_job
@@ -28,7 +28,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change/default/files...
-Files: 0 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now
@@ -37,14 +37,14 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change/default/files...
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now
 
 === editing the file re-fires
 
->>> jq .plan["resources.job_runs.my_run"] tmp.plan1.json
+>>> jq .plan["resources.job_runs.my_run"] .databricks/tmp.plan1.json
 {
   "depends_on": [
     {
@@ -99,7 +99,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-c
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_2]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID_2]: SUCCESS
 Recreated job_runs.my_run
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 >>> print_requests.py --keep //jobs/runs/delete
@@ -124,7 +124,7 @@ Warning: lifecycle.triggers.on_file_change: no synced files match "seed.txt"
   in databricks.yml:18:29
 
 
->>> jq .plan["resources.job_runs.my_run"] tmp.plan2.json
+>>> jq .plan["resources.job_runs.my_run"] .databricks/tmp.plan2.json
 {
   "depends_on": [
     {
@@ -180,7 +180,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-c
 Output from job_runs.my_run: id=[MY_RUN_ID_3]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_3]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID_3]: SUCCESS
 Recreated job_runs.my_run
-Files: 2 uploaded, 1 deleted
+Files: 1 uploaded, 1 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
@@ -206,7 +206,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-c
 Output from job_runs.my_run: id=[MY_RUN_ID_4]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID_4]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID_4]: SUCCESS
 Recreated job_runs.my_run
-Files: 2 uploaded, 1 deleted
+Files: 1 uploaded, 1 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 
 >>> print_requests.py //jobs/run-now
@@ -225,11 +225,17 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 === removing on_file_change is unchanged and does not run
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[FILE_HASH][3]"
+      + "[FILE_HASH][4]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change/default/files...
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> print_requests.py //jobs/run-now
@@ -250,7 +256,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/job-runs-on-file-change/default/files...
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan

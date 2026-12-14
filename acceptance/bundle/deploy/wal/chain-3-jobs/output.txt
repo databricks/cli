@@ -14,6 +14,16 @@ Exit code: [KILLED]
   "state_version": 3
 }
 {
+  "k": "resources.internal_files.bundle",
+  "v": {
+    "__id__": "/Workspace/Users/[USERNAME]/.bundle/wal-chain-test/default/files",
+    "state": {
+      "content_hash": "[CONTENT_HASH]",
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/wal-chain-test/default/files"
+    }
+  }
+}
+{
   "k": "resources.jobs.job_01",
   "v": {
     "__id__": "[JOB_01_ID]",

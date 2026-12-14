@@ -3,8 +3,8 @@
 
 >>> bundle deploy --auto-approve
   Bundle "dms-fault-complete_version-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=1
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar
   Files: 4 uploaded, 0 deleted
@@ -13,8 +13,8 @@
 === commands: complete_version fault enabled
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=2
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Updated jobs.foo
   Updated pipelines.bar
   Files: 3 uploaded, 0 deleted
@@ -97,8 +97,8 @@
   Validation OK!
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=9
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Updated pipelines.bar
   Files: 6 uploaded, 0 deleted
   Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
@@ -118,8 +118,8 @@
 === deployment_history: true
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=11
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-complete_version-commands-[UNIQUE_NAME]/files...
   Updated jobs.foo
   Updated pipelines.bar
   Files: 2 uploaded, 0 deleted

@@ -1,0 +1,75 @@
+
+=== A fresh bundle plans the files node as a create
+
+>>> [CLI] bundle plan
+create internal_files.bundle
+create jobs.foo
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle plan -o json
+{
+  "action": "create",
+  "new_state": {
+    "value": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/files-node/default/files",
+      "content_hash": "[CONTENT_HASH][0]"
+    }
+  }
+}
+
+=== The deploy uploads the files before it creates the job that runs the notebook
+
+>>> [CLI] bundle deploy
+Bundle "files-node" path: /Workspace/Users/[USERNAME]/.bundle/files-node/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Created jobs.foo
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --summary //files/notebook //jobs/create
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/notebook.py overwrite=true
+POST /api/2.2/jobs/create
+
+=== With no edits the plan shows no files change
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+"skip"
+
+=== A deploy without edits writes no workspace files
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --summary --sort //files-node/default/files
+
+=== After editing one file the plan shows the files update
+
+>>> update_file.py lib.py "a" "b"
+
+>>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle plan -o json
+"update"
+
+=== The deploy uploads only the edited file
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --summary --sort //files-node/default/files
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true

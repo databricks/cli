@@ -14,6 +14,15 @@
           "warehouse_id": "[TEST_DEFAULT_WAREHOUSE_ID]"
         }
       }
+    },
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/unpublish-out-of-band-[UNIQUE_NAME]/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
     }
   }
 }

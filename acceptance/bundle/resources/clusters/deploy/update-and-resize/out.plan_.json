@@ -16,6 +16,15 @@
           "spark_version": "13.3.x-snapshot-scala2.12"
         }
       }
+    },
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files",
+          "content_hash": "[CONTENT_HASH][0]"
+        }
+      }
     }
   }
 }
@@ -85,6 +94,26 @@
           "old": 2,
           "new": 3,
           "remote": 2
+        }
+      }
+    },
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files",
+          "content_hash": "[CONTENT_HASH][1]"
+        }
+      },
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][2]",
+          "new": "[CONTENT_HASH][1]",
+          "remote": ""
         }
       }
     }
@@ -157,6 +186,26 @@
           "old": 3,
           "new": 4,
           "remote": 3
+        }
+      }
+    },
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files",
+          "content_hash": "[CONTENT_HASH][3]"
+        }
+      },
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][4]",
+          "new": "[CONTENT_HASH][3]",
+          "remote": ""
         }
       }
     }
@@ -235,6 +284,26 @@
           "old": "2g",
           "new": "4g",
           "remote": "2g"
+        }
+      }
+    },
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files",
+          "content_hash": "[CONTENT_HASH][5]"
+        }
+      },
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][6]",
+          "new": "[CONTENT_HASH][5]",
+          "remote": ""
         }
       }
     }

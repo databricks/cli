@@ -102,6 +102,12 @@ Add a top-level permission so this identity can access deployed files and resour
     - user_name: bundle-user@example.com
       level: CAN_VIEW
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

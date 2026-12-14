@@ -16,7 +16,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml s3://mybucket/a s3://mybucket/b
 
 >>> musterr [CLI] bundle deploy -q --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following UC schemas. Any underlying data may be lost:
   recreate resources.schemas.schema1
@@ -26,6 +25,7 @@ For managed volumes, the files stored in the volume are also deleted from your
 cloud tenant within 30 days. For external volumes, the metadata about the volume
 is removed from the catalog, but the underlying files are not deleted:
   recreate resources.volumes.volume1
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 [PROCESS_KILLED]
 
 Exit code: [KILLED]
@@ -52,6 +52,21 @@ Exit code: [KILLED]
 
 >>> [CLI] bundle plan --output json
 {
+  "resources.internal_files.bundle": {
+    "action": "skip",
+    "remote_state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+    },
+    "changes": {
+      "content_hash": {
+        "action": "skip",
+        "reason": "missing_in_remote",
+        "old": "[CONTENT_HASH]",
+        "new": "[CONTENT_HASH]",
+        "remote": ""
+      }
+    }
+  },
   "resources.schemas.schema1": {
     "action": "skip",
     "remote_state": {

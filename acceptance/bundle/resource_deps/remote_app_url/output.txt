@@ -14,6 +14,7 @@ Found 1 warning
 
 >>> [CLI] bundle plan
 create apps.myapp
+create internal_files.bundle
 create pipelines.mypipeline
 
 Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
@@ -56,6 +57,20 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   "path": "/api/2.0/workspace/mkdirs",
   "body": {
     "path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/artifacts/.internal"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/workspace/mkdirs",
+  "body": {
+    "path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/workspace/mkdirs",
+  "body": {
+    "path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
   }
 }
 {

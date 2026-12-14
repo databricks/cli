@@ -20,6 +20,13 @@ Files: 0 uploaded, 0 deleted
 
 >>> print_state.py
 {
+  "resources.internal_files.bundle": {
+    "__id__": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+    "state": {
+      "content_hash": "[CONTENT_HASH]",
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files"
+    }
+  },
   "resources.volumes.volume1": {
     "__id__": "main.myschema.myvolume",
     "state": {

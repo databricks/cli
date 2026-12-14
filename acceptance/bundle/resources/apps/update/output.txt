@@ -1,6 +1,7 @@
 
 >>> [CLI] bundle plan
 create apps.mykey
+create internal_files.bundle
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
@@ -33,6 +34,12 @@ Resources:
 update apps.mykey
   ~ description: "my_app_description" → "MY_APP_DESCRIPTION"
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle deploy
@@ -63,6 +70,12 @@ Resources:
 recreate apps.mykey
   ~ name: "myappname" → "mynewappname" (forces recreate)
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][1]"
+      + "[CONTENT_HASH][2]"
+      @ ""
+
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> [CLI] bundle summary
@@ -86,6 +99,12 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 >>> print_requests
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][2]"
+      + "[CONTENT_HASH][3]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle summary

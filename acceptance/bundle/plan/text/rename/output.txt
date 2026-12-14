@@ -14,15 +14,21 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
 
 === With -v the plan also shows the ones that change only in the state
 
 >>> ptytest --svg --size 200x15 -- [CLI] bundle plan -v
 --- snapshot: verbose (200x15) ---
-update catalogs.sales
-    isolation_mode: (remote: "OPEN", skipped: backend_default)
-  ~ name: "sales_dev" → "sales" (reason: id_changes, changes ID)
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
 
 update schemas.orders (state only)
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)
@@ -41,8 +47,8 @@ exit code: 0
 
 >>> ptytest --svg --size 80x10 -- [CLI] bundle plan
 --- snapshot: rename (80x10) ---
-update catalogs.sales
-  ~ name: "sales_dev" → "sales" (changes ID)
+      + "[CONTENT_HASH][2]"
+      @ ""
 
 update volumes.landing
   ~ catalog_name: "sales_dev" → "sales" (parent renamed)

@@ -3,8 +3,8 @@
 
 >>> bundle deploy --auto-approve
   Bundle "dms-fault-update_operation-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=1
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar
   Files: 4 uploaded, 0 deleted
@@ -13,8 +13,8 @@
 === commands: update_operation fault enabled
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=2
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Updated jobs.foo
   Updated pipelines.bar
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.
@@ -87,8 +87,8 @@
   Validation OK!
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=9
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Updated pipelines.bar
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.
   Files: 6 uploaded, 0 deleted
@@ -106,8 +106,8 @@
 === deployment_history: true
 
 >>> bundle deploy --auto-approve
-  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=11
+  Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-update_operation-commands-[UNIQUE_NAME]/files...
   Updated jobs.foo
   Updated pipelines.bar
   Warn: Failed to record deployment history: recording operation for [RESOURCE_KEY]: Fault injected by test.

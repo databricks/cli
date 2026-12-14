@@ -1,0 +1,33 @@
+
+>>> [CLI] bundle deploy
+Bundle "files-node" path: /Workspace/Users/[USERNAME]/.bundle/files-node/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Created jobs.foo
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --summary --sort //files-node/default/files
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/databricks.yml overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/notebook.py overwrite=true
+
+=== Drop the files node from the state, as a deploy by the previous CLI version left it
+
+=== The plan creates the files node
+
+>>> [CLI] bundle plan
+create internal_files.bundle
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== The deploy syncs incrementally from the local sync snapshot and uploads nothing
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --summary --sort //files-node/default/files
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

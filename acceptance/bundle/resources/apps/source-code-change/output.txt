@@ -68,6 +68,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan -q
 update apps.myapp
+update internal_files.bundle
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -125,6 +126,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> update_file.py other/notes.txt one two
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -141,7 +144,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change/default/files...
-Files: 3 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_app_requests

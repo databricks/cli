@@ -26,10 +26,9 @@ Error: invalid dependency "${databricks_pipeline.src_pipeline.id}", no such node
 >>> musterr [CLI] bundle deploy
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Error: invalid dependency "${databricks_pipeline.src_pipeline.id}", no such node ""
 
-Files: 1 uploaded, 0 deleted
+Files: 0 uploaded, 0 deleted
 
 >>> [CLI] bundle destroy --auto-approve
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).

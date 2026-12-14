@@ -2,6 +2,15 @@
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/deploy-mcp-service-grants-[UNIQUE_NAME]/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
+    },
     "resources.mcp_services.my_mcp_service": {
       "action": "create",
       "new_state": {

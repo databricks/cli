@@ -12,6 +12,15 @@
         }
       }
     },
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/catalog-var-ref/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
+    },
     "resources.schemas.raw_schema": {
       "depends_on": [
         {

@@ -23,6 +23,21 @@
           "old": "[ETAG]"
         }
       }
+    },
+    "resources.internal_files.bundle": {
+      "action": "skip",
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/delete-trashed-out-of-band-[UNIQUE_NAME]/default/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "skip",
+          "reason": "missing_in_remote",
+          "old": "[CONTENT_HASH]",
+          "new": "[CONTENT_HASH]",
+          "remote": ""
+        }
+      }
     }
   }
 }

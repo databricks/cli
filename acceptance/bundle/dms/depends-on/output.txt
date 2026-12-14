@@ -11,6 +11,7 @@
 }
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.child
 create jobs.parent
 
@@ -27,6 +28,20 @@ Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --dms //versions/1/operations
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "",
+    "resource_id": "/Workspace/Users/[USERNAME]/.bundle/dms-depends-on-[UNIQUE_NAME]/default/files",
+    "sequence_id": 0,
+    "state": "{\"state\":{\"remote_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-depends-on-[UNIQUE_NAME]/default/files\",\"content_hash\":\"[CONTENT_HASH]\"}}",
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
 {
   "method": "PATCH",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.parent",
@@ -79,6 +94,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
+    "resource_key": "internal_files.bundle"
+  },
+  {
+    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
+    "last_version_id": "1",
     "resource_key": "jobs.child"
   },
   {
@@ -100,6 +120,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   "deployment_history_shadow": {}
  },
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-depends-on-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-depends-on-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH]"
+   }
+  },
   "resources.jobs.child": {
    "__id__": "[CHILD_ID]",
    "state": {

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create jobs.foo
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -26,6 +27,7 @@ GET /api/2.0/workspace/export direct_download=true path=/Workspace/Users/[USERNA
 GET /api/2.0/workspace/export direct_download=true path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/terraform.tfstate
 GET /api/2.0/workspace/get-status path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/files
 GET /api/2.0/workspace/get-status path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/files
+GET /api/2.0/workspace/get-status path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/files
 GET /api/2.0/workspace/get-status path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/deploy.lock return_export_info=true
 GET /api/2.0/workspace/get-status path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/deploy.lock return_export_info=true
 GET /api/2.0/workspace/get-status path=/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/deploy.lock return_export_info=true
@@ -37,6 +39,8 @@ POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/req
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/resources.json overwrite=true
 POST /api/2.0/workspace/delete
 POST /api/2.0/workspace/delete
+POST /api/2.0/workspace/mkdirs
+POST /api/2.0/workspace/mkdirs
 POST /api/2.0/workspace/mkdirs
 POST /api/2.0/workspace/mkdirs
 POST /api/2.0/workspace/mkdirs
@@ -64,6 +68,8 @@ POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/req
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/resources.json overwrite=true
 POST /api/2.0/workspace/delete
 POST /api/2.0/workspace/delete
+POST /api/2.0/workspace/mkdirs
+POST /api/2.0/workspace/mkdirs
 POST /api/2.0/workspace/mkdirs
 
 >>> [CLI] bundle destroy --auto-approve

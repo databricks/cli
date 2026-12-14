@@ -1,7 +1,7 @@
 
 === plan depends on both jobs in the expressions
 
->>> jq .plan["resources.job_runs.my_run"].depends_on tmp.plan.json
+>>> jq .plan["resources.job_runs.my_run"].depends_on .databricks/tmp.plan.json
 [
   {
     "node": "resources.jobs.extra",
@@ -29,7 +29,7 @@ Created jobs.other
 Output from job_runs.my_run: id=[MY_RUN_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[MY_RUN_ID]?o=[WORKSPACE_ID]
 Output from job_runs.my_run: id=[MY_RUN_ID]: SUCCESS
 Created job_runs.my_run
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> read_id.py my_job
@@ -74,6 +74,7 @@ Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
 === updating a referenced job in place does not re-fire the run
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.other
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged

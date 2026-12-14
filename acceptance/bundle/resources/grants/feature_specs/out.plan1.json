@@ -49,6 +49,15 @@
           "full_name": "${resources.feature_specs.my_feature_spec.id}"
         }
       }
+    },
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/deploy-feature-spec-grants-[UNIQUE_NAME]/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
     }
   }
 }

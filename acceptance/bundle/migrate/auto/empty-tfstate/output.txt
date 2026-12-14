@@ -4,8 +4,8 @@
 >>> [CLI] bundle deploy
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
 Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 0 resources to direct deployment engine.
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
@@ -36,8 +36,8 @@ direct_migrated_via_config true
 === debug states confirms no terraform.tfstate anywhere; only the local .backup remains
 
 >>> [CLI] bundle debug states --force-pull
-resources.json: remote direct state serial=2 lineage="test-lineage"
-[TEST_TMP_DIR]/.databricks/bundle/default/resources.json: local direct state serial=2 lineage="test-lineage"
+resources.json: remote direct state serial=3 lineage="test-lineage"
+[TEST_TMP_DIR]/.databricks/bundle/default/resources.json: local direct state serial=3 lineage="test-lineage"
 
 === Next deploy uses direct engine by default (no more mismatch warning, no re-migration)
 

@@ -1,0 +1,16 @@
+
+=== target default
+
+>>> [CLI] bundle plan -t default -o json
+[
+  "resources.internal_files.bundle",
+  "resources.jobs.foo"
+]
+
+=== target immutable
+
+>>> [CLI] bundle plan -t immutable -o json
+[
+  "resources.internal_immutable_snapshots.immutable",
+  "resources.jobs.foo"
+]

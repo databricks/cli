@@ -2,6 +2,15 @@
   "plan_version": [PLAN_VERSION],
   "cli_version": "[CLI_VERSION]",
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
+    },
     "resources.jobs.job_with_permissions": {
       "action": "create",
       "new_state": {

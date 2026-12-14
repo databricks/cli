@@ -9,6 +9,10 @@
         "new": "/Workspace/Users/[USERNAME]/test-experiment[UNIQUE_NAME]",
         "remote": "/Users/[USERNAME]/test-experiment[UNIQUE_NAME]"
       }
+    },
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "name_change": null
     }
   }
 }

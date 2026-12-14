@@ -135,13 +135,13 @@ Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
 >>> update_file.py databricks.yml schemas.schema1.name schemas.schema2.name
 
 >>> [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.
 For managed volumes, the files stored in the volume are also deleted from your
 cloud tenant within 30 days. For external volumes, the metadata about the volume
 is removed from the catalog, but the underlying files are not deleted:
   recreate resources.volumes.volume1
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Recreated registered_models.model1
 Recreated volumes.volume1
 Files: 1 uploaded, 0 deleted
@@ -263,13 +263,13 @@ Resources: 0 created, 2 changed, 0 deleted, 2 unchanged
 >>> update_file.py databricks.yml schemas.schema2.name schemas.schema1.name
 
 >>> [CLI] bundle deploy --auto-approve
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 
 This action will result in the deletion or recreation of the following volumes.
 For managed volumes, the files stored in the volume are also deleted from your
 cloud tenant within 30 days. For external volumes, the metadata about the volume
 is removed from the catalog, but the underlying files are not deleted:
   recreate resources.volumes.volume1
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Recreated registered_models.model1
 Recreated volumes.volume1
 Files: 1 uploaded, 0 deleted

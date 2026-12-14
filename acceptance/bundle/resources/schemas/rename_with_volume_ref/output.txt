@@ -33,6 +33,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === The volume's full_name and id change with the schema, so the job is updated too
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.job1
 update schemas.schema1
 

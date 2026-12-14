@@ -27,6 +27,7 @@
 }
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create schemas.my
 create volumes.bar
 create volumes.foo

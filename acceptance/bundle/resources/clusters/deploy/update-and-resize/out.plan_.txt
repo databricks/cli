@@ -1,16 +1,35 @@
 create clusters.test_cluster
+create internal_files.bundle
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 update clusters.test_cluster
   ~ num_workers: 2 → 3
 
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 resize clusters.test_cluster
   ~ num_workers: 3 → 4
+
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][2]"
+      + "[CONTENT_HASH][3]"
+      @ ""
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 update clusters.test_cluster
   ~ num_workers: 4 → 5
   ~ spark_conf['spark.executor.memory']: "2g" → "4g"
+
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][4]"
+      + "[CONTENT_HASH][5]"
+      @ ""
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

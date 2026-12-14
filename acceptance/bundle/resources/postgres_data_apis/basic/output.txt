@@ -33,6 +33,7 @@ Resources:
       Name: 
 
 >>> [CLI] bundle plan
+create internal_files.bundle
 create postgres_branches.production
 create postgres_data_apis.my_data_api
 create postgres_databases.my_database

@@ -16,6 +16,12 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 === The job and the grants refer to the recreated schema, whose new ID is known only during deploy
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.report
   ~ description:
       - "Reads main.staging"
@@ -41,6 +47,12 @@ Plan: 2 to add, 2 to change, 2 to delete, 0 unchanged
 === -v adds why each field forces a recreate, and the changes the plan skips
 
 >>> [CLI] bundle plan -v
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.report
   ~ description:
       - "Reads main.staging"

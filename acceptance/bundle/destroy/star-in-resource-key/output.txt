@@ -65,7 +65,7 @@ Created jobs.bar_job
 Deleted jobs.bar*job
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
-["resources.jobs.bar_job","resources.jobs.foo_job"]
+["resources.internal_files.bundle","resources.jobs.bar_job","resources.jobs.foo_job"]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

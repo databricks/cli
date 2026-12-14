@@ -50,6 +50,7 @@ To undo the migration, remove [TEST_TMP_DIR]/my_default_python/.databricks/bundl
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle plan -q
 Building python_artifact...
+create internal_files.bundle
 update jobs.sample_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
@@ -58,6 +59,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 Building python_artifact...
 
 >>> jq .plan[] | .changes ../out.plan_after_migration.json
+null
 {
   "email_notifications": {
     "action": "skip",
@@ -159,13 +161,21 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> diff.py ../out.state_after_migration.json ../out.state_after_deploy.json
 --- ../out.state_after_migration.json
 +++ ../out.state_after_deploy.json
-@@ -3,5 +3,5 @@
+@@ -3,6 +3,13 @@
   "cli_version": "[CLI_VERSION]",
   "lineage": "[UUID]",
 - "serial": 5,
 + "serial": 6,
   "state": {
++  "resources.internal_files.bundle": {
++   "__id__": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files",
++   "state": {
++    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/my_default_python/dev/files",
++    "content_hash": "[CONTENT_HASH]"
++   }
++  },
    "resources.jobs.sample_job": {
+    "__id__": "[SAMPLE_JOB_ID]",
 
 === Extra plan: should have no drift
 
@@ -179,6 +189,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 Building python_artifact...
 
 >>> jq .plan[] | .changes ../out.plan_after_migration.json
+null
 {
   "email_notifications": {
     "action": "skip",

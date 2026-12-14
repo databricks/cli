@@ -4,6 +4,26 @@
   "lineage": "[UUID][0]",
   "serial": 1,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",
+          "content_hash": "[CONTENT_HASH][0]"
+        }
+      },
+      "remote_state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files"
+      },
+      "changes": {
+        "content_hash": {
+          "action": "update",
+          "old": "[CONTENT_HASH][1]",
+          "new": "[CONTENT_HASH][0]",
+          "remote": ""
+        }
+      }
+    },
     "resources.pipelines.foo1": {
       "action": "skip",
       "remote_state": {

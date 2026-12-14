@@ -14,6 +14,11 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
+    "resource_key": "internal_files.bundle"
+  },
+  {
+    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
+    "last_version_id": "1",
     "resource_key": "jobs.foo"
   },
   {
@@ -57,6 +62,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   "deployment_history_shadow": {}
  },
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-no-drift-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-no-drift-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH][0]"
+   }
+  },
   "resources.jobs.foo": {
    "__id__": "[FOO_ID]",
    "state": {
@@ -197,6 +209,11 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
   {
+    "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "last_version_id": "2",
+    "resource_key": "internal_files.bundle"
+  },
+  {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
     "resource_key": "jobs.foo"
@@ -254,6 +271,13 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
   "deployment_history_shadow": {}
  },
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-no-drift-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-no-drift-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH][1]"
+   }
+  },
   "resources.jobs.foo": {
    "__id__": "[FOO_ID]",
    "state": {

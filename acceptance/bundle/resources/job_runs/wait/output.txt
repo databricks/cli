@@ -23,6 +23,7 @@ SUCCESS
 === nothing the run resolved is drift, so a redeploy starts no new run
 
 >>> [CLI] bundle plan -o json
+resources.internal_files.bundle skip
 resources.job_runs.my_run skip
 resources.jobs.downstream_job skip
 resources.jobs.my_job skip

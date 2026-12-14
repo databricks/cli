@@ -3,6 +3,8 @@
 
 >>> [CLI] bundle deploy --plan tmp.plan.json
 Uploading target/app-1.1.jar...
+Warning: the bundle's files changed since the plan was made; deploying the current files
+
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skip-artifact-cleanup/default/files...
 Updated jobs.my_job
 Files: 5 uploaded, 1 deleted

@@ -13,6 +13,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Remote-only telemetry_config is not drift
 
 >>> [CLI] bundle plan --output json
+{}
 {
   "telemetry_config": {
     "action": "skip",

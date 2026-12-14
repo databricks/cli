@@ -47,6 +47,7 @@ exit code: 0
 === -q prints one line per resource
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update jobs.etl
 update jobs.etl.permissions
 create jobs.nightly

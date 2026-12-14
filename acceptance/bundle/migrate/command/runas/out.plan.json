@@ -4,6 +4,15 @@
   "lineage": "[UUID][0]",
   "serial": 5,
   "plan": {
+    "resources.internal_files.bundle": {
+      "action": "create",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dabs_revenue-[UNIQUE_NAME]/production/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      }
+    },
     "resources.pipelines.foo": {
       "action": "skip",
       "remote_state": {

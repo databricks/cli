@@ -51,13 +51,15 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
         "spark.master": "local[*, [CORES]]"
       }
     }
-  }
+  },
+  "resources.internal_files.bundle": {}
 }
 
 === An explicitly configured spark_conf key changed out-of-band is still drift
 
 >>> [CLI] bundle plan -q
 update clusters.explicit
+update internal_files.bundle
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

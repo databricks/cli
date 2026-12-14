@@ -15,6 +15,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "deployment_history_shadow": {}
   },
   "state": {
+    "resources.internal_files.bundle": {
+      "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-state-features-[UNIQUE_NAME]/default/files",
+      "state": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-state-features-[UNIQUE_NAME]/default/files",
+        "content_hash": "[CONTENT_HASH][0]"
+      }
+    },
     "resources.jobs.foo": {
       "__id__": "[FOO_ID]",
       "state": {
@@ -46,6 +53,12 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === Disabling deployment history allows plan and deploy, and removes the file marker
 
 >>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 update jobs.foo
   - deployment.deployment_id: "[DEPLOYMENT_ID]"
 
@@ -65,6 +78,12 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 === Removing the YAML setting also leaves history disabled
 
 >>> env DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][1]"
+      + "[CONTENT_HASH][2]"
+      @ ""
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Destroy also uses the disabled setting

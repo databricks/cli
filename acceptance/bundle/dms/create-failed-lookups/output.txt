@@ -5,8 +5,8 @@
 
 >>> [CLI] bundle deploy
 Bundle "dms-create-failed-lookups-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default/files...
 Warn: Could not enable deployment history for this deploy: failed to create deployment: Fault injected by test.
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
@@ -30,6 +30,13 @@ Note: no deployment recorded in deployment history, reading resources.json
  "lineage": "[UUID]",
  "serial": 1,
  "state": {
+  "resources.internal_files.bundle": {
+   "__id__": "/Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default/files",
+   "state": {
+    "remote_path": "/Workspace/Users/[USERNAME]/.bundle/dms-create-failed-lookups-[UNIQUE_NAME]/default/files",
+    "content_hash": "[CONTENT_HASH]"
+   }
+  },
   "resources.jobs.foo": {
    "__id__": "[FOO_ID]",
    "state": {

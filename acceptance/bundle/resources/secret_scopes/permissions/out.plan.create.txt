@@ -1,3 +1,4 @@
+create internal_files.bundle
 create secret_scopes.my_scope
 create secret_scopes.my_scope.permissions
 

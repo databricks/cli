@@ -20,6 +20,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === With the config unchanged, the plan creates the schema and the volume again under their configured names
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+  ~ content_hash:
+      - "[CONTENT_HASH][0]"
+      + "[CONTENT_HASH][1]"
+      @ ""
+
 create schemas.schema1
 create volumes.volume1
 
@@ -31,6 +37,26 @@ Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan --output json
 {
+  "resources.internal_files.bundle": {
+    "action": "update",
+    "new_state": {
+      "value": {
+        "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+        "content_hash": "[CONTENT_HASH][2]"
+      }
+    },
+    "remote_state": {
+      "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
+    },
+    "changes": {
+      "content_hash": {
+        "action": "update",
+        "old": "[CONTENT_HASH][0]",
+        "new": "[CONTENT_HASH][2]",
+        "remote": ""
+      }
+    }
+  },
   "resources.schemas.schema1": {
     "id": "main.test-schema-renamed-[UNIQUE_NAME]",
     "action": "update_id",
