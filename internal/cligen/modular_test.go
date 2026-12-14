@@ -312,6 +312,50 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateFailsOnAnUnscannableArgument checks that the modular constructor of
+// a command with a message and a list argument fails on them without --json, as the
+// legacy constructor's fmt.Sscan does, and shares the legacy constructor's help and
+// arguments check.
+func TestServiceTemplateFailsOnAnUnscannableArgument(t *testing.T) {
+	render := func(groups map[string]bool) string {
+		p := testPlanner()
+		create := createWidgetWithoutTimestamp()
+		unscannableArgs(p, create)
+		create.Request.HasRequiredRequestBodyFields = true
+		create.Request.RequiredInUrlFields = []*FieldJSON{fieldNamed(create, "id")}
+		create.Request.RequiredRequestBodyFields = []*FieldJSON{
+			fieldNamed(create, "spec"),
+			fieldNamed(create, "labels"),
+		}
+		return renderService(t, testService(create), p, groups)
+	}
+	legacy := funcSource(t, render(nil), "func newCreate() *cobra.Command")
+	modular := funcSource(t, render(map[string]bool{"widgets": true}),
+		"func newCreateModular() *cobra.Command")
+
+	for i, name := range []string{"SPEC", "LABELS"} {
+		arg := strconv.Itoa(i + 1)
+		assert.Contains(t, legacy, "\t\t\t_, err = fmt.Sscan(args["+arg+"], &createReq.")
+		assert.Contains(t, modular, "\t\tif !cmd.Flags().Changed(\"json\") {\n"+
+			"\t\t\t// The legacy command's fmt.Sscan fails on a message or a list.\n"+
+			"\t\t\treturn fmt.Errorf(\"invalid "+name+": %s\", args["+arg+"])\n"+
+			"\t\t}\n")
+	}
+	assert.NotContains(t, modular, "fmt.Sscan(")
+
+	surface := func(constructor string) string {
+		start := strings.Index(constructor, "\tcmd.Use = ")
+		end := strings.Index(constructor, "\tcmd.PreRunE = ")
+		require.True(t, start >= 0 && end > start, constructor)
+		return constructor[start:end]
+	}
+	assert.Contains(t, surface(legacy), `cmd.Use = "create ID SPEC LABELS"`)
+	assert.Contains(t, surface(legacy), "provide only ID as positional arguments. "+
+		"Provide 'spec', 'labels' in your JSON input")
+	assert.Contains(t, surface(legacy), "check := root.ExactArgs(3)")
+	assert.Equal(t, surface(legacy), surface(modular))
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {

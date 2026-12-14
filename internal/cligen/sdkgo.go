@@ -127,7 +127,8 @@ type ModularPlan struct {
 	Prompt *PromptPlan
 }
 
-// FieldPlan is a scalar field of an sdk-go request that an input sets.
+// FieldPlan is a field of an sdk-go request that an input sets: a scalar, or a message or
+// a list that a positional argument names but can't set.
 type FieldPlan struct {
 	// Field is cli_v1's field.
 	Field *FieldJSON
@@ -139,8 +140,13 @@ type FieldPlan struct {
 	// Climod is the field in climod's schema of the message that holds it.
 	Climod *sdkgo.Field
 
-	// GoType is the field's Go type, a scalar type or the climod key of an enum.
+	// GoType is the field's Go type, a scalar type or the climod key of an enum, or ""
+	// when Unscannable.
 	GoType string
+
+	// Unscannable reports a positional argument of a message or a list, which the classic
+	// command reads with fmt.Sscan, which fails on it.
+	Unscannable bool
 }
 
 // FlagKind is how a flag sets its field.
@@ -418,12 +424,20 @@ func (p *modularPlanner) planCall(
 		plan.Flags = append(plan.Flags, flag)
 	}
 
+	// The classic command skips an argument of the request body with --json, unless it
+	// has a name prompt.
+	skippedWithJSON := m.HasJSONFlag() && !s.HasNamePrompt(m)
 	for _, f := range m.RequiredPositionalArguments {
 		fp, reason := target(f)
 		if reason != "" {
 			return nil, reason
 		}
-		if reason := p.planScalar(&fp); reason != "" {
+		if f.Entity.IsObject || f.Entity.ArrayValue != nil {
+			reason = planUnscannable(&fp, skippedWithJSON && f.IsRequestBodyField)
+		} else {
+			reason = p.planScalar(&fp)
+		}
+		if reason != "" {
 			return nil, classicOnlyf("positional argument %s: %s", f.Name, reason)
 		}
 		plan.Args = append(plan.Args, fp)
@@ -531,6 +545,27 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return typeMismatch(fp.Field.Name, classic, describe(fp.Climod))
 	}
 	fp.GoType = sdkGo
+	return ""
+}
+
+// planUnscannable marks fp, a positional argument of a message or a list, Unscannable,
+// when its sdk-go field holds one too: the classic command fails on it without --json,
+// and the modular one fails the same way. skippedWithJSON reports that --json skips the
+// argument; without that, the command always fails, which the template doesn't render.
+func planUnscannable(fp *FieldPlan, skippedWithJSON bool) classicOnly {
+	kind, want := "message", sdkgo.JSONTypeObject
+	if fp.Field.Entity.ArrayValue != nil {
+		kind, want = "list", sdkgo.JSONTypeArray
+	}
+	if fp.Climod.Type != want {
+		return typeMismatch(fp.Field.Name, kind, describe(fp.Climod))
+	}
+	if !skippedWithJSON {
+		return classicOnlyf("request field %s is a %s, which the modular path plans only "+
+			"as a request body field of a command with --json and no name prompt",
+			fp.Field.Name, kind)
+	}
+	fp.Unscannable = true
 	return ""
 }
 

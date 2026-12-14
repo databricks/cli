@@ -24,7 +24,7 @@ account custom-app-integration delete: modular
 account custom-app-integration get: modular
 account custom-app-integration list: modular
 account custom-app-integration update: modular
-account disaster-recovery create-failover-group: classic-only: positional argument regions: request field regions has type non-scalar in the classic SDK and array in sdk-go
+account disaster-recovery create-failover-group: modular
 account disaster-recovery create-stable-url: modular
 account disaster-recovery delete-failover-group: modular
 account disaster-recovery delete-stable-url: modular
@@ -319,7 +319,7 @@ alerts-legacy delete: classic-only: no sdk-go method for DELETE /api/2.0/preview
 alerts-legacy get: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts/{}
 alerts-legacy list: classic-only: no sdk-go method for GET /api/2.0/preview/sql/alerts
 alerts-legacy update: classic-only: no sdk-go method for PUT /api/2.0/preview/sql/alerts/{}
-alerts-v2 create-alert: classic-only: positional argument evaluation: request field evaluation has type non-scalar in the classic SDK and object in sdk-go
+alerts-v2 create-alert: modular
 alerts-v2 get-alert: modular
 alerts-v2 list-alerts: modular
 alerts-v2 trash-alert: modular
@@ -351,7 +351,7 @@ apps update-app-thumbnail: modular
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
 apps update-space: classic-only: path parameter name is space.name in sdk-go
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart
-apps-settings create-custom-template: classic-only: positional argument manifest: request field manifest has type non-scalar in the classic SDK and object in sdk-go
+apps-settings create-custom-template: modular
 apps-settings delete-custom-template: modular
 apps-settings get-custom-template: modular
 apps-settings list-custom-templates: modular
@@ -589,7 +589,7 @@ experiments update-experiment: modular
 experiments update-issue: classic-only: path parameter name is issue.name in sdk-go
 experiments update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/experiments/{}
 experiments update-run: modular
-external-lineage create-external-lineage-relationship: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
+external-lineage create-external-lineage-relationship: modular
 external-lineage delete-external-lineage-relationship: modular
 external-lineage list-external-lineage-relationships: modular
 external-lineage update-external-lineage-relationship: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
@@ -606,11 +606,11 @@ external-metadata update-external-metadata: classic-only: path parameter name is
 feature-engineering backfill-features: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
 feature-engineering cancel-operation: modular
 feature-engineering create-feature-spec: modular
-feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
-feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
+feature-engineering create-feature: modular
+feature-engineering create-kafka-config: modular
 feature-engineering create-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
 feature-engineering create-materialized-feature: modular
-feature-engineering create-stream: classic-only: positional argument source_config: request field source_config has type non-scalar in the classic SDK and object in sdk-go
+feature-engineering create-stream: modular
 feature-engineering delete-feature-spec: modular
 feature-engineering delete-feature: modular
 feature-engineering delete-kafka-config: modular
@@ -679,7 +679,7 @@ genie send-message-feedback: modular
 genie start-conversation: classic-only: the command waits for a state, which the modular path doesn't do yet
 genie trash-space: modular
 genie update-space: modular
-genie-agents create-genie-agent: classic-only: positional argument definition: request field definition has type non-scalar in the classic SDK and object in sdk-go
+genie-agents create-genie-agent: modular
 genie-agents delete-genie-agent: modular
 genie-agents get-genie-agent: modular
 genie-agents list-genie-agents: modular
@@ -687,7 +687,7 @@ genie-agents update-genie-agent: classic-only: path parameter name is genie_agen
 genie-migrate add-files: modular
 genie-migrate cancel-operation: modular
 genie-migrate convert-project-files: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-genie-migrate create: classic-only: positional argument project_config: request field project_config has type non-scalar in the classic SDK and object in sdk-go
+genie-migrate create: modular
 genie-migrate delete: modular
 genie-migrate get-file: modular
 genie-migrate get-operation: modular
@@ -798,7 +798,7 @@ lakeview unpublish: modular
 lakeview update-schedule: classic-only: path parameter dashboard_id is schedule.dashboard_id in sdk-go
 lakeview update: classic-only: path parameter dashboard_id is dashboard.dashboard_id in sdk-go
 lakeview-embedded get-published-dashboard-token-info: modular
-lakewatch create-datasource: classic-only: positional argument schedule: request field schedule has type non-scalar in the classic SDK and object in sdk-go
+lakewatch create-datasource: modular
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
 lakewatch create-rule: classic-only: flag --suppress-until-time is a timestamp, which the modular path doesn't parse yet
@@ -919,7 +919,7 @@ pipelines start-update: modular
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
 pipelines update: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-policies create-policy: classic-only: positional argument to_principals: request field to_principals has type non-scalar in the classic SDK and array in sdk-go
+policies create-policy: modular
 policies delete-policy: modular
 policies get-policy: modular
 policies list-policies: modular
@@ -1243,7 +1243,7 @@ storage-credentials get: classic-only: path parameter name is name_arg in sdk-go
 storage-credentials list: classic-only: the override hook in overrides.go has no modular counterpart
 storage-credentials update: classic-only: path parameter name is name_arg in sdk-go
 storage-credentials validate: classic-only: flag --storage-credential-name sets a member of a oneof
-supervisor-agents create-example: classic-only: positional argument guidelines: request field guidelines has type non-scalar in the classic SDK and array in sdk-go
+supervisor-agents create-example: modular
 supervisor-agents create-supervisor-agent: modular
 supervisor-agents create-tool: modular
 supervisor-agents delete-example: modular

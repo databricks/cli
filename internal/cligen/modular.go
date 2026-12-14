@@ -63,6 +63,9 @@ type ModularFieldJSON struct {
 	// type or a qualified enum type.
 	Pointer bool
 	GoType  string
+
+	// Unscannable is FieldPlan's.
+	Unscannable bool
 }
 
 // ModularFlagJSON is a request field that a flag sets.
@@ -178,10 +181,11 @@ func newModularJSON(
 			holder = mod.Body
 		}
 		f := ModularFieldJSON{
-			Field:   fp.Field,
-			Target:  holder + "." + fp.Climod.Go,
-			Pointer: fp.Climod.Pointer,
-			GoType:  fp.GoType,
+			Field:       fp.Field,
+			Target:      holder + "." + fp.Climod.Go,
+			Pointer:     fp.Climod.Pointer,
+			GoType:      fp.GoType,
+			Unscannable: fp.Unscannable,
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
