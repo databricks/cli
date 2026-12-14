@@ -26,8 +26,7 @@ func (s *FakeWorkspace) FunctionsCreate(req Request) Response {
 
 	function := createRequest.FunctionInfo
 	function.FullName = function.CatalogName + "." + function.SchemaName + "." + function.Name
-	// UC names a taken function name as it does a model's, since both are routines.
-	if _, exists := s.Functions[strings.ToLower(function.FullName)]; exists {
+	if s.routineOrModelExists(function.FullName) {
 		return registeredModelAlreadyExists(function.Name)
 	}
 	function.FunctionId = nextUUID()
@@ -40,6 +39,15 @@ func (s *FakeWorkspace) FunctionsCreate(req Request) Response {
 
 	s.Functions[strings.ToLower(function.FullName)] = function
 	return Response{Body: function}
+}
+
+// routineOrModelExists reports whether a function or a registered model holds the full
+// name, which UC keeps in one namespace: it rejects either onto the other's name with
+// "Routine or Model '<name>' already exists". The caller must hold the lock.
+func (s *FakeWorkspace) routineOrModelExists(fullName string) bool {
+	_, isFunction := s.Functions[strings.ToLower(fullName)]
+	_, isModel := s.RegisteredModels[modelKey(fullName)]
+	return isFunction || isModel
 }
 
 func (s *FakeWorkspace) FunctionsList(req Request) Response {

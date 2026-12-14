@@ -30,7 +30,7 @@ func (s *FakeWorkspace) RegisteredModelsCreate(req Request) Response {
 	createRequest.Name = strings.ToLower(createRequest.Name)
 	fullName := createRequest.CatalogName + "." + createRequest.SchemaName + "." + createRequest.Name
 
-	if _, ok := s.RegisteredModels[modelKey(fullName)]; ok {
+	if s.routineOrModelExists(fullName) {
 		return registeredModelAlreadyExists(createRequest.Name)
 	}
 
