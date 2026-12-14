@@ -1309,6 +1309,18 @@ func TestToolsPlanNewAgents(t *testing.T) {
 	assert.Empty(t, toolsPlan{existing: &installer.InstallState{}, plan: plan}.newAgents(), "an update names no new agent")
 }
 
+// A run that showed its progress line and gave no agent new tools ends the
+// line with the outcome, so the line never stays open.
+func TestToolsPlanClosingNotice(t *testing.T) {
+	first := toolsPlan{}
+	update := toolsPlan{existing: &installer.InstallState{}}
+
+	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", first.closingNotice(true))
+	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", first.closingNotice(false), "a first install that was refused installed nothing")
+	assert.Equal(t, "Databricks AI tools were not updated; a later command tries again.", update.closingNotice(true))
+	assert.Equal(t, "Databricks AI tools are up to date.", update.closingNotice(false))
+}
+
 // runAutoInstallHook runs the hook as the root command does after
 // `databricks jobs list` succeeded, and returns the signal it caught.
 func runAutoInstallHook(ctx context.Context) os.Signal {

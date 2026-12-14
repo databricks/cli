@@ -432,7 +432,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		// directory for its own.
 		log.Debugf(ctx, "auto-install: kept the installed tools: %v", err)
 		unfinished := tools.fresh() && (prior.Installing || installStateSaved(tools.globalDir))
-		result, err = installResult{outcome: protos.AitoolsAutoInstallOutcomeKept, unfinished: unfinished}, nil
+		result, err = installResult{outcome: protos.AitoolsAutoInstallOutcomeKept, unfinished: unfinished, noticeShown: result.noticeShown}, nil
 	}
 	switch {
 	case err != nil:
@@ -442,6 +442,9 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		}
 		log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", attempt, autoinstall.MaxAttempts, err)
 		r.report(ctx, outcome, classifyInstallError(err))
+		if result.noticeShown {
+			cmdio.LogString(ctx, tools.closingNotice(true))
+		}
 		return sig, anyInstalled
 	default:
 		if result.unfinished {
@@ -459,6 +462,9 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 			}
 			cmdio.LogString(ctx, fmt.Sprintf("%s Databricks AI tools for %s. %s", verb, strings.Join(result.agents, ", "), autoInstallNoticeCommands))
 			return sig, true
+		}
+		if result.noticeShown {
+			cmdio.LogString(ctx, tools.closingNotice(false))
 		}
 		return sig, false
 	}
@@ -479,7 +485,7 @@ func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installRes
 	defer cancel()
 	stopNotice := noticeAfter(ctx, installNoticeDelay, tools.installingNotice())
 	result, err := tools.install(runCtx)
-	stopNotice()
+	result.noticeShown = stopNotice()
 	if sig := stop(); sig != nil {
 		log.Debugf(ctx, "auto-install: stopped by %v", sig)
 		return installResult{}, sig, withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
@@ -489,10 +495,11 @@ func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installRes
 
 // noticeAfter prints line on stderr once delay has passed, unless the
 // returned function is called first. Once that function returns, the line is
-// either printed or never will be.
-func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func()) {
+// either printed or never will be, and stop reports which.
+func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func() (shown bool)) {
 	done := make(chan struct{})
 	exited := make(chan struct{})
+	shown := false
 	go func() {
 		defer close(exited)
 		t := time.NewTimer(delay)
@@ -500,12 +507,14 @@ func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop fu
 		select {
 		case <-t.C:
 			cmdio.LogString(ctx, line)
+			shown = true
 		case <-done:
 		}
 	}()
-	return func() {
+	return func() bool {
 		close(done)
 		<-exited
+		return shown
 	}
 }
 
@@ -516,6 +525,20 @@ func (t toolsPlan) installingNotice() string {
 		return "Updating Databricks AI tools for your coding agents..."
 	}
 	return "Installing Databricks AI tools for " + joinWithAnd(t.newAgents()) + "..."
+}
+
+// closingNotice is the line that ends installingNotice for a run that showed
+// it and gave no agent new tools, so that no progress line is left open:
+// failed reports whether the attempt failed.
+func (t toolsPlan) closingNotice(failed bool) string {
+	switch {
+	case t.existing == nil:
+		return "Databricks AI tools were not installed; a later command tries again."
+	case failed:
+		return "Databricks AI tools were not updated; a later command tries again."
+	default:
+		return "Databricks AI tools are up to date."
+	}
 }
 
 // installStateSaved reports whether the global directory has install state.
@@ -681,6 +704,9 @@ type installResult struct {
 	// unfinished is set when a first install was refused the skills after
 	// it left something behind: an agent did not get its tools.
 	unfinished bool
+	// noticeShown is set when the run printed installingNotice, which the
+	// attempt then ends with the outcome.
+	noticeShown bool
 }
 
 // toolsPlan is what an auto-install attempt does: update the existing global
