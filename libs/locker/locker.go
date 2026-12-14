@@ -224,9 +224,11 @@ func (locker *Locker) writeLock(ctx context.Context, buf []byte, isForced bool) 
 	// safe because the lock file carries our unique ID: if an attempt that failed with a
 	// transient error did create the file, the retry fails with fs.ErrExist and
 	// assertLockHeld tells whether the lock is ours. That holds for a connection cut
-	// mid-response ("unexpected EOF") too, so this uses the wider check meant for reads.
+	// mid-response ("unexpected EOF") too, so this uses the wider check meant for reads. The
+	// write, and the mkdirs of its parent directory, are repeated here only, not also by the
+	// transport inside each attempt; reads keep the transport's retries.
 	_, err := retry.With(ctx, retry.IsTransientRead, func(context.Context) (struct{}, error) {
-		return struct{}{}, locker.filer.Write(ctx, LockFileName, bytes.NewReader(buf), filer.CreateParentDirectories)
+		return struct{}{}, locker.filer.Write(retry.WithWritesRetried(ctx), LockFileName, bytes.NewReader(buf), filer.CreateParentDirectories)
 	})
 	return err
 }
