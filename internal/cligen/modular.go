@@ -20,7 +20,11 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
-	"cluster-policies": true,
+	"artifact-allowlists":          true,
+	"cluster-policies":             true,
+	"temporary-path-credentials":   true,
+	"temporary-table-credentials":  true,
+	"temporary-volume-credentials": true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with

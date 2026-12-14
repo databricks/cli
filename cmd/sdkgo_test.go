@@ -165,10 +165,15 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 	// is set.
 	assert.Equal(t, jsonArgsErrors(t, "legacy"), jsonArgsErrors(t, "modular"))
 	assert.ElementsMatch(t, []string{
+		"artifact-allowlists get",
+		"artifact-allowlists update",
 		"cluster-policies create",
 		"cluster-policies delete",
 		"cluster-policies edit",
 		"cluster-policies get",
 		"cluster-policies list",
+		"temporary-path-credentials generate-temporary-path-credentials",
+		"temporary-table-credentials generate-temporary-table-credentials",
+		"temporary-volume-credentials generate-temporary-volume-credentials",
 	}, built)
 }

@@ -79,6 +79,10 @@ github.com/databricks/sdk-go/options v0.4.0 h1:3cpUkjXHchODGNGMUTb5UbOTMslXT3xCu
 github.com/databricks/sdk-go/options v0.4.0/go.mod h1:9KKoUNykV0Ig5g/DLNx/GREmkAMDxrmY+YMXtFS6ZXg=
 github.com/databricks/sdk-go/postgres v0.18.0 h1:MzDslB71LhhUvjgbiCzNN8Q8ZdSnhJyguPZWblZNOck=
 github.com/databricks/sdk-go/postgres v0.18.0/go.mod h1:PdrS60fq4bi26LYAv0FtY0pZ0QAfqayHhCaAY6ErzFs=
+github.com/databricks/sdk-go/uc/artifactallowlists v0.7.0 h1:CGVC7+vnlUKOKlYNOtz50V9eQotII9BdVu9b7BITi4c=
+github.com/databricks/sdk-go/uc/artifactallowlists v0.7.0/go.mod h1:KZUAF0COV4e0TsCZo5oMedL+8qho+T2g/8Ckn5XoxbM=
+github.com/databricks/sdk-go/uc/credentials v0.10.0 h1:xXlQ7w960iDacqz6CMM7IBlv9vGe7ABR8GSQpNOVKYc=
+github.com/databricks/sdk-go/uc/credentials v0.10.0/go.mod h1:W1OS1ZhR6fPwk3MgciQJOTB6s0PO9p+MP4bu7A0zlis=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
