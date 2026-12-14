@@ -1,1 +1,0 @@
-* The SSH tunnel server started by `databricks ssh connect` now negotiates only post-quantum hybrid key exchange or `ecdh-sha2-nistp384`. A client that offers none of the post-quantum hybrids needs `ecdh-sha2-nistp384` to connect. ([#8630](https://github.com/databricks/cli/pull/8630))

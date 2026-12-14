@@ -1,0 +1,6 @@
+
+=== an HTML body served as JSON
+
+=== an HTML body served as plain text
+
+=== valid JSON served as HTML

@@ -1,1 +1,0 @@
-* `databricks apps init` without `--package-manager` now uses the `packageManager` field in a template's `package.json` when the template has lockfiles for both npm and pnpm or for neither. ([#8412](https://github.com/databricks/cli/pull/8412))

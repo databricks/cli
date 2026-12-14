@@ -58,6 +58,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate pipelines.my
+  ~ ingestion_definition.connection_name: "my_connection" → "my_new_connection" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

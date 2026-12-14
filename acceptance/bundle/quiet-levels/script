@@ -10,14 +10,17 @@ trap cleanup EXIT
 # comparison meaningful: otherwise the second deploy has nothing to create and the
 # third nothing to change, and the counts differ for that reason instead.
 
-title "plan: actions and summary"
+title "plan: resources with their fields, and summary"
 trace $CLI bundle plan
 
-title "plan -q: summary only"
+title "plan -q: one line per resource, and summary"
 trace $CLI bundle plan -q
 
-title "plan -qq: nothing"
+title "plan -qq: summary only"
 trace $CLI bundle plan -qq
+
+title "plan -qqq: nothing"
+trace $CLI bundle plan -qqq
 
 title "deploy: per-resource lines, progress and summary"
 trace $CLI bundle deploy

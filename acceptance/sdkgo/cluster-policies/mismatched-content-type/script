@@ -1,0 +1,9 @@
+# KD-11: the SDKs detect HTML from different parts of a response.
+title "an HTML body served as JSON"
+trace musterr $CLI cluster-policies get a-policy -o json &> out.html-as-json.$DATABRICKS_CLI_GO_SDK.txt
+
+title "an HTML body served as plain text"
+trace musterr $CLI cluster-policies list -o json &> out.html-as-text.$DATABRICKS_CLI_GO_SDK.txt
+
+title "valid JSON served as HTML"
+trace_fails_on_modular $CLI cluster-policies create --name content-type -o json &> out.json-as-html.$DATABRICKS_CLI_GO_SDK.txt

@@ -13,10 +13,10 @@ trace $CLI bundle deployment bind job_1 $job_id --auto-approve
 trace jq '.state | map_values({__id__, depends_on, description: .state.description})' .databricks/bundle/default/resources.json
 
 title "Deploy recreates the upstream job and updates the bound job"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 read_id.py upstream > /dev/null
 trace $CLI jobs get $job_id | jq -r .settings.description
 
 title "Nothing is left to deploy"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

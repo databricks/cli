@@ -1,9 +1,12 @@
 
 === Answering no deletes nothing
 
->>> pty_run.py --answer [y/N]=n -- [CLI] bundle deployment auto-deploy delete
-exit code: 0
+>>> ptytest -- [CLI] bundle deployment auto-deploy delete
+--- snapshot: canceled (120x40) ---
+Delete the auto-deploy trigger of target dev and the job that runs its deploys? [y/N]: n
 Delete canceled.
+--- end snapshot ---
+exit code: 0
 
 >>> [CLI] bundle deployment auto-deploy list
 Target  Branch  Deploy as                  Trigger ID
@@ -11,9 +14,12 @@ dev     main    you or a user (not shown)  [UUID]
 
 === Answering yes deletes the trigger
 
->>> pty_run.py --answer [y/N]=y -- [CLI] bundle deployment auto-deploy delete
-exit code: 0
+>>> ptytest -- [CLI] bundle deployment auto-deploy delete
+--- snapshot: deleted (120x40) ---
+Delete the auto-deploy trigger of target dev and the job that runs its deploys? [y/N]: y
 Deleted the auto-deploy trigger of target dev.
+--- end snapshot ---
+exit code: 0
 {
   "method": "DELETE",
   "path": "/api/2.0/git-webhooks/trigger",

@@ -1,0 +1,5 @@
+
+>>> [CLI] cluster-policies create --name content-type -o json
+{
+  "policy_id": "created-policy"
+}

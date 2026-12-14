@@ -41,10 +41,8 @@ func formatCommandError(ctx context.Context, err error) error {
 	return err
 }
 
-// describeAPIError gives an API error of the modular Go SDK (github.com/databricks/sdk-go)
-// the text of a classic one: its message, or, when it has none, the description of
-// describeEmptyAPIError in cmd/root. sdk-go's error carries no request, so that description
-// names no endpoint. The text is built from the error's parts, since sdk-go's own text is a
+// describeAPIError formats a modular SDK error using the classic CLI's message or
+// status/code description, omitting the request endpoint. sdk-go's own text is a
 // placeholder.
 //
 // Only the error itself is described: a wrapper's own text says something about the failure.

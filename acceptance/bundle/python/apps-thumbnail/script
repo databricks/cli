@@ -1,0 +1,20 @@
+# UV_ARGS names requirements-latest.txt relative to the current directory.
+cp requirements-latest.txt project/
+cd project
+
+title "Python sees thumbnail_path, and both apps get the image next to their definition"
+# project/thumbnail.png is 87 bytes (116 in base64); the parent's thumbnail.png is 88 bytes.
+trace uv run $UV_ARGS -q $CLI bundle validate -o json | \
+  jq -c '.resources.apps | to_entries[] | {key, description: .value.description, thumbnail_path: .value.thumbnail_path, thumbnail_length: (.value.thumbnail | length)}'
+
+title "Deploy uploads the thumbnail of each app"
+trace uv run $UV_ARGS -q $CLI bundle deploy
+trace print_requests.py --oneline --sort //thumbnail '^//workspace-files' | jq -c '{method, path, thumbnail_length: (.body.app_thumbnail.thumbnail | length)}'
+
+trace uv run $UV_ARGS -q $CLI bundle destroy --auto-approve
+
+title "thumbnail written in the config fails before Python sees it"
+update_file.py databricks.yml '      thumbnail_path: ./thumbnail.png' '      thumbnail: ./thumbnail.png'
+trace musterr uv run $UV_ARGS -q $CLI bundle validate
+
+rm -fr .databricks __pycache__

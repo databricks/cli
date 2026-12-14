@@ -98,6 +98,7 @@ resources:
 
 >>> [CLI] bundle plan
 update postgres_databases.my_database
+  ~ postgres_database: "initial_db_name" → "renamed_db_name"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
@@ -129,6 +130,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> [CLI] bundle plan
 update postgres_databases.my_database
+  ~ postgres_database: "renamed_db_name" → "initial_db_name"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
