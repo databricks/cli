@@ -64,24 +64,31 @@ func UploadServerBinaries(ctx context.Context, w *databricks.WorkspaceClient, a 
 	return err
 }
 
+// SessionKeys are where a caller's server finds the session's client key: pass them to its
+// `ssh server` as --secret-scope-name and --authorized-key-secret-name.
+type SessionKeys struct {
+	Scope                   string
+	AuthorizedKeySecretName string
+}
+
 // CreateSessionKeys stores the session's client key in the user's keys scope, creating the
-// scope if needed, and returns the scope. If the key fails, it deletes the session's secrets.
+// scope if needed, and returns where it is. If the key fails, it deletes the session's secrets.
 //
 //deadcode:allow called by `air ssh` in cmd/air
-func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) (string, error) {
+func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions) (SessionKeys, error) {
 	scope, err := keys.CreateKeysSecretScope(ctx, w)
 	if err != nil {
 		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategorySecretScopeFailed, err)
-		return "", err
+		return SessionKeys{}, err
 	}
 	names := keys.SessionSecretNames(a.ConnectionName, true)
 	if _, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, names.ClientPrivateKey, names.ClientPublicKey); err != nil {
 		DeleteSessionKeys(ctx, w, scope, a.ConnectionName)
 		err = fmt.Errorf("failed to create the SSH client key: %w", err)
 		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategoryKeyGenerationFailed, err)
-		return "", err
+		return SessionKeys{}, err
 	}
-	return scope, nil
+	return SessionKeys{Scope: scope, AuthorizedKeySecretName: names.ClientPublicKey}, nil
 }
 
 // DeleteSessionKeys deletes the secrets of the session named connectionName from scope, never the

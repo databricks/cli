@@ -109,7 +109,7 @@ func TestCreateSessionKeysDeletesTheSessionSecretsWhenTheKeyFails(t *testing.T) 
 	got, err := CreateSessionKeys(ctx, m.WorkspaceClient, AttachOptions{ConnectionName: "air-ssh-1"})
 
 	require.ErrorContains(t, err, "failed to create the SSH client key")
-	assert.Empty(t, got)
+	assert.Equal(t, SessionKeys{}, got)
 	assert.Equal(t, []string{
 		"client-private-key-conn-air-ssh-1",
 		"client-public-key-conn-air-ssh-1",
@@ -134,6 +134,6 @@ func TestCreateSessionKeys(t *testing.T) {
 	got, err := CreateSessionKeys(ctx, m.WorkspaceClient, AttachOptions{ConnectionName: "air-ssh-1"})
 
 	require.NoError(t, err)
-	assert.Equal(t, attachScope, got)
+	assert.Equal(t, SessionKeys{Scope: attachScope, AuthorizedKeySecretName: "client-public-key-conn-air-ssh-1"}, got)
 	assert.ElementsMatch(t, []string{"client-private-key-conn-air-ssh-1", "client-public-key-conn-air-ssh-1"}, stored)
 }

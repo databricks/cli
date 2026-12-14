@@ -51,7 +51,9 @@ var approvedKexAlgorithms = []string{
 }
 
 func prepareSSHDConfig(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOptions) (string, error) {
-	clientPublicKey, err := keys.GetAuthorizedKey(ctx, client, opts.SecretScopeName, opts.AuthorizedKeySecretName)
+	// The client derives the same names to read the host key it pins.
+	secretNames := keys.SessionSecretNames(opts.SessionID, opts.Serverless)
+	clientPublicKey, err := keys.GetAuthorizedKey(ctx, client, opts.SecretScopeName, opts.AuthorizedKeySecretName, secretNames.ClientPrivateKey)
 	if err != nil {
 		return "", fmt.Errorf("failed to get client public key: %w", err)
 	}
@@ -72,8 +74,6 @@ func prepareSSHDConfig(ctx context.Context, client *databricks.WorkspaceClient, 
 		return "", fmt.Errorf("failed to create SSH directory: %w", err)
 	}
 
-	// The client derives the same names to read the host key it pins.
-	secretNames := keys.SessionSecretNames(opts.SessionID, opts.Serverless)
 	privateKeyBytes, publicKeyBytes, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, opts.SecretScopeName, secretNames.ServerPrivateKey, secretNames.ServerPublicKey)
 	if err != nil {
 		return "", fmt.Errorf("failed to get SSH key pair from secrets: %w", err)

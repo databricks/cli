@@ -337,6 +337,10 @@ func TestPrepareSSHDConfigRejectsUnexpectedKeyFormat(t *testing.T) {
 	// TestCanonicalAuthorizedKey covers each rejection reason; this checks the wiring.
 	_, sshDir, err := prepareSSHDConfigWithClientKey(t, t.TempDir(), `command="echo marker" `+string(ssh.MarshalAuthorizedKey(sshKey)))
 	require.ErrorContains(t, err, `secret "client-public-key-conn-session" of secret scope "`+testKeysScope+`" is not in the expected format because it sets authorized_keys options`)
+	// The advice deletes only this session's client keys: the scope holds those of all sessions.
+	require.ErrorContains(t, err, "'databricks secrets delete-secret "+testKeysScope+" client-public-key-conn-session' and "+
+		"'databricks secrets delete-secret "+testKeysScope+" client-private-key-conn-session'")
+	assert.NotContains(t, err.Error(), "delete-scope")
 	// The secret's contents are not echoed in the error.
 	assert.NotContains(t, err.Error(), "marker")
 	// The key is validated before anything is written, so no authorized_keys (or sshd config)
