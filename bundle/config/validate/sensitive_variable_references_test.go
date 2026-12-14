@@ -199,9 +199,9 @@ func TestSensitiveResourceFieldReferences(t *testing.T) {
 			wantPath:   "resources.jobs.j.name",
 			wantTarget: "resources.secrets.t",
 		},
-		// A parent of a sensitive field of a resource type that has none matches no rule in either direction.
+		// A field of a resource type that has no sensitive fields.
 		{
-			name:  "parent path of a resource without sensitive fields",
+			name:  "field of a resource type without sensitive fields",
 			path:  "resources.jobs.j.name",
 			value: "${resources.serving_endpoints.e.config}",
 		},
