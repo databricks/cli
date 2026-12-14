@@ -1,0 +1,5 @@
+# Verified against a real workspace on 2026-12-05: removing one key of the map works, but
+# removing the whole settings block records one block-level change, so the engine masks the
+# message (spec.settings) and omits spec.settings.pg_settings from the body, which the API
+# rejects (the same shape as postgres_projects/add_default_endpoint_settings).
+Badness = "Removing the whole settings block fails on every deploy: the engine masks the message spec.settings with no pg_settings in the body, which the API rejects"

@@ -240,18 +240,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/instance-pools/list", func(req Request) any {
-		return compute.ListInstancePools{
-			InstancePools: []compute.InstancePoolAndStats{
-				{
-					InstancePoolName: "DEFAULT Test Instance Pool",
-					InstancePoolId:   TestDefaultInstancePoolId,
-				},
-				{
-					InstancePoolName: "some-test-instance-pool",
-					InstancePoolId:   "1234",
-				},
-			},
-		}
+		return req.Workspace.InstancePoolsList(req)
 	})
 	server.Handle("POST", "/api/2.0/instance-pools/create", func(req Request) any { return req.Workspace.InstancePoolsCreate(req) })
 	server.Handle("POST", "/api/2.0/instance-pools/edit", func(req Request) any { return req.Workspace.InstancePoolsEdit(req) })
@@ -266,6 +255,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/policies/clusters/get", func(req Request) any {
 		return req.Workspace.ClusterPoliciesGet(req, req.URL.Query().Get("policy_id"))
 	})
+
+	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
 		return compute.ListClustersResponse{
@@ -1242,7 +1233,7 @@ func AddDefaultHandlers(server *Server) {
 	// SQL Warehouses:
 
 	server.Handle("GET", "/api/2.0/sql/warehouses/{warehouse_id}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.SqlWarehouses, req.Vars["warehouse_id"])
+		return req.Workspace.SqlWarehousesGet(req, req.Vars["warehouse_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/sql/warehouses", func(req Request) any {
@@ -1267,6 +1258,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.0/sql/warehouses/{warehouse_id}", func(req Request) any {
 		return MapDelete(req.Workspace, req.Workspace.SqlWarehouses, req.Vars["warehouse_id"])
+	})
+
+	server.Handle("POST", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
+		return req.Workspace.DefaultWarehouseOverridesCreate(req)
+	})
+
+	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
+		return req.Workspace.DefaultWarehouseOverridesList(req)
 	})
 
 	// SQL Statement Execution lifecycle. Tests program these by registering

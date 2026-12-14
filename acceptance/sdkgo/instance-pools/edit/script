@@ -1,0 +1,8 @@
+$CLI instance-pools create setup r5d.large > LOG.pool
+POOL_ID=$(jq -r .instance_pool_id LOG.pool)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI instance-pools edit $POOL_ID renamed r5d.large --max-capacity 8 --min-idle-instances 1
+
+title "Recorded requests"
+trace print_requests.py --get //instance-pools

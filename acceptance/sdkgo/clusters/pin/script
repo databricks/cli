@@ -1,0 +1,4 @@
+trace $CLI clusters pin 0123-456789-abcdef01
+
+title "Recorded requests"
+trace print_requests.py --get //clusters
