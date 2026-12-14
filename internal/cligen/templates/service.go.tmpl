@@ -685,6 +685,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
+		{{- range $a.Parents }}
+			if {{.Target}} == nil {
+				{{.Target}} = &{{.Type}}{}
+			}
+		{{- end }}
 		{{- if eq $a.GoType "string" }}
 			{{$a.Target}} = {{if $a.Pointer}}&{{end}}args[{{$i}}]
 		{{- else if $a.Pointer }}
