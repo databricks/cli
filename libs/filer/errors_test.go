@@ -108,12 +108,26 @@ func TestPermissionError_Error(t *testing.T) {
 func TestPermissionError_Unwrap(t *testing.T) {
 	// A wrapped API error must remain matchable as fs.ErrPermission while also
 	// being reachable via errors.As so callers can inspect its error_code.
-	apiErr := &apierr.APIError{StatusCode: 403, ErrorCode: "MAX_CHILD_NODE_SIZE_EXCEEDED"}
+	apiErr := &apierr.APIError{StatusCode: 403, ErrorCode: "PERMISSION_DENIED"}
 	err := permissionError{path: "/test/path", err: apiErr}
 
 	assert.ErrorIs(t, err, fs.ErrPermission)
 
 	var got *apierr.APIError
 	require.ErrorAs(t, err, &got)
-	assert.Equal(t, "MAX_CHILD_NODE_SIZE_EXCEEDED", got.ErrorCode)
+	assert.Equal(t, "PERMISSION_DENIED", got.ErrorCode)
+}
+
+func TestChildNodeLimitError(t *testing.T) {
+	// The API reports a full directory as a 403, but callers must not treat it as a
+	// permission problem; they can still reach the API error and its error_code.
+	apiErr := &apierr.APIError{StatusCode: 403, ErrorCode: maxChildNodeSizeExceeded, Message: "too many items"}
+	err := childNodeLimitError{path: "/test/path", err: apiErr}
+
+	assert.NotErrorIs(t, err, fs.ErrPermission)
+	assert.Equal(t, "unable to write /test/path: the workspace directory has reached its limit on the number of items: too many items", err.Error())
+
+	var got *apierr.APIError
+	require.ErrorAs(t, err, &got)
+	assert.Equal(t, maxChildNodeSizeExceeded, got.ErrorCode)
 }

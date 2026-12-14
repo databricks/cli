@@ -2,6 +2,7 @@ package filer
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 )
 
@@ -116,9 +117,7 @@ func (err cannotDeleteRootError) Is(other error) bool {
 // when attempting to create a directory but lacking write permissions.
 type permissionError struct {
 	path string
-	// err is the underlying API error, preserved so callers can inspect its
-	// error_code (e.g. to distinguish a real permission denial from a workspace
-	// directory that is at its child-node limit, which the API also reports as 403).
+	// err is the underlying API error, preserved so callers can inspect its error_code.
 	err error
 }
 
@@ -131,5 +130,26 @@ func (err permissionError) Is(other error) bool {
 }
 
 func (err permissionError) Unwrap() error {
+	return err.err
+}
+
+// maxChildNodeSizeExceeded is the error_code the Workspace API returns, with a 403, when a
+// directory is at its child-node limit and cannot accept a new child.
+const maxChildNodeSizeExceeded = "MAX_CHILD_NODE_SIZE_EXCEEDED"
+
+// childNodeLimitError is returned when a write fails because a workspace directory holds
+// as many items as it can. The API reports this as a 403, but it is not a permission
+// problem, so it does not match fs.ErrPermission: callers that report permission problems
+// would otherwise tell the user to fix permissions that are fine.
+type childNodeLimitError struct {
+	path string
+	err  error
+}
+
+func (err childNodeLimitError) Error() string {
+	return fmt.Sprintf("unable to write %s: the workspace directory has reached its limit on the number of items: %v", err.path, err.err)
+}
+
+func (err childNodeLimitError) Unwrap() error {
 	return err.err
 }

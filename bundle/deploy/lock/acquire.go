@@ -65,8 +65,6 @@ func (m *acquire) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 		// that cannot accept the lock file: proceeding lock-less carries the same
 		// caveat --force-lock already documents (no guaranteed exclusive access),
 		// which is acceptable when the goal is to tear the deployment down.
-		// This check must precede the fs.ErrPermission branch below because the API
-		// reports the child-node limit as a 403, which the filer maps to that error.
 		if m.goal == GoalDestroy && force {
 			if aerr, ok := errors.AsType[*apierr.APIError](err); ok && aerr.ErrorCode == maxChildNodeSizeExceeded {
 				log.Warnf(ctx, "Proceeding with destroy without a deployment lock: %v", err)
