@@ -106,6 +106,26 @@ func TestJsonMapWithoutBraces(t *testing.T) {
 	assert.ErrorContains(t, err, "error decoding JSON at")
 }
 
+func TestJsonLoaderTrailingContent(t *testing.T) {
+	for _, input := range []string{
+		`{"a": 1} x`,
+		`{"a": 1}}`,
+		`{"a": 1}} {"b": 2}`,
+		`[1]]`,
+		`[1]] [2]`,
+		`{"a": 1} {"b": 2}`,
+	} {
+		_, err := LoadJSON([]byte(input), "(inline)")
+		assert.ErrorContains(t, err, "unexpected additional content", input)
+	}
+}
+
+func TestJsonLoaderTrailingWhitespace(t *testing.T) {
+	v, err := LoadJSON([]byte("{\"a\": 1}\n \t\n"), "(inline)")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"a": int64(1)}, v.AsAny())
+}
+
 const validInline = `["job_id", 123]`
 
 func TestJsonValidInline(t *testing.T) {

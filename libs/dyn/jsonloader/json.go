@@ -33,9 +33,10 @@ func LoadJSON(data []byte, source string) (dyn.Value, error) {
 		return dyn.InvalidValue, fmt.Errorf("error decoding JSON at %s: %w", errorLocation, err)
 	}
 
-	// Check if there are any remaining tokens (should not be valid JSON)
-	if decoder.More() {
-		errorOffset := decoder.InputOffset()
+	// Anything but whitespace after the top-level value is an error. Read the next token rather than
+	// calling decoder.More(), which reports false for a stray '}' or ']' and would drop what follows it.
+	errorOffset := decoder.InputOffset()
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
 		errorLocation := offset.GetPosition(errorOffset)
 		return dyn.InvalidValue, fmt.Errorf("error decoding JSON at %s: unexpected additional content", errorLocation)
 	}
