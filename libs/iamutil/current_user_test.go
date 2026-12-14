@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -32,6 +34,13 @@ func newIdentityMeWorkspace(t *testing.T, handler func(req testserver.Request) t
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
+	return w
+}
+
+func newRetryingIdentityMeWorkspace(t *testing.T, handler func(req testserver.Request) testserver.Response) *databricks.WorkspaceClient {
+	t.Helper()
+	w := newIdentityMeWorkspace(t, handler)
+	httptransport.RetryReads(w.Config)
 	return w
 }
 
@@ -118,20 +127,109 @@ func TestMeToUser(t *testing.T) {
 	}
 }
 
-func TestGetCurrentUserRetriesOn500(t *testing.T) {
+func TestGetCurrentUserRetriesTransientReadFailures(t *testing.T) {
+	for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway, http.StatusGatewayTimeout} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			IsolateNotEnabledMemo(t)
+			ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+			var calls atomic.Int32
+			w := newRetryingIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
+				if calls.Add(1) == 1 {
+					return testserver.Response{StatusCode: status, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+				}
+				return testserver.Response{Body: map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}}
+			})
+
+			user, err := GetCurrentUser(ctx, w)
+			require.NoError(t, err)
+			assert.Equal(t, "test-user", user.UserName)
+			assert.Equal(t, int32(2), calls.Load())
+		})
+	}
+}
+
+func TestGetUserPrincipalAndGroupsRetriesIdentityMe502(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	var identityCalls atomic.Int32
+	w := newWorkspaceWithSCIM(t,
+		func(testserver.Request) any {
+			if identityCalls.Add(1) == 1 {
+				return testserver.Response{StatusCode: http.StatusBadGateway, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+			}
+			return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user", "account_user_status": "ACTIVE"}}
+		},
+		func(testserver.Request) any { return map[string]any{"me_transitive_parent_groups": []map[string]any{}} },
+		func(testserver.Request) any { return scimUserBody })
+	httptransport.RetryReads(w.Config)
+
+	res, err := GetUserPrincipalAndGroups(ctx, w)
+	require.NoError(t, err)
+	require.NoError(t, res.GroupsErr)
+	assert.Equal(t, "test-user", res.User.UserName)
+	assert.Equal(t, int32(2), identityCalls.Load())
+}
+
+func TestGetCurrentUserRetriesCutOffIdentityMeBody(t *testing.T) {
 	IsolateNotEnabledMemo(t)
 	var calls atomic.Int32
-	w := newIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
-		if calls.Add(1) == 1 {
-			return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
-		}
-		return testserver.Response{Body: map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}}
+	server := testserver.New(t)
+	server.Handle("GET", identityMePath, func(testserver.Request) any {
+		calls.Add(1)
+		return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}
 	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	httptransport.RetryReads(w.Config)
 
-	user, err := GetCurrentUser(t.Context(), w)
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/__testserver/fault", strings.NewReader(`{"pattern":"GET `+identityMePath+`","times":1,"truncate":true}`))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer token")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	user, err := GetCurrentUser(ctx, w)
 	require.NoError(t, err)
 	assert.Equal(t, "test-user", user.UserName)
 	assert.Equal(t, int32(2), calls.Load())
+}
+
+func TestGetCurrentUserStopsAfterMaxRetries(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	var calls atomic.Int32
+	w := newRetryingIdentityMeWorkspace(t, func(testserver.Request) testserver.Response {
+		calls.Add(1)
+		return testserver.Response{StatusCode: http.StatusBadGateway, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+	})
+
+	_, err := GetCurrentUser(ctx, w)
+	require.Error(t, err)
+	assert.Equal(t, int32(retry.MaxRetries+1), calls.Load())
+}
+
+func TestGetCurrentUserFallsBackToSCIMAndRetriesTransientRead(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	var scimCalls atomic.Int32
+	w := newWorkspaceWithSCIM(t,
+		func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") },
+		func(testserver.Request) any { return map[string]any{} },
+		func(testserver.Request) any {
+			if scimCalls.Add(1) == 1 {
+				return testserver.Response{StatusCode: http.StatusBadGateway, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+			}
+			return scimUserBody
+		})
+	httptransport.RetryReads(w.Config)
+
+	user, err := GetCurrentUser(ctx, w)
+	require.NoError(t, err)
+	assert.Equal(t, "scim-user@databricks.com", user.UserName)
+	assert.Equal(t, int32(2), scimCalls.Load())
 }
 
 func TestGetCurrentUserDoesNotRetryOn403(t *testing.T) {
@@ -146,7 +244,7 @@ func TestGetCurrentUserDoesNotRetryOn403(t *testing.T) {
 	var apiErr *apierr.APIError
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
-	// A non-500 error must fail immediately, without a retry.
+	// A client error must fail immediately, without a retry.
 	assert.Equal(t, int32(1), calls.Load())
 }
 
@@ -250,24 +348,27 @@ func TestCurrentUserGroupsFailsWhenParentGroupsFail(t *testing.T) {
 	assert.Nil(t, groups)
 }
 
-// The groups read is advisory and makes one attempt: a 500 is not retried, so a failing
-// endpoint cannot stall a command for the 500 retry window. The groups become unknown.
-func TestCurrentUserGroupsReadsOnceOn500(t *testing.T) {
-	IsolateNotEnabledMemo(t)
-	var calls atomic.Int32
-	server := testserver.New(t)
-	t.Cleanup(server.Close)
-	server.Handle("GET", identityMeTransitiveParentGroupsPath, func(testserver.Request) any {
-		calls.Add(1)
-		return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
-	})
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
-	require.NoError(t, err)
+// The groups read is advisory and makes one attempt: a transient error leaves the groups unknown.
+func TestCurrentUserGroupsReadsOnceOnServerError(t *testing.T) {
+	for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			IsolateNotEnabledMemo(t)
+			var calls atomic.Int32
+			server := testserver.New(t)
+			server.Handle("GET", identityMeTransitiveParentGroupsPath, func(testserver.Request) any {
+				calls.Add(1)
+				return testserver.Response{StatusCode: status, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+			require.NoError(t, err)
+			httptransport.RetryReads(w.Config)
 
-	groups, err := currentUserGroups(t.Context(), w)
-	require.Error(t, err)
-	assert.Nil(t, groups)
-	assert.Equal(t, int32(1), calls.Load())
+			groups, err := currentUserGroups(t.Context(), w)
+			require.Error(t, err)
+			assert.Nil(t, groups)
+			assert.Equal(t, int32(1), calls.Load())
+		})
+	}
 }
 
 // Every request of the current-user read carries the workspace routing header when the
@@ -362,7 +463,7 @@ func TestGetUserPrincipalReturnsUser(t *testing.T) {
 	assert.Equal(t, "test-user", user.UserName)
 }
 
-// GetCurrentUserOnce makes a single attempt, so a probe fails fast on a transient 500.
+// GetCurrentUserOnce makes a single attempt, so a probe fails fast on a transient read failure.
 func TestGetCurrentUserOnceDoesNotRetryOn500(t *testing.T) {
 	IsolateNotEnabledMemo(t)
 	var calls atomic.Int32
@@ -376,87 +477,39 @@ func TestGetCurrentUserOnceDoesNotRetryOn500(t *testing.T) {
 	assert.Equal(t, int32(1), calls.Load())
 }
 
-// Each SDK request is numbered before it reaches the transport. Repeating a request inside
-// RetryReads retains its number, while retryOn500 creates a new numbered SDK request.
-func TestGetCurrentUserDoesNotMultiplyRetries(t *testing.T) {
-	for _, fallback := range []bool{false, true} {
-		name := "identity"
-		if fallback {
-			name = "scim fallback"
-		}
-		t.Run(name, func(t *testing.T) {
-			IsolateNotEnabledMemo(t)
-			var calls, attempts atomic.Int32
-			path := identityMePath
-			if fallback {
-				path = scimMePath
-			}
-			respond := func(req testserver.Request) any {
-				calls.Add(1)
-				if req.Headers.Get("X-Test-Attempt") != "3" {
-					return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
-				}
-				if fallback {
-					return scimUserBody
-				}
-				return map[string]any{"user": map[string]any{"user_id": "1", "username": "test-user"}}
-			}
-			w := newWorkspaceWithSCIM(t,
-				func(req testserver.Request) any {
-					if fallback {
-						return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
-					}
-					return respond(req)
-				},
-				func(testserver.Request) any { return map[string]any{} },
-				respond,
-			)
-			w.Config.Headers = func(r *http.Request) error {
-				if r.URL.Path == path {
-					r.Header.Set("X-Test-Attempt", strconv.Itoa(int(attempts.Add(1))))
-				}
-				return nil
-			}
-			httptransport.RetryReads(w.Config)
-
-			user, err := GetCurrentUser(t.Context(), w)
-			require.NoError(t, err)
-			assert.NotEmpty(t, user.UserName)
-			assert.Equal(t, int32(3), attempts.Load())
-			assert.Equal(t, int32(3), calls.Load())
-		})
-	}
-}
-
 func TestSingleAttemptReadsWithRetryReadsTransport(t *testing.T) {
-	for _, read := range []string{"identity", "user principal", "scim", "parent groups", "scim groups"} {
-		t.Run(read, func(t *testing.T) {
-			IsolateNotEnabledMemo(t)
-			var calls atomic.Int32
-			fail := func(testserver.Request) any {
-				calls.Add(1)
-				return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
-			}
-			me := fail
-			if read == "scim" {
-				me = func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") }
-			}
-			w := newWorkspaceWithSCIM(t, me, fail, fail)
-			httptransport.RetryReads(w.Config)
+	for _, status := range []int{http.StatusInternalServerError, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			for _, read := range []string{"identity", "user principal", "scim", "parent groups", "scim groups"} {
+				t.Run(read, func(t *testing.T) {
+					IsolateNotEnabledMemo(t)
+					var calls atomic.Int32
+					fail := func(testserver.Request) any {
+						calls.Add(1)
+						return testserver.Response{StatusCode: status, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
+					}
+					me := fail
+					if read == "scim" {
+						me = func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") }
+					}
+					w := newWorkspaceWithSCIM(t, me, fail, fail)
+					httptransport.RetryReads(w.Config)
 
-			var err error
-			switch read {
-			case "identity", "scim":
-				_, err = GetCurrentUserOnce(t.Context(), w)
-			case "user principal":
-				_, err = GetUserPrincipalOnce(t.Context(), w)
-			case "parent groups":
-				_, err = currentUserGroups(t.Context(), w)
-			case "scim groups":
-				_, err = scimGroupsRead(t.Context(), w)
+					var err error
+					switch read {
+					case "identity", "scim":
+						_, err = GetCurrentUserOnce(t.Context(), w)
+					case "user principal":
+						_, err = GetUserPrincipalOnce(t.Context(), w)
+					case "parent groups":
+						_, err = currentUserGroups(t.Context(), w)
+					case "scim groups":
+						_, err = scimGroupsRead(t.Context(), w)
+					}
+					require.Error(t, err)
+					assert.Equal(t, int32(1), calls.Load())
+				})
 			}
-			require.Error(t, err)
-			assert.Equal(t, int32(1), calls.Load())
 		})
 	}
 }

@@ -11,12 +11,12 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	databricksclient "github.com/databricks/databricks-sdk-go/client"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
-	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/iamv2"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -24,9 +24,6 @@ import (
 )
 
 const (
-	// meRetryTimeout bounds how long GetCurrentUser retries transient 500s.
-	meRetryTimeout = 30 * time.Second
-
 	// groupsReadTimeout bounds one groups read. The groups are advisory, so a slow read is
 	// reported as unknown groups rather than stalling the command. Groups reads are not retried.
 	groupsReadTimeout = 10 * time.Second
@@ -72,15 +69,13 @@ type currentPrincipal struct {
 	group bool
 }
 
-// GetCurrentUser returns the current user, retrying on HTTP 500 responses. It reads the
-// authorizing principal of the current request from GET /api/2.0/identity/me, which also
-// resolves an assumed group, and falls back to SCIM /Me where identity/me is not enabled.
-// A user from identity/me has no Groups, Roles or Entitlements; GetUserPrincipalAndGroups
-// reads the groups. A user from the SCIM fallback is the SCIM response as SCIM returns it, so
-// its fields depend on the API that answered.
-//
-// identity/me is read-only, so retrying a 500 is safe. The SDK retries 503 but not 500, and
-// this call runs at the start of every bundle command, so an unretried 500 would fail it.
+// GetCurrentUser returns the current user. It reads the authorizing principal of the current
+// request from GET /api/2.0/identity/me, which also resolves an assumed group, and falls back
+// to SCIM /Me where identity/me is not enabled. A user from identity/me has no Groups, Roles
+// or Entitlements; GetUserPrincipalAndGroups reads the groups. A user from the SCIM fallback
+// is the SCIM response as SCIM returns it, so its fields depend on the API that answered.
+// Transient read failures are retried because this API is read-only and runs at the start of
+// every bundle command.
 func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	p, err := readPrincipal(ctx, w, true, "")
 	if err != nil {
@@ -90,7 +85,7 @@ func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.Us
 }
 
 // GetCurrentUserOnce is GetCurrentUser with a single attempt, for probes that should
-// fail fast rather than wait out transient 500s.
+// fail fast rather than retry transient read failures.
 func GetCurrentUserOnce(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	p, err := readPrincipal(ctx, w, false, "")
 	if err != nil {
@@ -108,7 +103,7 @@ func GetUserPrincipal(ctx context.Context, w *databricks.WorkspaceClient) (*iam.
 }
 
 // GetUserPrincipalOnce is GetUserPrincipal with a single attempt, for probes that should
-// fail fast rather than wait out transient 500s.
+// fail fast rather than retry transient read failures.
 func GetUserPrincipalOnce(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	return userPrincipal(ctx, w, false, "")
 }
@@ -131,9 +126,9 @@ func userPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry boo
 	return p.user, nil
 }
 
-// readPrincipal reads the authorizing principal from identity/me, retrying 500s when retry is set.
-// When identity/me is not enabled in the workspace it reads the user from SCIM /Me instead. Any
-// other error fails the read.
+// readPrincipal reads the authorizing principal from identity/me, retrying transient read failures
+// when retry is set. When identity/me is not enabled in the workspace it reads the user from SCIM
+// /Me instead. Any other error fails the read.
 func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry bool, attributes string) (*currentPrincipal, error) {
 	if !isRememberedNotEnabled(w, apiIdentityMe) {
 		p, err := readIdentityMe(ctx, w, retry)
@@ -153,13 +148,13 @@ func readPrincipal(ctx context.Context, w *databricks.WorkspaceClient, retry boo
 	return &currentPrincipal{user: u}, nil
 }
 
-// readIdentityMe reads the principal from identity/me, retrying 500s when retry is set.
+// readIdentityMe reads the principal from identity/me, retrying transient read failures when retry is set.
 func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient, retry bool) (*currentPrincipal, error) {
 	c, err := newIdentityClient(w)
 	if err != nil {
 		return nil, err
 	}
-	return withRetry(ctx, retry, func() (*currentPrincipal, error) {
+	return withRetry(ctx, retry, func(ctx context.Context) (*currentPrincipal, error) {
 		return getIdentityMe(ctx, c)
 	})
 }
@@ -186,9 +181,7 @@ func scimGroupsRead(ctx context.Context, w *databricks.WorkspaceClient) (*iam.Us
 	return scimMeWith(ctx, c, w, false, "")
 }
 
-// scimMeWith reads /Me. SCIM answers a transient failure as 500 TEMPORARILY_UNAVAILABLE, which the SDK
-// does not retry, so retry retries 500s as identity/me does (see the IsRetriable comment on
-// (*apierr.APIError) in databricks-sdk-go/apierr).
+// scimMeWith reads /Me. Transient failures use the same idempotent-read retry policy as identity/me.
 func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *databricks.WorkspaceClient, retry bool, attributes string) (*iam.User, error) {
 	var query map[string]any
 	if attributes != "" {
@@ -196,7 +189,7 @@ func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *da
 	}
 	headers := auth.WorkspaceIDHeaders(w.Config)
 	ctx = useragent.InContext(ctx, currentUserAPIKey, currentUserAPISCIMFallback) //nolint:fatcontext
-	return withRetry(ctx, retry, func() (*iam.User, error) {
+	return withRetry(ctx, retry, func(ctx context.Context) (*iam.User, error) {
 		var u iam.User
 		if err := c.Do(ctx, http.MethodGet, scimMePath, headers, query, nil, &u); err != nil {
 			return nil, err
@@ -205,31 +198,12 @@ func scimMeWith(ctx context.Context, c *databricksclient.DatabricksClient, w *da
 	})
 }
 
-// withRetry runs get once, or with the 500 retry of retryOn500 when retry is set.
-func withRetry[T any](ctx context.Context, retry bool, get func() (T, error)) (T, error) {
-	if !retry {
-		return get()
+// withRetry runs get once, or uses the idempotent-read retry policy when retry is set.
+func withRetry[T any](ctx context.Context, shouldRetry bool, get func(context.Context) (T, error)) (T, error) {
+	if !shouldRetry {
+		return get(ctx)
 	}
-	return retryOn500(ctx, get)
-}
-
-// retryOn500 runs get, retrying HTTP 500 responses for meRetryTimeout. Other errors fail at once.
-func retryOn500[T any](ctx context.Context, get func() (T, error)) (T, error) {
-	res, err := retries.Poll(ctx, meRetryTimeout, func() (*T, *retries.Err) {
-		v, err := get()
-		if err == nil {
-			return &v, nil
-		}
-		if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusInternalServerError {
-			return nil, retries.Continue(err)
-		}
-		return nil, retries.Halt(err)
-	})
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	return *res, nil
+	return retry.With(ctx, retry.IsTransientRead, get)
 }
 
 // meNotEnabled reports whether err means identity/me, or its parent-groups endpoint, is not
@@ -271,7 +245,7 @@ func newSingleAttemptIdentityClient(w *databricks.WorkspaceClient) (*identityCli
 	return &identityClient{client: c, headers: auth.WorkspaceIDHeaders(w.Config)}, nil
 }
 
-// newSDKClient removes the CLI transport's read retrier so this package owns HTTP 500 retries.
+// newSDKClient removes the CLI transport's read retrier so retry.With owns transient read retries.
 // For advisory groups reads it also disables the SDK retry layer.
 func newSDKClient(w *databricks.WorkspaceClient, singleAttempt bool) (*databricksclient.DatabricksClient, error) {
 	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
