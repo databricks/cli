@@ -8,12 +8,12 @@ import (
 )
 
 func nextAttempt(prior consent.State, version string, now time.Time) int {
-	if prior.LastVersion != version || prior.Attempts >= MaxAttempts {
+	if prior.LastVersion != version || prior.Attempts >= maxAttempts {
 		return 1
 	}
 	// Check forward elapsed time directly rather than waited so a clock
 	// stepped back still advances the attempt count instead of looping at 1.
-	if at := lastActivity(prior); !at.IsZero() && now.Sub(at) >= CheckInterval {
+	if at := lastActivity(prior); !at.IsZero() && now.Sub(at) >= checkInterval {
 		return 1
 	}
 	return prior.Attempts + 1
@@ -45,7 +45,7 @@ func applyStartAttempt(s *consent.State, version string, attempt int, id string,
 }
 
 func applyGateFailure(s *consent.State, version, id string, now time.Time) {
-	applyRecord(s, version, MaxAttempts, id, time.Time{})
+	applyRecord(s, version, maxAttempts, id, time.Time{})
 	s.LastRun = now.UTC()
 }
 

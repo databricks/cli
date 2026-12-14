@@ -69,10 +69,6 @@ func autoUpdateAfterCommand(ctx context.Context, cmd *cobra.Command) os.Signal {
 	return stop()
 }
 
-func installStateDigest(s *installer.InstallState) (string, error) {
-	return installer.InstallStateDigest(s)
-}
-
 // toolsPlan is installer.PlanGlobal as the tests read it.
 type toolsPlan struct {
 	globalDir string

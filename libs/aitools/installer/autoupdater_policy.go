@@ -8,17 +8,17 @@ import (
 )
 
 const (
-	// MaxAttempts is how many failed attempts a run cycle gets before waiting
-	// CheckInterval (or until a newer CLI version runs).
-	MaxAttempts = 3
+	// maxAttempts is how many failed attempts a run cycle gets before waiting
+	// checkInterval (or until a newer CLI version runs).
+	maxAttempts = 3
 
-	// CheckInterval is how long a settled run or an exhausted retry cycle waits
+	// checkInterval is how long a settled run or an exhausted retry cycle waits
 	// before auto-update runs again on the same CLI version.
-	CheckInterval = 24 * time.Hour
+	checkInterval = 24 * time.Hour
 
 	// firstRetryDelay is the wait after the first failed attempt before the
 	// next one. It doubles with each failed attempt, so the last of
-	// MaxAttempts comes about 15 minutes after the first.
+	// maxAttempts comes about 15 minutes after the first.
 	firstRetryDelay = 5 * time.Minute
 )
 
@@ -84,7 +84,7 @@ func checkState(in inputs) stateDecision {
 		return stateDecision{Action: actionSkip, Reason: r}
 	}
 	switch {
-	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts >= MaxAttempts:
+	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts >= maxAttempts:
 		return stateDecision{Action: actionSkip, Reason: reasonRetriesExhausted}
 	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && (inCycle(in.State, in.Version, in.Now) || in.CI || in.OptedOut || in.State.Consent() == consent.OptedOut):
 		return stateDecision{Action: actionSkip, Reason: reasonAlreadyRan}
@@ -118,7 +118,7 @@ func checkRollout(gateOn, inHoldout bool) rolloutAction {
 }
 
 func inCycle(s consent.State, version string, now time.Time) bool {
-	return s.LastVersion == version && !waited(lastActivity(s), now, CheckInterval)
+	return s.LastVersion == version && !waited(lastActivity(s), now, checkInterval)
 }
 
 func lastActivity(s consent.State) time.Time {

@@ -161,7 +161,7 @@ func startFirstInstall(ctx context.Context, plan []AgentPlanItem) *firstInstall 
 // left.
 func (f *firstInstall) finish(ctx context.Context, err error, outcomes []AgentOutcome) (unfinished bool) {
 	_, refused := errors.AsType[*RefusedError](err)
-	if err != nil && (!refused || f.wasInstalling || AnyInstalled(outcomes) || installStateSaved(f.dir)) {
+	if err != nil && (!refused || f.wasInstalling || anyInstalled(outcomes) || installStateSaved(f.dir)) {
 		saveInstallStateDigest(ctx, f.dir)
 		return true
 	}
@@ -227,7 +227,7 @@ func findGlobalTools(ctx context.Context, prior consent.State) (globalTools, err
 		t.Installed = existing
 		return t, nil
 	}
-	t.Untracked = !unfinished && HasUntrackedSkills(ctx, ScopeGlobal)
+	t.Untracked = !unfinished && hasUntrackedSkills(ctx, ScopeGlobal)
 	return t, nil
 }
 
@@ -240,7 +240,7 @@ func unfinishedFirstInstall(prior consent.State, existing *InstallState) (bool, 
 	if existing == nil {
 		return true, nil
 	}
-	digest, err := InstallStateDigest(existing)
+	digest, err := installStateDigest(existing)
 	if err != nil {
 		return false, err
 	}
@@ -264,7 +264,7 @@ func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	}
 	var digest string
 	if err == nil {
-		digest, err = InstallStateDigest(existing)
+		digest, err = installStateDigest(existing)
 	}
 	if err == nil {
 		err = consent.UpdateState(context.WithoutCancel(ctx), func(s *consent.State) {
@@ -276,9 +276,9 @@ func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	}
 }
 
-// InstallStateDigest returns a digest of the install state without its MCP
+// installStateDigest returns a digest of the install state without its MCP
 // section, which the mcp commands write.
-func InstallStateDigest(s *InstallState) (string, error) {
+func installStateDigest(s *InstallState) (string, error) {
 	c := *s
 	c.MCP = nil
 	data, err := json.Marshal(&c)

@@ -666,28 +666,18 @@ func TestInstallFunnelDetectedPluginAgents(t *testing.T) {
 	}
 }
 
-func TestAnyInstalledAndFirstFailureCategory(t *testing.T) {
+func TestOnlyKeptPluginsAndDeliverySteps(t *testing.T) {
 	codex := &agents.Agent{Name: agents.NameCodex}
 	cursor := &agents.Agent{Name: agents.NameCursor}
 	failed := installer.AgentOutcome{Agent: codex, Delivery: installer.DeliveryPlugin, Status: installer.OutcomeFailed, ErrorCategory: protos.AitoolsErrorCategoryPluginInstallFailed}
 	skipped := installer.AgentOutcome{Agent: cursor, Delivery: installer.DeliverySkip, Status: installer.OutcomeSkipped, ErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope}
 	installed := installer.AgentOutcome{Agent: cursor, Delivery: installer.DeliverySkills, Status: installer.OutcomeInstalled}
 
-	assert.False(t, installer.AnyInstalled(nil))
-	assert.True(t, installer.AnyInstalled([]installer.AgentOutcome{failed, installed}), "one installed agent makes the run a success")
-	assert.False(t, installer.AnyInstalled([]installer.AgentOutcome{failed, skipped}))
-	assert.Equal(t, protos.AitoolsErrorCategoryPluginInstallFailed, installer.FirstFailureCategory([]installer.AgentOutcome{failed, skipped}))
-
 	kept := installer.AgentOutcome{Agent: codex, Delivery: installer.DeliveryPlugin, Status: installer.OutcomeKept, ErrorCategory: protos.AitoolsErrorCategoryCLINotOnPath}
-	assert.True(t, installer.AnyInstalled([]installer.AgentOutcome{kept, skipped}), "a kept plugin is set up")
 	assert.True(t, onlyKeptPlugins([]installer.AgentOutcome{kept, skipped}))
 	assert.False(t, onlyKeptPlugins([]installer.AgentOutcome{kept, failed}), "a kept plugin counts like an installed one next to a failed install")
 	assert.False(t, onlyKeptPlugins([]installer.AgentOutcome{kept, installed}))
 	assert.False(t, onlyKeptPlugins([]installer.AgentOutcome{skipped}))
-
-	uncategorized := installer.AgentOutcome{Agent: codex, Delivery: installer.DeliveryPlugin, Status: installer.OutcomeFailed}
-	assert.Equal(t, protos.AitoolsErrorCategoryUnsupportedScope, installer.FirstFailureCategory([]installer.AgentOutcome{installed, uncategorized, skipped}))
-	assert.Equal(t, protos.AitoolsErrorCategoryUncategorized, installer.FirstFailureCategory([]installer.AgentOutcome{installed, uncategorized}))
 
 	assert.Equal(t, []protos.AitoolsCommandStep{protos.AitoolsCommandStepSkillsInstalled}, deliverySteps([]installer.AgentOutcome{failed, installed}))
 	assert.Equal(t, []protos.AitoolsCommandStep{protos.AitoolsCommandStepPluginsInstalled},

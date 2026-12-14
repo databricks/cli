@@ -36,14 +36,14 @@ func TestNextAttempt(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	recent := now.Add(-time.Hour)
-	stale := now.Add(-CheckInterval)
+	stale := now.Add(-checkInterval)
 
 	assert.Equal(t, 1, nextAttempt(consent.State{}, "1.30.0", now))
 	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.29.0", Attempts: 2, LastAttempt: recent}, "1.30.0", now))
 	assert.Equal(t, 3, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: 2, LastAttempt: recent}, "1.30.0", now))
 	assert.Equal(t, 2, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: now.Add(time.Hour)}, "1.30.0", now))
-	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: recent}, "1.30.0", now))
-	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: recent}, "1.30.0", now))
+	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: maxAttempts, LastRun: recent}, "1.30.0", now))
+	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: maxAttempts, LastAttempt: recent}, "1.30.0", now))
 	assert.Equal(t, 1, nextAttempt(consent.State{LastVersion: "1.30.0", Attempts: 2, LastAttempt: stale}, "1.30.0", now))
 }
 
@@ -77,7 +77,7 @@ func TestSchedulePersistence(t *testing.T) {
 	require.NoError(t, recordGateFailure(ctx, "1.30.0", "first", at))
 	s, err = consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: at.UTC(), ID: "first"}, s)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: maxAttempts, LastRun: at.UTC(), ID: "first"}, s)
 
 	_, err = consent.Set(ctx, consent.OptedOut)
 	require.NoError(t, err)

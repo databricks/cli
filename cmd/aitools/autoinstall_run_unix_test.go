@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/process"
@@ -217,7 +216,7 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 
 			state, err := consent.Load(t.Context())
 			require.NoError(t, err)
-			assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+			assert.Equal(t, consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 		})
 	}
 }

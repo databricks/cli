@@ -344,10 +344,10 @@ func (r *autoRun) update(ctx context.Context, plan GlobalPlan) error {
 // fail reports the attempt of r as failed with err.
 func (r *autoRun) fail(ctx context.Context, err error) error {
 	outcome := protos.AitoolsAutoInstallOutcomeFailed
-	if r.attempt >= MaxAttempts {
+	if r.attempt >= maxAttempts {
 		outcome = protos.AitoolsAutoInstallOutcomeRetriesExhausted
 	}
-	log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", r.attempt, MaxAttempts, err)
+	log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", r.attempt, maxAttempts, err)
 	r.report(ctx, outcome, ErrorCategory(err))
 	return err
 }

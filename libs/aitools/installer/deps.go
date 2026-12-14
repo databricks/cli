@@ -23,7 +23,8 @@ type Deps struct {
 }
 
 // withDefaults returns d with each nil operation replaced by the real one.
-// The functions that take Deps call it once, where they start.
+// Every function that takes Deps calls it where it starts, so no caller can
+// leave an operation nil.
 func (d Deps) withDefaults() Deps {
 	if d.InstallSkills == nil {
 		d.InstallSkills = InstallSkillsForAgents

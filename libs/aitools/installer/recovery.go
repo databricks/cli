@@ -44,8 +44,8 @@ func SplitAndTrim(s string) []string {
 const (
 	// cliInstallDocsURL is root.InstallDocsURL; cmd/root imports this package.
 	cliInstallDocsURL = "https://docs.databricks.com/dev-tools/cli/install.html"
-	SkillsReleasesURL = "https://github.com/databricks/databricks-agent-skills/releases"
-	CliIssuesURL      = "https://github.com/databricks/cli/issues"
+	skillsReleasesURL = "https://github.com/databricks/databricks-agent-skills/releases"
+	cliIssuesURL      = "https://github.com/databricks/cli/issues"
 	// debugFlag is added to a re-run command whose output should explain a
 	// failure the step cannot.
 	debugFlag = "--debug"
@@ -60,10 +60,10 @@ type InstallInvocation struct {
 	SkillsOnly, Experimental, JsonOutput bool
 }
 
-// RenderInstallCommand renders inv as a command line for the shell a user on
+// renderInstallCommand renders inv as a command line for the shell a user on
 // goos pastes it into. It reports false when a value cannot be quoted so that
 // the shell passes it on unchanged.
-func RenderInstallCommand(goos string, inv InstallInvocation) (string, bool) {
+func renderInstallCommand(goos string, inv InstallInvocation) (string, bool) {
 	args := []string{"databricks aitools install"}
 	if inv.Path != "" {
 		path := inv.Path
@@ -116,7 +116,7 @@ func RenderInstallCommand(goos string, inv InstallInvocation) (string, bool) {
 // and a phrase asking for the user's own command with the flags in changed
 // (those this command sets differently) and extra.
 func CommandText(goos string, inv InstallInvocation, changed []string, extra ...string) (string, bool) {
-	cmd, ok := RenderInstallCommand(goos, inv)
+	cmd, ok := renderInstallCommand(goos, inv)
 	if !ok {
 		phrase := "your original install command"
 		if flags := slices.Concat(changed, extra); len(flags) > 0 {
@@ -240,15 +240,15 @@ func InstallRecovery(ctx context.Context, inv InstallInvocation, err error) stri
 		return skillsHost(ctx) + " rate-limited the download (HTTP " + strconv.Itoa(ferr.StatusCode) + "). Wait a few minutes and re-run " + rerun + "."
 	case protos.AitoolsErrorCategoryManifestNotFound:
 		if env.Get(ctx, "DATABRICKS_SKILLS_REF") != "" {
-			return "No skills release exists at the version DATABRICKS_SKILLS_REF names. Unset it, or set it to a release tag from " + SkillsReleasesURL + ", then re-run " + rerun + "."
+			return "No skills release exists at the version DATABRICKS_SKILLS_REF names. Unset it, or set it to a release tag from " + skillsReleasesURL + ", then re-run " + rerun + "."
 		}
-		return "The skills release this CLI selected is missing. Set DATABRICKS_SKILLS_REF to a release tag from " + SkillsReleasesURL + " and re-run " + rerun + ", and report it at " + CliIssuesURL + "."
+		return "The skills release this CLI selected is missing. Set DATABRICKS_SKILLS_REF to a release tag from " + skillsReleasesURL + " and re-run " + rerun + ", and report it at " + cliIssuesURL + "."
 	case protos.AitoolsErrorCategoryManifestInvalid:
 		host := skillsHost(ctx)
 		// The manifest arrived and decoded, but lists a path outside the
 		// skills directory or a skill in a form it cannot be installed in.
 		if _, ok := errors.AsType[*SkillError](err); ok || errors.Is(err, ErrUnsafeManifestPath) {
-			return "No skill files were written. Set DATABRICKS_SKILLS_REF to an earlier release tag from " + SkillsReleasesURL + " and re-run " + rerun + ", and report the manifest from " + host + " at " + CliIssuesURL + "."
+			return "No skill files were written. Set DATABRICKS_SKILLS_REF to an earlier release tag from " + skillsReleasesURL + " and re-run " + rerun + ", and report the manifest from " + host + " at " + cliIssuesURL + "."
 		}
 		return host + " answered with something that is not a skills manifest (a proxy or captive portal page, or a broken mirror). Check what this machine gets from " + host + ", then re-run " + rerun + "."
 	case protos.AitoolsErrorCategorySkillsFetchFailed:
@@ -270,12 +270,12 @@ func InstallRecovery(ctx context.Context, inv InstallInvocation, err error) stri
 		// A skill that could not be moved into place reports the category of
 		// the rename error it wraps, but gets its own step.
 		if _, ok := errors.AsType[*MoveIntoPlaceError](err); ok {
-			return MoveRecovery(runtime.GOOS, inv, err)
+			return moveRecovery(runtime.GOOS, inv, err)
 		}
 		if category == protos.AitoolsErrorCategoryPermissionDenied {
-			return PermissionRecovery(inv, err)
+			return permissionRecovery(inv, err)
 		}
-		return FilesystemRecovery(inv, err)
+		return filesystemRecovery(inv, err)
 	default:
 		// A refusal is UNCATEGORIZED and its message names the fix. Checked
 		// here, not before the switch, so a failure joined to a refusal still
@@ -290,7 +290,7 @@ func InstallRecovery(ctx context.Context, inv InstallInvocation, err error) stri
 // genericRecovery is the step for a failure no other step explains: re-run
 // with debug output, and report it if it persists.
 func genericRecovery(inv InstallInvocation) string {
-	return "Re-run " + RerunPhrase(runtime.GOOS, inv, debugFlag) + " to see details. If it keeps failing, report it at " + CliIssuesURL + "."
+	return "Re-run " + RerunPhrase(runtime.GOOS, inv, debugFlag) + " to see details. If it keeps failing, report it at " + cliIssuesURL + "."
 }
 
 // unreachableRecovery is the step for a skills download that got no response,
@@ -322,7 +322,7 @@ func releaseLookupRecovery(ctx context.Context, rerun string) string {
 // releaseLookupStep is what to do after a failed lookup of the latest skills
 // release: wait and retry, or pin a release so no lookup is needed.
 func releaseLookupStep(rerun string) string {
-	return "Wait a few minutes and re-run " + rerun + ", or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from " + SkillsReleasesURL + "."
+	return "Wait a few minutes and re-run " + rerun + ", or skip the lookup by setting DATABRICKS_SKILLS_REF to a release tag from " + skillsReleasesURL + "."
 }
 
 // skillsHost is the host the skills manifest and files are downloaded from,
@@ -354,7 +354,7 @@ func downloadRecovery(ctx context.Context, inv InstallInvocation, ferr *FetchErr
 	case ferr.StatusCode == http.StatusForbidden || ferr.StatusCode == http.StatusProxyAuthRequired:
 		return host + " refused the download (HTTP " + status + "). A proxy or access policy may block it; ask your network admin to allow " + host + ", then re-run " + rerun + "."
 	case ferr.StatusCode >= 400:
-		return host + " returned HTTP " + status + ". Re-run " + RerunPhrase(runtime.GOOS, inv, debugFlag) + " to see details, and report it at " + CliIssuesURL + "."
+		return host + " returned HTTP " + status + ". Re-run " + RerunPhrase(runtime.GOOS, inv, debugFlag) + " to see details, and report it at " + cliIssuesURL + "."
 	default:
 		return unreachableRecovery(ctx, rerun)
 	}
@@ -403,8 +403,8 @@ func failedPath(err error) string {
 	return ""
 }
 
-// PermissionRecovery is the step for a file the install may not write.
-func PermissionRecovery(inv InstallInvocation, err error) string {
+// permissionRecovery is the step for a file the install may not write.
+func permissionRecovery(inv InstallInvocation, err error) string {
 	rerun := RerunPhrase(runtime.GOOS, inv)
 	path := failedPath(err)
 	if path == "" {
@@ -413,9 +413,9 @@ func PermissionRecovery(inv InstallInvocation, err error) string {
 	return fmt.Sprintf("Check that you own %s and can write to it (an earlier run with sudo can leave it owned by root), then re-run %s.", path, rerun)
 }
 
-// FilesystemRecovery is the step for any other failure to write the install's
+// filesystemRecovery is the step for any other failure to write the install's
 // files, such as a full disk or a read-only filesystem: neither is a CLI bug.
-func FilesystemRecovery(inv InstallInvocation, err error) string {
+func filesystemRecovery(inv InstallInvocation, err error) string {
 	rerun := RerunPhrase(runtime.GOOS, inv)
 	path := failedPath(err)
 	if path == "" {
@@ -424,10 +424,10 @@ func FilesystemRecovery(inv InstallInvocation, err error) string {
 	return fmt.Sprintf("Check that %s is on a writable filesystem with free space, then re-run %s.", path, rerun)
 }
 
-// MoveRecovery is the step for a skill that could not be moved into place. On
+// moveRecovery is the step for a skill that could not be moved into place. On
 // Windows the usual cause is another program, such as antivirus or search
 // indexing, holding the new files open past the retries.
-func MoveRecovery(goos string, inv InstallInvocation, err error) string {
+func moveRecovery(goos string, inv InstallInvocation, err error) string {
 	if goos == "windows" {
 		rerun := RerunPhrase(goos, inv)
 		if path := failedPath(err); path != "" {
@@ -436,9 +436,9 @@ func MoveRecovery(goos string, inv InstallInvocation, err error) string {
 		return "Another program, such as antivirus or search indexing, may have had the skill files open. Wait a few seconds, then re-run " + rerun + "."
 	}
 	if errors.Is(err, fs.ErrPermission) {
-		return PermissionRecovery(inv, err)
+		return permissionRecovery(inv, err)
 	}
-	return FilesystemRecovery(inv, err)
+	return filesystemRecovery(inv, err)
 }
 
 // agentCommandText renders the command that repeats this run for one agent,
@@ -478,15 +478,16 @@ func skillsAgentRerun(inv InstallInvocation, it AgentPlanItem) InstallInvocation
 	return inv
 }
 
-// PluginFailureText returns the one-line reason and the recovery step for a
+// pluginFailureText returns the one-line reason and the recovery step for a
 // plugin agent that could not be set up. The skill files alternative starts
 // with removing the plugin when the agent already has one, since --skills-only
 // skips such an agent.
-func PluginFailureText(ctx context.Context, deps Deps, inv InstallInvocation, it AgentPlanItem, err error) (reason, recovery string) {
+func pluginFailureText(ctx context.Context, deps Deps, inv InstallInvocation, it AgentPlanItem, err error) (reason, recovery string) {
+	deps = deps.withDefaults()
 	a := it.Agent
 	skillFiles := skillsOnlyCommand(inv, it)
 	if deps.PluginInstalled(ctx, a, inv.Scope) {
-		skillFiles = PluginRemovalStep(ctx, a, inv.Scope) + ", then run: " + skillFiles
+		skillFiles = pluginRemovalStep(ctx, a, inv.Scope) + ", then run: " + skillFiles
 	}
 	blocked, ok := errors.AsType[*BlockedError](err)
 	if !ok {
@@ -519,14 +520,14 @@ func PluginFailureText(ctx context.Context, deps Deps, inv InstallInvocation, it
 	}
 }
 
-// SkipRecovery returns the recovery step for an agent the plan skipped. An
+// skipRecovery returns the recovery step for an agent the plan skipped. An
 // agent skipped under --skills-only because it has the plugin gets the steps
 // that replace the plugin with skill files. Every other skip is a project-scoped
 // install the agent cannot take: an agent that reads project skill files was
 // skipped only because its plugin is user-only (see mapAgentScope), so the step
 // is the --skills-only install in the same scope. For any other agent the step
 // is the command that sets up just this agent in the global scope.
-func SkipRecovery(inv InstallInvocation, it AgentPlanItem) string {
+func skipRecovery(inv InstallInvocation, it AgentPlanItem) string {
 	if it.PluginRemoval != "" {
 		return "To use skill files instead, " + it.PluginRemoval + ", then run: " + skillsOnlyCommand(inv, it)
 	}
@@ -537,7 +538,7 @@ func SkipRecovery(inv InstallInvocation, it AgentPlanItem) string {
 	return "To set up " + it.Agent.DisplayName + " in the global scope, run: " + installCommand(inv, it)
 }
 
-// PluginRemovalStep is how the user removes the databricks plugin an agent
+// pluginRemovalStep is how the user removes the databricks plugin an agent
 // already has. 'databricks aitools uninstall' removes only a plugin recorded in
 // the CLI's install state, runs the agent's CLI to do it, and clears the
 // record. For Claude Code the CLI reads Claude Code's own manifest, so each
@@ -551,7 +552,7 @@ func SkipRecovery(inv InstallInvocation, it AgentPlanItem) string {
 // cover gets the agent's own command; the record's plugin, or the record alone,
 // has to be removed through 'databricks aitools uninstall', which also clears
 // the record. Both need the agent's CLI on PATH.
-func PluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) string {
+func pluginRemovalStep(ctx context.Context, a *agents.Agent, scope string) string {
 	uninstall := fmt.Sprintf("databricks aitools uninstall --scope=%s --agents=%s", scope, a.Name)
 	if !a.HasPluginManifestReader() {
 		rec, recorded := RecordedPlugin(ctx, scope, a.Name)
@@ -629,9 +630,9 @@ func switchToPluginStep(inv InstallInvocation, it AgentPlanItem) string {
 	return fmt.Sprintf("install the %s CLI so '%s' is on PATH and run %s", it.Agent.DisplayName, it.Agent.Binary, agentRerun(inv, it))
 }
 
-// SkillsFallbackText is the notice printed when an agent gets skill files
+// skillsFallbackText is the notice printed when an agent gets skill files
 // instead of the plugin because its CLI is missing.
-func SkillsFallbackText(inv InstallInvocation, it AgentPlanItem) string {
+func skillsFallbackText(inv InstallInvocation, it AgentPlanItem) string {
 	return fmt.Sprintf("Skipped the plugin for %s: %s. Installing skill files instead; to switch to the plugin, %s.",
 		it.Agent.DisplayName, cliMissingReason(it), switchToPluginStep(inv, it))
 }
@@ -645,9 +646,9 @@ func projectPluginWarning(scope string, it AgentPlanItem) string {
 	return it.Agent.DisplayName + " has the databricks plugin for this project, so this project will see both the plugin and the global skill files."
 }
 
-// PluginKeptText is the notice for an agent whose CLI is missing but which
+// pluginKeptText is the notice for an agent whose CLI is missing but which
 // already has the plugin, so no skill files are added next to it.
-func PluginKeptText(inv InstallInvocation, it AgentPlanItem) string {
+func pluginKeptText(inv InstallInvocation, it AgentPlanItem) string {
 	return fmt.Sprintf("%s already has the databricks plugin; it was not refreshed because %s. To refresh it, %s.",
 		it.Agent.DisplayName, cliMissingReason(it), switchToPluginStep(inv, it))
 }

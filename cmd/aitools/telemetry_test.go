@@ -73,25 +73,3 @@ func TestScopeType(t *testing.T) {
 	assert.Equal(t, protos.AitoolsInstallScopeProject, installer.ScopeType(installer.ScopeProject))
 	assert.Equal(t, protos.AitoolsInstallScopeUnspecified, installer.ScopeType(""))
 }
-
-func TestAgentResultsField(t *testing.T) {
-	claude := &agents.Agent{Name: agents.NameClaudeCode}
-	codex := &agents.Agent{Name: agents.NameCodex}
-	cursor := &agents.Agent{Name: agents.NameCursor}
-
-	outcomes := []installer.AgentOutcome{
-		// Successful agents produce no entry; production leaves errorCategory unset.
-		{Agent: cursor, Status: installer.OutcomeInstalled},
-		{Agent: codex, Status: installer.OutcomeFailed, ErrorCategory: protos.AitoolsErrorCategoryPluginInstallFailed},
-		{Agent: claude, Status: installer.OutcomeSkipped, ErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope},
-	}
-
-	// Sorted by agent enum, only non-successful agents included.
-	want := []protos.AitoolsAgentResult{
-		{Agent: protos.AitoolsAgentTypeClaudeCode, ErrorCategory: protos.AitoolsErrorCategoryUnsupportedScope},
-		{Agent: protos.AitoolsAgentTypeCodex, ErrorCategory: protos.AitoolsErrorCategoryPluginInstallFailed},
-	}
-	assert.Equal(t, want, installer.AgentResultsField(outcomes))
-
-	assert.Nil(t, installer.AgentResultsField(nil))
-}

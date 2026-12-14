@@ -30,16 +30,16 @@ func logInstallEvent(ctx context.Context, plan []AgentPlanItem, opts installOpts
 			Scope:         ScopeType(opts.Scope),
 			Experimental:  opts.Experimental,
 			ErrorCategory: errCategory,
-			AgentResults:  AgentResultsField(outcomes),
+			AgentResults:  agentResultsField(outcomes),
 			Trigger:       opts.Trigger,
 		},
 	})
 }
 
-// AgentResultsField returns the per-agent failure/skip categories, one entry per
+// agentResultsField returns the per-agent failure/skip categories, one entry per
 // non-successful agent, sorted by agent enum for stable output. Successful
 // agents produce no entry.
-func AgentResultsField(outcomes []AgentOutcome) []protos.AitoolsAgentResult {
+func agentResultsField(outcomes []AgentOutcome) []protos.AitoolsAgentResult {
 	var out []protos.AitoolsAgentResult
 	for _, o := range outcomes {
 		// Successful agents produce no entry; only failed/skipped outcomes carry a

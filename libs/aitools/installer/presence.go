@@ -80,9 +80,9 @@ func ManifestPluginInstalls(ctx context.Context, a *agents.Agent, scope string) 
 	return a.DatabricksProjectPluginInstallsIn(ctx, cwd)
 }
 
-// ExcludePluginAgents splits off agents that have the plugin in scope, so the
+// excludePluginAgents splits off agents that have the plugin in scope, so the
 // file-skills reconcile never drops duplicate skill files onto a plugin agent.
-func ExcludePluginAgents(ctx context.Context, scope string, installed []*agents.Agent, state *InstallState) (fileAgents, manifestPlugins []*agents.Agent) {
+func excludePluginAgents(ctx context.Context, scope string, installed []*agents.Agent, state *InstallState) (fileAgents, manifestPlugins []*agents.Agent) {
 	fileAgents = make([]*agents.Agent, 0, len(installed))
 	for _, a := range installed {
 		if state != nil {

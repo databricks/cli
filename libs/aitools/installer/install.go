@@ -121,7 +121,7 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 		opts.AfterSave = saveDigest
 		beforePlugins = saveDigest
 	}
-	outcomes, err := ExecutePlan(ctx, i.Deps, i.Source, i.Plan, opts, i.Rerun, i.Quiet, beforePlugins)
+	outcomes, err := executePlan(ctx, i.Deps, i.Source, i.Plan, opts, i.Rerun, i.Quiet, beforePlugins)
 	if err == nil && ctx.Err() != nil {
 		err = WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
 	}
@@ -154,9 +154,9 @@ func storeConsent(ctx context.Context, occasion protos.AitoolsConsentOccasion) {
 	consent.Log(ctx, occasion, consent.Given, previous)
 }
 
-// AnyInstalled reports whether at least one agent was set up: installed, or
+// anyInstalled reports whether at least one agent was set up: installed, or
 // left with the databricks plugin it already had.
-func AnyInstalled(outcomes []AgentOutcome) bool {
+func anyInstalled(outcomes []AgentOutcome) bool {
 	return slices.ContainsFunc(outcomes, func(o AgentOutcome) bool {
 		return o.Status == OutcomeInstalled || o.Status == OutcomeKept
 	})
@@ -246,7 +246,7 @@ func PlanItemFor(ctx context.Context, deps Deps, a *agents.Agent, scope string, 
 		item.Delivery = DeliverySkip
 		item.Reason = "already has the databricks plugin; skill files next to it would show every skill twice"
 		item.SkipErrorCategory = protos.AitoolsErrorCategoryUncategorized
-		item.PluginRemoval = PluginRemovalStep(ctx, a, scope)
+		item.PluginRemoval = pluginRemovalStep(ctx, a, scope)
 	case skillsOnly || a.Plugin == nil:
 		// Raw-skills delivery (no-plugin agents, or --skills-only). Only some agents
 		// support project-scoped skills, so skip the rest up front instead of
@@ -259,7 +259,7 @@ func PlanItemFor(ctx context.Context, deps Deps, a *agents.Agent, scope string, 
 			item.Delivery = DeliverySkills
 		}
 	default:
-		nativeScope, ok, reason := MapAgentScope(a, scope)
+		nativeScope, ok, reason := mapAgentScope(a, scope)
 		switch {
 		case !ok:
 			item.Delivery = DeliverySkip
@@ -337,10 +337,10 @@ const (
 // are printed above it, so the message only has to make the exit code non-zero.
 var ErrNoAgentSetUp = errors.New("nothing was installed; follow the steps above")
 
-// ErrAgentsPartlySetUp is returned instead of errNoAgentSetUp when an agent
+// errAgentsPartlySetUp is returned instead of errNoAgentSetUp when an agent
 // that failed still got some of the skills, so the message does not claim that
 // nothing was installed.
-var ErrAgentsPartlySetUp = errors.New("some skills were not installed; follow the steps above")
+var errAgentsPartlySetUp = errors.New("some skills were not installed; follow the steps above")
 
 // AgentErrors wraps failures that are already reported in the per-agent
 // outcomes: those of agents named via --agents, and errNoAgentSetUp when no
@@ -415,7 +415,7 @@ func forgetStalePluginRecords(ctx context.Context, scope string, items []AgentPl
 	}
 }
 
-// ExecutePlan carries out the plan and returns each agent's outcome. Skills
+// executePlan carries out the plan and returns each agent's outcome. Skills
 // installs, including those of agents whose CLI is missing, go through the
 // existing skills path as one group. An agent whose plugin or skill files
 // could not be installed is a warning, unless the agent was explicitly named
@@ -423,7 +423,8 @@ func forgetStalePluginRecords(ctx context.Context, scope string, items []AgentPl
 // error too, so callers never mistake it for success. The per-agent recovery
 // steps repeat rerun for the agent at hand. beforePlugins, when set, runs once
 // before the first agent CLI does.
-func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []AgentPlanItem, opts InstallOptions, rerun InstallInvocation, quiet bool, beforePlugins func()) ([]AgentOutcome, error) {
+func executePlan(ctx context.Context, deps Deps, src ManifestSource, plan []AgentPlanItem, opts InstallOptions, rerun InstallInvocation, quiet bool, beforePlugins func()) ([]AgentOutcome, error) {
+	deps = deps.withDefaults()
 	var skillsAgents []*agents.Agent
 	var skillsItems, fallbackItems, staleRecordItems, keptItems, pluginItems, skipItems []AgentPlanItem
 	skillsExplicit := false
@@ -460,7 +461,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 	// fallback.
 	for _, it := range fallbackItems {
 		if !quiet {
-			cmdio.LogString(ctx, cmdio.Yellow(ctx, SkillsFallbackText(rerun, it)))
+			cmdio.LogString(ctx, cmdio.Yellow(ctx, skillsFallbackText(rerun, it)))
 			if it.ProjectPlugin {
 				cmdio.LogString(ctx, cmdio.Yellow(ctx, projectPluginWarning(opts.Scope, it)))
 			}
@@ -470,7 +471,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 
 	for _, it := range keptItems {
 		if !quiet {
-			cmdio.LogString(ctx, cmdio.Yellow(ctx, PluginKeptText(rerun, it)))
+			cmdio.LogString(ctx, cmdio.Yellow(ctx, pluginKeptText(rerun, it)))
 		}
 		// Raw skills an earlier run gave this agent would show every skill
 		// twice next to the plugin, so remove them as a plugin install does.
@@ -542,7 +543,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 		// Plugins install from the agent's marketplace, so the skills ref only
 		// labels the recorded version. Record it as unknown when unresolved.
 		ref := ""
-		if rel, err := ResolveInstalledRelease(ctx, opts.Scope); err != nil {
+		if rel, err := deps.ResolveRelease(ctx, opts.Scope); err != nil {
 			log.Debugf(ctx, "Recording plugin version as unknown: %v", err)
 		} else if rel.LookupErr != nil {
 			log.Debugf(ctx, "Recording plugin version as unknown: %v", rel.LookupErr)
@@ -560,7 +561,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 			}
 			rec, err := deps.InstallPlugin(ctx, it.Agent, it.Scope, ref)
 			if err != nil {
-				reason, recovery := PluginFailureText(ctx, deps, rerun, it, err)
+				reason, recovery := pluginFailureText(ctx, deps, rerun, it, err)
 				if !quiet {
 					cmdio.LogString(ctx, cmdio.Yellow(ctx, fmt.Sprintf("Skipped %s: %s", it.Agent.DisplayName, reason)))
 					cmdio.LogString(ctx, "  "+recovery)
@@ -599,7 +600,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 				log.Warnf(ctx, "Could not drop the --skills-only choice for %s: %v", strings.Join(failed, ", "), err)
 			}
 		}
-		if len(records) > 0 && skillsErr != nil && HasUntrackedSkills(ctx, opts.Scope) {
+		if len(records) > 0 && skillsErr != nil && hasUntrackedSkills(ctx, opts.Scope) {
 			// Skills with no state file are on disk (an install that predates
 			// state tracking, or an interrupted first install). A state file
 			// holding only these plugins would hide those skills from update and
@@ -626,7 +627,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 	}
 
 	for _, it := range skipItems {
-		recovery := SkipRecovery(rerun, it)
+		recovery := skipRecovery(rerun, it)
 		if !quiet {
 			cmdio.LogString(ctx, cmdio.Yellow(ctx, "Skipped "+it.Agent.DisplayName+": "+it.Reason))
 			cmdio.LogString(ctx, "  "+recovery)
@@ -691,9 +692,9 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 	if len(explicitErrs) > 0 {
 		return outcomes, &AgentErrors{Err: errors.Join(explicitErrs...)}
 	}
-	if !AnyInstalled(outcomes) {
+	if !anyInstalled(outcomes) {
 		if partlySetUp {
-			return outcomes, &AgentErrors{Err: ErrAgentsPartlySetUp}
+			return outcomes, &AgentErrors{Err: errAgentsPartlySetUp}
 		}
 		return outcomes, &AgentErrors{Err: ErrNoAgentSetUp}
 	}

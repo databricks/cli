@@ -33,16 +33,16 @@ func TestCheckState(t *testing.T) {
 		{name: "root in a user's home", modify: func(in *inputs) { in.RootInUserHome = true }, want: skip(reasonRootInUserHome)},
 		{name: "root in a user's home before the state", modify: func(in *inputs) {
 			in.RootInUserHome = true
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts}
+			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: maxAttempts}
 			in.CI = true
 		}, want: skip(reasonRootInUserHome)},
 		{name: "same version, settled within cooldown", modify: func(in *inputs) {
 			in.State.LastVersion = "1.30.0"
-			in.State.LastRun = in.Now.Add(-CheckInterval + time.Second)
+			in.State.LastRun = in.Now.Add(-checkInterval + time.Second)
 		}, want: skip(reasonAlreadyRan)},
 		{name: "same version, settled cooldown elapsed", modify: func(in *inputs) {
 			in.State.LastVersion = "1.30.0"
-			in.State.LastRun = in.Now.Add(-CheckInterval)
+			in.State.LastRun = in.Now.Add(-checkInterval)
 		}, want: needsGate},
 		{name: "same version, settled without last run (legacy state)", modify: func(in *inputs) {
 			in.State.LastVersion = "1.30.0"
@@ -52,19 +52,19 @@ func TestCheckState(t *testing.T) {
 			in.State.LastRun = in.Now.Add(time.Minute)
 		}, want: needsGate},
 		{name: "same version, failed before", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts - 1}
+			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: maxAttempts - 1}
 		}, want: needsGate},
 		{name: "same version, retries exhausted within cooldown", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now.Add(-CheckInterval + time.Second)}
+			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: maxAttempts, LastAttempt: in.Now.Add(-checkInterval + time.Second)}
 		}, want: skip(reasonRetriesExhausted)},
 		{name: "same version, retries exhausted cooldown elapsed", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now.Add(-CheckInterval)}
+			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: maxAttempts, LastAttempt: in.Now.Add(-checkInterval)}
 		}, want: needsGate},
 		{name: "same version, gate lookup failed within cooldown", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: in.Now.Add(-CheckInterval + time.Second)}
+			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: maxAttempts, LastRun: in.Now.Add(-checkInterval + time.Second)}
 		}, want: skip(reasonRetriesExhausted)},
 		{name: "same version, gate lookup failed cooldown elapsed", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastRun: in.Now.Add(-CheckInterval)}
+			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: maxAttempts, LastRun: in.Now.Add(-checkInterval)}
 		}, want: needsGate},
 		{name: "same version, failed just now", modify: func(in *inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now}
@@ -73,7 +73,7 @@ func TestCheckState(t *testing.T) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now.Add(-firstRetryDelay)}
 		}, want: needsGate},
 		{name: "same version, retries exhausted while waiting", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: MaxAttempts, LastAttempt: in.Now}
+			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: maxAttempts, LastAttempt: in.Now}
 		}, want: skip(reasonRetriesExhausted)},
 		{name: "CI before the retry wait", modify: func(in *inputs) {
 			in.State = consent.State{Consented: true, LastVersion: "1.30.0", Attempts: 1, LastAttempt: in.Now}
@@ -86,11 +86,11 @@ func TestCheckState(t *testing.T) {
 			in.State = consent.State{Consented: true, LastVersion: "1.29.0", Attempts: 1, LastAttempt: in.Now}
 		}, want: needsGate},
 		{name: "new version after retries exhausted", modify: func(in *inputs) {
-			in.State = consent.State{Consented: true, LastVersion: "1.29.0", Attempts: MaxAttempts, LastAttempt: in.Now}
+			in.State = consent.State{Consented: true, LastVersion: "1.29.0", Attempts: maxAttempts, LastAttempt: in.Now}
 		}, want: needsGate},
 		{name: "older CLI after a newer one ran", modify: func(in *inputs) {
 			in.State.LastVersion = "1.31.0"
-			in.State.LastRun = in.Now.Add(-2 * CheckInterval)
+			in.State.LastRun = in.Now.Add(-2 * checkInterval)
 		}, want: skip(reasonAlreadyRan)},
 		{name: "older CLI while a newer one retries", modify: func(in *inputs) { in.State = consent.State{Consented: true, LastVersion: "1.31.0", Attempts: 2} }, want: skip(reasonAlreadyRan)},
 		{name: "newer CLI after an older one ran", modify: func(in *inputs) {
@@ -103,7 +103,7 @@ func TestCheckState(t *testing.T) {
 		{name: "persisted opt-out", modify: func(in *inputs) { in.State = consent.State{OptedOut: true} }, want: settle(reasonSkippedOptOut)},
 		{name: "env opt-out over a stored consent", modify: func(in *inputs) { in.OptedOut = true }, want: settle(reasonSkippedOptOut)},
 		{name: "unknown consent", modify: func(in *inputs) { in.State = consent.State{} }, want: skip(reasonNoConsent)},
-		{name: "unknown consent on a retry", modify: func(in *inputs) { in.State = consent.State{LastVersion: "1.30.0", Attempts: MaxAttempts - 1} }, want: skip(reasonNoConsent)},
+		{name: "unknown consent on a retry", modify: func(in *inputs) { in.State = consent.State{LastVersion: "1.30.0", Attempts: maxAttempts - 1} }, want: skip(reasonNoConsent)},
 		{name: "CI before the consent", modify: func(in *inputs) { in.State = consent.State{}; in.CI = true }, want: settle(reasonSkippedCI)},
 		{name: "env opt-out before the consent", modify: func(in *inputs) { in.State = consent.State{}; in.OptedOut = true }, want: settle(reasonSkippedOptOut)},
 		{name: "consent before the retry wait", modify: func(in *inputs) {
@@ -119,15 +119,15 @@ func TestCheckState(t *testing.T) {
 		{name: "settled version before CI", modify: func(in *inputs) { in.State.LastVersion = "1.30.0"; in.State.LastRun = in.Now; in.CI = true }, want: skip(reasonAlreadyRan)},
 		{name: "settled CI stays settled after cooldown", modify: func(in *inputs) {
 			in.State.LastVersion = "1.30.0"
-			in.State.LastRun = in.Now.Add(-2 * CheckInterval)
+			in.State.LastRun = in.Now.Add(-2 * checkInterval)
 			in.CI = true
 		}, want: skip(reasonAlreadyRan)},
 		{name: "settled opt-out stays settled after cooldown", modify: func(in *inputs) {
-			in.State = consent.State{LastVersion: "1.30.0", LastRun: in.Now.Add(-2 * CheckInterval), OptedOut: true}
+			in.State = consent.State{LastVersion: "1.30.0", LastRun: in.Now.Add(-2 * checkInterval), OptedOut: true}
 		}, want: skip(reasonAlreadyRan)},
 		{name: "settled env opt-out stays settled after cooldown", modify: func(in *inputs) {
 			in.State.LastVersion = "1.30.0"
-			in.State.LastRun = in.Now.Add(-2 * CheckInterval)
+			in.State.LastRun = in.Now.Add(-2 * checkInterval)
 			in.OptedOut = true
 		}, want: skip(reasonAlreadyRan)},
 	}
@@ -173,8 +173,8 @@ func TestRetryDue(t *testing.T) {
 		{name: "after the first wait", attempts: 1, since: 5 * time.Minute, want: true},
 		{name: "the second wait doubles", attempts: 2, since: 10*time.Minute - time.Second, want: false},
 		{name: "after the second wait", attempts: 2, since: 10 * time.Minute, want: true},
-		{name: "the last wait", attempts: MaxAttempts - 1, since: 5 * time.Minute << (MaxAttempts - 2), want: true},
-		{name: "before the last wait ends", attempts: MaxAttempts - 1, since: 5*time.Minute<<(MaxAttempts-2) - time.Second, want: false},
+		{name: "the last wait", attempts: maxAttempts - 1, since: 5 * time.Minute << (maxAttempts - 2), want: true},
+		{name: "before the last wait ends", attempts: maxAttempts - 1, since: 5*time.Minute<<(maxAttempts-2) - time.Second, want: false},
 		{name: "last attempt in the future", attempts: 1, since: -time.Second, want: true},
 	}
 	for _, tc := range tests {

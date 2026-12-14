@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -529,19 +528,19 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 			// started no install, so the yes still installs.
 			name:        "yes, after a failed gate lookup",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, installer.MaxAttempts),
+			state:       `{"id": "treatment-machine", "last_version": "1.30.0", "attempts": 3, "last_run": "2026-01-02T03:04:05Z"}`,
 			wantInstall: true,
-			wantState:   consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 		},
 		{
 			// The failed install leaves the record of the failed gate lookup
 			// alone: a run repairs the install once that cycle is over.
 			name:        "yes, after a failed gate lookup, and the install fails",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, installer.MaxAttempts),
+			state:       `{"id": "treatment-machine", "last_version": "1.30.0", "attempts": 3, "last_run": "2026-01-02T03:04:05Z"}`,
 			failInstall: true,
 			wantFailure: true,
-			wantState:   consent.State{LastVersion: "1.30.0", Attempts: installer.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
 		},
 		{
 			// The user waits for the answer to take effect, so a failure

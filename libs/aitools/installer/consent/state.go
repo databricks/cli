@@ -41,8 +41,8 @@ type State struct {
 	LastAttempt time.Time `json:"last_attempt,omitzero"`
 
 	// LastRun is when the last settled run or failed gate lookup occurred.
-	// Auto-install runs again on the same CLI version once
-	// installer.CheckInterval has passed since LastRun. A zero value (a
+	// Auto-install runs again on the same CLI version once 24 hours have
+	// passed since LastRun. A zero value (a
 	// state written by an older CLI) is due immediately.
 	LastRun time.Time `json:"last_run,omitzero"`
 

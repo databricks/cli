@@ -130,12 +130,12 @@ func (u Updater) update(ctx context.Context, locked bool) (UpdateSummary, error)
 			}
 
 			if u.Check && refErr == nil && state != nil && len(state.Plugins) > 0 {
-				PrintPluginCheckResults(ctx, scope, state, DisplaySkillsVersion(ref))
+				printPluginCheckResults(ctx, scope, state, DisplaySkillsVersion(ref))
 				updatedAnything = true
 			}
 			printUnrecordedPluginCheckResults(ctx, scopeExternal)
 
-			migrationCandidates, err = PluginMigrationCandidatesForScope(ctx, u.Deps, scope, state)
+			migrationCandidates, err = pluginMigrationCandidatesForScope(ctx, u.Deps, scope, state)
 			if err != nil {
 				return sum, err
 			}
@@ -145,7 +145,7 @@ func (u Updater) update(ctx context.Context, locked bool) (UpdateSummary, error)
 
 			// Without a ref the recorded plugins are skipped (with --check,
 			// not checked).
-			if refErr != nil && state != nil && HasKnownPluginRecord(state) {
+			if refErr != nil && state != nil && hasKnownPluginRecord(state) {
 				firstAttemptErr = cmp.Or(firstAttemptErr, refErr)
 				firstErr = cmp.Or(firstErr, refErr)
 			}
@@ -211,10 +211,10 @@ func (u Updater) update(ctx context.Context, locked bool) (UpdateSummary, error)
 				if err != nil {
 					return sum, err
 				}
-				targetAgents = ProjectUpdateAgents(installed, cwd, dir, state)
+				targetAgents = projectUpdateAgents(installed, cwd, dir, state)
 			}
 
-			fileAgents, manifestPlugins := ExcludePluginAgents(ctx, scope, targetAgents, state)
+			fileAgents, manifestPlugins := excludePluginAgents(ctx, scope, targetAgents, state)
 			// A first install gives no skill files to an agent that has the
 			// plugin, and records no plugin for it (see installer.PlanGlobal),
 			// so an update leaves such an agent out too, unless the agent
@@ -282,7 +282,8 @@ func (u Updater) update(ctx context.Context, locked bool) (UpdateSummary, error)
 	return sum, nil
 }
 
-func PluginMigrationCandidatesForScope(ctx context.Context, deps Deps, scope string, state *InstallState) ([]pluginMigrationCandidate, error) {
+func pluginMigrationCandidatesForScope(ctx context.Context, deps Deps, scope string, state *InstallState) ([]pluginMigrationCandidate, error) {
+	deps = deps.withDefaults()
 	var candidates []pluginMigrationCandidate
 	for _, agent := range agents.Registry {
 		if agent.Plugin == nil {
@@ -297,7 +298,7 @@ func PluginMigrationCandidatesForScope(ctx context.Context, deps Deps, scope str
 				continue
 			}
 		}
-		nativeScope, ok, _ := MapAgentScope(agent, scope)
+		nativeScope, ok, _ := mapAgentScope(agent, scope)
 		if !ok {
 			continue
 		}
@@ -327,6 +328,7 @@ func printPluginMigrationCheckResults(ctx context.Context, candidates []pluginMi
 }
 
 func migrateLegacyRawSkillsToPlugins(ctx context.Context, deps Deps, scope, ref string, candidates []pluginMigrationCandidate) (bool, error) {
+	deps = deps.withDefaults()
 	if len(candidates) == 0 {
 		return false, nil
 	}
@@ -367,13 +369,13 @@ func printUnrecordedPluginCheckResults(ctx context.Context, plugins []Unrecorded
 	}
 }
 
-// PrintPluginCheckResults prints each recorded plugin's version and how it
+// printPluginCheckResults prints each recorded plugin's version and how it
 // compares with the latest skills release. For an agent with a manifest
 // reader, the version is the one the agent's own manifest records for scope
 // (see manifestPluginVersion). A shared marketplace we do not own decides which
 // version the agent installs, and 'aitools update' cannot get past it, so a
 // version other than latest from it is not reported as an update.
-func PrintPluginCheckResults(ctx context.Context, scope string, state *InstallState, latest string) {
+func printPluginCheckResults(ctx context.Context, scope string, state *InstallState, latest string) {
 	for _, name := range slices.Sorted(maps.Keys(state.Plugins)) {
 		rec := state.Plugins[name]
 		if a := agents.ByName(name); a != nil && a.HasPluginManifestReader() {
@@ -429,7 +431,7 @@ func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope strin
 	return fmt.Sprintf("%s (%s)", VersionToken(version), status)
 }
 
-// ProjectUpdateAgents returns the agents a project-scope update reconciles skill
+// projectUpdateAgents returns the agents a project-scope update reconciles skill
 // files for: the agents detected on the machine and the agents that have
 // databricks skills in the project. A default project install skips a plugin
 // agent whose plugin is user-only (Codex), so its project skill files come only
@@ -440,7 +442,7 @@ func manifestPluginCheckResult(ctx context.Context, a *agents.Agent, scope strin
 // Codex's .agents/skills is shared with other tools, so a databricks skill there
 // is not proof on its own. Agents without project skills (Copilot) stay in the
 // list, so UpdateSkills names them when it skips them.
-func ProjectUpdateAgents(installed []*agents.Agent, cwd, baseDir string, state *InstallState) []*agents.Agent {
+func projectUpdateAgents(installed []*agents.Agent, cwd, baseDir string, state *InstallState) []*agents.Agent {
 	return slices.DeleteFunc(mergeAgents(installed, agents.DetectProjectInstalled(cwd)), func(a *agents.Agent) bool {
 		if a.Plugin == nil || a.SupportsProjectPlugin || !a.SupportsProjectSkills {
 			return false
@@ -468,9 +470,9 @@ func mergeAgents(installed, project []*agents.Agent) []*agents.Agent {
 	return merged
 }
 
-// HasKnownPluginRecord reports whether state records a plugin for an agent this
+// hasKnownPluginRecord reports whether state records a plugin for an agent this
 // CLI knows, so that skipping the recorded plugins is a failed attempt.
-func HasKnownPluginRecord(state *InstallState) bool {
+func hasKnownPluginRecord(state *InstallState) bool {
 	for name := range state.Plugins {
 		if agents.ByName(name) != nil {
 			return true
