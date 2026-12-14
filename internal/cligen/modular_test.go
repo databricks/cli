@@ -312,8 +312,8 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
-// gadgetMapping returns a service whose command decodes --json into widgets/v1.Gadget,
-// which holds a part, and leaves omits out of the mapping, with the climod document.
+// renderMapping leaves out the fields that JSONOmits lists for a schema, and a message that
+// only an omitted field refers to.
 func TestRenderMappingLeavesOutTheOmittedFields(t *testing.T) {
 	doc := &climodDoc{Schemas: map[string]*sdkgo.Schema{
 		"widgets/v1.Gadget": {Fields: map[string]*sdkgo.Field{

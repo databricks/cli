@@ -498,6 +498,33 @@ func TestPlanNeedsOneClassicMessageForEachMessage(t *testing.T) {
 		"sdk-go's widgets/v1.Part stands for classic messages with different fields"), reason)
 }
 
+// A message that no classic schema describes keeps all of its fields, so another path that
+// leaves one out of it conflicts.
+func TestPlanKeepsTheFieldsOfAMessageThatNoClassicSchemaDescribes(t *testing.T) {
+	plan := func(classicPartLacksLabel bool) (*ModularPlan, classicOnly) {
+		p := testPlanner()
+		p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["blob"] = &sdkgo.Field{
+			Go:   "Blob",
+			Type: sdkgo.JSONTypeObject,
+			Ref:  "widgets/v1.Part",
+		}
+		p.classic["compute.CreateWidget"].Fields["blob"] = &clijson.SchemaFieldJSON{}
+		if classicPartLacksLabel {
+			p.classic["compute.Part"] = &clijson.SchemaJSON{}
+		}
+		return p.plan(testService(), createWidgetWithoutTimestamp())
+	}
+
+	got, reason := plan(false)
+	require.Empty(t, reason)
+	assert.Contains(t, got.JSONOmits, "widgets/v1.Part")
+	assert.Nil(t, got.JSONOmits["widgets/v1.Part"])
+
+	_, reason = plan(true)
+	assert.Equal(t, classicOnly(
+		"sdk-go's widgets/v1.Part stands for classic messages with different fields"), reason)
+}
+
 // Create reaches widgets/v1.Part through a classic message with label, and replace through
 // one without it, so the group's mapping can't serve both: the later command is
 // classic-only.

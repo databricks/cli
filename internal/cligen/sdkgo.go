@@ -795,6 +795,11 @@ func (p *modularPlanner) walk(
 		switch {
 		case mf.Type == sdkgo.JSONTypeObject:
 			if classicRef == nil {
+				// No classic schema describes the message, so the mapping keeps all of its
+				// fields, and those of the messages it holds.
+				if reason := p.keepAll(mf.Ref, lacks, map[string]bool{}); reason != "" {
+					return reason
+				}
 				continue
 			}
 			reason := p.walk(kind, cf.Ref, mf.Ref, prefix+name+".", seen, lacks)
@@ -812,6 +817,35 @@ func (p *modularPlanner) walk(
 			}
 			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen, lacks)
 			if reason != "" {
+				return reason
+			}
+		}
+	}
+	return ""
+}
+
+// keepAll records in lacks, unless it is nil, that the mapping leaves out no field of
+// climod schema key or of the schemas it holds, and returns a reason when a classic schema
+// already lacks one of their fields.
+func (p *modularPlanner) keepAll(
+	key string, lacks map[string][]string, seen map[string]bool,
+) classicOnly {
+	if lacks == nil || seen[key] {
+		return ""
+	}
+	seen[key] = true
+	s := p.climod.Schemas[key]
+	// renderMapping reports a schema that climod lacks.
+	if s == nil {
+		return ""
+	}
+	if prev := lacks[key]; prev != nil {
+		return differentClassicFields(key)
+	}
+	lacks[key] = nil
+	for _, name := range slices.Sorted(maps.Keys(s.Fields)) {
+		if ref := s.Fields[name].Ref; ref != "" {
+			if reason := p.keepAll(ref, lacks, seen); reason != "" {
 				return reason
 			}
 		}
