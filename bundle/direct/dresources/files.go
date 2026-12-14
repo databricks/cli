@@ -13,6 +13,11 @@ import (
 
 // ResourceFiles syncs the bundle's source files to RemotePath. The files themselves are not
 // in its state: ContentHash stands for them, so a change to any file plans an update.
+//
+// Known limit: the update syncs incrementally, and that sync picks files by modification time
+// from the local snapshot, as files.Upload does. A content change that leaves the time unchanged
+// or older, such as `cp -p` or a deploy from another machine in between, uploads nothing while
+// the state still records the new ContentHash, so later plans skip until a file changes again.
 type ResourceFiles struct {
 	client *databricks.WorkspaceClient
 }
