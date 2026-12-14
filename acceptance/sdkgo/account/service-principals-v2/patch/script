@@ -1,0 +1,5 @@
+trace $CLI account service-principals-v2 patch 1234 --json '{"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}]}'
+
+# KD-20: a request body that is the whole request also holds the path parameters.
+title "Recorded requests"
+print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

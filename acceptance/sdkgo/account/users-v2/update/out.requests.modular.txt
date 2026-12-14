@@ -1,0 +1,10 @@
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/scim/v2/Users/1234",
+  "body": {
+    "active": true,
+    "displayName": "Someone",
+    "id": "1234",
+    "userName": "someone@example.com"
+  }
+}

@@ -1,0 +1,5 @@
+trace $CLI account service-principals-v2 update 1234 --json '{"applicationId": "app-1", "displayName": "Automation", "active": true}'
+
+# KD-20: a request body that is the whole request also holds the path parameters.
+title "Recorded requests"
+print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

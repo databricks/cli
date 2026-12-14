@@ -1,0 +1,5 @@
+trace $CLI account users-v2 update 1234 --json '{"userName": "someone@example.com", "displayName": "Someone", "active": true}'
+
+# KD-20: a request body that is the whole request also holds the path parameters.
+title "Recorded requests"
+print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

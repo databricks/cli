@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/accessmanagement` v0.11.0, `networking` v0.13.0, `oauth` v0.10.0, `scim` v0.8.0, `settings` v0.9.0 and `usagedashboards` v0.8.0. ([#8838](https://github.com/databricks/cli/pull/8838))
