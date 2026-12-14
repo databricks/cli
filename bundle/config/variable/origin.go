@@ -8,8 +8,9 @@ type OriginKind string
 const (
 	OriginFlag        OriginKind = "flag"
 	OriginEnvironment OriginKind = "environment"
-	// The JSON loader places a primitive value at its end and an object at its opening
-	// brace, so an overrides_file column is where __locations puts the value too.
+	// The JSON loader places a string or number just after its last character and an
+	// object or array at its opening bracket, so an overrides_file column is where
+	// __locations puts the value too.
 	OriginOverridesFile  OriginKind = "overrides_file"
 	OriginTargetOverride OriginKind = "target_override"
 	OriginBundleDefault  OriginKind = "bundle_default"
