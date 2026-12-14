@@ -1,1 +1,0 @@
-Using the modular Go SDK for account custom-app-integration commands
