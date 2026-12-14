@@ -33,6 +33,7 @@ type climodDoc struct {
 }
 
 type climodMethod struct {
+	Path        string   `json:"path"`
 	JoinKey     string   `json:"join_key"`
 	PathParams  []string `json:"path_params,omitempty"`
 	Package     string   `json:"package"`
@@ -79,23 +80,40 @@ func joinKey(verb, path string) string {
 // pathParamNameRE matches one path parameter of a path template and captures its name.
 var pathParamNameRE = regexp.MustCompile(`\{([^}=]*)(?:=[^}]*)?\}`)
 
-// pathParamsMismatch returns why the path parameters of m, in the order of its path,
-// don't have the JSON names of cm's, or "". cli_v1 names a path parameter after its
-// OpenAPI parameter, which can differ from the field that sdk-go sends in the path, as
-// name and name_arg do, so a positional argument would set another field.
-func pathParamsMismatch(m *MethodJSON, cm *climodMethod) classicOnly {
-	matches := pathParamNameRE.FindAllStringSubmatch(m.Path, -1)
-	for i, match := range matches {
-		name := match[1]
-		if i >= len(cm.PathParams) || cm.PathParams[i] != name {
-			sdkGo := "missing"
-			if i < len(cm.PathParams) {
-				sdkGo = cm.PathParams[i]
-			}
-			return classicOnlyf("path parameter %s is %s in sdk-go", name, sdkGo)
-		}
+// objectTypeParam is the path parameter of sdk-go's generic permissions methods that
+// names the type of the object, such as clusters. sdk-go serves the permission paths of
+// each group, such as /api/2.0/permissions/clusters/{cluster_id}, only through these
+// methods.
+const objectTypeParam = "request_object_type"
+
+// pathFields returns the sdk-go request field that each path parameter of m sets, keyed
+// by its cli_v1 name, or why one would set another field. objectType is the segment of
+// m's path that fills cm's objectTypeParam, or "". cli_v1 names a path parameter after
+// its OpenAPI parameter, which can differ from the field that sdk-go sends in the path,
+// as name and name_arg do, so the names must match. A generic permissions method is the
+// exception: its request_object_id is each group's own parameter, such as cluster_id.
+func pathFields(
+	m *MethodJSON, cm *climodMethod, objectType string,
+) (map[string]string, classicOnly) {
+	params := cm.PathParams
+	if objectType != "" {
+		params = slices.DeleteFunc(slices.Clone(params), func(p string) bool {
+			return p == objectTypeParam
+		})
 	}
-	return ""
+	fields := map[string]string{}
+	for i, match := range pathParamNameRE.FindAllStringSubmatch(m.Path, -1) {
+		name := match[1]
+		if i >= len(params) || (objectType == "" && params[i] != name) {
+			sdkGo := "missing"
+			if i < len(params) {
+				sdkGo = params[i]
+			}
+			return nil, classicOnlyf("path parameter %s is %s in sdk-go", name, sdkGo)
+		}
+		fields[name] = params[i]
+	}
+	return fields, ""
 }
 
 // ModularPlan is how a command calls the modular Go SDK.
@@ -121,6 +139,10 @@ type ModularPlan struct {
 	Args     []FieldPlan
 	Required []FieldPlan
 
+	// ObjectType is the request_object_type field of a generic permissions method, which
+	// the command sets to the segment of its path, or nil.
+	ObjectType *LiteralPlan
+
 	// List is how a paginated command iterates over its items, and Prompt how its name
 	// prompt lists names; each is nil for a command without one.
 	List   *ListPlan
@@ -141,6 +163,13 @@ type FieldPlan struct {
 
 	// GoType is the field's Go type, a scalar type or the climod key of an enum.
 	GoType string
+}
+
+// LiteralPlan is a string field of an sdk-go request that the command sets to a
+// constant.
+type LiteralPlan struct {
+	Climod *sdkgo.Field
+	Value  string
 }
 
 // FlagKind is how a flag sets its field.
@@ -214,6 +243,10 @@ type modularPlanner struct {
 	classic map[string]*clijson.SchemaJSON
 	byKey   map[string]*climodMethod
 
+	// objectTypeMethods are the methods with an objectTypeParam segment in their path,
+	// in the order of their keys.
+	objectTypeMethods []*climodMethod
+
 	// hooks gives, for a service, the file that registers each of its methods' override
 	// hooks, keyed by the method's camel name.
 	hooks map[*ServiceJSON]map[string]string
@@ -224,11 +257,20 @@ func newModularPlanner(
 	classic map[string]*clijson.SchemaJSON,
 	hooks map[*ServiceJSON]map[string]string,
 ) *modularPlanner {
-	byKey := make(map[string]*climodMethod, len(doc.Methods))
-	for _, m := range doc.Methods {
-		byKey[m.JoinKey] = m
+	p := &modularPlanner{
+		climod:  doc,
+		classic: classic,
+		byKey:   make(map[string]*climodMethod, len(doc.Methods)),
+		hooks:   hooks,
 	}
-	return &modularPlanner{climod: doc, classic: classic, byKey: byKey, hooks: hooks}
+	for _, key := range slices.Sorted(maps.Keys(doc.Methods)) {
+		m := doc.Methods[key]
+		p.byKey[m.JoinKey] = m
+		if slices.Contains(strings.Split(m.Path, "/"), "{"+objectTypeParam+"}") {
+			p.objectTypeMethods = append(p.objectTypeMethods, m)
+		}
+	}
+	return p
 }
 
 // findOverrideHooks returns the override hooks that the hand-written files next to each
@@ -303,14 +345,27 @@ func isAppend(e ast.Expr) bool {
 	return ok && fun.Name == "append"
 }
 
-// join returns the sdk-go method of m, or why m has none.
-func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
+// join returns the sdk-go method of m, or why m has none. For a generic permissions
+// method, it also returns the segment of m's path that fills its objectTypeParam;
+// otherwise that is "".
+func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, string, classicOnly) {
 	key := joinKey(m.Verb, m.Path)
-	cm := p.byKey[key]
-	if cm == nil {
-		return nil, classicOnlyf("no sdk-go method for %s", key)
+	if cm := p.byKey[key]; cm != nil {
+		return cm, "", ""
 	}
-	return cm, ""
+	segments := strings.Split(m.Path, "/")
+	for _, cm := range p.objectTypeMethods {
+		i := slices.Index(strings.Split(cm.Path, "/"), "{"+objectTypeParam+"}")
+		if i >= len(segments) || strings.ContainsAny(segments[i], "{}") {
+			continue
+		}
+		generic := slices.Clone(segments)
+		generic[i] = "{" + objectTypeParam + "}"
+		if joinKey(m.Verb, strings.Join(generic, "/")) == cm.JoinKey {
+			return cm, segments[i], ""
+		}
+	}
+	return nil, "", classicOnlyf("no sdk-go method for %s", key)
 }
 
 // plan returns how method m of service s calls the modular Go SDK, or why it can't.
@@ -341,11 +396,12 @@ func (p *modularPlanner) plan(s *ServiceJSON, m *MethodJSON) (*ModularPlan, clas
 func (p *modularPlanner) planCall(
 	s *ServiceJSON, m *MethodJSON,
 ) (*ModularPlan, classicOnly) {
-	cm, reason := p.join(m)
+	cm, objectType, reason := p.join(m)
 	if reason != "" {
 		return nil, reason
 	}
-	if reason := pathParamsMismatch(m, cm); reason != "" {
+	paths, reason := pathFields(m, cm, objectType)
+	if reason != "" {
 		return nil, reason
 	}
 	switch {
@@ -362,6 +418,16 @@ func (p *modularPlanner) planCall(
 
 	plan := &ModularPlan{Group: s.commandGroup(), Method: cm}
 	pkg := s.Package.Name
+
+	if objectType != "" {
+		f := p.field(cm.Request, objectTypeParam)
+		if f == nil || goType(f) != "string" || f.OneofVariant != "" {
+			return nil, classicOnlyf(
+				"request field %s isn't a string field of sdk-go's %s",
+				objectTypeParam, cm.Request)
+		}
+		plan.ObjectType = &LiteralPlan{Climod: f, Value: objectType}
+	}
 
 	// The message that --json and cli_v1's request body fields write.
 	bodySchema := cm.Request
@@ -395,10 +461,14 @@ func (p *modularPlanner) planCall(
 		if inBody {
 			schema = bodySchema
 		}
-		mf := p.field(schema, f.Name)
+		name := f.Name
+		if sdkGo, ok := paths[f.Name]; ok && f.IsPath {
+			name = sdkGo
+		}
+		mf := p.field(schema, name)
 		if mf == nil {
 			return FieldPlan{}, classicOnlyf("request field %s isn't in sdk-go's %s",
-				f.Name, schema)
+				name, schema)
 		}
 		return FieldPlan{Field: f, InBody: inBody, Climod: mf}, ""
 	}

@@ -1,0 +1,10 @@
+ID=$($CLI cluster-policies create --name path-fields --definition '{}' | jq -r .policy_id)
+
+# KD-21: --json that sets the fields that sdk-go's request sends in its path.
+title "set-permissions with the path's fields in --json"
+trace $CLI cluster-policies set-permissions $ID --json '{"request_object_type": "clusters", "request_object_id": "other", "access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}' &> out.set-permissions.$DATABRICKS_CLI_GO_SDK.txt
+
+# The argument and the path's object type replace the fields that --json sets. KD-20:
+# the body of a request whose method binds fields to its path.
+title "Recorded requests"
+print_requests.py //permissions/cluster-policies &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

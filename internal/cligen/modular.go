@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -46,10 +47,23 @@ type ModularJSON struct {
 	Args     []ModularFieldJSON
 	Required []ModularFieldJSON
 
+	// ObjectType sets the request_object_type of a generic permissions method, or is nil.
+	ObjectType *ModularLiteralJSON
+
 	// List is how a paginated command iterates over its items, and Prompt how its name
 	// prompt lists names.
 	List   *ModularListJSON
 	Prompt *ModularPromptJSON
+}
+
+// ModularLiteralJSON is a string field of the request that the command sets to a
+// constant.
+type ModularLiteralJSON struct {
+	// Target is the field as a Go expression, such as "getReq.RequestObjectType", Pointer
+	// reports that it is a *string, and Value is the constant as a Go literal.
+	Target  string
+	Pointer bool
+	Value   string
 }
 
 // ModularFieldJSON is a request field that an input sets.
@@ -108,6 +122,10 @@ type ModularPromptJSON struct {
 	Name      string
 	NameValue string
 	IDValue   string
+
+	// New is the constructor of the list method's client when the command's own client,
+	// c, is of another sdk-go package, as for a generic permissions method, or "".
+	New string
 }
 
 // planModularGroups sets the modular constructors of the commands of groups, the request
@@ -129,7 +147,7 @@ func planModularGroups(
 			return nil, fmt.Errorf("read the imports of %s: %w", s.Name, err)
 		}
 		for _, m := range s.Methods {
-			cm, reason := planner.join(m)
+			cm, _, reason := planner.join(m)
 			if reason != "" {
 				continue
 			}
@@ -158,7 +176,7 @@ func newModularJSON(
 	cm := plan.Method
 	mod := &ModularJSON{
 		ModularPlan: plan,
-		New:         imports.alias(strings.TrimPrefix(cm.Package, sdkGoImportPrefix)) + "." + cm.Constructor,
+		New:         clientConstructor(cm, imports),
 		Request:     imports.qualify(cm.Request),
 		Req:         m.CamelName() + "Req",
 	}
@@ -214,6 +232,13 @@ func newModularJSON(
 	for _, r := range plan.Required {
 		mod.Required = append(mod.Required, field(r))
 	}
+	if o := plan.ObjectType; o != nil {
+		mod.ObjectType = &ModularLiteralJSON{
+			Target:  mod.Req + "." + o.Climod.Go,
+			Pointer: o.Climod.Pointer,
+			Value:   strconv.Quote(o.Value),
+		}
+	}
 	if plan.List != nil {
 		mod.List = listJSON(cm, *plan.List, imports)
 	}
@@ -225,8 +250,18 @@ func newModularJSON(
 			NameValue:       stringPointer("item", pr.Name),
 			IDValue:         stringPointer("item", pr.ID),
 		}
+		if pr.Method.Package != cm.Package {
+			mod.Prompt.New = clientConstructor(pr.Method, imports)
+		}
 	}
 	return mod
+}
+
+// clientConstructor returns the constructor of cm's sdk-go client, such as
+// "clusterpolicies.NewClient".
+func clientConstructor(cm *climodMethod, imports *serviceImports) string {
+	pkg := strings.TrimPrefix(cm.Package, sdkGoImportPrefix)
+	return imports.alias(pkg) + "." + cm.Constructor
 }
 
 func listJSON(cm *climodMethod, list ListPlan, imports *serviceImports) *ModularListJSON {

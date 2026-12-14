@@ -17,6 +17,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
 	github.com/databricks/databricks-sdk-go v0.209.0 // Apache-2.0
+	github.com/databricks/sdk-go/accessmanagement v0.11.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
