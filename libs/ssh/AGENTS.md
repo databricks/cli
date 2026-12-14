@@ -34,11 +34,12 @@ Confirm the archive carries your change before uploading, e.g.:
 unzip -p ./dist/databricks_cli_linux_amd64.zip databricks | strings | grep <a-string-your-change-adds>
 ```
 
-**RULE: Start a fresh server after rebuilding.** `uploadReleases`
-(`internal/client/releases.go`) re-uploads a dev or snapshot build when its
-archive changes, but `connect` reuses a server that is already running for the
-same version, and that server still runs the previous binary. Connect with a
-fresh `--name` on serverless, or a fresh cluster on dedicated.
+**RULE: Start a fresh server after rebuilding.** `uploadDevelopmentArchive`
+(`internal/client/releases.go`) re-uploads a dev or snapshot build unless the
+workspace already has the binary and a recorded sha256 that matches the
+archive. But `connect` reuses a server that is already running for the same
+version, and that server still runs the previous binary. Connect with a fresh
+`--name` on serverless, or a fresh cluster on dedicated.
 
 ## Server vs. session
 
