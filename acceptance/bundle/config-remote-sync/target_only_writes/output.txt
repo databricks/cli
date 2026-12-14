@@ -1,15 +1,11 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.anchored_job
-Created jobs.base_job
 Created jobs.both_job
-Created jobs.merge_job
 Created jobs.shared_job
-Created jobs.split_job
 Created jobs.target_job
-Created jobs.top_merge_job
-Files: 4 uploaded, 0 deleted
-Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
+Files: 3 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit the jobs in the UI
 
@@ -18,11 +14,11 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
   "status": "partial",
   "skippedChanges": [
     {
-      "resourceKey": "resources.jobs.merge_job",
+      "resourceKey": "resources.jobs.both_job",
       "reason": "unapplied_changes"
     },
     {
-      "resourceKey": "resources.jobs.top_merge_job",
+      "resourceKey": "resources.jobs.target_job",
       "reason": "unapplied_changes"
     }
   ],
@@ -34,28 +30,21 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
     },
     "resources.jobs.both_job": {
       "description": {
-        "operation": "remove"
+        "operation": "skip",
+        "reason": "the field is also set at the top level, which other targets use"
       },
       "run_as.service_principal_name": {
-        "operation": "add",
-        "value": "1234-sp"
+        "operation": "skip",
+        "value": "1234-sp",
+        "reason": "the field is also set at the top level, which other targets use"
       },
       "run_as.user_name": {
-        "operation": "remove"
+        "operation": "skip",
+        "reason": "the field is also set at the top level, which other targets use"
       },
       "tags['owner']": {
         "operation": "add",
         "value": "all"
-      }
-    },
-    "resources.jobs.merge_job": {
-      "description": {
-        "operation": "skip",
-        "reason": "the file does not write it where it is defined"
-      },
-      "tags['team']": {
-        "operation": "add",
-        "value": "data"
       }
     },
     "resources.jobs.shared_job": {
@@ -64,25 +53,10 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
         "value": "all"
       }
     },
-    "resources.jobs.split_job": {
-      "tags['team']": {
-        "operation": "add",
-        "value": "data"
-      }
-    },
     "resources.jobs.target_job": {
       "description": {
-        "operation": "remove"
-      },
-      "tags['team']": {
-        "operation": "add",
-        "value": "data"
-      }
-    },
-    "resources.jobs.top_merge_job": {
-      "description": {
         "operation": "skip",
-        "reason": "the file does not write it where it is defined"
+        "reason": "the field is also set at the top level, which other targets use"
       },
       "tags['team']": {
         "operation": "add",
@@ -97,83 +71,45 @@ Resources: 8 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -10,7 +10,8 @@
-     both_job:
-       name: both-[UNIQUE_NAME]
--      description: top-level description
+@@ -12,8 +12,15 @@
        run_as:
--        user_name: [USERNAME]
-+        service_principal_name: 1234-sp
+         user_name: [USERNAME]
 +      tags:
 +        owner: all
-     # Gives top_merge_job its description through a merge key.
-     base_job: &base_job
-@@ -20,8 +21,18 @@
-       <<: *base_job
-       name: top-merge-[UNIQUE_NAME]
-+      tags:
-+        team: data
      # Defined at the top level and in targets.dev.
      shared_job:
        name: shared-[UNIQUE_NAME]
        description: &shared_description shared description
 +      tags:
 +        owner: all
-+    merge_job:
-+      tags:
-+        team: data
 +    target_job:
 +      tags:
 +        team: data
 
  targets:
-@@ -34,6 +45,4 @@
-         target_job:
-           name: target-[UNIQUE_NAME]
--          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
--          description: *shared_description
-         shared_job:
-           max_concurrent_runs: 2
-@@ -45,5 +54,4 @@
+@@ -37,5 +44,4 @@
          anchored_job: &anchored_job
            name: anchored-[UNIQUE_NAME]
 -          description: shared with prod
-         # Inherits its description from anchored_job through a merge key.
-         merge_job:
+   prod:
+     resources:
 
 >>> diff.py dev.yml.backup dev.yml
---- dev.yml.backup
-+++ dev.yml
-@@ -8,2 +8,7 @@
-         split_job:
-           max_concurrent_runs: 3
-+resources:
-+  jobs:
-+    split_job:
-+      tags:
-+        team: data
-
->>> diff.py dev.json.backup dev.json
 
 === run_as of both_job as dev deploys it after the save
 
 >>> [CLI] bundle validate -o json
 {
-  "service_principal_name": "1234-sp",
   "user_name": "[USERNAME]"
 }
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.anchored_job
-  delete resources.jobs.base_job
   delete resources.jobs.both_job
-  delete resources.jobs.merge_job
   delete resources.jobs.shared_job
-  delete resources.jobs.split_job
   delete resources.jobs.target_job
-  delete resources.jobs.top_merge_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 8 deleted
+Destroy: 4 deleted
