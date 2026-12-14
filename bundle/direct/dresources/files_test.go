@@ -91,8 +91,8 @@ func TestFilesCreateAfterRemoteDirectoryDeleted(t *testing.T) {
 	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
 }
 
-// A full sync that fails leaves no stale snapshot behind, so a retry that finds the directory and
-// syncs incrementally still uploads every file.
+// A full sync removes the stale snapshot before it can fail, so a later create that finds the
+// directory and syncs incrementally still uploads every file.
 func TestFilesCreateRetryAfterFailedFullSync(t *testing.T) {
 	_, client := setupTestServerClient(t)
 	ctx, _ := withTestFilesSyncOptions(t, t.Context())
@@ -103,7 +103,8 @@ func TestFilesCreateRetryAfterFailedFullSync(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, client.Workspace.Delete(ctx, workspace.Delete{Path: testFilesRemotePath, Recursive: true}))
 
-	// The full sync fails, here on a local root that is gone, after the directory is created.
+	// The full sync fails locally, on a local root that is gone, before it uploads or creates
+	// anything. The directory a partial upload would leave is then recreated by hand.
 	opts := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	opts.LocalRoot = vfs.MustNew(filepath.Join(t.TempDir(), "missing"))
 	opts.WorktreeRoot = opts.LocalRoot

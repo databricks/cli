@@ -1,8 +1,0 @@
-bundle:
-  name: files_resource_not_allowed
-
-resources:
-  internal_files:
-    bundle:
-      remote_path: /Workspace/Users/someone/.bundle/files
-      content_hash: abc

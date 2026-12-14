@@ -1,1 +1,6 @@
-trace $CLI bundle validate
+trace musterr $CLI bundle validate
+
+# The files node is internal too, so declaring it is rejected the same way.
+grep -v REMOVE_SNAPSHOT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD_FILES#' ''
+trace musterr $CLI bundle validate
