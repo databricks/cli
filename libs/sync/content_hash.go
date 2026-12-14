@@ -81,9 +81,11 @@ func hashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string
 
 		isNotebook, err := f.IsNotebook()
 		if err != nil {
-			// A sync with no previous snapshot uploads no file whose notebook type
-			// it can't read, such as a .ipynb with invalid JSON, nor one removed
-			// since it was listed, so neither is hashed.
+			// Sync uploads no file whose notebook type it can't read: a .ipynb
+			// with invalid JSON, a file it lacks permission to read, any other
+			// read error, or a file removed since it was listed. None is hashed.
+			// An incremental sync still keeps such a file's remote copy if an
+			// earlier sync uploaded it, which a hash of the local tree can't see.
 			continue
 		}
 		kind := contentHashKindFile
