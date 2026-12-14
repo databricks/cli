@@ -180,9 +180,8 @@ func TestPipelineEventsQuery(t *testing.T) {
 			wantUpdateIds: []string{updateIds[1], updateIds[0]},
 		},
 		{
-			name:          "a level that no event has",
-			query:         url.Values{"filter": {"level='ERROR'"}},
-			wantUpdateIds: []string{},
+			name:  "a level that no event has",
+			query: url.Values{"filter": {"level='ERROR'"}},
 		},
 		{
 			name:          "terms joined by AND, with = and in",
