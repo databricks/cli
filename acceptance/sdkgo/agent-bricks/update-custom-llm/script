@@ -1,0 +1,11 @@
+$CLI agent-bricks create-custom-llm setup 'Answer support questions.' > LOG.llm
+ID=$(jq -r .id LOG.llm)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI agent-bricks update-custom-llm $ID --json '{"custom_llm": {"name": "ignored", "instructions": "Answer in one sentence.", "guidelines": ["Cite the docs."]}, "update_mask": "instructions,guidelines"}'
+
+title "update-custom-llm takes its input only from --json"
+trace musterr $CLI agent-bricks update-custom-llm $ID
+
+title "Recorded requests"
+trace print_requests.py --get //custom-llms

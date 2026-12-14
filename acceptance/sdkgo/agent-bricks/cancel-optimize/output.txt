@@ -1,0 +1,18 @@
+
+>>> [CLI] agent-bricks cancel-optimize [UUID]
+
+=== The optimization run is canceled
+json.optimization_state = "CANCELLED";
+
+=== Recorded requests
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "POST",
+  "path": "/api/2.0/custom-llms/[UUID]/optimize/cancel",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/custom-llms/[UUID]"
+}

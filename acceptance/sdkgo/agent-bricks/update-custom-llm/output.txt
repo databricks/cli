@@ -1,0 +1,36 @@
+
+>>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"name": "ignored", "instructions": "Answer in one sentence.", "guidelines": ["Cite the docs."]}, "update_mask": "instructions,guidelines"}
+{
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "guidelines": [
+    "Cite the docs."
+  ],
+  "id": "[UUID]",
+  "instructions": "Answer in one sentence.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== update-custom-llm takes its input only from --json
+
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID]
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer in one sentence.",
+      "name": "ignored"
+    },
+    "update_mask": "instructions,guidelines"
+  }
+}

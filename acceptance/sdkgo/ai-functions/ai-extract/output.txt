@@ -1,0 +1,31 @@
+
+=== --json can't set content and schema, which the classic SDK holds as raw JSON
+
+>>> musterr [CLI] ai-functions ai-extract --json {"content": "Acme Analytics invoice INV-42, total $2,400.", "schema": ["vendor", "invoice_number"]}
+Error: unsupported type: uint8
+
+=== --json without them sends them as null
+
+>>> musterr [CLI] ai-functions ai-extract --json {"options": {"enable_citations": true, "mode": "precision"}}
+Error: content is required
+
+=== ai-extract takes its input only from --json
+
+>>> musterr [CLI] ai-functions ai-extract
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py //ai-functions
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-extract",
+  "body": {
+    "content": null,
+    "options": {
+      "enable_citations": true,
+      "mode": "precision"
+    },
+    "schema": null
+  }
+}

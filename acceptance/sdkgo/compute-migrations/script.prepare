@@ -1,0 +1,14 @@
+# translate_job creates a migration of the job jobs/123, with the create flags in $@, and
+# gets it once, which finds it in TRANSLATION_READY since the test server's agent plans and
+# translates it in between. It sets ID and ETAG to the migration's ID and etag.
+translate_job() {
+    $CLI compute-migrations create JOB jobs/123 "$@" > LOG.create
+    ID=$(jq -r .migration_id LOG.create)
+    $CLI compute-migrations get $ID > LOG.translated
+    ETAG=$(jq -r .etag LOG.translated)
+}
+
+# state prints the state of the migration $1.
+state() {
+    $CLI compute-migrations get $1 | gron.py | grep '^json.state ='
+}

@@ -1,0 +1,107 @@
+
+>>> [CLI] clean-room-task-runs list cr
+[
+  {
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_revenue],
+      "collaborator_task_run_id": [TASK_RUN_ID_revenue],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "notebook_etag": "etag-revenue",
+    "notebook_job_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "notebook_name": "revenue"
+  },
+  {
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_churn],
+      "collaborator_task_run_id": [TASK_RUN_ID_churn],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "notebook_etag": "etag-churn",
+    "notebook_job_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "notebook_name": "churn"
+  }
+]
+
+>>> [CLI] clean-room-task-runs list cr --notebook-name churn
+[
+  {
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_churn],
+      "collaborator_task_run_id": [TASK_RUN_ID_churn],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "notebook_etag": "etag-churn",
+    "notebook_job_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "notebook_name": "churn"
+  }
+]
+
+>>> [CLI] clean-room-task-runs list cr --page-size 1
+[
+  {
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_revenue],
+      "collaborator_task_run_id": [TASK_RUN_ID_revenue],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "notebook_etag": "etag-revenue",
+    "notebook_job_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "notebook_name": "revenue"
+  },
+  {
+    "collaborator_job_run_info": {
+      "collaborator_job_run_id": [RUN_ID_churn],
+      "collaborator_task_run_id": [TASK_RUN_ID_churn],
+      "collaborator_workspace_id": [WORKSPACE_ID]
+    },
+    "notebook_etag": "etag-churn",
+    "notebook_job_run_state": {
+      "life_cycle_state": "TERMINATED",
+      "result_state": "SUCCESS"
+    },
+    "notebook_name": "churn"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/runs"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/runs",
+  "q": {
+    "notebook_name": "churn"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/runs",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/runs",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

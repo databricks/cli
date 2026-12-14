@@ -1,0 +1,10 @@
+# With --run-validation, the agent validates the working copy before the execution review.
+translate_job --run-validation
+$CLI compute-migrations approve-migration-translation $ID > LOG.approved
+$CLI compute-migrations get $ID > LOG.validated
+rm -f "$OUT_REQUESTS"
+
+trace $CLI compute-migrations reject-migration-execution $ID 'Wait for the release freeze to end.'
+
+title "Recorded requests"
+trace print_requests.py //compute-migrations

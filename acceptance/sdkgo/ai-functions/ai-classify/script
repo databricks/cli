@@ -1,0 +1,11 @@
+title "--json can't set content and labels, which the classic SDK holds as raw JSON"
+trace musterr $CLI ai-functions ai-classify --json '{"content": "My card was charged twice.", "labels": ["billing", "technical_support"]}'
+
+title "--json without them sends them as null"
+trace musterr $CLI ai-functions ai-classify --json '{"options": {"version": "2.0", "multilabel": true}}'
+
+title "ai-classify takes its input only from --json"
+trace musterr $CLI ai-functions ai-classify
+
+title "Recorded requests"
+trace print_requests.py //ai-functions

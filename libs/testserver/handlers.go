@@ -1268,6 +1268,85 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
 	})
 
+	// Agent Bricks custom LLMs:
+	server.Handle("POST", "/api/2.0/custom-llms", func(req Request) any {
+		return req.Workspace.CustomLlmCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/custom-llms/{id}", func(req Request) any {
+		return req.Workspace.CustomLlmGet(req.Vars["id"])
+	})
+	server.Handle("PATCH", "/api/2.0/custom-llms/{id}", func(req Request) any {
+		return req.Workspace.CustomLlmUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/custom-llms/{id}", func(req Request) any {
+		return req.Workspace.CustomLlmDelete(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/custom-llms/{id}/optimize", func(req Request) any {
+		return req.Workspace.CustomLlmStartOptimize(req.Vars["id"])
+	})
+	server.Handle("POST", "/api/2.0/custom-llms/{id}/optimize/cancel", func(req Request) any {
+		return req.Workspace.CustomLlmCancelOptimize(req.Vars["id"])
+	})
+
+	// AI Functions:
+	server.Handle("POST", "/api/2.0/ai-functions/ai-classify", func(req Request) any { return AiClassify(req) })
+	server.Handle("POST", "/api/2.0/ai-functions/ai-decide", func(req Request) any { return AiDecide(req) })
+	server.Handle("POST", "/api/2.0/ai-functions/ai-extract", func(req Request) any { return AiExtract(req) })
+	server.Handle("POST", "/api/2.0/ai-functions/ai-parse-document", func(req Request) any {
+		return req.Workspace.AiParseDocument(req)
+	})
+	server.Handle("POST", "/api/2.0/ai-functions/batches", func(req Request) any {
+		return req.Workspace.AiBatchCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/ai-functions/batches", func(req Request) any {
+		return req.Workspace.AiBatchList(req)
+	})
+	server.Handle("GET", "/api/2.0/ai-functions/batches/{name}", func(req Request) any {
+		return req.Workspace.AiBatchGet(req.Vars["name"])
+	})
+	server.Handle("POST", "/api/2.0/ai-functions/batches/{name}/cancel", func(req Request) any {
+		return req.Workspace.AiBatchCancel(req.Vars["name"])
+	})
+
+	// Clean room assets, their revisions and task runs:
+	server.Handle("POST", "/api/2.0/clean-rooms/{clean_room}/assets", func(req Request) any {
+		return req.Workspace.CleanRoomAssetCreate(req, req.Vars["clean_room"])
+	})
+	server.Handle("PATCH", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}", func(req Request) any {
+		return req.Workspace.CleanRoomAssetUpdate(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionsList(req, req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/assets/{asset_type}/{name}/revisions/{etag}", func(req Request) any {
+		return req.Workspace.CleanRoomAssetRevisionGet(req.Vars["clean_room"], req.Vars["asset_type"], req.Vars["name"], req.Vars["etag"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/runs", func(req Request) any {
+		return req.Workspace.CleanRoomNotebookTaskRunsList(req, req.Vars["clean_room"])
+	})
+	server.Handle("GET", "/api/2.0/clean-rooms/{clean_room}/task-runs", func(req Request) any {
+		return req.Workspace.CleanRoomTaskRunsList(req, req.Vars["clean_room"])
+	})
+
+	// Compute migrations:
+	server.Handle("POST", "/api/compute-migrations/v1/migrations", func(req Request) any {
+		return req.Workspace.ComputeMigrationCreate(req)
+	})
+	server.Handle("GET", "/api/compute-migrations/v1/migrations", func(req Request) any {
+		return req.Workspace.ComputeMigrationList(req)
+	})
+	server.Handle("GET", "/api/compute-migrations/v1/migrations/{migration_id}", func(req Request) any {
+		return req.Workspace.ComputeMigrationGet(req.Vars["migration_id"])
+	})
+	server.Handle("DELETE", "/api/compute-migrations/v1/migrations/{migration_id}", func(req Request) any {
+		return req.Workspace.ComputeMigrationDelete(req, req.Vars["migration_id"])
+	})
+	for _, action := range []string{"approveTranslation", "rejectTranslation", "approveExecution", "rejectExecution", "cancel"} {
+		server.Handle("POST", "/api/compute-migrations/v1/migrations/{migration_id}/"+action, func(req Request) any {
+			return req.Workspace.ComputeMigrationAct(req, req.Vars["migration_id"], action)
+		})
+	}
+
 	// SQL Statement Execution lifecycle. Tests program these by registering
 	// matchers via Server.HandleSQL / HandleSQLPattern (see statements.go).
 	// They live here, not in New, so they act as overridable defaults: a test

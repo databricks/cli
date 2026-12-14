@@ -1,0 +1,63 @@
+
+>>> [CLI] ai-functions list-batches
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "endpoint": "ai_extract",
+    "input_ref": "/Volumes/main/default/batch/first.jsonl",
+    "name": "[BATCH_NAME][0]",
+    "output_ref": "/Volumes/main/default/batch/output/",
+    "status": "PENDING"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "endpoint": "ai_classify",
+    "input_ref": "/Volumes/main/default/batch/second.jsonl",
+    "name": "[BATCH_NAME][1]",
+    "output_ref": "/Volumes/main/default/batch/output/",
+    "status": "PENDING"
+  }
+]
+
+>>> [CLI] ai-functions list-batches --page-size 1
+[
+  {
+    "create_time": "[TIMESTAMP]",
+    "endpoint": "ai_extract",
+    "input_ref": "/Volumes/main/default/batch/first.jsonl",
+    "name": "[BATCH_NAME][0]",
+    "output_ref": "/Volumes/main/default/batch/output/",
+    "status": "PENDING"
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "endpoint": "ai_classify",
+    "input_ref": "/Volumes/main/default/batch/second.jsonl",
+    "name": "[BATCH_NAME][1]",
+    "output_ref": "/Volumes/main/default/batch/output/",
+    "status": "PENDING"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-functions
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-functions/batches"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-functions/batches",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-functions/batches",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
+}

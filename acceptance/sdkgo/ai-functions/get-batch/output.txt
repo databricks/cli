@@ -1,0 +1,18 @@
+
+>>> [CLI] ai-functions get-batch [BATCH_NAME]
+{
+  "create_time": "[TIMESTAMP]",
+  "endpoint": "ai_extract",
+  "input_ref": "/Volumes/main/default/batch/in.jsonl",
+  "name": "[BATCH_NAME]",
+  "output_ref": "/Volumes/main/default/batch/output/",
+  "status": "PENDING"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //ai-functions
+{
+  "method": "GET",
+  "path": "/api/2.0/ai-functions/batches/[BATCH_NAME]"
+}

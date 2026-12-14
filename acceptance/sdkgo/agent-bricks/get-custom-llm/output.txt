@@ -1,0 +1,18 @@
+
+>>> [CLI] agent-bricks get-custom-llm [UUID]
+{
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "id": "[UUID]",
+  "instructions": "Answer support questions.",
+  "name": "setup",
+  "optimization_state": "CREATED"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "GET",
+  "path": "/api/2.0/custom-llms/[UUID]"
+}

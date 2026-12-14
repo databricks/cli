@@ -19,7 +19,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/databricks-sdk-go/service/agentbricks"
+	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/computemigrations"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -305,6 +309,24 @@ type FakeWorkspace struct {
 	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
 	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
 
+	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
+	CustomLlms map[string]agentbricks.CustomLlm
+
+	// AiBatches holds the batches of AI Functions, keyed by name.
+	AiBatches map[string]aifunctions.Batch
+
+	// CleanRoomAssets holds the revisions of each clean room asset, oldest first, keyed by
+	// clean room, asset type and asset name (see cleanRoomAssetKey). The last revision is the
+	// asset as it is now.
+	CleanRoomAssets map[string][]cleanrooms.CleanRoomAsset
+
+	// ComputeMigrations holds the compute migrations, keyed by ID,
+	// DeletedComputeMigrations the deleted ones as they were deleted, and
+	// ComputeMigrationRequests the ID of the migration that each create's request_id made.
+	ComputeMigrations        map[string]computemigrations.Migration
+	DeletedComputeMigrations map[string]computemigrations.Migration
+	ComputeMigrationRequests map[string]string
+
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
 
@@ -491,6 +513,14 @@ func resourceNotFound[T any](key string) Response {
 	return Response{
 		StatusCode: 404,
 		Body:       map[string]string{"message": fmt.Sprintf("Resource %T not found: %v", value, key)},
+	}
+}
+
+// apiError is an error response with the body that the Databricks REST APIs return.
+func apiError(statusCode int, errorCode, message string) Response {
+	return Response{
+		StatusCode: statusCode,
+		Body:       map[string]string{"error_code": errorCode, "message": message},
 	}
 }
 
@@ -689,6 +719,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
+		CustomLlms:                map[string]agentbricks.CustomLlm{},
+		AiBatches:                 map[string]aifunctions.Batch{},
+		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},
+		ComputeMigrations:         map[string]computemigrations.Migration{},
+		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
+		ComputeMigrationRequests:  map[string]string{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},

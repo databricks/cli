@@ -1,0 +1,30 @@
+
+=== --json can't set questions and state, which the classic SDK holds as raw JSON
+
+>>> musterr [CLI] ai-functions ai-decide --json {"state": [{"type": "text", "text": "The mug arrived damaged."}], "questions": {"refund": {"type": "noul", "instructions": "Should we issue a refund?"}}}
+Error: unsupported type: uint8
+
+=== --json without them sends them as null
+
+>>> musterr [CLI] ai-functions ai-decide --json {"options": {"version": "2.0"}}
+Error: questions must be a nonempty JSON object
+
+=== ai-decide takes its input only from --json
+
+>>> musterr [CLI] ai-functions ai-decide
+Error: please provide command input in JSON format by specifying the --json flag
+
+=== Recorded requests
+
+>>> print_requests.py //ai-functions
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-decide",
+  "body": {
+    "options": {
+      "version": "2.0"
+    },
+    "questions": null,
+    "state": null
+  }
+}

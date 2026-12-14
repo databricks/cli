@@ -546,8 +546,9 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 
 			taskRunId := nextID()
 			taskRun := jobs.RunTask{
-				RunId:   taskRunId,
-				TaskKey: t.TaskKey,
+				RunId:                  taskRunId,
+				TaskKey:                t.TaskKey,
+				CleanRoomsNotebookTask: t.CleanRoomsNotebookTask,
 				State: &jobs.RunState{
 					LifeCycleState: jobs.RunLifeCycleStateTerminated,
 					ResultState:    jobs.RunResultStateSuccess,
@@ -710,8 +711,9 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	var tasks []jobs.RunTask
 	for _, t := range request.Tasks {
 		tasks = append(tasks, jobs.RunTask{
-			RunId:   nextID(),
-			TaskKey: t.TaskKey,
+			RunId:                  nextID(),
+			TaskKey:                t.TaskKey,
+			CleanRoomsNotebookTask: t.CleanRoomsNotebookTask,
 			State: &jobs.RunState{
 				LifeCycleState: jobs.RunLifeCycleStateRunning,
 			},

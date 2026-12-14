@@ -1,0 +1,12 @@
+# run_notebook runs the notebook $1 of the clean room cr in a one-time job run and lets the
+# run end. The IDs of the run and its task are random, so it replaces them in the output with
+# [RUN_ID_$1] and [TASK_RUN_ID_$1].
+run_notebook() {
+    $CLI jobs submit --no-wait --json '{"run_name": "'$1'", "tasks": [{"task_key": "notebook", "clean_rooms_notebook_task": {"clean_room_name": "cr", "notebook_name": "'$1'", "etag": "etag-'$1'"}}]}' > LOG.submit-$1
+    local run_id
+    run_id=$(jq -r .run_id LOG.submit-$1)
+    # The test server ends a run at its first get.
+    $CLI jobs get-run $run_id > LOG.run-$1
+    add_repl "$run_id" "RUN_ID_$1"
+    add_repl "$(jq -r '.tasks[0].run_id' LOG.run-$1)" "TASK_RUN_ID_$1"
+}
