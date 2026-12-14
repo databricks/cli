@@ -1,0 +1,57 @@
+bundle:
+  name: schema-recreate-children-$UNIQUE_NAME
+  engine: direct
+
+sync:
+  paths: []
+
+variables:
+  secret_value:
+    description: The secret's value
+
+resources:
+  schemas:
+    parent:
+      catalog_name: main
+      name: test_schema_$UNIQUE_NAME
+      storage_root: s3://mybucket/a
+      comment: original
+      grants:
+        - principal: deco-test-user@databricks.com
+          privileges:
+            - USE_SCHEMA
+  registered_models:
+    model:
+      catalog_name: main
+      schema_name: test_schema_$UNIQUE_NAME
+      name: mymodel
+  volumes:
+    volume:
+      catalog_name: main
+      schema_name: ${resources.schemas.parent.name}
+      name: myvolume
+  secrets:
+    secret:
+      catalog_name: main
+      schema_name: ${resources.schemas.parent.name}
+      name: mysecret
+      value: ${var.secret_value}
+  vector_search_endpoints:
+    endpoint:
+      name: vs-endpoint-$UNIQUE_NAME
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    index:
+      name: main.${resources.schemas.parent.name}.myindex
+      endpoint_name: ${resources.vector_search_endpoints.endpoint.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      grants:
+        - principal: deco-test-user@databricks.com
+          privileges:
+            - SELECT
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768

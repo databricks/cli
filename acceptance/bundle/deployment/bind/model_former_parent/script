@@ -1,0 +1,12 @@
+envsubst < setup.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+old_schema="bind_old_$UNIQUE_NAME"
+model_name="main.$old_schema.bound_model"
+$CLI registered-models create --json "{\"catalog_name\":\"main\",\"schema_name\":\"$old_schema\",\"name\":\"bound_model\"}" > LOG.create_model
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deployment bind model "$model_name" --auto-approve
+print_state.py > .databricks/recorded-state.json
+contains.py "main.$old_schema.bound_model" '!former_parent' < .databricks/recorded-state.json > LOG.recorded_check
+trace $CLI bundle deployment unbind model
+$CLI registered-models delete "$model_name"
+trace $CLI bundle destroy --auto-approve

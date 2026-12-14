@@ -1,0 +1,35 @@
+bundle:
+  name: drift-vs-index-orphaned-schema-$UNIQUE_NAME
+  engine: direct
+
+sync:
+  paths: []
+
+resources:
+  schemas:
+    parent:
+      catalog_name: main
+      name: vs_schema_$UNIQUE_NAME
+  registered_models:
+    model:
+      catalog_name: main
+      schema_name: vs_schema_$UNIQUE_NAME
+      name: mymodel
+      lifecycle:
+        depends_on:
+          - resource: schemas.parent
+  vector_search_endpoints:
+    endpoint:
+      name: vs-endpoint-$UNIQUE_NAME
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    index:
+      name: main.${resources.schemas.parent.name}.myindex
+      endpoint_name: ${resources.vector_search_endpoints.endpoint.name}
+      primary_key: id
+      index_type: DIRECT_ACCESS
+      direct_access_index_spec:
+        schema_json: '{"id":"integer","vector":"array<float>"}'
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768

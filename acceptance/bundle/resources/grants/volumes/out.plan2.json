@@ -22,6 +22,10 @@
         {
           "node": "resources.schemas.grants_schema",
           "label": "${resources.schemas.grants_schema.name}"
+        },
+        {
+          "node": "resources.schemas.grants_schema",
+          "label": "parent:schema_name"
         }
       ],
       "action": "skip",

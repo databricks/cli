@@ -19,6 +19,10 @@ ignore_remote_changes:
     reason: output_only
   - field: aliases[*].model_name
     reason: output_only
+parent_resources:
+  - resource_type: schemas
+    field: schema_name
+    id_prefix: true
 parent_id_fields:
   - field: catalog_name
     reason: parent

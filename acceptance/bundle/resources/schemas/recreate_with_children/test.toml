@@ -1,0 +1,7 @@
+Cloud = false
+EnvMatrix.READPLAN = ["", "1"]
+Ignore = [".databricks", ".gitignore"]
+
+[[Repls]]
+Old = ' --plan .databricks/plan.json'
+New = ''

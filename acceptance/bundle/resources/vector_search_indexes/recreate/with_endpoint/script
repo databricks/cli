@@ -8,11 +8,11 @@ trap cleanup EXIT
 title "Initial deployment with STANDARD endpoint_type"
 trace $CLI bundle deploy
 
-title "Change endpoint_type (recreates endpoint; index recreate cascade is not yet implemented)"
+title "Change endpoint_type and recreate the endpoint and index together"
 trace update_file.py databricks.yml "endpoint_type: STANDARD" "endpoint_type: STORAGE_OPTIMIZED"
 
-trace $CLI bundle plan
-trace $CLI bundle plan --output json | nostamp
+trace $CLI bundle plan --select vector_search_endpoints.my_endpoint
+trace $CLI bundle plan --select vector_search_endpoints.my_endpoint --output json | plan_filter.py
 trace $CLI bundle deploy --auto-approve
 
 # Verify final state of both resources.
@@ -21,6 +21,5 @@ index_name="main.default.vs_index_${UNIQUE_NAME}"
 trace $CLI vector-search-endpoints get-endpoint "${endpoint_name}" | jq '{name, endpoint_type}'
 trace $CLI vector-search-indexes get-index "${index_name}" | jq '{name, endpoint_name, index_type, primary_key}'
 
-title "Re-plan exposes the leftover drift: the index still points at the old endpoint UUID"
+title "One deployment converges both resources"
 trace $CLI bundle plan
-trace $CLI bundle deploy --auto-approve

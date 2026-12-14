@@ -1,4 +1,2 @@
 RecordRequests = false
 Cloud = false
-
-Badness = "Recreating a vector_search_endpoint does not cascade to its dependent vector_search_indexes: the deploy recreates only the endpoint and leaves the index attached to the old endpoint UUID, so a second deploy is needed to recreate the index. The first deploy should recreate the index together with its endpoint."

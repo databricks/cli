@@ -1,3 +1,9 @@
+parent_resources:
+  - resource_type: schemas
+    field: name
+    id_prefix: true
+  - resource_type: vector_search_endpoints
+    field: endpoint_name
 provided_id_fields:
   - field: name
     reason: id_field

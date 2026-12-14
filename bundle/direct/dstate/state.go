@@ -321,6 +321,9 @@ func NewDatabase(lineage string, serial int) Database {
 // SaveState records the resource's state after an operation was applied to it.
 func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, state any, dependsOn []deployplan.DependsOnEntry) error {
 	db.AssertOpenedForWrite()
+	if err := deployplan.ValidatePersistentDependencies(dependsOn); err != nil {
+		return fmt.Errorf("saving %s: %w", key, err)
+	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -609,6 +612,11 @@ func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode M
 		if err := json.Unmarshal(data, &db.Data); err != nil {
 			return err
 		}
+		for key, entry := range db.Data.State {
+			if err := deployplan.ValidatePersistentDependencies(entry.DependsOn); err != nil {
+				return fmt.Errorf("reading %s: %w", key, err)
+			}
+		}
 	}
 
 	if err := migrateState(&db.Data); err != nil {
@@ -806,6 +814,11 @@ func (db *DeploymentState) mergeWalIntoState(ctx context.Context) (bool, error) 
 				log.Warnf(ctx, "Skipping corrupted WAL entry at %s:%d: %v", walPath, lineNumber, err)
 				corruptedLines = append(corruptedLines, append([]byte(nil), line...))
 				continue
+			}
+			if entry.Value != nil {
+				if err := deployplan.ValidatePersistentDependencies(entry.Value.DependsOn); err != nil {
+					return false, fmt.Errorf("invalid WAL entry %s:%d: %w", walPath, lineNumber, err)
+				}
 			}
 			if db.Data.State == nil {
 				db.Data.State = make(map[string]ResourceEntry)

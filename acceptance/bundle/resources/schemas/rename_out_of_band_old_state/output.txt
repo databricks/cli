@@ -55,6 +55,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
       {
         "node": "resources.schemas.schema1",
         "label": "${resources.schemas.schema1.name}"
+      },
+      {
+        "node": "resources.schemas.schema1",
+        "label": "parent:schema_name"
       }
     ],
     "action": "update",
@@ -161,6 +165,10 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
       {
         "node": "resources.schemas.schema1",
         "label": "${resources.schemas.schema1.name}"
+      },
+      {
+        "node": "resources.schemas.schema1",
+        "label": "parent:schema_name"
       }
     ],
     "action": "update_id",
