@@ -166,7 +166,7 @@ func TestExecuteAndPollFailsDuringPolling(t *testing.T) {
 	assert.Contains(t, err.Error(), "RESOURCE_EXHAUSTED")
 }
 
-func TestExecuteAndPollCancelledContextCallsCancelExecution(t *testing.T) {
+func TestExecuteAndPollCanceledContextCallsCancelExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	mockAPI := mocksql.NewMockStatementExecutionInterface(t)
 
@@ -175,8 +175,8 @@ func TestExecuteAndPollCancelledContextCallsCancelExecution(t *testing.T) {
 		Status:      &sql.StatementStatus{State: sql.StatementStatePending},
 	}, nil)
 
-	// CancelExecution must be called when context is cancelled (not just on
-	// signal). Assert the RPC's own ctx is NOT cancelled, otherwise the SDK
+	// CancelExecution must be called when context is canceled (not just on
+	// signal). Assert the RPC's own ctx is NOT canceled, otherwise the SDK
 	// would short-circuit on ctx.Err() and never reach the warehouse.
 	mockAPI.EXPECT().CancelExecution(mock.MatchedBy(func(c context.Context) bool {
 		return c.Err() == nil
@@ -214,7 +214,7 @@ func TestPresentQueryError(t *testing.T) {
 
 	err = presentQueryError(&sqlexec.StatementError{State: sql.StatementStateCanceled})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "cancelled")
+	assert.Contains(t, err.Error(), "canceled")
 
 	err = presentQueryError(&sqlexec.StatementError{State: sql.StatementStateClosed})
 	require.Error(t, err)

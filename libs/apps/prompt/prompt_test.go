@@ -138,7 +138,7 @@ func TestRunWithSpinnerCtx(t *testing.T) {
 		assert.Equal(t, expectedErr, err)
 	})
 
-	t.Run("context cancelled", func(t *testing.T) {
+	t.Run("context canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 		actionStarted := make(chan struct{})
 		actionDone := make(chan struct{})
@@ -554,4 +554,9 @@ func TestListSystemAIModelServicesWithoutAccess(t *testing.T) {
 	f, err := listSystemAIModelServices(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []ListItem{{ID: browseCatalogsID, Label: "Browse other catalogs..."}}, f.Items)
+}
+
+func TestAppkitThemeDimmedButtonFollowsBackground(t *testing.T) {
+	assert.Equal(t, colorDimmedDark, appkitStyles(true).Focused.BlurredButton.GetForeground())
+	assert.Equal(t, colorDimmedLight, appkitStyles(false).Focused.BlurredButton.GetForeground())
 }

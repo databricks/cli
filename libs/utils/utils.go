@@ -6,7 +6,7 @@ import (
 
 // FilterFields creates a new slice with fields present only in the provided type,
 // excluding any fields specified in the excludeFields list.
-// We must use that when copying structs because JSON marshaller in SDK crashes if it sees unknown field.
+// We must use that when copying structs because JSON marshaler in SDK crashes if it sees unknown field.
 func FilterFields[T any](fields []string, excludeFields ...string) []string {
 	var result []string
 	typeOfT := reflect.TypeFor[T]()

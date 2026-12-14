@@ -209,3 +209,11 @@ func TestStripFrontmatter(t *testing.T) {
 		})
 	}
 }
+
+func TestQuickstartForInteractiveAitoolsLine(t *testing.T) {
+	assert.Contains(t, quickstartFor(true, false, true), "databricks aitools install")
+	out := quickstartFor(true, false, false)
+	assert.NotContains(t, out, "aitools install")
+	assert.Contains(t, out, "## Where to go next")
+	assert.Contains(t, out, "Full docs:")
+}

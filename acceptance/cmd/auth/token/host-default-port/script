@@ -1,0 +1,66 @@
+sethome "./home"
+unset DATABRICKS_HOST
+unset DATABRICKS_TOKEN
+unset DATABRICKS_CONFIG_PROFILE
+
+# The token is cached under the profile name, so `auth token --host` finds it
+# only if the host resolves to that profile.
+mkdir -p "./home/.databricks"
+cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
+{
+  "version": 1,
+  "tokens": {
+    "port-profile": {
+      "access_token": "port-profile-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+
+title "profile host has the default port, --host does not"
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[port-profile]
+host = https://port.test:443
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host https://port.test | jq -r .access_token
+
+title "--host has the default port, profile host does not"
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[port-profile]
+host = https://port.test
+auth_type = databricks-cli
+ENDCFG
+trace $CLI auth token --host https://port.test:443 | jq -r .access_token
+
+title "profiles differ only by the default port: each --host picks the one spelled like it"
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[prod]
+host = https://port.test
+auth_type = databricks-cli
+
+[dev]
+host = https://port.test:443
+auth_type = databricks-cli
+ENDCFG
+cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
+{
+  "version": 1,
+  "tokens": {
+    "prod": {
+      "access_token": "prod-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    },
+    "dev": {
+      "access_token": "dev-token",
+      "token_type": "Bearer",
+      "expiry": "2099-01-01T00:00:00Z"
+    }
+  }
+}
+ENDCACHE
+trace $CLI auth token --host https://port.test | jq -r .access_token
+trace $CLI auth token --host https://port.test:443 | jq -r .access_token

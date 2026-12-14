@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -292,4 +293,45 @@ func TestIsLegacyVariableOverrideDef(t *testing.T) {
 
 func TestVariableDefinitionKeys(t *testing.T) {
 	assert.ElementsMatch(t, []string{"type", "default", "description", "sensitive", "value", "lookup"}, variableDefinitionKeys())
+}
+
+func TestLoadFromBytesKeepsDuplicateKeyWarningOnError(t *testing.T) {
+	const duplicate = "bundle:\n  name: a\n  name: b\n"
+	tests := []struct {
+		name  string
+		input string
+		error string
+	}{
+		{
+			name:  "scalar targets",
+			input: duplicate + "targets: foo\n",
+			error: "expected map, found string",
+		},
+		{
+			name:  "duplicate merge key",
+			input: duplicate + "x: &x {a: 1}\ny:\n  <<: *x\n  <<: *x\n",
+			error: "duplicate YAML merge key",
+		},
+		{
+			name:  "invalid key",
+			input: duplicate + "tags: {7: x}\n",
+			error: "invalid key tag: !!int",
+		},
+		{
+			name:  "rewrite of target variables",
+			input: duplicate + "targets:\n  dev:\n    variables: foo\n",
+			error: "failed to rewrite",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, diags := LoadFromBytes("databricks.yml", []byte(tc.input))
+			require.ErrorContains(t, diags.Error(), tc.error)
+			var ids []diag.ID
+			for _, d := range diags {
+				ids = append(ids, d.ID)
+			}
+			assert.Contains(t, ids, diag.YAMLDuplicateKey)
+		})
+	}
 }

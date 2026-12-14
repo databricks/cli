@@ -30,6 +30,12 @@ trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment unbind f
 trace jq '{features}' .databricks/bundle/default/resources.json
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 
+title "A first bind on a development target creates the state folder, so the record succeeds"
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deployment bind -t dev foo "$job_id" --auto-approve
+trace jq '{features}' .databricks/bundle/dev/resources.json
+trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
 title "The service does not serve this workspace: the bind asks, drops the marker, and records nothing"
 # An explicit true on an already unbound resource sets the marker back without binding anything.
 DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle deployment unbind foo > LOG.mark 2>&1

@@ -13,7 +13,7 @@ trap cleanup EXIT
 deploy_dashboard() {
     envsubst < databricks.yml.tmpl > databricks.yml
     envsubst < dashboard.tmpl > dash.lvdash.json
-    trace $CLI bundle plan
+    trace $CLI bundle plan -q
     $CLI bundle plan -o json > tmp.plan.$PAGE_NAME.json
     $CLI bundle deploy $(readplanarg tmp.plan.$PAGE_NAME.json)
     dashboard_id=$($CLI bundle summary --output json | jq -r '.resources.dashboards.my_dashboard.id')
@@ -39,7 +39,7 @@ print_state.py | gron.py | grep serialized_dashboard > out.state.txt
 
 # No-op re-plan: the hash in state compares equal to the config, so the stored hash does not
 # produce a phantom serialized_dashboard update.
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 # Change the serialized_dashboard content - this should trigger an update (not recreate)
 export PAGE_NAME="name2"

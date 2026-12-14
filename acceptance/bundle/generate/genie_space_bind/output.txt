@@ -1,0 +1,10 @@
+
+>>> [CLI] bundle generate genie-space --existing-id [GENIE_SPACE_ID] --key g --bind
+Writing genie space to src/g.geniespace.json
+Writing configuration to resources/g.genie_space.yml
+Successfully bound genie_space with an id '[GENIE_SPACE_ID]'
+
+>>> [CLI] bundle summary -o json
+[GENIE_SPACE_ID]
+
+>>> [CLI] workspace delete /Workspace/Users/[USERNAME]/test-[UNIQUE_NAME] --recursive

@@ -1,11 +1,13 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"time"
 
@@ -26,6 +28,11 @@ import (
 )
 
 const unauthenticatedErrorCode = "UNAUTHENTICATED"
+
+// oauthNotConfiguredCompatSubstring is the text older SDKs look for in an
+// `auth token` error to try their next auth method instead of failing (see
+// loadToken).
+const oauthNotConfiguredCompatSubstring = "databricks OAuth is not configured for this host"
 
 type tokenErrorOutput struct {
 	ErrorCode string `json:"error_code"`
@@ -80,7 +87,7 @@ and secret is not supported.`,
 		})
 		if err != nil {
 			if cmd.Flag("output").Changed && root.OutputType(cmd) == flags.OutputJSON {
-				if _, ok := errors.AsType[*u2m.InvalidRefreshTokenError](err); ok {
+				if u2m.NeedsLogin(err) {
 					if outputErr := writeTokenErrorOutput(cmd.OutOrStdout(), err); outputErr != nil {
 						return outputErr
 					}
@@ -186,13 +193,21 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	// env var. This handles the case where downstream tools (like the Terraform
 	// provider) pass --host but not --profile, while DATABRICKS_CONFIG_PROFILE
 	// is set.
+	profileFromEnv := false
 	if args.profileName == "" {
 		args.profileName = env.Get(ctx, "DATABRICKS_CONFIG_PROFILE")
+		profileFromEnv = args.profileName != ""
 	}
 
 	existingProfile, err := loadProfileByName(ctx, args.profileName, args.profiler)
 	if err != nil {
 		return nil, err
+	}
+
+	if profileFromEnv {
+		if err := envProfileTargetConflict(args.profileName, existingProfile, args.authArguments); err != nil {
+			return nil, err
+		}
 	}
 
 	// When no explicit profile, host, or positional args are provided, attempt to
@@ -236,6 +251,27 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 			return nil, err
 		}
+		// Host discovery fills in the account and workspace IDs that the host
+		// reports, but profiles saved when login could not discover them, or
+		// by hand, record fewer IDs. Such a profile stands for the host's own
+		// workspace, so when the request is for that workspace and no token is
+		// cached under the host key (secure storage never writes one), use the
+		// one U2M workspace profile for the host whose IDs don't conflict, as
+		// for a host URL with ?o=. Otherwise keep the host-key lookup: in
+		// plaintext storage it holds the login token and this lookup refreshes
+		// it there, and older SDKs treat its "not configured" error as "try
+		// the next auth method".
+		if len(matchingProfiles) == 0 && args.authArguments.AccountID != "" && args.authArguments.WorkspaceID != "" {
+			fallback, err := hostProfilesWithoutConflictingIDs(ctx, args.profiler, args.authArguments)
+			if err != nil {
+				return nil, err
+			}
+			// The metadata check goes last: without the cache it is a request.
+			if len(fallback) == 1 && !hasHostKeyToken(args.tokenStore, *args.authArguments) && isHostsOwnWorkspace(args.authArguments) {
+				matchingProfiles = fallback
+			}
+		}
+		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
 		if len(matchingProfiles) > 1 {
 			configPath, _ := args.profiler.GetPath(ctx)
 			if configPath == "" {
@@ -318,7 +354,6 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			// this host" present in the error for backwards compatibility.
 			//
 			// This is captured in an acceptance test under "cmd/auth/token".
-			const compatSubstring = "databricks OAuth is not configured for this host"
 			// When storage's notFoundHintCache wrapped the ErrNotFound with
 			// an actionable hint (e.g. the post-upgrade "stored credentials
 			// from older CLI versions are no longer used; run `databricks
@@ -327,9 +362,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 			// this issue" trailer. The hint is more specific and avoids
 			// users reporting expected post-upgrade behavior as a bug.
 			if hint := storage.HintForNotFound(err); hint != "" {
-				return nil, fmt.Errorf("cache: %s. %s", compatSubstring, hint)
+				return nil, auth.WithMessage(err, fmt.Sprintf("cache: %s. %s", oauthNotConfiguredCompatSubstring, hint))
 			}
-			err = errors.New("cache: " + compatSubstring)
+			err = auth.WithMessage(err, "cache: "+oauthNotConfiguredCompatSubstring)
 		}
 		if rewritten, rewrittenErr := auth.RewriteAuthError(ctx, args.authArguments.Host, args.authArguments.AccountID, args.profileName, err); rewritten {
 			return nil, rewrittenErr
@@ -338,6 +373,165 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, fmt.Errorf("%w. %s", err, helpMsg)
 	}
 	return t, nil
+}
+
+// envProfileTargetConflict reports an error when the profile named by
+// DATABRICKS_CONFIG_PROFILE is for another host or account than the one the
+// command names. Without it, the env profile's token would be returned for a
+// target it was not minted for. The --profile flag gets a stricter host check
+// in PreRunE (validateProfileHostConflict) and no account ID check. The error
+// starts with the "not configured" text, so older SDKs that inherited the env
+// var go on to their next auth method, as they did when the env profile had no
+// token.
+func envProfileTargetConflict(profileName string, p *profile.Profile, authArgs *auth.AuthArguments) error {
+	if authArgs.Host != "" && profileHostConflicts(p, authArgs.Host) {
+		return fmt.Errorf("%s: DATABRICKS_CONFIG_PROFILE %q has host %q, which conflicts with host %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
+			oauthNotConfiguredCompatSubstring, profileName, p.Host, authArgs.Host)
+	}
+	// The account ID can also come from ?a= in the host, as normalizeLoginHost
+	// reads it later; --account-id takes precedence there too.
+	accountID := authArgs.AccountID
+	if accountID == "" {
+		if params, err := parseLoginHost(authArgs.Host); err == nil {
+			accountID = params.AccountID
+		}
+	}
+	if p != nil && p.AccountID != "" && accountID != "" && p.AccountID != accountID {
+		return fmt.Errorf("%s: DATABRICKS_CONFIG_PROFILE %q has account_id %q, which conflicts with account ID %q. Unset DATABRICKS_CONFIG_PROFILE or use --profile to select a profile",
+			oauthNotConfiguredCompatSubstring, profileName, p.AccountID, accountID)
+	}
+	return nil
+}
+
+// profileHostConflicts reports whether p is a profile for a host other than
+// host. Hosts compare as the profile matchers compare them
+// (profile.CanonicalHost), and surrounding spaces (login trims them) and letter
+// case (host names are case-insensitive) are ignored. The --profile check is
+// stricter because login shares it and must not save another spelling of the
+// profile's host; auth token saves nothing, so an equivalent spelling is not a
+// conflict. A missing profile or one without a host does not conflict.
+func profileHostConflicts(p *profile.Profile, host string) bool {
+	if p == nil || p.Host == "" {
+		return false
+	}
+	profileHost := profile.CanonicalHost(strings.TrimSpace(p.Host))
+	return !strings.EqualFold(profileHost, profile.CanonicalHost(strings.TrimSpace(host)))
+}
+
+// isHostsOwnWorkspace reports whether the request's account and workspace IDs
+// are the ones the host's metadata reports, wherever they came from (flags,
+// the host URL, the environment, the host prompt or discovery). The metadata
+// is usually cached from the discovery that already ran for this host.
+func isHostsOwnWorkspace(a *auth.AuthArguments) bool {
+	cfg := &config.Config{
+		Host:               a.Host,
+		DiscoveryURL:       a.DiscoveryURL,
+		HTTPTimeoutSeconds: 5,
+		// Leave out the environment: only the metadata may fill in the IDs.
+		Loaders: []config.Loader{noConfigLoader{}},
+	}
+	if err := cfg.EnsureResolved(); err != nil {
+		return false
+	}
+	return cfg.AccountID == a.AccountID && cfg.WorkspaceID == a.WorkspaceID
+}
+
+// noConfigLoader sets no config attributes. EnsureResolved replaces an empty
+// Loaders with the environment and config file loaders, so a nil Loaders
+// would let DATABRICKS_ACCOUNT_ID or a profile fill in the IDs.
+type noConfigLoader struct{}
+
+func (noConfigLoader) Name() string { return "none" }
+
+func (noConfigLoader) Configure(*config.Config) error { return nil }
+
+// hostProfilesWithoutConflictingIDs returns the U2M workspace profiles for the
+// host whose IDs, from their fields or their host URL, are unset or equal to
+// the request's. As in resolveHostToProfile, the ones spelled like the host
+// win, then the ones that record the request's IDs win over the ones that
+// don't.
+func hostProfilesWithoutConflictingIDs(ctx context.Context, profiler profile.Profiler, a *auth.AuthArguments) (profile.Profiles, error) {
+	matchHost := profile.WithHost(a.Host)
+	profiles, err := profiler.LoadProfiles(ctx, func(p profile.Profile) bool {
+		return p.AuthType == authTypeDatabricksCLI && !p.HasClientCredentials && matchHost(p) && isWorkspaceProfileFor(p, a)
+	})
+	if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
+		return nil, err
+	}
+	profiles = profile.PreferSameHostSpelling(profiles, a.Host)
+
+	// Rank by the IDs in the hosts as login reads them, as the candidates
+	// were checked, but return the profiles as loaded.
+	trimmed := make(profile.Profiles, len(profiles))
+	for i, p := range profiles {
+		p.Host = trimLoginHost(p.Host)
+		trimmed[i] = p
+	}
+	ranked := filterByHostParams(trimmed, auth.HostParams{AccountID: a.AccountID, WorkspaceID: a.WorkspaceID})
+	keep := profile.MatchProfileNames(ranked.Names()...)
+	var result profile.Profiles
+	for _, p := range profiles {
+		if keep(p) {
+			result = append(result, p)
+		}
+	}
+	return result, nil
+}
+
+// isWorkspaceProfileFor reports whether p can be the profile of the request's
+// workspace. An account profile (workspace_id = none, or an account_id
+// without a workspace ID) is not, nor is one that records another workspace
+// or account in its fields or its host URL; a workspace ID of the other kind
+// (connection-style or numeric) counts as another workspace. The host URL is
+// read as login reads it, and a workspace ID in it that login can't parse
+// counts as another workspace too.
+func isWorkspaceProfileFor(p profile.Profile, a *auth.AuthArguments) bool {
+	fromHost, err := parseLoginHost(p.Host)
+	if err != nil || hasUnparsedWorkspaceID(p.Host, fromHost) {
+		return false
+	}
+	for _, id := range []string{p.WorkspaceID, fromHost.WorkspaceID} {
+		if id != "" && id != a.WorkspaceID {
+			return false
+		}
+	}
+	for _, id := range []string{p.AccountID, fromHost.AccountID} {
+		if id != "" && id != a.AccountID {
+			return false
+		}
+	}
+	return cmp.Or(p.WorkspaceID, fromHost.WorkspaceID) != "" || cmp.Or(p.AccountID, fromHost.AccountID) == ""
+}
+
+// hasUnparsedWorkspaceID reports whether host names a workspace in its query
+// that ExtractHostQueryParams dropped, such as a non-numeric ?o=, or has a
+// query that can't be parsed at all.
+func hasUnparsedWorkspaceID(host string, parsed auth.HostParams) bool {
+	if parsed.WorkspaceID != "" {
+		return false
+	}
+	u, err := url.Parse(trimLoginHost(host))
+	if err != nil {
+		return true
+	}
+	// URL.Query drops pairs with invalid escaping, such as ?o=%zz.
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return true
+	}
+	return q.Get("o") != "" || q.Get("w") != "" || q.Get("workspace_id") != ""
+}
+
+// hasHostKeyToken reports whether the store may have a token under the key
+// that the lookup without a profile uses. Only a not-found answer counts as
+// none: on another error the host-key lookup runs and reports it.
+func hasHostKeyToken(store storage.Store, a auth.AuthArguments) bool {
+	oauthArgument, err := a.ToOAuthArgument()
+	if err != nil {
+		return false
+	}
+	_, err = store.Lookup(oauthArgument.GetCacheKey())
+	return !errors.Is(err, storage.ErrNotFound)
 }
 
 // resolveNoArgsToken resolves a profile or host when `auth token` is invoked

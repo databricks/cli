@@ -78,7 +78,8 @@ func fetchRepositoryInfoFromWorkspace(ctx context.Context, path string, w *datab
 
 // FetchRepositoryInfoAPI reads Workspace Git metadata, the primary source on a Runtime.
 // It is exported so `bundle debug fetch-repository-info --workspace-api` can use this backend
-// off Runtime; normal commands call FetchRepositoryInfo.
+// off Runtime, and for callers that care only about Workspace Git folders; other commands
+// call FetchRepositoryInfo.
 //
 // A path that does not exist is reported as fs.ErrNotExist; callers that treat
 // that as "no repository here" must normalize it the way FetchRepositoryInfo does.

@@ -71,8 +71,7 @@ func exportObject(objectPath string, entry FileEntry, format workspace.ExportFor
 		return entry.Data, Response{}
 	}
 
-	// Use the check that made the import store this body as a Jupyter notebook.
-	_, isJupyter := detectJupyterNotebook(objectPath+".ipynb", entry.Data)
+	isJupyter := entry.exportFormat == workspace.ExportFormatJupyter
 	if format == workspace.ExportFormatJupyter {
 		if isJupyter {
 			return normalizeJupyter(entry.Data, jupyterContentLanguage(entry.Data)), Response{}
@@ -90,10 +89,14 @@ func exportObject(objectPath string, entry FileEntry, format workspace.ExportFor
 		return entry.Data, Response{}
 	}
 	if isJupyter {
-		if source, ok := jupyterToSource(entry.Data, jupyterContentLanguage(entry.Data)); ok {
-			return source, Response{}
+		source, ok := jupyterToSource(entry.Data, jupyterContentLanguage(entry.Data))
+		if !ok {
+			return nil, Response{
+				StatusCode: http.StatusInternalServerError,
+				Body:       fmt.Sprintf("internal error: The test server can't convert the cells of the Jupyter notebook at %s to SOURCE.", objectPath),
+			}
 		}
-		return entry.Data, Response{}
+		return source, Response{}
 	}
 	// The real export starts a source notebook with the header line, also
 	// when the notebook was imported without one.

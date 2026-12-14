@@ -1,0 +1,46 @@
+sethome "./home"
+
+# The host-keyed cache entries keep the port as written, so "with-port" and
+# "without-port" don't share one even though both profiles match the same host.
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[with-port]
+host = https://accounts.port.test:443
+account_id = abc
+auth_type = databricks-cli
+
+[without-port]
+host = https://accounts.port.test
+account_id = abc
+auth_type = databricks-cli
+ENDCFG
+
+mkdir -p "./home/.databricks"
+cat > "./home/.databricks/token-cache.json" <<'ENDCACHE'
+{
+  "version": 1,
+  "tokens": {
+    "with-port": {
+      "access_token": "with-port-token",
+      "token_type": "Bearer"
+    },
+    "without-port": {
+      "access_token": "without-port-token",
+      "token_type": "Bearer"
+    },
+    "https://accounts.port.test:443/oidc/accounts/abc": {
+      "access_token": "with-port-host-token",
+      "token_type": "Bearer"
+    },
+    "https://accounts.port.test/oidc/accounts/abc": {
+      "access_token": "without-port-host-token",
+      "token_type": "Bearer"
+    }
+  }
+}
+ENDCACHE
+
+title "Logout with-port"
+trace $CLI auth logout --profile with-port --auto-approve
+
+title "Token cache keys after logout: with-port and its host key removed"
+jq -S '.tokens | keys' "./home/.databricks/token-cache.json"

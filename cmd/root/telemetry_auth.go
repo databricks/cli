@@ -15,7 +15,8 @@ import (
 // TelemetryAuthBudget bounds how long after its start a command waits for the
 // background auth resolution its telemetry upload needs. A resolution still
 // unfinished when the run ends and the budget has passed drops the events.
-// Matches the upload's own default timeout. A run waits only once its command
+// Matches the upload's own default timeout. A command can set a shorter one
+// with TelemetryAuth.Budget. A run waits only once its command
 // asks for it (TelemetryAuth.WaitAtExit).
 var TelemetryAuthBudget = 3 * time.Second
 
@@ -30,23 +31,32 @@ type TelemetryAuth struct {
 	pending *PendingAuth
 
 	// WaitAtExit is whether the end of the run waits for an unfinished
-	// resolution (within TelemetryAuthBudget). False by default: the
+	// resolution (within the budget). False by default: the
 	// telemetry uploads only if the resolution has already finished, so a run
 	// that ends early stays instant. RunE sets it once the run has gone far
 	// enough to be worth the wait.
 	WaitAtExit bool
+
+	// Budget is the wait budget of this command, or TelemetryAuthBudget when
+	// zero. It counts from PreRunE, where the resolution starts, not from the
+	// end of the run. Set it before the command runs.
+	Budget time.Duration
 }
 
 // WithTelemetryAuth makes cmd resolve auth best-effort so its telemetry can
 // upload at exit: PreRunE starts the resolution in the background, and RunE's
 // wrapper uses it if it has finished, or waits for it within
-// TelemetryAuthBudget once RunE sets WaitAtExit on the returned value. Nothing
+// its budget (TelemetryAuth.Budget, else TelemetryAuthBudget) once RunE sets WaitAtExit on the returned value. Nothing
 // is resolved when telemetry is disabled. The command never fails or prompts
 // because of it.
 func WithTelemetryAuth(cmd *cobra.Command) *TelemetryAuth {
 	auth := &TelemetryAuth{}
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		auth.pending = startTelemetryAuth(cmd, args)
+		budget := TelemetryAuthBudget
+		if auth.Budget > 0 {
+			budget = auth.Budget
+		}
+		auth.pending = startTelemetryAuth(cmd, args, budget)
 		return nil
 	}
 	runE := cmd.RunE
@@ -72,7 +82,7 @@ type PendingAuth struct {
 // output and prompts. It never refreshes an OAuth token (SkipTokenRefresh),
 // as the command may exit before a refresh finishes; an expired cached token
 // fails the resolution and drops the events.
-func startTelemetryAuth(cmd *cobra.Command, args []string) *PendingAuth {
+func startTelemetryAuth(cmd *cobra.Command, args []string, budget time.Duration) *PendingAuth {
 	ctx := cmd.Context()
 	if telemetry.Disabled(ctx) {
 		return nil
@@ -82,7 +92,7 @@ func startTelemetryAuth(cmd *cobra.Command, args []string) *PendingAuth {
 	shadow.Flags().AddFlagSet(cmd.Flags())
 	shadow.SetContext(SkipTokenRefresh(SkipLoadBundle(SkipPrompt(sctx))))
 
-	p := &PendingAuth{Done: make(chan struct{}), Deadline: time.Now().Add(TelemetryAuthBudget)}
+	p := &PendingAuth{Done: make(chan struct{}), Deadline: time.Now().Add(budget)}
 	resolve := TelemetryAuthResolver
 	go func() {
 		defer close(p.Done)
@@ -119,7 +129,7 @@ func (p *PendingAuth) apply(cmd *cobra.Command, wait bool) {
 		return
 	}
 	if wait && !p.Wait() {
-		log.Debugf(cmd.Context(), "auth for telemetry not resolved within %s; not uploading telemetry", TelemetryAuthBudget)
+		log.Debugf(cmd.Context(), "auth for telemetry not resolved by %s; not uploading telemetry", p.Deadline.Format(time.RFC3339Nano))
 		return
 	}
 	if p.Cfg != nil {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"time"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 
@@ -15,11 +16,17 @@ import (
 	"golang.org/x/mod/semver"
 )
 
+// telemetryAuthBudget favors prompt skills calls over telemetry from slow auth.
+// Cold host-metadata lookups or credential helpers that exceed it lose their
+// event; a canceled lookup also leaves the metadata cache cold for the next run.
+// It bounds only auth, not the subsequent telemetry upload.
+const telemetryAuthBudget = 500 * time.Millisecond
+
 // recordRuns logs one SkillsCommandEvent per run of each command in the group, and resolves the upload's auth in the
 // background, as aitools does. It is best effort: it never fails, prompts or changes output or exit codes.
 func recordRuns(group *cobra.Command) {
 	for _, c := range group.Commands() {
-		command := commandType(c.Name())
+		name := c.Name()
 		run := c.RunE
 		var auth *root.TelemetryAuth
 		c.RunE = func(cmd *cobra.Command, args []string) error {
@@ -29,7 +36,7 @@ func recordRuns(group *cobra.Command) {
 			ctx, rec := libskills.WithRecord(cmd.Context())
 			cmd.SetContext(ctx)
 			err := run(cmd, args)
-			logEvent(cmd, command, rec, err)
+			logEvent(cmd, eventCommand(name, args), rec, err)
 			// Only a run whose source resolved waits up to the auth budget for the upload's auth, as install
 			// does. A run that failed before any source (no source, blank word) exits at once.
 			auth.WaitAtExit = rec.Origin != ""
@@ -37,7 +44,19 @@ func recordRuns(group *cobra.Command) {
 		}
 		// Wrapped last, so its wrapper runs outside ours and sees WaitAtExit after the run.
 		auth = root.WithTelemetryAuth(c)
+		auth.Budget = telemetryAuthBudget
 	}
+}
+
+// eventCommand returns the command type of one run. A `read` that names a file
+// is a read-file run, so the event counts the file reads apart from the skill reads.
+func eventCommand(name string, args []string) protos.SkillsCommand {
+	if name == "read" {
+		if _, _, ok := readFileArgs(args); ok {
+			return protos.SkillsCommandReadFile
+		}
+	}
+	return commandType(name)
 }
 
 func commandType(name string) protos.SkillsCommand {
@@ -105,7 +124,7 @@ func errorCategory(err error) protos.SkillsErrorCategory {
 		return protos.SkillsErrorCategoryFileNotFound
 	case errors.Is(err, fs.ErrPermission):
 		return protos.SkillsErrorCategoryPermissionDenied
-	case errors.Is(err, libskills.ErrNoSource), errors.Is(err, libskills.ErrSourceUnreachable):
+	case errors.Is(err, libskills.ErrSourceUnreachable):
 		return protos.SkillsErrorCategorySourceUnavailable
 	case errors.Is(err, libskills.ErrUnsafeManifestPath), errors.Is(err, libskills.ErrManifestTooLarge), syntax, typed:
 		return protos.SkillsErrorCategoryCatalogInvalid

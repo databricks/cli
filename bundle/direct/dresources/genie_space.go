@@ -58,7 +58,7 @@ func (r *ResourceGenieSpace) DoRead(ctx context.Context, id string) (*resources.
 
 // prepareGenieSpaceRequest returns the serialized_space body to send to the API.
 // ConfigureGenieSpaceSerializedSpace normalizes serialized_space to a JSON string
-// (read from file_path, or marshalled from inline YAML) before the deploy engine
+// (read from file_path, or marshaled from inline YAML) before the deploy engine
 // runs, so the value is always a string or unset by this point.
 func prepareGenieSpaceRequest(config *resources.GenieSpaceConfig) (string, error) {
 	switch v := config.SerializedSpace.(type) {

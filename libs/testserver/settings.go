@@ -53,7 +53,7 @@ func (s *FakeWorkspace) WorkspaceSettingPatch(req Request) Response {
 	defer s.LockUnlock()()
 
 	setting.Name = req.Vars["name"]
-	// Account-level values are not modelled, so the workspace value is the effective one.
+	// Account-level values are not modeled, so the workspace value is the effective one.
 	setting.EffectiveBooleanVal = setting.BooleanVal
 	s.WorkspaceSettings[setting.Name] = setting
 	return Response{Body: setting}

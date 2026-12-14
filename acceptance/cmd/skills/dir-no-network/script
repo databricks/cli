@@ -1,0 +1,11 @@
+export DATABRICKS_SKILLS_DIR=$TESTDIR/../release
+
+title "A skills folder is read without any network call"
+trace $CLI skills list > /dev/null
+trace $CLI skills read demo-skill > /dev/null
+# The recorded requests are in $OUT_REQUESTS, which is absent when the server saw
+# no request at all.
+if [ -f "$OUT_REQUESTS" ]; then
+    trace print_requests.py --get '^//telemetry-ext' '^//.well-known'
+fi
+echo "No skills request reached the server"

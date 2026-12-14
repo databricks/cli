@@ -1,0 +1,60 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+sync() {
+  $CLI bundle config-remote-sync -o json > tmp.json
+  trace jq '{status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))}' tmp.json
+  cp databricks.yml databricks.yml.backup
+  $CLI bundle config-remote-sync --save > /dev/null
+  trace diff.py databricks.yml.backup databricks.yml
+  rm databricks.yml.backup tmp.json
+}
+
+$CLI bundle deploy
+job_id="$(read_id.py my_job)"
+
+title "Remove the first trigger in the UI"
+edit_resource.py jobs $job_id <<EOF2
+r["triggers"].pop(0)
+EOF2
+
+title "Sync removes the first trigger and keeps the others' conditions as the file writes them"
+sync
+
+$CLI bundle deploy
+
+title "Add a trigger in the UI"
+edit_resource.py jobs $job_id <<EOF2
+r["triggers"].append({"table_update": {"table_names": ["main.default.fourth"], "condition": "ANY_UPDATED"}})
+EOF2
+
+title "Sync adds it without the condition the Jobs API does not return"
+sync
+
+title "Deploy and plan again"
+$CLI bundle deploy
+trace $CLI bundle plan
+
+title "Add a trigger before an existing one in the UI"
+edit_resource.py jobs $job_id <<EOF2
+r["triggers"].insert(1, {"table_update": {"table_names": ["main.default.fifth"], "condition": "ANY_UPDATED"}})
+EOF2
+
+title "Sync adds it before that trigger and keeps the others' conditions"
+sync
+trace cat databricks.yml
+
+$CLI bundle deploy
+
+title "Remove a trigger and change another one's table in the UI"
+edit_resource.py jobs $job_id <<EOF2
+r["triggers"].pop(0)
+r["triggers"][-1]["table_update"]["table_names"] = ["main.default.renamed"]
+EOF2
+
+title "A trigger has no name, so which one was removed cannot be told and the list is left whole"
+sync

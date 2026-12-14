@@ -445,10 +445,10 @@ func newUpdateSecret() *cobra.Command {
       **catalog_name.schema_name.secret_name**).
     UPDATE_MASK: The field mask specifying which fields of the secret to update. - If
       **update_mask** is **"*"**, all fields specified in **secret** are
-      updated. - If **update_mask** specifies one or more fields, only those
-      fields are updated. Each specified field must be set in **secret**.
-      Supported fields: **value**, **comment**, **owner**, **expire_time**. To
-      change the secret name, delete and recreate the secret.
+      updated. - To update individual fields, list them in **update_mask** and
+      supply their values in **secret**. Supported fields: **value**,
+      **comment**, **owner**, **expire_time**. To change the secret name, delete
+      and recreate the secret.
     NAME: The name of the secret, relative to its parent schema.
     CATALOG_NAME: The name of the catalog where the schema and the secret reside.
     SCHEMA_NAME: The name of the schema where the secret resides.

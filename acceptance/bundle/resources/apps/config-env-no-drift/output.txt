@@ -2,6 +2,7 @@
 === Deploy a started app with config.env entries set via value and value_from
 
 >>> [CLI] bundle deploy
+Bundle "apps-config-env-no-drift" path: /Workspace/Users/[USERNAME]/.bundle/apps-config-env-no-drift/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/apps-config-env-no-drift/default/files...
 ✓ Deployment succeeded
 Created apps.myapp
@@ -47,6 +48,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 update apps.myapp
+  ~ config.env[0].value: "hello" → "goodbye"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

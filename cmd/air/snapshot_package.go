@@ -110,7 +110,7 @@ func createPlainTarball(ctx context.Context, repoPath, outputTarball string, fil
 	return out.Close()
 }
 
-// ctxWriter fails writes once ctx is done, so a cancelled submission (for
+// ctxWriter fails writes once ctx is done, so a canceled submission (for
 // example, one whose config validation failed) stops packaging promptly instead
 // of archiving the whole tree.
 type ctxWriter struct {

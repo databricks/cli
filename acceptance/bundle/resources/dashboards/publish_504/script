@@ -1,0 +1,39 @@
+# dashboards/test.toml sets MSYS_NO_PATHCONV, which keeps Python from finding these helpers on
+# Windows; see the same workaround in acceptance/script.prepare.
+fault.py() { env -u MSYS_NO_PATHCONV "$(type -P fault.py)" "$@"; }
+print_requests.py() { env -u MSYS_NO_PATHCONV "$(type -P print_requests.py)" "$@"; }
+
+# Every publish request carries the configured warehouse and embed_credentials.
+show_requests() {
+  print_requests.py --get //lakeview | jq -r '.method + " " + .path + (if .body.warehouse_id then " warehouse_id=" + .body.warehouse_id + " embed_credentials=" + (.body.embed_credentials | tostring) else "" end)'
+}
+
+title "The publish after the create times out but the dashboard was published: deploy repeats the publish"
+fault.py --after-handler "POST /api/2.0/lakeview/dashboards/*/published" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace show_requests
+trace $CLI bundle plan
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
+title "The publish after the create times out and the dashboard was not published: deploy repeats the publish"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace show_requests
+trace $CLI bundle plan
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"
+
+title "Every publish attempt times out and so does the first cleanup: deploy trashes the dashboard and fails"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
+fault.py --after-handler "DELETE /api/2.0/lakeview/dashboards/*" 504 0 1 DEADLINE_EXCEEDED
+musterr trace $CLI bundle deploy
+trace show_requests
+trace $CLI bundle plan
+rm -f "$OUT_REQUESTS"
+
+title "The next deploy creates the dashboard again"
+trace $CLI bundle deploy
+trace show_requests
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"

@@ -1,9 +1,7 @@
 RecordRequests = true
 
-# Starting warehouses is slow, so run on cloud nightly (CloudSlow) instead of every PR
-# to confirm the real Edit-restarts behaviour without per-PR timeouts. The parent
-# disables Cloud, so re-enable it here alongside CloudSlow.
+# The parent disables Cloud. A serverless warehouse starts in seconds, so this can
+# run on cloud with every PR and check the real Edit-restarts behavior.
 Cloud = true
-CloudSlow = true
 
 Ignore = [".databricks", "databricks.yml"]

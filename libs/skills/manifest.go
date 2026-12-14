@@ -25,9 +25,8 @@ var skillNamePattern = sync.OnceValue(func() *regexp.Regexp {
 })
 
 // IsSkillName reports whether name has the Agent Skills name format: at most
-// MaxSkillNameLength lowercase letters, digits and single hyphens. The installer
-// also rejects Windows device names such as "con"; that check is separate, in
-// the installer, and IsSkillName does not make it.
+// MaxSkillNameLength lowercase letters, digits and single hyphens. It does not
+// check Windows device names such as "con"; SkillNameProblem does.
 func IsSkillName(name string) bool {
 	return len(name) <= MaxSkillNameLength && skillNamePattern().MatchString(name)
 }
@@ -74,8 +73,13 @@ type SkillMeta struct {
 
 	// Commands lists the CLI command groups the skill covers (manifest field
 	// commands). Each entry is a group's path below the root command, such as
-	// "fs" or "bundle deployment"; the match is exact.
+	// "fs" or "bundle deployment". Subcommands inherit it (see CommandSkills).
 	Commands []string `json:"commands,omitempty"`
+
+	// ProjectFiles are globs (path.Match syntax) for files in the working folder
+	// that show the skill applies to the project (manifest field project_files).
+	// See ScanProject.
+	ProjectFiles []string `json:"project_files,omitempty"`
 
 	// SourceName is the upstream skill directory name within RepoDir.
 	// Set during normalization, not from JSON.
@@ -175,4 +179,47 @@ func escapesDir(file string) bool {
 		}
 	}
 	return false
+}
+
+// SkillNameProblem returns why the catalog and the installer both reject a skill
+// name, or "" if they accept it. It is the one place that decides which names
+// those are, so a rule added here reaches the list, the lookups and install.
+func SkillNameProblem(name string) string {
+	if !IsSkillName(name) {
+		return fmt.Sprintf("the name must be at most %d lowercase letters and digits, with single hyphens only between them", MaxSkillNameLength)
+	}
+	if IsWindowsDeviceName(name) {
+		return "the name is a reserved Windows device name"
+	}
+	return ""
+}
+
+// IsWindowsDeviceName reports whether s, in any case, is a name Windows
+// resolves to a device in every directory, as in Go's internal isReservedName.
+func IsWindowsDeviceName(s string) bool {
+	s = strings.ToLower(s)
+	switch s {
+	case "con", "prn", "aux", "nul", "conin$", "conout$":
+		return true
+	}
+	rest, ok := strings.CutPrefix(s, "com")
+	if !ok {
+		rest, ok = strings.CutPrefix(s, "lpt")
+	}
+	if !ok {
+		return false
+	}
+	switch rest {
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9", "\u00b9", "\u00b2", "\u00b3":
+		return true
+	}
+	return false
+}
+
+// IsWindowsDeviceFile reports whether a file or folder name resolves to a
+// Windows device: the name before its first dot, without trailing spaces, is a
+// device name, so "con.txt" is one too.
+func IsWindowsDeviceFile(name string) bool {
+	stem, _, _ := strings.Cut(name, ".")
+	return IsWindowsDeviceName(strings.TrimRight(stem, " "))
 }

@@ -302,13 +302,23 @@ const (
 	// earlier run (for example for another bundle) or written by the user. Every
 	// member of the workspace now resolves against the new pins.
 	WarnUvWorkspaceConstraintsReplaced = "W_UV_WORKSPACE_CONSTRAINTS_REPLACED"
+	// WarnUvMemberConstraintsIgnored: the project is a uv workspace member and its
+	// own pyproject.toml has constraint-dependencies outside the managed block. The
+	// merge keeps them, but uv reads constraint-dependencies only from the workspace
+	// root, so they have no effect.
+	WarnUvMemberConstraintsIgnored = "W_UV_MEMBER_CONSTRAINTS_IGNORED"
+	// WarnUvUserConstraintsReplaced: the project is not a uv workspace member and
+	// its pyproject.toml has constraint-dependencies outside the managed block. A
+	// table cannot hold the key twice, so the managed block replaces them. The
+	// message names the user's pins that the managed list does not hold.
+	WarnUvUserConstraintsReplaced = "W_UV_USER_CONSTRAINTS_REPLACED"
 )
 
 // Result is the full outcome of a sync run and the root of the --json object
 // (spec §6). Field order matches the spec's schema so JSON key order is stable.
 //
 // Phases and Warnings are non-omitempty slices, so they must always be non-nil
-// before marshalling or the --json contract would emit "null" instead of "[]" —
+// before marshaling or the --json contract would emit "null" instead of "[]" —
 // a distinction that trips JSON consumers and golden diffs. Construct a Result
 // with NewResult (or otherwise seed both) rather than a bare Result{} literal.
 type Result struct {

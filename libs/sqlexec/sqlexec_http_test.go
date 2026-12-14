@@ -16,8 +16,8 @@ import (
 // These tests drive the engine through a real SDK client over HTTP against the
 // in-process testserver, with the statement-execution endpoints programmed per
 // test via server.HandleSQL matchers. Unlike the mock-interface unit tests they
-// exercise the full request/response JSON serialization, and unlike the
-// integration tests they are hermetic and run on every PR without a warehouse.
+// exercise the full request/response JSON serialization, and they need no
+// warehouse.
 // newServer returns a testserver with the default handlers installed, which is
 // where the SQL Statement Execution routes live (they delegate to the matchers
 // registered via server.HandleSQL).

@@ -74,7 +74,7 @@ func waitCapped[T any](ctx context.Context, maxWait time.Duration, description s
 	result, err := wait(waitCtx)
 
 	// waitCtx expired but ctx did not: the cap fired rather than the whole deployment being
-	// cancelled, which must keep failing so an interrupt is not swallowed.
+	// canceled, which must keep failing so an interrupt is not swallowed.
 	if err != nil && waitCtx.Err() != nil && ctx.Err() == nil && isWaitTimeout(err) {
 		log.Warnf(ctx, "Stopped waiting for %s after %s (%s); it may still be in progress", description, maxWait, bundleenv.ResourceMaxWaitVariable)
 		var zero T

@@ -17,6 +17,10 @@ from databricks.bundles.schemas._models.privilege_assignment import (
     PrivilegeAssignment,
     PrivilegeAssignmentParam,
 )
+from databricks.bundles.schemas._models.schema_info_schema_secret_storage import (
+    SchemaInfoSchemaSecretStorage,
+    SchemaInfoSchemaSecretStorageParam,
+)
 
 if TYPE_CHECKING:
     from typing_extensions import Self
@@ -61,6 +65,25 @@ class Schema(Resource):
     properties: VariableOrDict[str] = field(default_factory=dict)
     """
     A map of key-value properties attached to the securable.
+    """
+
+    secret_storage: VariableOrOptional[SchemaInfoSchemaSecretStorage] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+    defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create.
+    A full GetSchema returns the external binding or a recorded explicit MANAGED selection.
+    It omits an implicit managed default.
+    
+    On update, omitting this field preserves the binding. An empty object or
+    STORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default.
+    To request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED.
+    Switching from managed to external checks that the schema's secret store is empty.
+    After switching between external connections, earlier imports can remain visible until
+    reconciliation. Switching to managed hides imported Unity Catalog entries. Reads can remove
+    those entries, and remaining entries can prevent switching back. Reimport creates new entries
+    with new IDs, so direct grants must be reapplied. Values remain in the external secret manager.
     """
 
     storage_root: VariableOrOptional[str] = None
@@ -118,6 +141,25 @@ class SchemaDict(TypedDict, total=False):
     properties: VariableOrDict[str]
     """
     A map of key-value properties attached to the securable.
+    """
+
+    secret_storage: VariableOrOptional[SchemaInfoSchemaSecretStorageParam]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Beta] Secret storage for a schema directly under a catalog. Create returns the resolved storage,
+    defaulting to managed when omitted. Nested schemas reject this setting and omit it on Create.
+    A full GetSchema returns the external binding or a recorded explicit MANAGED selection.
+    It omits an implicit managed default.
+    
+    On update, omitting this field preserves the binding. An empty object or
+    STORAGE_TYPE_UNSPECIFIED without a connection name resets storage to the managed default.
+    To request managed storage explicitly, set storage_type to STORAGE_TYPE_MANAGED.
+    Switching from managed to external checks that the schema's secret store is empty.
+    After switching between external connections, earlier imports can remain visible until
+    reconciliation. Switching to managed hides imported Unity Catalog entries. Reads can remove
+    those entries, and remaining entries can prevent switching back. Reimport creates new entries
+    with new IDs, so direct grants must be reapplied. Values remain in the external secret manager.
     """
 
     storage_root: VariableOrOptional[str]

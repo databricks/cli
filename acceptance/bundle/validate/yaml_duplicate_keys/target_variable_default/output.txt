@@ -1,5 +1,11 @@
 
 >>> [CLI] bundle validate -t dev -o json
+Warning: duplicate key "default" (first defined at line 12, column 9); the last value is used
+  at targets.dev.variables.x.default
+  in databricks.yml:13:9
+
+YAML requires keys to be unique. A future release will reject duplicate keys.
+
 {
   "default": "second",
   "value": "second"

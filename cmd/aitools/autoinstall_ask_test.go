@@ -33,13 +33,17 @@ import (
 const unaskedState = `{"id": "treatment-machine"}`
 
 // cursorCard is the card shown above the question for a machine where only
-// Cursor would get the tools.
+// Cursor would get the tools, as plain text. cmdio writes stderr through a
+// writer that re-encodes styles for the terminal's color profile, so the
+// tests compare the output with its escapes stripped and check the styling
+// on its own.
 const cursorCard = "\n" +
-	"  \x1b[36m✦\x1b[0m \x1b[1mMake your coding agents work better with Databricks\x1b[0m\n" +
+	"  ✦ Make your coding agents work better with Databricks\n" +
 	"\n" +
-	"  Install Databricks AI tools for Cursor. They update automatically.\n" +
+	"  Install Databricks AI tools for Cursor.\n" +
 	"\n" +
-	"  To turn off automatic installs and updates: \x1b[1mdatabricks aitools auto-install disable\x1b[0m\n" +
+	"  Skills update automatically. To update plugins, run: databricks aitools update\n" +
+	"  To turn off automatic installs and updates: databricks aitools auto-install disable\n" +
 	"\n"
 
 // installQuestion is the line below the card that takes the answer. It is
@@ -50,17 +54,6 @@ const installQuestion = "  Install? [y/n]: "
 // the tools, as it is shown first: the card and the line that takes the
 // answer.
 const cursorQuestion = cursorCard + installQuestion
-
-// plainCursorQuestion is cursorQuestion without styling: the card is plain
-// when stdout is redirected, as the colour helpers follow stdout.
-const plainCursorQuestion = "\n" +
-	"  ✦ Make your coding agents work better with Databricks\n" +
-	"\n" +
-	"  Install Databricks AI tools for Cursor. They update automatically.\n" +
-	"\n" +
-	"  To turn off automatic installs and updates: databricks aitools auto-install disable\n" +
-	"\n" +
-	installQuestion
 
 // loginTerminal says which streams of a login are not terminals.
 type loginTerminal struct {
@@ -194,12 +187,12 @@ func TestAskAtLogin(t *testing.T) {
 			wantLookups: 1,
 		},
 		{
-			name:        "stdout need not be a terminal",
-			input:       "y\n",
-			term:        loginTerminal{stdoutRedirected: true},
-			wantState:   &autoinstall.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
-			wantAnswer:  autoinstall.ConsentGiven,
-			wantLookups: 1,
+			// A login with stdout redirected or piped is not watched at a
+			// terminal: nothing is asked or recorded, so a later login from a
+			// terminal still asks.
+			name:  "stdout must be a terminal",
+			input: "y\n",
+			term:  loginTerminal{stdoutRedirected: true},
 		},
 		{
 			// The version history does not matter: a "yes" installs on the
@@ -265,19 +258,16 @@ func TestAskAtLogin(t *testing.T) {
 			assert.Empty(t, stdout.String())
 			asked := tc.wantState != nil
 			assert.Equal(t, asked, got.asked)
-			// The card's styling follows stdout, through the colour helpers:
-			// with stdout redirected it is plain.
-			wantQuestion := cursorQuestion
-			if tc.term.stdoutRedirected {
-				wantQuestion = plainCursorQuestion
+			assert.Equal(t, asked, strings.Contains(ansi.Strip(stderr.String()), cursorQuestion), "prompted; stderr: %q", stderr.String())
+			if asked && tc.term == (loginTerminal{}) {
+				assert.Contains(t, stderr.String(), "\x1b[1m", "the card is styled on a terminal")
 			}
-			assert.Equal(t, asked, strings.Contains(stderr.String(), wantQuestion), "prompted; stderr: %q", stderr.String())
 			assert.Equal(t, tc.wantAnswer, got.answer)
 			assert.Equal(t, tc.wantAnswer != autoinstall.ConsentUnknown, got.stored, "the answer is stored")
 			assert.Equal(t, autoinstall.ConsentUnknown, got.previous)
 			assert.Nil(t, got.sig)
 			if tc.wantStderr != "" {
-				assert.Contains(t, stderr.String(), tc.wantStderr)
+				assert.Contains(t, ansi.Strip(stderr.String()), tc.wantStderr)
 			}
 			assert.Equal(t, tc.wantLookups, *lookups, "gate lookups")
 			if asked {
@@ -350,7 +340,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 			got := askAtLogin(ctx, false, "test")
 
 			assert.Equal(t, tc.wantAsked, got.asked)
-			assert.Equal(t, tc.wantAsked, strings.Contains(stderr.String(), cursorQuestion))
+			assert.Equal(t, tc.wantAsked, strings.Contains(ansi.Strip(stderr.String()), cursorQuestion))
 			if tc.wantState == nil {
 				assert.Equal(t, "{}", readState(t, home), "the state file is unchanged")
 				return
@@ -438,7 +428,12 @@ func TestAskAtLoginTimesOut(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the question was never printed")
 	}
-	assert.Contains(t, stderr.String(), cursorQuestion)
+	// The login then ends the question's line: after the question, or before
+	// it when the timeout ended the wait before that goroutine printed.
+	assert.Contains(t, []string{
+		cursorQuestion + "\n",
+		cursorCard + "\n" + installQuestion,
+	}, ansi.Strip(stderr.String()))
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
@@ -473,7 +468,7 @@ func TestAskAtLoginNamesMixedAgents(t *testing.T) {
 	got := askAtLogin(ctx, false, "test")
 
 	assert.True(t, got.asked)
-	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor. They update automatically.\n")
+	assert.Contains(t, stderr.String(), "  Install Databricks AI tools for Claude Code and Cursor.\n")
 }
 
 // newLoginStandIn returns a stand-in for `databricks auth login` that saves
@@ -522,7 +517,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			name:        "yes",
 			input:       "y\n",
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -530,9 +525,9 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// off, say) and installed nothing, so the yes still installs.
 			name:        "yes, after the version was settled",
 			input:       "y\n",
-			state:       `{"id": "treatment-machine", "last_version": "1.30.0"}`,
+			state:       `{"id": "treatment-machine", "last_version": "1.30.0", "last_run": "2026-01-02T03:04:05Z"}`,
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -540,9 +535,9 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// started no install, so the yes still installs.
 			name:        "yes, after a failed gate lookup",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d}`, autoinstall.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
 			wantInstall: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled},
 		},
 		{
@@ -550,10 +545,10 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// failed gate lookup started none. It is retried on a later run.
 			name:        "yes, after a failed gate lookup, and the install fails",
 			input:       "y\n",
-			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d}`, autoinstall.MaxAttempts),
+			state:       fmt.Sprintf(`{"id": "treatment-machine", "last_version": "1.30.0", "attempts": %d, "last_run": "2026-01-02T03:04:05Z"}`, autoinstall.MaxAttempts),
 			failInstall: true,
 			wantFailure: true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, LastRun: autoInstallTestNow, Consented: true, ConsentAsked: true, Installing: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed},
 		},
 		{
@@ -579,7 +574,7 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// The opt-out settles the version, as it does on any run.
 			name:        "no",
 			input:       "n\n",
-			wantState:   autoinstall.State{LastVersion: "1.30.0", OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ConsentAsked: true, ID: "treatment-machine"},
 			wantOutcome: []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeSkippedOptOut},
 		},
 		{
@@ -627,10 +622,10 @@ func TestAskAtLoginThenTheSameRunInstalls(t *testing.T) {
 			// the plain text. TestAskAtLogin checks the styling.
 			out := ansi.Strip(stderr.String())
 			saved := strings.Index(out, "Profile test was successfully saved")
-			question := strings.Index(out, plainCursorQuestion)
+			question := strings.Index(out, cursorQuestion)
 			require.NotEqual(t, -1, saved)
 			assert.Greater(t, question, saved, "the question follows the saved profile; stderr: %q", out)
-			notice := strings.Index(out, "Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall")
+			notice := strings.Index(out, "  ✓ Cursor  1 skill\n  Remove anytime: databricks aitools uninstall\n")
 			if tc.wantInstall {
 				assert.Greater(t, notice, question, "the notice follows the question; stderr: %q", out)
 			} else {
@@ -687,7 +682,7 @@ func TestAskAtLoginStopsWhenInterruptedAfterAnAnswer(t *testing.T) {
 
 	assert.Equal(t, []os.Signal{os.Interrupt}, caught)
 	assert.Equal(t, os.Interrupt, sig)
-	assert.Contains(t, stderr.String(), cursorQuestion)
+	assert.Contains(t, ansi.Strip(stderr.String()), cursorQuestion)
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
@@ -786,7 +781,7 @@ func TestAskConsentIgnoresAYesTypedBeforeASlowQuestion(t *testing.T) {
 	assert.False(t, got.stored)
 	// The "y" is discarded, and stdin ends at the question asked again. The
 	// card is shown once; only the line that takes the answer is asked again.
-	assert.Equal(t, cursorQuestion+"\n"+installQuestion+"\n", stderr.String())
+	assert.Equal(t, cursorQuestion+"\n"+installQuestion+"\n", ansi.Strip(stderr.String()))
 	s, err := autoinstall.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, autoinstall.State{ConsentAsked: true, ID: "treatment-machine"}, s)
