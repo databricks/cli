@@ -3,6 +3,8 @@ package trampoline
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,20 +49,22 @@ func isPythonWheelWrapperOn(b *bundle.Bundle) bool {
 func hasIncompatibleWheelTasks(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	tasks := libraries.FindTasksWithLocalLibraries(b)
-	for _, task := range tasks {
-		if task.NewCluster != nil {
-			if lowerThanExpectedVersion(task.NewCluster.SparkVersion) {
-				diags = append(diags, diag.Diagnostic{
-					Severity: diag.Error,
-					Summary:  fmt.Sprintf("task %s uses cluster with incompatible DBR version %s", task.TaskKey, task.NewCluster.SparkVersion),
-				})
-				continue
+	tasksByJob := libraries.FindTasksWithLocalLibrariesByJob(b)
+	for _, jobKey := range slices.Sorted(maps.Keys(tasksByJob)) {
+		job := b.Config.Resources.Jobs[jobKey]
+		for _, task := range tasksByJob[jobKey] {
+			if task.NewCluster != nil {
+				if lowerThanExpectedVersion(task.NewCluster.SparkVersion) {
+					diags = append(diags, diag.Diagnostic{
+						Severity: diag.Error,
+						Summary:  fmt.Sprintf("task %s uses cluster with incompatible DBR version %s", task.TaskKey, task.NewCluster.SparkVersion),
+					})
+					continue
+				}
 			}
-		}
 
-		if task.JobClusterKey != "" {
-			for _, job := range b.Config.Resources.Jobs {
+			if task.JobClusterKey != "" {
+				// The key names a job cluster of the task's own job; other jobs may reuse it.
 				for _, cluster := range job.JobClusters {
 					if task.JobClusterKey == cluster.JobClusterKey && cluster.NewCluster != nil && cluster.NewCluster.SparkVersion != "" {
 						if lowerThanExpectedVersion(cluster.NewCluster.SparkVersion) {
@@ -73,48 +77,48 @@ func hasIncompatibleWheelTasks(ctx context.Context, b *bundle.Bundle) diag.Diagn
 					}
 				}
 			}
-		}
 
-		if task.ExistingClusterId != "" {
-			var version string
-			var err error
-			// If the cluster id is a variable and it's not resolved, it means it references a cluster defined in the same bundle.
-			// So we can get the version from the cluster definition.
-			// It's defined in a form of resources.clusters.<cluster_key>.id
-			if strings.HasPrefix(task.ExistingClusterId, "${") {
-				p, ok := structpath.PureReferenceToPath(task.ExistingClusterId)
-				if !ok || p.Len() < 3 {
-					log.Warnf(ctx, "unable to parse cluster key from %s", task.ExistingClusterId)
-					continue
+			if task.ExistingClusterId != "" {
+				var version string
+				var err error
+				// If the cluster id is a variable and it's not resolved, it means it references a cluster defined in the same bundle.
+				// So we can get the version from the cluster definition.
+				// It's defined in a form of resources.clusters.<cluster_key>.id
+				if strings.HasPrefix(task.ExistingClusterId, "${") {
+					p, ok := structpath.PureReferenceToPath(task.ExistingClusterId)
+					if !ok || p.Len() < 3 {
+						log.Warnf(ctx, "unable to parse cluster key from %s", task.ExistingClusterId)
+						continue
+					}
+
+					if p.KeyAt(0) != "resources" || p.KeyAt(1) != "clusters" {
+						log.Warnf(ctx, "incorrect variable reference for cluster id %s", task.ExistingClusterId)
+						continue
+					}
+
+					clusterKey := p.KeyAt(2)
+					cluster, ok := b.Config.Resources.Clusters[clusterKey]
+					if !ok {
+						log.Warnf(ctx, "unable to find cluster with key %s", clusterKey)
+						continue
+					}
+					version = cluster.SparkVersion
+				} else {
+					version, err = getSparkVersionForCluster(ctx, b.WorkspaceClient(ctx), task.ExistingClusterId)
+					// If there's error getting spark version for cluster, do not mark it as incompatible
+					if err != nil {
+						log.Warnf(ctx, "unable to get spark version for cluster %s, err: %s", task.ExistingClusterId, err.Error())
+						continue
+					}
 				}
 
-				if p.KeyAt(0) != "resources" || p.KeyAt(1) != "clusters" {
-					log.Warnf(ctx, "incorrect variable reference for cluster id %s", task.ExistingClusterId)
+				if lowerThanExpectedVersion(version) {
+					diags = append(diags, diag.Diagnostic{
+						Severity: diag.Error,
+						Summary:  fmt.Sprintf("task %s uses cluster with incompatible DBR version %s", task.TaskKey, version),
+					})
 					continue
 				}
-
-				clusterKey := p.KeyAt(2)
-				cluster, ok := b.Config.Resources.Clusters[clusterKey]
-				if !ok {
-					log.Warnf(ctx, "unable to find cluster with key %s", clusterKey)
-					continue
-				}
-				version = cluster.SparkVersion
-			} else {
-				version, err = getSparkVersionForCluster(ctx, b.WorkspaceClient(ctx), task.ExistingClusterId)
-				// If there's error getting spark version for cluster, do not mark it as incompatible
-				if err != nil {
-					log.Warnf(ctx, "unable to get spark version for cluster %s, err: %s", task.ExistingClusterId, err.Error())
-					continue
-				}
-			}
-
-			if lowerThanExpectedVersion(version) {
-				diags = append(diags, diag.Diagnostic{
-					Severity: diag.Error,
-					Summary:  fmt.Sprintf("task %s uses cluster with incompatible DBR version %s", task.TaskKey, version),
-				})
-				continue
 			}
 		}
 	}
