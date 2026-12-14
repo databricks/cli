@@ -21,7 +21,7 @@ big.bin -> dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/big.bin
 === A failed upload is aborted, and no file is left
 
 >>> [CLI] fs cp big.bin dbfs:/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin
-Error: databricks-api error: Fault injected by test.
+Error: Fault injected by test.
 
 >>> print_requests.py //api/2.0/fs/files --oneline
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-multipart-[UNIQUE_NAME]/failed.bin"}

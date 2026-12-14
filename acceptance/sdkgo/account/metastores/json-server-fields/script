@@ -1,0 +1,5 @@
+title "create with fields that the server sets in --json"
+trace $CLI account metastores create --json '{"metastore_info": {"name": "metastore", "region": "us-west-2", "metastore_id": "metastore-9", "created_at": 1600000000000}}'
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

@@ -1,0 +1,14 @@
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "PUT",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1",
+  "body": {
+    "metastore_id": "metastore-1",
+    "metastore_info": {
+      "delta_sharing_recipient_token_lifetime_in_seconds": 86400,
+      "delta_sharing_scope": "INTERNAL_AND_EXTERNAL",
+      "owner": "admins"
+    }
+  }
+}

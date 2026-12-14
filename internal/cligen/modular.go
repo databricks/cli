@@ -20,7 +20,12 @@ import (
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
 var modularGroups = map[string]bool{
+	"account access-control":                      true,
+	"account custom-app-integration":              true,
+	"account endpoints":                           true,
 	"account federation-policy":                   true,
+	"account groups-v2":                           true,
+	"account metastores":                          true,
 	"account network-connectivity":                true,
 	"account service-principal-federation-policy": true,
 	"cluster-policies":                            true,
@@ -354,8 +359,24 @@ func mappingFilename(s *ServiceJSON) string {
 // carries them as Go literals because go:embed can't reach climod's cli.json from an
 // importable package, and the commands need only these schemas of it. It fails on a
 // schema or enum that climod lacks, which the planner doesn't check for every field, and
-// without which the command's --json fails.
+// without which the command's --json fails. Each schema leaves out the fields that the
+// commands' JSONOmits give for it.
 func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
+	omits := map[string][]string{}
+	for _, m := range s.Methods {
+		if m.Modular == nil {
+			continue
+		}
+		for _, key := range slices.Sorted(maps.Keys(m.Modular.JSONOmits)) {
+			names := m.Modular.JSONOmits[key]
+			if prev, ok := omits[key]; ok && !slices.Equal(prev, names) {
+				return nil, fmt.Errorf("commands of %s leave different fields out of %s",
+					s.Name, key)
+			}
+			omits[key] = names
+		}
+	}
+
 	schemas := map[string]bool{}
 	enums := map[string]bool{}
 	var visit func(key string) error
@@ -369,6 +390,9 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 		}
 		schemas[key] = true
 		for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
+			if slices.Contains(omits[key], name) {
+				continue
+			}
 			f := schema.Fields[name]
 			if f.Enum != "" {
 				if doc.Enums[f.Enum] == nil {
@@ -402,14 +426,18 @@ func renderMapping(s *ServiceJSON, doc *climodDoc) ([]byte, error) {
 	fmt.Fprintf(&sb, "package %s\n\n", s.TrimPrefix("account").SnakeName)
 	sb.WriteString("import \"github.com/databricks/cli/libs/sdkgo\"\n\n")
 	sb.WriteString("// climodMapping holds the messages of the modular Go SDK that\n")
-	sb.WriteString("// the --json flags of this group's commands decode, and the\n")
-	sb.WriteString("// enums of their fields.\n")
+	sb.WriteString("// the --json flags of this group's commands decode, without the\n")
+	sb.WriteString("// fields that the classic messages lack, and the enums of their\n")
+	sb.WriteString("// fields.\n")
 	sb.WriteString("var climodMapping = sdkgo.Mapping{\n")
 	sb.WriteString("Schemas: map[string]*sdkgo.Schema{\n")
 	for _, key := range slices.Sorted(maps.Keys(schemas)) {
 		fmt.Fprintf(&sb, "%q: {Fields: map[string]*sdkgo.Field{\n", key)
 		fields := doc.Schemas[key].Fields
 		for _, name := range slices.Sorted(maps.Keys(fields)) {
+			if slices.Contains(omits[key], name) {
+				continue
+			}
 			fmt.Fprintf(&sb, "%q: {%s},\n", name, fieldLiteral(fields[name]))
 		}
 		sb.WriteString("}},\n")

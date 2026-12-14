@@ -465,6 +465,39 @@ func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	assert.Equal(t, "Name", plan.Required[0].Climod.Go)
 }
 
+// --json leaves out each field of sdk-go's messages that the classic ones lack, such as
+// an account request's account_id, which the classic client takes from its config.
+func TestPlanOmitsTheFieldsThatTheClassicMessagesLack(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["account_id"] = str("AccountId")
+	p.climod.Schemas["widgets/v1.Part"].Fields["create_time"] = str("CreateTime")
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	require.Empty(t, reason)
+	assert.Equal(t, map[string][]string{
+		"widgets/v1.CreateWidgetRequest": {"account_id"},
+		"widgets/v1.Part":                {"create_time"},
+	}, plan.JSONOmits)
+}
+
+// The mapping can't leave a field out of an sdk-go message for one classic message and
+// keep it for another.
+func TestPlanNeedsOneClassicMessageForEachMessage(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spare"] = &sdkgo.Field{
+		Go:    "Spare",
+		Type:  sdkgo.JSONTypeArray,
+		Items: sdkgo.JSONTypeObject,
+		Ref:   "widgets/v1.Part",
+	}
+	p.classic["compute.CreateWidget"].Fields["spare"] = &clijson.SchemaFieldJSON{
+		ItemsRef: "compute.SparePart",
+	}
+	p.classic["compute.SparePart"] = &clijson.SchemaJSON{}
+	_, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	assert.Equal(t, classicOnly(
+		"sdk-go's widgets/v1.Part stands for classic messages with different fields"), reason)
+}
+
 func TestPlanReasons(t *testing.T) {
 	testCases := []struct {
 		name    string

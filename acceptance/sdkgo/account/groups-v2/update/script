@@ -1,0 +1,5 @@
+trace $CLI account groups-v2 update 1234 --display-name renamed --external-id ext-1
+
+# KD-20: the request body also holds the path parameter id.
+title "Recorded requests"
+trace print_requests.py --get //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
