@@ -1,0 +1,30 @@
+
+>>> [CLI] consumer-installations create [UUID][0] --catalog-name nyc_taxi --share-name nyc_taxi_trips --recipient-type DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS --json {"accepted_consumer_terms": {"version": "1"}}
+{
+  "installation": {
+    "catalog_name": "nyc_taxi",
+    "id": "[UUID][1]",
+    "installed_on": [UNIX_TIME_MILLIS],
+    "listing_id": "[UUID][0]",
+    "listing_name": "NYC Taxi Trips",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS",
+    "share_name": "nyc_taxi_trips",
+    "status": "INSTALLED"
+  }
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "POST",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations",
+  "body": {
+    "accepted_consumer_terms": {
+      "version": "1"
+    },
+    "catalog_name": "nyc_taxi",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS",
+    "share_name": "nyc_taxi_trips"
+  }
+}

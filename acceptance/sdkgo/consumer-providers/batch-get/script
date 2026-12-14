@@ -1,0 +1,5 @@
+# The command has no flag for the ids to get, so it sends none and gets no provider.
+trace $CLI consumer-providers batch-get
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

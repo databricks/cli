@@ -34,6 +34,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
@@ -304,6 +305,12 @@ type FakeWorkspace struct {
 
 	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
 	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
+
+	// MarketplaceInstallations holds the caller's installations of marketplace listings, keyed by ID.
+	MarketplaceInstallations map[string]marketplace.InstallationDetail
+	// MarketplacePersonalizationRequests holds the caller's personalization requests for
+	// marketplace listings, keyed by ID.
+	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -714,6 +721,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
 		RegisteredModelVersions:            map[string]int{},
+		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
+		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 	}
 }
 

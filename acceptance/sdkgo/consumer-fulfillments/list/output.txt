@@ -1,0 +1,21 @@
+
+>>> [CLI] consumer-fulfillments list [UUID]
+[
+  {
+    "fulfillment_type": "INSTALL",
+    "listing_id": "[UUID]",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS",
+    "share_info": {
+      "name": "nyc_taxi_trips",
+      "type": "FULL"
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID]/fulfillments"
+}

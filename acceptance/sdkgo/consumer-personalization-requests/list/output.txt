@@ -1,0 +1,31 @@
+
+>>> [CLI] consumer-personalization-requests list
+[
+  {
+    "consumer_region": {
+      "region": "us-west-2"
+    },
+    "contact_info": {
+      "email": "[USERNAME]",
+      "first_name": "Ada",
+      "last_name": "Lovelace"
+    },
+    "created_at": [UNIX_TIME_MILLIS],
+    "id": "[UUID][0]",
+    "intended_use": "Demand planning",
+    "listing_id": "[UUID][1]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
+    "status": "NEW",
+    "updated_at": [UNIX_TIME_MILLIS]
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/personalization-requests"
+}

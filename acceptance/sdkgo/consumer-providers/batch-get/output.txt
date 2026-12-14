@@ -1,0 +1,11 @@
+
+>>> [CLI] consumer-providers batch-get
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers:batchGet"
+}
