@@ -2,8 +2,10 @@ MSYS_NO_PATHCONV=1 trace $CLI ai-functions create-batch ai_parse_document /Volum
 
 trace $CLI ai-functions create-batch --json '{"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/"}'
 
-title "--json can't set params, whose values the classic SDK holds as raw JSON"
-trace musterr $CLI ai-functions create-batch --json '{"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/", "params": {"schema": ["invoice_id", "total"]}}'
+# KD-26: --json that sets params, whose values the classic SDK holds as raw JSON.
+title "--json with params"
+trace_fails_on_legacy $CLI ai-functions create-batch --json '{"endpoint": "ai_extract", "input_ref": "/Volumes/main/default/batch/json.jsonl", "output_ref": "/Volumes/main/default/batch/output/", "params": {"schema": ["invoice_id", "total"]}}' &> out.params.$DATABRICKS_CLI_GO_SDK.txt
 
+# KD-26: the modular command also sends the batch with params.
 title "Recorded requests"
-trace print_requests.py //ai-functions
+trace print_requests.py //ai-functions &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

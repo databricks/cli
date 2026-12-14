@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/aifunctions` v0.14.0, `cleanrooms` v0.10.0, `computemigrations` v0.5.0 and `customllms` v0.7.0, used by the `agent-bricks`, `ai-functions`, `clean-room-asset-revisions`, `clean-room-task-runs` and `compute-migrations` commands with `DATABRICKS_CLI_GO_SDK=modular`.

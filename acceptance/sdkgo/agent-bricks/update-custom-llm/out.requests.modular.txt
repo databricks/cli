@@ -1,0 +1,17 @@
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "guidelines": [
+        "Cite the docs."
+      ],
+      "instructions": "Answer in one sentence.",
+      "name": "ignored"
+    },
+    "id": "[UUID]",
+    "update_mask": "guidelines,instructions"
+  }
+}

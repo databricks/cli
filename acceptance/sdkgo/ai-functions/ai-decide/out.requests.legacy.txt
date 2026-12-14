@@ -1,0 +1,13 @@
+
+>>> print_requests.py //ai-functions
+{
+  "method": "POST",
+  "path": "/api/2.0/ai-functions/ai-decide",
+  "body": {
+    "options": {
+      "version": "2.0"
+    },
+    "questions": null,
+    "state": null
+  }
+}
