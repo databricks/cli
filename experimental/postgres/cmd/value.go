@@ -79,7 +79,7 @@ func floatTextForm(f float64) string {
 // directly and the JSON shape we want; never returns Go values that would
 // silently lose information (e.g. NaN, oversized integers).
 //
-// The mapping intentionally favours machine-friendly output:
+// The mapping intentionally favors machine-friendly output:
 //   - jsonb / json bytes round-trip as raw JSON (preserves bigint precision
 //     inside JSON values, e.g. {"id": 9007199254740993}).
 //   - bytea encodes as base64.

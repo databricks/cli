@@ -2,6 +2,7 @@
 === Initial deploy
 
 >>> [CLI] bundle deploy
+Bundle "select-redeploy-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/select-redeploy-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-redeploy-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted

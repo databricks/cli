@@ -1,3 +1,10 @@
 update secret_scopes.my_scope.permissions
+  - acls[principal='[TEST_SP_APPLICATION_ID]']:
+      - {permission: "WRITE", principal: "[TEST_SP_APPLICATION_ID]"}
+  ~ acls[principal='deco-test-user@databricks.com'].permission: "READ" → "WRITE"
+  - acls[principal='scopes-permissions-group-[UNIQUE_NAME]']:
+      - {permission: "WRITE", principal: "scopes-permissions-group-[UNIQUE_NAME]"}
+  + acls[principal='users']:
+      + {permission: "MANAGE", principal: "users"}
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged

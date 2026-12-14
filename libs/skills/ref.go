@@ -41,7 +41,7 @@ const (
 
 // FetchConcurrency caps the number of in-flight skill file fetches.
 // Each file is one HTTPS GET to raw.githubusercontent.com; sequential
-// fetches were latency-bound on TLS handshakes. 8 is enough to amortise
+// fetches were latency-bound on TLS handshakes. 8 is enough to amortize
 // the round-trip across a typical skill's files without overwhelming the
 // upstream CDN.
 const FetchConcurrency = 8

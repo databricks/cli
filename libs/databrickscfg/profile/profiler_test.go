@@ -44,6 +44,36 @@ func TestWithHost(t *testing.T) {
 			want:        false,
 		},
 		{
+			name:        "match profile with default https port",
+			inputHost:   "https://myworkspace.cloud.databricks.com",
+			profileHost: "https://myworkspace.cloud.databricks.com:443",
+			want:        true,
+		},
+		{
+			name:        "match input with default https port",
+			inputHost:   "https://myworkspace.cloud.databricks.com:443",
+			profileHost: "https://myworkspace.cloud.databricks.com",
+			want:        true,
+		},
+		{
+			name:        "match input with default http port",
+			inputHost:   "http://localhost:80",
+			profileHost: "http://localhost",
+			want:        true,
+		},
+		{
+			name:        "no match non-default port",
+			inputHost:   "https://myworkspace.cloud.databricks.com:8443",
+			profileHost: "https://myworkspace.cloud.databricks.com",
+			want:        false,
+		},
+		{
+			name:        "no match http default port on https",
+			inputHost:   "https://myworkspace.cloud.databricks.com:80",
+			profileHost: "https://myworkspace.cloud.databricks.com",
+			want:        false,
+		},
+		{
 			name:        "empty host on profile skipped",
 			inputHost:   "https://myworkspace.cloud.databricks.com",
 			profileHost: "",
@@ -55,6 +85,114 @@ func TestWithHost(t *testing.T) {
 			p := Profile{Host: c.profileHost}
 			fn := WithHost(c.inputHost)
 			assert.Equal(t, c.want, fn(p))
+		})
+	}
+}
+
+func TestCanonicalHost(t *testing.T) {
+	cases := []struct {
+		host string
+		want string
+	}{
+		{
+			host: "https://foo.test",
+			want: "https://foo.test",
+		},
+		{
+			host: "foo.test",
+			want: "https://foo.test",
+		},
+		{
+			host: "https://foo.test/path?o=123",
+			want: "https://foo.test",
+		},
+		{
+			host: "https://foo.test:443",
+			want: "https://foo.test",
+		},
+		{
+			host: "https://foo.test:443/",
+			want: "https://foo.test",
+		},
+		{
+			host: "foo.test:443",
+			want: "https://foo.test",
+		},
+		{
+			host: "http://foo.test:80",
+			want: "http://foo.test",
+		},
+		{
+			host: "https://[::1]:443",
+			want: "https://[::1]",
+		},
+		{
+			host: "https://foo.test:80",
+			want: "https://foo.test:80",
+		},
+		{
+			host: "http://foo.test:443",
+			want: "http://foo.test:443",
+		},
+		{
+			host: "https://foo.test:8443",
+			want: "https://foo.test:8443",
+		},
+		{
+			host: "",
+			want: "",
+		},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, CanonicalHost(c.host), "host %q", c.host)
+	}
+}
+
+func TestPreferSameHostSpelling(t *testing.T) {
+	withoutPort := Profile{Name: "without-port", Host: "https://h.test"}
+	withPort := Profile{Name: "with-port", Host: "https://h.test:443"}
+	otherWithoutPort := Profile{Name: "other-without-port", Host: "https://h.test/"}
+
+	cases := []struct {
+		name     string
+		profiles Profiles
+		host     string
+		want     []string
+	}{
+		{
+			name:     "host without port picks profile without port",
+			profiles: Profiles{withoutPort, withPort},
+			host:     "https://h.test",
+			want:     []string{"without-port"},
+		},
+		{
+			name:     "host with port picks profile with port",
+			profiles: Profiles{withoutPort, withPort},
+			host:     "https://h.test:443",
+			want:     []string{"with-port"},
+		},
+		{
+			name:     "several profiles spelled like host stay ambiguous",
+			profiles: Profiles{withoutPort, withPort, otherWithoutPort},
+			host:     "h.test",
+			want:     []string{"without-port", "other-without-port"},
+		},
+		{
+			name:     "no profile spelled like host keeps all",
+			profiles: Profiles{withoutPort, otherWithoutPort},
+			host:     "https://h.test:443",
+			want:     []string{"without-port", "other-without-port"},
+		},
+		{
+			name:     "single profile is kept",
+			profiles: Profiles{withPort},
+			host:     "https://h.test",
+			want:     []string{"with-port"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, PreferSameHostSpelling(c.profiles, c.host).Names())
 		})
 	}
 }
@@ -107,6 +245,14 @@ func TestWithHostAndAccountID(t *testing.T) {
 			want:             false,
 		},
 		{
+			name:             "same account ID, profile host with default port",
+			inputHost:        "https://accounts.cloud.databricks.com",
+			inputAccountID:   "abc123",
+			profileHost:      "https://accounts.cloud.databricks.com:443",
+			profileAccountID: "abc123",
+			want:             true,
+		},
+		{
 			name:             "empty host on profile skipped",
 			inputHost:        "https://accounts.cloud.databricks.com",
 			inputAccountID:   "abc123",
@@ -141,6 +287,16 @@ func TestWithHostAccountIDAndWorkspaceID(t *testing.T) {
 			inputAccountID:     "acc-1",
 			inputWorkspaceID:   "ws-1",
 			profileHost:        "https://spog.example.com",
+			profileAccountID:   "acc-1",
+			profileWorkspaceID: "ws-1",
+			want:               true,
+		},
+		{
+			name:               "all three match, profile host with default port",
+			inputHost:          "https://spog.example.com",
+			inputAccountID:     "acc-1",
+			inputWorkspaceID:   "ws-1",
+			profileHost:        "https://spog.example.com:443",
 			profileAccountID:   "acc-1",
 			profileWorkspaceID: "ws-1",
 			want:               true,

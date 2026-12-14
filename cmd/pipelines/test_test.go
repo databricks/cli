@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/testserver"
 	databricks "github.com/databricks/databricks-sdk-go"
@@ -148,15 +149,57 @@ func TestWithDeployHint(t *testing.T) {
 	parent := &cobra.Command{Use: "pipelines"}
 	cmd := &cobra.Command{Use: "test"}
 	parent.AddCommand(cmd)
-	noSources := &apierr.APIError{ErrorCode: "INVALID_PARAMETER_VALUE", Message: "[PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources."}
 	withTesting := testTarget{key: "orders", bundleHasTesting: true}
 
-	err := withDeployHint(cmd, withTesting, noSources)
+	// Real service wire format: generic error_code + plain message + ErrorInfo.reason.
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.0/pipelines/p1/updates", func(req testserver.Request) any {
+		return testserver.Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]any{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "The pipeline has no test sources. Set `testing.sources` to the test files or folders to run.",
+				"details": []map[string]any{{
+					"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
+					"reason": pipelineTestNoTestSources,
+					"domain": "data-pipelines",
+				}},
+			},
+		}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	_, noSourcesFromDetails := startTestUpdate(t.Context(), w, "p1", newStartTestUpdateRequest(nil, nil))
+	require.Error(t, noSourcesFromDetails)
+
+	err = withDeployHint(cmd, withTesting, noSourcesFromDetails)
+	assert.ErrorIs(t, err, noSourcesFromDetails)
+	assert.EqualError(t, err, "The pipeline has no test sources. Set `testing.sources` to the test files or folders to run.\nThe bundle sets testing for orders, but the deployed pipeline has none. Run 'pipelines deploy' first")
+
+	// Fallback: error class in message prefix.
+	noSources := &apierr.APIError{ErrorCode: "INVALID_PARAMETER_VALUE", Message: "[PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources."}
+	err = withDeployHint(cmd, withTesting, noSources)
 	assert.ErrorIs(t, err, noSources)
 	assert.EqualError(t, err, "[PIPELINE_TEST_NO_TEST_SOURCES] The pipeline has no test sources.\nThe bundle sets testing for orders, but the deployed pipeline has none. Run 'pipelines deploy' first")
 
-	// No hint without testing in the bundle, or for another error.
-	assert.Same(t, error(noSources), withDeployHint(cmd, testTarget{key: "orders"}, noSources))
+	// No hint without testing in the bundle, or for another ErrorInfo reason / error.
+	assert.Same(t, noSourcesFromDetails, withDeployHint(cmd, testTarget{key: "orders"}, noSourcesFromDetails))
+	server.Handle("POST", "/api/2.0/pipelines/p2/updates", func(req testserver.Request) any {
+		return testserver.Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]any{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "Other error.",
+				"details": []map[string]any{{
+					"@type":  "type.googleapis.com/google.rpc.ErrorInfo",
+					"reason": "OTHER_ERROR_CLASS",
+				}},
+			},
+		}
+	})
+	_, otherReason := startTestUpdate(t.Context(), w, "p2", newStartTestUpdateRequest(nil, nil))
+	require.Error(t, otherReason)
+	assert.Same(t, otherReason, withDeployHint(cmd, withTesting, otherReason))
 	conflict := &apierr.APIError{ErrorCode: "RESOURCE_CONFLICT", Message: "An active update already exists."}
 	assert.Same(t, error(conflict), withDeployHint(cmd, withTesting, conflict))
 }
@@ -256,6 +299,43 @@ func TestRelativeTestID(t *testing.T) {
 	assert.Equal(t, "tests/test_a.py::test_x", relativeTestID("/Users/someone/orders/", id))
 	assert.Equal(t, id, relativeTestID("/Workspace/Users/someone/other", id))
 	assert.Equal(t, id, relativeTestID("", id))
+}
+
+func TestBundleJUnitFolder(t *testing.T) {
+	// Immutable deployment keeps bundleFilesRoot empty (so terminal IDs stay copy-pasteable
+	// /Workspace paths) while resolving the snapshot's full_path for stable JUnit classnames.
+	b := &bundle.Bundle{}
+	b.Config.Workspace.SyncMode = config.SyncModeImmutable
+	b.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
+	b.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{
+		State: map[string]dstate.ResourceEntry{
+			resources.SnapshotKey: {
+				ID:    "deployed-snapshot",
+				State: []byte(`{"full_path":"/Workspace/Users/u/.snapshots/abc/snapshot"}`),
+			},
+		},
+	})
+	assert.Empty(t, bundleFilesRoot(b))
+	folder := bundleJUnitFolder(t.Context(), b)
+	assert.Equal(t, "/Workspace/Users/u/.snapshots/abc/snapshot/files", folder)
+	target := testTarget{projectFolder: bundleFilesRoot(b), junitFolder: folder}
+	id := "/Workspace/Users/u/.snapshots/abc/snapshot/files/tests/test_orders.py::test_backfill"
+	assert.Equal(t, id, target.shortTestID(id))
+	className, caseName := junitCaseName(relativeTestID(target.junitProjectFolder(), id))
+	assert.Equal(t, "tests.test_orders", className)
+	assert.Equal(t, "test_backfill", caseName)
+
+	// Missing snapshot in state falls back to "" rather than leaking the unresolved "${...}" string.
+	empty := &bundle.Bundle{}
+	empty.Config.Workspace.SyncMode = config.SyncModeImmutable
+	empty.Config.Workspace.FilePath = resources.SnapshotFullPathRef + "/files"
+	empty.DeploymentBundle.StateDB.OpenWithData("state", dstate.Database{})
+	assert.Empty(t, bundleJUnitFolder(t.Context(), empty))
+
+	// Non-immutable deployment returns workspace.file_path directly.
+	regular := &bundle.Bundle{}
+	regular.Config.Workspace.FilePath = "/Workspace/Users/someone/.bundle/orders/dev/files"
+	assert.Equal(t, "/Workspace/Users/someone/.bundle/orders/dev/files", bundleJUnitFolder(t.Context(), regular))
 }
 
 // The wait reads events from the last timestamp, where a later event can share that timestamp,

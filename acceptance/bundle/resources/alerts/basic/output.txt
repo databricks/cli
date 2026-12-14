@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "alerts-basic-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/alerts-basic-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/alerts-basic-[UNIQUE_NAME]/default/files...
 Created alerts.myalert
 Created alerts.myalert.permissions

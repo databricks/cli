@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,16 +18,16 @@ import (
 // makes sure a future change that splits the two keys is intentional.
 func TestPromptBaseline_DeleteKeyExits(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace name",
 	})
-	tm.WaitFor("Workspace name")
+	tm.WaitForScreen("Workspace name")
 
 	// Type some content first to prove the buffer is non-empty from the user's
 	// perspective. This is what makes the behavior surprising: the prompt
 	// still exits even though the user has typed input.
 	tm.Type("hello")
-	tm.Type(termtest.KeyDelete)
+	tm.Type(termemu.KeyDelete)
 
 	v, err := tm.Result()
 	require.Error(t, err, "raw output: %q", tm.Raw())

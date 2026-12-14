@@ -1,4 +1,4 @@
 Cloud = true
 RecordRequests = true
-# databricks.yml is generated at runtime from the committed templates.
+# databricks.yml is generated at runtime from the committed template.
 Ignore = [".databricks", ".gitignore", "databricks.yml"]

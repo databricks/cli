@@ -280,7 +280,7 @@ func (c *constructor) fromTypeStruct(typ reflect.Type) (Schema, error) {
 		jsonTags := strings.Split(structField.Tag.Get("json"), ",")
 		fieldName := jsonTags[0]
 		// Do not include fields in the schema that will not be serialized during
-		// JSON marshalling.
+		// JSON marshaling.
 		if fieldName == "" || fieldName == "-" || !structField.IsExported() {
 			continue
 		}

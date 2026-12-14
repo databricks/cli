@@ -7,7 +7,7 @@ import (
 	"os/exec"
 )
 
-// WithProcessGroup sets a WaitDelay so a cancelled command does not block
+// WithProcessGroup sets a WaitDelay so a canceled command does not block
 // indefinitely on a stuck child.
 //
 // Unlike the Unix build, this does not reap the child's descendants: killing a

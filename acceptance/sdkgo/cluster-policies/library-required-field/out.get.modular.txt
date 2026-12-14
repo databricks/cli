@@ -1,0 +1,19 @@
+
+>>> [CLI] cluster-policies get a-policy -o json
+{
+  "libraries": [
+    {
+      "maven": {
+        "repo": "r"
+      }
+    },
+    {
+      "pypi": {}
+    },
+    {
+      "cran": {}
+    }
+  ],
+  "name": "libraries",
+  "policy_id": "a-policy"
+}

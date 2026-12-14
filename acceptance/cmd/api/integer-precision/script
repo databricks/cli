@@ -6,11 +6,11 @@
 
 title "Response: a >2^53 id is rendered exactly, in server key order"
 # The response goes straight to the golden (no re-parse), so the unescaped '<'
-# and the key order (name before job_id) also show it is not re-marshalled.
+# and the key order (name before job_id) also show it is not re-marshaled.
 MSYS_NO_PATHCONV=1 trace $CLI api get /api/2.0/test/bigint
 
 title "Request body (POST): the id in --json is sent verbatim"
-# print_requests re-parses the recorded body, so '<' is normalised away here;
+# print_requests re-parses the recorded body, so '<' is normalized away here;
 # the preserved key order (name before job_id) is what shows the body is verbatim.
 MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/test/bigint --json '{"name": "a<b", "job_id": 18000000000000000123}' > /dev/null
 trace print_requests.py //test/bigint --del-field headers

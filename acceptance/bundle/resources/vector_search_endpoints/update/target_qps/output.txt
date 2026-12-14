@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "update-vs-endpoint-target-qps-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-vs-endpoint-target-qps-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-vs-endpoint-target-qps-[UNIQUE_NAME]/default/files...
 Created vector_search_endpoints.my_endpoint
 Created vector_search_endpoints.my_endpoint.permissions
@@ -22,6 +23,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update vector_search_endpoints.my_endpoint
+  ~ target_qps: 1 → 2
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

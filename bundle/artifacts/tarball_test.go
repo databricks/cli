@@ -195,3 +195,116 @@ func TestTarballFromGitReportsUnknownRef(t *testing.T) {
 	assert.Contains(t, err.Error(), "git archive no-such-branch")
 	assert.NotContains(t, err.Error(), "is not in the tree")
 }
+
+// newTestTarballOutput creates root/dist/code.tgz (the output of an earlier build) and
+// a temp file next to it, and returns the matcher for them.
+func newTestTarballOutput(t *testing.T, root, out string) *tarballOutput {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "dist"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "src"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "dist", "code.tgz"), nil, 0o644))
+	tmp, err := os.CreateTemp(filepath.Join(root, "dist"), "code.tgz.*.tmp")
+	require.NoError(t, err)
+	require.NoError(t, tmp.Close())
+	return newTarballOutput(out)
+}
+
+func TestTarballOutputMatches(t *testing.T) {
+	root := t.TempDir()
+	o := newTestTarballOutput(t, root, filepath.Join(root, "dist", "code.tgz"))
+	tmps, err := filepath.Glob(filepath.Join(root, "dist", "code.tgz.*.tmp"))
+	require.NoError(t, err)
+	require.Len(t, tmps, 1)
+	for _, name := range []string{
+		"dist/code.tgz.123.tmp",
+		"dist/code.tgz.notes.tmp",
+		"dist/code.tgz..tmp",
+		"src/code.tgz",
+		"src/code.tgz.123.tmp",
+		"src/main.py",
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), nil, 0o644))
+	}
+
+	tests := []struct {
+		name string
+		file string
+		want bool
+	}{
+		{
+			name: "output file",
+			file: "dist/code.tgz",
+			want: true,
+		},
+		{
+			// Fails if os.CreateTemp stops naming temp files <base>.<digits>.tmp.
+			name: "temp file named by os.CreateTemp",
+			file: filepath.ToSlash(strings.TrimPrefix(tmps[0], root+string(filepath.Separator))),
+			want: true,
+		},
+		{
+			name: "temp file left by an interrupted build",
+			file: "dist/code.tgz.123.tmp",
+			want: true,
+		},
+		{
+			name: "user file with a non-numeric middle",
+			file: "dist/code.tgz.notes.tmp",
+			want: false,
+		},
+		{
+			name: "user file with an empty middle",
+			file: "dist/code.tgz..tmp",
+			want: false,
+		},
+		{
+			name: "output name in another directory",
+			file: "src/code.tgz",
+			want: false,
+		},
+		{
+			name: "temp file name in another directory",
+			file: "src/code.tgz.123.tmp",
+			want: false,
+		},
+		{
+			name: "source file",
+			file: "src/main.py",
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := o.matches(filepath.Join(root, filepath.FromSlash(tt.file)))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestTarballOutputMatchesOtherCase checks that where the filesystem ignores case
+// (default macOS and Windows) a `files` source spelled with different case than the
+// files on disk is still recognized, and that where it doesn't, a user file whose name
+// differs from the output only in case is still packed.
+func TestTarballOutputMatchesOtherCase(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(root, "dist"), 0o755))
+	if _, err := os.Stat(filepath.Join(root, "DIST")); err == nil {
+		o := newTestTarballOutput(t, root, filepath.Join(root, "DIST", "CODE.TGZ"))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "dist", "code.tgz.123.tmp"), nil, 0o644))
+		for _, name := range []string{"code.tgz", "code.tgz.123.tmp"} {
+			got, err := o.matches(filepath.Join(root, "dist", name))
+			require.NoError(t, err)
+			assert.True(t, got, name)
+		}
+		return
+	}
+	o := newTestTarballOutput(t, root, filepath.Join(root, "dist", "code.tgz"))
+	for _, name := range []string{"CODE.TGZ", "CODE.TGZ.42.tmp"} {
+		file := filepath.Join(root, "dist", name)
+		require.NoError(t, os.WriteFile(file, nil, 0o644))
+		got, err := o.matches(file)
+		require.NoError(t, err)
+		assert.False(t, got, name)
+	}
+}

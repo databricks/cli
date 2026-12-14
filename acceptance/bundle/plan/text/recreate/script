@@ -1,0 +1,17 @@
+trace $CLI bundle deploy
+
+title "Change a field that cannot be updated in place, next to one that can"
+update_file.py databricks.yml "storage: dbfs:/pipelines/events" "storage: dbfs:/pipelines/events_v2"
+update_file.py databricks.yml "channel: CURRENT" "channel: PREVIEW"
+
+title "Move a schema to another catalog: catalog_name is part of its ID"
+update_file.py databricks.yml "catalog_name: main
+      name: staging" "catalog_name: sandbox
+      name: staging"
+update_file.py databricks.yml "comment: Staging tables" "comment: Staging tables of the sandbox"
+
+title "The job and the grants refer to the recreated schema, whose new ID is known only during deploy"
+trace $CLI bundle plan
+
+title "-v adds why each field forces a recreate, and the changes the plan skips"
+trace $CLI bundle plan -v

@@ -1,0 +1,15 @@
+bundle:
+  name: source-code-change-started-ref
+
+resources:
+  apps:
+    foo:
+      name: foo
+      source_code_path: ./foo
+      lifecycle:
+        started: true
+    bar:
+      name: bar
+      source_code_path: ./bar
+      lifecycle:
+        started: ${resources.apps.foo.lifecycle.started}

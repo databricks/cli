@@ -1,0 +1,10 @@
+
+=== The host block is named after the alias and pins the key under the cluster ID
+Host my-alias
+    StrictHostKeyChecking yes
+    HostKeyAlias [TEST_DEFAULT_CLUSTER_ID]
+
+=== ssh my-alias runs the remote command through the generated block
+
+=== Without HostKeyAlias, strict checking rejects the key pinned under the cluster ID
+Host key verification failed.

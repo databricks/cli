@@ -42,7 +42,7 @@ var defaultSkipDirs = map[string]struct{}{
 // meant to be used in conjunction with fs.WalkDir
 //
 // We deal with 3 different names for files. The need for this
-// arises due to workspace API behaviour and limitations
+// arises due to workspace API behavior and limitations
 //
 // 1. Local name: The name for the file in the local file system
 // 2. Remote name: The name of the file as materialized in the workspace

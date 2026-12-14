@@ -2,12 +2,30 @@
 === print URL for a job
 
 >>> [CLI] experimental open --url jobs 123
-[DATABRICKS_URL]/jobs/123?w=[WORKSPACE_ID]
+[DATABRICKS_URL]/jobs/123
 
 === print URL for a notebook
 
 >>> [CLI] experimental open --url notebooks 12345
-[DATABRICKS_URL]/?w=[WORKSPACE_ID]#notebook/12345
+[DATABRICKS_URL]/editor/notebooks/12345
+
+=== print URL for a notebook by path
+
+>>> MSYS_NO_PATHCONV=1 [CLI] experimental open --url notebooks /Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]/notebook with spaces
+[DATABRICKS_URL]/editor/notebooks/[NOTEBOOK_ID]
+
+=== print browser URL for a notebook by path
+
+>>> MSYS_NO_PATHCONV=1 BROWSER=none [CLI] experimental open notebooks /Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]/notebook with spaces
+Open this URL in your browser:
+[DATABRICKS_URL]/editor/notebooks/[NOTEBOOK_ID]
+
+=== reject a directory as a notebook
+
+>>> MSYS_NO_PATHCONV=1 [CLI] experimental open --url notebooks /Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]
+Error: expected a notebook at "/Users/[USERNAME]/modern-workspace-urls-[UNIQUE_NAME]", got DIRECTORY
+
+=== report notebook lookup failures without printing a URL
 
 === unknown resource type
 
