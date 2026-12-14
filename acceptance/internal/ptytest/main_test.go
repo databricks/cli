@@ -68,7 +68,7 @@ func TestCanonicalEnvPinsColorCIAndTerm(t *testing.T) {
 	environ := []string{
 		"HOME=/home/u", "PATH=/bin", "TZ=UTC", "LANG=C.UTF-8",
 		"TERM=linux",
-		"NO_COLOR=1", "CLICOLOR=0", "CLICOLOR_FORCE=1", "COLORTERM=truecolor", "COLORFGBG=0;15", "TERM_PROGRAM=vscode", "WT_SESSION=1",
+		"NO_COLOR=1", "CLICOLOR=0", "CLICOLOR_FORCE=1", "COLORTERM=truecolor", "COLORFGBG=0;15", "TERM_PROGRAM=vscode",
 		"CI=true", "GITHUB_ACTIONS=true", "BUILD_ID=7", "CODEBUILD_BUILD_ARN=arn",
 		"COLUMNS=80", "LINES=24", "CLAUDECODE=1",
 	}
@@ -162,7 +162,7 @@ func TestRunRejectsNonPositiveSettle(t *testing.T) {
 // The color and terminal variables are pinned for ptytest only, so they are not
 // in the script.
 func TestPinnedCIVarsMatchHarnessScript(t *testing.T) {
-	colorAndTerminal := []string{"TERM", "COLORTERM", "COLORFGBG", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM", "WT_SESSION", "GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER"}
+	colorAndTerminal := []string{"TERM", "COLORTERM", "COLORFGBG", "NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM_PROGRAM", "GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER"}
 
 	script, err := os.ReadFile(filepath.Join("..", "..", "cmd", "aitools", "auto-install", "script.prepare"))
 	require.NoError(t, err)
