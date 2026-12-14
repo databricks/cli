@@ -576,11 +576,28 @@ func TestCheckSensitivePlanValuesRefusesUploadedLibraryPathWithTerraformNames(t 
 
 // TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps checks that a reference to a library path the build
 // leaves unchanged is not refused: a workspace path in a task library, and an environment dependency that is a
-// package name. Both are sent as the config holds them.
+// package name, a Maven coordinate or a padded package spec. All are sent as the config holds them.
 func TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps(t *testing.T) {
-	for _, value := range []string{
-		"${resources.jobs.j.tasks[0].libraries[0].whl}",
-		"${resources.jobs.j.environments[0].spec.dependencies[0]}",
+	for _, tc := range []struct {
+		ref string
+		dep string
+	}{
+		{
+			ref: "${resources.jobs.j.tasks[0].libraries[0].whl}",
+			dep: "requests==2.31.0",
+		},
+		{
+			ref: "${resources.jobs.j.environments[0].spec.dependencies[1]}",
+			dep: "requests==2.31.0",
+		},
+		{
+			ref: "${resources.jobs.j.environments[0].spec.dependencies[1]}",
+			dep: "com.databricks:spark-xml_2.12:0.17.0",
+		},
+		{
+			ref: "${resources.jobs.j.environments[0].spec.dependencies[1]}",
+			dep: " azure-communication-email==1.0.0b1",
+		},
 	} {
 		job := &resources.Job{}
 		job.Name = "j"
@@ -590,12 +607,12 @@ func TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps(t *testing.T) {
 		}}
 		job.Environments = []jobs.JobEnvironment{{
 			EnvironmentKey: "env",
-			Spec:           &compute.Environment{Dependencies: []string{"requests==2.31.0"}},
+			Spec:           &compute.Environment{Dependencies: []string{"requests==2.31.0", tc.dep}},
 		}}
 		root := syncedRoot(t, &config.Root{Resources: config.Resources{
 			Jobs: map[string]*resources.Job{"j": job},
 			Secrets: map[string]*resources.Secret{
-				"s": {Secret: catalog.Secret{Name: "s", Value: value}},
+				"s": {Secret: catalog.Secret{Name: "s", Value: tc.ref}},
 			},
 		}})
 		plan := deployplan.NewPlanDirect()
@@ -603,11 +620,42 @@ func TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps(t *testing.T) {
 		plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
 			Action:    deployplan.Create,
 			NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
-			DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: value}},
+			DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: tc.ref}},
 		}
 
-		assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan), value)
+		assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan), tc.ref)
 	}
+}
+
+// TestCheckSensitivePlanValuesRefusesUploadedEnvironmentDependency checks that a local wheel in environment
+// dependencies is refused like a task library wheel: the build uploads both. A Maven coordinate and a padded
+// package spec at the same place are sent unchanged, so they are not refused (see
+// TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps).
+func TestCheckSensitivePlanValuesRefusesUploadedEnvironmentDependency(t *testing.T) {
+	ref := "${resources.jobs.j.environments[0].spec.dependencies[1]}"
+	job := &resources.Job{}
+	job.Name = "j"
+	job.Environments = []jobs.JobEnvironment{{
+		EnvironmentKey: "env",
+		Spec:           &compute.Environment{Dependencies: []string{"requests==2.31.0", "./dist/my_test_code-0.0.1-py3-none-any.whl"}},
+	}}
+	root := syncedRoot(t, &config.Root{Resources: config.Resources{
+		Jobs: map[string]*resources.Job{"j": job},
+		Secrets: map[string]*resources.Secret{
+			"s": {Secret: catalog.Secret{Name: "s", Value: ref}},
+		},
+	}})
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.jobs.j"] = &deployplan.PlanEntry{Action: deployplan.Skip}
+	plan.Plan["resources.secrets.s"] = &deployplan.PlanEntry{
+		Action:    deployplan.Create,
+		NewState:  &structvar.StructVarJSON{Value: []byte(`{"name":"s","value":"[redacted]"}`)},
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: ref}},
+	}
+
+	errs := CheckSensitivePlanValues(t.Context(), root, plan)
+	require.Len(t, errs, 1)
+	assert.EqualError(t, errs[0], "resource resources.secrets.s: field value references resources.jobs.j.environments[0].spec.dependencies[1], which the build uploads; deploy --plan does not run the build, so run 'bundle deploy' without --plan")
 }
 
 // TestRestoredTarget checks what a reference can reach once the state is restored: a build output is left for
