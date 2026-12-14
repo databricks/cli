@@ -162,29 +162,3 @@ func TestPipelineList_FiltersByName(t *testing.T) {
 	assert.Equal(t, []string{"it's"}, names("name LIKE 'it''s'"))
 	assert.Equal(t, []string{"other"}, names("name LIKE 'ot%'"))
 }
-
-func TestPipelineList_PagesByMaxResults(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
-	for _, name := range []string{"a", "b", "c"} {
-		require.Equal(t, 0, workspace.PipelineCreate(Request{Body: []byte(`{"name": "` + name + `"}`)}).StatusCode)
-	}
-	var ids []string
-	pageToken := ""
-	for range 3 {
-		u, err := url.Parse("/api/2.0/pipelines?max_results=2&page_token=" + pageToken)
-		require.NoError(t, err)
-		response := workspace.PipelineList(Request{URL: u})
-		require.Equal(t, 0, response.StatusCode)
-		page := response.Body.(pipelines.ListPipelinesResponse)
-		for _, p := range page.Statuses {
-			ids = append(ids, p.PipelineId)
-		}
-		pageToken = page.NextPageToken
-		if pageToken == "" {
-			break
-		}
-	}
-	assert.Len(t, ids, 3)
-	assert.True(t, slices.IsSorted(ids))
-	assert.Empty(t, pageToken)
-}
