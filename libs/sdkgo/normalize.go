@@ -1,6 +1,8 @@
 package sdkgo
 
 import (
+	"slices"
+
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
@@ -9,13 +11,17 @@ import (
 // normalizeMessage is convert.Normalize for a message of sdk-go, whose structs have no
 // JSON tags: it walks the message by schema in m and gives the same conversions and
 // diagnostics. Each scalar, and each value that isn't the object or array its type
-// needs, goes through convert.NormalizeAt itself.
-func normalizeMessage(m *Mapping, schema string, src dyn.Value) (dyn.Value, diag.Diagnostics) {
-	return normalizer{mapping: m}.object(schema, src, dyn.EmptyPath)
+// needs, goes through convert.NormalizeAt itself. It takes each field in unknown of the
+// message schema, but not of the messages that it holds, as an unknown field.
+func normalizeMessage(m *Mapping, schema string, src dyn.Value, unknown []string) (dyn.Value, diag.Diagnostics) {
+	return normalizer{mapping: m, unknown: unknown}.object(schema, src, dyn.EmptyPath)
 }
 
 type normalizer struct {
 	mapping *Mapping
+
+	// unknown are fields of the root message that the input can't set.
+	unknown []string
 }
 
 // classicZero holds, for each JSON type that convert.Normalize handles without a walk,
@@ -76,7 +82,8 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 	for _, pair := range src.MustMap().Pairs() {
 		name := pair.Key.MustString()
 		f, ok := s.Fields[name]
-		if !ok {
+		// Only the root message, at the empty path, has the fields in unknown.
+		if !ok || (len(path) == 0 && slices.Contains(n.unknown, name)) {
 			// JSON has no YAML anchors, which convert.Normalize doesn't warn on.
 			_, hasValueFrom := s.Fields["value_from"]
 			diags = diags.Append(convert.UnknownFieldWarning(pair.Key, hasValueFrom, path))

@@ -219,7 +219,7 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 		`cmd.Use = "create ID"`,
 		"c, err := sdkgo.NewClient(ctx, w.Config, widgets.NewClient)",
 		"diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, " +
-			`"widgets/v1.CreateWidgetRequest")`,
+			`"widgets/v1.CreateWidgetRequest", "id")`,
 		"createReq.Id = &args[0]",
 		"createReq.Owner = new(string)",
 		"response, err := c.CreateWidget(ctx, createReq)",

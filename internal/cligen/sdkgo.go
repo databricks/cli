@@ -114,6 +114,11 @@ type ModularPlan struct {
 	// command without --json.
 	JSONSchema string
 
+	// URLFields are the fields of the request that --json decodes into that cli_v1 sends
+	// in the path or the query. The classic request tags them `json:"-"`, so --json warns
+	// about each one as an unknown field.
+	URLFields []string
+
 	// Flags, Args and Required are the request fields that the flags and the positional
 	// arguments set, and the required scalar fields that the request sends as their zero
 	// value when nothing sets them, as the classic SDK sends them.
@@ -385,6 +390,14 @@ func (p *modularPlanner) planCall(
 			return nil, reason
 		}
 		plan.JSONSchema = bodySchema
+		// The body's message holds none of the request's path and query fields.
+		if m.RequestBodyField == nil {
+			for _, f := range m.AllFields {
+				if f.IsPath || f.IsQuery {
+					plan.URLFields = append(plan.URLFields, f.Name)
+				}
+			}
+		}
 	}
 
 	// target returns the plan of request field f, which the body's message holds when

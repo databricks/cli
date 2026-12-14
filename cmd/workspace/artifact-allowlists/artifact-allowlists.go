@@ -315,7 +315,7 @@ func newUpdateModular() *cobra.Command {
 			return err
 		}
 		if cmd.Flags().Changed("json") {
-			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "uc/artifactallowlists/v1.SetArtifactAllowlistRequest")
+			diags := sdkgo.UnmarshalJSONFlag(&updateJson, &updateReq, &climodMapping, "uc/artifactallowlists/v1.SetArtifactAllowlistRequest", "artifact_type")
 			if diags.HasError() {
 				return diags.Error()
 			}
