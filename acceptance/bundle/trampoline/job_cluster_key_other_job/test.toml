@@ -1,0 +1,1 @@
+Badness = "Job wheel uses a 15.4 job cluster, but validation fails because job legacy has a 12.2 job cluster with the same key. The check should only look at the job clusters of the task's own job."
