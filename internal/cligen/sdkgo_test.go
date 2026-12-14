@@ -311,6 +311,22 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Nil(t, plan.Prompt)
 }
 
+// addScore gives createWidget a float field, score, that sdk-go holds in an optional
+// float32, as it holds score_threshold of ai-search query-index.
+func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["score"] = &sdkgo.Field{
+		Go:      "Score",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeNumber,
+		Float32: true,
+	}
+	p.classic["compute.CreateWidget"].Fields["score"] = &clijson.SchemaFieldJSON{}
+	score := &FieldJSON{Name: "score", Entity: &EntityJSON{IsFloat64: true}}
+	m.AllFields = append(m.AllFields, score)
+	return score
+}
+
 func TestPlanListsTheOnlyListFieldOfAResponse(t *testing.T) {
 	plan, reason := testPlanner().plan(testService(), listWidgets())
 	require.Empty(t, reason)
@@ -559,6 +575,33 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "request field size has type int in the classic SDK " +
 				"and int64 in sdk-go",
+		},
+		{
+			name: "a float flag that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m)
+			},
+			classic: "request field score is a float32 in sdk-go, which rounds a value " +
+				"that the classic float64 sends as typed, such as 0.30000001 to 0.3",
+		},
+		{
+			name: "a float positional argument that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				score := addScore(p, m)
+				score.Required = true
+				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, score)
+			},
+			classic: "positional argument score: request field score is a float32 in " +
+				"sdk-go, which rounds a value that the classic float64 sends as typed, " +
+				"such as 0.30000001 to 0.3",
+		},
+		{
+			name: "an integer flag that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m).Entity = &EntityJSON{IsInt: true}
+			},
+			classic: "request field score has type int in the classic SDK " +
+				"and float32 in sdk-go",
 		},
 		{
 			name: "a flag on a member of a oneof",

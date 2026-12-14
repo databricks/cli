@@ -524,6 +524,17 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	sdkGo := goType(fp.Climod)
+	if classic == "float64" && sdkGo == "float32" {
+		// sdk-go holds a proto float in a float32, which the classic SDK holds in a
+		// float64. Parsed at bit size 32, the text of each float32 value writes the
+		// classic float64's JSON number; narrowed from a float64, 7.038531e-26 wouldn't.
+		// A text that no float32 holds is rounded or refused, such as 1e39. Recording
+		// that in libs/sdkgo/KNOWN_DIFFERENCES.md takes a case, which only a group that
+		// runs on sdk-go can have.
+		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds a "+
+			"value that the classic float64 sends as typed, such as 0.30000001 to 0.3",
+			fp.Field.Name)
+	}
 	if classic == "" || classic != sdkGo {
 		if classic == "" {
 			classic = "non-scalar"
