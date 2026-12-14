@@ -11,6 +11,9 @@ trace contains.py '!src="http' '!href="http' '!<link ' '!@import' '!url(http' < 
 title "It embeds the configuration with its references and locations"
 trace page_data page.html | jq '{command, resources: (.bundle.resources | map_values(keys | join(" "))), referenced: (.bundle.__references.resources | map_values(length)), located: (.bundle.__locations.locations["resources.jobs.nightly"] | length), plan: has("plan")}'
 
+title "It embeds the verb of each reference from a resource"
+trace page_data page.html | jq -c '.verbs | to_entries[] | select(.key | startswith("resources.jobs.nightly.")) | [.key, .value.verb]'
+
 title "Other commands reject the format"
 trace musterr $CLI bundle validate -o html
 trace musterr $CLI current-user me -o html

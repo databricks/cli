@@ -43,6 +43,15 @@
   "plan": false
 }
 
+=== It embeds the verb of each reference from a resource
+
+>>> page_data page.html
+["resources.jobs.nightly.job_clusters[0].new_cluster.policy_id","uses"]
+["resources.jobs.nightly.tasks[0].pipeline_task.pipeline_id","runs"]
+["resources.jobs.nightly.tasks[1].dashboard_task.dashboard_id","refreshes"]
+["resources.jobs.nightly.tasks[1].dashboard_task.warehouse_id","runs on"]
+["resources.jobs.nightly.tasks[2].spark_python_task.parameters[1]","references"]
+
 === Other commands reject the format
 
 >>> musterr [CLI] bundle validate -o html

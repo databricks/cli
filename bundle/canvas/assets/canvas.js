@@ -56,7 +56,6 @@
     }
     return out;
   }
-  const valueAt = (root, toks) => toks.reduce((value, tok) => (value === null || value === undefined ? undefined : value[tok]), root);
   const join = (path, key) => (typeof key === 'number' ? `${path}[${key}]` : path ? `${path}.${key}` : key);
 
   // Splits a path into the resource it belongs to and the field below it.
@@ -139,95 +138,9 @@
   }
 
   // ---------------------------------------------------------------- arrows and their verbs
-  // What an arrow says, by the type of the resource that holds the reference and the field it is in.
-  // The first matching row wins. A function gets the node and the field's tokens.
-  function appVerb(node, toks) {
-    const kind = toks[2];
-    const binding = valueAt(node.value, toks.slice(0, 3)) || {};
-    const permission = String(binding.permission || '').toUpperCase();
-    switch (kind) {
-      case 'sql_warehouse':
-        return 'queries';
-      case 'serving_endpoint':
-      case 'app':
-        return 'calls';
-      case 'secret':
-        return /WRITE|MANAGE/.test(permission) ? 'writes' : 'reads';
-      case 'job':
-        return permission === 'CAN_VIEW' ? 'views' : 'triggers';
-      case 'experiment':
-        return permission === 'CAN_READ' ? 'reads' : 'logs to';
-      case 'genie_space':
-        return 'asks';
-      case 'uc_securable':
-        if (/WRITE|MODIFY/.test(permission)) return 'writes';
-        if (permission === 'EXECUTE') return 'executes';
-        return /^USE/.test(permission) ? 'uses' : 'reads';
-      case 'database':
-      case 'postgres':
-        return 'connects to';
-      default:
-        return null;
-    }
-  }
-  const VERBS = [
-    [null, /^lifecycle\.depends_on/, 'deploys after'],
-    [null, /^(permissions|grants)\[\]\./, 'grants access to'],
-    [['jobs'], /pipeline_task\.pipeline_id$/, 'runs'],
-    [['jobs'], /run_job_task\.job_id$/, 'triggers'],
-    [['jobs'], /dashboard_task\.dashboard_id$/, 'refreshes'],
-    [['jobs'], /alert_task\.alert_id$/, 'evaluates'],
-    [['jobs'], /existing_cluster_id$/, 'runs on'],
-    [['jobs'], /^trigger\.job_completion\./, 'runs after'],
-    [['jobs'], /^trigger\.(table_update|model)\./, 'watches'],
-    [['jobs'], /(mlflow_experiment_name|ai_runtime_task\.experiment)$/, 'logs to'],
-    [['jobs'], /dbt_task\.(catalog|schema)$/, 'writes to'],
-    [['job_runs'], /^job_id$/, 'runs'],
-    [null, /warehouse_id$/, 'runs on'],
-    [null, /policy_id$/, 'uses'],
-    [null, /instance_pool_id$/, 'draws from'],
-    [['pipelines'], /^(catalog|schema|target)$/, 'writes to'],
-    [['pipelines'], /destination_(catalog|schema)$/, 'writes to'],
-    [['pipelines'], /ingestion_gateway_id$/, 'ingests through'],
-    [['pipelines'], /^event_log\./, 'logs to'],
-    [['dashboards'], /^dataset_(catalog|schema)$/, 'reads'],
-    [['genie_agents'], /^definition\.resources\./, 'reads'],
-    [['model_serving_endpoints'], /(entity_name|model_name)$/, 'serves'],
-    [['model_serving_endpoints'], /(inference_table_config|auto_capture_config)\./, 'logs to'],
-    [['model_services'], /model_serving_endpoint$/, 'routes to'],
-    [['model_services', 'mcp_services', 'model_provider_services'], /^parent$/, 'in'],
-    [['model_provider_services'], /secret_reference\.name$/, 'authenticates with'],
-    [['apps'], /^resources\[\]\./, appVerb],
-    [['schemas', 'volumes', 'registered_models', 'secrets'], /^(catalog_name|schema_name|scope|scope_name)$/, 'in'],
-    [['vector_search_indexes', 'features', 'feature_specs'], /^(name|full_name)$/, 'in'],
-    [['vector_search_indexes'], /^endpoint_name$/, 'served by'],
-    [['vector_search_indexes'], /source_table$/, 'syncs from'],
-    [['vector_search_indexes'], /embedding_model_endpoint_name$/, 'embeds with'],
-    [['quality_monitors'], /^table_name$/, 'monitors'],
-    [['quality_monitors'], /^output_schema_name$/, 'writes to'],
-    [['data_quality_monitors'], /^object_id$/, 'monitors'],
-    [['materialization_sets'], /feature_name$/, 'materializes'],
-    [['materialization_sets'], /store_config\.(catalog|schema)_name$/, 'writes to'],
-    [['database_catalogs'], /^database_instance_name$/, 'in'],
-    [['synced_database_tables'], /^database_instance_name$/, 'syncs to'],
-    [null, /^parent$/, 'in'],
-    [null, /^branch$/, 'on'],
-    [['postgres_databases'], /^role$/, 'owned by'],
-  ];
-  // Fields that hold free text or arbitrary key-value pairs: a reference there says nothing about its purpose.
-  const FREE_FORM = /(^|\.)(parameters|named_parameters|base_parameters|env|tags|custom_tags|configuration|spark_conf|spark_env_vars|name|display_name|description|comment|query_text)(\.|\[|$)/;
-
-  function verbFor(node, field) {
-    const pattern = field.replace(/\[\d+\]/g, '[]');
-    for (const [types, re, verb] of VERBS) {
-      if (types && !types.includes(node.type)) continue;
-      if (!re.test(pattern)) continue;
-      const found = typeof verb === 'function' ? verb(node, tokens(field)) : verb;
-      if (found) return { verb: found, generic: false };
-    }
-    return { verb: FREE_FORM.test(pattern) ? 'references' : 'uses', generic: true };
-  }
-
+  // The verb of each reference comes with the data, keyed by the path that holds the reference:
+  // { verb, generic }, where a generic verb ("uses", "references") only says that there is a reference.
+  const VERBS = DATA.verbs;
   const edges = [];
   const edgeById = {};
   for (const [target, paths] of Object.entries(REFS.resources || {})) {
@@ -245,7 +158,7 @@
         edgeById[id] = edge;
         edges.push(edge);
       }
-      edge.uses.push({ field: prettyField(node.value, from.field), expr: EXPR[path] || '', ...verbFor(node, from.field) });
+      edge.uses.push({ field: prettyField(node.value, from.field), expr: EXPR[path] || '', ...VERBS[path] });
     }
   }
   for (const edge of edges) {

@@ -54,7 +54,9 @@ type pageData struct {
 	CLIVersion string     `json:"cli_version"`
 	Lanes      []pageLane `json:"lanes"`
 	Bundle     any        `json:"bundle"`
-	Plan       *pagePlan  `json:"plan,omitempty"`
+	// Verbs holds the verb of each arrow's reference, keyed by its path.
+	Verbs map[string]pageVerb `json:"verbs"`
+	Plan  *pagePlan           `json:"plan,omitempty"`
 }
 
 // pageParts is what the template of the page inlines. The types tell the
@@ -68,11 +70,16 @@ type pageParts struct {
 
 // Render writes the page for data to w.
 func Render(w io.Writer, data Data) error {
+	verbs, err := verbsForPage(data.Bundle)
+	if err != nil {
+		return err
+	}
 	embedded := pageData{
 		Command:    data.Command,
 		CLIVersion: data.CLIVersion,
 		Lanes:      lanesForPage(),
 		Bundle:     data.Bundle,
+		Verbs:      verbs,
 	}
 	if data.Plan != nil {
 		plan, err := planForPage(data.Plan)
