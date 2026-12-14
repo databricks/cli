@@ -139,9 +139,144 @@ func TestDecodeBase64OrBase64URLRefuses(t *testing.T) {
 	}
 }
 
+// The cases named after a probe are etags in the body of `ai-gateway create-skill --json`
+// on the classic command that the AI Gateway server on dogfood took: it answered 404 for
+// the missing schema instead of a 400 from its JSON parser. `create-mcp-service`,
+// `create-model-provider-service` and `create-model-service` took the same ones.
+func TestDecodeProtoJSONBase64(t *testing.T) {
+	testCases := []struct {
+		name  string
+		value string
+		want  []byte
+	}{
+		{
+			name:  "probe: canonical",
+			value: "ZWNobyBoaQ==",
+			want:  []byte("echo hi"),
+		},
+		{
+			name:  "probe: unpadded",
+			value: "ZWNobyBoaQ",
+			want:  []byte("echo hi"),
+		},
+		{
+			name:  "probe: padding that doesn't complete the last group",
+			value: "ZWNobyBoaQ=",
+			want:  []byte("echo hi"),
+		},
+		{
+			name:  "probe: padding past the last group",
+			value: "ZWNobyBoaQ===",
+			want:  []byte("echo hi"),
+		},
+		{
+			name:  "probe: padding after a whole group",
+			value: "ZWNobyBo====",
+			want:  []byte("echo h"),
+		},
+		{
+			name:  "probe: URL-safe",
+			value: "ZWNobyB-Pn4_",
+			want:  []byte("echo ~>~?"),
+		},
+		{
+			name:  "probe: URL-safe with short padding",
+			value: "ZWNobyB-Pg=",
+			want:  []byte("echo ~>"),
+		},
+		{
+			name:  "probe: plain text that is URL-safe base64",
+			value: "etag-1",
+			want:  []byte{0x7a, 0xd6, 0xa0, 0xfb},
+		},
+		{
+			name:  "probe: nonzero padding bits",
+			value: "ZWNobyBoaR==",
+			want:  []byte("echo hi"),
+		},
+		{
+			name:  "probe: empty",
+			value: "",
+			want:  []byte{},
+		},
+		{
+			name:  "probe: only padding",
+			value: "==",
+			want:  []byte{},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			b, err := DecodeProtoJSONBase64(tc.value)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, b)
+		})
+	}
+}
+
+// Each case is an etag in the body of `ai-gateway create-skill --json` on the classic
+// command that the AI Gateway server on dogfood refused with 400 MALFORMED_REQUEST and a
+// Guava BaseEncoding$DecodingException.
+func TestDecodeProtoJSONBase64Refuses(t *testing.T) {
+	testCases := []struct {
+		name  string
+		value string
+	}{
+		{
+			name:  "probe: a line break",
+			value: "ZWNo\nbyBoaQ==",
+		},
+		{
+			name:  "probe: a carriage return",
+			value: "ZWNo\rbyBoaQ==",
+		},
+		{
+			name:  "probe: a trailing line break",
+			value: "ZWNobyBoaQ==\n",
+		},
+		{
+			name:  "probe: a leading tab",
+			value: "\tZWNobyBoaQ==",
+		},
+		{
+			name:  "probe: plain text with a space",
+			value: "echo hi",
+		},
+		{
+			name:  "probe: padding before the last group",
+			value: "aQ==aQ==",
+		},
+		{
+			name:  "probe: one character in the last group",
+			value: "ZWNob",
+		},
+		{
+			name:  "probe: one character in the last group before padding",
+			value: "ZWNobyBoa===",
+		},
+		{
+			name:  "probe: one character after the padding",
+			value: "ZWNobyBoaQ==a",
+		},
+		{
+			name:  "probe: standard and URL-safe characters together",
+			value: "ZWNobyB-Pn4/",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := DecodeProtoJSONBase64(tc.value)
+			assert.EqualError(t, err, "must be standard or URL-safe base64")
+		})
+	}
+}
+
 // The cases named after a probe are what the global init scripts server answered for
 // the script of `global-init-scripts create` on the classic command
-// (databricks/cli#8853): it takes each of them.
+// (databricks/cli#8853): it takes each of them. The apps server on dogfood takes each case
+// as the thumbnail of `apps update-app-thumbnail --json` on the classic command: its JSON
+// parser took them, and it answered 404 for the missing app, or 400 `Thumbnail bytes
+// cannot be empty` for the empty and the whitespace-only one.
 func TestDecodeJacksonBase64(t *testing.T) {
 	testCases := []struct {
 		name  string
@@ -181,6 +316,11 @@ func TestDecodeJacksonBase64(t *testing.T) {
 			name:  "only whitespace",
 			value: " \n",
 		},
+		{
+			name:  "standard characters that aren't URL-safe",
+			value: "ZWNobyB+Pn4/",
+			want:  []byte("echo ~>~?"),
+		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -193,6 +333,8 @@ func TestDecodeJacksonBase64(t *testing.T) {
 
 // The cases named after a probe are scripts that the global init scripts server refused
 // with 400 MALFORMED_REQUEST (databricks/cli#8853); Jackson refuses each of the others.
+// The apps server on dogfood refused each case as the thumbnail of `apps
+// update-app-thumbnail --json` on the classic command with 400 MALFORMED_REQUEST.
 func TestDecodeJacksonBase64Refuses(t *testing.T) {
 	testCases := []struct {
 		name  string
@@ -221,6 +363,14 @@ func TestDecodeJacksonBase64Refuses(t *testing.T) {
 		{
 			name:  "padding that doesn't complete the group",
 			value: "ZWNobyBoaQ=",
+		},
+		{
+			name:  "padding past the last group",
+			value: "ZWNobyBoaQ===",
+		},
+		{
+			name:  "only padding",
+			value: "=",
 		},
 		{
 			name:  "padding at the start of a group",

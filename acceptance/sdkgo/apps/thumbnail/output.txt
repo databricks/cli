@@ -1,0 +1,33 @@
+
+=== update with a thumbnail that the server decodes from other base64 text
+
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWNobyBmaXJz\ndCBsaW5l"}}
+{}
+
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWNo byBoaQ=="}}
+{}
+
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWNobyBoaR=="}}
+{}
+
+=== update with a thumbnail that the server refuses
+
+=== Recorded requests of the known differences
+
+=== update with a thumbnail in canonical base64
+
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWNobyBoaQ=="}}
+{}
+
+=== Recorded requests
+
+>>> print_requests.py //thumbnail
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "ZWNobyBoaQ=="
+    }
+  }
+}

@@ -1,0 +1,6 @@
+
+>>> [CLI] ai-gateway create-skill schemas/main.default empty --json {"etag": ""}
+{}
+
+>>> [CLI] ai-gateway create-skill schemas/main.default only-padding --json {"etag": "=="}
+{}

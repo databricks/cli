@@ -272,10 +272,10 @@ ai-functions create-batch: modular
 ai-functions get-batch: modular
 ai-functions list-batches: modular
 ai-gateway create-mcp-service-user-mapped-credential: modular
-ai-gateway create-mcp-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
-ai-gateway create-model-provider-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
-ai-gateway create-model-service: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
-ai-gateway create-skill: classic-only: --json field etag is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+ai-gateway create-mcp-service: modular
+ai-gateway create-model-provider-service: modular
+ai-gateway create-model-service: modular
+ai-gateway create-skill: modular
 ai-gateway delete-mcp-service-user-mapped-credential: modular
 ai-gateway delete-mcp-service: modular
 ai-gateway delete-model-provider-service: modular
@@ -347,7 +347,7 @@ apps set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permission
 apps start: classic-only: the override hook in overrides.go has no modular counterpart
 apps stop: classic-only: the override hook in overrides.go has no modular counterpart
 apps update-app-deployment-scan-finding: classic-only: path parameter name is app_deployment_scan_finding.name in sdk-go
-apps update-app-thumbnail: classic-only: --json field app_thumbnail.thumbnail is bytes in sdk-go, and cligen doesn't know which base64 text its server takes
+apps update-app-thumbnail: modular
 apps update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/apps/{}
 apps update-space: classic-only: path parameter name is space.name in sdk-go
 apps update: classic-only: the override hook in git_flags.go has no modular counterpart

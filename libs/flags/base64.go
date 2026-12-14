@@ -66,6 +66,26 @@ func DecodeBase64OrBase64URL(s string) ([]byte, error) {
 	return nil, errNotBase64OrBase64URL
 }
 
+// DecodeProtoJSONBase64 returns the bytes of s in standard or URL-safe base64 (RFC 4648
+// sections 4 and 5), as protobuf-java's JsonFormat decodes a bytes field: it tries
+// Guava's base64() and then its base64Url(), each of which drops every trailing "=" and
+// then refuses a last group of 4 characters that holds one character, and any other
+// character outside its alphabet, such as a line break. The bits that the last group
+// discards may be nonzero.
+func DecodeProtoJSONBase64(s string) ([]byte, error) {
+	// Go's decoders skip line breaks, which Guava refuses.
+	if strings.ContainsAny(s, "\r\n") {
+		return nil, errNotBase64OrBase64URL
+	}
+	s = strings.TrimRight(s, "=")
+	for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+		if b, err := enc.DecodeString(s); err == nil {
+			return b, nil
+		}
+	}
+	return nil, errNotBase64OrBase64URL
+}
+
 var errNotJacksonBase64 = errors.New("must be standard base64 with padding")
 
 // DecodeJacksonBase64 returns the bytes of s in standard base64 with padding, as the

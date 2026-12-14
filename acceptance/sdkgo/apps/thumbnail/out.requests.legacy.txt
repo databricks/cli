@@ -1,0 +1,63 @@
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "ZWNobyBmaXJz\ndCBsaW5l"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "ZWNo byBoaQ=="
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "ZWNobyBoaR=="
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "ZWNobyBoaQ"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "ZWNobyB-Pn4_"
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": "ZWN\nobyBoaQ=="
+    }
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/apps/myapp/thumbnail",
+  "body": {
+    "app_thumbnail": {
+      "thumbnail": ""
+    }
+  }
+}

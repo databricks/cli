@@ -33,3 +33,113 @@
     "etag": "ZWNo\nbyBoaQ=="
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "unpadded"
+  },
+  "body": {
+    "etag": "ZWNobyBoaQ"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "short-padding"
+  },
+  "body": {
+    "etag": "ZWNobyBoaQ="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "long-padding"
+  },
+  "body": {
+    "etag": "ZWNobyBoaQ==="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "url-safe"
+  },
+  "body": {
+    "etag": "ZWNobyB-Pn4_"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "nonzero-bits"
+  },
+  "body": {
+    "etag": "ZWNobyBoaR=="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "line-break"
+  },
+  "body": {
+    "etag": "ZWNo\nbyBoaQ=="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "one-character"
+  },
+  "body": {
+    "etag": "ZWNob"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "mixed"
+  },
+  "body": {
+    "etag": "ZWNobyB-Pn4/"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "empty"
+  },
+  "body": {
+    "etag": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/skills",
+  "q": {
+    "parent": "schemas/main.default",
+    "skill_id": "only-padding"
+  },
+  "body": {
+    "etag": "=="
+  }
+}

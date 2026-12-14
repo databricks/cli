@@ -1,0 +1,28 @@
+$CLI apps create myapp >> LOG.setup 2>&1
+
+# KD-24: a thumbnail that the server takes, whose canonical base64 the modular command
+# sends: a line break or a space between groups of 4 characters, and nonzero padding bits.
+title "update with a thumbnail that the server decodes from other base64 text"
+trace $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWNobyBmaXJz\ndCBsaW5l"}}'
+trace $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWNo byBoaQ=="}}'
+trace $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWNobyBoaR=="}}'
+
+# KD-25: a thumbnail that the server refuses, which the modular command refuses before it
+# sends a request: unpadded, URL-safe, a line break inside a group of 4 characters, and
+# empty.
+title "update with a thumbnail that the server refuses"
+{
+    trace_fails_on_modular $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWNobyBoaQ"}}'
+    trace_fails_on_modular $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWNobyB-Pn4_"}}'
+    trace_fails_on_modular $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWN\nobyBoaQ=="}}'
+    trace_fails_on_modular $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": ""}}'
+} &> out.refused.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests of the known differences"
+print_requests.py //thumbnail &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+
+title "update with a thumbnail in canonical base64"
+trace $CLI apps update-app-thumbnail myapp --json '{"app_thumbnail": {"thumbnail": "ZWNobyBoaQ=="}}'
+
+title "Recorded requests"
+trace print_requests.py //thumbnail

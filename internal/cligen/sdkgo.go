@@ -631,7 +631,7 @@ func (p *modularPlanner) undecodedJSONBytes(
 // gives it, and sdk-go writes the bytes as canonical standard base64. The function takes
 // the text that the field's server takes, so that the server decodes the same bytes from
 // either command's request; the probes in databricks/cli#8853 show what each server
-// takes.
+// takes, and the tests of each decoder replay them.
 var base64Decoders = map[string]string{
 	// The AI Gateway server refuses an etag query parameter that java.util.Base64's basic
 	// and URL decoders both refuse with 400 Malformed etag.
@@ -640,7 +640,15 @@ var base64Decoders = map[string]string{
 	"aigateway/v1.DeleteModelServiceRequest.etag":         "DecodeBase64OrBase64URL",
 	"aigateway/v1.DeleteSkillRequest.etag":                "DecodeBase64OrBase64URL",
 
-	// The global init scripts server parses its JSON body with Jackson.
+	// The AI Gateway server parses a JSON body with protobuf-java's JsonFormat, whose
+	// errors name the Guava BaseEncoding that it decodes a bytes field with.
+	"aigateway/v1.McpService.etag":           "DecodeProtoJSONBase64",
+	"aigateway/v1.ModelProviderService.etag": "DecodeProtoJSONBase64",
+	"aigateway/v1.ModelService.etag":         "DecodeProtoJSONBase64",
+	"aigateway/v1.Skill.etag":                "DecodeProtoJSONBase64",
+
+	// The apps and global init scripts servers parse their JSON bodies with Jackson.
+	"apps/v1.AppThumbnail.thumbnail":                            "DecodeJacksonBase64",
 	"globalinitscripts/v2.CreateGlobalInitScriptRequest.script": "DecodeJacksonBase64",
 	"globalinitscripts/v2.UpdateGlobalInitScriptRequest.script": "DecodeJacksonBase64",
 }

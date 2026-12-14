@@ -375,6 +375,7 @@ func TestBase64DecodersNameBytesFields(t *testing.T) {
 	decoders := map[string]func(string) ([]byte, error){
 		"DecodeBase64OrBase64URL": flags.DecodeBase64OrBase64URL,
 		"DecodeJacksonBase64":     flags.DecodeJacksonBase64,
+		"DecodeProtoJSONBase64":   flags.DecodeProtoJSONBase64,
 	}
 	for key, decoder := range base64Decoders {
 		dot := strings.LastIndex(key, ".")
