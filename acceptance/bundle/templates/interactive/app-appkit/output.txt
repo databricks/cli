@@ -14,7 +14,7 @@
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
 
-Project name: my-app
+Project name: my-test-app
 ┃ Description
 ┃ > A Databricks App powered by AppKit
 --- end snapshot ---
@@ -23,7 +23,7 @@ Project name: my-app
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
 
-Project name: my-app
+Project name: my-test-app
 Description: A Databricks App powered by AppKit
 ┃ Deploy after creation?
 ┃ Run 'databricks apps deploy' after setup
@@ -35,7 +35,7 @@ Description: A Databricks App powered by AppKit
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
 
-Project name: my-app
+Project name: my-test-app
 Description: A Databricks App powered by AppKit
 Deploy after creation: No
 ┃ Run the app after creation?
@@ -48,7 +48,7 @@ Deploy after creation: No
 ◆ Create a new Databricks AppKit project
   Full-stack TypeScript • React • Tailwind CSS
 
-Project name: my-app
+Project name: my-test-app
 Description: A Databricks App powered by AppKit
 Deploy after creation: No
 Run after creation: No
@@ -56,12 +56,12 @@ Run after creation: No
 
 ✔ Project created successfully!
 
-  Location: [TEST_TMP_DIR]/output/my-app
+  Location: [TEST_TMP_DIR]/output/my-test-app
   Files: 5
 
   Next steps:
 
-    cd my-app
+    cd my-test-app
     pnpm install --frozen-lockfile && pnpm run dev
 --- end snapshot ---
 exit code: 0

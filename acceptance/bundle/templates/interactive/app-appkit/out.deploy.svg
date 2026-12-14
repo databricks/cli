@@ -5,7 +5,7 @@
 <div style="height:150px;white-space:pre"><span style="color:#d75f5f;font-weight:bold">◆ Create a new Databricks AppKit project</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#a8a8a8">  Full-stack TypeScript • React • Tailwind CSS</span></div>
 <div style="height:150px;white-space:pre"></div>
-<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">Project name:</span> <span style="color:#ffaf00;font-weight:bold">my-app</span></div>
+<div style="height:150px;white-space:pre"><span style="color:#a8a8a8">Project name:</span> <span style="color:#ffaf00;font-weight:bold">my-test-app</span></div>
 <div style="height:150px;white-space:pre"><span style="color:#a8a8a8">Description:</span> <span style="color:#ffaf00;font-weight:bold">A Databricks App powered by AppKit</span></div>
 <div style="height:150px;white-space:pre">┃ <span style="color:#d75f5f;font-weight:bold">Deploy after creation?</span></div>
 <div style="height:150px;white-space:pre">┃ <span style="color:#a8a8a8">Run 'databricks apps deploy' after setup</span></div>

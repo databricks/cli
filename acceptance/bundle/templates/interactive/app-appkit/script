@@ -7,7 +7,7 @@ export DATABRICKS_APPKIT_TEMPLATE_PATH="$TESTDIR/../../app-appkit/template"
 trace ptytest --svg --size 160x40 -- $CLI bundle init app-appkit --config-file input.json --output-dir output <<'TAPE'
 wait "App name"
 snapshot project-name
-type "my-app"
+type "my-test-app"
 key Enter
 wait "Description"
 snapshot description

@@ -9,6 +9,7 @@ key Enter
 wait "Include an ETL pipeline"
 snapshot include-pipeline
 key Down
+wait-regex "▸ no"
 snapshot include-pipeline-no
 key Enter
 wait "Include a sample Python package"
