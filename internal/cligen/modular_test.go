@@ -312,6 +312,35 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateDecodesBase64IntoBytes checks that the modular constructor decodes
+// the base64 text of a flag and of a positional argument into sdk-go's bytes fields,
+// which the legacy constructor sets to the text.
+func TestServiceTemplateDecodesBase64IntoBytes(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	withBase64Fields(p, m)
+	src := renderService(t, testService(m), p, map[string]bool{"widgets": true})
+
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	for _, line := range []string{
+		`flags.Base64Var(cmd.Flags(), &createReq.Etag, "etag", ` + "``)",
+		`cmd.Use = "create ID SCRIPT"`,
+		`return errors.New("invalid SCRIPT: must not be empty")`,
+		"createReq.Script, err = flags.DecodeBase64(args[1])",
+		`return fmt.Errorf("invalid SCRIPT: %w", err)`,
+	} {
+		assert.Contains(t, modular, "\t"+line+"\n")
+	}
+
+	legacy := funcSource(t, src, "func newCreateLegacy() *cobra.Command")
+	for _, line := range []string{
+		`cmd.Flags().StringVar(&createReq.Etag, "etag", createReq.Etag, ` + "``)",
+		"createReq.Script = args[1]",
+	} {
+		assert.Contains(t, legacy, "\t"+line+"\n")
+	}
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {

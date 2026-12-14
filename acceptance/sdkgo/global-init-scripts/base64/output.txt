@@ -1,0 +1,30 @@
+
+=== create with a script that isn't canonical standard base64
+
+=== create with an empty script or none
+
+>>> [CLI] global-init-scripts create --json {"name": "json-missing"}
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+=== Recorded requests of the known differences
+
+=== create with a script in canonical standard base64
+
+>>> [CLI] global-init-scripts create canonical ZWNobyBoaQ==
+{
+  "script_id": "ABCDEF0123456789"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //global-init-scripts
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "canonical",
+    "script": "ZWNobyBoaQ=="
+  }
+}

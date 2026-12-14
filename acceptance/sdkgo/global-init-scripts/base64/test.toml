@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "POST /api/2.0/global-init-scripts"
+Response.Body = '{"script_id": "ABCDEF0123456789"}'

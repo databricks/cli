@@ -311,6 +311,50 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Nil(t, plan.Prompt)
 }
 
+// withBase64Fields gives m, a create command of p, the flag --etag and the positional
+// argument script on string fields of the classic SDK that sdk-go holds as bytes.
+func withBase64Fields(p *modularPlanner, m *MethodJSON) {
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["etag"] = &sdkgo.Field{Go: "Etag", Type: sdkgo.JSONTypeBytes}
+	fields["script"] = &sdkgo.Field{Go: "Script", Type: sdkgo.JSONTypeBytes}
+	classicFields := p.classic["compute.CreateWidget"].Fields
+	classicFields["etag"] = &clijson.SchemaFieldJSON{}
+	classicFields["script"] = &clijson.SchemaFieldJSON{}
+	script := &FieldJSON{
+		Name:               "script",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{IsString: true},
+	}
+	etag := &FieldJSON{Name: "etag", Entity: &EntityJSON{IsString: true}}
+	m.AllFields = append(m.AllFields, etag, script)
+	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, script)
+}
+
+func TestPlanDecodesBase64IntoABytesField(t *testing.T) {
+	p := testPlanner()
+	m := createWidgetWithoutTimestamp()
+	withBase64Fields(p, m)
+	plan, reason := p.plan(testService(), m)
+	require.Empty(t, reason)
+
+	etag := plan.Flags[len(plan.Flags)-1]
+	assert.Equal(t, "etag", etag.Name)
+	assert.Equal(t, "Etag", etag.Climod.Go)
+	assert.Equal(t, FlagBase64, etag.Kind)
+	assert.Equal(t, "[]byte", etag.GoType)
+
+	require.Len(t, plan.Args, 2)
+	assert.Equal(t, "Script", plan.Args[1].Climod.Go)
+	assert.Equal(t, "[]byte", plan.Args[1].GoType)
+
+	// sdk-go leaves an empty bytes field out of the request, so the command doesn't set
+	// the required script to its zero value, as it sets owner, and refuses an empty
+	// argument instead (KD-22).
+	require.Len(t, plan.Required, 1)
+	assert.Equal(t, "Owner", plan.Required[0].Climod.Go)
+}
+
 func TestPlanListsTheOnlyListFieldOfAResponse(t *testing.T) {
 	plan, reason := testPlanner().plan(testService(), listWidgets())
 	require.Empty(t, reason)
@@ -559,6 +603,38 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "request field size has type int in the classic SDK " +
 				"and int64 in sdk-go",
+		},
+		{
+			name: "a string that sdk-go holds as a pointer to bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["name"] = &sdkgo.Field{
+					Go:      "Name",
+					Pointer: true,
+					Type:    sdkgo.JSONTypeBytes,
+				}
+			},
+			classic: "request field name has type string in the classic SDK " +
+				"and bytes in sdk-go",
+		},
+		{
+			name: "an int that sdk-go holds as bytes",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["size"] = &sdkgo.Field{Go: "Size", Type: sdkgo.JSONTypeBytes}
+			},
+			classic: "request field size has type int in the classic SDK " +
+				"and bytes in sdk-go",
+		},
+		{
+			name: "a positional argument that sdk-go holds as a pointer to bytes",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				withBase64Fields(p, m)
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["script"].Pointer = true
+			},
+			classic: "positional argument script: request field script has type string " +
+				"in the classic SDK and bytes in sdk-go",
 		},
 		{
 			name: "a flag on a member of a oneof",

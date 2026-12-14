@@ -1,0 +1,21 @@
+# KD-21: a script that isn't canonical standard base64: plain text, as an argument and in
+# --json, and base64 with a line break in --json.
+title "create with a script that isn't canonical standard base64"
+trace_fails_on_modular $CLI global-init-scripts create text 'echo hi' &> out.create-text.$DATABRICKS_CLI_GO_SDK.txt
+trace_fails_on_modular $CLI global-init-scripts create --json '{"name": "json-text", "script": "echo hi"}' &> out.create-json-text.$DATABRICKS_CLI_GO_SDK.txt
+trace_fails_on_modular $CLI global-init-scripts create --json '{"name": "json-line-break", "script": "ZWNobyBo\naQ=="}' &> out.create-json-line-break.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-22: an empty script, as an argument and in --json, and --json without one.
+title "create with an empty script or none"
+trace_fails_on_modular $CLI global-init-scripts create empty '' &> out.create-empty.$DATABRICKS_CLI_GO_SDK.txt
+trace_fails_on_modular $CLI global-init-scripts create --json '{"name": "json-empty", "script": ""}' &> out.create-json-empty.$DATABRICKS_CLI_GO_SDK.txt
+trace $CLI global-init-scripts create --json '{"name": "json-missing"}'
+
+title "Recorded requests of the known differences"
+print_requests.py //global-init-scripts &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+
+title "create with a script in canonical standard base64"
+trace $CLI global-init-scripts create canonical ZWNobyBoaQ==
+
+title "Recorded requests"
+trace print_requests.py //global-init-scripts

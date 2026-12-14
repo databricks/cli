@@ -1,15 +1,19 @@
 package sdkgo
 
 import (
+	"fmt"
+
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
+	"github.com/databricks/cli/libs/flags"
 )
 
 // normalizeMessage is convert.Normalize for a message of sdk-go, whose structs have no
 // JSON tags: it walks the message by schema in m and gives the same conversions and
 // diagnostics. Each scalar, and each value that isn't the object or array its type
-// needs, goes through convert.NormalizeAt itself.
+// needs, goes through convert.NormalizeAt itself. It also fails on the text of a bytes
+// field that sdk-go can't send (checkBase64).
 func normalizeMessage(m *Mapping, schema string, src dyn.Value) (dyn.Value, diag.Diagnostics) {
 	return normalizer{mapping: m}.object(schema, src, dyn.EmptyPath)
 }
@@ -59,7 +63,35 @@ func (n normalizer) value(typ JSONType, ref string, src dyn.Value, path dyn.Path
 	if !ok {
 		return dyn.InvalidValue, diag.Errorf("unsupported climod type %q at %s", typ, path)
 	}
-	return convert.NormalizeAt(zero, src, path)
+	nv, diags := convert.NormalizeAt(zero, src, path)
+	if typ == JSONTypeBytes && nv.Kind() == dyn.KindString {
+		if d := checkBase64(nv, path); d != nil {
+			return dyn.InvalidValue, diags.Append(*d)
+		}
+	}
+	return nv, diags
+}
+
+// checkBase64 returns the error of a bytes field whose text sdk-go can't send, or nil.
+// The classic SDK sends the text as it is, and sdk-go writes the canonical base64 of the
+// bytes and leaves out an empty field, so it takes only canonical base64 that isn't
+// empty, as a flag and an argument do.
+func checkBase64(v dyn.Value, path dyn.Path) *diag.Diagnostic {
+	s := v.MustString()
+	reason := "must not be empty"
+	if s != "" {
+		_, err := flags.DecodeBase64(s)
+		if err == nil {
+			return nil
+		}
+		reason = err.Error()
+	}
+	return &diag.Diagnostic{
+		Severity:  diag.Error,
+		Summary:   fmt.Sprintf("invalid %s: %s", path, reason),
+		Locations: []diag.Location{v.Location()},
+		Paths:     dyn.ToStructPaths(path),
+	}
 }
 
 func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {

@@ -1,0 +1,48 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "text",
+    "script": "echo hi"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-text",
+    "script": "echo hi"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-line-break",
+    "script": "ZWNobyBo\naQ=="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "empty",
+    "script": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-empty",
+    "script": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/global-init-scripts",
+  "body": {
+    "name": "json-missing",
+    "script": ""
+  }
+}

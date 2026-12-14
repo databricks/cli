@@ -277,10 +277,10 @@ ai-gateway create-model-provider-service: modular
 ai-gateway create-model-service: modular
 ai-gateway create-skill: modular
 ai-gateway delete-mcp-service-user-mapped-credential: modular
-ai-gateway delete-mcp-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-model-provider-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-model-service: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
-ai-gateway delete-skill: classic-only: request field etag has type string in the classic SDK and bytes in sdk-go
+ai-gateway delete-mcp-service: modular
+ai-gateway delete-model-provider-service: modular
+ai-gateway delete-model-service: modular
+ai-gateway delete-skill: modular
 ai-gateway finalize-skill: modular
 ai-gateway get-mcp-service-user-mapped-credential: modular
 ai-gateway get-mcp-service: modular
@@ -703,11 +703,11 @@ git-credentials delete: classic-only: path parameter credential_id is id in sdk-
 git-credentials get: classic-only: path parameter credential_id is id in sdk-go
 git-credentials list: modular
 git-credentials update: classic-only: path parameter credential_id is id in sdk-go
-global-init-scripts create: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
+global-init-scripts create: modular
 global-init-scripts delete: modular
 global-init-scripts get: classic-only: response field script isn't in sdk-go's globalinitscripts/v2.GlobalInitScriptDetails
 global-init-scripts list: modular
-global-init-scripts update: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
+global-init-scripts update: modular
 grants get-effective: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants get: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants list-effective: classic-only: response field effective_privilege_assignments[*].privileges[*].inherited_from_type is an enum in the classic SDK and string in sdk-go

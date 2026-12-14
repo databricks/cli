@@ -1,0 +1,5 @@
+
+>>> [CLI] global-init-scripts create empty 
+{
+  "script_id": "ABCDEF0123456789"
+}

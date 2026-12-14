@@ -1,0 +1,5 @@
+
+>>> [CLI] global-init-scripts create --json {"name": "json-text", "script": "echo hi"}
+{
+  "script_id": "ABCDEF0123456789"
+}
