@@ -339,6 +339,27 @@ func TestUnityCatalogCreatesRejectATakenName(t *testing.T) {
 	assert.ErrorIs(t, err, apierr.ErrResourceAlreadyExists)
 }
 
+func TestFunctionsAndModelsShareTheirNames(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.RegisteredModels.Create(ctx, catalog.CreateRegisteredModelRequest{Name: "m", CatalogName: "main", SchemaName: "default"})
+	require.NoError(t, err)
+	_, err = w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "M", CatalogName: "main", SchemaName: "default"}})
+	assert.ErrorContains(t, err, "Routine or Model 'M' already exists")
+
+	_, err = w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "f", CatalogName: "main", SchemaName: "default"}})
+	require.NoError(t, err)
+	_, err = w.RegisteredModels.Create(ctx, catalog.CreateRegisteredModelRequest{Name: "f", CatalogName: "main", SchemaName: "default"})
+	assert.ErrorContains(t, err, "Routine or Model 'f' already exists")
+
+	// A model renamed onto the function's name fails too, while a rename onto its own name
+	// still succeeds.
+	_, err = w.RegisteredModels.Update(ctx, catalog.UpdateRegisteredModelRequest{FullName: "main.default.m", NewName: "f"})
+	assert.ErrorContains(t, err, "Routine or Model 'f' already exists")
+	_, err = w.RegisteredModels.Update(ctx, catalog.UpdateRegisteredModelRequest{FullName: "main.default.m", NewName: "M"})
+	assert.NoError(t, err)
+}
+
 func TestTablesGetReadsWhatCreateStored(t *testing.T) {
 	w := newUCWorkspace(t)
 	_, err := w.Tables.Create(t.Context(), catalog.CreateTableRequest{Name: "trips", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal, StorageLocation: "s3://bucket/trips"})
