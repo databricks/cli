@@ -324,11 +324,19 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 	}
 }
 
-// tableGrants lists the grants on a table.
-func tableGrants(t *testing.T, w *databricks.WorkspaceClient, fullName string) []catalog.PrivilegeAssignment {
-	grants, err := w.Grants.ListAll(t.Context(), catalog.ListPrivilegeAssignmentsRequest{SecurableType: "table", FullName: fullName})
+// securableGrants lists the grants on a securable.
+func securableGrants(t *testing.T, w *databricks.WorkspaceClient, securableType, fullName string) []catalog.PrivilegeAssignment {
+	grants, err := w.Grants.ListAll(t.Context(), catalog.ListPrivilegeAssignmentsRequest{SecurableType: securableType, FullName: fullName})
 	require.NoError(t, err)
 	return grants
+}
+
+// grantSelect grants a principal SELECT on a securable.
+func grantSelect(t *testing.T, w *databricks.WorkspaceClient, securableType, fullName string) {
+	_, err := w.Grants.Update(t.Context(), catalog.UpdatePermissions{SecurableType: securableType, FullName: fullName, Changes: []catalog.PermissionsChange{
+		{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeSelect}},
+	}})
+	require.NoError(t, err)
 }
 
 func TestGrantsFollowTheirSchema(t *testing.T) {
@@ -338,24 +346,49 @@ func TestGrantsFollowTheirSchema(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal})
 	require.NoError(t, err)
-	_, err = w.Grants.Update(ctx, catalog.UpdatePermissions{SecurableType: "table", FullName: "main.default.t", Changes: []catalog.PermissionsChange{
-		{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeSelect}},
-	}})
-	require.NoError(t, err)
+	grantSelect(t, w, "schema", "main.default")
+	grantSelect(t, w, "table", "main.default.t")
 
-	// The table's grants move with its renamed schema.
+	// The schema's grants and its table's move with the renamed schema.
 	_, err = w.Schemas.Update(ctx, catalog.UpdateSchema{FullName: "main.default", NewName: "other"})
 	require.NoError(t, err)
-	assert.Len(t, tableGrants(t, w, "main.other.t"), 1)
-	assert.Empty(t, tableGrants(t, w, "main.default.t"))
+	assert.Len(t, securableGrants(t, w, "schema", "main.other"), 1)
+	assert.Len(t, securableGrants(t, w, "table", "main.other.t"), 1)
+	assert.Empty(t, securableGrants(t, w, "schema", "main.default"))
+	assert.Empty(t, securableGrants(t, w, "table", "main.default.t"))
 
-	// A forced delete of the schema drops them, so a recreated table starts with none.
+	// A forced delete of the schema drops them, so a recreated schema and table start
+	// with none.
 	require.NoError(t, w.Schemas.Delete(ctx, catalog.DeleteSchemaRequest{FullName: "main.other", Force: true}))
 	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "other", CatalogName: "main"})
 	require.NoError(t, err)
 	_, err = w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "main", SchemaName: "other", TableType: catalog.TableTypeExternal})
 	require.NoError(t, err)
-	assert.Empty(t, tableGrants(t, w, "main.other.t"))
+	assert.Empty(t, securableGrants(t, w, "schema", "main.other"))
+	assert.Empty(t, securableGrants(t, w, "table", "main.other.t"))
+}
+
+func TestGrantsFollowTheirCatalog(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "mycatalog"})
+	require.NoError(t, err)
+	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "s", CatalogName: "mycatalog"})
+	require.NoError(t, err)
+	grantSelect(t, w, "catalog", "mycatalog")
+	grantSelect(t, w, "schema", "mycatalog.s")
+
+	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "mycatalog", NewName: "renamed"})
+	require.NoError(t, err)
+	assert.Len(t, securableGrants(t, w, "catalog", "renamed"), 1)
+	assert.Len(t, securableGrants(t, w, "schema", "renamed.s"), 1)
+	assert.Empty(t, securableGrants(t, w, "catalog", "mycatalog"))
+
+	require.NoError(t, w.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{Name: "renamed", Force: true}))
+	_, err = w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "renamed"})
+	require.NoError(t, err)
+	assert.Empty(t, securableGrants(t, w, "catalog", "renamed"))
+	assert.Empty(t, securableGrants(t, w, "schema", "renamed.s"))
 }
 
 func TestConnectionsRenameKeepsGrants(t *testing.T) {

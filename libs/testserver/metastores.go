@@ -40,16 +40,6 @@ func metastoreDoesNotExist(id string) Response {
 	return ucDoesNotExist("METASTORE_DOES_NOT_EXIST", "Metastore", id)
 }
 
-func (s *FakeWorkspace) MetastoresGet(id string) Response {
-	defer s.LockUnlock()()
-
-	metastore, ok := s.Metastores[id]
-	if !ok {
-		return metastoreDoesNotExist(id)
-	}
-	return Response{Body: metastore}
-}
-
 func (s *FakeWorkspace) MetastoresUpdate(req Request, id string) Response {
 	defer s.LockUnlock()()
 

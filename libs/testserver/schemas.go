@@ -126,6 +126,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 		// UC normalizes schema names to lowercase.
 		existing.Name = strings.ToLower(schemaUpdate.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.Name
+		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
 
@@ -199,6 +200,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Schemas, fullName)
+	delete(s.Grants, grantsKey("schema", fullName))
 	if req.URL.Query().Get("force") == "true" {
 		for key, volume := range s.Volumes {
 			if volume.CatalogName == schema.CatalogName && volume.SchemaName == schema.Name {

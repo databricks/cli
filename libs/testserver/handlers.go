@@ -506,7 +506,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {
-		return req.Workspace.MetastoresGet(req.Vars["id"])
+		return MapGetUC(req.Workspace, req.Workspace.Metastores, req.Vars["id"], "Metastore", "METASTORE_DOES_NOT_EXIST")
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/metastores/{id}", func(req Request) any {

@@ -132,6 +132,7 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 		// Delete the old entry and create with new name
 		delete(s.Catalogs, name)
+		s.moveGrants("catalog", name, updateRequest.NewName)
 		s.moveCatalogChildren(name, updateRequest.NewName)
 		name = updateRequest.NewName
 	}
@@ -213,6 +214,7 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		return Response{StatusCode: http.StatusNotFound}
 	}
 	delete(s.Catalogs, name)
+	delete(s.Grants, grantsKey("catalog", name))
 	if req.URL.Query().Get("force") == "true" {
 		for key, schema := range s.Schemas {
 			if schema.CatalogName == name {
