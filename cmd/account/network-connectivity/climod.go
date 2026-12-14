@@ -6,46 +6,23 @@ package network_connectivity
 import "github.com/databricks/cli/libs/sdkgo"
 
 // climodMapping holds the messages of the modular Go SDK that
-// the --json flags of this group's commands decode, and the
-// enums of their fields.
+// the --json flags of this group's commands decode, without the
+// fields that the classic messages lack, and the enums of their
+// fields.
 var climodMapping = sdkgo.Mapping{
 	Schemas: map[string]*sdkgo.Schema{
 		"networking/v1.CreateNetworkConnectivityConfiguration": {Fields: map[string]*sdkgo.Field{
-			"account_id":                     {Go: "AccountId", Pointer: true, Type: "string"},
-			"creation_time":                  {Go: "CreationTime", Pointer: true, Type: "integer", Int64: true},
-			"egress_config":                  {Go: "EgressConfig", Pointer: true, Type: "object", Ref: "networking/v1.CustomerFacingNetworkConnectivityConfigEgressConfig"},
-			"name":                           {Go: "Name", Pointer: true, Type: "string"},
-			"network_connectivity_config_id": {Go: "NetworkConnectivityConfigId", Pointer: true, Type: "string"},
-			"region":                         {Go: "Region", Pointer: true, Type: "string"},
-			"updated_time":                   {Go: "UpdatedTime", Pointer: true, Type: "integer", Int64: true},
+			"name":   {Go: "Name", Pointer: true, Type: "string"},
+			"region": {Go: "Region", Pointer: true, Type: "string"},
 		}},
 		"networking/v1.CreatePrivateEndpointRule": {Fields: map[string]*sdkgo.Field{
-			"account_id":                     {Go: "AccountId", Pointer: true, Type: "string"},
-			"connection_state":               {Go: "ConnectionState", Type: "string", Enum: "networking/v1.NccPrivateEndpointRule_PrivateLinkConnectionState"},
-			"creation_time":                  {Go: "CreationTime", Pointer: true, Type: "integer", Int64: true},
-			"deactivated":                    {Go: "Deactivated", Pointer: true, Type: "boolean"},
-			"deactivated_at":                 {Go: "DeactivatedAt", Pointer: true, Type: "integer", Int64: true},
-			"domain_names":                   {Go: "DomainNames", Type: "array", Items: "string"},
-			"enabled":                        {Go: "Enabled", Pointer: true, Type: "boolean"},
-			"endpoint_name":                  {Go: "EndpointName", Pointer: true, Type: "string"},
-			"endpoint_service":               {Go: "EndpointService", Pointer: true, Type: "string"},
-			"error_message":                  {Go: "ErrorMessage", Pointer: true, Type: "string"},
-			"gcp_endpoint":                   {Go: "Endpoint.GcpEndpoint", OneofVariant: "CreatePrivateEndpointRule_Endpoint_GcpEndpoint", Type: "object", Ref: "networking/v1.GcpEndpoint"},
-			"group_id":                       {Go: "GroupId", Pointer: true, Type: "string"},
-			"network_connectivity_config_id": {Go: "NetworkConnectivityConfigId", Pointer: true, Type: "string"},
-			"resource_id":                    {Go: "ResourceId", Pointer: true, Type: "string"},
-			"resource_names":                 {Go: "ResourceNames", Type: "array", Items: "string"},
-			"rule_id":                        {Go: "RuleId", Pointer: true, Type: "string"},
-			"updated_time":                   {Go: "UpdatedTime", Pointer: true, Type: "integer", Int64: true},
-			"vpc_endpoint_id":                {Go: "VpcEndpointId", Pointer: true, Type: "string"},
-		}},
-		"networking/v1.CustomerFacingNetworkConnectivityConfigEgressConfig": {Fields: map[string]*sdkgo.Field{
-			"default_rules": {Go: "DefaultRules", Pointer: true, Type: "object", Ref: "networking/v1.NetworkConnectivityConfigEgressConfig_DefaultRule"},
-			"target_rules":  {Go: "TargetRules", Pointer: true, Type: "object", Ref: "networking/v1.CustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRule"},
-		}},
-		"networking/v1.CustomerFacingNetworkConnectivityConfigEgressConfig_CustomerFacingTargetRule": {Fields: map[string]*sdkgo.Field{
-			"aws_private_endpoint_rules":   {Go: "AwsPrivateEndpointRules", Type: "array", Items: "object", Ref: "networking/v1.NetworkConnectivityConfigAwsPrivateEndpointRule"},
-			"azure_private_endpoint_rules": {Go: "AzurePrivateEndpointRules", Type: "array", Items: "object", Ref: "networking/v1.NetworkConnectivityConfigAzurePrivateEndpointRule"},
+			"domain_names":     {Go: "DomainNames", Type: "array", Items: "string"},
+			"endpoint_service": {Go: "EndpointService", Pointer: true, Type: "string"},
+			"error_message":    {Go: "ErrorMessage", Pointer: true, Type: "string"},
+			"gcp_endpoint":     {Go: "Endpoint.GcpEndpoint", OneofVariant: "CreatePrivateEndpointRule_Endpoint_GcpEndpoint", Type: "object", Ref: "networking/v1.GcpEndpoint"},
+			"group_id":         {Go: "GroupId", Pointer: true, Type: "string"},
+			"resource_id":      {Go: "ResourceId", Pointer: true, Type: "string"},
+			"resource_names":   {Go: "ResourceNames", Type: "array", Items: "string"},
 		}},
 		"networking/v1.GcpEndpoint": {Fields: map[string]*sdkgo.Field{
 			"all_vpc_sc_services":  {Go: "TargetServices.AllVpcScServices", OneofVariant: "GcpEndpoint_TargetServices_AllVpcScServices", Type: "boolean"},
@@ -55,81 +32,6 @@ var climodMapping = sdkgo.Mapping{
 		}},
 		"networking/v1.GoogleApiEndpoints": {Fields: map[string]*sdkgo.Field{
 			"endpoints": {Go: "Endpoints", Type: "array", Items: "string"},
-		}},
-		"networking/v1.NetworkConnectivityConfigAwsPrivateEndpointRule": {Fields: map[string]*sdkgo.Field{
-			"account_id":                     {Go: "AccountId", Pointer: true, Type: "string"},
-			"connection_state":               {Go: "ConnectionState", Type: "string", Enum: "networking/v1.NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState"},
-			"creation_time":                  {Go: "CreationTime", Pointer: true, Type: "integer", Int64: true},
-			"deactivated":                    {Go: "Deactivated", Pointer: true, Type: "boolean"},
-			"deactivated_at":                 {Go: "DeactivatedAt", Pointer: true, Type: "integer", Int64: true},
-			"domain_names":                   {Go: "DomainNames", Type: "array", Items: "string"},
-			"enabled":                        {Go: "Enabled", Pointer: true, Type: "boolean"},
-			"endpoint_service":               {Go: "EndpointService", Pointer: true, Type: "string"},
-			"error_message":                  {Go: "ErrorMessage", Pointer: true, Type: "string"},
-			"network_connectivity_config_id": {Go: "NetworkConnectivityConfigId", Pointer: true, Type: "string"},
-			"resource_names":                 {Go: "ResourceNames", Type: "array", Items: "string"},
-			"rule_id":                        {Go: "RuleId", Pointer: true, Type: "string"},
-			"updated_time":                   {Go: "UpdatedTime", Pointer: true, Type: "integer", Int64: true},
-			"vpc_endpoint_id":                {Go: "VpcEndpointId", Pointer: true, Type: "string"},
-		}},
-		"networking/v1.NetworkConnectivityConfigAzurePrivateEndpointRule": {Fields: map[string]*sdkgo.Field{
-			"connection_state":               {Go: "ConnectionState", Type: "string", Enum: "networking/v1.NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState"},
-			"creation_time":                  {Go: "CreationTime", Pointer: true, Type: "integer", Int64: true},
-			"deactivated":                    {Go: "Deactivated", Pointer: true, Type: "boolean"},
-			"deactivated_at":                 {Go: "DeactivatedAt", Pointer: true, Type: "integer", Int64: true},
-			"domain_names":                   {Go: "DomainNames", Type: "array", Items: "string"},
-			"endpoint_name":                  {Go: "EndpointName", Pointer: true, Type: "string"},
-			"error_message":                  {Go: "ErrorMessage", Pointer: true, Type: "string"},
-			"group_id":                       {Go: "GroupId", Pointer: true, Type: "string"},
-			"network_connectivity_config_id": {Go: "NetworkConnectivityConfigId", Pointer: true, Type: "string"},
-			"resource_id":                    {Go: "ResourceId", Pointer: true, Type: "string"},
-			"rule_id":                        {Go: "RuleId", Pointer: true, Type: "string"},
-			"updated_time":                   {Go: "UpdatedTime", Pointer: true, Type: "integer", Int64: true},
-		}},
-		"networking/v1.NetworkConnectivityConfigEgressConfig_DefaultRule": {Fields: map[string]*sdkgo.Field{
-			"aws_stable_ip_rule":          {Go: "AwsStableIpRule", Pointer: true, Type: "object", Ref: "networking/v1.NetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRule"},
-			"azure_service_endpoint_rule": {Go: "AzureServiceEndpointRule", Pointer: true, Type: "object", Ref: "networking/v1.NetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRule"},
-		}},
-		"networking/v1.NetworkConnectivityConfigEgressConfig_DefaultRule_AwsStableIpRule": {Fields: map[string]*sdkgo.Field{
-			"cidr_blocks": {Go: "CidrBlocks", Type: "array", Items: "string"},
-		}},
-		"networking/v1.NetworkConnectivityConfigEgressConfig_DefaultRule_AzureServiceEndpointRule": {Fields: map[string]*sdkgo.Field{
-			"subnets":         {Go: "Subnets", Type: "array", Items: "string"},
-			"target_region":   {Go: "TargetRegion", Pointer: true, Type: "string"},
-			"target_services": {Go: "TargetServices", Type: "array", Items: "string", Enum: "networking/v1.EgressResourceType"},
-		}},
-	},
-	Enums: map[string]*sdkgo.Enum{
-		"networking/v1.EgressResourceType": {Go: "EgressResourceType", Values: []sdkgo.EnumValue{
-			{Wire: "AZURE_BLOB_STORAGE", Go: "EgressResourceType_AzureBlobStorage"},
-		}},
-		"networking/v1.NccPrivateEndpointRule_PrivateLinkConnectionState": {Go: "NccPrivateEndpointRule_PrivateLinkConnectionState", Values: []sdkgo.EnumValue{
-			{Wire: "ESTABLISHED", Go: "NccPrivateEndpointRule_PrivateLinkConnectionState_Established"},
-			{Wire: "REJECTED", Go: "NccPrivateEndpointRule_PrivateLinkConnectionState_Rejected"},
-			{Wire: "DISCONNECTED", Go: "NccPrivateEndpointRule_PrivateLinkConnectionState_Disconnected"},
-			{Wire: "EXPIRED", Go: "NccPrivateEndpointRule_PrivateLinkConnectionState_Expired"},
-			{Wire: "PENDING", Go: "NccPrivateEndpointRule_PrivateLinkConnectionState_Pending"},
-			{Wire: "CREATING", Go: "NccPrivateEndpointRule_PrivateLinkConnectionState_Creating"},
-			{Wire: "CREATE_FAILED", Go: "NccPrivateEndpointRule_PrivateLinkConnectionState_CreateFailed"},
-		}},
-		"networking/v1.NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState": {Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState", Values: []sdkgo.EnumValue{
-			{Wire: "ESTABLISHED", Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState_Established"},
-			{Wire: "REJECTED", Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState_Rejected"},
-			{Wire: "DISCONNECTED", Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState_Disconnected"},
-			{Wire: "EXPIRED", Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState_Expired"},
-			{Wire: "PENDING", Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState_Pending"},
-			{Wire: "CREATING", Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState_Creating"},
-			{Wire: "CREATE_FAILED", Go: "NetworkConnectivityConfigAwsPrivateEndpointRule_PrivateLinkConnectionState_CreateFailed"},
-		}},
-		"networking/v1.NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState": {Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState", Values: []sdkgo.EnumValue{
-			{Wire: "INIT", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_Init"},
-			{Wire: "ESTABLISHED", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_Established"},
-			{Wire: "REJECTED", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_Rejected"},
-			{Wire: "DISCONNECTED", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_Disconnected"},
-			{Wire: "EXPIRED", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_Expired"},
-			{Wire: "PENDING", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_Pending"},
-			{Wire: "CREATING", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_Creating"},
-			{Wire: "CREATE_FAILED", Go: "NetworkConnectivityConfigAzurePrivateEndpointRule_PrivateLinkConnectionState_CreateFailed"},
 		}},
 	},
 }

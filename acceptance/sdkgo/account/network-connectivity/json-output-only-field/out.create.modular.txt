@@ -1,7 +1,0 @@
-
->>> [CLI] account network-connectivity create-network-connectivity-configuration --json {"name": "ncc-name", "region": "westeurope", "network_connectivity_config_id": "old", "account_id": "other-456", "creation_time": 1}
-{
-  "name": "ncc-name",
-  "network_connectivity_config_id": "ncc-1",
-  "region": "westeurope"
-}

@@ -1,6 +1,11 @@
-# KD-27: --json sets fields of the configuration that the server sets, which the classic
-# request doesn't have.
-trace $CLI account network-connectivity create-network-connectivity-configuration --json '{"name": "ncc-name", "region": "westeurope", "network_connectivity_config_id": "old", "account_id": "other-456", "creation_time": 1}' &> out.create.$DATABRICKS_CLI_GO_SDK.txt
+title "create a configuration with fields that the server sets in --json"
+trace $CLI account network-connectivity create-network-connectivity-configuration --json '{"name": "ncc-name", "region": "westeurope", "network_connectivity_config_id": "old", "account_id": "other-456", "creation_time": 1}'
 
 title "Recorded requests"
-trace print_requests.py //accounts/ &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py //accounts/
+
+title "create a private endpoint rule with fields that the server sets in --json"
+trace $CLI account network-connectivity create-private-endpoint-rule ncc-1 --json '{"resource_id": "sa", "group_id": "blob", "network_connectivity_config_id": "other", "rule_id": "old", "account_id": "other-456", "connection_state": "ESTABLISHED", "creation_time": 1}'
+
+title "Recorded requests"
+trace print_requests.py //accounts/
