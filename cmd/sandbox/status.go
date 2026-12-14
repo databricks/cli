@@ -61,7 +61,7 @@ Example:
 			blank(out)
 			field(ctx, out, "id", cmdio.Bold(ctx, sandboxResourceID(entry)))
 			if sandboxLabel(entry) != "" {
-				field(ctx, out, "name", sandboxLabel(entry))
+				field(ctx, out, "name", shownLabel(entry))
 			}
 			field(ctx, out, "status", status(ctx, sandboxStatus(entry)))
 
