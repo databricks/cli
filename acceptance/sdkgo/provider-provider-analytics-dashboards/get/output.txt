@@ -1,5 +1,5 @@
 
-=== get before the dashboard exists, which the API answers with an empty body
+=== get before the dashboard exists, which the test server answers with {}
 
 >>> print_requests.py --get //marketplace-provider
 {
