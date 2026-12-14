@@ -1,7 +1,7 @@
 
 === create a model
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create models.my_model
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
@@ -24,7 +24,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
 >>> update_file.py databricks.yml original-description- new-description-
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update models.my_model
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -47,7 +47,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> update_file.py databricks.yml original-name- new-name-
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate models.my_model
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
@@ -70,7 +70,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 
 >>> update_file.py databricks.yml #ADD_KEY2# 
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 
 >>> [CLI] bundle deploy -qq
 
@@ -97,6 +97,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan
 update models.my_model
+  - tags[key='key2']: {key: "key2", value: "value2"}
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
@@ -122,6 +123,7 @@ Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
 >>> [CLI] bundle plan
 update models.my_model
+  + tags[key='key1']: {key: "key1", value: "value1"} (remote: not set)
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
