@@ -2,6 +2,7 @@
 >>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy --plan tmp.plan_v2.json
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created jobs.job
 Created secrets.secret

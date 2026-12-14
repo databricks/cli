@@ -43,3 +43,12 @@ jq -c --arg rotated "$ROTATED" 'select(tostring | contains("dummy-credential") o
 # The state dump differs per DMS variant, so only the match is checked, not the output.
 title "no secret value in the local state (the dump differs per DMS variant, so it is not shown)"
 find .databricks -type f -exec cat {} + | contains.py "${SECRETS[@]}" "!$ROTATED" > /dev/null
+
+# The text plan prints the values of changed non-sensitive fields, so one that interpolates a
+# sensitive variable would carry the value into the plan. Validation refuses it before a plan
+# is printed.
+title "a non-sensitive field that interpolates a sensitive variable fails the plan"
+update_file.py databricks.yml 'name: audit_catalog' 'name: audit_catalog
+      comment: "Catalog for ${var.api_header}" # REMOVE_COMMENT'
+musterr trace $CLI bundle plan
+grep -v REMOVE_COMMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml

@@ -16,6 +16,7 @@
 === deploy from the saved plan with the credential in the variable-overrides file
 
 >>> env -u BUNDLE_VAR_api_credential [CLI] bundle deploy --plan .databricks/plan.json
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/dev/files...
 Created secrets.credential_secret
 Files: 1 uploaded, 0 deleted

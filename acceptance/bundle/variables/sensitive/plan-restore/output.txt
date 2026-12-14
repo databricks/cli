@@ -2,6 +2,7 @@
 === plain deploy
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.source_catalog
 Created secrets.escaped_secret
@@ -49,6 +50,7 @@ Destroy: 3 deleted
 === deploy from the saved plan
 
 >>> [CLI] bundle deploy --plan .databricks/plan.json
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.source_catalog
 Created secrets.escaped_secret
@@ -83,6 +85,7 @@ Destroy: 3 deleted
 }
 
 >>> [CLI] bundle deploy --plan .databricks/plan-ref.json
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.source_catalog
 Created secrets.escaped_secret
@@ -101,6 +104,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 3 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.source_catalog
 Created secrets.escaped_secret
@@ -144,6 +148,7 @@ Error: resource resources.secrets.ref_secret: sensitive field value now referenc
 No active deployment found to destroy!
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Files: 1 uploaded, 0 deleted
@@ -168,6 +173,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Files: 1 uploaded, 0 deleted
@@ -204,6 +210,7 @@ Error: resource resources.secrets.ref_secret: cannot resolve "${resources.catalo
 No active deployment found to destroy!
 
 >>> [CLI] bundle deploy --plan .databricks/plan-comment.json
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.source_catalog
 Created secrets.sec_a
@@ -222,6 +229,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 3 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.source_catalog
 Created secrets.sec_a
@@ -244,6 +252,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 3 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Created schemas.s2
@@ -271,6 +280,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 3 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Created schemas.s2
@@ -296,6 +306,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 3 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Created secrets.sec_other
@@ -327,6 +338,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Created secrets.sec_e
@@ -358,6 +370,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created secrets.sec_a
 Files: 1 uploaded, 0 deleted
@@ -379,6 +392,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created secrets.sec_a
 Created secrets.sec_b
@@ -398,6 +412,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Created secrets.sec_e
@@ -461,6 +476,7 @@ Error: resource resources.secrets.sec_a: the config has no value for sensitive f
 No active deployment found to destroy!
 
 >>> env BUNDLE_VAR_u_value=u-value [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created schemas.s
 Created secrets.u
@@ -486,6 +502,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created jobs.wheel_job
@@ -507,6 +524,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 1 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created jobs.wheel_job
@@ -527,6 +545,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 2 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading dist/my_test_code-0.0.1-py3-none-any.whl...
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created jobs.wheel_job

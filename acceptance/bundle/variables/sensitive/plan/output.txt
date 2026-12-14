@@ -51,6 +51,7 @@ state-changing requests sent by the failed deploy: 0
 === deploy from the saved plan with the sensitive variables supplied
 
 >>> [CLI] bundle deploy --plan .databricks/plan.json
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.audit_catalog
 Created secrets.plain_secret
@@ -71,6 +72,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 3 deleted
 
 >>> [CLI] bundle deploy
+Bundle "sensitive-variables" path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default/files...
 Created catalogs.audit_catalog
 Created secrets.plain_secret
@@ -101,3 +103,14 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 {"path":"/api/2.1/unity-catalog/secrets/main.default.plain_secret","name":"plain_secret","value":"dummy-rotated"}
 
 === no secret value in the local state (the dump differs per DMS variant, so it is not shown)
+
+=== a non-sensitive field that interpolates a sensitive variable fails the plan
+
+>>> [CLI] bundle plan
+Error: Sensitive variable "api_header" is used in a non-sensitive field
+  at resources.catalogs.audit_catalog.comment
+  in databricks.yml:16:16
+
+The variable "api_header" is sensitive, so its value must not appear in plain text.
+A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.
+
