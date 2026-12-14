@@ -220,6 +220,7 @@ func (s *FakeWorkspace) MarketplaceFileCreate(req Request) Response {
 
 	defer s.LockUnlock()()
 
+	// The API answers a missing parent with a 500, not a 404.
 	if _, ok := s.MarketplaceProviders[parent.ParentId]; parent.FileParentType == marketplace.FileParentTypeProvider && !ok {
 		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("File parent provider id %s is not found.", parent.ParentId))
 	}
@@ -431,6 +432,8 @@ func (s *FakeWorkspace) MarketplaceExchangeFilterCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	filter := request.Filter
+	// The API finds a missing exchange only when its insert matches no row, which it
+	// answers with a 500, not a 404.
 	if _, ok := s.MarketplaceExchanges[filter.ExchangeId]; !ok {
 		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s with the given account and metastore information.", filter.ExchangeId))
 	}
@@ -511,6 +514,7 @@ func (s *FakeWorkspace) MarketplaceExchangeListingAdd(req Request) Response {
 	if linked >= maxExchangesPerListing {
 		return marketplaceInvalid(fmt.Sprintf("A listing can only have %d exchanges linked at max.", maxExchangesPerListing))
 	}
+	// As for a filter, the API answers a missing exchange with a 500, not a 404.
 	if _, ok := s.MarketplaceExchanges[request.ExchangeId]; !ok {
 		return marketplaceError(http.StatusInternalServerError, "INTERNAL_ERROR", fmt.Sprintf("No exchange record(s) found for id %s or listing for id %s with the given account and metastore information.", request.ExchangeId, request.ListingId))
 	}

@@ -6,5 +6,8 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI provider-exchange-filters delete $ID
 
+title "the exchange has no filters left"
+trace $CLI provider-exchange-filters list $EXCHANGE_ID -o json | marketplace_ids
+
 title "Recorded requests"
-trace print_requests.py --get //marketplace-exchange
+trace print_requests.py //marketplace-exchange
