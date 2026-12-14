@@ -10,3 +10,17 @@ trace $CLI sandbox ssh-setup test --name my-sandbox --profile sandbox-test --rel
 trace cat "$TEST_TMP_DIR/.ssh/config"
 trace cat "$TEST_TMP_DIR/.databricks/ssh-tunnel-configs/my-sandbox"
 trace musterr $CLI sandbox ssh-setup test --name ../escape
+
+title "Migrate an existing Ed25519 alias without selecting the default sandbox"
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/sandboxes?sandbox_id=other --json @"$OLDPWD/sandbox.json" > LOG.seed-other
+MSYS_NO_PATHCONV=1 $CLI api get /api/2.0/sandboxes/other > LOG.ready-other
+trace $CLI sandbox default other --profile sandbox-test
+host_config="$TEST_TMP_DIR/.databricks/ssh-tunnel-configs/my-sandbox"
+update_file.py "$host_config" sandbox-rsa- sandbox-
+update_file.py "$host_config" id_rsa id_ed25519
+legacy_identity=$(awk '/HostKeyAlias/ { print $2 }' "$host_config")
+trace cat "$host_config"
+trace musterr $CLI sandbox ssh sandboxes/test --proxy --profile sandbox-test --ssh-identity "$legacy_identity"
+trace musterr $CLI sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --releases-dir ./releases
+trace $CLI sandbox ssh-setup sandboxes/test --overwrite --name my-sandbox --profile sandbox-test --releases-dir ./releases
+trace cat "$host_config"

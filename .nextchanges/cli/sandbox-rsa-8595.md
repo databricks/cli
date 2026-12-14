@@ -1,0 +1,1 @@
+* Upgrade sandbox SSH client and host keys to RSA-4096; migrate existing native SSH aliases with `databricks sandbox ssh-setup <sandbox-id> --name <alias> --profile <profile> --overwrite`, keeping the same sandbox ID, alias and profile, and use the upgraded CLI for migrated aliases. ([#8595](https://github.com/databricks/cli/pull/8595))

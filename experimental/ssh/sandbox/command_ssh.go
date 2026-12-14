@@ -108,7 +108,7 @@ Examples:
 			if expectedIdentity != "" && identity.HostKeyAlias != expectedIdentity {
 				legacyIdentity := "sandbox-" + strings.TrimPrefix(identity.HostKeyAlias, "sandbox-rsa-")
 				if expectedIdentity == legacyIdentity {
-					return errors.New("your saved SSH configuration needs a security update from Ed25519.\nRerun 'databricks sandbox ssh-setup' with --overwrite and the same --name and --profile")
+					return fmt.Errorf("your saved SSH configuration uses an Ed25519 key, which sandbox SSH no longer accepts.\nRerun 'databricks sandbox ssh-setup %s --overwrite' with the same --name and --profile", name)
 				}
 				return errors.New("SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile")
 			}
