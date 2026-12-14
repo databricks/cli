@@ -591,7 +591,8 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardCreate() Response {
 	return Response{Body: marketplace.ProviderAnalyticsDashboard{Id: s.MarketplaceAnalyticsDashboard.Id}}
 }
 
-// MarketplaceAnalyticsDashboardGet returns an empty body before the dashboard is created.
+// MarketplaceAnalyticsDashboardGet returns {} before the dashboard is created, as the API
+// returns an empty response message.
 func (s *FakeWorkspace) MarketplaceAnalyticsDashboardGet() Response {
 	defer s.LockUnlock()()
 
