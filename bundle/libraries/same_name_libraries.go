@@ -14,17 +14,9 @@ import (
 
 type checkForSameNameLibraries struct{}
 
-var patterns = []dyn.Pattern{
-	config.TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-	config.TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-	config.ForEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-	config.ForEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-	config.ClusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")),
-	config.ClusterLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")),
-	config.EnvDepsPattern.Append(dyn.AnyIndex()),
-	config.PipelineEnvDepsPattern.Append(dyn.AnyIndex()),
-	config.PipelineTestingEnvDepsPattern.Append(dyn.AnyIndex()),
-}
+// The library fields whose local values carry a file the build uploads, with the
+// check that classifies each value as local.
+var patterns = config.LibraryFieldPatterns
 
 type libData struct {
 	fullPath   string
@@ -39,15 +31,15 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 
 	err := b.Config.Mutate(func(rootConfig dyn.Value) (dyn.Value, error) {
 		var err error
-		for _, pattern := range patterns {
-			rootConfig, err = dyn.MapByPattern(rootConfig, pattern, func(p dyn.Path, libraryValue dyn.Value) (dyn.Value, error) {
+		for _, p := range patterns {
+			rootConfig, err = dyn.MapByPattern(rootConfig, p.Pattern, func(dp dyn.Path, libraryValue dyn.Value) (dyn.Value, error) {
 				libPath, ok := libraryValue.AsString()
 				if !ok {
 					return libraryValue, nil
 				}
 
 				// If not local library, skip the check
-				if !config.IsLibraryLocal(libPath) {
+				if !p.IsLocal(libPath) {
 					return libraryValue, nil
 				}
 
@@ -59,12 +51,12 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 					libs[lib] = &libData{
 						fullPath:   libPath,
 						locations:  []diag.Location{libraryValue.Location()},
-						paths:      dyn.ToStructPaths(p),
+						paths:      dyn.ToStructPaths(dp),
 						otherPaths: []string{},
 					}
 				} else if lp.fullPath != libPath {
 					lp.locations = append(lp.locations, libraryValue.Location())
-					lp.paths = append(lp.paths, dyn.ToStructPath(p))
+					lp.paths = append(lp.paths, dyn.ToStructPath(dp))
 					lp.otherPaths = append(lp.otherPaths, libPath)
 				}
 

@@ -403,24 +403,26 @@ func checkUploadedRefs(root *config.Root, plan *deployplan.Plan, resourceKey str
 }
 
 // isUploadedPath reports whether the config path p of v is a local library that the build replaces with its
-// uploaded location. The build rewrites a value only when config.IsLibraryLocal holds for it, so any other value
-// at such a path, such as a workspace path or a package name, is sent as it is.
+// uploaded location. The build rewrites a value only when the check paired with the matched pattern classifies
+// it as a local library, so any other value at such a path, such as a workspace path, a package spec or a Maven
+// coordinate, is sent as it is.
 func isUploadedPath(v dyn.Value, p dyn.Path) bool {
 	value, err := dyn.GetByPath(v, p)
 	if err != nil {
 		return false
 	}
-	if s, ok := value.AsString(); !ok || !config.IsLibraryLocal(s) {
+	s, ok := value.AsString()
+	if !ok {
 		return false
 	}
-	for _, pattern := range config.LibraryUploadPatterns {
+	for _, lp := range config.LibraryUploadPatterns {
 		found := false
-		_, err := dyn.MapByPattern(v, pattern, func(q dyn.Path, x dyn.Value) (dyn.Value, error) {
+		_, err := dyn.MapByPattern(v, lp.Pattern, func(q dyn.Path, x dyn.Value) (dyn.Value, error) {
 			found = found || q.Equal(p)
 			return x, nil
 		})
 		if err == nil && found {
-			return true
+			return lp.IsLocal(s)
 		}
 	}
 	return false

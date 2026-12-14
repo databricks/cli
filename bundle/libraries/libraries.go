@@ -37,7 +37,7 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 			continue
 		}
 
-		if slices.ContainsFunc(e.Spec.Dependencies, config.IsLibraryLocal) {
+		if slices.ContainsFunc(e.Spec.Dependencies, config.IsEnvironmentDependencyLocal) {
 			return true
 		}
 	}
@@ -46,24 +46,34 @@ func isEnvsWithLocalLibraries(envs []jobs.JobEnvironment) bool {
 }
 
 func FindTasksWithLocalLibraries(b *bundle.Bundle) []jobs.Task {
+	var allTasks []jobs.Task
+	for _, jobTasks := range FindTasksWithLocalLibrariesByJob(b) {
+		allTasks = append(allTasks, jobTasks...)
+	}
+	return allTasks
+}
+
+// FindTasksWithLocalLibrariesByJob is FindTasksWithLocalLibraries keyed by job, for callers
+// that need the task's own job (for example to resolve its job_cluster_key).
+func FindTasksWithLocalLibrariesByJob(b *bundle.Bundle) map[string][]jobs.Task {
 	tasks := findAllTasks(b)
 	envs := FindAllEnvironments(b)
 
-	var allTasks []jobs.Task
+	result := make(map[string][]jobs.Task)
 	for k, jobTasks := range tasks {
 		for i := range jobTasks {
 			task := jobTasks[i]
 			if isTaskWithLocalLibraries(task) {
-				allTasks = append(allTasks, task)
+				result[k] = append(result[k], task)
 			}
 		}
 
 		if envs[k] != nil && isEnvsWithLocalLibraries(envs[k]) {
-			allTasks = append(allTasks, jobTasks...)
+			result[k] = append(result[k], jobTasks...)
 		}
 	}
 
-	return allTasks
+	return result
 }
 
 func isTaskWithLocalLibraries(task jobs.Task) bool {

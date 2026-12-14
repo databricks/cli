@@ -139,15 +139,15 @@ func ReplaceWithRemotePath(ctx context.Context, b *bundle.Bundle) (map[string][]
 func collectLocalLibraries(b *bundle.Bundle) (map[string][]LocationToUpdate, error) {
 	libs := make(map[string]([]LocationToUpdate))
 
-	for _, pattern := range config.LibraryUploadPatterns {
+	for _, lp := range config.LibraryUploadPatterns {
 		err := b.Config.Mutate(func(v dyn.Value) (dyn.Value, error) {
-			return dyn.MapByPattern(v, pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			return dyn.MapByPattern(v, lp.Pattern, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
 				source, ok := v.AsString()
 				if !ok {
 					return v, fmt.Errorf("expected string, got %s", v.Kind())
 				}
 
-				if !config.IsLibraryLocal(source) {
+				if !lp.IsLocal(source) {
 					return v, nil
 				}
 

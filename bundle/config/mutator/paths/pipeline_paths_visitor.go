@@ -66,7 +66,7 @@ func pipelineLibrariesRewritePatterns() []pipelineRewritePattern {
 		patterns = append(patterns, pipelineRewritePattern{
 			pattern:     pattern,
 			mode:        TranslateModeLocalRelativeWithPrefix,
-			skipRewrite: func(s string) bool { return !config.IsLibraryLocal(s) },
+			skipRewrite: func(s string) bool { return !config.IsEnvironmentDependencyLocal(s) },
 		})
 	}
 	for _, pattern := range dependencies {
