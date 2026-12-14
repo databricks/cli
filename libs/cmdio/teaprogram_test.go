@@ -443,3 +443,12 @@ func TestTeaStartSize(t *testing.T) {
 	w, h = teaStartSize(ctx, io.Discard, nil)
 	assert.Equal(t, []int{0, 0}, []int{w, h}, "a writer that is not a terminal has no size")
 }
+
+// A dimension the terminal reports as zero is filled in as Bubble Tea does.
+func TestOrFallbackSize(t *testing.T) {
+	ctx := env.Set(t.Context(), "LINES", "30")
+	w, h := orFallbackSize(ctx, 100, 0)
+	assert.Equal(t, []int{100, 30}, []int{w, h})
+	w, h = orFallbackSize(t.Context(), 0, 0)
+	assert.Equal(t, []int{fallbackColumns, fallbackLines}, []int{w, h})
+}

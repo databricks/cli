@@ -418,3 +418,12 @@ func TestPagerModelPrintsAPageWholeWithoutAHeight(t *testing.T) {
 	_, cmd := m.Update(batchMsg{lines: numberedLines(50, "item-%02d")})
 	assert.Len(t, printedPages(t, cmd), 1)
 }
+
+// A ZWJ sequence is 2 columns as graphemes and 4 by wcwidth. Bubble Tea counts
+// by wcwidth until the terminal enables Unicode core mode, so the wider count
+// is the one that keeps every print on the screen.
+func TestPagerModelCountsRowsByTheWiderWidth(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 1}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 3, Height: 10})
+	assert.Equal(t, 2, m.screenRows("\U0001F469‍\U0001F4BB"))
+}

@@ -288,19 +288,33 @@ func fallbackWindowSize(ctx context.Context, w io.Writer) *tea.WindowSizeMsg {
 	if !isTTY(w) || isBubbleTeaTerminal(w) {
 		return nil
 	}
-	width, height := fallbackColumns, fallbackLines
-	if n, err := strconv.Atoi(env.Get(ctx, "COLUMNS")); err == nil && n > 0 {
-		width = n
-	}
-	if n, err := strconv.Atoi(env.Get(ctx, "LINES")); err == nil && n > 0 {
-		height = n
-	}
+	width, height := orFallbackSize(ctx, 0, 0)
 	return &tea.WindowSizeMsg{Width: width, Height: height}
+}
+
+// orFallbackSize replaces a width or height that is not positive with COLUMNS
+// or LINES from ctx's environment, or 80x24, as Bubble Tea does for a terminal
+// that reports no size.
+func orFallbackSize(ctx context.Context, width, height int) (int, int) {
+	if width <= 0 {
+		width = fallbackColumns
+		if n, err := strconv.Atoi(env.Get(ctx, "COLUMNS")); err == nil && n > 0 {
+			width = n
+		}
+	}
+	if height <= 0 {
+		height = fallbackLines
+		if n, err := strconv.Atoi(env.Get(ctx, "LINES")); err == nil && n > 0 {
+			height = n
+		}
+	}
+	return width, height
 }
 
 // teaStartSize returns the window size a program drawing to w starts with: size
 // when given, else the fallback size, else the terminal's size as Bubble Tea
-// reads it. It is 0, 0 when none is known.
+// reads it, with a dimension the terminal reports as zero filled in as Bubble
+// Tea does. It is 0, 0 when w is not a terminal.
 func teaStartSize(ctx context.Context, w io.Writer, size *tea.WindowSizeMsg) (width, height int) {
 	if size == nil {
 		size = fallbackWindowSize(ctx, w)
@@ -315,7 +329,7 @@ func teaStartSize(ctx context.Context, w io.Writer, size *tea.WindowSizeMsg) (wi
 	if err != nil {
 		return 0, 0
 	}
-	return width, height
+	return orFallbackSize(ctx, width, height)
 }
 
 // isBubbleTeaTerminal reports whether Bubble Tea can size w: it must be an

@@ -9,6 +9,7 @@ import (
 	bubblespinner "charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/databricks-sdk-go/listing"
 )
@@ -248,12 +249,16 @@ func (m *pagerModel[T]) printPage(lines []string) []tea.Cmd {
 	return append(cmds, tea.Println(strings.Join(lines[start:], "\n")))
 }
 
-// screenRows is the number of screen rows line takes once it wraps.
+// screenRows is the number of screen rows line takes once it wraps. Bubble
+// Tea measures with grapheme widths only once the terminal enables Unicode core
+// mode, and with wcwidth before, so this takes the wider of the two: counting a
+// row too many only splits the page once more.
 func (m *pagerModel[T]) screenRows(line string) int {
 	if m.width <= 0 {
 		return 1
 	}
-	return max((lipgloss.Width(line)+m.width-1)/m.width, 1)
+	width := max(ansi.StringWidth(line), ansi.StringWidthWc(line))
+	return max((width+m.width-1)/m.width, 1)
 }
 
 func (m *pagerModel[T]) handleKey(key string) (tea.Model, tea.Cmd) {
