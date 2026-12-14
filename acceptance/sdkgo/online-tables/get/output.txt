@@ -9,12 +9,7 @@
     "run_triggered": {},
     "source_table_full_name": "main.default.trips"
   },
-  "status": {
-    "detailed_state": "ONLINE_NO_PENDING_UPDATE",
-    "message": "ready"
-  },
-  "table_serving_url": "https://serving.example.test/trips_online",
-  "unity_catalog_provisioning_state": "ACTIVE"
+  "unity_catalog_provisioning_state": "PROVISIONING"
 }
 
 === Recorded requests

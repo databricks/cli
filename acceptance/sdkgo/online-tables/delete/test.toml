@@ -1,3 +1,0 @@
-[[Server]]
-Pattern = "DELETE /api/2.0/online-tables/{name}"
-Response.Body = '{}'

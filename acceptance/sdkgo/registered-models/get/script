@@ -1,4 +1,5 @@
 $CLI registered-models create --json '{"catalog_name": "main", "schema_name": "default", "name": "mymodel"}' > LOG.model
+rm -f "$OUT_REQUESTS"
 
 trace $CLI registered-models get main.default.mymodel --include-aliases --include-browse
 

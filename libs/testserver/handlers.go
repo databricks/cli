@@ -907,6 +907,20 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.CatalogsDelete(req, req.Vars["name"])
 	})
 
+	// Online Tables:
+
+	server.Handle("POST", "/api/2.0/online-tables", func(req Request) any {
+		return req.Workspace.OnlineTablesCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return req.Workspace.OnlineTablesGet(req.Vars["name"])
+	})
+
+	server.Handle("DELETE", "/api/2.0/online-tables/{name}", func(req Request) any {
+		return MapDelete(req.Workspace, req.Workspace.OnlineTables, req.Vars["name"])
+	})
+
 	// External Locations:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {

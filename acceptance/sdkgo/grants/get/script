@@ -1,4 +1,5 @@
 $CLI grants update catalog main --json '{"changes": [{"principal": "someone@example.com", "add": ["USE_CATALOG"]}]}' > LOG.grants
+rm -f "$OUT_REQUESTS"
 
 trace $CLI grants get catalog main --principal someone@example.com --max-results 10
 
