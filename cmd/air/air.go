@@ -71,7 +71,8 @@ see your active runs with "databricks air list".`
 	cmd.SetHelpFunc(func(c *cobra.Command, args []string) {
 		// air sets its own help func, so the root's wrapper does not reach it. These add
 		// the skill hint for air and for its nested groups, such as air pools.
-		root.WriteSkillsHintToStderr(c)
+		hint := root.NewSkillsHelpHint(c)
+		hint.WriteStderr(c)
 		defaultHelp(c, args)
 		if c == cmd {
 			w := c.OutOrStdout()
@@ -80,7 +81,7 @@ see your active runs with "databricks air list".`
 				fmt.Fprint(w, airSkillLine)
 			}
 		}
-		root.WriteSkillsHint(c)
+		hint.WriteFooter(c)
 	})
 }
 

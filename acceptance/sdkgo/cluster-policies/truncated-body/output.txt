@@ -19,3 +19,17 @@ Error: failed to load names for Cluster Policies drop-down. Please manually spec
     "policy_id": "a-policy"
   }
 }
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get",
+  "q": {
+    "policy_id": "a-policy"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/policies/clusters/get",
+  "q": {
+    "policy_id": "a-policy"
+  }
+}
