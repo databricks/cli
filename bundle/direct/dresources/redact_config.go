@@ -111,10 +111,5 @@ func RefersToSensitiveResourceField(p dyn.Path) bool {
 	if err != nil {
 		return false
 	}
-	for _, rule := range rules {
-		if MatchesFieldRuleBidirectional(field, rule.Field) {
-			return true
-		}
-	}
-	return false
+	return TouchesSensitiveField(rules, field)
 }

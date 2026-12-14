@@ -1866,7 +1866,7 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	if configValidErr != nil && remoteValidErr == nil {
 		// The field is only present in remote state schema.
 		if canReadRemoteCache {
-			if fromPlan && touchesSensitivePath(adapter.ResourceConfig().SensitiveFields, fieldPath) {
+			if fromPlan && dresources.TouchesSensitiveField(adapter.ResourceConfig().SensitiveFields, fieldPath) {
 				return nil, errDelayed
 			}
 			remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)
@@ -1888,7 +1888,7 @@ func (b *DeploymentBundle) lookupPreDeploy(ctx context.Context, path *structpath
 	}
 
 	if canReadRemoteCache {
-		if fromPlan && touchesSensitivePath(adapter.ResourceConfig().SensitiveFields, fieldPath) {
+		if fromPlan && dresources.TouchesSensitiveField(adapter.ResourceConfig().SensitiveFields, fieldPath) {
 			return nil, errDelayed
 		}
 		remoteState, ok := b.RemoteStateCache.Load(targetResourceKey)

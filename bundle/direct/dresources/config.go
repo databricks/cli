@@ -35,6 +35,17 @@ func MatchesFieldRuleBidirectional(path *structpath.PathNode, pattern *structpat
 	return false
 }
 
+// TouchesSensitiveField reports whether path is a field the sensitive rules name, a field
+// inside one, or holds one: a path that is a parent of a named field matches too.
+func TouchesSensitiveField(rules []FieldRule, path *structpath.PathNode) bool {
+	for _, rule := range rules {
+		if MatchesFieldRuleBidirectional(path, rule.Field) {
+			return true
+		}
+	}
+	return false
+}
+
 // BackendDefaultRule represents a field that may be set by the backend as a default.
 // When old and new are nil but remote is set, and the field matches, the change is skipped.
 // If Values is non-empty, the remote value must match one of the allowed values.

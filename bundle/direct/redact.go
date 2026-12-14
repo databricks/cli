@@ -40,17 +40,6 @@ func isSensitivePath(rules []dresources.FieldRule, path *structpath.PathNode) bo
 	return false
 }
 
-// touchesSensitivePath reports whether path is a sensitive field, inside one, or holds one. A remote state
-// read from a saved plan redacts the sensitive fields, so a value that holds one must not come from it.
-func touchesSensitivePath(rules []dresources.FieldRule, path *structpath.PathNode) bool {
-	for _, rule := range rules {
-		if dresources.MatchesFieldRuleBidirectional(path, rule.Field) {
-			return true
-		}
-	}
-	return false
-}
-
 // holdsSensitiveRef reports whether a restored state has a reference in a sensitive field.
 func holdsSensitiveRef(adapter *dresources.Adapter, sv *structvar.StructVar) (bool, error) {
 	for key := range sv.Refs {
