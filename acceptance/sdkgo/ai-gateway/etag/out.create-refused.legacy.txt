@@ -1,9 +1,0 @@
-
->>> [CLI] ai-gateway create-skill schemas/main.default line-break --json {"etag": "ZWNo\nbyBoaQ=="}
-{}
-
->>> [CLI] ai-gateway create-skill schemas/main.default one-character --json {"etag": "ZWNob"}
-{}
-
->>> [CLI] ai-gateway create-skill schemas/main.default mixed --json {"etag": "ZWNobyB-Pn4/"}
-{}

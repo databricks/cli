@@ -11,42 +11,11 @@ trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.nonzero-bits 
 title "delete with an etag that the server refuses"
 trace_fails_on_modular $CLI ai-gateway delete-mcp-service mcp-services/main.default.line-break --etag $'ZWNo\nbyBoaQ==' &> out.refused.$DATABRICKS_CLI_GO_SDK.txt
 
-# KD-24: an etag in the body of a create that the server takes, whose canonical base64
-# the modular command sends: unpadded, with padding that doesn't complete or that passes
-# the last group, URL-safe, and nonzero padding bits.
-title "create with an etag that the server decodes from other base64 text"
-trace $CLI ai-gateway create-skill schemas/main.default unpadded --json '{"etag": "ZWNobyBoaQ"}'
-trace $CLI ai-gateway create-skill schemas/main.default short-padding --json '{"etag": "ZWNobyBoaQ="}'
-trace $CLI ai-gateway create-skill schemas/main.default long-padding --json '{"etag": "ZWNobyBoaQ==="}'
-trace $CLI ai-gateway create-skill schemas/main.default url-safe --json '{"etag": "ZWNobyB-Pn4_"}'
-trace $CLI ai-gateway create-skill schemas/main.default nonzero-bits --json '{"etag": "ZWNobyBoaR=="}'
-
-# KD-25: an etag in the body of a create that the server refuses, which the modular
-# command refuses before it sends a request: a line break, one character in the last
-# group, and standard and URL-safe characters together.
-title "create with an etag that the server refuses"
-{
-    trace_fails_on_modular $CLI ai-gateway create-skill schemas/main.default line-break --json '{"etag": "ZWNo\nbyBoaQ=="}'
-    trace_fails_on_modular $CLI ai-gateway create-skill schemas/main.default one-character --json '{"etag": "ZWNob"}'
-    trace_fails_on_modular $CLI ai-gateway create-skill schemas/main.default mixed --json '{"etag": "ZWNobyB-Pn4/"}'
-} &> out.create-refused.$DATABRICKS_CLI_GO_SDK.txt
-
-# KD-29: an empty etag in the body of a create, which the server takes and the modular
-# command refuses before it sends a request: empty and only padding.
-title "create with an empty etag"
-{
-    trace_fails_on_modular $CLI ai-gateway create-skill schemas/main.default empty --json '{"etag": ""}'
-    trace_fails_on_modular $CLI ai-gateway create-skill schemas/main.default only-padding --json '{"etag": "=="}'
-} &> out.create-empty.$DATABRICKS_CLI_GO_SDK.txt
-
 title "Recorded requests of the known differences"
 print_requests.py //unity-catalog &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
 
 title "delete with an etag in canonical base64"
 trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.canonical --etag ZWNobyBoaQ==
-
-title "create with an etag in canonical base64"
-trace $CLI ai-gateway create-skill schemas/main.default canonical --json '{"etag": "ZWNobyBoaQ=="}'
 
 title "Recorded requests"
 trace print_requests.py //unity-catalog

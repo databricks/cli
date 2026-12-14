@@ -386,6 +386,9 @@ func TestBase64DecodersNameBytesFields(t *testing.T) {
 		assert.Equal(t, sdkgo.JSONTypeBytes, f.Type, key)
 		assert.Contains(t, decoders, decoder, key)
 	}
+	for key := range emptyBytesTaken {
+		assert.Contains(t, base64Decoders, key)
+	}
 }
 
 func TestPlanListsTheOnlyListFieldOfAResponse(t *testing.T) {
@@ -666,6 +669,19 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "--json field parts[*].label is bytes in sdk-go, " +
 				"and cligen doesn't know which base64 text its server takes",
+		},
+		{
+			name: "a --json bytes field whose server takes an empty value",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.Part"].Fields
+				fields["label"] = &sdkgo.Field{Go: "Label", Type: sdkgo.JSONTypeBytes}
+				p.base64Decoders = map[string]string{
+					"widgets/v1.Part.label": "DecodeProtoJSONBase64",
+				}
+				p.emptyBytesTaken = map[string]bool{"widgets/v1.Part.label": true}
+			},
+			classic: "--json field parts[*].label is bytes in sdk-go, " +
+				"which doesn't send an empty one that its server takes",
 		},
 		{
 			name: "a --json list of bytes",
