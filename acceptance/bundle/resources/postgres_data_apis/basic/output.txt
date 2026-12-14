@@ -27,6 +27,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Data API
+      URL:  (not deployed)
   Postgres roles:
     owner:
       Name: 
@@ -87,6 +88,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Project for Data API
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
   Postgres roles:
     owner:
       Name: projects/test-pg-proj-[UNIQUE_NAME]/branches/production/roles/app-owner

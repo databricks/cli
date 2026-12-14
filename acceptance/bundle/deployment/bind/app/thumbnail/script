@@ -1,0 +1,34 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Known bug: bind records the hash of the config's thumbnail in state without uploading the image.
+# The API does not return the image, so the plan has nothing to compare against and no deploy uploads
+# it. With a fix, the deploy after bind sends PATCH .../thumbnail and thumbnail_url is set after it.
+
+cleanup() {
+    # The app is created before bind, so bundle destroy alone misses it when bind fails.
+    $CLI apps delete app-$UNIQUE_NAME &> LOG.cleanup || true
+}
+trap cleanup EXIT
+
+title "An app created outside the bundle has no thumbnail"
+# thumbnail_url is null on the fake server and "" on cloud, so print whether it is set.
+# --no-wait: without it, create waits for compute that --no-compute never starts.
+trace $CLI apps create app-$UNIQUE_NAME --no-compute --no-wait | jq '.thumbnail_url // "" | length > 0'
+
+title "Bind it to a bundle app that sets thumbnail_path"
+trace $CLI bundle deployment bind mykey app-$UNIQUE_NAME --auto-approve
+trace jq '.state["resources.apps.mykey"].state.thumbnail' .databricks/bundle/default/resources.json
+
+title "Deploy after bind"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py --oneline //apps/app-$UNIQUE_NAME/thumbnail
+trace $CLI apps get app-$UNIQUE_NAME | jq '.thumbnail_url // "" | length > 0'
+
+title "Remove thumbnail_path"
+update_file.py databricks.yml $'      thumbnail_path: ./thumbnail.png\n' ''
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py --oneline //apps/app-$UNIQUE_NAME/thumbnail
+
+trace $CLI bundle destroy --auto-approve

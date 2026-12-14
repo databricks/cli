@@ -146,7 +146,7 @@ func setupDeadConnection(t *testing.T, transport *http.Transport) (*blackholePro
 // leaves the dead connection in the pool and the next request (a retry) is sent on it again. If a
 // Go release stops reusing such connections, this test fails and can be removed.
 func TestTransportWithoutHealthCheckReusesDeadConnection(t *testing.T) {
-	transport := newHealthCheckedTransport(false)
+	transport := NewHealthChecked(false)
 	transport.HTTP2 = nil
 	proxy, get := setupDeadConnection(t, transport)
 
@@ -194,7 +194,7 @@ func TestNewDefault(t *testing.T) {
 }
 
 func TestHealthCheckedTransportAddsHealthCheckToDefault(t *testing.T) {
-	transport := newHealthCheckedTransport(false)
+	transport := NewHealthChecked(false)
 	assertSDKDefaultSettings(t, transport)
 	assert.Equal(t, &http.HTTP2Config{SendPingTimeout: http2SendPingTimeout, PingTimeout: http2PingTimeout}, transport.HTTP2)
 }

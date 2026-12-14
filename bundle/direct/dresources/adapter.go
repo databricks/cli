@@ -440,9 +440,6 @@ func (a *Adapter) validate() error {
 	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
-		if a.idFromState == nil || a.doUpdateWithID == nil {
-			return errors.New("internal_id_field requires IDFromState and DoUpdateWithID")
-		}
 		path, err := structpath.ParsePath(a.resourceConfig.InternalIDField)
 		if err != nil {
 			return fmt.Errorf("internal_id_field: %w", err)

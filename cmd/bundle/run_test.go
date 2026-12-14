@@ -8,7 +8,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 )
@@ -26,12 +27,12 @@ func TestPromptRunArgumentSameNameJobs(t *testing.T) {
 				Scripts: map[string]config.Script{"my_script": {Content: "true"}},
 			}}
 
-			tm := termtest.Run(t, func(ctx context.Context) (string, error) {
+			tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (string, error) {
 				return promptRunArgument(ctx, b)
 			})
-			tm.WaitFor("Script: my_script")
-			screen := tm.Snapshot()
-			tm.Type(termtest.KeyCtrlC)
+			tm.WaitForScreen("Script: my_script")
+			screen := tm.Snapshot().Text()
+			tm.Type(termemu.KeyCtrlC)
 			_, err := tm.Result()
 			assert.ErrorIs(t, err, cmdio.ErrCtrlC)
 

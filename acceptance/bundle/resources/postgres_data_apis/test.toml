@@ -14,6 +14,12 @@ Ignore = [
 ]
 
 [[Repls]]
+# Clean up ?[ow]=<num> suffix after URL since not all workspaces have that
+Old = '\?[ow]=\[(WORKSPACE_ID|ALPHANUMID)\]'
+New = ''
+Order = 1000
+
+[[Repls]]
 # Normalize endpoint UIDs (ep-xxx-yyy format, supports both word-based and hex-based UIDs)
 Old = 'ep-[a-z0-9-]+'
 New = '[ENDPOINT_UID]'

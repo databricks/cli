@@ -13,7 +13,7 @@ import (
 
 // TestTerminalWidth and TestTerminalHeight are the virtual terminal
 // dimensions [NewTestIO] reports to bubbletea via a synthetic WindowSizeMsg.
-// They match what the termtest harness expects when rendering the screen.
+// They match what the cmdiotest harness expects when rendering the screen.
 const (
 	TestTerminalWidth  = 120
 	TestTerminalHeight = 40
