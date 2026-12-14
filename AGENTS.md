@@ -79,3 +79,5 @@ The CLI binary supports both `databricks` and `pipelines` command modes based on
 **RULE: Use `diag.Errorf` / `diag.Warningf` to create diagnostics and `logdiag.LogDiag` / `logdiag.LogError` to log them.**
 
 **RULE: Reject incompatible inputs early with an actionable error. Never silently ignore a flag or config field the current mode can't honor.** Name the conflicting flags or the field in the error. A config field that applies only to certain resource types is a validation error, not a warning that gets lost in log output.
+
+**RULE: Text that the CLI writes for AI agents (an agent-only notice, a help text, a prompt) must tell the agent to get the user's approval before it sends data off the machine on the user's behalf.** This covers any hint to file a report, send feedback or upload a log. Say what the send includes (for example the message, the workspace, the user identity, the CLI version and the OS), so the user can decide. Never tell an agent that it can send such data without asking the user.
