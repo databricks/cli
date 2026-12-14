@@ -1,0 +1,16 @@
+bundle:
+  name: migrate-new-task-ref
+
+resources:
+  jobs:
+    job_a:
+      name: "Job A"
+      # tasks:
+      #   - task_key: a
+      #     description: ${resources.jobs.job_b.tasks[0].task_key}
+      #     run_job_task: {job_id: 1}
+    job_b:
+      name: "Job B"
+      # tasks:
+      #   - task_key: b
+      #     run_job_task: {job_id: 1}

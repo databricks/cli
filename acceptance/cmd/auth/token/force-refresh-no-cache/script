@@ -1,3 +1,4 @@
 setup_test_profile
 
 musterr $CLI auth token --profile test-profile --force-refresh
+musterr_json_stdout $CLI auth token --profile test-profile --force-refresh --output json

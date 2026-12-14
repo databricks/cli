@@ -2,6 +2,7 @@
 === Deploy: app created with no_compute; config is not deployed until the app starts
 
 >>> [CLI] bundle deploy
+Bundle "app-config-no-deployment" path: /Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default/files...
 Created apps.myapp
 Files: 3 uploaded, 0 deleted

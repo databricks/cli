@@ -1,0 +1,18 @@
+# Test: apps deploy in a bundle directory for an app with git_source and lifecycle.started: true
+# Expected: the bundle has no digest of a git source, so the plan cannot see a new commit on
+# the branch. The run step still runs and deploys the app on every run, a run with no local
+# change included.
+# Using --skip-validation since we're testing the deploy flow, not validation
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "First deploy creates and deploys the app, then the run step deploys it again"
+trace $CLI apps deploy --skip-validation
+trace print_requests.py //apps
+
+title "No local change, as after a new commit on the branch: the run step deploys the app"
+trace $CLI apps deploy --skip-validation
+trace print_requests.py //apps

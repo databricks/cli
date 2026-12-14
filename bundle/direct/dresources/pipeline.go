@@ -2,6 +2,10 @@ package dresources
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -9,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/marshal"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -160,11 +165,92 @@ func makePipelineRemote(p *pipelines.GetPipelineResponse) *PipelineRemote {
 }
 
 func (r *ResourcePipeline) DoCreate(ctx context.Context, config *PipelineState) (string, *PipelineRemote, error) {
-	response, err := r.client.Pipelines.Create(ctx, config.CreatePipeline)
+	create := func(ctx context.Context) (*pipelines.CreatePipelineResponse, error) {
+		return r.client.Pipelines.Create(ctx, config.CreatePipeline)
+	}
+	response, err := create(ctx)
 	if err != nil {
-		return "", nil, err
+		stamp := pipelineStamp(config.Deployment)
+		filter, ok := pipelineNameFilter(config.Name)
+		if !ok || !canRecoverByStamp(ctx, "pipelines", config.Name, stamp) {
+			return "", nil, err
+		}
+		response, err = recoverStampedCreate(ctx, createRecovery[pipelines.CreatePipelineResponse, *pipelines.CreatePipelineResponse]{
+			name:  fmt.Sprintf("pipeline %q", config.Name),
+			start: time.Time{},
+			get: func(ctx context.Context) (*pipelines.CreatePipelineResponse, error) {
+				return r.findStampedPipeline(ctx, config.Name, filter, stamp)
+			},
+			createTime:      nil,
+			createdByCaller: nil,
+			// Unless allow_duplicate_names is set, a repeated request is rejected when the first one
+			// created the pipeline after the lookup missed it; the next lookup then finds it.
+			alreadyExists: isPipelineNameTaken,
+			use:           useFound[pipelines.CreatePipelineResponse],
+			create:        repeatCreate(create),
+		}, config.AllowDuplicateNames, err)
+		if err != nil {
+			return "", nil, err
+		}
 	}
 	return response.PipelineId, nil, nil
+}
+
+func pipelineStamp(deployment *pipelines.PipelineDeployment) deploymentStamp {
+	if deployment == nil {
+		return deploymentStamp{deploymentID: "", versionID: ""}
+	}
+	return deploymentStamp{deploymentID: deployment.DeploymentId, versionID: deployment.VersionId}
+}
+
+// isPipelineNameTaken reports whether a pipeline create was rejected because another pipeline has
+// the name: the Pipelines API answers 409 RESOURCE_CONFLICT, which no other create check uses.
+func isPipelineNameTaken(err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && apiErr.StatusCode == http.StatusConflict && apiErr.ErrorCode == "RESOURCE_CONFLICT"
+}
+
+// findStampedPipeline returns the id of the pipeline named name that carries stamp. The list response has
+// no deployment, so each pipeline with the name is read.
+func (r *ResourcePipeline) findStampedPipeline(ctx context.Context, name, filter string, stamp deploymentStamp) (*pipelines.CreatePipelineResponse, error) {
+	listed, err := r.client.Pipelines.ListPipelinesAll(ctx, pipelines.ListPipelinesRequest{
+		Filter:          filter,
+		MaxResults:      0,
+		OrderBy:         nil,
+		PageToken:       "",
+		ForceSendFields: nil,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var candidates []*pipelines.GetPipelineResponse
+	for _, info := range listed {
+		if info.Name != name {
+			continue
+		}
+		pipeline, err := r.client.Pipelines.GetByPipelineId(ctx, info.PipelineId)
+		if apierr.IsMissing(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		// The pipeline may have been renamed since it was listed.
+		if pipeline.Spec == nil || pipeline.Spec.Name != name {
+			continue
+		}
+		candidates = append(candidates, pipeline)
+	}
+	found, err := findStamped(candidates, func(p *pipelines.GetPipelineResponse) deploymentStamp {
+		if p.Spec == nil {
+			return deploymentStamp{deploymentID: "", versionID: ""}
+		}
+		return pipelineStamp(p.Spec.Deployment)
+	}, stamp)
+	if err != nil {
+		return nil, err
+	}
+	return &pipelines.CreatePipelineResponse{PipelineId: found.PipelineId, EffectiveSettings: nil, ForceSendFields: nil}, nil
 }
 
 func (r *ResourcePipeline) DoUpdate(ctx context.Context, id string, config *PipelineState, entry *PlanEntry) (*PipelineRemote, error) {
@@ -247,4 +333,4 @@ func (*ResourcePipeline) OverrideChangeDesc(_ context.Context, path *structpath.
 // Note, terraform provider either
 // a) reads back state at least once and fails create if state is "failed"
 // b) repeatededly reads state until state is "running" (if spec.Contionous is set).
-// TODO: investigate if we need to mimic this behaviour or can rely on Create status code.
+// TODO: investigate if we need to mimic this behavior or can rely on Create status code.

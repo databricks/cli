@@ -35,7 +35,7 @@ func transformSerializedDashboard(serializedDashboard, datasetCatalog, datasetSc
 	// Track whether we modify the parsed content below.
 	mutated := false
 
-	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behaviour)
+	// Add pageType to each page in the pages array (as of June 2025, this is an undocumented Lakeview API behavior)
 	if pages, ok := dashboardContent["pages"].([]any); ok {
 		for _, page := range pages {
 			if pageMap, ok := page.(map[string]any); ok {

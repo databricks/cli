@@ -25,27 +25,32 @@ trace $CLI bundle deploy
 trace jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 
 title "Unbind preserves the shadow history marker and leaves the job intact"
+rm -f "$OUT_REQUESTS"
 trace $CLI bundle deployment unbind foo
 trace jq '{features, state}' .databricks/bundle/default/resources.json
 trace $CLI jobs get "$job_id" | jq '{job_id}'
 
-rm -f "$OUT_REQUESTS"
-
-title "Rebind preserves the existing shadow history marker without configuration"
-trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY= $CLI bundle deployment bind foo "$job_id" --auto-approve
-trace jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
-
+title "Unbind records a version whose operation carries no state, so the service drops the resource"
 trace print_requests.py --dms //versions --oneline
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, resource_id, last_action_type})'
 
-title "An explicit false drops the marker, so this bind records no history"
-trace $CLI bundle deployment unbind foo
+title "Unbinding an already unbound resource records no version"
 rm -f "$OUT_REQUESTS"
+trace $CLI bundle deployment unbind foo
+trace print_requests.py --dms //versions
+
+rm -f "$OUT_REQUESTS"
+
+# Without a setting, bind and unbind ask the workspace's enrollment; a real workspace's answer
+# is not fixed, so dms_enrollment/bind-unbind covers that with a stub.
+title "An explicit false drops the marker, so this bind records no history"
 trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment bind foo "$job_id" --auto-approve
 trace jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json
 trace print_requests.py --dms //versions
 
 title "An explicit true restores the marker"
-trace $CLI bundle deployment unbind foo
+# Unbound without recording, so the bind below is what brings the marker back.
+trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deployment unbind foo
 rm -f "$OUT_REQUESTS"
 trace DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle deployment bind foo "$job_id" --auto-approve
 trace jq '{features, resource_id: .state["resources.jobs.foo"].__id__}' .databricks/bundle/default/resources.json

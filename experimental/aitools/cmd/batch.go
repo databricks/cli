@@ -52,7 +52,7 @@ type batchResultError struct {
 // the per-result Error field so callers can render partial results.
 //
 // On context cancellation (Ctrl+C or parent context), still-running statements
-// are cancelled server-side via CancelExecution. Statements that finished
+// are canceled server-side via CancelExecution. Statements that finished
 // before cancellation are left as-is.
 //
 // params, if non-nil, are bound on every statement. The same parameter set is
@@ -73,7 +73,7 @@ func executeBatch(ctx context.Context, api sql.StatementExecutionInterface, ware
 	go func() {
 		select {
 		case <-sigCh:
-			log.Infof(ctx, "Received interrupt, cancelling %d in-flight queries", len(sqls))
+			log.Infof(ctx, "Received interrupt, canceling %d in-flight queries", len(sqls))
 			pollCancel()
 		case <-pollCtx.Done():
 		}
@@ -132,7 +132,7 @@ func runOneBatchQuery(ctx context.Context, client *sqlexec.Client, sqlStr string
 	if err != nil {
 		if ctx.Err() != nil {
 			result.State = sql.StatementStateCanceled
-			result.Error = &batchResultError{Message: "submission cancelled"}
+			result.Error = &batchResultError{Message: "submission canceled"}
 		} else {
 			result.State = sql.StatementStateFailed
 			result.Error = &batchResultError{Message: err.Error()}
@@ -148,7 +148,7 @@ func runOneBatchQuery(ctx context.Context, client *sqlexec.Client, sqlStr string
 	if err != nil {
 		if ctx.Err() != nil {
 			result.State = sql.StatementStateCanceled
-			result.Error = &batchResultError{Message: "cancelled"}
+			result.Error = &batchResultError{Message: "canceled"}
 		} else {
 			result.State = sql.StatementStateFailed
 			result.Error = &batchResultError{Message: err.Error()}
@@ -185,7 +185,7 @@ func runOneBatchQuery(ctx context.Context, client *sqlexec.Client, sqlStr string
 // a terminal state server-side before context cancellation. Best effort: errors
 // are logged at warn but don't fail the batch.
 func cancelInFlight(ctx context.Context, client *sqlexec.Client, statementIDs []string, results []batchResult) {
-	var cancelled int
+	var canceled int
 	for i, sid := range statementIDs {
 		if sid == "" {
 			continue
@@ -198,7 +198,7 @@ func cancelInFlight(ctx context.Context, client *sqlexec.Client, statementIDs []
 			// marker meaning the goroutine bailed without telling the server.
 			// Either way, send CancelExecution.
 		}
-		// Detach from the inbound ctx (which is typically already cancelled by
+		// Detach from the inbound ctx (which is typically already canceled by
 		// the time we reach this sweep): WithoutCancel keeps the caller's
 		// values but drops the cancellation signal so the cancel RPC actually
 		// reaches the warehouse instead of short-circuiting on ctx.Err().
@@ -207,9 +207,9 @@ func cancelInFlight(ctx context.Context, client *sqlexec.Client, statementIDs []
 			log.Warnf(ctx, "Failed to cancel statement %s: %v", sid, err)
 		}
 		cancel()
-		cancelled++
+		canceled++
 	}
-	if cancelled > 0 {
-		cmdio.LogString(ctx, fmt.Sprintf("Cancelled %d in-flight queries.", cancelled))
+	if canceled > 0 {
+		cmdio.LogString(ctx, fmt.Sprintf("Canceled %d in-flight queries.", canceled))
 	}
 }

@@ -1,0 +1,33 @@
+resources:
+  schemas:
+    sales:
+      catalog_name: ${var.catalog}
+      name: ${var.schema}
+      comment: ${var.catalog}.sales for ${var.env} in ${bundle.target}, not $${var.escaped}
+
+  jobs:
+    etl:
+      name: etl-${var.env}
+      description: ${var.from_cli}
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster: ${var.cluster}
+      tasks:
+        - task_key: main
+          job_cluster_key: main
+          max_retries: ${var.retries}
+          spark_python_task:
+            python_file: /Workspace/etl.py
+            parameters:
+              - --table
+              - ${var.catalog}.${var.schema}.orders
+      permissions:
+        - level: CAN_VIEW
+          service_principal_name: ${var.service_principal}
+
+    downstream:
+      name: after ${resources.jobs.etl.name}
+      tasks:
+        - task_key: run
+          run_job_task:
+            job_id: ${resources.jobs.etl.id}

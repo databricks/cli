@@ -3,6 +3,7 @@
 package sdkgo
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/databricks/cli/libs/databrickscfg/profile"
@@ -49,4 +50,19 @@ func Options(cfg *config.Config) ([]client.Option, error) {
 		// The classic client logs every request, so sdk-go must not log them again.
 		client.WithLogger(slog.New(slog.DiscardHandler)),
 	), nil
+}
+
+// NewClient returns the client that newClient, the constructor of an sdk-go module
+// such as clusterpolicies.NewClient, builds with Options(cfg).
+func NewClient[C any](
+	ctx context.Context,
+	cfg *config.Config,
+	newClient func(context.Context, ...client.Option) (C, error),
+) (C, error) {
+	opts, err := Options(cfg)
+	if err != nil {
+		var zero C
+		return zero, err
+	}
+	return newClient(ctx, opts...)
 }

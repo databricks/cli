@@ -1,0 +1,75 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+STATE=/Workspace/Users/$CURRENT_USER_NAME/.bundle/test-bundle-$UNIQUE_NAME/default/state
+LOCK=$STATE/deploy.lock
+
+cleanup() {
+    touch LOG.release
+    # Destroy only after every racer exited, so none takes the lock again afterwards.
+    wait
+    # --force-lock also cleans up after a run that left a lock behind.
+    $CLI bundle destroy --auto-approve --force-lock > LOG.destroy 2>&1
+}
+trap cleanup EXIT
+
+export RACERS=5
+
+# Without the state directory every racer's first create fails and is retried after a mkdirs, so the
+# creates that count would follow that round trip rather than the start barrier.
+MSYS_NO_PATHCONV=1 $CLI workspace mkdirs $STATE
+
+# The CLI is a native Windows binary: under Git Bash it needs the C:/... form of the directory.
+root=$PWD
+if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" ]]; then
+    root=$(pwd -W)
+fi
+
+title "$RACERS deploys race for the lock of one bundle; the winner holds it until all others finished"
+for i in $(seq $RACERS); do
+    (
+        rc=0
+        # Own local state per racer, as on separate machines; the debug log shows each lock create's response.
+        RACER=$i DATABRICKS_BUNDLE_TMP=$root/.databricks/racer-$i $CLI bundle deploy --log-file LOG.debug.$i --log-level debug > LOG.racer.$i 2>&1 || rc=$?
+        echo $rc > LOG.exit.$i
+    ) &
+done
+
+# Every racer either finished or holds the lock (more than one holder if the create were not exclusive).
+# The budget stays inside the harness timeout locally; cloud deploys are slower.
+attempts=120
+[ -n "${CLOUD_ENV:-}" ] && attempts=480
+settled=false
+for _ in $(seq $attempts); do
+    if [ $(ls LOG.exit.* LOG.hold.* 2> /dev/null | wc -l) -ge $RACERS ]; then
+        settled=true
+        break
+    fi
+    sleep 0.25
+done
+echo "all racers finished or hold the lock: $settled"
+MSYS_NO_PATHCONV=1 $CLI workspace export $LOCK > LOG.lock
+touch LOG.release
+wait
+
+losers=""
+for i in $(seq $RACERS); do
+    if [ -e LOG.hold.$i ]; then
+        echo "won the lock, exit code $(cat LOG.exit.$i)"
+    elif grep -q "^Error: deploy lock acquired by" LOG.racer.$i; then
+        echo "lost: the lock is held"
+        losers="$losers LOG.racer.$i"
+    else
+        echo "failed otherwise: $(tr "\n" " " < LOG.racer.$i)"
+    fi
+done > LOG.outcomes
+sort LOG.outcomes | uniq -c | sed 's/^ *//'
+
+title "a loser's error"
+grep -h -A2 "^Error: deploy lock acquired by" $(echo $losers | cut -d' ' -f1) | sed -E 's/ at [0-9-]+ [0-9:.]+ .*\.$/ at [TIME]./'
+
+title "exactly one exclusive create succeeded; the lock in place during the race is the one it wrote"
+jq -c '{IsForced, User}' LOG.lock
+python3 check_race.py LOG.lock LOG.debug.* -- $losers
+
+title "the winner released the lock"
+musterr trace MSYS_NO_PATHCONV=1 $CLI workspace get-status $LOCK

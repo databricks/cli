@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
@@ -16,16 +17,22 @@ import (
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
 // Apply deploys every node in plan, respecting dependency order. When reportApplied
 // is set, each resource is reported as soon as it is applied, so a long deploy shows
 // what it has done and a failing one still reports the resources it did apply. Nodes
 // run in parallel, so the lines come out in completion order, which varies per run.
-func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, reportApplied bool) {
+//
+// currentUser is the deploying principal's user name (workspace.current_user.userName). Create
+// recovery compares it with the creator of a Unity Catalog resource found after a failed create
+// request, so that a resource another user created under the same name is not taken over.
+func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.WorkspaceClient, plan *deployplan.Plan, currentUser string, reportApplied bool) {
 	if plan == nil {
 		panic("Planning is not done")
 	}
+	ctx = dresources.WithCurrentUser(ctx, currentUser)
 
 	// Read before the early return below so a malformed value is reported even when there is
 	// nothing to deploy.
@@ -42,6 +49,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 	b.StateDB.AssertOpenedForWrite()
 	b.RemoteStateCache.Clear()
+	ctx = dresources.WithPlannedNames(ctx, b.plannedNames(plan))
 
 	g, err := makeGraph(plan)
 	if err != nil {
@@ -170,6 +178,9 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 				return false
 			}
 			b.DeployDurations.Store(resourceKey, time.Since(start))
+			if d.createNotWaited {
+				b.CreatedNotWaited.Store(resourceKey, struct{}{})
+			}
 
 			// Reported before the remote-state refresh below: the resource is already
 			// deployed at this point, so the line is accurate even if the refresh fails.
@@ -251,4 +262,27 @@ func jsonDump(obj any) string {
 		return err.Error()
 	}
 	return string(bytes)
+}
+
+// plannedNames collects the names of the jobs and pipelines that plan creates or updates, for
+// create recovery (see dresources.WithPlannedNames).
+func (b *DeploymentBundle) plannedNames(plan *deployplan.Plan) *dresources.PlannedNames {
+	names := dresources.NewPlannedNames()
+	for resourceKey, entry := range plan.Plan {
+		if entry.Action == deployplan.Skip || entry.Action == deployplan.Delete {
+			continue
+		}
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			continue
+		}
+		_, nameIsRef := sv.Refs["name"]
+		switch v := sv.Value.(type) {
+		case *jobs.JobSettings:
+			names.Add("jobs", v.Name, !nameIsRef)
+		case *dresources.PipelineState:
+			names.Add("pipelines", v.Name, !nameIsRef)
+		}
+	}
+	return names
 }

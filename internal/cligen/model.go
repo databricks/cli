@@ -64,12 +64,21 @@ type EnumEntryJSON struct {
 	Content string `json:"content,omitempty"`
 }
 
+// NamedIDFieldsJSON gives the JSON field names to follow from a listed item to its name
+// and to its ID, for the name prompt of the modular Go SDK.
+type NamedIDFieldsJSON struct {
+	NamePath []string `json:"name_path,omitempty"`
+	IDPath   []string `json:"id_path,omitempty"`
+}
+
 // ServiceListRefJSON is the slimmed view of a service's List method that the
-// template reads via $.List (NamedIdMap, IsLegacyEmptyRequest, Request).
+// template reads via $.List (NamedIdMap, IsLegacyEmptyRequest, Request), with
+// NamedIDFields, which the modular planner reads for the name prompt.
 type ServiceListRefJSON struct {
-	NamedIdMap           *NamedIdMapJSON `json:"named_id_map,omitempty"`
-	IsLegacyEmptyRequest bool            `json:"is_legacy_empty_request,omitempty"`
-	Request              *PascalRef      `json:"request,omitempty"`
+	NamedIdMap           *NamedIdMapJSON    `json:"named_id_map,omitempty"`
+	NamedIDFields        *NamedIDFieldsJSON `json:"named_id_fields,omitempty"`
+	IsLegacyEmptyRequest bool               `json:"is_legacy_empty_request,omitempty"`
+	Request              *PascalRef         `json:"request,omitempty"`
 }
 
 // ServiceJSON is the render context for service.go.tmpl.
@@ -102,6 +111,10 @@ type ServiceJSON struct {
 	// Re-linked in Resolve().
 	ParentService *ServiceJSON   `json:"-"`
 	Subservices   []*ServiceJSON `json:"-"`
+
+	// ModularImports are the sdk-go packages that the service's modular constructors
+	// use, set by Generate for the groups in modularGroups.
+	ModularImports []ModularImport `json:"-"`
 }
 
 // Casing methods derive from Name via the ported genkit name functions
@@ -135,6 +148,7 @@ type MethodJSON struct {
 	// Service/Field, Method.Summary() reads a separate field, not the first
 	// sentence of the description).
 	Summary string `json:"summary,omitempty"`
+	Verb    string `json:"verb,omitempty"`
 	Path    string `json:"path,omitempty"`
 
 	IsLegacyEmptyRequest           bool `json:"is_legacy_empty_request,omitempty"`
@@ -163,6 +177,12 @@ type MethodJSON struct {
 	Pagination           *PaginationJSON `json:"pagination,omitempty"`
 	Wait                 *WaitJSON       `json:"wait,omitempty"`
 	LongRunningOperation *LROJSON        `json:"long_running_operation,omitempty"`
+
+	// For the groups in modularGroups, set by Generate: Modular is the command's
+	// constructor on the modular Go SDK, when it has a plan, and ModularRequest is the
+	// sdk-go request type of its modular override hooks, when it joins an sdk-go method.
+	Modular        *ModularJSON `json:"-"`
+	ModularRequest string       `json:"-"`
 }
 
 func (m *MethodJSON) KebabName() string  { return kebabName(m.Name) }
@@ -247,8 +267,8 @@ type EntityJSON struct {
 	RequiredRequestBodyFields []*FieldJSON `json:"required_request_body_fields,omitempty"`
 }
 
-// PaginationJSON backs .Pagination. Pagination fields are matched against
-// AllFields by Name in the template, so no pointer identity is required.
+// PaginationJSON backs .Pagination. MethodJSON.isPaginationField matches pagination
+// fields against AllFields by Name, so no pointer identity is required.
 type PaginationJSON struct {
 	Token      *TokenJSON `json:"token,omitempty"`
 	Offset     *FieldJSON `json:"offset,omitempty"`
@@ -310,11 +330,12 @@ type EntityRef struct {
 // Resolve re-links cross-references after JSON decoding: builds the service
 // index, wires ParentService/Subservices pointers, and restores the pointer
 // identity between each method's RequestBodyField and its AllFields entry (the
-// service.go.tmpl `eq . $method.RequestBodyField` check relies on identity).
+// MethodJSON.FieldFlags check for the request body field relies on identity).
 // Any unresolved reference is an error: silently dropping a subservice or
 // keeping the decoded duplicate RequestBodyField pointer would render wrong
 // output (missing subcommands, request-body flags generated as plain flags)
-// without failing generation.
+// without failing generation. So is a named_id_map without the name_path and
+// id_path of its named_id_fields, which the modular planner reads.
 func (c *CommandsBlock) Resolve() error {
 	c.byID = make(map[string]*ServiceJSON, len(c.Services))
 	for _, s := range c.Services {
@@ -328,6 +349,13 @@ func (c *CommandsBlock) Resolve() error {
 			s.ParentService = c.byID[s.ParentServiceID]
 			if s.ParentService == nil {
 				return fmt.Errorf("service %s: unknown parent service id %q", s.Name, s.ParentServiceID)
+			}
+		}
+		if l := s.List; l != nil && l.NamedIdMap != nil {
+			f := l.NamedIDFields
+			if f == nil || len(f.NamePath) == 0 || len(f.IDPath) == 0 {
+				return fmt.Errorf("service %s: named_id_map %s needs named_id_fields "+
+					"with a name_path and an id_path", s.Name, l.NamedIdMap.PascalName)
 			}
 		}
 		s.Subservices = s.Subservices[:0]

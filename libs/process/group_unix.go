@@ -11,12 +11,12 @@ import (
 )
 
 // WithProcessGroup makes the child the leader of a new process group and, when
-// the context is cancelled, signals the entire group rather than just the child.
+// the context is canceled, signals the entire group rather than just the child.
 //
 // exec.CommandContext's default cancellation only SIGKILLs the direct child, so
 // a tool that fans out to its own subprocesses (e.g. `uv sync` spawning Python
 // and build backends) leaves those grandchildren running as orphans when the CLI
-// receives SIGINT/SIGTERM. Putting the child in its own group and signalling the
+// receives SIGINT/SIGTERM. Putting the child in its own group and signaling the
 // group (negative PID) delivers SIGTERM to every descendant at once, giving them
 // a chance to exit cleanly.
 //
@@ -54,8 +54,8 @@ func WithProcessGroup() execOption {
 // command has been waited on, closing the gap left by Go's WaitDelay escalation
 // (which SIGKILLs only the leader PID). It runs only for a WithProcessGroup child,
 // a group leader through Setpgid or a session leader through Setsid, whose
-// context was cancelled — the escalation path — so a normally-exited command is
-// never signalled.
+// context was canceled — the escalation path — so a normally-exited command is
+// never signaled.
 //
 // It is safe against PID reuse: this runs synchronously after Wait has returned
 // (the leader is reaped), not on a delayed timer. The group ID stays reserved by

@@ -1,0 +1,15 @@
+
+>>> [CLI] warehouses set-workspace-warehouse-config --security-policy DATA_ACCESS_CONTROL --instance-profile-arn arn:aws:iam::123456789012:instance-profile/warehouses --enable-serverless-compute
+
+=== Recorded requests
+
+>>> print_requests.py --get //sql/config
+{
+  "method": "PUT",
+  "path": "/api/2.0/sql/config/warehouses",
+  "body": {
+    "enable_serverless_compute": true,
+    "instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/warehouses",
+    "security_policy": "DATA_ACCESS_CONTROL"
+  }
+}

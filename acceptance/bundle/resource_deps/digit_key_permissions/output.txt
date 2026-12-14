@@ -1,0 +1,59 @@
+
+=== Resource keys starting with digits deploy when no permissions are set
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.00_job
+Created jobs.ref
+Created pipelines.01_pipeline
+Created schemas.02_schema
+Files: 1 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== A reference to such a key is not resolved: job ref is deployed with the literal name
+
+>>> print_state.py
+json.state.resources.jobs.ref.state.name = "ref=${resources.jobs.00_job.id}";
+
+=== With permissions on the job, plan and deploy fail
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.jobs.00_job.permissions: cannot parse "/jobs/${resources.jobs.00_job.id}"
+
+Error: planning failed
+
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot plan resources.jobs.00_job.permissions: cannot parse "/jobs/${resources.jobs.00_job.id}"
+
+Error: planning failed
+
+Files: 1 uploaded, 0 deleted
+
+=== The failed deploy added no permissions to the state
+
+>>> print_state.py
+json.state.resources.jobs.00_job.state.name = "leading digits";
+json.state.resources.jobs.ref.state.name = "ref=${resources.jobs.00_job.id}";
+json.state.resources.pipelines.01_pipeline.state.name = "leading digits";
+json.state.resources.schemas.02_schema.state.name = "leading_digits";
+
+=== Pipeline permissions and schema grants fail the same way
+
+
+
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.pipelines.01_pipeline.permissions: cannot parse "/pipelines/${resources.pipelines.01_pipeline.id}"
+Error: cannot plan resources.schemas.02_schema.grants: cannot parse "${resources.schemas.02_schema.id}"
+Error: planning failed
+
+=== A secret scope fails even without permissions: the CLI always plans its ACLs
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.secret_scopes.03_scope.permissions: cannot parse "${resources.secret_scopes.03_scope.name}"
+
+Error: planning failed
+

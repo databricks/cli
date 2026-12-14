@@ -1,0 +1,11 @@
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/get"
+Response.StatusCode = 401
+Response.Body = '{"error_code": "UNAUTHENTICATED", "message": "Invalid access token."}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/policies/clusters/list"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "PERMISSION_DENIED", "message": "You are not authorized to list cluster policies."}'
+Response.Headers = { "Content-Type" = ["application/json"] }
