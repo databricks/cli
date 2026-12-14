@@ -493,8 +493,16 @@ func TestValidateConfigRequestCarriesInteractive(t *testing.T) {
 		interactive *interactiveSettings
 		want        map[string]any
 	}{
-		{"time limit", &interactiveSettings{timeLimitMinutes: 120}, map[string]any{"time_limit_minutes": float64(120)}},
-		{"server default", &interactiveSettings{}, map[string]any{}},
+		{
+			name:        "time limit",
+			interactive: &interactiveSettings{timeLimitMinutes: 120},
+			want:        map[string]any{"time_limit_minutes": float64(120)},
+		},
+		{
+			name:        "server default",
+			interactive: &interactiveSettings{},
+			want:        map[string]any{},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotReq map[string]any

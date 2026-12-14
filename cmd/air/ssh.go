@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os/exec"
 	"strconv"
 	"strings"
 	"syscall"
@@ -70,6 +71,10 @@ type SSHTunnel struct {
 	DeleteScope func(ctx context.Context, w *databricks.WorkspaceClient, scope string)
 	// NotConnected reports whether a Connect error came before a session was established.
 	NotConnected func(err error) bool
+	// RecordRun stores the session's run ID in its scope, for CleanupEnded.
+	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error
+	// CleanupEnded deletes the scopes and local files of earlier sessions whose runs have ended.
+	CleanupEnded func(ctx context.Context, w *databricks.WorkspaceClient)
 }
 
 // SSHServer is the server inside an `air ssh` run, as the tunnel client waits for it.
@@ -86,6 +91,8 @@ type SSHServer struct {
 	AutoApprove bool
 	// Don't check or update the IDE's settings, as `ssh connect --skip-settings-check`.
 	SkipSettingsCheck bool
+	// The user set --time-limit, which keeps the run up after they leave a terminal session.
+	TimeLimitSet bool
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -105,6 +112,12 @@ func libsSSHTunnel() SSHTunnel {
 		},
 		DeleteScope:  sshcmd.DeleteSessionScope,
 		NotConnected: sshcmd.IsNotConnected,
+		RecordRun:    sshcmd.RecordSessionRun,
+		CleanupEnded: func(ctx context.Context, w *databricks.WorkspaceClient) {
+			sshcmd.CleanupEndedSessions(ctx, w, sshSessionPrefix, func(ctx context.Context, runID int64) bool {
+				return runKnownEnded(ctx, w, runID)
+			})
+		},
 	}
 }
 
@@ -147,14 +160,16 @@ timeout_minutes, no containers, no idempotency_token and no max_retries above 0:
 the session runs no command of its own, and its length is --time-limit (within
 the workspace's limits; the default is set by the server).
 
-The run's node stays up until the time limit or until the run is canceled, even
-after the ssh client exits. Arguments after -- are passed to the ssh client.
+Without --time-limit, leaving a terminal session cancels its run. With
+--time-limit, the run's node stays up until that limit, even after the ssh client
+exits. A dropped connection or an IDE session also leaves the run up until its
+time limit. Arguments after -- are passed to the ssh client.
 
 Examples:
   # Open a terminal on the session's node.
   databricks air ssh -f session.yaml
 
-  # Run one command on the node and print its output.
+  # Run one command on the node and print its output; the run ends with it.
   databricks air ssh -f session.yaml -- nvidia-smi
 
   # A two-hour session in VS Code.
@@ -163,14 +178,14 @@ Examples:
   # Change a config field for this session only.
   databricks air ssh -f session.yaml --override compute.num_accelerators=8
 
-The session ends at the time limit; cancel it sooner with:
+A run that stays up ends at its time limit; cancel it sooner with:
   databricks air cancel RUN_ID`,
 		Hidden:  true,
 		GroupID: runGroupID,
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Path to the workload YAML config")
 	cmd.Flags().StringArrayVar(&overrides, "override", nil, "Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)")
-	cmd.Flags().DurationVar(&timeLimit, "time-limit", 0, "How long the session may run, e.g. 2h (default: set by the server)")
+	cmd.Flags().DurationVar(&timeLimit, "time-limit", 0, "How long the session may run, e.g. 2h. The run then stays up after you leave a terminal session (default: set by the server, and leaving cancels the run)")
 	cmd.Flags().DurationVar(&startupTimeout, "startup-timeout", time.Hour, "How long to wait for compute and the SSH server to start")
 	cmd.Flags().StringVar(&ide, "ide", "", "Open a remote IDE window instead of a terminal: vscode or cursor")
 	cmd.Flags().BoolVar(&skipSettings, "skip-settings-check", false, "Skip checking and updating the IDE's settings, as for ssh connect")
@@ -204,6 +219,10 @@ The session ends at the time limit; cancel it sooner with:
 		if skipSettings && ide == "" {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--skip-settings-check can only be used with --ide"))
 		}
+		// Before the config check, which reaches the workspace: this one needs no answer from it.
+		if ide != "" && len(args) > 0 {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh"))
+		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
 		if err != nil {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
@@ -218,7 +237,6 @@ The session ends at the time limit; cancel it sooner with:
 		if msg := missingTorchWarning(ctx, cfg, file); msg != "" {
 			cmdio.LogString(ctx, msg)
 		}
-		warnExperimentalContainers(ctx, cfg)
 
 		w := cmdctx.WorkspaceClient(ctx)
 		server := SSHServer{
@@ -229,6 +247,7 @@ The session ends at the time limit; cancel it sooner with:
 			ReleasesDir:       releasesDir,
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
+			TimeLimitSet:      cmd.Flags().Changed("time-limit"),
 		}
 		// From here a Ctrl-C, a closed terminal or a kill must not just end the process: the scope
 		// and, after submit, the run have to be cleaned up. The root command installs no handler,
@@ -236,6 +255,16 @@ The session ends at the time limit; cancel it sooner with:
 		ctx, stopInterrupt := notifyInterrupt(ctx, syscall.SIGHUP, syscall.SIGTERM)
 		defer stopInterrupt()
 		return runSSHSession(ctx, w, tunnel, server, sshSubmit{
+			preflight: func(ctx context.Context) error {
+				// The same check submit makes, with the same answer for a workspace where
+				// interactive sessions are off.
+				_, funcDir, commandPath, err := prospectiveLaunchPaths(ctx, w, cfg)
+				if err != nil {
+					return err
+				}
+				_, err = preflightValidate(ctx, w, cfg, commandPath, submittedContainers(cfg, funcDir), effectiveIdempotencyToken("", cfg.IdempotencyToken))
+				return withDebugErrorTip(cmd, sshSubmitError(err))
+			},
 			submit: func(ctx context.Context) (int64, string, error) {
 				cmdio.LogString(ctx, "Submitting interactive run: "+cfg.ExperimentName)
 				runID, dashboardURL, err := submitWorkload(ctx, w, cfg, file, "", true)
@@ -260,6 +289,10 @@ const (
 // sshSubmit submits an `air ssh` run and reports it, apart from runSSHSession so a test can
 // drive its cleanup paths without staging a workload.
 type sshSubmit struct {
+	// Checks the config with the backend before anything is created, so a workspace where
+	// interactive sessions are off, or a config it refuses, fails before the binary upload and
+	// the scope. An unavailable check doesn't block: submit checks again.
+	preflight func(ctx context.Context) error
 	// Submits the run. A Ctrl-C stops staging; the submit request itself is not interrupted, so
 	// a run it created always comes back with its ID.
 	submit func(ctx context.Context) (runID int64, dashboardURL string, err error)
@@ -267,10 +300,20 @@ type sshSubmit struct {
 	submitted func(ctx context.Context, runID int64, dashboardURL string)
 }
 
-// runSSHSession prepares the server, submits its run and connects, and cleans up whatever no
-// session will use: the scope when the run was never submitted, and the run too when nobody
-// connected. ctx is canceled by an interrupt.
+// runSSHSession checks the config, prepares the server, submits its run and connects, and cleans
+// up whatever no session will use: the scope when the run was never submitted, and the run too
+// when nobody connected. ctx is canceled by an interrupt.
 func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, server SSHServer, sub sshSubmit) error {
+	if err := sub.preflight(ctx); err != nil {
+		if ctx.Err() != nil {
+			cmdio.LogString(ctx, interruptedBeforeSubmit)
+			return root.ErrAlreadyPrinted
+		}
+		return err
+	}
+	// Each launch leaves a scope and local files behind for its session; this bounds them to the
+	// sessions whose runs are still up.
+	tunnel.CleanupEnded(ctx, w)
 	var runID int64
 	// Called only while connecting, after submit has set runID.
 	server.Check = func(ctx context.Context) error { return runAliveCheck(w, runID)(ctx) }
@@ -290,9 +333,6 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		cmdio.LogString(ctx, interruptedBeforeSubmit)
 		return root.ErrAlreadyPrinted
 	}
-	// TODO (v.chen): after a session ran, nothing is cleaned up yet: when its run ends, delete
-	// the scope, and the local key pair, known_hosts file and SSH config entry the client
-	// writes for it.
 	runID, dashboardURL, err := sub.submit(ctx)
 	if err != nil {
 		tunnel.DeleteScope(ctx, w, scope)
@@ -304,24 +344,38 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		return err
 	}
 	if ctx.Err() != nil {
-		cancelUnusedRun(ctx, w, runID)
+		cancelSessionRun(ctx, w, runID, "which no session connected to")
 		tunnel.DeleteScope(ctx, w, scope)
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
+	}
+	if err := tunnel.RecordRun(ctx, w, scope, runID); err != nil {
+		// Only the later cleanup needs it: this session's scope then stays until deleted by hand.
+		log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
 	}
 	sub.submitted(ctx, runID, dashboardURL)
 
 	err = tunnel.Connect(ctx, w, server)
 	if err != nil && tunnel.NotConnected(err) {
 		// Nobody reached the session, so don't leave its GPUs up until the time limit, or its
-		// scope behind. The connect may have ended on Ctrl-C; both calls detach from ctx's
-		// cancellation.
-		cancelUnusedRun(ctx, w, runID)
+		// scope behind. A run that already ended, for example one whose server could not start,
+		// has nothing to cancel. The connect may have ended on Ctrl-C; these calls detach from
+		// ctx's cancellation.
+		if !runKnownEnded(ctx, w, runID) {
+			cancelSessionRun(ctx, w, runID, "which no session connected to")
+		}
 		tunnel.DeleteScope(ctx, w, scope)
 		if ctx.Err() != nil {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
 		}
+		return err
+	}
+	// A terminal session the user left, with no time limit of their own, is over: nothing else
+	// will use its run. A dropped connection keeps the run, since its work may still be there.
+	if server.IDE == "" && !server.TimeLimitSet && !sshConnectionDropped(err) {
+		cancelSessionRun(ctx, w, runID, "whose session ended")
+		tunnel.DeleteScope(ctx, w, scope)
 		return err
 	}
 	// The run outlives the session: its node stays up until the time limit. Only worth
@@ -375,16 +429,6 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 		if _, ok := cfg.Secrets[name]; ok {
 			return fmt.Errorf("secrets cannot set %s: air ssh sets it", name)
 		}
-		// A container's own variables override the run's, so the server would start under a
-		// session the client isn't waiting for.
-		for i, c := range cfg.Containers {
-			if c.EnvironmentVariables == nil {
-				continue
-			}
-			if _, ok := c.EnvironmentVariables.Variables[name]; ok {
-				return fmt.Errorf("containers[%d].environment_variables cannot set %s: air ssh sets it", i, name)
-			}
-		}
 	}
 	cfg.MaxRetries = new(0)
 	// The user's command is refused at load, so this is the only command the run has.
@@ -406,8 +450,11 @@ func newSSHSessionName() (string, error) {
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return "air-ssh-" + hex.EncodeToString(b), nil
+	return sshSessionPrefix + hex.EncodeToString(b), nil
 }
+
+// sshSessionPrefix starts every air ssh session name, and marks what CleanupEnded may delete.
+const sshSessionPrefix = "air-ssh-"
 
 // runAliveCheck reports an error once the run has ended, so the client stops waiting for a
 // server that will never start.
@@ -437,18 +484,36 @@ func runStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64)
 	return err == nil && runEndedError(run) == nil
 }
 
-// cancelUnusedRun cancels a run no session connected to. Best effort: the error or interrupt that
-// led here is what the user needs to see. It usually follows a Ctrl-C, so it detaches from ctx's
-// cancellation and bounds itself instead.
-func cancelUnusedRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64) {
+// runKnownEnded reports whether the run is known to have ended: it is gone, or in a terminal
+// state. A failed read counts as not known. Like runStillUp, it reads on its own bounded context.
+func runKnownEnded(ctx context.Context, w *databricks.WorkspaceClient, runID int64) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
-	// Also requested when the run already ended on its own, which Jobs accepts.
+	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+	if errors.Is(err, apierr.ErrNotFound) {
+		return true
+	}
+	return err == nil && runEndedError(run) != nil
+}
+
+// sshConnectionDropped reports whether ssh exited 255, which it reserves for its own failures,
+// such as a connection that dropped. A remote command's status, 0 to 254, is passed through.
+func sshConnectionDropped(err error) bool {
+	exitErr, ok := errors.AsType[*exec.ExitError](err)
+	return ok && exitErr.ExitCode() == 255
+}
+
+// cancelSessionRun cancels a run nothing will use; which says why, as "which no session connected
+// to". Best effort: the error or interrupt that led here is what the user needs to see. It often
+// follows a Ctrl-C, so it detaches from ctx's cancellation and bounds itself instead.
+func cancelSessionRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64, which string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
+	defer cancel()
 	if err := cancelRun(ctx, w, strconv.FormatInt(runID, 10), true); err != nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, which no session connected to: %v\nIts compute stays up until its time limit. To stop it: %s", runID, err, airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10))))
+		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, %s: %v\nIts compute stays up until its time limit. To stop it: %s", runID, which, err, airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10))))
 		return
 	}
-	cmdio.LogString(ctx, fmt.Sprintf("Requested cancellation of run %d, which no session connected to.", runID))
+	cmdio.LogString(ctx, fmt.Sprintf("Requested cancellation of run %d, %s.", runID, which))
 }
 
 func runEndedError(run *jobs.Run) error {

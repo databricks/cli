@@ -132,6 +132,16 @@ func GetSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, k
 	return value, nil
 }
 
+// PutSecret stores value under key in scope.
+func PutSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, key, value string) error {
+	return putSecret(ctx, client, scope, key, value)
+}
+
+// SessionScopeName is the scope CreateNewKeysSecretScope creates for userName's session.
+func SessionScopeName(userName, sessionID string) string {
+	return scopeName(userName, sessionID)
+}
+
 func putSecret(ctx context.Context, client *databricks.WorkspaceClient, scope, key, value string) error {
 	err := client.Secrets.PutSecret(ctx, workspace.PutSecret{
 		Scope:       scope,

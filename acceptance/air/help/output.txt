@@ -278,14 +278,16 @@ timeout_minutes, no containers, no idempotency_token and no max_retries above 0:
 the session runs no command of its own, and its length is --time-limit (within
 the workspace's limits; the default is set by the server).
 
-The run's node stays up until the time limit or until the run is canceled, even
-after the ssh client exits. Arguments after -- are passed to the ssh client.
+Without --time-limit, leaving a terminal session cancels its run. With
+--time-limit, the run's node stays up until that limit, even after the ssh client
+exits. A dropped connection or an IDE session also leaves the run up until its
+time limit. Arguments after -- are passed to the ssh client.
 
 Examples:
   # Open a terminal on the session's node.
   databricks air ssh -f session.yaml
 
-  # Run one command on the node and print its output.
+  # Run one command on the node and print its output; the run ends with it.
   databricks air ssh -f session.yaml -- nvidia-smi
 
   # A two-hour session in VS Code.
@@ -294,7 +296,7 @@ Examples:
   # Change a config field for this session only.
   databricks air ssh -f session.yaml --override compute.num_accelerators=8
 
-The session ends at the time limit; cancel it sooner with:
+A run that stays up ends at its time limit; cancel it sooner with:
   databricks air cancel RUN_ID
 
 Usage:
@@ -308,7 +310,7 @@ Flags:
       --override stringArray               Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)
       --skip-settings-check[=true|false]   Skip checking and updating the IDE's settings, as for ssh connect
       --startup-timeout duration           How long to wait for compute and the SSH server to start (default 1h0m0s)
-      --time-limit duration                How long the session may run, e.g. 2h (default: set by the server)
+      --time-limit duration                How long the session may run, e.g. 2h. The run then stays up after you leave a terminal session (default: set by the server, and leaving cancels the run)
 
 Global Flags:
       --debug[=true|false]   enable debug logging

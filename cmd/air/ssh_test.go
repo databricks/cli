@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -69,14 +70,6 @@ func TestMakeInteractiveRejects(t *testing.T) {
 			name:    "session in env",
 			cfg:     runConfig{EnvVariables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}},
 			wantErr: "env_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID",
-		},
-		{
-			name: "session in a container",
-			cfg: runConfig{Containers: []containerConfig{
-				{},
-				{EnvironmentVariables: &containerEnvironmentVariablesConfig{Variables: map[string]string{"DATABRICKS_AIR_SSH_SESSION_ID": "x"}}},
-			}},
-			wantErr: "containers[1].environment_variables cannot set DATABRICKS_AIR_SSH_SESSION_ID",
 		},
 		{
 			name:    "version in secrets",
@@ -165,7 +158,7 @@ func TestCancelUnusedRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	cancel()
 
-	cancelUnusedRun(ctx, w, 42)
+	cancelSessionRun(ctx, w, 42, "which no session connected to")
 
 	assert.Equal(t, int64(42), canceled)
 }
@@ -287,12 +280,17 @@ func TestRunStillUp(t *testing.T) {
 
 // sessionCalls records what runSSHSession did to the workspace and the tunnel.
 type sessionCalls struct {
-	submitted, canceled, deleted []string
+	submitted, canceled, deleted, recorded []string
 }
 
 // sessionFixture is a workspace whose runs/cancel and runs/get answer for run 42, and a fake
 // tunnel. connectErr is what Connect returns; notConnected is what NotConnected says about it.
 func sessionFixture(t *testing.T, calls *sessionCalls, connectErr error, notConnected bool) (*databricks.WorkspaceClient, SSHTunnel) {
+	return sessionFixtureInState(t, calls, connectErr, notConnected, jobs.RunLifeCycleStateRunning)
+}
+
+// sessionFixtureInState is sessionFixture with run 42 in state.
+func sessionFixtureInState(t *testing.T, calls *sessionCalls, connectErr error, notConnected bool, state jobs.RunLifeCycleState) (*databricks.WorkspaceClient, SSHTunnel) {
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req testserver.Request) any {
@@ -302,7 +300,7 @@ func sessionFixture(t *testing.T, calls *sessionCalls, connectErr error, notConn
 		return map[string]any{}
 	})
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
-		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}}
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)
@@ -315,11 +313,17 @@ func sessionFixture(t *testing.T, calls *sessionCalls, connectErr error, notConn
 			calls.deleted = append(calls.deleted, scope)
 		},
 		NotConnected: func(error) bool { return notConnected },
+		RecordRun: func(_ context.Context, _ *databricks.WorkspaceClient, scope string, runID int64) error {
+			calls.recorded = append(calls.recorded, scope+"="+strconv.FormatInt(runID, 10))
+			return nil
+		},
+		CleanupEnded: func(context.Context, *databricks.WorkspaceClient) {},
 	}
 }
 
 func submitting(calls *sessionCalls, err error) sshSubmit {
 	return sshSubmit{
+		preflight: func(context.Context) error { return nil },
 		submit: func(context.Context) (int64, string, error) {
 			if err != nil {
 				return 0, "", err
@@ -332,22 +336,69 @@ func submitting(calls *sessionCalls, err error) sshSubmit {
 	}
 }
 
+// exitError returns the error exec reports for a process that exited with code.
+func exitError(t *testing.T, code int) error {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperExit$")
+	cmd.Env = append(os.Environ(), "AIR_SSH_TEST_EXIT="+strconv.Itoa(code))
+	err := cmd.Run()
+	_, ok := errors.AsType[*exec.ExitError](err)
+	require.True(t, ok, "want an exit error, got %v", err)
+	return err
+}
+
+// TestHelperExit is the process exitError runs; it does nothing in a normal test run.
+func TestHelperExit(t *testing.T) {
+	if code := os.Getenv("AIR_SSH_TEST_EXIT"); code != "" {
+		n, _ := strconv.Atoi(code)
+		os.Exit(n)
+	}
+}
+
 func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
-	sessionEnded := errors.New("ssh exited with status 1")
+	sessionEnded := exitError(t, 1)
+	dropped := exitError(t, 255)
 	for _, tc := range []struct {
 		name         string
+		server       SSHServer
 		submitErr    error
 		connectErr   error
 		notConnected bool
+		runState     jobs.RunLifeCycleState
 		wantErr      error
 		want         sessionCalls
 	}{
 		{
-			// A session ran: the run and scope stay, for the work the user left in them.
-			name:       "session ran",
+			// The user left a terminal session with no time limit of their own: nothing else will
+			// use the run.
+			name:       "user left the session",
 			connectErr: sessionEnded,
 			wantErr:    sessionEnded,
-			want:       sessionCalls{submitted: []string{"42"}},
+			want:       sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
+		},
+		{
+			name: "user left cleanly",
+			want: sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
+		},
+		{
+			// --time-limit keeps the run, for the work the user left in it.
+			name:       "user left a session with a time limit",
+			server:     SSHServer{TimeLimitSet: true},
+			connectErr: sessionEnded,
+			wantErr:    sessionEnded,
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+		},
+		{
+			// A dropped connection keeps the run, whose work may still be there.
+			name:       "connection dropped",
+			connectErr: dropped,
+			wantErr:    dropped,
+			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+		},
+		{
+			// An IDE reconnects through its own ProxyCommand, so its run stays.
+			name:   "IDE session",
+			server: SSHServer{IDE: "vscode"},
+			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
 		},
 		{
 			name:      "submit fails",
@@ -360,19 +411,69 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 			connectErr:   errors.New("the SSH server did not start within 1h0m0s"),
 			notConnected: true,
 			wantErr:      errors.New("the SSH server did not start within 1h0m0s"),
-			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}},
+			want:         sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
+		},
+		{
+			// The run ended on its own, for example an image without sshd: nothing to cancel.
+			name:         "run ended before anyone connected",
+			runState:     jobs.RunLifeCycleStateInternalError,
+			connectErr:   errors.New("run 42 ended (FAILED)"),
+			notConnected: true,
+			wantErr:      errors.New("run 42 ended (FAILED)"),
+			want:         sessionCalls{submitted: []string{"42"}, deleted: []string{"scope-1"}, recorded: []string{"scope-1=42"}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls sessionCalls
-			w, tunnel := sessionFixture(t, &calls, tc.connectErr, tc.notConnected)
+			state := tc.runState
+			if state == "" {
+				state = jobs.RunLifeCycleStateRunning
+			}
+			w, tunnel := sessionFixtureInState(t, &calls, tc.connectErr, tc.notConnected, state)
 
-			err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, tc.submitErr))
+			server := tc.server
+			server.Session = "air-ssh-1"
+			err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, server, submitting(&calls, tc.submitErr))
 
-			assert.EqualError(t, err, tc.wantErr.Error())
+			if tc.wantErr == nil {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tc.wantErr.Error())
+			}
 			assert.Equal(t, tc.want, calls)
 		})
 	}
+}
+
+// A workspace where interactive sessions are off fails at the preflight, before anything is
+// uploaded or created, and before earlier sessions are cleaned up.
+func TestRunSSHSessionDisabledWorkspaceCreatesNothing(t *testing.T) {
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	var ran []string
+	tunnel.Check = func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+		ran = append(ran, "check")
+		return nil
+	}
+	tunnel.Upload = func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+		ran = append(ran, "upload")
+		return nil
+	}
+	tunnel.CreateKeys = func(context.Context, *databricks.WorkspaceClient, SSHServer) (string, error) {
+		ran = append(ran, "keys")
+		return "scope-1", nil
+	}
+	tunnel.CleanupEnded = func(context.Context, *databricks.WorkspaceClient) { ran = append(ran, "cleanup") }
+	sub := submitting(&calls, nil)
+	sub.preflight = func(context.Context) error {
+		return sshSubmitError(&configValidationError{fieldErrors: []configFieldError{{Path: "interactive", Code: "UNSUPPORTED"}}})
+	}
+
+	err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, sub)
+
+	require.EqualError(t, err, sshNotEnabledMessage)
+	assert.Empty(t, ran)
+	assert.Equal(t, sessionCalls{}, calls)
 }
 
 func TestRunSSHSessionInterrupted(t *testing.T) {
@@ -498,14 +599,6 @@ func TestLoadRunConfigStillRequiresACommand(t *testing.T) {
 	_, err := loadRunConfigWithOverrides(t.Context(), writeSSHConfig(t, sshConfigBase), nil)
 
 	assert.ErrorContains(t, err, "command is required")
-}
-
-func TestLoadSSHRunConfigRejectsCommand(t *testing.T) {
-	yaml := sshConfigBase + "command: python train.py\n"
-
-	_, err := loadSSHRunConfig(t.Context(), writeSSHConfig(t, yaml), nil)
-
-	assert.ErrorContains(t, err, "command cannot be used with air ssh")
 }
 
 func TestSSHUploadsSetupScriptAndEnvFiles(t *testing.T) {
