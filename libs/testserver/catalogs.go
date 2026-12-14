@@ -175,7 +175,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		delete(s.Tables, key)
 		table.CatalogName = newCatalogName
 		table.FullName = newCatalogName + "." + table.SchemaName + "." + table.Name
-		s.Tables[strings.ToLower(table.FullName)] = table
+		s.putTable(table)
 	}
 	for key, function := range s.Functions {
 		if !strings.EqualFold(function.CatalogName, oldCatalogName) {

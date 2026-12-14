@@ -250,6 +250,10 @@ type FakeWorkspace struct {
 	// filesAPI is the Files API state other than files (see filesapi).
 	filesAPI filesapi.State
 
+	// tableNames holds every lowercased full name that a stored table has had, so that
+	// TablesGet makes up no table for a name that was deleted or renamed away.
+	tableNames map[string]bool
+
 	// filesWritten counts the imported files and notebooks, for their
 	// Last-Modified.
 	filesWritten int
@@ -583,6 +587,18 @@ func MapGetUC[T any](w *FakeWorkspace, collection map[string]T, key, securable s
 	}
 }
 
+// ucDoesNotExist is UC's 404 for a missing securable, such as TABLE_DOES_NOT_EXIST with
+// "Table 'main.default.t' does not exist.", which names the securable as the request did.
+func ucDoesNotExist(errorCode, securable, name string) Response {
+	return Response{
+		StatusCode: http.StatusNotFound,
+		Body: map[string]string{
+			"error_code": errorCode,
+			"message":    fmt.Sprintf("%s '%s' does not exist.", securable, name),
+		},
+	}
+}
+
 func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
 	defer w.LockUnlock()()
 
@@ -664,6 +680,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		files:        make(map[string]FileEntry),
 		repoIdByPath: make(map[string]int64),
 		snapshots:    make(map[string]*snapshotRecord),
+		tableNames:   make(map[string]bool),
 
 		Jobs:                map[int64]jobs.Job{},
 		JobRuns:             map[int64]jobs.Run{},

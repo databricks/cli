@@ -160,7 +160,7 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 		delete(s.Tables, key)
 		table.SchemaName = newSchemaName
 		table.FullName = catalogName + "." + newSchemaName + "." + table.Name
-		s.Tables[strings.ToLower(table.FullName)] = table
+		s.putTable(table)
 	}
 	for key, function := range s.Functions {
 		if !inUCSchema(function.CatalogName, function.SchemaName, catalogName, oldSchemaName) {

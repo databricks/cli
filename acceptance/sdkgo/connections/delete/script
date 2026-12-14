@@ -1,3 +1,6 @@
+$CLI connections create --json '{"name": "myconn", "connection_type": "POSTGRESQL", "options": {"host": "db.example.test", "port": "5432"}}' > LOG.connection
+rm -f "$OUT_REQUESTS"
+
 trace $CLI connections delete myconn
 
 title "Recorded requests"

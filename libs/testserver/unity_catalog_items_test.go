@@ -1,0 +1,375 @@
+package testserver_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// TestUnityCatalogItemsMissing calls each get, update and delete route on a name that
+// nothing created.
+func TestUnityCatalogItemsMissing(t *testing.T) {
+	tests := []struct {
+		name        string
+		call        func(ctx context.Context, w *databricks.WorkspaceClient) error
+		wantCode    string
+		wantMessage string
+	}{
+		{
+			name: "connections get",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Connections.Get(ctx, catalog.GetConnectionRequest{Name: "missing"})
+				return err
+			},
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "Connection 'missing' does not exist.",
+		},
+		{
+			name: "connections update",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Connections.Update(ctx, catalog.UpdateConnection{Name: "missing", Owner: "someone"})
+				return err
+			},
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "Connection 'missing' does not exist.",
+		},
+		{
+			name: "connections delete",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Connections.Delete(ctx, catalog.DeleteConnectionRequest{Name: "missing"})
+			},
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "Connection 'missing' does not exist.",
+		},
+		{
+			name: "functions get",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Functions.Get(ctx, catalog.GetFunctionRequest{Name: "main.default.missing"})
+				return err
+			},
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "Routine or Model 'main.default.missing' does not exist.",
+		},
+		{
+			name: "functions update",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Functions.Update(ctx, catalog.UpdateFunction{Name: "main.default.missing", Owner: "someone"})
+				return err
+			},
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "Routine or Model 'main.default.missing' does not exist.",
+		},
+		{
+			name: "functions delete",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Functions.Delete(ctx, catalog.DeleteFunctionRequest{Name: "main.default.missing"})
+			},
+			wantCode:    "RESOURCE_DOES_NOT_EXIST",
+			wantMessage: "Routine or Model 'main.default.missing' does not exist.",
+		},
+		{
+			name: "metastores get",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Metastores.Get(ctx, catalog.GetMetastoreRequest{Id: "missing"})
+				return err
+			},
+			wantCode:    "METASTORE_DOES_NOT_EXIST",
+			wantMessage: "Metastore 'missing' does not exist.",
+		},
+		{
+			name: "metastores update",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Metastores.Update(ctx, catalog.UpdateMetastore{Id: "missing", Owner: "someone"})
+				return err
+			},
+			wantCode:    "METASTORE_DOES_NOT_EXIST",
+			wantMessage: "Metastore 'missing' does not exist.",
+		},
+		{
+			name: "metastores delete",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Metastores.Delete(ctx, catalog.DeleteMetastoreRequest{Id: "missing"})
+			},
+			wantCode:    "METASTORE_DOES_NOT_EXIST",
+			wantMessage: "Metastore 'missing' does not exist.",
+		},
+		{
+			name: "tables update",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Tables.Update(ctx, catalog.UpdateTableRequest{FullName: "main.default.missing", Owner: "someone"})
+			},
+			wantCode:    "TABLE_DOES_NOT_EXIST",
+			wantMessage: "Table 'main.default.missing' does not exist.",
+		},
+		{
+			name: "tables delete",
+			call: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Tables.Delete(ctx, catalog.DeleteTableRequest{FullName: "main.default.missing"})
+			},
+			wantCode:    "TABLE_DOES_NOT_EXIST",
+			wantMessage: "Table 'main.default.missing' does not exist.",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.call(t.Context(), newUCWorkspace(t))
+			require.ErrorIs(t, err, apierr.ErrNotFound)
+			apiErr, ok := errors.AsType[*apierr.APIError](err)
+			require.True(t, ok)
+			assert.Equal(t, tt.wantCode, apiErr.ErrorCode)
+			assert.Equal(t, tt.wantMessage, apiErr.Message)
+		})
+	}
+}
+
+func TestConnectionsGetUpdateDelete(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Connections.Create(ctx, catalog.CreateConnection{
+		Name:           "conn",
+		ConnectionType: catalog.ConnectionTypePostgresql,
+		Options:        map[string]string{"host": "db.example.test"},
+	})
+	require.NoError(t, err)
+
+	got, err := w.Connections.Get(ctx, catalog.GetConnectionRequest{Name: "CONN"})
+	require.NoError(t, err)
+	assert.Equal(t, "conn", got.Name)
+
+	// An update without options keeps the connection's options.
+	updated, err := w.Connections.Update(ctx, catalog.UpdateConnection{Name: "conn", Owner: "someone"})
+	require.NoError(t, err)
+	assert.Equal(t, "someone", updated.Owner)
+	assert.Equal(t, map[string]string{"host": "db.example.test"}, updated.Options)
+
+	// New options replace the old ones, without the credentials among them.
+	updated, err = w.Connections.Update(ctx, catalog.UpdateConnection{
+		Name:    "conn",
+		Options: map[string]string{"port": "5432", "password": "secret"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"port": "5432"}, updated.Options)
+	assert.Equal(t, "someone", updated.Owner)
+
+	_, err = w.Connections.Update(ctx, catalog.UpdateConnection{Name: "conn", NewName: "renamed"})
+	require.NoError(t, err)
+	_, err = w.Connections.Get(ctx, catalog.GetConnectionRequest{Name: "conn"})
+	assert.ErrorIs(t, err, apierr.ErrResourceDoesNotExist)
+	listed, err := w.Connections.ListAll(ctx, catalog.ListConnectionsRequest{})
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "renamed", listed[0].FullName)
+	assert.Equal(t, "someone", listed[0].Owner)
+
+	require.NoError(t, w.Connections.Delete(ctx, catalog.DeleteConnectionRequest{Name: "Renamed"}))
+	listed, err = w.Connections.ListAll(ctx, catalog.ListConnectionsRequest{})
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+}
+
+func TestConnectionsRenameStaysInItsSchema(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	for _, name := range []string{"conn", "taken"} {
+		_, err := w.Connections.Create(ctx, catalog.CreateConnection{Name: name, ConnectionType: catalog.ConnectionTypePostgresql, Parent: "schemas/main.default"})
+		require.NoError(t, err)
+	}
+
+	_, err := w.Connections.Update(ctx, catalog.UpdateConnection{Name: "main.default.conn", NewName: "taken"})
+	assert.ErrorIs(t, err, apierr.ErrResourceAlreadyExists)
+
+	renamed, err := w.Connections.Update(ctx, catalog.UpdateConnection{Name: "main.default.conn", NewName: "renamed"})
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", renamed.Name)
+	assert.Equal(t, "main.default.renamed", renamed.FullName)
+	got, err := w.Connections.Get(ctx, catalog.GetConnectionRequest{Name: "main.default.renamed"})
+	require.NoError(t, err)
+	assert.Equal(t, renamed.ConnectionId, got.ConnectionId)
+}
+
+func TestFunctionsGetUpdateDelete(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "add_one", CatalogName: "main", SchemaName: "default", RoutineDefinition: "x + 1"}})
+	require.NoError(t, err)
+
+	got, err := w.Functions.Get(ctx, catalog.GetFunctionRequest{Name: "MAIN.default.add_one"})
+	require.NoError(t, err)
+	assert.Equal(t, "x + 1", got.RoutineDefinition)
+
+	updated, err := w.Functions.Update(ctx, catalog.UpdateFunction{Name: "main.default.add_one", Owner: "someone"})
+	require.NoError(t, err)
+	assert.Equal(t, "someone", updated.Owner)
+	assert.Equal(t, "x + 1", updated.RoutineDefinition)
+	got, err = w.Functions.Get(ctx, catalog.GetFunctionRequest{Name: "main.default.add_one"})
+	require.NoError(t, err)
+	assert.Equal(t, "someone", got.Owner)
+
+	require.NoError(t, w.Functions.Delete(ctx, catalog.DeleteFunctionRequest{Name: "main.default.ADD_ONE", Force: true}))
+	listed, err := w.Functions.ListAll(ctx, catalog.ListFunctionsRequest{CatalogName: "main", SchemaName: "default"})
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+}
+
+func TestMetastoresGetUpdateDelete(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	created, err := w.Metastores.Create(ctx, catalog.CreateMetastore{Name: "mymetastore", Region: "us-west-2", ExternalAccessEnabled: true})
+	require.NoError(t, err)
+
+	got, err := w.Metastores.Get(ctx, catalog.GetMetastoreRequest{Id: created.MetastoreId})
+	require.NoError(t, err)
+	assert.Equal(t, "mymetastore", got.Name)
+
+	updated, err := w.Metastores.Update(ctx, catalog.UpdateMetastore{
+		Id:                    created.MetastoreId,
+		NewName:               "renamed",
+		ExternalAccessEnabled: false,
+		ForceSendFields:       []string{"ExternalAccessEnabled"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "renamed", updated.Name)
+	assert.False(t, updated.ExternalAccessEnabled)
+	assert.Equal(t, "us-west-2", updated.Region)
+
+	require.NoError(t, w.Metastores.Delete(ctx, catalog.DeleteMetastoreRequest{Id: created.MetastoreId, Force: true}))
+	listed, err := w.Metastores.ListAll(ctx, catalog.ListMetastoresRequest{})
+	require.NoError(t, err)
+	// Only the workspace's own metastore is left.
+	require.Len(t, listed, 1)
+	assert.NotEqual(t, created.MetastoreId, listed[0].MetastoreId)
+}
+
+func TestMetastoresDeleteOfTheWorkspaceMetastore(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	current, err := w.Metastores.Current(ctx)
+	require.NoError(t, err)
+
+	err = w.Metastores.Delete(ctx, catalog.DeleteMetastoreRequest{Id: current.MetastoreId, Force: true})
+	assert.ErrorIs(t, err, apierr.ErrNotImplemented)
+	_, err = w.Metastores.Get(ctx, catalog.GetMetastoreRequest{Id: current.MetastoreId})
+	assert.NoError(t, err)
+}
+
+// TestUnityCatalogDeletesDropGrants deletes and recreates each securable that a grant names.
+func TestUnityCatalogDeletesDropGrants(t *testing.T) {
+	tests := []struct {
+		securableType string
+		fullName      string
+		create        func(ctx context.Context, w *databricks.WorkspaceClient) error
+		remove        func(ctx context.Context, w *databricks.WorkspaceClient) error
+	}{
+		{
+			securableType: "connection",
+			fullName:      "conn",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Connections.Create(ctx, catalog.CreateConnection{Name: "conn", ConnectionType: catalog.ConnectionTypePostgresql})
+				return err
+			},
+			remove: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Connections.Delete(ctx, catalog.DeleteConnectionRequest{Name: "conn"})
+			},
+		},
+		{
+			securableType: "function",
+			fullName:      "main.default.f",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Functions.Create(ctx, catalog.CreateFunctionRequest{FunctionInfo: catalog.CreateFunction{Name: "f", CatalogName: "main", SchemaName: "default"}})
+				return err
+			},
+			remove: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Functions.Delete(ctx, catalog.DeleteFunctionRequest{Name: "main.default.f"})
+			},
+		},
+		{
+			securableType: "table",
+			fullName:      "main.default.t",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal})
+				return err
+			},
+			remove: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Tables.Delete(ctx, catalog.DeleteTableRequest{FullName: "main.default.t"})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.securableType, func(t *testing.T) {
+			w := newUCWorkspace(t)
+			ctx := t.Context()
+			require.NoError(t, tt.create(ctx, w))
+			_, err := w.Grants.Update(ctx, catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: tt.fullName, Changes: []catalog.PermissionsChange{
+				{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			}})
+			require.NoError(t, err)
+			grants, err := w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: tt.securableType, FullName: tt.fullName})
+			require.NoError(t, err)
+			require.Len(t, grants, 1)
+
+			require.NoError(t, tt.remove(ctx, w))
+			require.NoError(t, tt.create(ctx, w))
+			grants, err = w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: tt.securableType, FullName: tt.fullName})
+			require.NoError(t, err)
+			assert.Empty(t, grants)
+		})
+	}
+}
+
+func TestConnectionsRenameKeepsGrants(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Connections.Create(ctx, catalog.CreateConnection{Name: "conn", ConnectionType: catalog.ConnectionTypePostgresql})
+	require.NoError(t, err)
+	_, err = w.Grants.Update(ctx, catalog.UpdatePermissions{SecurableType: "connection", FullName: "conn", Changes: []catalog.PermissionsChange{
+		{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeUseConnection}},
+	}})
+	require.NoError(t, err)
+
+	_, err = w.Connections.Update(ctx, catalog.UpdateConnection{Name: "conn", NewName: "renamed"})
+	require.NoError(t, err)
+	grants, err := w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: "connection", FullName: "renamed"})
+	require.NoError(t, err)
+	require.Len(t, grants, 1)
+	assert.Equal(t, "a", grants[0].Principal)
+	grants, err = w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: "connection", FullName: "conn"})
+	require.NoError(t, err)
+	assert.Empty(t, grants)
+}
+
+func TestTablesExistsUpdateDelete(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "trips", CatalogName: "main", SchemaName: "default", TableType: catalog.TableTypeExternal, StorageLocation: "s3://bucket/trips"})
+	require.NoError(t, err)
+
+	exists, err := w.Tables.Exists(ctx, catalog.ExistsRequest{FullName: "MAIN.default.trips"})
+	require.NoError(t, err)
+	assert.True(t, exists.TableExists)
+	exists, err = w.Tables.Exists(ctx, catalog.ExistsRequest{FullName: "main.default.other"})
+	require.NoError(t, err)
+	assert.False(t, exists.TableExists)
+
+	require.NoError(t, w.Tables.Update(ctx, catalog.UpdateTableRequest{FullName: "main.default.TRIPS", Owner: "someone"}))
+	table, err := w.Tables.Get(ctx, catalog.GetTableRequest{FullName: "main.default.trips"})
+	require.NoError(t, err)
+	assert.Equal(t, "someone", table.Owner)
+	assert.Equal(t, "s3://bucket/trips", table.StorageLocation)
+
+	require.NoError(t, w.Tables.Delete(ctx, catalog.DeleteTableRequest{FullName: "main.default.trips"}))
+	exists, err = w.Tables.Exists(ctx, catalog.ExistsRequest{FullName: "main.default.trips"})
+	require.NoError(t, err)
+	assert.False(t, exists.TableExists)
+	// Get makes up a table only for a name that no table ever had.
+	_, err = w.Tables.Get(ctx, catalog.GetTableRequest{FullName: "main.default.TRIPS"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
+	listed, err := w.Tables.ListAll(ctx, catalog.ListTablesRequest{CatalogName: "main", SchemaName: "default"})
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+}

@@ -2,14 +2,21 @@
 >>> [CLI] connections update myconn --json {"options": {"host": "db2.example.test", "port": "5432"}} --new-name renamed --owner other@example.com
 {
   "comment": "setup",
+  "connection_id": "[UUID][0]",
   "connection_type": "POSTGRESQL",
+  "created_at": [UNIX_TIME_MILLIS][0],
+  "created_by": "[USERNAME]",
+  "full_name": "renamed",
+  "metastore_id": "[UUID][1]",
   "name": "renamed",
   "options": {
     "host": "db2.example.test",
     "port": "5432"
   },
   "owner": "other@example.com",
-  "read_only": true
+  "read_only": true,
+  "updated_at": [UNIX_TIME_MILLIS][1],
+  "updated_by": "[USERNAME]"
 }
 
 === Recorded requests
