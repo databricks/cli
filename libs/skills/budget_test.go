@@ -221,8 +221,6 @@ func TestLiveBudgetBoundsAStalledBodyFromAnyHTTPClient(t *testing.T) {
 			name = "http2"
 		}
 		t.Run(name, func(t *testing.T) {
-			// The plan is explicit, not the package variables, so the
-			// subtests can wait out their budgets side by side.
 			t.Parallel()
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
