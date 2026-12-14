@@ -14,10 +14,6 @@ import (
 
 type checkForSameNameLibraries struct{}
 
-// The library fields whose local values carry a file the build uploads, with the
-// check that classifies each value as local.
-var patterns = config.LibraryFieldPatterns
-
 type libData struct {
 	fullPath   string
 	locations  []diag.Location
@@ -31,7 +27,7 @@ func (c checkForSameNameLibraries) Apply(ctx context.Context, b *bundle.Bundle) 
 
 	err := b.Config.Mutate(func(rootConfig dyn.Value) (dyn.Value, error) {
 		var err error
-		for _, p := range patterns {
+		for _, p := range config.LibraryFieldPatterns {
 			rootConfig, err = dyn.MapByPattern(rootConfig, p.Pattern, func(dp dyn.Path, libraryValue dyn.Value) (dyn.Value, error) {
 				libPath, ok := libraryValue.AsString()
 				if !ok {

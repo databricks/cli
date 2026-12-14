@@ -85,19 +85,21 @@ var ClusterLibrariesPattern = dyn.NewPattern(
 	dyn.Key("libraries"),
 )
 
-// A LibraryUploadPattern pairs the config path of a library field with the check that
+// A LibraryPattern pairs the config path of a library field with the check that
 // classifies a value at it as a local library. Environment dependencies also accept
 // package specs, which must be sent unchanged, so they get a stricter check than
 // wheel and jar paths.
-type LibraryUploadPattern struct {
+type LibraryPattern struct {
 	Pattern dyn.Pattern
 	IsLocal func(string) bool
 }
 
 // LibraryFieldPatterns are the config paths of the library fields, with the check that
 // classifies each value as a local library. The build points the local ones at these
-// fields to the uploaded location.
-var LibraryFieldPatterns = []LibraryUploadPattern{
+// fields to the uploaded location. The AI Runtime task's code_source_path is also
+// uploaded (see LibraryUploadPatterns) but is not among these fields, because it is
+// not checked for same-name duplicates.
+var LibraryFieldPatterns = []LibraryPattern{
 	{TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
 	{TaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("jar")), IsLibraryLocal},
 	{ForEachTaskLibrariesPattern.Append(dyn.AnyIndex(), dyn.Key("whl")), IsLibraryLocal},
@@ -115,6 +117,6 @@ var LibraryFieldPatterns = []LibraryUploadPattern{
 // that must be uploaded and referenced by its remote path, exactly like a wheel or
 // jar library.
 var LibraryUploadPatterns = append(slices.Clone(LibraryFieldPatterns),
-	LibraryUploadPattern{AiRuntimeCodeSourcePattern, IsLibraryLocal},
-	LibraryUploadPattern{ForEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
+	LibraryPattern{AiRuntimeCodeSourcePattern, IsLibraryLocal},
+	LibraryPattern{ForEachAiRuntimeCodeSourcePattern, IsLibraryLocal},
 )

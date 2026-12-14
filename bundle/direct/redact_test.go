@@ -623,7 +623,7 @@ func TestCheckSensitivePlanValuesAllowsLibraryPathThatBuildKeeps(t *testing.T) {
 			DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.j", Label: tc.ref}},
 		}
 
-		assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan), tc.ref)
+		assert.Empty(t, CheckSensitivePlanValues(t.Context(), root, plan), "%s = %q", tc.ref, tc.dep)
 	}
 }
 
