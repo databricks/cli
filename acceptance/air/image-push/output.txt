@@ -13,7 +13,7 @@ Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/my-catalog.my-sche
 Docker push progress
 Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
-For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/#limitations
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Now you can set `environment.unity_catalog_image = my-catalog.my-schema.cuda:13.4.1-cudnn-devel-ubuntu26.04` in your YAML config and create a workload with `databricks air run -f config.yaml`.
 
 === inferred region and workspace ID requests
@@ -53,7 +53,7 @@ Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.imag
 Docker push progress
 Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
-For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/#limitations
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
 
 === forced pull and JSON output
@@ -71,7 +71,7 @@ Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.imag
 Docker push progress
 Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
-For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/#limitations
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 
 >>> jq -e {v, data} [TEST_TMP_DIR]/home/result.json
 {
@@ -92,14 +92,14 @@ Installed Docker credential helper: [TEST_TMP_DIR]/home/bin/docker-credential-da
 Using local source image example/image:v1
 Source image example/image:v1 is 7.1 GB uncompressed.
 Warning: source image example/image:v1 sets WORKDIR /app. Use absolute paths in your command and scripts. See how AI Runtime command paths work:
-  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config#command
-  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config#command
+  AWS: https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#command
+  Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#command
 Tagging image as [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
 Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
 Docker push progress
 Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
-For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/#limitations
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
 
 === image with WORKDIR / does not warn
@@ -116,7 +116,7 @@ Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.imag
 Docker push progress
 Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
-For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/#limitations
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
 
 === daemon failure must not pull
@@ -154,7 +154,7 @@ Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.imag
 Docker push progress
 Pushed image.
 Warning: could not read the compressed size of [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1: no such manifest: [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
-For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/#limitations
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
 
 === incompatible local image must not be pushed
@@ -190,7 +190,7 @@ Source image example/image:v1 is 7.1 GB uncompressed.
 Tagging image as [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
 Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1
 denied: image exceeds the registry size limit
-If the registry rejected the image for its size, see the Databricks Artifact Registry image limits: https://docs.databricks.com/aws/en/artifact-registry/#limitations
+If the registry rejected the image for its size, see the Databricks Artifact Registry image limits: https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Error: push image [WORKSPACE_ID].container.us-west-2.localhost/main.training.image:v1: exit status 1
 
 === pull failure must not be pushed
@@ -320,7 +320,7 @@ Pushing image to [WORKSPACE_ID].container.us-west-2.localhost/main.training.imag
 Docker push progress
 Pushed image.
 Compressed image size: 3.1 GB (layers: 2).
-For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/#limitations
+For Databricks Artifact Registry image limits, see https://docs.databricks.com/aws/en/artifact-registry/index.md#limitations
 Now you can set `environment.unity_catalog_image = main.training.image:v1` in your YAML config and create a workload with `databricks air run -f config.yaml`.
 
 >>> musterr databricks air images push -p pat-test -s example/image:v1 --catalog main --schema training

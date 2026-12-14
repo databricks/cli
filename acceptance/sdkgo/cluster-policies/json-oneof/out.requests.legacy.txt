@@ -1,0 +1,26 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "libraries": [
+      {
+        "jar": "dbfs:/a.jar",
+        "whl": "dbfs:/a.whl"
+      }
+    ],
+    "name": "oneof"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters/create",
+  "body": {
+    "libraries": [
+      {
+        "jar": "x",
+        "whl": ""
+      }
+    ],
+    "name": "empty-member"
+  }
+}

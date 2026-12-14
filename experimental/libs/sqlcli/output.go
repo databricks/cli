@@ -3,7 +3,7 @@
 // query`). The package lives under experimental/libs/ rather than libs/ so
 // the commands depending on it inherit experimental-stability guarantees:
 // when both consumers graduate, this package can be promoted alongside
-// (or its API stabilised first).
+// (or its API stabilized first).
 package sqlcli
 
 import (
@@ -50,7 +50,7 @@ var AllFormats = []Format{OutputText, OutputJSON, OutputCSV}
 // Then the auto-selection rule applies: a *defaulted* text mode on a non-TTY
 // stdout falls back to JSON, so scripts piping the output get machine-
 // readable output by default. An *explicit* --output text (flag or env) is
-// honoured even on a pipe; per AGENTS.md we don't silently override flags
+// honored even on a pipe; per AGENTS.md we don't silently override flags
 // the user set.
 //
 // flagSet is true if the user explicitly passed --output on the CLI.

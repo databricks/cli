@@ -46,7 +46,24 @@ type ResourcePostgresProject struct {
 	client *databricks.WorkspaceClient
 }
 
-type PostgresProjectState = resources.PostgresProjectConfig
+// PostgresProjectState is the project's config plus its uid. The backend assigns the uid, and the
+// project's page in the workspace UI takes it, so recording it lets bundle summary link the project
+// (see internal_id_field in postgres_projects.yml).
+type PostgresProjectState struct {
+	postgres.ProjectSpec
+
+	ProjectId     string `json:"project_id"`
+	PurgeOnDelete *bool  `json:"purge_on_delete,omitempty"`
+	Uid           string `json:"uid,omitempty"`
+}
+
+func (s *PostgresProjectState) UnmarshalJSON(b []byte) error {
+	return marshal.Unmarshal(b, s)
+}
+
+func (s PostgresProjectState) MarshalJSON() ([]byte, error) {
+	return marshal.Marshal(s)
+}
 
 func (*ResourcePostgresProject) New(client *databricks.WorkspaceClient) *ResourcePostgresProject {
 	return &ResourcePostgresProject{client: client}
@@ -57,6 +74,7 @@ func (*ResourcePostgresProject) PrepareState(input *resources.PostgresProject) *
 		ProjectId:     input.ProjectId,
 		PurgeOnDelete: input.PurgeOnDelete,
 		ProjectSpec:   input.ProjectSpec,
+		Uid:           "", // Recorded by the framework from the remote state (internal_id_field).
 	}
 }
 
@@ -64,6 +82,7 @@ func (*ResourcePostgresProject) RemapState(remote *PostgresProjectRemote) *Postg
 	return &PostgresProjectState{
 		ProjectId:   remote.ProjectId,
 		ProjectSpec: remote.ProjectSpec,
+		Uid:         remote.Uid,
 
 		// purge_on_delete is a delete-time query parameter; the GET API never
 		// returns it, so RemapState leaves it unset.

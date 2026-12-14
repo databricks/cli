@@ -1,0 +1,96 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created apps.my_app
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remove OLD_FLAG in the UI
+
+=== Sync removes it and keeps the other env vars' value and value_from as the file writes them
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.apps.my_app": {
+      "config.env": "replace"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -26,6 +26,4 @@
+           - name: GREETING
+             value: ${var.greeting}
+-          - name: OLD_FLAG
+-            value: "on"
+           - name: API_TOKEN
+             value_from: my-secret
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated apps.my_app
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== Add NEW_VAR in the UI
+
+=== Sync leaves the env vars whole, since the Apps API does not return NEW_VAR's value and deploy rejects an env var without one
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.apps.my_app",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.apps.my_app": {
+      "config.env": "skip"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+=== Deploy and plan again
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated apps.my_app
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Rename GREETING in the UI
+
+=== Sync leaves the env vars whole, since SALUTATION would keep GREETING's value
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.apps.my_app",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.apps.my_app": {
+      "config.env[0].name": "skip"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.apps.my_app
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

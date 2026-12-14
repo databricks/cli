@@ -84,9 +84,9 @@ func TestWaitCappedPropagatesFailure(t *testing.T) {
 }
 
 // TestWaitCappedPropagatesCancellation asserts the cap does not swallow the deployment being
-// cancelled or timing out as a whole, which would carry on past the user's interrupt.
+// canceled or timing out as a whole, which would carry on past the user's interrupt.
 func TestWaitCappedPropagatesCancellation(t *testing.T) {
-	t.Run("cancelled", func(t *testing.T) {
+	t.Run("canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 

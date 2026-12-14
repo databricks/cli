@@ -62,7 +62,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
-	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, reportPerResource(b))
+	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
 	state, err := b.DeploymentBundle.StateDB.Finalize(ctx)
 	// Capture the finalized state for deploy telemetry. It carries each
 	// resource's state-size in bytes (from the WAL replay Finalize just
@@ -71,6 +71,9 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	if err != nil {
 		logdiag.LogError(ctx, err)
 	}
+	// A first deploy starts without a state, so the command carries no lineage yet. Report
+	// the one it saved, so this deploy can be joined with the deployment's later commands.
+	statemgmt.ReportSavedLineage(ctx, b)
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
@@ -176,6 +179,10 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalDeploy))
 	}()
 
+	if !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
+		cmdio.LogString(ctx, fmt.Sprintf("Bundle %q path: %s", b.Config.Bundle.Name, b.Config.Workspace.RootPath))
+	}
+
 	immutable := b.IsImmutableFolder()
 
 	if !immutable {
@@ -274,7 +281,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			logdiag.LogError(ctx, err)
 			return
 		}
-		cmdio.LogString(ctx, "Deployment cancelled!")
+		cmdio.LogString(ctx, "Deployment canceled!")
 		return
 	}
 

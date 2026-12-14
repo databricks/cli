@@ -1,0 +1,28 @@
+#!/bin/bash
+
+export SCHEMA_NAME="schema_properties_$UNIQUE_NAME"
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+  trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+$CLI bundle deploy
+
+title "Add the owner property a schema created with SQL reads back, and a property of the user's own"
+trace $CLI schemas update main.$SCHEMA_NAME --json '{"properties": {"owner": "root", "team": "data"}}' | jq '{full_name, properties}'
+
+title "Detect and save changes"
+cp databricks.yml databricks.yml.backup
+$CLI bundle config-remote-sync --save
+
+title "Configuration changes: owner is a backend default, so only team is saved"
+trace diff.py databricks.yml.backup databricks.yml
+rm databricks.yml.backup
+
+title "A second save before a deploy changes nothing: owner is still a backend default"
+cp databricks.yml databricks.yml.backup2
+$CLI bundle config-remote-sync --save
+trace diff.py databricks.yml.backup2 databricks.yml
+rm databricks.yml.backup2

@@ -102,7 +102,9 @@ func newCreate() *cobra.Command {
 
   Arguments:
     NAME: Name of Recipient.
-    AUTHENTICATION_TYPE:
+    AUTHENTICATION_TYPE: Authentication type that the recipient uses to access shared data. The
+      type is set when the recipient is created and cannot be changed
+      afterwards.
       Supported values: [DATABRICKS, OAUTH_CLIENT_CREDENTIALS, OIDC_FEDERATION, TOKEN]`
 
 	cmd.Annotations = make(map[string]string)
@@ -307,7 +309,7 @@ func newList() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listLimit int
 
-	cmd.Flags().StringVar(&listReq.DataRecipientGlobalMetastoreId, "data-recipient-global-metastore-id", listReq.DataRecipientGlobalMetastoreId, `If not provided, all recipients will be returned.`)
+	cmd.Flags().StringVar(&listReq.DataRecipientGlobalMetastoreId, "data-recipient-global-metastore-id", listReq.DataRecipientGlobalMetastoreId, `Global Unity Catalog metastore ID of a **DATABRICKS** recipient to filter by.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
@@ -387,13 +389,17 @@ func newRotateToken() *cobra.Command {
 
   Refreshes the specified recipient's delta sharing authentication token with
   the provided token info. The caller must be the owner of the recipient.
+  Rotation issues a new token with a new activation URL and is only supported
+  for recipients with the **TOKEN** authentication type. Rotation fails with
+  **INVALID_PARAMETER_VALUE** when the recipient already has two activated
+  tokens.
 
   Arguments:
     NAME: The name of the Recipient.
-    EXISTING_TOKEN_EXPIRE_IN_SECONDS: The expiration time of the bearer token in ISO 8601 format. This will set
-      the expiration_time of existing token only to a smaller timestamp, it
-      cannot extend the expiration_time. Use 0 to expire the existing token
-      immediately, negative number will return an error.`
+    EXISTING_TOKEN_EXPIRE_IN_SECONDS: Number of seconds from now after which the existing bearer token expires.
+      The rotation can only move the expiration_time of the existing token
+      earlier, and a value that would extend it returns an error. Use 0 to
+      expire the existing token immediately. A negative number returns an error.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

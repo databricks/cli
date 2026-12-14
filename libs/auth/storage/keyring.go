@@ -444,7 +444,7 @@ func (e *TimeoutError) Error() string {
 
 // withTimeout runs op in a goroutine and returns its error, or a
 // *TimeoutError if op does not complete before k.timeout elapses. The
-// goroutine is not cancelled; it will complete (or outlive the process)
+// goroutine is not canceled; it will complete (or outlive the process)
 // in the background. This mirrors the pattern used by GitHub CLI; see
 // https://github.com/cli/cli/blob/trunk/internal/keyring/keyring.go.
 func (k *keyringStore) withTimeout(op string, fn func() error) error {

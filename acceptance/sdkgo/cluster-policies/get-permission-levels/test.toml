@@ -1,0 +1,10 @@
+# The testserver doesn't model an object's permission levels.
+[[Server]]
+Pattern = "GET /api/2.0/permissions/cluster-policies/{cluster_policy_id}/permissionLevels"
+Response.Body = '''
+{
+  "permission_levels": [
+    {"permission_level": "CAN_USE", "description": "Can use the policy"}
+  ]
+}
+'''

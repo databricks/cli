@@ -31,10 +31,10 @@ if [ "$original_endpoint_id" = "$remote_recreated_endpoint_id" ]; then
 fi
 
 title "Plan after out-of-band recreate"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 
 trace $CLI bundle deploy
 trace $CLI serving-endpoints get "${endpoint_name}" | jq '{name, creator}'
 
 title "After deploy the permissions are recorded under the new endpoint id, so the plan is clean"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

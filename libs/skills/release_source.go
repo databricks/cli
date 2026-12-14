@@ -147,7 +147,7 @@ func EscapeFilePath(name string) string {
 
 // unreachable marks err as ErrSourceUnreachable. It leaves err alone when err
 // already carries the mark, so an error is not wrapped twice, and when the caller
-// cancelled the call: a cancel is the caller's choice, not a source that cannot
+// canceled the call: a cancel is the caller's choice, not a source that cannot
 // be reached, so a fallback caller must not try another source after it.
 func unreachable(err error) error {
 	if errors.Is(err, ErrSourceUnreachable) || errors.Is(err, context.Canceled) {

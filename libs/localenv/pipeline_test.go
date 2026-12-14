@@ -118,7 +118,7 @@ func (p *recordingPM) Provision(_ context.Context, _, python string) error {
 }
 
 // cancelPM simulates uv being interrupted: Provision closes entered (so the test
-// knows the pipeline reached this phase), blocks until the context is cancelled,
+// knows the pipeline reached this phase), blocks until the context is canceled,
 // then returns a *process.ProcessError carrying uv's stderr (NOT context.Canceled),
 // exactly as a real `uv sync` does when it exits on SIGTERM mid-resolution. The
 // stderr is the real diagnostic; the pipeline's uvFailure folds it into the
@@ -346,7 +346,7 @@ func TestPipelineReportsDurationOnFailure(t *testing.T) {
 }
 
 func TestPipelineReportsCancellationNotProvisionFailure(t *testing.T) {
-	// When the context is cancelled mid-provision (a Ctrl-C / SIGTERM), the run
+	// When the context is canceled mid-provision (a Ctrl-C / SIGTERM), the run
 	// must surface E_CANCELED, not E_PROVISION — the provision phase's own error
 	// ("signal: terminated") would otherwise imply something broke.
 	dir := writeProject(t)
@@ -1176,6 +1176,34 @@ dev = ["databricks-connect~=16.0.0"]
 	after, readErr := os.ReadFile(pyproject)
 	require.NoError(t, readErr)
 	assert.Equal(t, string(original), string(after), "the user's pyproject.toml must not be overwritten")
+}
+
+func TestPipelineRefusesMergeThatDoesNotParseBeforeWriting(t *testing.T) {
+	dir := t.TempDir()
+	pyproject := filepath.Join(dir, "pyproject.toml")
+	// The merge adds a plain requires-python beside the quoted one.
+	original := []byte("[project]\nname = \"demo\"\n\"requires-python\" = \">=3.10\"\n")
+	require.NoError(t, os.WriteFile(pyproject, original, 0o644))
+
+	srv := newTestServer(t)
+	defer srv.Close()
+
+	p := &Pipeline{
+		Mode: ModeDefault, ProjectDir: dir,
+		ConstraintBaseURL: srv.URL, CacheDir: t.TempDir(),
+		Flags:   ComputeFlags{Serverless: "v4"},
+		Compute: stubCompute{}, PM: fakePM{py: "3.12", dbc: "17.2.0"},
+	}
+	_, err := p.Run(t.Context())
+	var pe *PipelineError
+	require.ErrorAs(t, err, &pe)
+	assert.Equal(t, ErrMerge, pe.Code)
+	assert.Equal(t, PhaseMerge, pe.FailurePhase)
+
+	after, readErr := os.ReadFile(pyproject)
+	require.NoError(t, readErr)
+	assert.Equal(t, string(original), string(after))
+	assert.NoFileExists(t, pyproject+".bak")
 }
 
 func TestPipelineResultPopulatesResolved(t *testing.T) {

@@ -227,11 +227,11 @@ func TestSignInTimeout(t *testing.T) {
 	assert.Contains(t, out.String(), "/mcp-service-login?name=system.ai.github&o=123")
 }
 
-func TestSignInCancelledIsNotATimeout(t *testing.T) {
+func TestSignInCanceledIsNotATimeout(t *testing.T) {
 	s := &loginTestServer{states: []string{""}}
 	w := loginTestClient(t, s)
 
-	// The caller cancels once the sign-in page is open, so the wait is what is cancelled.
+	// The caller cancels once the sign-in page is open, so the wait is what is canceled.
 	ctx, cancel := context.WithCancel(t.Context())
 	_, _, err := SignIn(browserOpens(ctx), w, loginTestSignInURL(w), loginTestService, io.Discard, SignInOptions{
 		Poll:    time.Millisecond,

@@ -8,44 +8,20 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
-	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// userWorkspaceDirEnv overrides the per-user workspace directory; mirrors the
-// Python CLI's DATABRICKS_INTERNAL_USER_WORKSPACE_DIR escape hatch.
-const userWorkspaceDirEnv = "DATABRICKS_INTERNAL_USER_WORKSPACE_DIR"
+const userWorkspaceDirEnv = airio.UserWorkspaceDirEnv
 
-// currentUserEmail returns the authenticated user's email (works for any domain).
 func currentUserEmail(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
-	// Only userName is needed; the full response also resolves groups and entitlements.
-	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{Attributes: "userName"})
-	if err != nil {
-		return "", fmt.Errorf("failed to resolve current user: %w", err)
-	}
-	return me.UserName, nil
+	return airio.CurrentUserEmail(ctx, w)
 }
 
-// userWorkspaceDir returns the user's workspace home, honoring the env override.
 func userWorkspaceDir(ctx context.Context, w *databricks.WorkspaceClient) (string, error) {
-	if override := env.Get(ctx, userWorkspaceDirEnv); override != "" {
-		return override, nil
-	}
-	override, err := profileValue(w.Config, "databricks_internal_user_workspace_dir")
-	if err != nil {
-		return "", fmt.Errorf("failed to read selected profile: %w", err)
-	}
-	if override != "" {
-		return override, nil
-	}
-	email, err := currentUserEmail(ctx, w)
-	if err != nil {
-		return "", err
-	}
-	return "/Workspace/Users/" + email, nil
+	return airio.UserWorkspaceDir(ctx, w)
 }
 
 // cliLaunchDir returns a unique workspace directory for a run's launch artifacts:

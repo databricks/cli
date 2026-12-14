@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"encoding/binary"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -83,25 +84,122 @@ func TestFetchRepositorySizeEmptyRepository(t *testing.T) {
 	assert.Nil(t, size.PackSizeBytes)
 }
 
-func TestFetchRepositorySizeInvalidIndexKeepsPackSize(t *testing.T) {
-	for name, content := range map[string]string{
-		"invalid signature":               "not an index",
-		"failed to read git index header": "DIRC",
-	} {
-		t.Run(name, func(t *testing.T) {
+func TestFetchRepositorySizeIndexEntryCount(t *testing.T) {
+	tests := []struct {
+		name    string
+		entries uint32
+	}{
+		{
+			name: "empty index",
+		},
+		{
+			name:    "one entry",
+			entries: 1,
+		},
+		// The count is a 32 bit field, so the largest value must not wrap.
+		{
+			name:    "largest 32 bit count",
+			entries: math.MaxUint32,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeIndex(t, filepath.Join(root, ".git"), tt.entries)
+
+			size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+			require.NoError(t, err)
+			require.NotNil(t, size.TrackedFileCount)
+			assert.Equal(t, int64(tt.entries), *size.TrackedFileCount)
+		})
+	}
+}
+
+func TestFetchRepositorySizePackBytes(t *testing.T) {
+	tests := []struct {
+		name  string
+		packs map[string]int
+		want  int64
+	}{
+		{
+			name: "objects without pack directory",
+		},
+		{
+			name:  "one pack",
+			packs: map[string]int{"pack-1.pack": 100},
+			want:  100,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			gitDir := filepath.Join(root, ".git")
+			require.NoError(t, os.MkdirAll(filepath.Join(gitDir, "objects"), 0o755))
+			for name, size := range tt.packs {
+				writePack(t, gitDir, name, size)
+			}
+
+			size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+			require.NoError(t, err)
+			require.NotNil(t, size.PackSizeBytes)
+			assert.Equal(t, tt.want, *size.PackSizeBytes)
+		})
+	}
+}
+
+func TestFetchRepositorySizeInvalidIndex(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		wantErr string
+	}{
+		{
+			name:    "empty file",
+			wantErr: "failed to read git index header",
+		},
+		{
+			name:    "truncated header",
+			content: "DIRC\x00\x00\x00\x02",
+			wantErr: "failed to read git index header",
+		},
+		// Full length with a count of 1: without the signature check, the
+		// count would be returned.
+		{
+			name:    "wrong signature",
+			content: "XXXX\x00\x00\x00\x02\x00\x00\x00\x01",
+			wantErr: "invalid signature",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
 			gitDir := filepath.Join(root, ".git")
 			require.NoError(t, os.MkdirAll(gitDir, 0o755))
-			require.NoError(t, os.WriteFile(filepath.Join(gitDir, "index"), []byte(content), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(gitDir, "index"), []byte(tt.content), 0o644))
 			writePack(t, gitDir, "pack-1.pack", 100)
 
 			size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
-			assert.ErrorContains(t, err, name)
+			assert.ErrorContains(t, err, tt.wantErr)
 			assert.Nil(t, size.TrackedFileCount)
 			require.NotNil(t, size.PackSizeBytes)
 			assert.Equal(t, int64(100), *size.PackSizeBytes)
 		})
 	}
+}
+
+func TestFetchRepositorySizeIndexIsNotARegularFile(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, ".git")
+	writePack(t, gitDir, "pack-1.pack", 10)
+	// A directory stands in for any non-regular file, such as a FIFO. It must
+	// be refused with an error, and the pack size is still reported.
+	require.NoError(t, os.Mkdir(filepath.Join(gitDir, "index"), 0o755))
+
+	size, err := FetchRepositorySize(testContext(t), vfs.MustNew(root))
+	assert.ErrorContains(t, err, "git index is not a regular file", "a non-regular .git/index must be refused with an error")
+	assert.Nil(t, size.TrackedFileCount)
+	require.NotNil(t, size.PackSizeBytes)
+	assert.Equal(t, int64(10), *size.PackSizeBytes)
 }
 
 func TestFetchRepositorySizePartialIndex(t *testing.T) {
