@@ -1,0 +1,57 @@
+
+=== Deploy both jobs from the first snapshot
+
+>>> [CLI] bundle deploy
+Bundle "exclude-immutable-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/exclude-immutable-[UNIQUE_NAME]/default
+Created internal_immutable_snapshots.immutable
+Created jobs.active
+Created jobs.deferred
+Files: 0 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Excluding every consumer keeps the deployed snapshot and metadata
+
+>>> [CLI] bundle deploy --exclude jobs.deferred --exclude jobs.active
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 3 not selected
+OK: metadata still points at the deployed snapshot
+
+=== Selecting the active job can deploy a new snapshot
+
+>>> [CLI] bundle deploy --select jobs.active
+Recreated internal_immutable_snapshots.immutable
+Updated jobs.active
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 0 unchanged, 1 not selected
+OK: selected job and metadata use the new snapshot; deferred job retains the old one
+
+=== Recreate the snapshot while excluding the deferred job
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Recreated internal_immutable_snapshots.immutable
+Updated jobs.active
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 1 changed, 1 deleted, 0 unchanged, 1 not selected
+OK: excluded job keeps its existing snapshot; active job uses the new one
+
+=== Disabling immutable sync keeps the excluded job's old snapshot
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-immutable-[UNIQUE_NAME]/default/files...
+Updated jobs.active
+Files: 4 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> [CLI] workspace get-status /Workspace/Users/[UUID][0]/.snapshots/[SNAPSHOT_HASH]/[SNAPSHOT_HASH]-[UUID][1]/snapshot
+{
+  "object_type": "DIRECTORY"
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.active
+  delete resources.jobs.deferred
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/exclude-immutable-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted

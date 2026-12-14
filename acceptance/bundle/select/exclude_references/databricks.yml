@@ -1,0 +1,20 @@
+bundle:
+  name: exclude-references
+
+resources: # REMOVE_RESOURCES
+  jobs: # REMOVE_RESOURCES
+    identity: # REMOVE_RESOURCES
+      name: identity # REMOVE_RESOURCES
+    prerequisite: # REMOVE_RESOURCES
+      name: prerequisite # REMOVE_RESOURCES
+      description: source description # REMOVE_RESOURCES
+      tags: # REMOVE_RESOURCES
+        owner: identity # REMOVE_RESOURCES
+      tasks: # REMOVE_RESOURCES
+        - task_key: t # REMOVE_RESOURCES
+          description: before # REMOVE_RESOURCES
+          run_job_task: # REMOVE_RESOURCES
+            job_id: 123 # REMOVE_RESOURCES
+    deferred: # REMOVE_RESOURCES
+      name: deferred # REMOVE_RESOURCES
+      description: ${resources.jobs.prerequisite.name} # REMOVE_RESOURCES

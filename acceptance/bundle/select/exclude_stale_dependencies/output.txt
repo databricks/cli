@@ -1,0 +1,76 @@
+
+=== Create a consumer with a literal prerequisite ID
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Bundle "exclude-stale-dependencies" path: /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default/files...
+Created jobs.prerequisite
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> [CLI] bundle deploy --select jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default/files...
+Created jobs.deferred
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 not selected
+
+>>> python3 check_state.py save [PREREQUISITE_ID]
+OK: saved resource values and dependency edges match
+
+=== An equivalent reference refreshes state without updating the job
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default/files...
+Files: 5 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> python3 check_state.py edge [PREREQUISITE_ID]
+OK: saved resource values and dependency edges match
+
+>>> print_requests.py //jobs
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+skip
+
+=== Excluding the consumer preserves its deployed edge
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default/files...
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 not selected
+
+>>> python3 check_state.py edge [PREREQUISITE_ID]
+OK: saved resource values and dependency edges match
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default/files...
+Error: cannot exclude jobs.deferred: deployed jobs.deferred still depends on jobs.prerequisite through ${resources.jobs.prerequisite.id}, which is planned for delete; also exclude jobs.prerequisite or update jobs.deferred first
+
+Files: 1 uploaded, 0 deleted
+
+=== An equivalent literal removes the obsolete edge on a normal deploy
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default/files...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> python3 check_state.py no-edge [PREREQUISITE_ID]
+OK: saved resource values and dependency edges match
+
+>>> print_requests.py //jobs
+
+>>> [CLI] bundle deploy --exclude jobs.deferred
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default/files...
+Deleted jobs.prerequisite
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 1 deleted, 0 unchanged, 1 not selected
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.deferred
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/exclude-stale-dependencies/default
+
+Destroy: 1 deleted

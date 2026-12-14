@@ -1,0 +1,7 @@
+RecordRequests = true
+EnvMatrix.READPLAN = ["", "1"]
+Ignore = ["databricks.yml", "original.yml", "plan.json", "saved-state.json"]
+
+[[Repls]]
+Old = ' --plan plan.json'
+New = ''

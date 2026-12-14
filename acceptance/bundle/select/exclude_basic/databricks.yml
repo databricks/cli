@@ -1,0 +1,14 @@
+bundle:
+  name: exclude
+
+resources:
+  jobs:
+    prerequisite: # REMOVE_PREREQUISITE
+      name: prerequisite # REMOVE_PREREQUISITE
+
+    deferred:
+      name: deferred
+      tasks:
+        - task_key: run_prerequisite
+          run_job_task:
+            job_id: ${resources.jobs.prerequisite.id}
