@@ -481,8 +481,15 @@ func TestUnlockReportsLockHeldByAnotherDeployerAsNotHeld(t *testing.T) {
 		isForced bool
 		message  string
 	}{
-		{"normal", false, "unlock called when lock is not held: deploy lock acquired by other@example.com"},
-		{"forced", true, "unlock called when lock is not held: deploy lock force-acquired by other@example.com"},
+		{
+			name:    "normal",
+			message: "unlock called when lock is not held: deploy lock acquired by other@example.com",
+		},
+		{
+			name:     "forced",
+			isForced: true,
+			message:  "unlock called when lock is not held: deploy lock force-acquired by other@example.com",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			local, err := filer.NewLocalClient(t.TempDir())
