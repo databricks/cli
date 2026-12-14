@@ -6,6 +6,7 @@ from codegen.generated_dataclass import (
     dict_type,
     generate_dataclass,
     generate_type,
+    get_code,
     str_type,
     variable_or_type,
 )
@@ -73,6 +74,20 @@ def test_generate_dataclass():
         experimental=False,
         deprecated=False,
     )
+
+
+def test_generate_dataclass_keep_when_empty():
+    generated = generate_dataclass(
+        namespace="materialization_sets",
+        schema_name="ml.StreamingMode",
+        schema=Schema(
+            type=SchemaType.OBJECT,
+            properties={"mode": Property(ref="#/$defs/string")},
+        ),
+    )
+
+    assert generated.keep_when_empty
+    assert "    _keep_when_empty: ClassVar[bool] = True\n" in get_code(generated)
 
 
 def test_get_class_name_string():

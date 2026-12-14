@@ -114,7 +114,7 @@ func (s *Server) sshTunnelHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The ws dial carries the CLI's bearer token, so this token-scoped workspace is the
-	// one that stored the uploaded public key.
+	// one that stored the uploaded public keys.
 	ws := s.getWorkspaceForToken(getToken(r))
 	authorizedKeys := ws.sshClientAuthorizedKeys()
 	if authorizedKeys == nil {

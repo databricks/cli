@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +33,7 @@ func TestSelectBaseline_VimNavOutsideSearch(t *testing.T) {
 		})
 	}
 
-	tm := termtest.NewSelect(t, cmdio.SelectOptions{
+	tm := newSelect(t, cmdio.SelectOptions{
 		Label: "Pick one",
 		Items: items,
 		// StartInSearchMode defaults to false; setting a Searcher
@@ -44,8 +44,8 @@ func TestSelectBaseline_VimNavOutsideSearch(t *testing.T) {
 		Active:   `> {{ .Name }} ({{ .Id }})`,
 		Inactive: `  {{ .Name }} ({{ .Id }})`,
 	})
-	tm.WaitFor("Pick one")
-	tm.WaitFor("item-01")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("item-01")
 	tm.Golden("01-initial")
 
 	tm.Type("j")
@@ -61,9 +61,9 @@ func TestSelectBaseline_VimNavOutsideSearch(t *testing.T) {
 	tm.Type("h")
 	tm.Golden("05-after-h-pageup")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	idx, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, 0, idx, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, 0, idx, "snapshot:\n%s", tm.Snapshot().Text())
 }

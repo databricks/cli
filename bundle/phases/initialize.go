@@ -29,6 +29,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
 		// Warns and removes any internal resource fields set by the user.
 		mutator.RejectInternalResources(),
+		resourcemutator.RejectConfiguredAppThumbnail(),
 
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
@@ -216,10 +217,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		validate.ValidateJobRunIdempotencyToken(),
 
 		// Reads (dynamic): resources.*.*
-		// Records in telemetry whether a resource key contains "*", which --select patterns
-		// match like any other character.
+		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
 		// Runs after PythonMutator so resources defined in Python are checked too.
-		mutator.CollectStarResourceKeyTelemetry(),
+		validate.NoStarInResourceKey(),
 
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
@@ -243,6 +243,13 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		permissions.PermissionDiagnostics(),
 
 		mutator.TranslatePaths(),
+
+		// Reads (dynamic): resources.apps.*.thumbnail_path
+		// Updates (dynamic): resources.apps.*.thumbnail
+		// Must run after PythonMutator: thumbnail is internal and not declared by the PyDABs App
+		// model, so exposing it to Python would fail resource loading. And after TranslatePaths,
+		// which makes thumbnail_path relative to the sync root for apps from YAML and Python alike.
+		resourcemutator.ConfigureAppThumbnail(),
 
 		// Reads (typed): b.Config.Experimental.PythonWheelWrapper, b.Config.Workspace.SyncMode (checks Python wheel wrapper and deployment mode settings)
 		// Reads (dynamic): resources.jobs.*.tasks (checks for tasks with local libraries and incompatible DBR versions)

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -20,7 +21,6 @@ import (
 
 	"github.com/databricks/cli/libs/termemu"
 	"github.com/databricks/cli/libs/termemu/ptyterm"
-	"github.com/databricks/cli/libs/termemu/ptyterm/ptytermtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/term"
@@ -68,10 +68,10 @@ func waitForExit(t *testing.T, s *ptyterm.Session) (termemu.ExitStatus, error) {
 }
 
 func TestStartDefaultSizeAndTerm(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "stty size; echo term=$TERM"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "stty size; echo term=$TERM"}, ptyterm.Options{})
 
-	ptytermtest.WaitFor(t, s, "40 120")
-	ptytermtest.WaitFor(t, s, "term=xterm-256color")
+	waitForText(t, s, "40 120")
+	waitForText(t, s, "term=xterm-256color")
 	cols, rows := s.Screen().Size()
 	assert.Equal(t, 120, cols)
 	assert.Equal(t, 40, rows)
@@ -79,9 +79,9 @@ func TestStartDefaultSizeAndTerm(t *testing.T) {
 
 func TestStartScrubsAgentVariables(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", `echo agent=[${CLAUDECODE-unset}]`}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", `echo agent=[${CLAUDECODE-unset}]`}, ptyterm.Options{})
 
-	ptytermtest.WaitFor(t, s, "agent=[unset]")
+	waitForText(t, s, "agent=[unset]")
 }
 
 // Start appends TERM to the caller's Env. The caller's slice may have room after
@@ -92,34 +92,34 @@ func TestStartDoesNotWriteIntoCallerEnvCapacity(t *testing.T) {
 	spare := env[:2]
 	spare[1] = "keep"
 
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo mark=$MARK term=$TERM"}, ptyterm.Options{Env: env})
-	ptytermtest.WaitFor(t, s, "mark=1 term=xterm-256color")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo mark=$MARK term=$TERM"}, ptyterm.Options{Env: env})
+	waitForText(t, s, "mark=1 term=xterm-256color")
 	assert.Equal(t, "keep", spare[1])
 }
 
 // Term is the default: a TERM the caller puts in Env wins, as the binary's
 // --env TERM=... does.
 func TestStartWithExplicitEnvAndTerm(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo mark=$MARK term=$TERM"}, ptyterm.Options{
+	s := startSession(t, []string{"/bin/sh", "-c", "echo mark=$MARK term=$TERM"}, ptyterm.Options{
 		Env:  []string{"MARK=1", "TERM=ignored"},
 		Term: "dumb",
 	})
 
-	ptytermtest.WaitFor(t, s, "mark=1 term=ignored")
+	waitForText(t, s, "mark=1 term=ignored")
 }
 
 func TestStartTermWithoutEnvTERMOverridesInherited(t *testing.T) {
 	t.Setenv("TERM", "linux")
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo term=$TERM"}, ptyterm.Options{Term: "screen"})
+	s := startSession(t, []string{"/bin/sh", "-c", "echo term=$TERM"}, ptyterm.Options{Term: "screen"})
 
-	ptytermtest.WaitFor(t, s, "term=screen")
+	waitForText(t, s, "term=screen")
 }
 
 func TestStartInDirectory(t *testing.T) {
 	dir := t.TempDir()
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "pwd"}, ptyterm.Options{Dir: dir})
+	s := startSession(t, []string{"/bin/sh", "-c", "pwd"}, ptyterm.Options{Dir: dir})
 
-	ptytermtest.WaitFor(t, s, filepath.Base(dir))
+	waitForText(t, s, filepath.Base(dir))
 }
 
 func TestStartRejectsMissingCommand(t *testing.T) {
@@ -140,7 +140,7 @@ func TestStartRejectsOutOfRangeSize(t *testing.T) {
 }
 
 func TestResizeRejectsOutOfRangeSizeAndKeepsScreen(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
 
 	require.Error(t, s.Resize(-1, 20))
 	require.Error(t, s.Resize(60, 70000))
@@ -150,7 +150,7 @@ func TestResizeRejectsOutOfRangeSizeAndKeepsScreen(t *testing.T) {
 }
 
 func TestCookedModeEchoesAndChildReadsTypedLine(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/cat"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/cat"}, ptyterm.Options{})
 
 	_, err := s.Write([]byte("hello\r"))
 	require.NoError(t, err)
@@ -161,8 +161,8 @@ func TestCookedModeEchoesAndChildReadsTypedLine(t *testing.T) {
 }
 
 func TestResizeIsObservedByChild(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "stty size; read _; stty size; read _"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "40 120")
+	s := startSession(t, []string{"/bin/sh", "-c", "stty size; read _; stty size; read _"}, ptyterm.Options{})
+	waitForText(t, s, "40 120")
 
 	require.NoError(t, s.Resize(60, 20))
 	cols, rows := s.Screen().Size()
@@ -171,7 +171,7 @@ func TestResizeIsObservedByChild(t *testing.T) {
 
 	_, err := s.Write([]byte("\r"))
 	require.NoError(t, err)
-	ptytermtest.WaitFor(t, s, "20 60")
+	waitForText(t, s, "20 60")
 }
 
 // A child that redraws on SIGWINCH draws at the new width. Its redraw is 100
@@ -186,18 +186,18 @@ func TestResizeIsObservedByChild(t *testing.T) {
 // the trap fired in 0.04 s on one run and never within 10 s on others.
 func TestResizeScreenBeforeChildRedraws(t *testing.T) {
 	script := `trap 'printf "%0100d\n" 0 | tr 0 x; echo DONE' WINCH; echo ready; while :; do sleep 0.1; done`
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
+	waitForText(t, s, "ready")
 
 	require.NoError(t, s.Resize(60, 20))
-	snap := ptytermtest.WaitFor(t, s, "DONE")
+	snap := waitForText(t, s, "DONE")
 	assert.Equal(t, 60, snap.Cols)
 	assert.Equal(t, 100, strings.Count(snap.Text(), "x"))
 }
 
 func TestCtrlCInCookedModeSendsSIGINT(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo ready; exec cat"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo ready; exec cat"}, ptyterm.Options{})
+	waitForText(t, s, "ready")
 
 	_, err := s.Write([]byte{0x03})
 	require.NoError(t, err)
@@ -207,8 +207,8 @@ func TestCtrlCInCookedModeSendsSIGINT(t *testing.T) {
 }
 
 func TestSignalDeliversToChild(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo ready; exec sleep 100"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo ready; exec sleep 100"}, ptyterm.Options{})
+	waitForText(t, s, "ready")
 
 	require.NoError(t, s.Signal(os.Interrupt))
 	status, err := waitForExit(t, s)
@@ -217,7 +217,7 @@ func TestSignalDeliversToChild(t *testing.T) {
 }
 
 func TestWaitReturnsExitCode(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "exit 3"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "exit 3"}, ptyterm.Options{})
 
 	status, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -230,7 +230,7 @@ func TestWaitReturnsExitCode(t *testing.T) {
 // master reporting EIO early, so the screen is checked after waitForExit only.
 func TestWaitReturnsOnlyAfterFastExitOutputIsOnScreen(t *testing.T) {
 	for range 10 {
-		s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo hi"}, ptyterm.Options{})
+		s := startSession(t, []string{"/bin/sh", "-c", "echo hi"}, ptyterm.Options{})
 
 		// NoError also means the drain did not give up, which it would with
 		// ErrOutputTruncated.
@@ -242,7 +242,7 @@ func TestWaitReturnsOnlyAfterFastExitOutputIsOnScreen(t *testing.T) {
 }
 
 func TestWaitIsCachedAndHonorsContext(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -263,8 +263,8 @@ func TestStdoutRedirectKeepsStdoutOffScreen(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = out.Close() })
 
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo to-file; echo to-screen >&2"}, ptyterm.Options{Stdout: out})
-	ptytermtest.WaitFor(t, s, "to-screen")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo to-file; echo to-screen >&2"}, ptyterm.Options{Stdout: out})
+	waitForText(t, s, "to-screen")
 	_, err = waitForExit(t, s)
 	require.NoError(t, err)
 
@@ -277,7 +277,7 @@ func TestStdoutRedirectKeepsStdoutOffScreen(t *testing.T) {
 func TestRawLogAndRawTailSeeEveryByte(t *testing.T) {
 	var log bytes.Buffer
 	script := `printf '\033[31mred\033[0m\n'; i=0; while [ $i -lt 2000 ]; do echo line$i; i=$((i+1)); done; echo END`
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{RawLog: &log})
+	s := startSession(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{RawLog: &log})
 
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -301,7 +301,7 @@ func TestWaitDoesNotReturnStatusReapedAfterDeadline(t *testing.T) {
 	// goroutine see a child reaped before its deadline.
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(20*time.Millisecond))
 	defer cancel()
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "sleep 0.2; exit 0"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "sleep 0.2; exit 0"}, ptyterm.Options{})
 	<-ctx.Done()
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -317,7 +317,7 @@ func TestWaitDoesNotReturnStatusReapedAfterDeadline(t *testing.T) {
 // every call must return it. Both channels are ready on each call, so a Wait that
 // reports ctx's error on the tie fails the loop with near certainty.
 func TestWaitReturnsStatusReapedBeforeDeadlinePassed(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "exit 0"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "exit 0"}, ptyterm.Options{})
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
 
@@ -342,7 +342,7 @@ func TestWaitReportsExitWhileDescendantKeepsPrinting(t *testing.T) {
 	defer ptyterm.SetDrainLimit(300 * time.Millisecond)()
 	// The loop is bounded: once the leader is reaped, Close signals nothing, so an
 	// unbounded loop that ignores HUP would outlive the test.
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (for i in $(seq 50); do echo tick; sleep 0.1; done) & echo started"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "trap '' HUP; (for i in $(seq 50); do echo tick; sleep 0.1; done) & echo started"}, ptyterm.Options{})
 
 	began := time.Now()
 	status, err := s.Wait(t.Context())
@@ -362,12 +362,12 @@ func TestWaitReportsExitWhileDescendantKeepsPrinting(t *testing.T) {
 // while a descendant keeps the terminal open after the exit. Only the drain's
 // own silence bound, 2 s here, would commit it otherwise.
 func TestHeldPromptShowsDuringDrainWithoutWaitingForIdle(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 5) & printf 'prompt> '"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 5) & printf 'prompt> '"}, ptyterm.Options{})
 	_, err := s.Wait(t.Context())
 	require.NoError(t, err)
 
 	began := time.Now()
-	ptytermtest.WaitFor(t, s, "prompt>")
+	waitForText(t, s, "prompt>")
 	assert.Less(t, time.Since(began), 500*time.Millisecond)
 }
 
@@ -378,8 +378,8 @@ func TestHeldPromptShowsDuringDrainWithoutWaitingForIdle(t *testing.T) {
 // reports the truncation. Close still releases the grandchild.
 func TestGrandchildHoldingTerminalTruncatesOutput(t *testing.T) {
 	skipUnlessLinux(t)
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; sleep 30 & echo started"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "started")
+	s := startSession(t, []string{"/bin/sh", "-c", "trap '' HUP; sleep 30 & echo started"}, ptyterm.Options{})
+	waitForText(t, s, "started")
 
 	status, err := waitForExit(t, s)
 	require.ErrorIs(t, err, ptyterm.ErrOutputTruncated)
@@ -392,7 +392,7 @@ func TestGrandchildHoldingTerminalTruncatesOutput(t *testing.T) {
 // it runs leaves no slave open for a moment. The output it writes after that must
 // still reach the screen, so the pump must not take the gap for the end of output.
 func TestOutputAfterChildReopensTerminalIsKept(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "exec <&- >&- 2>&-; sleep 1; echo REOPENED >/dev/tty"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "exec <&- >&- 2>&-; sleep 1; echo REOPENED >/dev/tty"}, ptyterm.Options{})
 
 	status, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -405,7 +405,7 @@ func TestOutputAfterChildReopensTerminalIsKept(t *testing.T) {
 // child that exits normally, which must not be reported as truncation.
 func TestSlowRawLogDoesNotCountTowardDrainCutoff(t *testing.T) {
 	sink := &stallingWriter{stall: 2500 * time.Millisecond}
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo hi"}, ptyterm.Options{RawLog: sink})
+	s := startSession(t, []string{"/bin/sh", "-c", "echo hi"}, ptyterm.Options{RawLog: sink})
 
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -432,7 +432,7 @@ func (w *stallingWriter) Write(p []byte) (int, error) {
 // Resize needs. The sink here blocks until the test releases it.
 func TestResizeIsNotBlockedBySlowRawLog(t *testing.T) {
 	sink := &gatedWriter{entered: make(chan struct{}), release: make(chan struct{})}
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo hi; sleep 100"}, ptyterm.Options{RawLog: sink})
+	s := startSession(t, []string{"/bin/sh", "-c", "echo hi; sleep 100"}, ptyterm.Options{RawLog: sink})
 	// Registered after Start so it runs before Close: a sink still blocked
 	// during teardown would make Close wait for the pump.
 	releaseSink := sync.OnceFunc(func() { close(sink.release) })
@@ -476,8 +476,8 @@ func (w *gatedWriter) Write(p []byte) (int, error) {
 // anyway. The holder is a Go helper rather than setsid(1), which macOS lacks.
 func TestCloseReturnsWhileDetachedHolderKeepsTerminal(t *testing.T) {
 	holder := "PTYTERM_HELPER=holder '" + os.Args[0] + "' -test.run='^TestHelperDetachedHolder$'"
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", holder + " & echo started; wait"}, ptyterm.Options{})
-	snap := ptytermtest.WaitFor(t, s, "holder=")
+	s := startSession(t, []string{"/bin/sh", "-c", holder + " & echo started; wait"}, ptyterm.Options{})
+	snap := waitForText(t, s, "holder=")
 	pid := pidAfter(t, snap.Text(), "holder=")
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 
@@ -524,8 +524,8 @@ func pidAfter(t *testing.T, text, label string) int {
 // caller's snapshot is final.
 func TestOutputAfterCutoffIsNotIngested(t *testing.T) {
 	skipUnlessLinux(t)
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 3; echo late) & echo early"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "early")
+	s := startSession(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 3; echo late) & echo early"}, ptyterm.Options{})
+	waitForText(t, s, "early")
 
 	_, err := waitForExit(t, s)
 	require.ErrorIs(t, err, ptyterm.ErrOutputTruncated)
@@ -547,8 +547,8 @@ func TestOutputAfterExitIsNotIngestedWhereExitRevokesTerminal(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("checks the darwin form, where the terminal is revoked at the leader's exit")
 	}
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 3; echo late) & echo early"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "early")
+	s := startSession(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 3; echo late) & echo early"}, ptyterm.Options{})
+	waitForText(t, s, "early")
 
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -564,8 +564,8 @@ func TestOutputAfterExitIsNotIngestedWhereExitRevokesTerminal(t *testing.T) {
 // dies too and releases the terminal. Without the group kill this Wait would
 // report truncation after the drain cutoff.
 func TestSIGKILLReachesProcessGroup(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "sleep 100 & echo started; wait"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "started")
+	s := startSession(t, []string{"/bin/sh", "-c", "sleep 100 & echo started; wait"}, ptyterm.Options{})
+	waitForText(t, s, "started")
 
 	require.NoError(t, s.Signal(os.Kill))
 	status, err := waitForExit(t, s)
@@ -574,8 +574,8 @@ func TestSIGKILLReachesProcessGroup(t *testing.T) {
 }
 
 func TestCloseEscalatesWhenChildIgnoresSIGTERM(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", `trap "" TERM; echo ready; sleep 100`}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", `trap "" TERM; echo ready; sleep 100`}, ptyterm.Options{})
+	waitForText(t, s, "ready")
 
 	began := time.Now()
 	require.NoError(t, s.Close())
@@ -594,7 +594,7 @@ func TestCloseEscalatesWhenChildIgnoresSIGTERM(t *testing.T) {
 // follows the grace period. Its exit time is not asserted: a wall-clock bound
 // near the grace period would fail on a busy machine.
 func TestCloseDoesNotWaitOutGraceWhenChildHonorsSIGTERM(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
 
 	require.NoError(t, s.Close())
 	status, err := waitForExit(t, s)
@@ -605,13 +605,15 @@ func TestCloseDoesNotWaitOutGraceWhenChildHonorsSIGTERM(t *testing.T) {
 // The child closes its terminal descriptors, so the PTY reports EOF at once,
 // but its TERM handler takes 0.3 s. Close must wait for the child to exit, not
 // for the PTY to end, so the child dies of TERM rather than of the KILL that
-// follows the grace period. The handler uses a fractional sleep, which GNU,
-// BSD and macOS sleep all accept.
+// follows the grace period. The child is a Go helper rather than a shell trap:
+// macOS sh sometimes did not finish the trap within the grace period, so the
+// test failed with the KILL status although Close waited correctly.
 func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
-	skipUnlessLinuxOrDarwin(t)
-	script := `trap 'sleep 0.3; trap - TERM; kill -TERM $$' TERM; echo ready; exec 0<&- 1>&- 2>&-; while :; do sleep 100 & wait; done`
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "ready")
+	// exec makes the helper the process Close waits for; without it Close would
+	// return as soon as sh exits.
+	helper := "PTYTERM_HELPER=slow-term exec '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMHandler$'"
+	s := startSession(t, []string{"/bin/sh", "-c", helper}, ptyterm.Options{})
+	waitForText(t, s, "ready")
 
 	began := time.Now()
 	require.NoError(t, s.Close())
@@ -624,6 +626,27 @@ func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
 	assert.Equal(t, syscall.SIGTERM, status.Signal)
 }
 
+// TestHelperSlowTERMHandler is the child for the test above. It runs only when
+// re-executed with PTYTERM_HELPER=slow-term. Once its TERM handler is done it
+// restores the default disposition and sends itself TERM, so it dies of TERM.
+func TestHelperSlowTERMHandler(t *testing.T) {
+	if os.Getenv("PTYTERM_HELPER") != "slow-term" {
+		t.Skip("helper process, run by TestCloseWaitsForChildAfterTERMNotForPTYEOF")
+	}
+	terms := make(chan os.Signal, 1)
+	signal.Notify(terms, syscall.SIGTERM)
+	fmt.Println("ready")
+	for fd := range 3 {
+		_ = syscall.Close(fd)
+	}
+	<-terms
+	time.Sleep(300 * time.Millisecond)
+	signal.Reset(syscall.SIGTERM)
+	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	// The TERM ends the process; this only keeps the helper from reporting.
+	time.Sleep(time.Minute)
+}
+
 // The leader exits on TERM at once, while a member is still in its TERM handler.
 // Close sent TERM while the leader ran, and the member's handler then writes the
 // marker. Close does not signal the group once the leader is reaped, so the member
@@ -633,15 +656,33 @@ func TestCloseWaitsForChildAfterTERMNotForPTYEOF(t *testing.T) {
 func TestCloseDoesNotKillMembersAfterLeaderExits(t *testing.T) {
 	skipUnlessLinuxOrDarwin(t)
 	marker := filepath.Join(t.TempDir(), "marker")
-	script := fmt.Sprintf(`(trap '' HUP; trap "sleep 0.3; echo done > '%s'; exit 0" TERM; echo member-ready; while :; do sleep 0.05 & wait; done) & exec sleep 100`, marker)
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", script}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "member-ready")
+	member := "PTYTERM_HELPER=slow-member PTYTERM_MARKER='" + marker + "' '" + os.Args[0] + "' -test.run='^TestHelperSlowTERMMember$'"
+	s := startSession(t, []string{"/bin/sh", "-c", member + " & exec sleep 100"}, ptyterm.Options{})
+	waitForText(t, s, "member-ready")
 
 	require.NoError(t, s.Close())
 	require.Eventually(t, func() bool {
 		data, err := os.ReadFile(marker)
 		return err == nil && string(data) == "done\n"
 	}, 5*time.Second, 10*time.Millisecond, "the member must finish its TERM handler, not be KILLed")
+}
+
+// TestHelperSlowTERMMember is the member for the test above. It runs only when
+// re-executed with PTYTERM_HELPER=slow-member. It is a Go helper rather than a
+// shell trap for the reason given at TestCloseWaitsForChildAfterTERMNotForPTYEOF.
+func TestHelperSlowTERMMember(t *testing.T) {
+	if os.Getenv("PTYTERM_HELPER") != "slow-member" {
+		t.Skip("helper process, run by TestCloseDoesNotKillMembersAfterLeaderExits")
+	}
+	signal.Ignore(syscall.SIGHUP)
+	terms := make(chan os.Signal, 1)
+	signal.Notify(terms, syscall.SIGTERM)
+	fmt.Println("member-ready")
+	<-terms
+	time.Sleep(300 * time.Millisecond)
+	if err := os.WriteFile(os.Getenv("PTYTERM_MARKER"), []byte("done\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Cancellation kills the whole process group, as Signal(os.Kill) does. The
@@ -651,7 +692,7 @@ func TestCancelingContextKillsProcessGroup(t *testing.T) {
 	s, err := ptyterm.Start(ctx, []string{"/bin/sh", "-c", "trap '' HUP; sleep 100 & echo bg=$!; wait"}, ptyterm.Options{})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
-	snap := ptytermtest.WaitFor(t, s, "bg=")
+	snap := waitForText(t, s, "bg=")
 	bg := pidAfter(t, snap.Text(), "bg=")
 
 	cancel()
@@ -698,11 +739,11 @@ func TestCancelingContextKillsChild(t *testing.T) {
 // its own input in raw mode with a bounded wait.
 func TestScreenAnswersColorAndCursorQueries(t *testing.T) {
 	helper := "PTYTERM_HELPER=queries '" + os.Args[0] + "' -test.run='^TestHelperTerminalQueries$'"
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", helper}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", helper}, ptyterm.Options{})
 
 	// "reply-end" is printed after the reply line, so once it shows, the whole
 	// reply line is on the screen. Waiting for "reply=" could stop mid-line.
-	snap := ptytermtest.WaitFor(t, s, "reply-end")
+	snap := waitForText(t, s, "reply-end")
 	assert.Contains(t, snap.Text(), "^[]11;rgb:")
 	assert.Contains(t, snap.Text(), "^[[1;1R")
 }
@@ -761,7 +802,7 @@ func TestHelperTerminalQueries(t *testing.T) {
 // ends in a colon, not a space: a trailing space would be the held grapheme, and
 // the colon before it would show without the flush.
 func TestIdleGapShowsPromptWithoutNewline(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf 'Install? [y/n]:'; sleep 5"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "printf 'Install? [y/n]:'; sleep 5"}, ptyterm.Options{})
 	start := time.Now()
 	require.Eventually(t, func() bool {
 		return s.Screen().Snapshot().Contains("Install? [y/n]:")
@@ -771,7 +812,7 @@ func TestIdleGapShowsPromptWithoutNewline(t *testing.T) {
 
 // The grapheme that is still held when the child exits is shown by Wait.
 func TestWaitShowsTrailingRun(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "printf 'tail'"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sh", "-c", "printf 'tail'"}, ptyterm.Options{})
 	_, err := waitForExit(t, s)
 	require.NoError(t, err)
 	assert.True(t, s.Screen().Snapshot().Contains("tail"))
@@ -783,8 +824,8 @@ func TestWaitShowsTrailingRun(t *testing.T) {
 // that off. The write must return when its context ends, so a caller's deadline
 // is honored.
 func TestWriteContextReturnsWhenInputQueueIsFull(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "stty raw -echo; echo ready; sleep 100"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", "stty raw -echo; echo ready; sleep 100"}, ptyterm.Options{})
+	waitForText(t, s, "ready")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
@@ -799,8 +840,8 @@ func TestWriteContextReturnsWhenInputQueueIsFull(t *testing.T) {
 // own context ends. The holder's context is still live at 250 ms, when the waiter's
 // context ends, so the holder must keep writing until its own deadline at 1 s.
 func TestWriteContextDeadlineDoesNotEndConcurrentWrite(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "stty raw -echo; echo ready; sleep 100"}, ptyterm.Options{})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", "stty raw -echo; echo ready; sleep 100"}, ptyterm.Options{})
+	waitForText(t, s, "ready")
 	big := bytes.Repeat([]byte("x"), 1<<20)
 
 	holder, cancelHolder := context.WithTimeout(t.Context(), time.Second)
@@ -838,7 +879,7 @@ func TestCancelingContextMarksStatusKilledByHarness(t *testing.T) {
 
 // A signal the tape sends is the program's own exit, so it is not marked.
 func TestSignalKillIsNotMarkedKilledByHarness(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
 	require.NoError(t, s.Signal(os.Kill))
 	status, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -849,7 +890,7 @@ func TestSignalKillIsNotMarkedKilledByHarness(t *testing.T) {
 // A run tears a program down with Kill, which is the harness's kill, so the status
 // it leaves is marked as the harness's, unlike the caller's Signal(os.Kill) above.
 func TestHarnessKillMarksStatusKilled(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
 	require.NoError(t, s.Kill())
 	status, err := waitForExit(t, s)
 	require.NoError(t, err)
@@ -859,7 +900,7 @@ func TestHarnessKillMarksStatusKilled(t *testing.T) {
 
 // Close escalates on the harness's behalf, so a status it causes is marked too.
 func TestCloseMarksStatusKilledByHarness(t *testing.T) {
-	s := ptytermtest.Start(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
+	s := startSession(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
 	require.NoError(t, s.Close())
 	status, ok, _ := s.Exited()
 	require.True(t, ok)
@@ -873,7 +914,7 @@ func TestCloseMarksStatusKilledByHarness(t *testing.T) {
 // the loop makes the case that was marked Killed likely to show up.
 func TestCallerSIGTERMThenCloseIsNotMarkedKilled(t *testing.T) {
 	for range 20 {
-		s := ptytermtest.Start(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
+		s := startSession(t, []string{"/bin/sleep", "100"}, ptyterm.Options{})
 		require.NoError(t, s.Signal(syscall.SIGTERM))
 		require.NoError(t, s.Close())
 		status, ok, _ := s.Exited()
@@ -890,9 +931,9 @@ func TestCallerSIGTERMThenCloseIsNotMarkedKilled(t *testing.T) {
 // nothing. The first error is the one reported.
 func TestRawLogWriteErrorFailsDrainAndPumpContinues(t *testing.T) {
 	sink := &failingWriter{errs: []error{errors.New("first: no space left on device"), errors.New("second: later")}}
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo ready; echo done"}, ptyterm.Options{RawLog: sink})
+	s := startSession(t, []string{"/bin/sh", "-c", "echo ready; echo done"}, ptyterm.Options{RawLog: sink})
 
-	ptytermtest.WaitFor(t, s, "done")
+	waitForText(t, s, "done")
 	_, err := waitForExit(t, s)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "writing raw log: first: no space left on device")
@@ -905,8 +946,8 @@ func TestRawLogWriteErrorFailsDrainAndPumpContinues(t *testing.T) {
 // this method.
 func TestRawLogErrorVisibleWhileProgramRuns(t *testing.T) {
 	log := &failingWriter{errs: []error{errors.New("no space left on device")}}
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "echo ready; sleep 30"}, ptyterm.Options{RawLog: log})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo ready; sleep 30"}, ptyterm.Options{RawLog: log})
+	waitForText(t, s, "ready")
 
 	require.Eventually(t, func() bool { return s.RawLogError() != nil }, 5*time.Second, 5*time.Millisecond)
 	assert.ErrorContains(t, s.RawLogError(), "writing raw log: no space left on device")
@@ -921,8 +962,8 @@ func TestRawLogErrorVisibleWhileProgramRuns(t *testing.T) {
 func TestRawLogErrorAndTruncationBothReportedByDrain(t *testing.T) {
 	skipUnlessLinux(t)
 	log := &failingWriter{errs: []error{errors.New("no space left on device")}}
-	s := ptytermtest.Start(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 30) & echo ready"}, ptyterm.Options{RawLog: log})
-	ptytermtest.WaitFor(t, s, "ready")
+	s := startSession(t, []string{"/bin/sh", "-c", "trap '' HUP; (sleep 30) & echo ready"}, ptyterm.Options{RawLog: log})
+	waitForText(t, s, "ready")
 
 	_, err := waitForExit(t, s)
 	require.ErrorIs(t, err, ptyterm.ErrOutputTruncated)

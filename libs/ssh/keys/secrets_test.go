@@ -25,7 +25,7 @@ const (
 
 func newScopeMock(t *testing.T) *mocks.MockWorkspaceClient {
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(t.Context(), iam.MeRequest{}).Return(&iam.User{UserName: testUserName}, nil)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: testUserName}, nil)
 	return m
 }
 

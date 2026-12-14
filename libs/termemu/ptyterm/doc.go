@@ -3,8 +3,8 @@
 // a user would see it.
 //
 // Layering: ptyterm imports termemu and golang.org/x/sys/unix only. It never
-// imports the tape package, and it never imports testing; the t-aware helpers
-// live in ptytermtest.
+// imports the tape package, and it never imports testing; its tests keep their
+// t-aware helpers in their own test files.
 //
 // The child is made a session leader and gets the PTY as its controlling
 // terminal. Without that, the Ctrl-C byte would not raise SIGINT in cooked
