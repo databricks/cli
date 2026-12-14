@@ -3,11 +3,11 @@ package validate
 import (
 	"context"
 	"fmt"
-	"github.com/databricks/cli/bundle/config/reftable"
 	"reflect"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/reftable"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
