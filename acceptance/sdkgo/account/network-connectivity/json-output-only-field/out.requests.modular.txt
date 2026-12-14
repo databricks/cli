@@ -11,3 +11,13 @@
     "region": "westeurope"
   }
 }
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/network-connectivity-configs/ncc-1/private-endpoint-rules",
+  "body": {
+    "connection_state": "ESTABLISHED",
+    "group_id": "blob",
+    "resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa",
+    "rule_id": "old"
+  }
+}

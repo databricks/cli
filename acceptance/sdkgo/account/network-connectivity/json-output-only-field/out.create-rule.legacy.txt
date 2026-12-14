@@ -1,0 +1,14 @@
+
+>>> [CLI] account network-connectivity create-private-endpoint-rule ncc-1 --json {"resource_id": "/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa", "group_id": "blob", "rule_id": "old", "connection_state": "ESTABLISHED"}
+Warning: unknown field: rule_id
+  in (inline):1:125
+
+Warning: unknown field: connection_state
+  in (inline):1:143
+
+{
+  "connection_state": "PENDING",
+  "group_id": "blob",
+  "network_connectivity_config_id": "ncc-1",
+  "rule_id": "rule-1"
+}
