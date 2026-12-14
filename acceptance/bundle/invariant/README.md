@@ -24,4 +24,7 @@ fails until you re-capture the fixture with the command it prints (`CAPTURE_293=
     CAPTURE_293=1 go test ./acceptance -run 'TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=<config>$'
 
 Changing data/ affects every config; re-capture them all with `-run 'TestAccept/bundle/invariant/continue_293'`.
+The fixture does not pin libs/testserver: the replay fails when a request gets another status than at
+capture time, but a server change that would only make v0.293.0 send different requests goes
+unnoticed, so re-capture after changing how the server answers the resources a config deploys.
 On a real workspace (`CLOUD_ENV` set) the test still runs the binary.

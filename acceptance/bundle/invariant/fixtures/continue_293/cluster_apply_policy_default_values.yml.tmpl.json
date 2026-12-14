@@ -9,7 +9,10 @@
   "job_pydabs_10_tasks.py": "3143ad5927c5a7b3f2c142cb78bc7b783380c146ee85f35d4cc0fe8b5fdd11a8",
   "job_run.py": "a0225903ba5d11fb375dc412bc01fe2ef26d99c53d886ff5ab90a8bccd083116",
   "pipeline.py": "22ec091217504d7598ef72045c99146d288331fb61558006ba096ba39036daa8",
-  "thumbnail.png": "9b8fa096b86bc0a6cfa1f2d3ac42259103fe4c9cc4789ed54157445085626ca3"
+  "thumbnail.png": "a3020e81ac11f06751405389282409577df8669d3f5a3cd5cd4b531029997f59",
+  "env:DEFAULT_SPARK_VERSION": "cb8bfd3fdd42e17c891f43d31f39b1aa1954760a5b38eb50914741f993a69cfb",
+  "env:NODE_TYPE_ID": "9254005022cef65838b5ddc9ffa7c8638680e2879b094e7b550739c8b4f03b72",
+  "env:UNIQUE_NAME": "fab863e5bc2bce6b27751087eddc1d2e97f277fc84ce9905e30491593a2e2b39"
  },
  "requests": [
   {
@@ -23,18 +26,18 @@
   },
   {
    "method": "GET",
-   "path": "/api/2.0/workspace/get-status?path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fterraform.tfstate&return_export_info=true",
-   "status": 404,
-   "response": {
-    "message": "Path (/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/terraform.tfstate) doesn't exist."
-   }
-  },
-  {
-   "method": "GET",
    "path": "/api/2.0/workspace/get-status?path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fresources.json&return_export_info=true",
    "status": 404,
    "response": {
     "message": "Path (/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/resources.json) doesn't exist."
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/api/2.0/workspace/get-status?path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fterraform.tfstate&return_export_info=true",
+   "status": 404,
+   "response": {
+    "message": "Path (/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/terraform.tfstate) doesn't exist."
    }
   },
   {
@@ -49,8 +52,8 @@
    "method": "POST",
    "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeploy.lock?overwrite=false",
    "body": {
-    "ID": "e771e5d8-d945-42c2-9116-77a67c6c0125",
-    "AcquisitionTime": "2026-12-14T08:59:11.962151815Z",
+    "ID": "8ad0472e-cba7-482c-aea8-1fb0499f3670",
+    "AcquisitionTime": "2026-12-14T09:25:35.222640334Z",
     "IsForced": false,
     "User": "tester@databricks.com"
    },
@@ -62,6 +65,7 @@
   {
    "method": "POST",
    "path": "/api/2.0/workspace/mkdirs",
+   "content_type": "application/json",
    "body": {
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state"
    },
@@ -71,8 +75,8 @@
    "method": "POST",
    "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeploy.lock?overwrite=false",
    "body": {
-    "ID": "e771e5d8-d945-42c2-9116-77a67c6c0125",
-    "AcquisitionTime": "2026-12-14T08:59:11.962151815Z",
+    "ID": "8ad0472e-cba7-482c-aea8-1fb0499f3670",
+    "AcquisitionTime": "2026-12-14T09:25:35.222640334Z",
     "IsForced": false,
     "User": "tester@databricks.com"
    },
@@ -83,9 +87,9 @@
    "path": "/api/2.0/workspace/get-status?path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeploy.lock&return_export_info=true",
    "status": 200,
    "response": {
-    "created_at": 1797238751964,
-    "modified_at": 1797238751964,
-    "object_id": 4000000000001128,
+    "created_at": 1797240335225,
+    "modified_at": 1797240335225,
+    "object_id": 4000000000001534,
     "object_type": "FILE",
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock"
    }
@@ -93,10 +97,11 @@
   {
    "method": "GET",
    "path": "/api/2.0/workspace/export?direct_download=true&path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeploy.lock",
+   "content_type": "application/json",
    "status": 200,
    "response": {
-    "ID": "e771e5d8-d945-42c2-9116-77a67c6c0125",
-    "AcquisitionTime": "2026-12-14T08:59:11.962151815Z",
+    "ID": "8ad0472e-cba7-482c-aea8-1fb0499f3670",
+    "AcquisitionTime": "2026-12-14T09:25:35.222640334Z",
     "IsForced": false,
     "User": "tester@databricks.com"
    }
@@ -104,6 +109,7 @@
   {
    "method": "POST",
    "path": "/api/2.0/workspace/delete",
+   "content_type": "application/json",
    "body": {
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal",
     "recursive": true
@@ -117,6 +123,7 @@
   {
    "method": "POST",
    "path": "/api/2.0/workspace/mkdirs",
+   "content_type": "application/json",
    "body": {
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/artifacts/.internal"
    },
@@ -133,6 +140,7 @@
   {
    "method": "POST",
    "path": "/api/2.0/workspace/mkdirs",
+   "content_type": "application/json",
    "body": {
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
    },
@@ -143,7 +151,7 @@
    "path": "/api/2.0/workspace/get-status?path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles",
    "status": 200,
    "response": {
-    "object_id": 4000000000001131,
+    "object_id": 4000000000001537,
     "object_type": "DIRECTORY",
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/files"
    }
@@ -151,29 +159,10 @@
   {
    "method": "POST",
    "path": "/api/2.0/workspace/mkdirs",
+   "content_type": "application/json",
    "body": {
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/files/app"
    },
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fthumbnail.png?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fjob_pydabs_10_tasks.py?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2FLOG.config?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fjob_pydabs_1000_tasks.py?overwrite=true",
    "status": 200
   },
   {
@@ -183,37 +172,7 @@
   },
   {
    "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fjob_run.py?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
    "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Falert.dbalert.json?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fdashboard.lvdash.json?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fapp%2Fapp.py?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fdatabricks.yml?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2FLOG.deploy.293?overwrite=true",
-   "status": 200
-  },
-  {
-   "method": "POST",
-   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fapp%2Fapp.yaml?overwrite=true",
    "status": 200
   },
   {
@@ -223,19 +182,85 @@
   },
   {
    "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2FLOG.config?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fdatabricks.yml?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fapp%2Fapp.py?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2FLOG.deploy.293?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fjob_pydabs_1000_tasks.py?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fjob_run.py?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fthumbnail.png?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fapp%2Fapp.yaml?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fdashboard.lvdash.json?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
+   "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Ffiles%2Fjob_pydabs_10_tasks.py?overwrite=true",
+   "status": 200
+  },
+  {
+   "method": "POST",
    "path": "/api/2.0/workspace-files/import-file/Workspace%2FUsers%2Ftester@databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeployment.json?overwrite=true",
    "body": {
     "version": 1,
     "seq": 1,
     "cli_version": "0.293.0",
-    "timestamp": "2026-12-14T08:59:13.011787466Z",
+    "timestamp": "2026-12-14T09:25:36.294885902Z",
     "files": [
+     {
+      "local_path": "LOG.deploy.293",
+      "is_notebook": false
+     },
+     {
+      "local_path": "alert.dbalert.json",
+      "is_notebook": false
+     },
+     {
+      "local_path": "app/app.py",
+      "is_notebook": false
+     },
+     {
+      "local_path": "databricks.yml",
+      "is_notebook": false
+     },
      {
       "local_path": "job_pydabs_10_tasks.py",
       "is_notebook": false
      },
      {
-      "local_path": "pipeline.py",
+      "local_path": "thumbnail.png",
       "is_notebook": false
      },
      {
@@ -255,7 +280,7 @@
       "is_notebook": false
      },
      {
-      "local_path": "thumbnail.png",
+      "local_path": "pipeline.py",
       "is_notebook": false
      },
      {
@@ -265,31 +290,16 @@
      {
       "local_path": "LOG.cp",
       "is_notebook": false
-     },
-     {
-      "local_path": "LOG.deploy.293",
-      "is_notebook": false
-     },
-     {
-      "local_path": "alert.dbalert.json",
-      "is_notebook": false
-     },
-     {
-      "local_path": "app/app.py",
-      "is_notebook": false
-     },
-     {
-      "local_path": "databricks.yml",
-      "is_notebook": false
      }
     ],
-    "id": "900e9e8c-a7f5-4bf0-824e-394c4069a98f"
+    "id": "2d030a40-e204-4d87-945a-2c91395f37f2"
    },
    "status": 200
   },
   {
    "method": "POST",
    "path": "/api/2.1/clusters/create",
+   "content_type": "application/json",
    "body": {
     "apply_policy_default_values": true,
     "autotermination_minutes": 60,
@@ -300,7 +310,7 @@
    },
    "status": 200,
    "response": {
-    "cluster_id": "7a161209-3e6e-6904-7a16-12093e6e6a24"
+    "cluster_id": "7a161379-e0e6-e4c1-7a16-1379e0e6e5fd"
    }
   },
   {
@@ -309,11 +319,11 @@
    "body": {
     "state_version": 1,
     "cli_version": "0.293.0",
-    "lineage": "6ee051c6-55cc-4b62-bc23-83e545352ff3",
+    "lineage": "f6458012-4c42-4f34-833a-73680e5eda64",
     "serial": 1,
     "state": {
      "resources.clusters.foo": {
-      "__id__": "7a161209-3e6e-6904-7a16-12093e6e6a24",
+      "__id__": "7a161379-e0e6-e4c1-7a16-1379e0e6e5fd",
       "state": {
        "apply_policy_default_values": true,
        "autotermination_minutes": 60,
@@ -357,9 +367,9 @@
    "path": "/api/2.0/workspace/get-status?path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeploy.lock&return_export_info=true",
    "status": 200,
    "response": {
-    "created_at": 1797238751964,
-    "modified_at": 1797238751964,
-    "object_id": 4000000000001128,
+    "created_at": 1797240335225,
+    "modified_at": 1797240335225,
+    "object_id": 4000000000001534,
     "object_type": "FILE",
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock"
    }
@@ -369,9 +379,9 @@
    "path": "/api/2.0/workspace/get-status?path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeploy.lock&return_export_info=true",
    "status": 200,
    "response": {
-    "created_at": 1797238751964,
-    "modified_at": 1797238751964,
-    "object_id": 4000000000001128,
+    "created_at": 1797240335225,
+    "modified_at": 1797240335225,
+    "object_id": 4000000000001534,
     "object_type": "FILE",
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock"
    }
@@ -379,10 +389,11 @@
   {
    "method": "GET",
    "path": "/api/2.0/workspace/export?direct_download=true&path=%2FWorkspace%2FUsers%2Ftester%40databricks.com%2F.bundle%2Ftest-bundle-[UNIQUE_NAME]%2Fdefault%2Fstate%2Fdeploy.lock",
+   "content_type": "application/json",
    "status": 200,
    "response": {
-    "ID": "e771e5d8-d945-42c2-9116-77a67c6c0125",
-    "AcquisitionTime": "2026-12-14T08:59:11.962151815Z",
+    "ID": "8ad0472e-cba7-482c-aea8-1fb0499f3670",
+    "AcquisitionTime": "2026-12-14T09:25:35.222640334Z",
     "IsForced": false,
     "User": "tester@databricks.com"
    }
@@ -390,6 +401,7 @@
   {
    "method": "POST",
    "path": "/api/2.0/workspace/delete",
+   "content_type": "application/json",
    "body": {
     "path": "/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/state/deploy.lock"
    },
@@ -398,8 +410,8 @@
  ],
  "local": {
   ".databricks/.gitignore": "*\n",
-  ".databricks/bundle/default/deployment.json": "{\"version\":1,\"seq\":1,\"cli_version\":\"0.293.0\",\"timestamp\":\"2026-12-14T08:59:13.011787466Z\",\"files\":[{\"local_path\":\"job_pydabs_10_tasks.py\",\"is_notebook\":false},{\"local_path\":\"pipeline.py\",\"is_notebook\":false},{\"local_path\":\"app/app.yaml\",\"is_notebook\":false},{\"local_path\":\"dashboard.lvdash.json\",\"is_notebook\":false},{\"local_path\":\"job_pydabs_1000_tasks.py\",\"is_notebook\":false},{\"local_path\":\"job_run.py\",\"is_notebook\":false},{\"local_path\":\"thumbnail.png\",\"is_notebook\":false},{\"local_path\":\"LOG.config\",\"is_notebook\":false},{\"local_path\":\"LOG.cp\",\"is_notebook\":false},{\"local_path\":\"LOG.deploy.293\",\"is_notebook\":false},{\"local_path\":\"alert.dbalert.json\",\"is_notebook\":false},{\"local_path\":\"app/app.py\",\"is_notebook\":false},{\"local_path\":\"databricks.yml\",\"is_notebook\":false}],\"id\":\"900e9e8c-a7f5-4bf0-824e-394c4069a98f\"}",
-  ".databricks/bundle/default/resources.json": "{\n \"state_version\": 1,\n \"cli_version\": \"0.293.0\",\n \"lineage\": \"6ee051c6-55cc-4b62-bc23-83e545352ff3\",\n \"serial\": 1,\n \"state\": {\n  \"resources.clusters.foo\": {\n   \"__id__\": \"7a161209-3e6e-6904-7a16-12093e6e6a24\",\n   \"state\": {\n    \"apply_policy_default_values\": true,\n    \"autotermination_minutes\": 60,\n    \"cluster_name\": \"test-cluster-[UNIQUE_NAME]\",\n    \"instance_pool_id\": \"0123-456789-pool0\",\n    \"num_workers\": 1,\n    \"spark_version\": \"13.3.x-scala2.12\"\n   }\n  }\n }\n}",
-  ".databricks/bundle/default/sync-snapshots/01341b4aa138c243.json": "{\n  \"version\": \"v1\",\n  \"host\": \"[DATABRICKS_URL]\",\n  \"remote_path\": \"/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/files\",\n  \"last_modified_times\": {\n    \"LOG.config\": \"2026-12-14T08:59:11.855746009Z\",\n    \"LOG.cp\": \"2026-12-14T08:59:11.837018734Z\",\n    \"LOG.deploy.293\": \"2026-12-14T08:59:11.968019522Z\",\n    \"alert.dbalert.json\": \"2026-12-14T08:59:11.838490857Z\",\n    \"app/app.py\": \"2026-12-14T08:59:11.838422048Z\",\n    \"app/app.yaml\": \"2026-12-14T08:59:11.838466545Z\",\n    \"dashboard.lvdash.json\": \"2026-12-14T08:59:11.838510154Z\",\n    \"databricks.yml\": \"2026-12-14T08:59:11.852018824Z\",\n    \"job_pydabs_1000_tasks.py\": \"2026-12-14T08:59:11.838529443Z\",\n    \"job_pydabs_10_tasks.py\": \"2026-12-14T08:59:11.838546748Z\",\n    \"job_run.py\": \"2026-12-14T08:59:11.838566005Z\",\n    \"pipeline.py\": \"2026-12-14T08:59:11.838585827Z\",\n    \"thumbnail.png\": \"2026-12-14T08:59:11.838605932Z\"\n  },\n  \"local_to_remote_names\": {\n    \"LOG.config\": \"LOG.config\",\n    \"LOG.cp\": \"LOG.cp\",\n    \"LOG.deploy.293\": \"LOG.deploy.293\",\n    \"alert.dbalert.json\": \"alert.dbalert.json\",\n    \"app/app.py\": \"app/app.py\",\n    \"app/app.yaml\": \"app/app.yaml\",\n    \"dashboard.lvdash.json\": \"dashboard.lvdash.json\",\n    \"databricks.yml\": \"databricks.yml\",\n    \"job_pydabs_1000_tasks.py\": \"job_pydabs_1000_tasks.py\",\n    \"job_pydabs_10_tasks.py\": \"job_pydabs_10_tasks.py\",\n    \"job_run.py\": \"job_run.py\",\n    \"pipeline.py\": \"pipeline.py\",\n    \"thumbnail.png\": \"thumbnail.png\"\n  },\n  \"remote_to_local_names\": {\n    \"LOG.config\": \"LOG.config\",\n    \"LOG.cp\": \"LOG.cp\",\n    \"LOG.deploy.293\": \"LOG.deploy.293\",\n    \"alert.dbalert.json\": \"alert.dbalert.json\",\n    \"app/app.py\": \"app/app.py\",\n    \"app/app.yaml\": \"app/app.yaml\",\n    \"dashboard.lvdash.json\": \"dashboard.lvdash.json\",\n    \"databricks.yml\": \"databricks.yml\",\n    \"job_pydabs_1000_tasks.py\": \"job_pydabs_1000_tasks.py\",\n    \"job_pydabs_10_tasks.py\": \"job_pydabs_10_tasks.py\",\n    \"job_run.py\": \"job_run.py\",\n    \"pipeline.py\": \"pipeline.py\",\n    \"thumbnail.png\": \"thumbnail.png\"\n  }\n}"
+  ".databricks/bundle/default/deployment.json": "{\"version\":1,\"seq\":1,\"cli_version\":\"0.293.0\",\"timestamp\":\"2026-12-14T09:25:36.294885902Z\",\"files\":[{\"local_path\":\"LOG.deploy.293\",\"is_notebook\":false},{\"local_path\":\"alert.dbalert.json\",\"is_notebook\":false},{\"local_path\":\"app/app.py\",\"is_notebook\":false},{\"local_path\":\"databricks.yml\",\"is_notebook\":false},{\"local_path\":\"job_pydabs_10_tasks.py\",\"is_notebook\":false},{\"local_path\":\"thumbnail.png\",\"is_notebook\":false},{\"local_path\":\"app/app.yaml\",\"is_notebook\":false},{\"local_path\":\"dashboard.lvdash.json\",\"is_notebook\":false},{\"local_path\":\"job_pydabs_1000_tasks.py\",\"is_notebook\":false},{\"local_path\":\"job_run.py\",\"is_notebook\":false},{\"local_path\":\"pipeline.py\",\"is_notebook\":false},{\"local_path\":\"LOG.config\",\"is_notebook\":false},{\"local_path\":\"LOG.cp\",\"is_notebook\":false}],\"id\":\"2d030a40-e204-4d87-945a-2c91395f37f2\"}",
+  ".databricks/bundle/default/resources.json": "{\n \"state_version\": 1,\n \"cli_version\": \"0.293.0\",\n \"lineage\": \"f6458012-4c42-4f34-833a-73680e5eda64\",\n \"serial\": 1,\n \"state\": {\n  \"resources.clusters.foo\": {\n   \"__id__\": \"7a161379-e0e6-e4c1-7a16-1379e0e6e5fd\",\n   \"state\": {\n    \"apply_policy_default_values\": true,\n    \"autotermination_minutes\": 60,\n    \"cluster_name\": \"test-cluster-[UNIQUE_NAME]\",\n    \"instance_pool_id\": \"0123-456789-pool0\",\n    \"num_workers\": 1,\n    \"spark_version\": \"13.3.x-scala2.12\"\n   }\n  }\n }\n}",
+  ".databricks/bundle/default/sync-snapshots/dc9b768e829d4890.json": "{\n  \"version\": \"v1\",\n  \"host\": \"[DATABRICKS_URL]\",\n  \"remote_path\": \"/Workspace/Users/tester@databricks.com/.bundle/test-bundle-[UNIQUE_NAME]/default/files\",\n  \"last_modified_times\": {\n    \"LOG.config\": \"2026-12-14T09:25:35.080075559Z\",\n    \"LOG.cp\": \"2026-12-14T09:25:35.055325726Z\",\n    \"LOG.deploy.293\": \"2026-12-14T09:25:35.232327198Z\",\n    \"alert.dbalert.json\": \"2026-12-14T09:25:35.057921957Z\",\n    \"app/app.py\": \"2026-12-14T09:25:35.057826319Z\",\n    \"app/app.yaml\": \"2026-12-14T09:25:35.057882161Z\",\n    \"dashboard.lvdash.json\": \"2026-12-14T09:25:35.057947653Z\",\n    \"databricks.yml\": \"2026-12-14T09:25:35.074325834Z\",\n    \"job_pydabs_1000_tasks.py\": \"2026-12-14T09:25:35.057973547Z\",\n    \"job_pydabs_10_tasks.py\": \"2026-12-14T09:25:35.05799801Z\",\n    \"job_run.py\": \"2026-12-14T09:25:35.058024324Z\",\n    \"pipeline.py\": \"2026-12-14T09:25:35.058048752Z\",\n    \"thumbnail.png\": \"2026-12-14T09:25:35.058073412Z\"\n  },\n  \"local_to_remote_names\": {\n    \"LOG.config\": \"LOG.config\",\n    \"LOG.cp\": \"LOG.cp\",\n    \"LOG.deploy.293\": \"LOG.deploy.293\",\n    \"alert.dbalert.json\": \"alert.dbalert.json\",\n    \"app/app.py\": \"app/app.py\",\n    \"app/app.yaml\": \"app/app.yaml\",\n    \"dashboard.lvdash.json\": \"dashboard.lvdash.json\",\n    \"databricks.yml\": \"databricks.yml\",\n    \"job_pydabs_1000_tasks.py\": \"job_pydabs_1000_tasks.py\",\n    \"job_pydabs_10_tasks.py\": \"job_pydabs_10_tasks.py\",\n    \"job_run.py\": \"job_run.py\",\n    \"pipeline.py\": \"pipeline.py\",\n    \"thumbnail.png\": \"thumbnail.png\"\n  },\n  \"remote_to_local_names\": {\n    \"LOG.config\": \"LOG.config\",\n    \"LOG.cp\": \"LOG.cp\",\n    \"LOG.deploy.293\": \"LOG.deploy.293\",\n    \"alert.dbalert.json\": \"alert.dbalert.json\",\n    \"app/app.py\": \"app/app.py\",\n    \"app/app.yaml\": \"app/app.yaml\",\n    \"dashboard.lvdash.json\": \"dashboard.lvdash.json\",\n    \"databricks.yml\": \"databricks.yml\",\n    \"job_pydabs_1000_tasks.py\": \"job_pydabs_1000_tasks.py\",\n    \"job_pydabs_10_tasks.py\": \"job_pydabs_10_tasks.py\",\n    \"job_run.py\": \"job_run.py\",\n    \"pipeline.py\": \"pipeline.py\",\n    \"thumbnail.png\": \"thumbnail.png\"\n  }\n}"
  }
 }

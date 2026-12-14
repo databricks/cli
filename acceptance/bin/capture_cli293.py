@@ -27,8 +27,8 @@ from replay_cli293 import (
     HOST,
     UNIQUE_NAME,
     bundle_files,
+    deploy_inputs,
     find_snapshot,
-    input_hashes,
     is_file_upload,
     synced_files,
     walk_local_state,
@@ -78,6 +78,8 @@ class Recorder(http.server.BaseHTTPRequestHandler):
         # so arrival order is an order the replay can issue them in one by one.
         with RECORDS_LOCK:
             record = {"method": self.command, "path": self.path}
+            if self.headers.get("Content-Type"):
+                record["content_type"] = self.headers["Content-Type"]
             if not self.path.startswith(SKIP_PATHS):
                 RECORDS.append(record)
         data = self.read_body()
@@ -88,6 +90,10 @@ class Recorder(http.server.BaseHTTPRequestHandler):
                 status, resp_headers, resp_data = resp.status, resp.headers, resp.read()
         except urllib.error.HTTPError as e:
             status, resp_headers, resp_data = e.code, e.headers, e.read()
+        except OSError as e:
+            # The deploy may retry and succeed, but this record could not be replayed; fail the capture.
+            record["proxy_error"] = str(e)
+            status, resp_headers, resp_data = 502, {}, str(e).encode()
 
         record.update(decode_body(data))
         record["status"] = status
@@ -101,7 +107,8 @@ class Recorder(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", resp_headers["Content-Type"])
         self.send_header("Content-Length", str(len(resp_data)))
         self.end_headers()
-        self.wfile.write(resp_data)
+        if self.command != "HEAD":
+            self.wfile.write(resp_data)
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = handle_one
 
@@ -121,7 +128,20 @@ def main():
     if returncode != 0:
         sys.exit(returncode)
 
+    failed = [f"{r['method']} {r['path']}: {r['proxy_error']}" for r in RECORDS if "proxy_error" in r]
+    if failed:
+        sys.exit("capture_cli293.py: the proxy could not forward:\n" + "\n".join(failed))
+
     local = walk_local_state()
+    # The fixture stands for v0.293.0; make sure CMD was that binary.
+    # deployment.json is always written; resources.json only when the deploy has resources v0.293.0 knows.
+    versions = {
+        json.loads(text)["cli_version"]
+        for path, text in local.items()
+        if path.endswith(("/deployment.json", "/resources.json"))
+    }
+    if versions != {"0.293.0"}:
+        sys.exit(f"capture_cli293.py: expected state written by v0.293.0, got {versions}")
     synced = synced_files(local)
     # replay_cli293.py finds the inputs by walking the directory; that has to be the set the deploy synced.
     if sorted(synced) != sorted(bundle_files()):
@@ -133,13 +153,14 @@ def main():
             for key in ("body", "raw_body", "body_base64"):
                 record.pop(key, None)
     fixture = {
-        "inputs": input_hashes(synced),
+        "inputs": deploy_inputs(synced),
         "requests": RECORDS,
         "local": local,
     }
     text = json.dumps(fixture, indent=1, sort_keys=False) + "\n"
     # The CLI saw the proxy as its host, the requests went to the workspace; both are the run's host.
-    for host in (proxy, HOST):
+    # Longer first: one may be a prefix of the other (port 4000 vs 40001).
+    for host in sorted((proxy, HOST), key=len, reverse=True):
         text = text.replace(host, "[DATABRICKS_URL]")
     # UNIQUE_NAME is a long random per-run token, so a plain replace is safe.
     text = text.replace(UNIQUE_NAME, "[UNIQUE_NAME]")
