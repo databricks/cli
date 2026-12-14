@@ -185,24 +185,11 @@ func newTableModel[R any, C tableCols](r *cmdio.Renderer, source tableSource[R, 
 	}
 }
 
-// listModel is the `air list` table: the shared table over Jobs runs. fetcher
-// is what its source pages older runs from, and is nil for a fixed, non-paging
-// table (e.g. in tests).
-type listModel struct {
-	tableModel[listRow, listCols]
-	fetcher *runFetcher
-}
+// listModel is the `air list` table: the shared table over Jobs runs.
+type listModel = tableModel[listRow, listCols]
 
 func newListModel(r *cmdio.Renderer, f *runFetcher, rows []listRow, links bool) listModel {
-	source := runsSource{styles: newListStyles(r), fetcher: f, links: links}
-	return listModel{tableModel: newTableModel(r, source, rows), fetcher: f}
-}
-
-// Update keeps the program's model a listModel across updates.
-func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
-	m.tableModel, cmd = m.update(msg)
-	return m, cmd
+	return newTableModel(r, runsSource{styles: newListStyles(r), fetcher: f, links: links}, rows)
 }
 
 func (m tableModel[R, C]) Init() tea.Cmd { return nil }
@@ -252,10 +239,7 @@ func (m tableModel[R, C]) visibleCount() int {
 	return max(1, n)
 }
 
-func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) { return m.update(msg) }
-
-// update is Update with the model's own type, for a model that embeds the table.
-func (m tableModel[R, C]) update(msg tea.Msg) (tableModel[R, C], tea.Cmd) {
+func (m tableModel[R, C]) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
@@ -336,13 +320,13 @@ func (m tableModel[R, C]) update(msg tea.Msg) (tableModel[R, C], tea.Cmd) {
 				m.cursor++
 			}
 		case "right":
-			m.cursor = min(m.cursor+m.visibleCount(), len(m.rows)-1)
+			m.cursor = max(min(m.cursor+m.visibleCount(), len(m.rows)-1), 0)
 		case "left":
 			m.cursor = max(m.cursor-m.visibleCount(), 0)
 		case "home", "g":
 			m.cursor = 0
 		case "end", "G":
-			m.cursor = len(m.rows) - 1
+			m.cursor = max(len(m.rows)-1, 0)
 		default:
 			// Every other key belongs to the source, as an action on the selected row.
 			if len(m.rows) > 0 {

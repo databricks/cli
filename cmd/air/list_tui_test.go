@@ -140,13 +140,14 @@ func TestListModelMoreRowsEmptyKeepsPaging(t *testing.T) {
 	r, _ := cmdio.NewRenderer(cmdio.MockDiscard(t.Context()), io.Discard)
 
 	// An empty page while more runs remain re-fetches; once exhausted it stops.
-	m := newListModel(r, &runFetcher{}, testListRows(), false)
+	f := &runFetcher{}
+	m := newListModel(r, f, testListRows(), false)
 	m.loading = true
 	next, cmd := m.Update(moreRowsMsg{})
 	m = next.(listModel)
 	assert.NotNil(t, cmd, "empty page with more to scan keeps paging")
 
-	m.fetcher.exhausted = true
+	f.exhausted = true
 	m.loading = true
 	_, cmd = m.Update(moreRowsMsg{})
 	assert.Nil(t, cmd, "empty page stops once the fetcher is exhausted")

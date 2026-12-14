@@ -260,3 +260,26 @@ func TestTableModelPagesFromTheSource(t *testing.T) {
 	assert.Equal(t, "nb-41c", m.rows[2].run)
 	assert.Contains(t, plainViewLines(m.render())[3], "nb-41c  notebook")
 }
+
+func TestTableModelCursorStaysOnARowWhenRowsArriveLater(t *testing.T) {
+	// The table starts empty and its rows arrive with the first page.
+	rows := testPoolRows()
+	m, fetch := updatePoolModel(t, newTestPoolModel(t, nil, rows), tea.WindowSizeMsg{Width: 200, Height: 24})
+	require.NotNil(t, fetch)
+
+	// While the page loads, no key may move the cursor off the empty table.
+	for _, key := range []string{"end", "right", "left", "home", "up", "down"} {
+		m, _ = updatePoolModel(t, m, teainput.Press(key))
+		assert.Equal(t, 0, m.cursor, key)
+	}
+	m, _ = updatePoolModel(t, m, teainput.Type("G"))
+	assert.Equal(t, 0, m.cursor, "G")
+
+	// Once the rows are in, the cursor is on the first one and its keys work.
+	m, _ = updatePoolModel(t, m, fetch())
+	require.Len(t, m.rows, 4)
+	assert.True(t, strings.HasPrefix(plainViewLines(m.render())[1], "▸  -    8841"))
+	m, cmd := updatePoolModel(t, m, teainput.Type("i"))
+	assert.Equal(t, modeDetail, m.mode)
+	assert.NotNil(t, cmd)
+}
