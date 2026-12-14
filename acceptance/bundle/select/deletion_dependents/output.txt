@@ -7,10 +7,10 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-deldep-[UNI
 Created jobs.consumer
 Created jobs.keep
 Created jobs.producer
-Files: 4 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
->>> [CLI] bundle plan --select jobs.producer
+>>> [CLI] bundle plan -q --select jobs.producer
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 
@@ -26,11 +26,11 @@ Error: plan.json: cannot delete jobs.producer: jobs.consumer still references it
 
 >>> print_requests.py --sort //jobs/delete --keep
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Error: cannot plan resources.jobs.consumer: ${resources.jobs.producer.id} refers to resources.jobs.producer, which was removed from the bundle configuration and is planned for deletion; remove the reference, remove resources.jobs.consumer too, or add resources.jobs.producer back to the configuration
 
 
->>> [CLI] bundle plan --select jobs.producer
+>>> [CLI] bundle plan -q --select jobs.producer
 delete jobs.consumer
 delete jobs.producer
 
@@ -61,7 +61,7 @@ Resources: 0 created, 0 changed, 2 deleted, 0 unchanged, 1 not selected
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Destroy
