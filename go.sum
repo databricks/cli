@@ -79,8 +79,8 @@ github.com/databricks/sdk-go/jobs v0.22.0 h1:4plZ+/WHXGedYw7hgEXP6ylLYR1CoIokjaC
 github.com/databricks/sdk-go/jobs v0.22.0/go.mod h1:vV886y/FBK7TJ0QTUdDPsYi8fGM4XOm2v0zcY7OPP4s=
 github.com/databricks/sdk-go/options v0.4.0 h1:3cpUkjXHchODGNGMUTb5UbOTMslXT3xCui1h4Yoqk0w=
 github.com/databricks/sdk-go/options v0.4.0/go.mod h1:9KKoUNykV0Ig5g/DLNx/GREmkAMDxrmY+YMXtFS6ZXg=
-github.com/databricks/sdk-go/pipelines v0.19.0 h1:gN99x4eU51Lu4dq/SLGVgY1Je8ZP+anOXdkwjCXbAoo=
-github.com/databricks/sdk-go/pipelines v0.19.0/go.mod h1:5oaPidAncdFL2nFm2y9xvTlSDsv857CmxKKEPy0W8g0=
+github.com/databricks/sdk-go/pipelines v0.18.0 h1:GocPh/kGpfDu+y8LWmYdUT662m1a7C4aplU/yXBs4gY=
+github.com/databricks/sdk-go/pipelines v0.18.0/go.mod h1:5oaPidAncdFL2nFm2y9xvTlSDsv857CmxKKEPy0W8g0=
 github.com/databricks/sdk-go/postgres v0.18.0 h1:MzDslB71LhhUvjgbiCzNN8Q8ZdSnhJyguPZWblZNOck=
 github.com/databricks/sdk-go/postgres v0.18.0/go.mod h1:PdrS60fq4bi26LYAv0FtY0pZ0QAfqayHhCaAY6ErzFs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
