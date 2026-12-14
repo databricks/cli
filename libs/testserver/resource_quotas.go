@@ -21,7 +21,8 @@ const (
 )
 
 // resourceQuotas returns every quota of the metastore: its catalog quota, then the schema
-// quota of each catalog. Callers must hold the workspace lock.
+// quota of each catalog. Each quota force-sends its count, so that a count of 0 is printed
+// rather than left out. Callers must hold the workspace lock.
 func (s *FakeWorkspace) resourceQuotas(refreshedAt int64) []catalog.QuotaInfo {
 	quotas := []catalog.QuotaInfo{{
 		ParentSecurableType: catalog.SecurableTypeMetastore,

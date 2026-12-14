@@ -113,8 +113,24 @@ func (s *Server) activationWorkspace(token string) *FakeWorkspace {
 	return nil
 }
 
+// activationToken returns the token of the activation link that a request names, by its token
+// or by the whole link, which ends in "?<token>". The classic SDK sends a link unescaped in the
+// path and then appends "?" and its own query, so the token starts the query string. The
+// backend is assumed to read such a link the same way.
+func activationToken(req Request) string {
+	value := req.Vars["activation_url"]
+	if _, token, ok := strings.Cut(value, "?"); ok {
+		return token
+	}
+	if strings.Contains(value, "/") && req.URL.RawQuery != "" {
+		token, _, _ := strings.Cut(req.URL.RawQuery, "?")
+		return token
+	}
+	return value
+}
+
 func (s *Server) RecipientActivationUrlInfo(req Request) Response {
-	token := req.Vars["activation_url"]
+	token := activationToken(req)
 	if s.activationWorkspace(token) == nil {
 		return activationTokenNotFound(token)
 	}
@@ -122,7 +138,7 @@ func (s *Server) RecipientActivationUrlInfo(req Request) Response {
 }
 
 func (s *Server) RecipientRetrieveToken(req Request) Response {
-	token := req.Vars["activation_url"]
+	token := activationToken(req)
 	workspace := s.activationWorkspace(token)
 	if workspace == nil {
 		return activationTokenNotFound(token)
@@ -228,6 +244,9 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 func (s *FakeWorkspace) RecipientFederationPolicyGet(req Request) Response {
 	defer s.LockUnlock()()
 
+	if _, ok := s.Recipients[req.Vars["recipient_name"]]; !ok {
+		return recipientDoesNotExist(req.Vars["recipient_name"])
+	}
 	policy, ok := s.RecipientFederationPolicies[federationPolicyKey(req.Vars["recipient_name"], req.Vars["name"])]
 	if !ok {
 		return federationPolicyDoesNotExist(req.Vars["name"])
@@ -262,6 +281,9 @@ func (s *FakeWorkspace) RecipientFederationPolicyList(req Request) Response {
 func (s *FakeWorkspace) RecipientFederationPolicyDelete(req Request) Response {
 	defer s.LockUnlock()()
 
+	if _, ok := s.Recipients[req.Vars["recipient_name"]]; !ok {
+		return recipientDoesNotExist(req.Vars["recipient_name"])
+	}
 	key := federationPolicyKey(req.Vars["recipient_name"], req.Vars["name"])
 	if _, ok := s.RecipientFederationPolicies[key]; !ok {
 		return federationPolicyDoesNotExist(req.Vars["name"])

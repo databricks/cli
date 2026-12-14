@@ -264,6 +264,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.0/policies/clusters/enforce-compliance", func(req Request) any {
 		return req.Workspace.ClusterComplianceEnforce(req)
 	})
+	server.Handle("POST", "/api/2.0/policies/clusters:cancelPendingClusterEnforcement", func(req Request) any {
+		return req.Workspace.ClusterComplianceCancelPending(req)
+	})
 
 	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 
@@ -1429,10 +1432,11 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.1/unity-catalog/recipients", func(req Request) any {
 		return req.Workspace.RecipientCreate(req)
 	})
-	server.Handle("GET", "/api/2.1/unity-catalog/public/data_sharing_activation_info/{activation_url}", func(req Request) any {
+	// The activation link can be given whole, so it can span several path segments.
+	server.Handle("GET", "/api/2.1/unity-catalog/public/data_sharing_activation_info/{activation_url...}", func(req Request) any {
 		return server.RecipientActivationUrlInfo(req)
 	})
-	server.Handle("GET", "/api/2.1/unity-catalog/public/data_sharing_activation/{activation_url}", func(req Request) any {
+	server.Handle("GET", "/api/2.1/unity-catalog/public/data_sharing_activation/{activation_url...}", func(req Request) any {
 		return server.RecipientRetrieveToken(req)
 	})
 	server.Handle("POST", "/api/2.0/data-sharing/recipients/{recipient_name}/federation-policies", func(req Request) any {

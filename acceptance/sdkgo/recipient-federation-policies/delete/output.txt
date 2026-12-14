@@ -6,6 +6,11 @@
 >>> musterr [CLI] recipient-federation-policies delete oidc m2m
 Error: Federation policy 'm2m' does not exist.
 
+=== a recipient that doesn't exist
+
+>>> musterr [CLI] recipient-federation-policies delete missing m2m
+Error: Recipient 'missing' does not exist.
+
 === Recorded requests
 
 >>> print_requests.py --get //data-sharing
@@ -16,4 +21,8 @@ Error: Federation policy 'm2m' does not exist.
 {
   "method": "DELETE",
   "path": "/api/2.0/data-sharing/recipients/oidc/federation-policies/m2m"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/data-sharing/recipients/missing/federation-policies/m2m"
 }

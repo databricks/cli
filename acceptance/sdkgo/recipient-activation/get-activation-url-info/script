@@ -3,6 +3,11 @@ rm -f "$OUT_REQUESTS"
 
 trace $CLI recipient-activation get-activation-url-info $ACTIVATION_TOKEN
 
+title "the activation URL, which the command takes as well as its token"
+# The recorded path shows the link's "//" as "/", since the fake's router redirects a path
+# that isn't clean and records the request it was redirected to.
+trace $CLI recipient-activation get-activation-url-info "$ACTIVATION_URL"
+
 title "a token that names no activation link"
 trace musterr $CLI recipient-activation get-activation-url-info unknown-token
 

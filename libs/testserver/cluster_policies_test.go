@@ -24,10 +24,16 @@ const testAutoscalePolicyDefinition = `{
 	"autoscale.min_workers": {"type": "fixed", "value": 1}
 }`
 
+// A map attribute's key can hold dots, and a policy can give its string value as a number.
+const testDottedKeyPolicyDefinition = `{
+	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 200}
+}`
+
 func policyWorkspace() *FakeWorkspace {
 	return &FakeWorkspace{ClusterPolicies: map[string]compute.Policy{
 		"p1":        {PolicyId: "p1", Definition: testPolicyDefinition},
 		"autoscale": {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
+		"dotted":    {PolicyId: "dotted", Definition: testDottedKeyPolicyDefinition},
 	}}
 }
 
@@ -79,6 +85,18 @@ func TestApplyClusterPolicy(t *testing.T) {
 			policyID: "p1",
 			spec:     compute.ClusterSpec{PolicyId: "p1", CustomTags: map[string]string{"Fixed": "mine"}},
 			wantErr:  `Validation failed for custom_tags, Fixed must be f (is "mine")`,
+		},
+		{
+			name:     "a fixed map entry whose key holds dots fills the entry as a string",
+			policyID: "dotted",
+			spec:     compute.ClusterSpec{PolicyId: "dotted"},
+			want:     `{"policy_id":"dotted","spark_conf":{"spark.sql.shuffle.partitions":"200"}}`,
+		},
+		{
+			name:     "a map entry whose key holds dots contradicting a fixed element is rejected",
+			policyID: "dotted",
+			spec:     compute.ClusterSpec{PolicyId: "dotted", SparkConf: map[string]string{"spark.sql.shuffle.partitions": "8"}},
+			wantErr:  `Validation failed for spark_conf, spark.sql.shuffle.partitions must be 200 (is "8")`,
 		},
 		{
 			name:     "fixed autoscale fills a spec that sets neither num_workers nor autoscale",
