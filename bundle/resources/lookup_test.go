@@ -68,6 +68,31 @@ func TestLookup_MultipleFound(t *testing.T) {
 	assert.ErrorContains(t, err, `multiple resources with key "foo" found`)
 }
 
+// The deploy registers the files node under the key "bundle", which a user resource may share.
+func TestLookup_SkipsInternalResources(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Jobs: map[string]*resources.Job{
+					resources.FilesResourceKey: {
+						JobSettings: jobs.JobSettings{Name: "Bundle job"},
+					},
+				},
+				Files: map[string]*resources.Files{
+					resources.FilesResourceKey: {RemotePath: "/Workspace/files"},
+				},
+			},
+		},
+	}
+
+	out, err := Lookup(b, resources.FilesResourceKey)
+	require.NoError(t, err)
+	assert.Equal(t, "jobs."+resources.FilesResourceKey, out.KeyWithType)
+
+	_, keyWithType := References(b)
+	assert.NotContains(t, keyWithType, "internal_files."+resources.FilesResourceKey)
+}
+
 func TestLookup_Nominal(t *testing.T) {
 	b := &bundle.Bundle{
 		Config: config.Root{

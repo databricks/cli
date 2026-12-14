@@ -1,3 +1,6 @@
+# The plans go under .databricks, which sync skips, so they don't change the deployed files.
+mkdir -p .databricks
+
 cleanup() {
     trace $CLI bundle destroy --auto-approve
     rm -f "$OUT_REQUESTS"
@@ -15,10 +18,10 @@ title "redeploy re-fires with unchanged config"
 trace $CLI bundle plan -q
 # Save the plan so the READPLAN=1 variant deploys the fingerprint minted here.
 # The deploys are not traced: readplanarg makes the command line differ per variant.
-$CLI bundle plan -o json > tmp.plan.json
-trace jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
+$CLI bundle plan -o json > .databricks/tmp.plan.json
+trace jq '.plan["resources.job_runs.my_run"].changes' .databricks/tmp.plan.json
 title "bundle deploy"
-$CLI bundle deploy $(readplanarg tmp.plan.json)
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan.json)
 read_id.py my_run > /dev/null
 trace $CLI bundle summary
 
@@ -34,8 +37,8 @@ update_file.py databricks.yml "      lifecycle:
           - on_bundle_deploy: true
 " ""
 trace $CLI bundle plan -q
-$CLI bundle plan -o json > tmp.plan.json
-trace jq '.plan["resources.job_runs.my_run"].changes' tmp.plan.json
+$CLI bundle plan -o json > .databricks/tmp.plan.json
+trace jq '.plan["resources.job_runs.my_run"].changes' .databricks/tmp.plan.json
 title "bundle deploy"
-$CLI bundle deploy $(readplanarg tmp.plan.json)
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan.json)
 trace print_requests.py //jobs/run-now

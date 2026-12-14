@@ -1,6 +1,6 @@
-# Let the two deploy lock requests through, then inject a single 504 on the next import request, which is a file upload.
+# Inject a single 504 on the upload of databricks.yml, the only file.
 # Uploads overwrite, so they are retried and the deploy succeeds.
-fault.py "POST /api/2.0/workspace-files/import-file/**" 504 2 1
+fault.py "POST /api/2.0/workspace-files/import-file/**/files/databricks.yml" 504 0 1
 
 $CLI bundle deploy
 

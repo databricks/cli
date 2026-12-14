@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -585,8 +586,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 		}
 
+		// LoadPlanFromFile read it above, so a failed stat only leaves the file in the files' hash.
+		var planFile os.FileInfo
+		if opts.ReadPlanPath != "" {
+			planFile, _ = os.Stat(opts.ReadPlanPath)
+		}
+
 		t3 := time.Now()
-		phases.Deploy(ctx, b, outputHandler, libs, plan, dmsDeployment)
+		phases.Deploy(ctx, b, outputHandler, libs, plan, planFile, dmsDeployment)
 		b.Metrics.ExecutionTimes = append(b.Metrics.ExecutionTimes, protos.IntMapEntry{
 			Key:   "phases.Deploy",
 			Value: time.Since(t3).Milliseconds(),

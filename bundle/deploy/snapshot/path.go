@@ -39,7 +39,7 @@ type snapshotMetadata struct {
 // BundleZip builds the zip that is uploaded to the snapshot API.
 // It contains:
 //   - all files from the bundle sync root under the "files/" prefix,
-//     selected with the same git-aware + include/exclude logic as files.Upload
+//     selected with the same git-aware + include/exclude logic as the files sync
 //   - all built artifact files under the "artifacts/.internal/" prefix
 //   - a metadata file at metadataFileName that embeds the ACL so that any
 //     change to top-level permissions forces a new snapshot ID

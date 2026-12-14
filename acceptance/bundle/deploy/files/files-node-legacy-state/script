@@ -1,0 +1,18 @@
+cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
+trap cleanup EXIT
+
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files-node/default/files
+
+title "Drop the files node from the state, as a deploy by the previous CLI version left it"
+STATE=.databricks/bundle/default/resources.json
+jq 'del(.state["resources.internal_files.bundle"])' "$STATE" > tmp.json
+mv tmp.json "$STATE"
+
+title "The plan creates the files node"
+trace $CLI bundle plan
+
+title "The deploy syncs incrementally from the local sync snapshot and uploads nothing"
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files-node/default/files
+trace $CLI bundle plan

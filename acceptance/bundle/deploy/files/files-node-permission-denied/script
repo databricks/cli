@@ -1,0 +1,6 @@
+cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
+trap cleanup EXIT
+
+title "A permission error while syncing the files explains the bundle's permissions"
+fault.py "POST /api/2.0/workspace-files/import-file/**/files/lib.py" 403 0 1 PERMISSION_DENIED
+trace musterr $CLI bundle deploy

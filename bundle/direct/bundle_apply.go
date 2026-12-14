@@ -54,6 +54,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		logdiag.LogError(ctx, err)
 		return
 	}
+	orderAfterFiles(g, plan)
 
 	// The state DB records every write with DMS from here on (via the buffer InitializeOperationBuffer opened
 	// in the deploy phase), so the service mirrors the WAL. Writes go out on one background
@@ -82,7 +83,9 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 
 		// If a dependency failed, report and skip execution for this node by returning false
 		if failedDependency != nil {
-			if action != deployplan.Skip {
+			// Every resource waits for the files node (see orderAfterFiles), whose own error
+			// explains a failed sync.
+			if action != deployplan.Skip && *failedDependency != deployplan.FilesKey {
 				logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
 			}
 			return false
@@ -183,7 +186,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			// Reported before the remote-state refresh below: the resource is already
 			// deployed at this point, so the line is accurate even if the refresh fails.
 			// A re-key changes nothing in the backend, so it is not reported (see PlanEntry.StateOnly).
-			if reportApplied && !entry.StateOnly {
+			// The deploy reports the files node on its "Files:" line instead.
+			if reportApplied && !entry.StateOnly && resourceKey != deployplan.FilesKey {
 				cmdio.LogString(ctx, deployplan.AppliedLine(resourceKey, action))
 			}
 		}
@@ -191,7 +195,8 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// TODO: Note, we only really need remote state if there are remote references.
 		//       The graph includes edges for both local and remote references. The local references are
 		//       already resolved and should not play a role here.
-		needRemoteState := len(g.Adj[resourceKey]) > 0
+		// The files node's edges only order the resources after it (see makeGraph): nothing refers to it.
+		needRemoteState := len(g.Adj[resourceKey]) > 0 && resourceKey != deployplan.FilesKey
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {

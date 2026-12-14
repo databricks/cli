@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
 // ResourceFiles syncs the bundle's source files to RemotePath. The files themselves are not
@@ -41,6 +42,25 @@ func WithFilesSyncOptions(ctx context.Context, opts sync.SyncOptions) context.Co
 	return context.WithValue(ctx, filesSyncOptionsType{}, opts)
 }
 
+type filesSyncResultType struct{}
+
+// FilesSyncResult is what the sync of [ResourceFiles] did, for the deploy to report.
+type FilesSyncResult struct {
+	// Synced is set once a sync completed.
+	Synced bool
+	// Counts are what the completed sync uploaded and deleted.
+	Counts sync.FileCounts
+	// Err is the error of the last sync that failed, for the deploy to explain, as for a
+	// permission error on the workspace path.
+	Err error
+}
+
+// WithFilesSyncResult has [ResourceFiles] store the result of its sync in result. It stays zero
+// when the plan skips the node.
+func WithFilesSyncResult(ctx context.Context, result *FilesSyncResult) context.Context {
+	return context.WithValue(ctx, filesSyncResultType{}, result)
+}
+
 func (*ResourceFiles) New(client *databricks.WorkspaceClient) *ResourceFiles {
 	return &ResourceFiles{client: client}
 }
@@ -61,9 +81,14 @@ func (*ResourceFiles) RemapState(remote *FilesRemote) *FilesState {
 
 // DoRead checks that the synced directory still exists; a missing one plans a create.
 func (r *ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, error) {
-	_, err := r.client.Workspace.GetStatusByPath(ctx, id)
+	obj, err := r.client.Workspace.GetStatusByPath(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	// The files can't be under anything else, so a skip would leave them missing. Sync accepts a
+	// Repo root as its remote path.
+	if obj.ObjectType != workspace.ObjectTypeDirectory && obj.ObjectType != workspace.ObjectTypeRepo {
+		return nil, fmt.Errorf("%s is a %s, not a directory", id, obj.ObjectType)
 	}
 	return &FilesRemote{RemotePath: id}, nil
 }
@@ -77,7 +102,7 @@ func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string
 	if err != nil && !apierr.IsMissing(err) {
 		return "", nil, retrySafe(err)
 	}
-	err = r.sync(ctx, state.RemotePath, apierr.IsMissing(err))
+	_, err = r.sync(ctx, state.RemotePath, apierr.IsMissing(err))
 	if err != nil {
 		return "", nil, retrySafe(err)
 	}
@@ -85,22 +110,32 @@ func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string
 }
 
 // DoUpdate runs only for a ContentHash change, since a RemotePath change recreates the resource.
+//
+// The incremental sync uploads a file only when its modification time moved, while the hash covers
+// its bytes. When the hash changed but the incremental sync found nothing to do, as for a file
+// rewritten with its old modification time, a full sync uploads every file, so the hash the state
+// records matches the workspace.
 func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, _ *PlanEntry) (*FilesRemote, error) {
-	return nil, r.sync(ctx, id, false)
+	counts, err := r.sync(ctx, id, false)
+	if err != nil || counts.Uploaded > 0 || counts.Deleted > 0 {
+		return nil, err
+	}
+	_, err = r.sync(ctx, id, true)
+	return nil, err
 }
 
 // DoDelete is omitted: removing the node only drops its state, and leaves the files in place.
 // bundle destroy deletes them with the bundle root when workspace.file_path is under it.
 
-// sync runs an incremental sync from the local sync snapshot, as files.Upload does, or with full
-// a sync that starts from no snapshot.
-func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) error {
+// sync runs an incremental sync from the local sync snapshot, as files.Upload did, or with full
+// a sync that starts from no snapshot. It returns what the sync uploaded and deleted.
+func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) (sync.FileCounts, error) {
 	opts, ok := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	if !ok {
-		return errors.New("internal error: no sync options attached to the context")
+		return sync.FileCounts{}, errors.New("internal error: no sync options attached to the context")
 	}
 	if opts.RemotePath != remotePath {
-		return fmt.Errorf("internal error: the sync options are for %s, not %s", opts.RemotePath, remotePath)
+		return sync.FileCounts{}, fmt.Errorf("internal error: the sync options are for %s, not %s", opts.RemotePath, remotePath)
 	}
 	opts.WorkspaceClient = r.client
 	opts.Full = full
@@ -112,19 +147,28 @@ func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) 
 		opts.Host = r.client.Config.Host
 		snapshotPath, err := sync.SnapshotPath(&opts)
 		if err != nil {
-			return err
+			return sync.FileCounts{}, err
 		}
 		if err := os.Remove(snapshotPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return sync.FileCounts{}, err
 		}
 	}
 
 	s, err := sync.New(ctx, opts)
 	if err != nil {
-		return err
+		return sync.FileCounts{}, err
 	}
 	defer s.Close()
 
 	_, err = s.RunOnce(ctx)
-	return err
+	counts := s.FileCounts()
+	if result, ok := ctx.Value(filesSyncResultType{}).(*FilesSyncResult); ok {
+		if err != nil {
+			// Also clears a success an earlier pass of the same update recorded.
+			*result = FilesSyncResult{Synced: false, Counts: sync.FileCounts{Uploaded: 0, Deleted: 0}, Err: err}
+		} else {
+			*result = FilesSyncResult{Synced: true, Counts: counts, Err: nil}
+		}
+	}
+	return counts, err
 }

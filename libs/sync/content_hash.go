@@ -32,12 +32,20 @@ const (
 // configuration, such as global excludes, as it does for sync. A LocalRoot
 // backed by the workspace file system, as bundles use on DBR, reads files
 // through it.
-//
-//deadcode:allow the bundle's sync files resource will record this hash in its state; until then only tests call it.
 func ContentHash(ctx context.Context, opts SyncOptions) (string, error) {
-	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
+	files, err := SyncedFiles(ctx, opts)
 	if err != nil {
 		return "", err
+	}
+	return HashFiles(ctx, opts.LocalRoot, files)
+}
+
+// SyncedFiles returns the local files a sync with opts tracks, the list
+// [Sync.RunOnce] returns, without syncing them or calling the workspace.
+func SyncedFiles(ctx context.Context, opts SyncOptions) ([]fileset.File, error) {
+	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
+	if err != nil {
+		return nil, err
 	}
 
 	// NewFileList cleans the patterns in place; copy them so the caller's
@@ -46,20 +54,20 @@ func ContentHash(ctx context.Context, opts SyncOptions) (string, error) {
 	exclude := slices.Clone(opts.Exclude)
 	fileList, err := NewFileList(ctx, opts.WorktreeRoot, opts.LocalRoot, opts.Paths, include, exclude)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	files, err := fileList.Files(ctx)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-
-	return hashFiles(ctx, opts.LocalRoot, withoutProtected(files, protected))
+	return withoutProtected(files, protected), nil
 }
 
-// hashFiles hashes files in the order of their relative paths, so the result
-// doesn't depend on the order they are listed in.
-func hashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string, error) {
+// HashFiles is [ContentHash] over files that [SyncedFiles] listed under root.
+// It hashes them in the order of their relative paths, so the result doesn't
+// depend on the order they are listed in.
+func HashFiles(ctx context.Context, root vfs.Path, files []fileset.File) (string, error) {
 	sorted := slices.Clone(files)
 	slices.SortFunc(sorted, func(a, b fileset.File) int {
 		return strings.Compare(a.Relative, b.Relative)

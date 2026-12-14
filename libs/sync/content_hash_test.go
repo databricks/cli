@@ -97,9 +97,9 @@ func TestContentHashNotebookKind(t *testing.T) {
 	require.Len(t, entries, 1)
 
 	// Same path and bytes, so only the notebook kind differs.
-	asFile, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "x.py")})
+	asFile, err := HashFiles(t.Context(), root, []fileset.File{fileset.NewSourceFile(root, entries[0], "x.py")})
 	require.NoError(t, err)
-	asNotebook, err := hashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")})
+	asNotebook, err := HashFiles(t.Context(), root, []fileset.File{fileset.NewNotebookFile(root, entries[0], "x.py")})
 	require.NoError(t, err)
 	assert.NotEqual(t, asFile, asNotebook)
 }
@@ -157,9 +157,9 @@ func TestContentHashIgnoresListingOrder(t *testing.T) {
 	reversed := slices.Clone(sorted)
 	slices.Reverse(reversed)
 
-	forward, err := hashFiles(t.Context(), root, sorted)
+	forward, err := HashFiles(t.Context(), root, sorted)
 	require.NoError(t, err)
-	backward, err := hashFiles(t.Context(), root, reversed)
+	backward, err := HashFiles(t.Context(), root, reversed)
 	require.NoError(t, err)
 	assert.Equal(t, forward, backward)
 }

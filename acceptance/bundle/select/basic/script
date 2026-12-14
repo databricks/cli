@@ -22,9 +22,11 @@ trace $CLI bundle plan --select jobs.foo
 # JSON embeds remote state that differs between local and cloud), then deploy it:
 # inline, or via --plan (READPLAN=1). The deploy is not traced because readplanarg
 # varies the command line between READPLAN variants, which must produce identical output.
-$CLI bundle plan --select jobs.foo -o json > plan.json
+# It goes under .databricks, which sync skips, so it doesn't change the files it deploys.
+mkdir -p .databricks
+$CLI bundle plan --select jobs.foo -o json > .databricks/plan.json
 title "bundle deploy --select jobs.foo"
-$CLI bundle deploy --select jobs.foo $(readplanarg plan.json)
+$CLI bundle deploy --select jobs.foo $(readplanarg .databricks/plan.json)
 replace_ids.py
 # The deploy reports that --select was used via telemetry.
 title "Telemetry:"
@@ -38,9 +40,9 @@ trace $CLI bundle summary
 # foo and bar are already deployed, so only baz remains to create.
 title "Full plan after partial deploy"
 trace $CLI bundle plan
-$CLI bundle plan -o json > plan-full.json
+$CLI bundle plan -o json > .databricks/plan-full.json
 title "Full deploy"
-$CLI bundle deploy $(readplanarg plan-full.json)
+$CLI bundle deploy $(readplanarg .databricks/plan-full.json)
 # Only baz is created this time.
 trace print_requests.py --nostamp --sort //jobs
 # Everything is deployed now: no changes.

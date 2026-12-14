@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/paths"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"golang.org/x/sync/errgroup"
 )
@@ -83,6 +84,11 @@ func giveAccessForWorkspaceRoot(ctx context.Context, b *bundle.Bundle, wsConfig 
 	for i, p := range wsPaths.Paths {
 		g.Go(func() error {
 			wp, err := setPermissions(ctx, w, p, permissions)
+			// The deploy's sync creates file_path when it is missing, after this runs, and applies
+			// the permissions again once it did. Creating it here would hide that it is missing.
+			if p == wsConfig.FilePath && apierr.IsMissing(err) {
+				return nil
+			}
 			folderPermissions[i] = wp
 			return err
 		})

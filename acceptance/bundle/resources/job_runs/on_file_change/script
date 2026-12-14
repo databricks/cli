@@ -1,3 +1,6 @@
+# The plans go under .databricks, which sync skips, so they don't change the deployed files.
+mkdir -p .databricks
+
 cleanup() {
     trace $CLI bundle destroy --auto-approve
     rm -f "$OUT_REQUESTS"
@@ -11,9 +14,9 @@ plan_no_changes() {
 title "first deploy triggers a run"
 # Deploy reads the raw plan so it keeps the DMS version_id it needs; the committed
 # golden is that plan with the DMS stamp stripped, so it matches across DMS variants.
-trace $CLI bundle plan -o json > tmp.plan.create.json
-nostamp < tmp.plan.create.json > out.plan.create.json
-$CLI bundle deploy $(readplanarg tmp.plan.create.json)
+trace $CLI bundle plan -o json > .databricks/tmp.plan.create.json
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan.create.json)
+nostamp < .databricks/tmp.plan.create.json > out.plan.create.json
 trace read_id.py my_job
 # Name the first run so the recreated one becomes [MY_RUN_ID_2].
 read_id.py my_run > /dev/null
@@ -30,10 +33,10 @@ trace print_requests.py //jobs/run-now
 
 title "editing the file re-fires"
 update_file.py seed.txt "v1" "v2"
-$CLI bundle plan -o json > tmp.plan1.json
-trace jq '.plan["resources.job_runs.my_run"]' tmp.plan1.json
+$CLI bundle plan -o json > .databricks/tmp.plan1.json
+trace jq '.plan["resources.job_runs.my_run"]' .databricks/tmp.plan1.json
 title "bundle deploy"
-$CLI bundle deploy $(readplanarg tmp.plan1.json)
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan1.json)
 read_id.py my_run > /dev/null
 trace print_requests.py --keep //jobs/runs/delete
 trace print_requests.py //jobs/run-now
@@ -41,17 +44,17 @@ plan_no_changes
 
 title "deleting the file warns and re-fires"
 mv seed.txt tmp.seed.txt
-trace $CLI bundle plan -o json > tmp.plan2.json
-trace jq '.plan["resources.job_runs.my_run"]' tmp.plan2.json
-$CLI bundle deploy $(readplanarg tmp.plan2.json)
+trace $CLI bundle plan -o json > .databricks/tmp.plan2.json
+trace jq '.plan["resources.job_runs.my_run"]' .databricks/tmp.plan2.json
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan2.json)
 read_id.py my_run > /dev/null
 trace print_requests.py //jobs/run-now
 plan_no_changes
 
 title "restoring the file re-fires again"
 mv tmp.seed.txt seed.txt
-trace $CLI bundle plan -o json > tmp.plan3.json
-$CLI bundle deploy $(readplanarg tmp.plan3.json)
+trace $CLI bundle plan -o json > .databricks/tmp.plan3.json
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan3.json)
 read_id.py my_run > /dev/null
 trace print_requests.py //jobs/run-now
 plan_no_changes
@@ -62,9 +65,9 @@ update_file.py databricks.yml "      lifecycle:
           - on_file_change: seed.txt
 " ""
 trace $CLI bundle plan
-$CLI bundle plan -o json > tmp.plan4.json
+$CLI bundle plan -o json > .databricks/tmp.plan4.json
 title "bundle deploy"
-$CLI bundle deploy $(readplanarg tmp.plan4.json)
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan4.json)
 trace print_requests.py //jobs/run-now
 plan_no_changes
 
@@ -78,6 +81,6 @@ update_file.py databricks.yml '      job_id: ${resources.jobs.my_job.id}
         triggers:
           - on_file_change: seed.txt
 '
-trace $CLI bundle plan -o json > tmp.plan5.json
-$CLI bundle deploy $(readplanarg tmp.plan5.json)
+trace $CLI bundle plan -o json > .databricks/tmp.plan5.json
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan5.json)
 plan_no_changes

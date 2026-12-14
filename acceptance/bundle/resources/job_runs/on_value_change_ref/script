@@ -1,3 +1,6 @@
+# The plans go under .databricks, which sync skips, so they don't change the deployed files.
+mkdir -p .databricks
+
 cleanup() {
     trace $CLI bundle destroy --auto-approve
     rm -f out.requests.txt
@@ -5,15 +8,15 @@ cleanup() {
 trap cleanup EXIT
 
 title "plan depends on both jobs in the expressions"
-$CLI bundle plan -o json > tmp.plan.json
-trace jq '.plan["resources.job_runs.my_run"].depends_on' tmp.plan.json | contains.py \
+$CLI bundle plan -o json > .databricks/tmp.plan.json
+trace jq '.plan["resources.job_runs.my_run"].depends_on' .databricks/tmp.plan.json | contains.py \
     'resources.jobs.other' '${resources.jobs.other.id}' \
     'resources.jobs.extra' '${resources.jobs.extra.id}'
 
 title "first deploy triggers a run"
 # Not traced: readplanarg makes the command line differ per READPLAN variant.
 title "bundle deploy\n"
-$CLI bundle deploy $(readplanarg tmp.plan.json)
+$CLI bundle deploy $(readplanarg .databricks/tmp.plan.json)
 trace read_id.py my_job
 trace read_id.py other
 trace read_id.py extra

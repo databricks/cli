@@ -1,0 +1,18 @@
+cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
+trap cleanup EXIT
+
+title "A plan saved in the bundle root changes the files, so its deploy warns and syncs them"
+trace $CLI bundle plan -o json > plan.json
+trace update_file.py lib.py '"a"' '"b"'
+trace $CLI bundle deploy --plan plan.json
+trace print_requests.py --summary --sort //files-node/default/files
+MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/lib.py
+
+title "A saved plan that skips the files node syncs the file edited after it"
+# .databricks is never synced, so this plan leaves the files unchanged.
+trace $CLI bundle plan -o json > .databricks/plan.json
+trace jq '.plan["resources.internal_files.bundle"].action' .databricks/plan.json
+trace update_file.py lib.py '"b"' '"c"'
+trace $CLI bundle deploy --plan .databricks/plan.json
+trace print_requests.py --summary --sort //files-node/default/files
+trace $CLI bundle plan

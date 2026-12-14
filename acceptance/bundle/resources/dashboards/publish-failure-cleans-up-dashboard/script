@@ -2,8 +2,12 @@ export DASHBOARD_DISPLAY_NAME="test bundle-deploy-dashboard $UNIQUE_NAME)"
 envsubst < databricks.yml.tmpl > databricks.yml
 
 # Deploy the dashboard. The dashboard will be created but publish will fail because the warehouse does not exist.
-$CLI bundle plan -o json > tmp.plan.json
-musterr $CLI bundle deploy $(readplanarg tmp.plan.json) &> out.deploy.txt
+# Under .databricks, which sync skips, so the plan doesn't change the files it deploys.
+mkdir -p .databricks
+$CLI bundle plan -o json > .databricks/tmp.plan.json
+# The redirect would create out.deploy.txt before the deploy, a file the saved plan didn't see.
+musterr $CLI bundle deploy $(readplanarg .databricks/tmp.plan.json) &> .databricks/deploy.txt
+cp .databricks/deploy.txt out.deploy.txt
 
 trace $CLI bundle summary
 

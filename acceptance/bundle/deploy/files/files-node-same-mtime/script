@@ -1,0 +1,17 @@
+cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
+trap cleanup EXIT
+
+trace setmtime.py "2020-01-01 00:00:00.0" lib.py
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files-node/default/files
+
+title "Edit a file and keep its modification time, which the incremental sync goes by"
+trace update_file.py lib.py '"a"' '"b"'
+trace setmtime.py "2020-01-01 00:00:00.0" lib.py
+trace $CLI bundle plan
+
+title "The incremental sync finds nothing to upload, so the deploy syncs every file"
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files-node/default/files
+MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/lib.py
+trace $CLI bundle plan

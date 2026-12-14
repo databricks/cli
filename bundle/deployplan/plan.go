@@ -20,6 +20,11 @@ import (
 
 const currentPlanVersion = 2
 
+// FilesKey is the plan key of the node that syncs the bundle's source files
+// (resources.FilesKey). The deploy reports the sync on its own "Files:" line, so the node is
+// left out of the resource counts, and every deploy syncs the files, so --select keeps it.
+const FilesKey = "resources.internal_files.bundle"
+
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
 	CLIVersion  string `json:"cli_version,omitempty"`
@@ -55,7 +60,10 @@ type ActionCounts struct {
 // tally, so it iterates the plan map directly rather than the sorted GetActions.
 func (p *Plan) CountActions() ActionCounts {
 	var c ActionCounts
-	for _, entry := range p.Plan {
+	for key, entry := range p.Plan {
+		if key == FilesKey {
+			continue
+		}
 		switch entry.Action {
 		case Create:
 			c.Create++
@@ -507,6 +515,10 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 		slices.Sort(errs)
 		return errors.New(strings.Join(errs, "\n"))
 	}
+
+	// Selected resources run the synced files without depending on the node in the plan, since
+	// the deploy orders it before every resource (see makeGraph in bundle/direct).
+	p.enqueueReachable(reachable, &queue, FilesKey)
 
 	for key := range p.Plan {
 		if _, ok := reachable[key]; !ok {

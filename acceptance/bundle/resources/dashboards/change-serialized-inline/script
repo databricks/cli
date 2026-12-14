@@ -23,12 +23,14 @@ update_file.py databricks.yml "Page 1" "Page One"
 
 trace $CLI bundle plan | contains.py "update" "!recreate"
 
-# Save raw plan (with DMS headers) to tmp file for deployment
-trace $CLI bundle plan -o json > plan_raw.json
-# Generate golden file by applying nostamp for comparison (discard output)
-cat plan_raw.json | nostamp > out.plan.json
+# Save raw plan (with DMS headers) to tmp file for deployment, under .databricks, which sync
+# skips, so the plan doesn't change the files it deploys.
+mkdir -p .databricks
+trace $CLI bundle plan -o json > .databricks/plan_raw.json
 
 title "deploy the change"
-$CLI bundle deploy $(readplanarg plan_raw.json)
+$CLI bundle deploy $(readplanarg .databricks/plan_raw.json)
+# Generate golden file by applying nostamp for comparison (discard output), after the deploy
+cat .databricks/plan_raw.json | nostamp > out.plan.json
 
 print_requests.py //api/2.0/lakeview/dashboards > out.requests.txt

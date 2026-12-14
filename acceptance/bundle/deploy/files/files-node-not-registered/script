@@ -1,0 +1,6 @@
+# A source-linked deployment needs the Databricks Runtime: TestPlanSyncSkipsWhenFilesAreNotCopied
+# in bundle/deploy/files covers it.
+for target in default immutable; do
+    title "target $target"
+    trace $CLI bundle plan -t $target -o json | jq '.plan | keys'
+done

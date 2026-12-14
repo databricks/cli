@@ -59,6 +59,23 @@ func TestFilterToSelected_NoDeps(t *testing.T) {
 	assert.Equal(t, 3, p.NotSelected)
 }
 
+// Every deploy syncs the files, so the files node stays and is not counted as not selected.
+func TestFilterToSelected_KeepsFiles(t *testing.T) {
+	p := planWithDeps()
+	p.Plan[deployplan.FilesKey] = &deployplan.PlanEntry{Action: deployplan.Update}
+	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.baz"}))
+	assert.Contains(t, p.Plan, deployplan.FilesKey)
+	assert.Equal(t, 3, p.NotSelected)
+}
+
+// The deploy reports the files on its own line, so the resource counts leave the node out.
+func TestCountActions_SkipsFiles(t *testing.T) {
+	p := deployplan.NewPlanDirect()
+	p.Plan[deployplan.FilesKey] = &deployplan.PlanEntry{Action: deployplan.Create}
+	p.Plan["resources.jobs.foo"] = &deployplan.PlanEntry{Action: deployplan.Create}
+	assert.Equal(t, deployplan.ActionCounts{Create: 1}, p.CountActions())
+}
+
 func TestFilterToSelected_Multiple(t *testing.T) {
 	p := planWithDeps()
 	require.NoError(t, p.FilterToSelected(t.Context(), []string{"jobs.baz", "jobs.independent"}))

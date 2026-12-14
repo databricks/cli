@@ -407,6 +407,10 @@ func LogDeployTelemetry(ctx context.Context, b *bundle.Bundle, errMsg string) {
 
 	resourcesCount := int64(0)
 	_, err := dyn.MapByPattern(b.Config.Value(), dyn.NewPattern(dyn.Key("resources"), dyn.AnyKey(), dyn.AnyKey()), func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+		// The deploy registers the files node in every bundle that copies its files.
+		if p[1].Key() == "internal_files" {
+			return v, nil
+		}
 		resourcesCount++
 		return v, nil
 	})

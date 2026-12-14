@@ -1,0 +1,4 @@
+RecordRequests = true
+
+# The test edits the local state file, which the DMS run doesn't read the state from.
+EnvMatrix.DMS = [""]

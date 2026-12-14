@@ -41,3 +41,20 @@ func makeGraph(plan *deployplan.Plan) (*dagrun.Graph, error) {
 
 	return g, nil
 }
+
+// orderAfterFiles makes every other node of the apply wait for the files node. Resources read the
+// synced files through literal paths under workspace.file_path, not through a reference to the
+// node, so nothing in the plan orders them after the sync. The apply orders every resource after
+// it, as the separate upload before the apply did, so a failed sync fails the deploy before any
+// resource changes. The plan's own graph, which reports cycles, leaves these edges out.
+func orderAfterFiles(g *dagrun.Graph, plan *deployplan.Plan) {
+	files, ok := plan.Plan[deployplan.FilesKey]
+	if !ok || files.Action == deployplan.Delete {
+		return
+	}
+	for resourceKey := range plan.Plan {
+		if resourceKey != deployplan.FilesKey {
+			g.AddDirectedEdge(deployplan.FilesKey, resourceKey, "${"+deployplan.FilesKey+"}")
+		}
+	}
+}

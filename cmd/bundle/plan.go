@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/deploy/files"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan/plantext"
 	"github.com/databricks/cli/bundle/phases"
@@ -74,6 +76,14 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 			if logdiag.HasError(ctx) {
 				return root.ErrAlreadyPrinted
 			}
+		}
+		// Registers the node that bundle deploy syncs the files with, so the plan shows the sync.
+		// Stdout redirected to a file in the bundle's directory is the saved plan, which the
+		// files' content hash leaves out.
+		stdout, _ := os.Stdout.Stat()
+		bundle.ApplyContext(ctx, b, files.PlanSync(stdout))
+		if logdiag.HasError(ctx) {
+			return root.ErrAlreadyPrinted
 		}
 		plan := phases.RunPlan(ctx, b)
 		if logdiag.HasError(ctx) {

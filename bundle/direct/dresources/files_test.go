@@ -110,7 +110,7 @@ func TestFilesFailedFullSyncRemovesSnapshot(t *testing.T) {
 	// A local root that is gone makes the sync fail before it uploads anything.
 	opts.LocalRoot = vfs.MustNew(filepath.Join(t.TempDir(), "missing"))
 	opts.WorktreeRoot = opts.LocalRoot
-	err = r.sync(WithFilesSyncOptions(ctx, opts), testFilesRemotePath, true)
+	_, err = r.sync(WithFilesSyncOptions(ctx, opts), testFilesRemotePath, true)
 	require.Error(t, err)
 	assert.NoFileExists(t, snapshotPath)
 }

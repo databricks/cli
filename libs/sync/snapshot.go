@@ -128,7 +128,7 @@ func (s *Snapshot) Save(ctx context.Context) error {
 		return fmt.Errorf("failed to json marshal in-memory snapshot: %w", err)
 	}
 	if err := atomicfile.Write(s.snapshotPath, bytes, 0o644); err != nil {
-		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // files.Upload treats fs.ErrPermission as a workspace permission problem; this is a local file
+		return fmt.Errorf("failed to write sync snapshot to disk: %v", err) //nolint:errorlint // the bundle deploy treats fs.ErrPermission from the sync as a workspace permission problem; this is a local file
 	}
 	return nil
 }
