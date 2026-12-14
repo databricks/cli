@@ -529,9 +529,8 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		// 0.30000001 to 0.3, and refuses others, such as 1e39.
 		// libs/sdkgo/KNOWN_DIFFERENCES.md records that only with an acceptance case,
 		// which needs a group that runs on sdk-go, so a flag or positional argument that
-		// sets the field stays classic-only until then. --json decodes the field at 32
-		// bits too, but walk compares only messages and enums, so it doesn't catch that.
-		// To plan the field, parse the text with strconv.ParseFloat(s, 32), not
+		// sets the field stays classic-only until then, as walk keeps one that --json
+		// sets. To plan the field, parse the text with strconv.ParseFloat(s, 32), not
 		// float32(strconv.ParseFloat(s, 64)): for 7.038531e-26, that double rounding
 		// gives another float32 than parsing at 32 bits does.
 		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds or "+
@@ -682,7 +681,8 @@ func (p *modularPlanner) field(schema, name string) *sdkgo.Field {
 }
 
 // missing returns why the fields of the classic schema classicKey, and of the messages
-// they hold, aren't all in climod's schema climodKey under the same JSON names, or "".
+// they hold, aren't all in climod's schema climodKey under the same JSON names, or why
+// sdk-go holds one of a request's in a float32, or "".
 func (p *modularPlanner) missing(kind, classicKey, climodKey string) classicOnly {
 	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{})
 }
@@ -708,6 +708,21 @@ func (p *modularPlanner) walk(
 		if mf == nil {
 			return classicOnlyf("%s field %s%s isn't in sdk-go's %s",
 				kind, prefix, name, climodKey)
+		}
+		// --json decodes a float32 at 32 bits, which rounds or refuses some values that
+		// the classic SDK keeps in the float64 it holds every number in, as planScalar
+		// says of a flag. A response's float32 keeps its plan: the server writes a proto
+		// float's value, whose text both SDKs print the same, so only text that no
+		// float32 holds would differ.
+		if kind == "request" && mf.Float32 {
+			if mf.Type == sdkgo.JSONTypeNumber {
+				return classicOnlyf("request field %s%s is a float32 in sdk-go, which "+
+					"rounds or refuses some values that the classic float64 keeps, "+
+					"such as 0.30000001 and 1e39", prefix, name)
+			}
+			return classicOnlyf("the items of request field %s%s are float32s in sdk-go, "+
+				"which round or refuse some values that the classic float64 keeps, "+
+				"such as 0.30000001 and 1e39", prefix, name)
 		}
 		// cli.json gives a field's type only as the schema of a message or an enum, so
 		// those are what both sides can be compared on.
