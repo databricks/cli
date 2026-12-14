@@ -1,0 +1,20 @@
+Cloud = false
+
+# Record requests so the telemetry ssh connect sends can be read back.
+RecordRequests = true
+
+# Stand-in release archives staged by the script; not golden output.
+Ignore = [
+  "releases",
+]
+
+# The rest of acceptance/ssh only runs on Linux; nothing here needs another OS.
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false
+
+# The workspace refuses the upload, as it does for a user without write access to their home folder.
+[[Server]]
+Pattern = "POST /api/2.0/workspace-files/import-file/{path...}"
+Response.StatusCode = 403
+Response.Body = '{"error_code": "PERMISSION_DENIED", "message": "User does not have write permission on the directory."}'

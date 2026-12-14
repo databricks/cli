@@ -1,0 +1,19 @@
+--- snapshot: agents (10x4) ---
+┃ Select
+  one
+--- end snapshot ---
+--- snapshot: 02 (10x4) ---
+--- end snapshot ---
+--- snapshot: tail (10x4, scrollback 1) ---
+old line
+new
+--- end snapshot ---
+exit code: 0
+exit signal: SIGINT
+--- ptytest FAILED: line 7: wait "Install?": timed out after 10s ---
+--- screen at failure ---
+Install?
+--- end screen at failure ---
+--- raw tail (escaped, last 9 bytes) ---
+"a\x1b[1m"
+"b\rc"

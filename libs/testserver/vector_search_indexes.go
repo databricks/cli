@@ -22,6 +22,11 @@ var indexNamePart = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 // recreate test. Mirrors catalogNameManagedDefaults.
 const indexNamePendingDeletion = "vs_index_pending_deletion"
 
+// indexNameSyncFailed makes the index's initial sync fail: the backend creates
+// the index, then reports it as OFFLINE_FAILED and not ready, with the reason in
+// failed_status, until the source is fixed and a sync is triggered.
+const indexNameSyncFailed = "vs_index_sync_failed"
+
 // fakeVectorSearchIndex captures the endpoint's UUID at index creation time.
 // On the real backend an index is bound to a specific endpoint instance, not
 // just the name: deleting and recreating an endpoint with the same name yields
@@ -109,6 +114,16 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 			Ready: true,
 		},
 		EndpointUuid: endpoint.Id,
+	}
+	if strings.Contains(createReq.Name, indexNameSyncFailed) {
+		index.Status = &vectorsearch.VectorIndexStatus{
+			DetailedState: vectorsearch.IndexStatusOfflineFailed,
+			Message:       "Index creation failed.",
+			FailedStatus: &vectorsearch.FailedStatus{
+				ErrorCode:    "INVALID_PARAMETER_VALUE",
+				ErrorMessage: "Column 'vector' has dimension 3, expected 768.",
+			},
+		}
 	}
 
 	s.VectorSearchIndexes[createReq.Name] = index

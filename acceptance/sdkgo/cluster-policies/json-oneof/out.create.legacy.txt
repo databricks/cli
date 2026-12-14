@@ -1,0 +1,5 @@
+
+>>> [CLI] cluster-policies create --json {"name": "oneof", "libraries": [{"jar": "dbfs:/a.jar", "whl": "dbfs:/a.whl"}]}
+{
+  "policy_id": "[UUID]"
+}

@@ -28,7 +28,7 @@ class InferenceTableConfig:
 
     disabled: VariableOrOptional[bool] = None
     """
-    [Public Preview] Whether payload logging is disabled. Logging is enabled by default. Set
+    Whether payload logging is disabled. Logging is enabled by default. Set
     this to `true` to pause logging without deleting the inference table or its
     configuration. `parent` remains required when logging is disabled.
     """
@@ -62,7 +62,7 @@ class InferenceTableConfigDict(TypedDict, total=False):
 
     disabled: VariableOrOptional[bool]
     """
-    [Public Preview] Whether payload logging is disabled. Logging is enabled by default. Set
+    Whether payload logging is disabled. Logging is enabled by default. Set
     this to `true` to pause logging without deleting the inference table or its
     configuration. `parent` remains required when logging is disabled.
     """

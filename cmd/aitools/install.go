@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -296,6 +297,11 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				if err != nil {
 					return withCategory(err, protos.AitoolsErrorCategoryInvalidFlags)
 				}
+				if scope == installer.ScopeProject {
+					if inHome, homeErr := isHomeScopeCollision(ctx); homeErr == nil && inHome {
+						return withCategory(errors.New("cannot use --scope=project in the home directory because it shares the global skills directory; use --scope=global or run from a project directory"), protos.AitoolsErrorCategoryInvalidFlags)
+					}
+				}
 			}
 
 			// Recovery steps repeat this run with the choices made so far, so a
@@ -345,6 +351,13 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 					return withRecovery(ctx, rerun, err)
 				}
 				rerun.scope = scope
+			}
+			if scope == installer.ScopeGlobal {
+				if globalDir, dirErr := installer.GlobalSkillsDir(ctx); dirErr == nil {
+					if existing, loadErr := installer.LoadState(globalDir); loadErr == nil && existing != nil && existing.Scope == installer.ScopeProject {
+						return withCategory(errors.New("project-scoped skills are already installed in the home directory; run 'databricks aitools uninstall --scope=project' before installing globally"), protos.AitoolsErrorCategoryInvalidFlags)
+					}
+				}
 			}
 			opts.Scope = scope
 			funnel.setScope(scope)
@@ -569,7 +582,7 @@ func agentStateLabel(s agents.DisplayState) string {
 	}
 }
 
-func defaultPromptAgentSelection(_ context.Context, scope string, choices []agentChoice) ([]*agents.Agent, error) {
+func defaultPromptAgentSelection(ctx context.Context, scope string, choices []agentChoice) ([]*agents.Agent, error) {
 	options := make([]huh.Option[string], 0, len(choices))
 	byName := make(map[string]*agents.Agent, len(choices))
 	for _, c := range choices {
@@ -623,7 +636,7 @@ type pickerModel struct {
 func (p *pickerModel) Init() tea.Cmd { return p.form.Init() }
 
 func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyEsc && (p.searching == nil || !p.searching()) {
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.Code == tea.KeyEscape && (p.searching == nil || !p.searching()) {
 		p.canceled = true
 		return p, tea.Quit
 	}
@@ -641,12 +654,14 @@ func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View draws nothing once Esc canceled the picker, so Esc leaves no picker on screen. Ctrl+C interrupts the program,
-// which keeps the last frame, as huh's Run does.
-func (p *pickerModel) View() string {
+// which keeps the last frame, as huh's Run does. It reports focus, as huh's Run does.
+func (p *pickerModel) View() tea.View {
 	if p.canceled {
-		return ""
+		return tea.NewView("")
 	}
-	return p.form.View()
+	v := tea.NewView(p.form.View())
+	v.ReportFocus = true
+	return v
 }
 
 // newPicker returns the program of form, whose search searching reports (nil for
@@ -659,11 +674,22 @@ func newPicker(form *huh.Form, searching func() bool) *pickerModel {
 }
 
 // runPicker runs the picker p and returns huh.ErrUserAborted when the user
-// cancels it, with Esc or Ctrl+C. It takes the program options huh's Run sets:
-// the picker draws on stderr, so a redirected stdout gets none of it, and
-// reports focus.
+// cancels it, with Esc or Ctrl+C. The picker draws on stderr, so a redirected
+// stdout gets none of it. runPicker takes no context, so its program passes no
+// cmdio.TeaContextOptions: Bubble Tea reads the process's environment, and an
+// MSYS2 pty or FakeTTY on stderr gets no window size.
 func runPicker(p *pickerModel) error {
-	_, err := tea.NewProgram(p, tea.WithOutput(os.Stderr), tea.WithReportFocus()).Run()
+	return runPickerWith(p, os.Stdin, os.Stderr)
+}
+
+// runPickerWith is runPicker reading keys from in and drawing on out, so tests
+// can drive a picker through pipes. Shift+Enter submits and Shift+Backspace
+// deletes, as in the forms run through cmdio.RunHuhField; the picker runs its
+// form in its own program, which would otherwise miss that filter. The program
+// is cmdio's, so on a terminal it also waits for the terminal's answers before
+// it quits.
+func runPickerWith(p *pickerModel, in io.Reader, out io.Writer) error {
+	_, err := cmdio.NewTeaProgram(p, in, out, cmdio.ShiftKeysAsPlain).Run()
 	return pickerError(p.canceled, err)
 }
 

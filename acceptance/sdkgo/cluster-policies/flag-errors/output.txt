@@ -1,0 +1,46 @@
+
+=== a flag value that is not an integer
+
+>>> musterr [CLI] cluster-policies create --max-clusters-per-user abc
+Error: invalid argument "abc" for "--max-clusters-per-user" flag: must be an integer
+
+Usage:
+  databricks cluster-policies create [flags]
+
+Flags:
+      --definition string                           Policy definition document expressed in [Databricks Cluster Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
+      --description string                          Additional human-readable description of the cluster policy.
+  -h, --help[=true|false]                           help for create
+      --json JSON                                   either inline JSON string or @path/to/file.json with request body (default JSON (0 bytes))
+      --max-clusters-per-user int                   Max number of clusters per user that can be active using this policy.
+      --name string                                 Cluster Policy name requested by the user.
+      --policy-family-definition-overrides string   Policy definition JSON document expressed in [Databricks Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
+      --policy-family-id string                     ID of the policy family.
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+=== a flag value that is not in the enum
+
+>>> musterr [CLI] cluster-policies list --sort-column bad
+Error: invalid argument "bad" for "--sort-column" flag: value "bad" is not one of "POLICY_CREATION_TIME", "POLICY_NAME"
+
+Usage:
+  databricks cluster-policies list [flags]
+
+Flags:
+  -h, --help[=true|false]            help for list
+      --limit int                    Maximum number of results to return.
+      --sort-column ListSortColumn   The cluster policy attribute to sort by. Supported values: [POLICY_CREATION_TIME, POLICY_NAME]
+      --sort-order ListSortOrder     The order in which the policies get listed. Supported values: [ASC, DESC]
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+

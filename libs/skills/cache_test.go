@@ -301,13 +301,19 @@ func TestNewCachePinnedForTests(t *testing.T) {
 	assert.False(t, ok, "a pinned source's files are read again")
 }
 
-func TestCacheRejectsZeroFetchTimeAndEmptyFile(t *testing.T) {
+func TestCacheRejectsZeroFetchTime(t *testing.T) {
 	c := &Cache{dir: t.TempDir()}
 	require.Error(t, c.putCatalog(release("1.0.0")))
+}
 
-	require.NoError(t, c.writeFile("1.0.0", "alpha", "SKILL.md", nil))
-	_, ok := c.readFile("1.0.0", "alpha", "SKILL.md")
-	assert.False(t, ok, "a file a crash left empty is a miss")
+func TestCacheServesEmptyFile(t *testing.T) {
+	// A release can ship an empty file, such as __init__.py. It is a hit, so it
+	// is not fetched again on every read and still reads offline.
+	c := &Cache{dir: t.TempDir()}
+	require.NoError(t, c.writeFile("1.0.0", "alpha", "__init__.py", nil))
+	data, ok := c.readFile("1.0.0", "alpha", "__init__.py")
+	assert.True(t, ok)
+	assert.Empty(t, data)
 }
 
 func TestNewCacheWithoutCacheFolderStoresNothing(t *testing.T) {

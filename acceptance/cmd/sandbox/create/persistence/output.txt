@@ -1,0 +1,70 @@
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      },
+      "storage": {
+        "persistence_enabled": true
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      },
+      "storage": {
+        "persistence_enabled": true
+      }
+    }
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/sandboxes",
+  "q": {
+    "sandbox_id": "[SANDBOX_ID]"
+  },
+  "body": {
+    "display_name": "my-project",
+    "spec": {
+      "compute": {
+        "inactivity_timeout": "600s"
+      },
+      "storage": {
+        "persistence_enabled": false
+      }
+    }
+  }
+}
+Error: invalid argument "invalid" for "--persistence-enabled" flag: must be true or false

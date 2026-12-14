@@ -32,7 +32,7 @@ type ProxyServer struct {
 
 // New creates a reverse proxy server that sits in front of the upstream
 // workspace. This is useful for recording API requests and responses in
-// integration tests.
+// acceptance tests.
 //
 // Note: We cannot directly proxy the request from a localhost URL to a real
 // workspace as is. This is because auth resolution in the Databricks SDK relies

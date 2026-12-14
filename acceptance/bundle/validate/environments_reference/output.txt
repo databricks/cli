@@ -1,0 +1,11 @@
+
+>>> [CLI] bundle validate
+Error: reference does not exist: ${var.x}
+
+Name: environments-reference
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/environments-reference/default
+
+Found 1 error

@@ -47,7 +47,7 @@ AI Search
   ai-search                              **AI Search Endpoint**: Represents the compute resources to host AI Search indexes.
 
 Identity and Access Management
-  assume-group                           *Beta* Manage the workspace's restricted sharing groups.
+  assume-group                           Manage the workspace's restricted sharing groups.
   current-user                           *Public Preview* This API allows retrieving information about currently authenticated user or service principal.
   groups                                 Groups simplify identity management, making it easier to assign access to Databricks workspace, data, and other securable objects.
   groups-v2                              *Public Preview* Groups simplify identity management, making it easier to assign access to Databricks workspace, data, and other securable objects.
@@ -182,11 +182,15 @@ Environments
 Domains
   domains                                *Public Preview* Manage domains for organizing and discovering data assets.
 
+Migration
+  genie-migrate                          *Beta* Use the Genie Migrate API to create and manage migration projects and the source files to convert.
+
 Developer Tools
   air                                    Run and manage AI Runtime workloads on serverless GPU compute
   bundle                                 Declarative Automation Bundles let you express data/AI/analytics projects as code.
   feedback                               Send feedback about the Databricks CLI to Databricks
   sandbox                                *Beta* Manage Databricks Sandbox environments
+  ssh                                    Connect to your Databricks compute and workspace via SSH
   sync                                   Synchronize a local directory to a workspace directory
 
 Additional Commands:

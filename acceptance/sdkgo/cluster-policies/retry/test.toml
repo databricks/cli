@@ -1,0 +1,2 @@
+# The faults are injected in a fixed order, so the retry warnings are deterministic.
+SuppressLines.warn_retry = ""

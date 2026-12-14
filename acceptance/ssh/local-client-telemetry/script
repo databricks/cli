@@ -1,0 +1,20 @@
+sethome "./home"
+
+# Put a stand-in ssh first on PATH, so the reported client does not depend on the machine.
+mkdir -p "$HOME/bin"
+cp "$TESTDIR/ssh" "$HOME/bin/ssh"
+chmod +x "$HOME/bin/ssh"
+export PATH="$HOME/bin:$PATH"
+
+title "ssh setup reports the local ssh client"
+# Send the command's own output to a LOG file: it echoes the whole host config, whose paths are
+# OS-specific.
+$CLI ssh setup --name=my-cluster --cluster=$TEST_DEFAULT_CLUSTER_ID &>LOG.setup
+trace print_telemetry_events '.ssh_setup_event | select(. != null)'
+
+title "ssh connect reports the local ssh client"
+# The quickest connection to fail: port forwarding to serverless compute is turned off, so the
+# CLI gives up before starting anything.
+$CLI workspace-settings-v2 patch-public-workspace-setting port_fwd_serverless_enabled --json '{"name": "port_fwd_serverless_enabled", "boolean_val": {"value": false}}' >/dev/null
+musterr $CLI ssh connect --name local-client -- true &>LOG.connect
+trace print_telemetry_events '.ssh_tunnel_event | select(. != null) | {error_category, local_ssh_client}'

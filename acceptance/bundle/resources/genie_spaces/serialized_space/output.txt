@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "genie-serialized-space-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/genie-serialized-space-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/genie-serialized-space-[UNIQUE_NAME]/default/files...
 Created genie_spaces.from_file
 Created genie_spaces.from_inline
