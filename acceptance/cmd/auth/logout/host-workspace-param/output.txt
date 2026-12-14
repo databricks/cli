@@ -1,0 +1,28 @@
+
+=== Two workspaces on one host: the URL names workspace 1002 (profile ws2)
+
+>>> [CLI] auth logout https://spog.test?o=1002 --auto-approve --delete
+Warn: [hostmetadata] failed to fetch host metadata for https://spog.test, will skip for 1m0s
+Logged out of and deleted profile "ws2".
+
+=== A profile with only a host still matches the browser URL of its workspace
+
+>>> [CLI] auth logout https://classic.test/?o=2001 --auto-approve --delete
+Warn: [hostmetadata] failed to fetch host metadata for https://classic.test, will skip for 1m0s
+Logged out of and deleted profile "classic".
+
+=== Config after both logouts
+; The profile defined in the DEFAULT section is to be used as a fallback when no profile is explicitly specified.
+[DEFAULT]
+
+[ws1]
+host         = https://spog.test
+account_id   = acc-1
+workspace_id = 1001
+auth_type    = databricks-cli
+
+[__settings__]
+default_profile = ws1
+
+=== Tokens left
+ws1

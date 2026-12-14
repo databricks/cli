@@ -18,8 +18,6 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class PipelineTestSource:
     """
-    :meta private: [EXPERIMENTAL]
-
     A workspace location that holds pipeline tests.
     """
 
@@ -27,7 +25,7 @@ class PipelineTestSource:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] An absolute workspace path to a test file, or to a folder followed by `/**`.
+    [Beta] An absolute workspace path to a `.py` test file, or to a folder followed by `/**`.
     """
 
     @classmethod
@@ -45,7 +43,7 @@ class PipelineTestSourceDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] An absolute workspace path to a test file, or to a folder followed by `/**`.
+    [Beta] An absolute workspace path to a `.py` test file, or to a folder followed by `/**`.
     """
 
 

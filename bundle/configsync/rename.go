@@ -39,7 +39,7 @@ type renameSet struct {
 // A remote key change is reported as an unrelated remove plus add, so without
 // pairing the element is deleted and recreated: the recreated copy has to be
 // placed somewhere, and for an element defined in several blocks there is no
-// single right place. Recognising the pair turns it into a key rewrite, which
+// single right place. Recognizing the pair turns it into a key rewrite, which
 // every defining block can apply to its own part.
 func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey string, changes ResourceChanges, unresolvedLibraries []dyn.Path) renameSet {
 	set := renameSet{
@@ -123,7 +123,7 @@ func matchRenamingPairs(b *bundle.Bundle, blocks *blockResolver, resourceKey str
 
 		// The removal matched no addition. A plain removal is fine: it deletes every
 		// part of the element. But the same element re-added under a new key with one of
-		// its fields also edited cannot be recognised as a rename: applying the halves
+		// its fields also edited cannot be recognized as a rename: applying the halves
 		// separately would delete a split element from every block and recreate it in
 		// one, collapsing the split and moving fields into a scope the user did not
 		// choose.

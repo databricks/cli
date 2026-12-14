@@ -1,0 +1,43 @@
+
+=== Generate config for the first dashboard under key 'd'
+
+>>> [CLI] bundle generate dashboard --existing-id [FIRST_ID] --key d
+Writing dashboard to src/d.lvdash.json
+Writing configuration to resources/d.dashboard.yml
+
+=== Generate the second dashboard under the same key without --force: writing fails
+
+>>> musterr [CLI] bundle generate dashboard --existing-id [SECOND_ID] --key d --bind
+Error: src/d.lvdash.json already exists. Use --force to overwrite
+
+
+=== Local files still hold the first dashboard
+
+>>> cat src/d.lvdash.json
+"first page"
+
+=== The failed run bound nothing
+
+>>> [CLI] bundle summary -o json
+null
+
+=== With --force, generate and bind succeed
+
+>>> [CLI] bundle generate dashboard --existing-id [SECOND_ID] --key d --bind --force
+Writing dashboard to src/d.lvdash.json
+Writing configuration to resources/d.dashboard.yml
+Successfully bound dashboard with an id '[SECOND_ID]'
+
+>>> [CLI] bundle summary -o json
+[SECOND_ID]
+
+=== Binding key 'd' to the first dashboard fails: it is already bound to the second one
+
+>>> musterr [CLI] bundle generate dashboard --existing-id [FIRST_ID] --key d --bind --force
+Writing dashboard to src/d.lvdash.json
+Writing configuration to resources/d.dashboard.yml
+Error: Resource already managed
+
+The bundle is already managing a resource for resources.dashboards.d with ID '[SECOND_ID]'.
+To bind to a different resource with ID '[FIRST_ID]', you must first unbind the existing resource.
+

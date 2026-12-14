@@ -1,0 +1,13 @@
+trap cleanup EXIT
+
+$CLI workspace mkdirs "$DIR/import-dir-keep"
+$CLI workspace import "$DIR/import-dir-keep/file-a" --file fixtures/old-file-a --format AUTO
+$CLI workspace import "$DIR/import-dir-keep/pyNotebook.py" --file fixtures/old-pyNotebook.py --format AUTO
+
+title "import-dir keeps existing objects without --overwrite"
+show "$DIR/import-dir-keep/file-a"
+show "$DIR/import-dir-keep/pyNotebook"
+trace $CLI workspace import-dir ./import_dir "$DIR/import-dir-keep"
+for name in file-a pyNotebook a/b/c/file-b sqlNotebook rNotebook scalaNotebook jupyterNotebook; do
+    show "$DIR/import-dir-keep/$name"
+done

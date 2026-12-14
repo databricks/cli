@@ -194,7 +194,7 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 	// classifyInstallError reports RATE_LIMITED and SKILLS_FETCH_FAILED only for
 	// a FetchError, and STATE_INVALID only for a StateError.
 	ferr, _ := errors.AsType[*installer.FetchError](err)
-	switch classifyInstallError(err) {
+	switch category := classifyInstallError(err); category {
 	case protos.AitoolsErrorCategoryCommandInterrupted:
 		// The user stopped the command; nothing failed that needs a fix.
 		return ""
@@ -244,9 +244,15 @@ func installRecovery(ctx context.Context, inv installInvocation, err error) stri
 	case protos.AitoolsErrorCategoryExperimentalSkill:
 		// The message already names --experimental.
 		return ""
-	case protos.AitoolsErrorCategoryPermissionDenied:
-		return permissionRecovery(inv, err)
-	case protos.AitoolsErrorCategoryFilesystem:
+	case protos.AitoolsErrorCategoryPermissionDenied, protos.AitoolsErrorCategoryFilesystem:
+		// A skill that could not be moved into place reports the category of
+		// the rename error it wraps, but gets its own step.
+		if _, ok := errors.AsType[*installer.MoveIntoPlaceError](err); ok {
+			return moveRecovery(runtime.GOOS, inv, err)
+		}
+		if category == protos.AitoolsErrorCategoryPermissionDenied {
+			return permissionRecovery(inv, err)
+		}
 		return filesystemRecovery(inv, err)
 	default:
 		// A refusal is UNCATEGORIZED and its message names the fix. Checked
@@ -394,6 +400,23 @@ func filesystemRecovery(inv installInvocation, err error) string {
 		return "Check that the directories the install writes to are writable and that the disk has free space, then re-run " + rerun + "."
 	}
 	return fmt.Sprintf("Check that %s is on a writable filesystem with free space, then re-run %s.", path, rerun)
+}
+
+// moveRecovery is the step for a skill that could not be moved into place. On
+// Windows the usual cause is another program, such as antivirus or search
+// indexing, holding the new files open past the retries.
+func moveRecovery(goos string, inv installInvocation, err error) string {
+	if goos == "windows" {
+		rerun := rerunPhrase(goos, inv)
+		if path := failedPath(err); path != "" {
+			return fmt.Sprintf("Another program, such as antivirus or search indexing, may have had files in %s open. Wait a few seconds, then re-run %s.", path, rerun)
+		}
+		return "Another program, such as antivirus or search indexing, may have had the skill files open. Wait a few seconds, then re-run " + rerun + "."
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return permissionRecovery(inv, err)
+	}
+	return filesystemRecovery(inv, err)
 }
 
 // agentCommandText renders the command that repeats this run for one agent,

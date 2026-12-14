@@ -1,0 +1,9 @@
+# KD-8: a 204 response, which has no body.
+title "list"
+trace_fails_on_modular $CLI cluster-policies list -o json &> out.list.$DATABRICKS_CLI_GO_SDK.txt
+
+title "get"
+trace_fails_on_modular $CLI cluster-policies get a-policy -o json &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+
+title "create"
+trace_fails_on_modular $CLI cluster-policies create --name empty -o json &> out.create.$DATABRICKS_CLI_GO_SDK.txt

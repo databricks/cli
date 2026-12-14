@@ -1,7 +1,7 @@
 // Package main implements a standalone bundle cleanup program. It is invoked as a
 // separate always()-triggered workflow job (see cli-isolated-tests.yml in
 // databricks-eng/eng-dev-ecosystem) so it runs even when a test job times out or
-// is cancelled — unlike a t.Cleanup, which go test skips in those cases.
+// is canceled — unlike a t.Cleanup, which go test skips in those cases.
 package main
 
 import (

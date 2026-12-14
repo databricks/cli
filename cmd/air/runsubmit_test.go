@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/cli/libs/usagepolicy"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
@@ -33,9 +34,9 @@ func stubValidateConfig(server *testserver.Server) {
 
 func TestEffectiveIdempotencyToken(t *testing.T) {
 	cfg := &runConfig{IdempotencyToken: new("from-config")}
-	assert.Equal(t, "from-flag", effectiveIdempotencyToken("from-flag", cfg))
-	assert.Equal(t, "from-config", effectiveIdempotencyToken("", cfg))
-	assert.NotEmpty(t, effectiveIdempotencyToken("", &runConfig{}))
+	assert.Equal(t, "from-flag", effectiveIdempotencyToken("from-flag", cfg.IdempotencyToken))
+	assert.Equal(t, "from-config", effectiveIdempotencyToken("", cfg.IdempotencyToken))
+	assert.NotEmpty(t, effectiveIdempotencyToken("", nil))
 }
 
 func TestDlRuntimeImage(t *testing.T) {
@@ -94,6 +95,64 @@ func TestBuildSubmitPayload(t *testing.T) {
 	require.Len(t, at.Deployments, 1)
 	assert.Equal(t, "/d/command.sh", at.Deployments[0].CommandPath)
 	assert.Equal(t, jobs.ComputeSpec{AcceleratorType: jobs.ComputeSpecAcceleratorTypeGpu8xH100, AcceleratorCount: 16}, at.Deployments[0].Compute)
+
+	// No env_variables: no run-level entry, no task key reference, and neither
+	// key appears in the wire form.
+	assert.Empty(t, p.EnvironmentVariables)
+	assert.Empty(t, task.EnvironmentVariablesKey)
+	payloadJSON, err := json.Marshal(p)
+	require.NoError(t, err)
+	assert.NotContains(t, string(payloadJSON), "environment_variables")
+}
+
+// TestBuildSubmitPayloadEnvVariables covers the delivery option: jobs_api
+// delivery sends the complete plain set as a named run-level entry that the
+// task references (AI Runtime native ingress reads task env); the default
+// sidecar delivery keeps the payload identical to a config without env vars.
+func TestBuildSubmitPayloadEnvVariables(t *testing.T) {
+	build := func(delivery string, env map[string]string) jobs.SubmitRun {
+		return buildSubmitPayload(&runConfig{
+			ExperimentName:       "exp",
+			Command:              new("x"),
+			Compute:              &computeConfig{AcceleratorType: "GPU_1xA10", NumAccelerators: 1},
+			EnvVariables:         env,
+			EnvVariablesDelivery: delivery,
+		}, "/d/command.sh", "5", "", snapshotResult{}, nil)
+	}
+
+	t.Run("jobs_api delivery inlines the complete plain set", func(t *testing.T) {
+		env := map[string]string{"LOG_LEVEL": "debug", "WANDB": "demo"}
+		p := build(envDeliveryJobsAPI, env)
+		require.Len(t, p.EnvironmentVariables, 1)
+		entry := p.EnvironmentVariables[0]
+		assert.Equal(t, aiRuntimeEnvironmentKey, entry.EnvironmentVariablesKey)
+		require.NotNil(t, entry.Spec)
+		assert.Equal(t, env, entry.Spec.Variables)
+		require.Len(t, p.Tasks, 1)
+		assert.Equal(t, aiRuntimeEnvironmentKey, p.Tasks[0].EnvironmentVariablesKey)
+
+		// The wire entry nests the values under spec.variables.
+		entryJSON, err := json.Marshal(p.EnvironmentVariables)
+		require.NoError(t, err)
+		assert.JSONEq(t, `[{"environment_variables_key":"default","spec":{"variables":{"LOG_LEVEL":"debug","WANDB":"demo"}}}]`, string(entryJSON))
+	})
+
+	t.Run("default delivery adds nothing", func(t *testing.T) {
+		for name, env := range map[string]map[string]string{
+			"env vars only":             {"LOG_LEVEL": "debug"},
+			"with the ingress variable": {aiRuntimeIngressEnvVar: "true", "LOG_LEVEL": "debug"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				p := build("", env)
+				assert.Empty(t, p.EnvironmentVariables)
+				require.Len(t, p.Tasks, 1)
+				assert.Empty(t, p.Tasks[0].EnvironmentVariablesKey)
+				payloadJSON, err := json.Marshal(p)
+				require.NoError(t, err)
+				assert.NotContains(t, string(payloadJSON), "environment_variables")
+			})
+		}
+	})
 }
 
 func TestBuildSubmitPayloadB300(t *testing.T) {
@@ -138,15 +197,48 @@ func TestSubmitRun(t *testing.T) {
 		name                  string
 		poolID                string
 		priorityClass         string
+		wantPriorityClass     string
 		unityCatalogImagePath string
 	}{
 		{name: "on-demand"},
-		{name: "pool", poolID: "capacity-1"},
-		{name: "pool-normal", poolID: "capacity-1", priorityClass: "NORMAL"},
-		{name: "pool-best-effort", poolID: "capacity-1", priorityClass: "BEST_EFFORT"},
-		{name: "image", unityCatalogImagePath: "main.air.training:prod"},
-		{name: "pool-image", poolID: "capacity-1", unityCatalogImagePath: "main.air.training:prod"},
-		{name: "pool-priority-image", poolID: "capacity-1", priorityClass: "BEST_EFFORT", unityCatalogImagePath: "main.air.training:prod"},
+		{
+			name:   "pool",
+			poolID: "capacity-1",
+		},
+		{
+			name:              "pool-normal",
+			poolID:            "capacity-1",
+			priorityClass:     "NORMAL",
+			wantPriorityClass: "NORMAL",
+		},
+		{
+			name:              "pool-high",
+			poolID:            "capacity-1",
+			priorityClass:     "high",
+			wantPriorityClass: "HIGH",
+		},
+		{
+			name:              "pool-preemptable",
+			poolID:            "capacity-1",
+			priorityClass:     "preemptable",
+			wantPriorityClass: "PREEMPTABLE",
+		},
+		{
+			name:                  "image",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
+		{
+			name:                  "pool-image",
+			poolID:                "capacity-1",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
+		{
+			name:                  "pool-priority-image",
+			poolID:                "capacity-1",
+			priorityClass:         "PREEMPTABLE",
+			wantPriorityClass:     "PREEMPTABLE",
+			unityCatalogImagePath: "main.air.training:prod",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testserver.New(t)
@@ -166,7 +258,7 @@ func TestSubmitRun(t *testing.T) {
 				if tc.priorityClass == "" {
 					assert.NotContains(t, airTask, "priority_class")
 				} else {
-					assert.Equal(t, tc.priorityClass, airTask["priority_class"])
+					assert.Equal(t, tc.wantPriorityClass, airTask["priority_class"])
 				}
 				if tc.unityCatalogImagePath == "" {
 					assert.NotContains(t, airTask, "unity_catalog_image_path")
@@ -195,7 +287,13 @@ func TestSubmitRun(t *testing.T) {
 			}, "/command.sh", "4", "", snapshotResult{}, nil)
 			payload.IdempotencyToken = "idem-key"
 
-			runID, err := submitRun(t.Context(), w, payload, tc.poolID, tc.priorityClass, tc.unityCatalogImagePath, nil)
+			priority := ""
+			if tc.priorityClass != "" {
+				compute := computeConfig{AcceleratorType: "GPU_1xH100", NumAccelerators: 1, AcceleratorPoolID: new(tc.poolID), PriorityClass: new(tc.priorityClass)}
+				require.NoError(t, compute.validate())
+				priority = *compute.PriorityClass
+			}
+			runID, err := submitRun(t.Context(), w, payload, tc.poolID, priority, tc.unityCatalogImagePath, nil)
 			require.NoError(t, err)
 			assert.Equal(t, int64(42), runID)
 		})
@@ -540,7 +638,7 @@ func TestSubmitWorkloadValidationFailureCancelsStaging(t *testing.T) {
 	defer cancel()
 	_, _, err = submitWorkload(ctx, w, cfg, cfgPath, "idem-key", false)
 	require.ErrorContains(t, err, "task.experiment: is invalid")
-	require.NoError(t, ctx.Err(), "staging was not cancelled by the validation failure")
+	require.NoError(t, ctx.Err(), "staging was not canceled by the validation failure")
 	assert.Zero(t, submissions.Load())
 }
 
@@ -1101,7 +1199,7 @@ func TestSubmitWorkloadGuards(t *testing.T) {
 		t.Cleanup(server.Close)
 		var submissions atomic.Int32
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
-			return usagePoliciesResponse{}
+			return usagepolicy.ListResponse{}
 		})
 		server.Handle("POST", "/api/2.2/jobs/runs/submit", func(req testserver.Request) any {
 			submissions.Add(1)
@@ -1125,7 +1223,7 @@ func TestSubmitWorkloadGuards(t *testing.T) {
 		var policyLookups atomic.Int32
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
 			policyLookups.Add(1)
-			return usagePoliciesResponse{}
+			return usagepolicy.ListResponse{}
 		})
 		server.Handle("POST", validateConfigPath, func(req testserver.Request) any {
 			return validateConfigResponse{Errors: []configFieldError{{Path: "task.experiment", Message: "is invalid"}}}
@@ -1156,7 +1254,7 @@ func TestSubmitWorkloadSendsUsagePolicy(t *testing.T) {
 			return jobs.SubmitRunResponse{RunId: 1}
 		})
 		server.Handle("GET", "/api/2.0/serverless-policies", func(req testserver.Request) any {
-			return usagePoliciesResponse{Policies: []usagePolicy{{PolicyID: policyID, PolicyName: "team-a"}}}
+			return usagepolicy.ListResponse{Policies: []usagepolicy.Policy{{PolicyID: policyID, PolicyName: "team-a"}}}
 		})
 		stubValidateConfig(server)
 		testserver.AddDefaultHandlers(server)

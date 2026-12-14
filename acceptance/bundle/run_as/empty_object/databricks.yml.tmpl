@@ -1,0 +1,45 @@
+bundle:
+  name: "run_as_empty_object_$UNIQUE_NAME"
+
+resources:
+  jobs:
+    job_run_as:
+      name: "job_run_as_$UNIQUE_NAME"
+      run_as:
+        user_name: deco-test-user@databricks.com # MAKE_EMPTY
+    job_trigger:
+      name: "job_trigger_$UNIQUE_NAME"
+      trigger:
+        pause_status: PAUSED # MAKE_EMPTY
+        periodic: # MAKE_EMPTY
+          interval: 1 # MAKE_EMPTY
+          unit: DAYS # MAKE_EMPTY
+    #ADD#job_empty_run_as:
+    #ADD#  name: "job_empty_run_as_$UNIQUE_NAME"
+    #ADD#  run_as: {}
+    #ADD#job_empty_trigger:
+    #ADD#  name: "job_empty_trigger_$UNIQUE_NAME"
+    #ADD#  trigger: {}
+  #ADD#pipelines:
+  #ADD#  pipeline_empty_run_as:
+  #ADD#    name: "pipeline_empty_run_as_$UNIQUE_NAME"
+  #ADD#    libraries:
+  #ADD#      - notebook:
+  #ADD#          path: ./nb.py
+  #ADD#    run_as: {}
+  #ADD#alerts:
+  #ADD#  alert_empty_run_as:
+  #ADD#    display_name: "alert_empty_run_as_$UNIQUE_NAME"
+  #ADD#    evaluation:
+  #ADD#      comparison_operator: "EQUAL"
+  #ADD#      source:
+  #ADD#        name: "1"
+  #ADD#      threshold:
+  #ADD#        value:
+  #ADD#          double_value: 1.3
+  #ADD#    query_text: "select 2"
+  #ADD#    schedule:
+  #ADD#      quartz_cron_schedule: "44 19 */1 * * ?"
+  #ADD#      timezone_id: "Europe/Amsterdam"
+  #ADD#    warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+  #ADD#    run_as: {}

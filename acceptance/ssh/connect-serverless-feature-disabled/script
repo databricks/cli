@@ -18,5 +18,5 @@ add_repl "$(grep -o 'run ID: [0-9]*' out.connect.txt | grep -o '[0-9]*$')" RUN_I
 title "Reported error category"
 trace jq -r 'select(.path == "/telemetry-ext") | .body.protoLogs[] | fromjson | .entry.databricks_cli_log.ssh_tunnel_event.error_category' "$OUT_REQUESTS"
 
-title "Each release archive is uploaded once, and the submitted run is cancelled"
+title "Each release archive is uploaded once, and the submitted run is canceled"
 trace print_requests.py --del-field raw_body //api/2.0/workspace-files/import-file //api/2.2/jobs/runs/cancel

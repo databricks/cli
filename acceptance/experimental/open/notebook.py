@@ -1,0 +1,1 @@
+print("modern workspace URLs")
