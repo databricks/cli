@@ -232,6 +232,8 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	assert.True(t, got.Error.Retryable)
 	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.qwen. Copying the weights continues")
 	assert.Contains(t, got.Error.Message, " --idempotency-key key-1")
+	// The timeout that ran out isn't repeated: it would run out again.
+	assert.NotContains(t, got.Error.Message, "--timeout")
 	assert.Len(t, fake.requests(), 1)
 	assert.Empty(t, fake.finalizeRequests)
 }

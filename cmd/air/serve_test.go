@@ -272,6 +272,33 @@ func TestServeWithoutWatchReturnsWhileTheEndpointUpdates(t *testing.T) {
 	assert.Contains(t, buf.String(), " --model-version 4 --watch\n")
 }
 
+func TestServeTimesOutWhileTheEndpointUpdates(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true", "timeout", "500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ")
+	assert.Contains(t, got.Error.Message, " --model-version 4 --watch -o json")
+	// The timeout that ran out isn't repeated: it would run out again.
+	assert.NotContains(t, got.Error.Message, "--timeout")
+	assert.Equal(t, []string{"create"}, endpoints.writes)
+}
+
+func TestResumeTimeoutDoesNotRepeatOneThatRanOut(t *testing.T) {
+	assert.Equal(t, time.Hour, resumeTimeout(errTimedOut, 3*time.Second, time.Hour))
+	// A longer wait than the default is the user's choice, and so is the timeout
+	// of a run that was interrupted before it ran out.
+	assert.Equal(t, 3*time.Hour, resumeTimeout(errTimedOut, 3*time.Hour, time.Hour))
+	assert.Equal(t, 3*time.Second, resumeTimeout(errInterrupted, 3*time.Second, time.Hour))
+}
+
 func TestServeADedicatedCheckpoint(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)

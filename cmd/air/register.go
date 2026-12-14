@@ -319,6 +319,8 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		case resp.weightsState() != "":
 			continuing = " Copying the weights continues meanwhile."
 		}
+		opts.timeout = resumeTimeout(stopped, opts.timeout, defaultRegisterTimeout)
+		resume = registerResumeCommand(w.Config.Profile, opts, key, !show)
 		return nil, fmt.Errorf("air models register %w while registering a version of %s.%s To continue, run:\n  %s", stopped, cfg.UCModel, continuing, resume)
 	}
 	if _, ok := errors.AsType[*finalizeError](err); ok {

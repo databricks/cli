@@ -238,6 +238,8 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut)
 	if err != nil {
 		if stopped := stoppedWaiting(ctx, err); stopped != nil {
+			opts.timeout = resumeTimeout(stopped, opts.timeout, defaultServeTimeout)
+			resume = serveResumeCommand(w.Config.Profile, opts, version, jsonOut)
 			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, resume)
 		}
 		if errors.Is(err, errEndpointNotReady) {
