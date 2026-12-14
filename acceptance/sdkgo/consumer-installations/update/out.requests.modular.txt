@@ -1,0 +1,14 @@
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "PUT",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[UUID][1]",
+  "body": {
+    "installation": {
+      "catalog_name": "nyc_taxi_trips"
+    },
+    "installation_id": "[UUID][1]",
+    "listing_id": "[UUID][0]",
+    "rotate_token": true
+  }
+}

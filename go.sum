@@ -75,6 +75,8 @@ github.com/databricks/sdk-go/core v0.2.0 h1:qfDOOJdkBdsPlVLppZOVHFZXog3lQSEJnDmf
 github.com/databricks/sdk-go/core v0.2.0/go.mod h1:7Ckau34bOsaZhHJE6r7ORNa+/kO33jIs6DfrJL6UbsM=
 github.com/databricks/sdk-go/files v0.13.0 h1:j95dLhKZF+FlhZHRKV4l95Ahj58IhLKx6GpYWouXd64=
 github.com/databricks/sdk-go/files v0.13.0/go.mod h1:dV6/1v1tmENqarq08ZE7tWtrqr46ATYOl7rbnnuRh7s=
+github.com/databricks/sdk-go/marketplaces v0.9.0 h1:6ZINmqxpsI49aExKHbn+ARvHHXyKaWTDdFds7sxHa4c=
+github.com/databricks/sdk-go/marketplaces v0.9.0/go.mod h1:qZoJM6pz/5xEMzLtIabutztsMvyKWQ4efIeM+xdfQ1A=
 github.com/databricks/sdk-go/options v0.4.0 h1:3cpUkjXHchODGNGMUTb5UbOTMslXT3xCui1h4Yoqk0w=
 github.com/databricks/sdk-go/options v0.4.0/go.mod h1:9KKoUNykV0Ig5g/DLNx/GREmkAMDxrmY+YMXtFS6ZXg=
 github.com/databricks/sdk-go/postgres v0.18.0 h1:MzDslB71LhhUvjgbiCzNN8Q8ZdSnhJyguPZWblZNOck=

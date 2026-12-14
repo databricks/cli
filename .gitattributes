@@ -76,8 +76,10 @@ cmd/workspace/compliance-security-profile/compliance-security-profile.go linguis
 cmd/workspace/compute-migrations/compute-migrations.go linguist-generated=true
 cmd/workspace/connections/connections.go linguist-generated=true
 cmd/workspace/consumer-fulfillments/consumer-fulfillments.go linguist-generated=true
+cmd/workspace/consumer-installations/climod.go linguist-generated=true
 cmd/workspace/consumer-installations/consumer-installations.go linguist-generated=true
 cmd/workspace/consumer-listings/consumer-listings.go linguist-generated=true
+cmd/workspace/consumer-personalization-requests/climod.go linguist-generated=true
 cmd/workspace/consumer-personalization-requests/consumer-personalization-requests.go linguist-generated=true
 cmd/workspace/consumer-providers/consumer-providers.go linguist-generated=true
 cmd/workspace/credentials-manager/credentials-manager.go linguist-generated=true

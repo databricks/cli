@@ -5,5 +5,6 @@ rm -f "$OUT_REQUESTS"
 # The update names only the catalog, so the installation keeps its share.
 trace $CLI consumer-installations update $TAXI_LISTING_ID $INSTALLATION_ID --rotate-token --json '{"installation": {"catalog_name": "nyc_taxi_trips"}}'
 
+# KD-20: the request body also holds the path parameters listing_id and installation_id.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-consumer
+trace print_requests.py --get //marketplace-consumer &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
