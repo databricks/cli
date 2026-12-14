@@ -1,0 +1,7 @@
+bundle:
+  name: migrate-retry-after-failure
+
+resources:
+  jobs:
+    job_a: {name: "Job A"}
+    job_b: {name: "Job B"}

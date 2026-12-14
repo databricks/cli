@@ -3,20 +3,13 @@
 {
   "instance_pool_id": "[UUID]",
   "instance_pool_name": "setup",
-  "node_type_id": "r5d.large"
+  "node_type_id": "r5d.large",
+  "state": "ACTIVE"
 }
 
 === Recorded requests
 
 >>> print_requests.py --get //instance-pools
-{
-  "method": "POST",
-  "path": "/api/2.0/instance-pools/create",
-  "body": {
-    "instance_pool_name": "setup",
-    "node_type_id": "r5d.large"
-  }
-}
 {
   "method": "GET",
   "path": "/api/2.0/instance-pools/get",

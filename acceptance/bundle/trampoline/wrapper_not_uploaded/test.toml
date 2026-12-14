@@ -1,0 +1,2 @@
+Cloud = false
+Ignore = ["cache", "monorepo/bundle/.databricks", "cache_outside/.databricks"]

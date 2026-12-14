@@ -1,0 +1,32 @@
+$CLI bundle deploy > LOG.deploy 2>&1
+job_id="$(read_id.py etl)"
+
+edit_resource.py jobs $job_id <<EOF
+r["max_concurrent_runs"] = 5
+EOF
+# A scope the bundle does not declare, added in the workspace: deploy removes it.
+MSYS_NO_PATHCONV=1 $CLI api post /api/2.0/apps/portal/update --json '{"app": {"name": "portal", "user_api_scopes": ["sql", "files.files", "jobs"]}, "update_mask": "user_api_scopes"}' > /dev/null
+update_file.py databricks.yml "Nightly ETL for sales data" "Hourly ETL for sales and returns data"
+update_file.py databricks.yml "storage: dbfs:/pipelines/events" "storage: dbfs:/pipelines/events_v2"
+update_file.py databricks.yml "name: sales_dev" "name: sales"
+grep -v REMOVE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+update_file.py databricks.yml '#ADD#' ''
+
+# ptytest gives the CLI a terminal and a fixed environment (TERM set, CI and
+# color variables removed), waits for the CLI to exit and prints its exit code.
+# --svg draws the snapshot as an image with its colors (out.color.svg,
+# out.no_color.svg).
+title "On a terminal the plan is colored"
+trace ptytest --svg --size 100x22 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot color
+TAPE
+
+title "With NO_COLOR it is the same text without colors"
+trace ptytest --svg --size 100x22 --env NO_COLOR=1 -- $CLI bundle plan <<'TAPE'
+wait "Plan: "
+snapshot no_color
+TAPE
+
+title "Redirected, it has no colors either"
+trace $CLI bundle plan

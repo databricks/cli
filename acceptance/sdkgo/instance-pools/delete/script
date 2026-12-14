@@ -1,5 +1,6 @@
 $CLI instance-pools create setup r5d.large > LOG.pool
 POOL_ID=$(jq -r .instance_pool_id LOG.pool)
+rm -f "$OUT_REQUESTS"
 
 trace $CLI instance-pools delete $POOL_ID
 

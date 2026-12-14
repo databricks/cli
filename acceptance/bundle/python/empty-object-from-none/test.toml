@@ -1,0 +1,4 @@
+RecordRequests = true
+
+# The test compares the previous wheel with the current one inside the script.
+EnvMatrix.PYDAB_VERSION = ["current"]

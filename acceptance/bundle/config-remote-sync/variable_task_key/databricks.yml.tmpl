@@ -1,0 +1,24 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+variables:
+  late:
+    default: z
+  disabled:
+    default: true
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: k
+          disabled: false
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/k
+
+        # Sorts first while its key is a reference and last once it is resolved, so the
+        # tasks sit at different positions in the file and in the deployed config.
+        - task_key: ${var.late}
+          disabled: ${var.disabled}
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/z

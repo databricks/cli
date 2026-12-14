@@ -71,6 +71,7 @@ type IResource interface {
 	DoDelete(ctx context.Context, id string, state any) error
 
 	// [Optional] OverrideChangeDesc can implement custom logic to update a given ChangeDesc; it is run last after built-in classifiers and field triggers.
+	// remoteState is nil when the resource is in state but missing remotely; the plan then creates it.
 	OverrideChangeDesc(ctx context.Context, path *structpath.PathNode, changedesc *ChangeDesc, remoteState any) error
 
 	// DoCreate creates a new resource from the newState. Returns id of the resource and optionally remote state.
@@ -99,6 +100,13 @@ type IResource interface {
 	// [Optional] WaitAfterCreate waits for the resource to become ready after creation. Returns optionally updated remote state.
 	// TODO: wait status should be persisted in the state.
 	WaitAfterCreate(ctx context.Context, id string, newState any) (remoteState any, e error)
+
+	// [Optional] StateBeforeWait returns the state to record right after DoCreate, before WaitAfterCreate runs:
+	// newState without the fields that describe work only WaitAfterCreate does. Create records newState once
+	// WaitAfterCreate succeeds, so a wait that fails, is interrupted or is cut short by the max wait leaves those
+	// fields unrecorded, and the next plan applies them again. Return newState itself to record it only once.
+	// Example: func (*ResourceApp) StateBeforeWait(state *AppState) *AppState
+	StateBeforeWait(newState any) any
 
 	// [Optional] WaitAfterUpdate waits for the resource to become ready after update. Returns optionally updated remote state.
 	WaitAfterUpdate(ctx context.Context, id string, newState any) (remoteState any, e error)
@@ -143,6 +151,7 @@ type Adapter struct {
 	doUpdate           *calladapt.BoundCaller
 	doUpdateWithID     *calladapt.BoundCaller
 	waitAfterCreate    *calladapt.BoundCaller
+	stateBeforeWait    *calladapt.BoundCaller
 	waitAfterUpdate    *calladapt.BoundCaller
 	waitAfterDelete    *calladapt.BoundCaller
 	overrideChangeDesc *calladapt.BoundCaller
@@ -189,6 +198,7 @@ func NewAdapter(typedNil any, resourceType string, client *databricks.WorkspaceC
 		doUpdateWithID:          nil,
 		doResize:                nil,
 		waitAfterCreate:         nil,
+		stateBeforeWait:         nil,
 		waitAfterUpdate:         nil,
 		waitAfterDelete:         nil,
 		overrideChangeDesc:      nil,
@@ -292,6 +302,11 @@ func (a *Adapter) initMethods(resource any) error {
 	}
 
 	a.waitAfterCreate, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "WaitAfterCreate")
+	if err != nil {
+		return err
+	}
+
+	a.stateBeforeWait, err = calladapt.PrepareCall(resource, reflect.TypeFor[IResource](), "StateBeforeWait")
 	if err != nil {
 		return err
 	}
@@ -425,9 +440,6 @@ func (a *Adapter) validate() error {
 	}
 
 	if a.resourceConfig != nil && a.resourceConfig.InternalIDField != "" {
-		if a.idFromState == nil || a.doUpdateWithID == nil {
-			return errors.New("internal_id_field requires IDFromState and DoUpdateWithID")
-		}
 		path, err := structpath.ParsePath(a.resourceConfig.InternalIDField)
 		if err != nil {
 			return fmt.Errorf("internal_id_field: %w", err)
@@ -458,6 +470,14 @@ func (a *Adapter) validate() error {
 			return fmt.Errorf("WaitAfterCreate must return (remoteType, error), got %d return values", len(a.waitAfterCreate.OutTypes))
 		}
 		validations = append(validations, "WaitAfterCreate remoteState return", a.waitAfterCreate.OutTypes[0], remoteType)
+	}
+
+	if a.stateBeforeWait != nil {
+		validations = append(
+			validations,
+			"StateBeforeWait newState", a.stateBeforeWait.InTypes[0], stateType,
+			"StateBeforeWait return", a.stateBeforeWait.OutTypes[0], stateType,
+		)
 	}
 
 	if a.waitAfterUpdate != nil {
@@ -708,6 +728,20 @@ func (a *Adapter) WaitAfterCreate(ctx context.Context, id string, newState any) 
 
 	remoteState := normalizeNilPointer(outs[0])
 	return remoteState, nil
+}
+
+// StateBeforeWait returns the state Create records before WaitAfterCreate; newState itself if
+// the resource doesn't implement this method.
+func (a *Adapter) StateBeforeWait(newState any) (any, error) {
+	if a.stateBeforeWait == nil {
+		return newState, nil
+	}
+
+	outs, err := a.stateBeforeWait.Call(newState)
+	if err != nil {
+		return nil, err
+	}
+	return outs[0], nil
 }
 
 // WaitAfterUpdate waits for the resource to become ready after update.

@@ -1,0 +1,7 @@
+# The test server answers a get of a missing policy as the backend does. It has no
+# validation of a policy definition, so the 400 is a stub.
+[[Server]]
+Pattern = "POST /api/2.0/policies/clusters/edit"
+Response.StatusCode = 400
+Response.Body = '{"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid policy definition.", "details": [{"@type": "type.googleapis.com/google.rpc.RequestInfo", "request_id": "req-1", "serving_data": ""}]}'
+Response.Headers = { "Content-Type" = ["application/json"] }

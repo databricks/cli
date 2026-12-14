@@ -48,6 +48,18 @@ func IndexDeployedResources(state *dstate.DeploymentState) map[string]string {
 	return byTypeID
 }
 
+// ValidateResourceSelectors returns an error for the first selector that does not
+// have the "<type>:<id>" shape.
+func ValidateResourceSelectors(selectors []string) error {
+	for _, selector := range selectors {
+		resourceType, id, ok := strings.Cut(selector, ":")
+		if !ok || resourceType == "" || id == "" {
+			return fmt.Errorf("invalid --select-ids value %q, expected <type>:<id> (e.g. jobs:123456789)", selector)
+		}
+	}
+	return nil
+}
+
 // ResolveResourceSelectors maps "<type>:<id>" selectors to their plan keys
 // ("resources.<type>.<name>") using the open deployment state (see
 // OpenDeploymentState).
@@ -75,13 +87,13 @@ func IndexDeployedResources(state *dstate.DeploymentState) map[string]string {
 func ResolveResourceSelectors(ctx context.Context, state *dstate.DeploymentState, selectors []string) ([]string, error) {
 	byTypeID := IndexDeployedResources(state)
 
+	if err := ValidateResourceSelectors(selectors); err != nil {
+		return nil, err
+	}
+
 	keys := make([]string, 0, len(selectors))
 	var missing []string
 	for _, selector := range selectors {
-		resourceType, id, ok := strings.Cut(selector, ":")
-		if !ok || resourceType == "" || id == "" {
-			return nil, fmt.Errorf("invalid --select-ids value %q, expected <type>:<id> (e.g. jobs:123456789)", selector)
-		}
 		key, ok := byTypeID[selector]
 		if !ok {
 			missing = append(missing, selector)

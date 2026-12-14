@@ -92,7 +92,7 @@ type Metrics struct {
 	// StateEngine is the engine that ran (or would have run) the deploy. Set to the
 	// requested engine as soon as it is resolved, then refined to the state's engine
 	// once the state is pulled, so deploy telemetry reports it even when the deploy
-	// fails or is cancelled before applying resources. Empty only when the deploy
+	// fails or is canceled before applying resources. Empty only when the deploy
 	// fails before the engine is resolved.
 	StateEngine engine.EngineType
 
@@ -200,6 +200,10 @@ type Bundle struct {
 	// in the WSFS location containing the bundle state.
 	Metadata metadata.Metadata
 
+	// HasRemoteDeploymentState reports whether deploy.StatePull found the file-sync
+	// deployment.json under workspace.state_path. It is false until StatePull runs.
+	HasRemoteDeploymentState bool
+
 	// Returns the workspace client, initializing it on first call.
 	getClient func() (*databricks.WorkspaceClient, error)
 
@@ -234,6 +238,11 @@ type Bundle struct {
 	// of an error and skips the DATABRICKS_BUNDLE_ENGINE check. Set by read-only commands
 	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
 	AllowTerraformEngineConfig bool
+
+	// AllowStarInResourceKey reports a resource key containing "*" as a warning instead
+	// of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
+	// a bundle that already has such a resource can still be removed, unbound or inspected.
+	AllowStarInResourceKey bool
 
 	// Quiet is the output verbosity reduction requested via -q/--quiet, which is
 	// repeatable: QuietSummary drops the per-resource lines, QuietAll additionally
@@ -466,7 +475,8 @@ func (b *Bundle) GetSyncIncludePatterns(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	internalDirRel, err := filepath.Rel(b.BundleRootPath, internalDir)
+	// File sync matches include patterns against paths relative to the sync root.
+	internalDirRel, err := filepath.Rel(b.SyncRootPath, internalDir)
 	if err != nil {
 		return nil, err
 	}

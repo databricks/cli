@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "config-remote-sync-telemetry" path: /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-telemetry/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-telemetry/default/files...
 Created jobs.foo
 Files: 1 uploaded, 0 deleted

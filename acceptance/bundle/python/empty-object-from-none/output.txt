@@ -1,0 +1,19 @@
+
+=== Every argument is None, as with RUN_AS_SP and PAUSE_STATUS unset
+{"job_run_as":{"service_principal_name":"sp-123"},"job_run_as_dict":{"service_principal_name":"sp-123"},"yaml_job":{"service_principal_name":"sp-123"},"pipeline_run_as":{"service_principal_name":"sp-123"},"job_continuous":null,"job_trigger":null}
+
+=== A mutator that sets continuous=None clears it
+null
+
+=== Deploy with the previous wheel: every resource gets the bundle's run_as, nothing is continuous
+{"name":"YAML job","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
+{"name":"job_continuous","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
+{"name":"job_run_as","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
+{"name":"job_run_as_dict","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
+{"name":"job_trigger","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
+{"name":"pipeline_run_as","run_as":{"service_principal_name":"sp-123"},"continuous":null,"trigger":null}
+
+=== Same code with the current wheel: plan
+
+=== Same code with the current wheel: deploy
+Resources: 0 created, 0 changed, 0 deleted, 6 unchanged

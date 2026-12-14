@@ -1,0 +1,17 @@
+title "The workspace lists presigned URLs, Files API 3.0 and Files API 2.0, as production does"
+MSYS_NO_PATHCONV=1 trace $CLI api post /__testserver/files/endpoints --json '{"endpoints": ["IO_OFFLOAD", "FILES_API_3.0", "FILES_API_2.0"]}' > /dev/null
+transfers
+
+title "When the upload can't start on presigned URLs, it moves on to Files API 3.0"
+# Only initiate-upload POSTs to this path before any bytes are sent.
+fault.py "POST /api/2.0/fs/files/**" 403 0 1 PERMISSION_DENIED
+trace $CLI fs cp big.bin ${DIR}/not-started.bin
+trace print_requests.py //api/2.0/fs/files/Volumes/main/default/${VOLUME}/not-started.bin //api/3.0/fs/files/Volumes/main/default/${VOLUME}/not-started.bin //testserver/presigned-upload --sort --oneline
+$CLI fs cat ${DIR}/not-started.bin | cmp - big.bin
+
+title "When neither presigned URLs nor Files API 3.0 take the upload, it goes in one request to Files API 2.0"
+fault.py "POST /api/2.0/fs/files/**" 403 0 1 PERMISSION_DENIED
+fault.py --host files3 "POST /api/3.0/fs/files/**" 403 0 1 PERMISSION_DENIED
+trace $CLI fs cp big.bin ${DIR}/last.bin
+trace print_requests.py //api/2.0/fs/files/Volumes/main/default/${VOLUME}/last.bin //api/3.0/fs/files/Volumes/main/default/${VOLUME}/last.bin --sort --oneline
+$CLI fs cat ${DIR}/last.bin | cmp - big.bin

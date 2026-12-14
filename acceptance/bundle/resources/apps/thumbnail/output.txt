@@ -2,6 +2,7 @@
 === Deploy with a thumbnail: the image is uploaded after the app is created
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created apps.mykey
 Files: 5 uploaded, 0 deleted
@@ -19,7 +20,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Redeploy with an unchanged image: no thumbnail request
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -31,7 +32,7 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 === New content at the same path: only the thumbnail is uploaded
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update apps.mykey
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
@@ -57,7 +58,7 @@ iVBORw0KGgoA
 
 === Remove thumbnail_path: the thumbnail is deleted
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update apps.mykey
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

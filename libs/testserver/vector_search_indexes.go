@@ -18,7 +18,7 @@ var indexNamePart = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 // indexNamePendingDeletion scopes the two-phase deletion simulation to the
 // pending-deletion recreate test. On the real backend every delete goes through
 // both phases, but the second phase usually completes before the CLI gets to
-// CREATE, so modelling it unconditionally would add a spurious retry to every
+// CREATE, so modeling it unconditionally would add a spurious retry to every
 // recreate test. Mirrors catalogNameManagedDefaults.
 const indexNamePendingDeletion = "vs_index_pending_deletion"
 

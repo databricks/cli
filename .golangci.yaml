@@ -185,7 +185,6 @@ linters:
         - name: context-as-argument
           exclude:
             - TEST
-            - "**/integration/**"
             - "**/internal/testcli/**"
             - "**/internal/testutil/**"
             - "**/libs/testdiff/**"
@@ -211,7 +210,6 @@ linters:
       settings:
         printf:
           funcs:
-            - (github.com/databricks/cli/internal/testutil.TestingT).Infof
             - (github.com/databricks/cli/internal/testutil.TestingT).Errorf
             - (github.com/databricks/cli/internal/testutil.TestingT).Fatalf
             - (github.com/databricks/cli/internal/testutil.TestingT).Skipf
@@ -227,6 +225,8 @@ linters:
         - encoded-compare # Always replaces Equal() with JSONEq, but sometimes exact string match is wanted for JSON
     exhaustive:
       default-signifies-exhaustive: true
+    misspell:
+      locale: US
   exclusions:
     generated: lax
     presets:
@@ -235,6 +235,9 @@ linters:
       - legacy
       - std-error-handling
     rules:
+      - linters:
+          - misspell
+        text: '`CANCELL(ED|ING)` is a misspelling' # API and telemetry wire values
       - path-except: bundle/direct/dresources|bundle/config/mutator/load_dbalert_files.go
         linters:
           - exhaustruct_v5

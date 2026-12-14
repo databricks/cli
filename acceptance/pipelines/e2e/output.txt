@@ -19,6 +19,7 @@ Please refer to the README.md file for "getting started" instructions.
 === Deploy pipeline
 
 >>> [CLI] pipelines deploy
+Bundle "lakeflow_project" path: /Workspace/Users/[USERNAME]/.bundle/lakeflow_project/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lakeflow_project/dev/files...
 Created jobs.sample_job
 Created pipelines.lakeflow_project_etl
@@ -34,7 +35,7 @@ Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
 
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][0]/updates/[UUID][1]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][1]
 
 Update ID: [UUID][1]
 
@@ -87,7 +88,7 @@ Recommendation: This command runs the last deployed version of the code
 
 If you've made local changes, run 'databricks pipelines deploy' first to ensure they are included.
 
-Update URL: [DATABRICKS_URL]/#joblist/pipelines/[UUID][2]/updates/[UUID][3]
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][2]/updates/[UUID][3]
 
 Update ID: [UUID][3]
 

@@ -57,11 +57,12 @@ type Entry struct {
 	AppKit      string `json:"appkit"`
 	AgentSkills string `json:"skills"`
 
-	// AutoInstall turns on the automatic installation of Databricks AI tools
-	// on the first run of a new CLI version in this range. Off when absent, so
-	// the feature ships off and can be turned on (or off again) remotely; a
-	// change reaches a machine on its first run of a version after the change.
-	// CLIs that predate the field ignore it.
+	// AutoInstall turns on automatic installation and updates of Databricks AI
+	// tools for CLI versions in this range (checked at most once a day, or on
+	// the first run of a new CLI version). Off when absent, so the feature
+	// ships off and can be turned on (or off again) remotely; a change reaches
+	// a machine on its next daily check or CLI upgrade after the change. CLIs
+	// that predate the field ignore it.
 	AutoInstall bool `json:"auto_install,omitempty"`
 
 	// SkillsHints turns on the hints that point agents at the skills commands.
@@ -118,9 +119,12 @@ type cachedManifest struct {
 	modTime  time.Time
 }
 
-// isFresh reports whether the cached manifest is younger than maxAge.
+// isFresh reports whether the cached manifest is younger than maxAge. A mod
+// time in the future (clock skew, a restored backup) is stale, or the cache
+// would stay fresh until the clock caught up and hide manifest changes.
 func (c cachedManifest) isFresh(maxAge time.Duration) bool {
-	return time.Since(c.modTime) < maxAge
+	age := time.Since(c.modTime)
+	return age >= 0 && age < maxAge
 }
 
 // httpClient is the HTTP client used for manifest fetches. Package-level var
@@ -480,6 +484,14 @@ func writeLocalManifest(ctx context.Context, path string, data []byte) {
 	}
 	if err := atomicfile.Write(path, data, 0o600, atomicfile.MkDir(0o700)); err != nil {
 		log.Warnf(ctx, "Failed to write cache file: %v", err)
+		return
+	}
+	// isFresh measures the age against this machine's clock, so stamp the mod
+	// time from it too. A network file server whose clock runs ahead would
+	// otherwise stamp a future mod time, and the cache would never be fresh.
+	now := time.Now()
+	if err := os.Chtimes(path, now, now); err != nil {
+		log.Debugf(ctx, "Failed to set the mod time of the cache file: %v", err)
 	}
 }
 

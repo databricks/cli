@@ -1,0 +1,12 @@
+
+=== Logout with-port
+
+>>> [CLI] auth logout --profile with-port --auto-approve
+Warn: [hostmetadata] failed to fetch host metadata for https://accounts.port.test:443, will skip for 1m0s
+Logged out of profile "with-port". Use --delete to also remove it from the config file.
+
+=== Token cache keys after logout: with-port and its host key removed
+[
+  "https://accounts.port.test/oidc/accounts/abc",
+  "without-port"
+]

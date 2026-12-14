@@ -1,0 +1,77 @@
+
+=== Base values
+
+>>> [CLI] bundle validate -o json
+{
+  "git_branch": "main",
+  "job": {
+    "description": "base description",
+    "max_concurrent_runs": 5,
+    "queue": {
+      "enabled": true
+    },
+    "health": {
+      "rules": [
+        {
+          "metric": "RUN_DURATION_SECONDS",
+          "op": "GREATER_THAN",
+          "value": 0
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "task_key": "main",
+        "description": "base task description",
+        "timeout_seconds": 60,
+        "run_job_task": {
+          "job_id": 0
+        }
+      }
+    ]
+  }
+}
+
+=== Values after the target writes zeros over them
+
+>>> [CLI] bundle validate -o json -t zeros
+{
+  "git_branch": "main",
+  "job": {
+    "description": null,
+    "max_concurrent_runs": 0,
+    "queue": {
+      "enabled": false
+    },
+    "health": {
+      "rules": [
+        {
+          "metric": "RUN_DURATION_SECONDS",
+          "op": "GREATER_THAN",
+          "value": 0
+        }
+      ]
+    },
+    "tasks": [
+      {
+        "task_key": "main",
+        "description": null,
+        "timeout_seconds": 0,
+        "run_job_task": {
+          "job_id": 0
+        }
+      }
+    ]
+  }
+}
+
+=== Zero values written in the configuration are not reported as missing
+
+>>> [CLI] bundle validate -t zeros
+Name: written-zero-values
+Target: zeros
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/written-zero-values/zeros
+
+Validation OK!

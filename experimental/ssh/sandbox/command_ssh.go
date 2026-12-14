@@ -115,7 +115,7 @@ Examples:
 			if err != nil {
 				return err
 			}
-			return execv.Execv(options)
+			return execv.Execv(ctx, options)
 		},
 	}
 	cmd.Flags().BoolVar(&proxy, "proxy", false, "Relay SSH bytes over stdin/stdout without launching ssh")

@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "update-pg-data-api-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-pg-data-api-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-pg-data-api-[UNIQUE_NAME]/default/files...
 Created postgres_branches.production
 Created postgres_data_apis.my_data_api
@@ -17,6 +18,7 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update postgres_data_apis.my_data_api
+  ~ db_max_rows: 100 → 500
 
 Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
 
@@ -47,6 +49,7 @@ Resources: 0 created, 1 changed, 0 deleted, 4 unchanged
 
 >>> [CLI] bundle plan
 update postgres_data_apis.my_data_api
+  - server_cors_allowed_origins: ["https://app.example.com"]
 
 Plan: 0 to add, 1 to change, 0 to delete, 4 unchanged
 
