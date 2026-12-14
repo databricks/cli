@@ -252,9 +252,9 @@ func wrapLikePrompt(err error) error {
 	return fmt.Errorf("failed to load names. Original error: %w", err)
 }
 
-// TestErrorsReadAsClassic sends each response to a classic and an sdk-go call and compares
-// the text of their errors: alone, as a modular command returns it, and inside the name
-// prompt's text, as NameToIDMap returns it.
+// TestErrorsReadAsClassic sends each response to a classic and an sdk-go call and
+// compares the text of their errors: alone, as a modular command returns it, and inside
+// the name prompt's text, as NameToIDMap returns it.
 func TestErrorsReadAsClassic(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

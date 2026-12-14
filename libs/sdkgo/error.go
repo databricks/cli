@@ -27,10 +27,10 @@ type describedError struct {
 func (e *describedError) Error() string { return e.msg }
 func (e *describedError) Unwrap() error { return e.err }
 
-// formatCommandError gives the error of a modular command's RunE the text that the classic
-// SDK gives the same failure (see classicError). When that text is empty, it describes the
-// error by its status, error_code and request, as describeEmptyAPIError in cmd/root does.
-// With a config on ctx, it adds the auth guidance to a 401 or 403.
+// formatCommandError gives the error of a modular command's RunE the text that the
+// classic SDK gives the same failure (see classicError). When that text is empty, it
+// describes the error by its status, error_code and request, as describeEmptyAPIError in
+// cmd/root does. With a config on ctx, it adds the auth guidance to a 401 or 403.
 func formatCommandError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
@@ -46,11 +46,11 @@ func formatCommandError(ctx context.Context, err error) error {
 	return err
 }
 
-// classicError returns err, the error of an sdk-go call, with the text that the classic SDK
-// gives the same failure: an API error reads as the classic SDK's message for its response,
-// and an error of the classic client comes out of the *url.Error that net/http adds. A
-// wrapper of either comes back as is, since its text is built, so a command calls this
-// before it wraps an error in its own text.
+// classicError returns err, the error of an sdk-go call, with the text that the classic
+// SDK gives the same failure: an API error reads as the classic SDK's message for its
+// response, and an error of the classic client comes out of the *url.Error that net/http
+// adds. A wrapper of either comes back as is, since its text is built, so a command calls
+// this before it wraps an error in its own text.
 func classicError(ctx context.Context, err error) error {
 	err = unwrapTransportError(err)
 	apiErr, ok := err.(*sdkgoapierr.APIError) //nolint:errorlint // Only the error itself, as a wrapper keeps its text.
@@ -92,11 +92,12 @@ func describeEmptyAPIError(ctx context.Context, err error) error {
 	return &describedError{msg: desc, err: err}
 }
 
-// classicAPIError returns the error that the classic SDK makes of the response that apiErr
-// holds, by running the classic SDK's own parser on its status, headers, body and request,
-// or nil when apiErr holds no such response. sdk-go reads a message only from some JSON
-// fields, which the classic parser reads in another order, besides the text of a body that
-// isn't JSON and the status text of an empty one.
+// classicAPIError returns the error that the classic SDK makes of the response that
+// apiErr holds, by running the classic SDK's own parser on its status, headers, body and
+// request, or nil when apiErr holds no such response. sdk-go reads a message only from
+// the JSON fields message, error, detail and scimType. The classic parser puts error over
+// message and scimType before detail, also reads CODE: message text and HTML <pre>, and
+// falls back to the body, or to the status text when the body is empty.
 func classicAPIError(ctx context.Context, apiErr *sdkgoapierr.APIError) *apierr.APIError {
 	status := apiErr.HTTPStatusCode()
 	// HTTPStatusCode is -1 for an error that no HTTP response made, and the classic SDK
@@ -117,9 +118,10 @@ func classicAPIError(ctx context.Context, apiErr *sdkgoapierr.APIError) *apierr.
 	}
 	// The classic client already logged its own parse of this response.
 	ctx = logger.NewContext(ctx, &logger.SimpleLogger{Level: logger.LevelError + 1})
-	classic, _ := errors.AsType[*apierr.APIError](apierr.GetAPIError(ctx, common.ResponseWrapper{
+	err := apierr.GetAPIError(ctx, common.ResponseWrapper{
 		ReadCloser: io.NopCloser(bytes.NewReader(apiErr.HTTPBody())),
 		Response:   resp,
-	}))
+	})
+	classic, _ := errors.AsType[*apierr.APIError](err)
 	return classic
 }
