@@ -9,8 +9,6 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Contents of code.tgz after the first deploy
 databricks.yml
-dist/code.tgz.123.tmp
-dist/code.tgz.[RANDOM].tmp
 src/main.py
 
 >>> [CLI] bundle deploy
@@ -22,7 +20,4 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Contents of code.tgz after the second deploy
 databricks.yml
-dist/code.tgz
-dist/code.tgz.123.tmp
-dist/code.tgz.[RANDOM].tmp
 src/main.py
