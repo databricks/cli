@@ -469,11 +469,17 @@ func jobDeletePermissionDenied(principal string, jobId int64) Response {
 	return jobPermissionDenied(fmt.Sprintf("User %s does not have Admin or Owner permissions on job %d", principal, jobId))
 }
 
-func (s *FakeWorkspace) JobsList() Response {
+// JobsList lists the jobs, filtered by the name query parameter like the Jobs API: an exact,
+// case-insensitive match.
+func (s *FakeWorkspace) JobsList(req Request) Response {
 	defer s.LockUnlock()()
 
+	name := req.URL.Query().Get("name")
 	list := make([]jobs.BaseJob, 0, len(s.Jobs))
 	for _, job := range s.Jobs {
+		if name != "" && (job.Settings == nil || !strings.EqualFold(job.Settings.Name, name)) {
+			continue
+		}
 		job = setSourceIfNotSet(job)
 		baseJob := jobs.BaseJob{}
 		if err := jsonConvert(job, &baseJob); err != nil {

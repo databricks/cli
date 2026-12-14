@@ -8,7 +8,7 @@ title "cancel the runs of a job, with flags"
 trace $CLI jobs cancel-all-runs --job-id $JOB_ID --all-queued-runs
 
 title "the job's run is canceled"
-trace $CLI jobs get-run $RUN_ID | run_state
+trace $CLI jobs get-run $RUN_ID | run_fields
 
 title "cancel the queued runs of every job"
 trace $CLI jobs cancel-all-runs --all-queued-runs

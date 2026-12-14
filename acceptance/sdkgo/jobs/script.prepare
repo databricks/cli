@@ -1,4 +1,4 @@
-# run_state projects a run to its state.
-run_state() {
-    jq .state
+# run_fields projects a run to the fields of its state that the tests assert on.
+run_fields() {
+    jq '.state | {life_cycle_state, result_state} | with_entries(select(.value != null))'
 }

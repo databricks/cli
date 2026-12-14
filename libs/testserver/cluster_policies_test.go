@@ -171,3 +171,38 @@ func TestFixedValueMismatches(t *testing.T) {
 		})
 	}
 }
+
+// The compliance routes must report what creating the cluster rejects (TestApplyClusterPolicy).
+func TestClusterPolicyViolations(t *testing.T) {
+	tests := []struct {
+		name string
+		spec compute.ClusterSpec
+		want map[string]string
+	}{
+		{
+			name: "a value other than the fixed one",
+			spec: compute.ClusterSpec{PolicyId: "p1", SparkVersion: "other", CustomTags: map[string]string{"Fixed": "f"}},
+			want: map[string]string{
+				"spark_version": `Validation failed for spark_version must be policy-version (is "other")`,
+			},
+		},
+		{
+			name: "a fixed-size cluster without the fixed autoscale bounds",
+			spec: compute.ClusterSpec{PolicyId: "autoscale", NumWorkers: 2},
+			want: map[string]string{
+				"autoscale.max_workers": "Validation failed for autoscale.max_workers, the value must be present",
+				"autoscale.min_workers": "Validation failed for autoscale.min_workers, the value must be present",
+			},
+		},
+		{
+			name: "an autoscaling cluster with the fixed bounds",
+			spec: compute.ClusterSpec{PolicyId: "autoscale", Autoscale: &compute.AutoScale{MinWorkers: 1, MaxWorkers: 4}},
+			want: map[string]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, policyWorkspace().clusterPolicyViolations(&tt.spec))
+		})
+	}
+}

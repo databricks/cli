@@ -1,0 +1,6 @@
+# --lipgloss adds the truecolor and 256-color swatches, which only the image shows.
+trace ptytest --svg -- $CLI selftest tui colors --lipgloss <<'TAPE'
+wait "256-color:"
+snapshot colors
+expect-exit 0
+TAPE

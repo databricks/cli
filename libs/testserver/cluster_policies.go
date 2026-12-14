@@ -206,21 +206,19 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		return ""
 	}
 
-	// A request that sets num_workers (even 0) without autoscale asks for a fixed-size
-	// cluster: the backend then does not fill autoscale from the policy, and a fixed
-	// autoscale element fails as missing. Pinned against a real workspace for jobs/create and
-	// clusters/create by acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy;
-	// job updates and clusters/edit are assumed to validate the same way.
-	_, hasNumWorkers := doc["num_workers"]
-	_, hasAutoscale := doc["autoscale"]
-	skipAutoscale := hasNumWorkers && !hasAutoscale
-	missing := map[string]bool{}
-
 	// A "fixed" element enforces its value as well as supplying it; anything else only
 	// supplies a default, which the request is free to override.
 	if mismatches := fixedValueMismatches(definition, doc); len(mismatches) > 0 {
 		return mismatches[slices.Min(slices.Collect(maps.Keys(mismatches)))]
 	}
+	if missing := missingFixedAutoscale(definition, doc); len(missing) > 0 {
+		failures := make([]string, len(missing))
+		for i, path := range missing {
+			failures[i] = fixedValueMissing(path)
+		}
+		return strings.Join(failures, "; ")
+	}
+	skipAutoscale := fixedSizeCluster(doc)
 
 	// Collect only the attributes the request omitted, then unmarshal just those back onto
 	// the spec. Unmarshaling the whole document instead would rebuild ForceSendFields from
@@ -234,7 +232,6 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			continue
 		}
 		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
-			missing[path] = element.Type == "fixed"
 			continue
 		}
 		segments := strings.Split(path, ".")
@@ -242,16 +239,6 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 			continue
 		}
 		setPatch(patch, segments, value)
-	}
-	// The backend lists min_workers before max_workers whatever the definition order.
-	var failures []string
-	for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
-		if missing[path] {
-			failures = append(failures, fmt.Sprintf("Validation failed for %s, the value must be present", path))
-		}
-	}
-	if len(failures) > 0 {
-		return strings.Join(failures, "; ")
 	}
 	if len(patch) == 0 {
 		return ""
@@ -285,6 +272,41 @@ func fixedValueMismatches(definition clusterpolicy.Definition, doc map[string]an
 			strings.Join(segments, ", "), element.Value, existing)
 	}
 	return mismatches
+}
+
+// fixedSizeCluster reports whether doc, the JSON shape of a cluster spec, asks for a
+// fixed-size cluster.
+//
+// A request that sets num_workers (even 0) without autoscale asks for a fixed-size
+// cluster: the backend then does not fill autoscale from the policy, and a fixed
+// autoscale element fails as missing. Pinned against a real workspace for jobs/create and
+// clusters/create by acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy;
+// job updates and clusters/edit are assumed to validate the same way.
+func fixedSizeCluster(doc map[string]any) bool {
+	_, hasNumWorkers := doc["num_workers"]
+	_, hasAutoscale := doc["autoscale"]
+	return hasNumWorkers && !hasAutoscale
+}
+
+// missingFixedAutoscale returns the autoscale bounds that a "fixed" element of definition
+// requires and doc leaves out because it asks for a fixed-size cluster.
+func missingFixedAutoscale(definition clusterpolicy.Definition, doc map[string]any) []string {
+	if !fixedSizeCluster(doc) {
+		return nil
+	}
+	var missing []string
+	// The backend lists min_workers before max_workers whatever the definition order.
+	for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
+		if element, ok := definition[path]; ok && element.Type == "fixed" && element.Value != nil {
+			missing = append(missing, path)
+		}
+	}
+	return missing
+}
+
+// fixedValueMissing is the backend's message for an attribute that a "fixed" element requires.
+func fixedValueMissing(path string) string {
+	return fmt.Sprintf("Validation failed for %s, the value must be present", path)
 }
 
 // lookup returns the value at the given key path in doc.
