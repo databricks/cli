@@ -6,8 +6,10 @@ import "github.com/databricks/cli/libs/dyn"
 type OriginKind string
 
 const (
-	OriginFlag           OriginKind = "flag"
-	OriginEnvironment    OriginKind = "environment"
+	OriginFlag        OriginKind = "flag"
+	OriginEnvironment OriginKind = "environment"
+	// The JSON loader can only place a primitive value at its end, so the column of
+	// an overrides_file origin is the end of the value, as in __locations.
 	OriginOverridesFile  OriginKind = "overrides_file"
 	OriginTargetOverride OriginKind = "target_override"
 	OriginBundleDefault  OriginKind = "bundle_default"

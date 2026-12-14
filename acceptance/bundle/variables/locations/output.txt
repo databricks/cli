@@ -1,31 +1,43 @@
 
 === Resolved variable values
 
->>> [CLI] bundle summary -o json --include-locations --var from_cli=cli-value
+>>> [CLI] bundle summary -o json --include-locations --var from_cli=cli-value --var flag_and_env=same-value
 {
+  "api_token": "[redacted]",
+  "cluster_id": "4321",
   "complex_var": {
     "key": "dev-value"
   },
   "dash-name": "dash-default",
+  "flag_and_env": "same-value",
   "from_cli": "cli-value",
   "from_env": "env-value",
   "from_file": "file-value",
   "included": "dev-included",
   "lookup_overridden": "dev-instead-of-lookup",
+  "overridden_twice": "second-file",
   "override_full": "dev-full",
   "override_short": "dev-short",
   "simple": "simple-default",
   "split": "split-default",
+  "target_only": "dev-target-only",
   "var_in_var": "simple-default-suffix"
 }
 
 === Variable locations as file:line:column
 
->>> [CLI] bundle summary -o json --include-locations --var from_cli=cli-value
+>>> [CLI] bundle summary -o json --include-locations --var from_cli=cli-value --var flag_and_env=same-value
 {
   "variables": [
     "databricks.yml:9:3",
+    "variables/origins.yml:2:3",
     "variables/shared.yml:2:3"
+  ],
+  "variables.api_token": [
+    "variables/origins.yml:9:5"
+  ],
+  "variables.cluster_id": [
+    "variables/origins.yml:12:5"
   ],
   "variables.complex_var": [
     "databricks.yml:18:5"
@@ -38,6 +50,9 @@
   ],
   "variables.dash-name.value": [
     "databricks.yml:30:14"
+  ],
+  "variables.flag_and_env": [
+    "variables/origins.yml:3:5"
   ],
   "variables.from_cli": [
     "databricks.yml:12:5"
@@ -62,6 +77,13 @@
   ],
   "variables.lookup_overridden.value": [
     "databricks.yml:44:26"
+  ],
+  "variables.overridden_twice": [
+    "variables/origins.yml:7:5"
+  ],
+  "variables.overridden_twice.value": [
+    "variables/origins_override.yml:5:25",
+    "variables/origins.yml:19:25"
   ],
   "variables.override_full": [
     "databricks.yml:26:5"
@@ -88,6 +110,12 @@
   "variables.split.value": [
     "variables/shared.yml:5:14"
   ],
+  "variables.target_only": [
+    "variables/origins.yml:5:5"
+  ],
+  "variables.target_only.value": [
+    "variables/origins.yml:18:20"
+  ],
   "variables.var_in_var": [
     "databricks.yml:22:5"
   ],
@@ -95,3 +123,173 @@
     "databricks.yml:22:14"
   ]
 }
+
+=== Variable origins
+
+>>> [CLI] bundle summary -o json --include-locations --var from_cli=cli-value --var flag_and_env=same-value
+{
+  "api_token": {
+    "winner": {
+      "kind": "environment"
+    }
+  },
+  "cluster_id": {
+    "winner": {
+      "kind": "lookup",
+      "file": "variables/origins.yml",
+      "line": 13,
+      "column": 7
+    }
+  },
+  "complex_var": {
+    "winner": {
+      "kind": "target_override",
+      "file": "databricks.yml",
+      "line": 43,
+      "column": 9
+    },
+    "replaced_default": {
+      "file": "databricks.yml",
+      "line": 20,
+      "column": 7
+    }
+  },
+  "dash-name": {
+    "winner": {
+      "kind": "bundle_default",
+      "file": "databricks.yml",
+      "line": 30,
+      "column": 14
+    }
+  },
+  "flag_and_env": {
+    "winner": {
+      "kind": "flag"
+    }
+  },
+  "from_cli": {
+    "winner": {
+      "kind": "flag"
+    }
+  },
+  "from_env": {
+    "winner": {
+      "kind": "environment"
+    }
+  },
+  "from_file": {
+    "winner": {
+      "kind": "overrides_file",
+      "file": ".databricks/bundle/dev/variable-overrides.json",
+      "line": 2,
+      "column": 28
+    }
+  },
+  "included": {
+    "winner": {
+      "kind": "target_override",
+      "file": "targets.yml",
+      "line": 4,
+      "column": 17
+    },
+    "replaced_default": {
+      "file": "variables/shared.yml",
+      "line": 3,
+      "column": 14
+    }
+  },
+  "lookup_overridden": {
+    "winner": {
+      "kind": "target_override",
+      "file": "databricks.yml",
+      "line": 44,
+      "column": 26
+    }
+  },
+  "overridden_twice": {
+    "winner": {
+      "kind": "target_override",
+      "file": "variables/origins_override.yml",
+      "line": 5,
+      "column": 25
+    },
+    "replaced_default": {
+      "file": "variables/origins.yml",
+      "line": 7,
+      "column": 14
+    }
+  },
+  "override_full": {
+    "winner": {
+      "kind": "target_override",
+      "file": "databricks.yml",
+      "line": 41,
+      "column": 18
+    },
+    "replaced_default": {
+      "file": "databricks.yml",
+      "line": 26,
+      "column": 14
+    }
+  },
+  "override_short": {
+    "winner": {
+      "kind": "target_override",
+      "file": "databricks.yml",
+      "line": 39,
+      "column": 23
+    },
+    "replaced_default": {
+      "file": "databricks.yml",
+      "line": 24,
+      "column": 14
+    }
+  },
+  "simple": {
+    "winner": {
+      "kind": "bundle_default",
+      "file": "databricks.yml",
+      "line": 10,
+      "column": 14
+    }
+  },
+  "split": {
+    "winner": {
+      "kind": "bundle_default",
+      "file": "variables/shared.yml",
+      "line": 5,
+      "column": 14
+    }
+  },
+  "target_only": {
+    "winner": {
+      "kind": "target_override",
+      "file": "variables/origins.yml",
+      "line": 18,
+      "column": 20
+    }
+  },
+  "var_in_var": {
+    "winner": {
+      "kind": "bundle_default",
+      "file": "databricks.yml",
+      "line": 22,
+      "column": 14
+    }
+  }
+}
+
+=== Without --include-locations, summary has no variable origins
+
+>>> [CLI] bundle summary -o json --var from_cli=cli-value --var flag_and_env=same-value
+false
+
+=== bundle validate has no variable origins
+
+>>> [CLI] bundle validate -o json --include-locations --var from_cli=cli-value --var flag_and_env=same-value
+false
+
+=== A bundle without variables has no variable origins
+
+>>> [CLI] bundle summary -o json --include-locations
+false

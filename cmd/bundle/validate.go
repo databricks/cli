@@ -19,7 +19,8 @@ import (
 )
 
 // renderJsonOutput writes the configuration as JSON. withVariableOrigins adds the
-// __variable_origins key, which only summary exposes.
+// __variable_origins key, which only summary exposes. The key is left out when no
+// origin was recorded, so a bundle without variables prints what it did before.
 func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins bool) error {
 	if b == nil {
 		return nil
@@ -33,7 +34,7 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 		return err
 	}
 	tree := converted.AsAny()
-	if withVariableOrigins {
+	if withVariableOrigins && len(b.Config.VariableProvenance()) > 0 {
 		origins, err := variableOriginsOutput(b)
 		if err != nil {
 			return err
@@ -59,35 +60,29 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 func variableOriginsOutput(b *bundle.Bundle) (map[string]variable.Provenance, error) {
 	out := map[string]variable.Provenance{}
 	for name, p := range b.Config.VariableProvenance() {
-		winner, err := relativeOrigin(b.BundleRootPath, p.Winner)
-		if err != nil {
+		var err error
+		if p.Winner.File, err = relativeFile(b.BundleRootPath, p.Winner.File); err != nil {
 			return nil, err
 		}
-		prov := variable.Provenance{Winner: winner}
 		if p.ReplacedDefault != nil {
-			rel, err := filepath.Rel(b.BundleRootPath, p.ReplacedDefault.File)
-			if err != nil {
+			replaced := *p.ReplacedDefault
+			if replaced.File, err = relativeFile(b.BundleRootPath, replaced.File); err != nil {
 				return nil, err
 			}
-			replaced := *p.ReplacedDefault
-			replaced.File = filepath.ToSlash(rel)
-			prov.ReplacedDefault = &replaced
+			p.ReplacedDefault = &replaced
 		}
-		out[name] = prov
+		out[name] = p
 	}
 	return out, nil
 }
 
-func relativeOrigin(root string, o variable.Origin) (variable.Origin, error) {
-	if o.File == "" {
-		return o, nil
+// relativeFile returns file relative to root. Origins without a file, such as a flag, keep none.
+func relativeFile(root, file string) (string, error) {
+	if file == "" {
+		return "", nil
 	}
-	rel, err := filepath.Rel(root, o.File)
-	if err != nil {
-		return o, err
-	}
-	o.File = filepath.ToSlash(rel)
-	return o, nil
+	rel, err := filepath.Rel(root, file)
+	return filepath.ToSlash(rel), err
 }
 
 func newValidateCommand() *cobra.Command {
