@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,28 +31,37 @@ var skipOutcomes = map[reason]protos.AitoolsAutoInstallOutcome{
 	reasonSkippedOptOut: protos.AitoolsAutoInstallOutcomeSkippedOptOut,
 }
 
-// AutoUpdaterOptions configures an AutoUpdater. A zero field gets its
-// production default in NewAutoUpdater.
-type AutoUpdaterOptions struct {
-	Now                func() time.Time
-	GateOn             func(ctx context.Context, version string) (bool, error)
-	RootInUserHome     func(context.Context) bool
-	NewID              func() string
-	GateTimeout        time.Duration
-	InstallTimeout     time.Duration
-	InstallNoticeDelay time.Duration
-	// Deps are the operations of the repair and the update; nil means
-	// DefaultDeps.
-	Deps *Deps
-}
-
 // AutoUpdater keeps the Databricks AI tools of the global installation up to
 // date after a CLI command succeeds, and repairs an installation that failed
 // or stopped partway. It never installs for a user who did not consent, and it
 // runs no agent CLI. It is agnostic of Cobra and OS signals: callers filter
 // exempt commands before calling Run and stop an in-flight Run by canceling
-// ctx. Only main.go constructs one.
+// ctx. Only main.go makes one.
+//
+// The zero AutoUpdater is the production one: each zero field gets its
+// production default when Run starts. Tests set the fields they replace.
 type AutoUpdater struct {
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+	// GateOn looks up the remote gate; nil is the package's GateOn.
+	GateOn func(ctx context.Context, version string) (bool, error)
+	// RootInUserHome reports whether the CLI runs as root in a user's home;
+	// nil is the package's RootInUserHome.
+	RootInUserHome func(context.Context) bool
+	// NewID draws the ID of a machine that has none; nil is the package's
+	// NewID.
+	NewID func() string
+	// GateTimeout bounds the gate lookup, InstallTimeout the repair or the
+	// update, and InstallNoticeDelay is how long the repair or the update
+	// runs before it prints what it does. Zero is the default.
+	GateTimeout, InstallTimeout, InstallNoticeDelay time.Duration
+	// Deps are the operations of the repair and the update; a nil operation
+	// is the real one.
+	Deps Deps
+}
+
+// autoUpdater is an AutoUpdater with its defaults resolved.
+type autoUpdater struct {
 	now                func() time.Time
 	gateOn             func(ctx context.Context, version string) (bool, error)
 	rootInUserHome     func(context.Context) bool
@@ -62,43 +72,31 @@ type AutoUpdater struct {
 	deps               Deps
 }
 
-// NewAutoUpdater returns an AutoUpdater with defaults resolved once.
-func NewAutoUpdater(opts AutoUpdaterOptions) *AutoUpdater {
-	u := &AutoUpdater{
-		now:                opts.Now,
-		gateOn:             opts.GateOn,
-		rootInUserHome:     opts.RootInUserHome,
-		newID:              opts.NewID,
-		gateTimeout:        opts.GateTimeout,
-		installTimeout:     opts.InstallTimeout,
-		installNoticeDelay: opts.InstallNoticeDelay,
-		deps:               DefaultDeps(),
+// resolve returns u with each zero field replaced by its production default.
+func (u AutoUpdater) resolve() *autoUpdater {
+	r := &autoUpdater{
+		now:                u.Now,
+		gateOn:             u.GateOn,
+		rootInUserHome:     u.RootInUserHome,
+		newID:              u.NewID,
+		gateTimeout:        cmp.Or(u.GateTimeout, defaultGateTimeout),
+		installTimeout:     cmp.Or(u.InstallTimeout, defaultInstallTimeout),
+		installNoticeDelay: cmp.Or(u.InstallNoticeDelay, defaultInstallNoticeDelay),
+		deps:               u.Deps.withDefaults(),
 	}
-	if opts.Deps != nil {
-		u.deps = *opts.Deps
+	if r.now == nil {
+		r.now = time.Now
 	}
-	if u.now == nil {
-		u.now = time.Now
+	if r.gateOn == nil {
+		r.gateOn = GateOn
 	}
-	if u.gateOn == nil {
-		u.gateOn = GateOn
+	if r.rootInUserHome == nil {
+		r.rootInUserHome = RootInUserHome
 	}
-	if u.rootInUserHome == nil {
-		u.rootInUserHome = RootInUserHome
+	if r.newID == nil {
+		r.newID = NewID
 	}
-	if u.newID == nil {
-		u.newID = NewID
-	}
-	if u.gateTimeout == 0 {
-		u.gateTimeout = defaultGateTimeout
-	}
-	if u.installTimeout == 0 {
-		u.installTimeout = defaultInstallTimeout
-	}
-	if u.installNoticeDelay == 0 {
-		u.installNoticeDelay = defaultInstallNoticeDelay
-	}
-	return u
+	return r
 }
 
 // Run keeps the global installation up to date when a run is due, in three
@@ -107,7 +105,11 @@ func NewAutoUpdater(opts AutoUpdaterOptions) *AutoUpdater {
 // an installed one. It never writes to stdout. Canceling ctx stops the run; a
 // run canceled before a step counts no attempt and no gate failure, and what
 // a run completed is saved with context.WithoutCancel(ctx).
-func (u *AutoUpdater) Run(ctx context.Context) (err error) {
+func (u AutoUpdater) Run(ctx context.Context) error {
+	return u.resolve().run(ctx)
+}
+
+func (u *autoUpdater) run(ctx context.Context) (err error) {
 	if skills.AgentFeaturesDisabled(ctx) || agent.NotAnAgent(ctx) {
 		return nil
 	}
@@ -129,7 +131,7 @@ func (u *AutoUpdater) Run(ctx context.Context) (err error) {
 	return r.update(ctx, plan)
 }
 
-func (u *AutoUpdater) collectInputs(ctx context.Context, skippedCommand bool) inputs {
+func (u *autoUpdater) collectInputs(ctx context.Context, skippedCommand bool) inputs {
 	return inputs{
 		Environment:    ReadEnvironment(ctx, u.rootInUserHome),
 		SkippedCommand: skippedCommand,
@@ -141,7 +143,7 @@ func (u *AutoUpdater) collectInputs(ctx context.Context, skippedCommand bool) in
 // it, the user consented, a run is due, no other process runs one, the remote
 // gate is on, and the machine is out of the holdout. gate returns the run,
 // which holds the run lock, or nil when no run starts.
-func (u *AutoUpdater) gate(ctx context.Context) (*autoRun, error) {
+func (u *autoUpdater) gate(ctx context.Context) (*autoRun, error) {
 	if ctx.Err() != nil {
 		return nil, errInterrupted
 	}
@@ -195,7 +197,7 @@ func (u *AutoUpdater) gate(ctx context.Context) (*autoRun, error) {
 
 // gateLocked runs the checks of gate that need the run lock, on the state
 // read again under it.
-func (u *AutoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, error) {
+func (u *autoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, error) {
 	var err error
 	in.State, err = consent.Load(ctx)
 	if err != nil {
@@ -257,7 +259,7 @@ func (u *AutoUpdater) gateLocked(ctx context.Context, in inputs) (*autoRun, erro
 	return r, nil
 }
 
-func (u *AutoUpdater) lookupGate(ctx context.Context, version string) (bool, error) {
+func (u *autoUpdater) lookupGate(ctx context.Context, version string) (bool, error) {
 	gateCtx, cancel := context.WithTimeout(ctx, u.gateTimeout)
 	on, err := u.gateOn(gateCtx, version)
 	cancel()
@@ -269,7 +271,7 @@ func (u *AutoUpdater) lookupGate(ctx context.Context, version string) (bool, err
 
 // autoRun is a run that passed the gate. It holds the run lock until unlock.
 type autoRun struct {
-	updater     *AutoUpdater
+	updater     *autoUpdater
 	version     string
 	id          string
 	arm         protos.AitoolsHoldoutArm
@@ -353,7 +355,7 @@ func (r *autoRun) fail(ctx context.Context, err error) error {
 // repairOrUpdate repairs the broken global installation of plan, or updates
 // the installed one, within the install timeout, and prints a notice on ctx
 // when that takes long. qctx is ctx with the output discarded.
-func (u *AutoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan) (autoResult, error) {
+func (u *autoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan) (autoResult, error) {
 	runCtx, cancel := context.WithTimeout(qctx, u.installTimeout)
 	defer cancel()
 	stopNotice := noticeAfter(ctx, u.installNoticeDelay, installingNotice(plan))
@@ -374,7 +376,7 @@ func (u *AutoUpdater) repairOrUpdate(ctx, qctx context.Context, plan GlobalPlan)
 
 // repair makes the first install of plan, or finishes one that stopped
 // partway, under the run lock of the auto-updater.
-func (u *AutoUpdater) repair(ctx context.Context, plan GlobalPlan) (autoResult, error) {
+func (u *autoUpdater) repair(ctx context.Context, plan GlobalPlan) (autoResult, error) {
 	res, err := plan.FirstInstaller(callerAutoUpdater, u.deps).install(ctx)
 	var names []string
 	for _, o := range res.Outcomes {

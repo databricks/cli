@@ -42,11 +42,11 @@ func skillsPlan() []AgentPlanItem {
 
 // fakeSkillsInstall returns Deps whose skills install calls install.
 func fakeSkillsInstall(install func(ctx context.Context) error) Deps {
-	return *depsWith(func(d *Deps) {
-		d.InstallSkills = func(ctx context.Context, _ ManifestSource, _ []*agents.Agent, _ InstallOptions) error {
+	return Deps{
+		InstallSkills: func(ctx context.Context, _ ManifestSource, _ []*agents.Agent, _ InstallOptions) error {
 			return install(ctx)
-		}
-	})
+		},
+	}
 }
 
 // A global install stores the consent to keep the tools up to date when it

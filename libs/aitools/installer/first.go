@@ -42,6 +42,7 @@ type GlobalPlan struct {
 // finishes a first install leaves out the agents it gave their tools, and,
 // without plugins, those it planned a plugin for. prior is the stored state.
 func PlanGlobal(ctx context.Context, deps Deps, prior consent.State, plugins bool) (GlobalPlan, error) {
+	deps = deps.withDefaults()
 	global, err := findGlobalTools(ctx, prior)
 	if err != nil {
 		return GlobalPlan{}, err
@@ -106,10 +107,9 @@ func (p GlobalPlan) FirstInstaller(caller Caller, deps Deps) Installer {
 			KeepHandPlacedSkills: true,
 			KeepModified:         true,
 		},
-		Rerun:  InstallInvocation{Scope: ScopeGlobal},
-		Quiet:  true,
-		Source: &GitHubManifestSource{},
-		Deps:   deps,
+		Rerun: InstallInvocation{Scope: ScopeGlobal},
+		Quiet: true,
+		Deps:  deps,
 	}
 }
 

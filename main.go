@@ -31,8 +31,6 @@ func main() {
 		os.Setenv("DATABRICKS_CLI_PATH", arg0)
 	}
 
-	updater := installer.NewAutoUpdater(installer.AutoUpdaterOptions{})
-
 	ctx := context.Background()
 	err := cmd.New(ctx,
 		root.WithAfterCommand(func(ctx context.Context, c *cobra.Command) os.Signal {
@@ -40,7 +38,7 @@ func main() {
 				return nil
 			}
 			sigCtx, stop := process.NotifyInterrupt(ctx, process.InterruptSignals()...)
-			_ = updater.Run(sigCtx)
+			_ = installer.AutoUpdater{}.Run(sigCtx)
 			return stop()
 		}),
 		root.WithAfterLogin(aitools.AskAtLogin),

@@ -35,13 +35,13 @@ func TestRunCanceledContextBeforeGateDoesNotMutateState(t *testing.T) {
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	gateCalled := false
-	u := NewAutoUpdater(AutoUpdaterOptions{
+	u := AutoUpdater{
 		Now: func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
 		GateOn: func(context.Context, string) (bool, error) {
 			gateCalled = true
 			return true, nil
 		},
-	})
+	}
 	err = u.Run(canceled)
 	assert.ErrorIs(t, err, errInterrupted)
 	assert.False(t, gateCalled)
@@ -79,11 +79,11 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	var gotOpts UpdateOptions
-	u := NewAutoUpdater(AutoUpdaterOptions{
+	u := AutoUpdater{
 		Now:    func() time.Time { return at },
 		GateOn: func(context.Context, string) (bool, error) { return true, nil },
-		Deps: depsWith(func(d *Deps) {
-			d.UpdateSkills = func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
+		Deps: Deps{
+			UpdateSkills: func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
 				gotOpts = opts
 				require.NoError(t, SaveState(globalDir, &InstallState{
 					SchemaVersion: CurrentSchemaVersion,
@@ -92,9 +92,9 @@ func TestRunUpdatesExistingGlobalInstall(t *testing.T) {
 					Plugins:       map[string]PluginRecord{agents.NameClaudeCode: {Version: "0.1.0"}},
 				}))
 				return &UpdateResult{}, nil
-			}
-		}),
-	})
+			},
+		},
+	}
 
 	require.NoError(t, u.Run(ctx))
 	assert.Equal(t, UpdateOptions{Scope: ScopeGlobal, KeepModified: true, NoDowngrade: true}, gotOpts)
@@ -139,10 +139,10 @@ func TestRunDoesNothingAfterAFirstInstallInThisProcess(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, markInstalling(ctx, nil))
 
-	u := NewAutoUpdater(AutoUpdaterOptions{GateOn: func(context.Context, string) (bool, error) {
+	u := AutoUpdater{GateOn: func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
-	}})
+	}}
 	require.NoError(t, u.Run(ctx))
 
 	s, err := consent.Load(ctx)

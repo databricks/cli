@@ -625,14 +625,11 @@ func resolveSkills(ctx context.Context, manifestSkills map[string]SkillMeta, opt
 // a run that installed nothing and printed why, such as a release without a
 // skill this CLI can install, is no failure.
 func InstallAfterAppsInitYes(ctx context.Context) error {
-	deps := DefaultDeps()
 	_, err := Installer{
-		Plan:    BuildPlan(ctx, deps, agents.DetectInstalled(ctx), ScopeGlobal, true, false),
+		Caller:  CallerAppsInit,
+		Plan:    BuildPlan(ctx, Deps{}, agents.DetectInstalled(ctx), ScopeGlobal, true, false),
 		Options: InstallOptions{Scope: ScopeGlobal},
 		Rerun:   InstallInvocation{Scope: ScopeGlobal, SkillsOnly: true},
-		Caller:  CallerAppsInit,
-		Source:  &GitHubManifestSource{},
-		Deps:    deps,
 	}.Run(ctx)
 	if errors.Is(err, ErrRunLocked) {
 		// Running apps init again would start another app, so the step names

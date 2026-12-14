@@ -32,14 +32,14 @@ func TestUpdateGlobalSkillsRespectsOptionsAndRefusal(t *testing.T) {
 	require.NoError(t, SaveState(globalDir, before))
 
 	var updateErr error
-	u := NewAutoUpdater(AutoUpdaterOptions{
-		Deps: depsWith(func(d *Deps) {
-			d.UpdateSkills = func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
+	u := AutoUpdater{
+		Deps: Deps{
+			UpdateSkills: func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
 				assert.Equal(t, UpdateOptions{Scope: ScopeGlobal, KeepModified: true, NoDowngrade: true}, opts)
 				return &UpdateResult{}, updateErr
-			}
-		}),
-	})
+			},
+		},
+	}.resolve()
 
 	result, err := u.updateGlobal(ctx, GlobalPlan{Dir: globalDir, Installed: before})
 	require.NoError(t, err)
@@ -70,14 +70,14 @@ func TestUpdateGlobalSkillsFromHomeWithProjectState(t *testing.T) {
 	require.NoError(t, SaveState(globalDir, before))
 
 	var calls []UpdateOptions
-	u := NewAutoUpdater(AutoUpdaterOptions{
-		Deps: depsWith(func(d *Deps) {
-			d.UpdateSkills = func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
+	u := AutoUpdater{
+		Deps: Deps{
+			UpdateSkills: func(_ context.Context, _ ManifestSource, _ []*agents.Agent, opts UpdateOptions) (*UpdateResult, error) {
 				calls = append(calls, opts)
 				return &UpdateResult{}, nil
-			}
-		}),
-	})
+			},
+		},
+	}.resolve()
 
 	_, err = u.updateGlobal(ctx, GlobalPlan{Dir: globalDir, Installed: before})
 	require.NoError(t, err)

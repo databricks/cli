@@ -42,9 +42,10 @@ type Installer struct {
 	Rerun InstallInvocation
 	// Quiet prints nothing; the caller reports the outcomes.
 	Quiet bool
-	// Source is where the skills come from.
+	// Source is where the skills come from; nil is the GitHub releases.
 	Source ManifestSource
-	// Deps are the operations that act on the machine; see DefaultDeps.
+	// Deps are the operations that act on the machine; a nil operation is
+	// the real one.
 	Deps Deps
 }
 
@@ -100,6 +101,10 @@ func LockRun(ctx context.Context) (unlock func(), err error) {
 
 // install runs the plan. A global install must hold the run lock.
 func (i Installer) install(ctx context.Context) (Result, error) {
+	i.Deps = i.Deps.withDefaults()
+	if i.Source == nil {
+		i.Source = &GitHubManifestSource{}
+	}
 	opts := i.Options
 	var beforePlugins func()
 	var first *firstInstall
@@ -217,6 +222,7 @@ type AgentPlanItem struct {
 // to every agent except one that already has the plugin, which is skipped;
 // agents with no plugin always get skills.
 func BuildPlan(ctx context.Context, deps Deps, targetAgents []*agents.Agent, scope string, skillsOnly, explicit bool) []AgentPlanItem {
+	deps = deps.withDefaults()
 	plan := make([]AgentPlanItem, 0, len(targetAgents))
 	for _, a := range targetAgents {
 		plan = append(plan, PlanItemFor(ctx, deps, a, scope, skillsOnly, explicit))
@@ -228,6 +234,7 @@ func BuildPlan(ctx context.Context, deps Deps, targetAgents []*agents.Agent, sco
 // install scope. It is shared by buildPlan and the interactive picker so the
 // picker and the plan agree on what an agent will (or won't) do.
 func PlanItemFor(ctx context.Context, deps Deps, a *agents.Agent, scope string, skillsOnly, explicit bool) AgentPlanItem {
+	deps = deps.withDefaults()
 	item := AgentPlanItem{Agent: a, Explicit: explicit}
 	switch {
 	case skillsOnly && a.Plugin != nil && deps.PluginInstalled(ctx, a, scope):

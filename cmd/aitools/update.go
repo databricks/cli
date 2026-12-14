@@ -111,7 +111,6 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 		NoNew:    f.noNew,
 		NoPrune:  f.noPrune,
 		External: external,
-		Source:   &installer.GitHubManifestSource{},
 		Deps:     updateDeps(),
 	}.Run(ctx)
 	// A scope with something installed fetches releases and runs agent CLIs,

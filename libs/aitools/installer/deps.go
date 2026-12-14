@@ -8,8 +8,8 @@ import (
 
 // Deps are the operations of an install or update that act on the machine:
 // they write skill files, run the agents' own CLIs, read the agents' plugin
-// records, and fetch releases. Tests replace them; DefaultDeps returns the
-// real ones. Every field must be set.
+// records, and fetch releases. A nil operation is the real one, so the zero
+// Deps acts on the machine; tests set the operations they replace.
 type Deps struct {
 	InstallSkills       func(ctx context.Context, src ManifestSource, targetAgents []*agents.Agent, opts InstallOptions) error
 	InstallPlugin       func(ctx context.Context, agent *agents.Agent, nativeScope, ref string) (PluginRecord, error)
@@ -22,19 +22,37 @@ type Deps struct {
 	ResolveRelease      func(ctx context.Context, scopes ...string) (Release, error)
 }
 
-// DefaultDeps returns the operations that act on the machine.
-func DefaultDeps() Deps {
-	return Deps{
-		InstallSkills:       InstallSkillsForAgents,
-		InstallPlugin:       InstallPluginForAgent,
-		RecordPlugins:       RecordPluginInstalls,
-		CleanupLegacy:       RemoveLegacyRawSkills,
-		PluginInstalled:     PluginAlreadyInstalled,
-		HasManagedRawSkills: HasManagedRawSkillsForAgent,
-		UpdateSkills:        UpdateSkills,
-		UpdatePlugins:       UpdateInstalledPlugins,
-		ResolveRelease:      ResolveInstalledRelease,
+// withDefaults returns d with each nil operation replaced by the real one.
+// The functions that take Deps call it once, where they start.
+func (d Deps) withDefaults() Deps {
+	if d.InstallSkills == nil {
+		d.InstallSkills = InstallSkillsForAgents
 	}
+	if d.InstallPlugin == nil {
+		d.InstallPlugin = InstallPluginForAgent
+	}
+	if d.RecordPlugins == nil {
+		d.RecordPlugins = RecordPluginInstalls
+	}
+	if d.CleanupLegacy == nil {
+		d.CleanupLegacy = RemoveLegacyRawSkills
+	}
+	if d.PluginInstalled == nil {
+		d.PluginInstalled = PluginAlreadyInstalled
+	}
+	if d.HasManagedRawSkills == nil {
+		d.HasManagedRawSkills = HasManagedRawSkillsForAgent
+	}
+	if d.UpdateSkills == nil {
+		d.UpdateSkills = UpdateSkills
+	}
+	if d.UpdatePlugins == nil {
+		d.UpdatePlugins = UpdateInstalledPlugins
+	}
+	if d.ResolveRelease == nil {
+		d.ResolveRelease = ResolveInstalledRelease
+	}
+	return d
 }
 
 // pluginProbe returns the plugin checks of d.

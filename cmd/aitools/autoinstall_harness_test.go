@@ -17,18 +17,16 @@ import (
 )
 
 // Test-only seams of the auto-updater that the cmd/aitools end-to-end tests
-// build. Production wires installer.NewAutoUpdater(installer.AutoUpdaterOptions{})
-// in main.go; the seams of the question and of the install after a "yes" are
-// in login.go.
+// build. Production runs the zero installer.AutoUpdater in main.go; the seams
+// of the question and of the install after a "yes" are in login.go.
 var (
 	installTimeout     = 60 * time.Second
 	installNoticeDelay = 2 * time.Second
 	now                = time.Now
 )
 
-func testAutoUpdater() *installer.AutoUpdater {
-	deps := installDeps()
-	return installer.NewAutoUpdater(installer.AutoUpdaterOptions{
+func testAutoUpdater() installer.AutoUpdater {
+	return installer.AutoUpdater{
 		Now:                now,
 		GateOn:             gateOn,
 		RootInUserHome:     rootInUserHome,
@@ -36,8 +34,8 @@ func testAutoUpdater() *installer.AutoUpdater {
 		GateTimeout:        gateTimeout,
 		InstallTimeout:     installTimeout,
 		InstallNoticeDelay: installNoticeDelay,
-		Deps:               &deps,
-	})
+		Deps:               installDeps(),
+	}
 }
 
 func skipsAutoInstall(c *cobra.Command) bool {

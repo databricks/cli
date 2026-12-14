@@ -44,9 +44,10 @@ type Updater struct {
 	// External are the plugins installed with the agent's own CLI, which a
 	// check reports.
 	External []UnrecordedPlugin
-	// Source is where the skills come from.
+	// Source is where the skills come from; nil is the GitHub releases.
 	Source ManifestSource
-	// Deps are the operations that act on the machine; see DefaultDeps.
+	// Deps are the operations that act on the machine; a nil operation is
+	// the real one.
 	Deps Deps
 }
 
@@ -70,6 +71,10 @@ func (u Updater) Run(ctx context.Context) (UpdateSummary, error) {
 
 // update runs u. locked says the caller holds the run lock.
 func (u Updater) update(ctx context.Context, locked bool) (UpdateSummary, error) {
+	u.Deps = u.Deps.withDefaults()
+	if u.Source == nil {
+		u.Source = &GitHubManifestSource{}
+	}
 	ctx = skills.WithLatestReleaseMemo(ctx)
 	var sum UpdateSummary
 	installed := agents.DetectInstalled(ctx)
