@@ -13,8 +13,12 @@ const bestEffortTimeout = 30 * time.Second
 // low to show the budget cutting a retry loop short without waiting for it.
 const BestEffortTimeoutMsVariable = "DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS"
 
-// BestEffortContext derives a context that expires after bestEffortTimeout, or the override if it
-// is set to a positive number.
+// BestEffortTimeout is bestEffortTimeout, or the override if it is set to a positive number.
+func BestEffortTimeout(ctx context.Context) time.Duration {
+	return msOverride(ctx, BestEffortTimeoutMsVariable, bestEffortTimeout)
+}
+
+// BestEffortContext derives a context that expires after BestEffortTimeout.
 func BestEffortContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, msOverride(ctx, BestEffortTimeoutMsVariable, bestEffortTimeout))
+	return context.WithTimeout(ctx, BestEffortTimeout(ctx))
 }
