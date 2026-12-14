@@ -654,7 +654,7 @@ func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpd
 		case refreshErr == nil || rec.Version == version:
 			rec.Version = version
 		default:
-			warnLocalMarketplaceCopy(ctx, agent, recordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
+			warnLocalMarketplaceCopy(ctx, agent, RecordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
 			rec.Version = ""
 		}
 		state.Plugins[name] = rec

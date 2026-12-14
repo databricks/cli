@@ -40,6 +40,17 @@ func TestRunLogsSnapshotFailedRetryWithoutLogs(t *testing.T) {
 		"\nMLflow URL (retry 0): "+srv.URL+"/ml/experiments/E1/runs/R1/logs\n", got)
 }
 
+func TestRunLogsSnapshotPreemptedWithoutLogs(t *testing.T) {
+	w, _ := runsGetWorkspace(t, always(`{"run_id":123,"state":`+failedRunState+`,"tasks":[
+		{"run_id":456,"task_key":"train","attempt_number":0},
+		{"run_id":457,"task_key":"train","attempt_number":1,"state":`+preemptedState+`,"status":`+preemptedStatus+`}]}`))
+
+	got, err := runLogsSnapshot(t.Context(), w, 123, "")
+	require.NoError(t, err)
+	assert.Contains(t, got, "Run terminated in state PREEMPTED")
+	assert.Contains(t, got, "Earlier attempts may have logs; pass --retry 0 to see them")
+}
+
 func TestListRowAndPanesLinkTheSameOlderRetry(t *testing.T) {
 	// Given a failed run whose retries 0 and 1 logged to MLflow and whose last
 	// retry failed before it started.

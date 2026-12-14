@@ -248,7 +248,7 @@ func readPermissions(ctx context.Context, b *bundle.Bundle, adapter *dresources.
 	}
 
 	id := objectType + fmt.Sprint(value)
-	remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return adapter.DoRead(ctx, id)
 	})
 	if err != nil {

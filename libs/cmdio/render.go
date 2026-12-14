@@ -182,12 +182,11 @@ type defaultRenderer struct {
 }
 
 func (d defaultRenderer) renderJson(ctx context.Context, w writeFlusher) error {
-	c := fromContext(ctx)
 	v, err := sortedKeys(ctx, d.t)
 	if err != nil {
 		return err
 	}
-	pretty, err := marshalJSON(v, c.capabilities.SupportsStdoutColor())
+	pretty, err := marshalJSON(v, colorEnabled(ctx))
 	if err != nil {
 		return err
 	}

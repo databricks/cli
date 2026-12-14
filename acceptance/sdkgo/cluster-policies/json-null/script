@@ -1,0 +1,3 @@
+# KD-13: explicit JSON nulls in a response, printed with -o json.
+title "get -o json"
+trace $CLI cluster-policies get a-policy -o json &> out.get.$DATABRICKS_CLI_GO_SDK.txt

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "cluster_policy_job_ref" path: /Workspace/Users/[USERNAME]/.bundle/cluster_policy_job_ref/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/cluster_policy_job_ref/default/files...
 Created cluster_policies.pol
 Created jobs.j

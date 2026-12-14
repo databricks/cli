@@ -22,7 +22,7 @@ var ErrCtrlC = errors.New("^C")
 func (c *cmdIO) runTUI(ctx context.Context, m tea.Model) (tea.Model, error) {
 	opts := []tea.ProgramOption{
 		tea.WithInput(c.in),
-		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.SupportsStderrColor())),
+		tea.WithColorProfile(teaColorProfile(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY)),
 		// Ctrl+C is delivered as a key event so the model can return ErrCtrlC.
 		tea.WithoutSignalHandler(),
 	}
@@ -86,7 +86,7 @@ func (c *cmdIO) stderrWriter() io.Writer {
 	if w := c.errWriter.Load(); w != nil {
 		return w.w
 	}
-	w := &stderrWrapper{w: rendererFor(c.capabilities, c.capabilities.SupportsStderrColor()).Writer(c.err)}
+	w := &stderrWrapper{w: rendererFor(c.capabilities, c.capabilities.termColor && c.capabilities.stderrIsTTY).Writer(c.err)}
 	c.errWriter.CompareAndSwap(nil, w)
 	return c.errWriter.Load().w
 }

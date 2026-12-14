@@ -1,0 +1,8 @@
+# Uploads and downloads with one endpoint listed by GET /api/2.0/fs/endpoints,
+# which each script sets through the fake server's
+# POST /__testserver/files/endpoints, so these run locally only.
+RecordRequests = true
+Env.DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD = "true"
+Ignore = ["big.bin", "local"]
+# The progress lines fs cp prints for an upload to a Volume depend on timing.
+SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '

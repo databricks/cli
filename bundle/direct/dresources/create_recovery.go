@@ -83,7 +83,7 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 
 	lastErr := createErr
 	for attempt := 1; ; attempt++ {
-		found, err := retry.With(ctx, isUncertainRead, func() (*T, error) {
+		found, err := retry.With(ctx, isUncertainRead, func(ctx context.Context) (*T, error) {
 			return rc.get(ctx)
 		})
 		if ctx.Err() != nil {

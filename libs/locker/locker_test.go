@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/retry/retryfiler"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
@@ -267,7 +268,7 @@ func TestStaleLockRemovalKeepsLockTakenBeforeRetry(t *testing.T) {
 	f := &deleteThenTimeoutFiler{Filer: local, afterDelete: func() {
 		require.NoError(t, other.Lock(ctx, false))
 	}}
-	second := newTestLocker(t, retry.Filer(f))
+	second := newTestLocker(t, retryfiler.New(f))
 	second.ReleasedLocksPath = released
 	err = second.Lock(ctx, false)
 	require.ErrorContains(t, err, "deploy lock acquired by tester")
@@ -288,7 +289,7 @@ func TestStaleLockRemovalSendsOneDelete(t *testing.T) {
 	// The delete times out and may land later, so it is not sent again: a second delete could
 	// remove a lock taken after the first one landed. The lock stays and Lock names its holder.
 	f := &deleteFailingFiler{Filer: local}
-	second := newTestLocker(t, retry.Filer(f))
+	second := newTestLocker(t, retryfiler.New(f))
 	second.ReleasedLocksPath = released
 	err = second.Lock(ctx, false)
 	require.ErrorContains(t, err, "deploy lock acquired by tester")

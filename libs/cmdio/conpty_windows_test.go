@@ -86,7 +86,7 @@ func TestMSYSPipeGetsTerminalColor(t *testing.T) {
 	ctx := colorEnvCleared(t.Context())
 
 	c := newCapabilities(ctx, nil, f, f)
-	assert.True(t, c.SupportsStdoutColor())
+	assert.True(t, c.stdoutIsTTY)
 	assert.True(t, c.SupportsColor(f))
 	// termenv reports TrueColor for a terminal on Windows 10 build 14931+.
 	assert.Equal(t, termenv.TrueColor, c.termProfile)

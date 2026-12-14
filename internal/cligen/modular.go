@@ -19,7 +19,9 @@ import (
 // Go SDK (github.com/databricks/sdk-go), which sdkgo.NewCommand picks when
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
-var modularGroups = map[string]bool{}
+var modularGroups = map[string]bool{
+	"cluster-policies": true,
+}
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
 // the Go expressions that service.go.tmpl writes.
@@ -77,7 +79,9 @@ type ModularFlagJSON struct {
 	EnumType   string
 	EnumValues []string
 
+	// Hidden and Usage are FlagPlan's.
 	Hidden bool
+	Usage  string
 }
 
 // ModularListJSON is how a command iterates over the items of a list method.
@@ -191,6 +195,7 @@ func newModularJSON(
 			EnumType:         f.EnumType,
 			EnumValues:       f.EnumValues,
 			Hidden:           f.Hidden,
+			Usage:            f.Usage,
 		}
 		switch f.Kind {
 		case FlagPtr:

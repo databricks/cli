@@ -1001,7 +1001,7 @@ func updateTools(ctx context.Context, globalDir string, before *installer.Instal
 	uctx = context.WithValue(uctx, telemetryAuthKey{}, &root.TelemetryAuth{})
 	// A refusal of the raw skills changed nothing: the caller reports it as
 	// kept.
-	if err := runUpdate(uctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true}); err != nil {
+	if err := runUpdate(uctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true, autoInstall: true}); err != nil {
 		return installResult{}, err
 	}
 	after, err := installer.LoadState(globalDir)

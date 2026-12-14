@@ -2,6 +2,7 @@
 === Initial deployment with suspend_timeout_duration: 300s
 
 >>> [CLI] bundle deploy
+Bundle "remove-postgres-endpoint-suspend-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/remove-postgres-endpoint-suspend-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remove-postgres-endpoint-suspend-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_endpoints.my_endpoint

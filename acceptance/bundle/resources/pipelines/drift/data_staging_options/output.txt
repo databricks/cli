@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "pipeline-data-staging-options" path: /Workspace/Users/[USERNAME]/.bundle/pipeline-data-staging-options/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/pipeline-data-staging-options/default/files...
 Created pipelines.explicit_staging
 Created pipelines.implicit_staging

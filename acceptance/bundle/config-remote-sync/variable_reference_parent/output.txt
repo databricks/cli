@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Files: 2 uploaded, 0 deleted
@@ -6,22 +7,61 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Edit fields under complex variables
 
 === Detect and save all changes
-Sync is incomplete: some remote changes were skipped.
-Left some changes to resources.jobs.my_job unapplied, listed below with their reasons.
-Detected changes in 1 resource(s):
 
-Resource: resources.jobs.my_job
-  job_clusters[job_cluster_key='shared'].new_cluster.init_scripts[0].workspace.destination: skip (ancestor is a variable reference)
-  job_clusters[job_cluster_key='shared'].new_cluster.spark_conf['spark.executor.memory']: skip (ancestor is a variable reference)
-  job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['added']: skip (ancestor is a variable reference)
-  job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['changed']: skip (ancestor is a variable reference)
-  job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['removed']: skip (ancestor is a variable reference)
-  job_clusters[job_cluster_key='variable_cluster'].new_cluster.spark_env_vars: skip (ancestor is a variable reference)
-  max_concurrent_runs: replace
-
-
-
-=== Configuration changes
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[MY_JOB_ID]
+{
+  "status": "partial",
+  "files": [
+    {
+      "path": "[TEST_TMP_DIR]/databricks.yml"
+    }
+  ],
+  "changes": {
+    "resources.jobs.my_job": {
+      "job_clusters[job_cluster_key='shared'].new_cluster.init_scripts[0].workspace.destination": {
+        "operation": "skip",
+        "value": "/Workspace/updated-init.sh",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='shared'].new_cluster.spark_conf['spark.executor.memory']": {
+        "operation": "skip",
+        "value": "4g",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['added']": {
+        "operation": "skip",
+        "value": "new",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['changed']": {
+        "operation": "skip",
+        "value": "updated",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['removed']": {
+        "operation": "skip",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.spark_env_vars": {
+        "operation": "skip",
+        "value": {
+          "ADDED": "value"
+        },
+        "reason": "ancestor is a variable reference"
+      },
+      "max_concurrent_runs": {
+        "operation": "replace",
+        "value": 5
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "unapplied_changes"
+    }
+  ]
+}
 
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
@@ -33,6 +73,57 @@ Resource: resources.jobs.my_job
 +      max_concurrent_runs: 5
        job_clusters:
          - job_cluster_key: shared
+
+=== Syncing again reports the same skips and writes nothing
+
+>>> [CLI] bundle config-remote-sync --save -o json --select-ids jobs:[MY_JOB_ID]
+{
+  "status": "partial",
+  "files": null,
+  "changes": {
+    "resources.jobs.my_job": {
+      "job_clusters[job_cluster_key='shared'].new_cluster.init_scripts[0].workspace.destination": {
+        "operation": "skip",
+        "value": "/Workspace/updated-init.sh",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='shared'].new_cluster.spark_conf['spark.executor.memory']": {
+        "operation": "skip",
+        "value": "4g",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['added']": {
+        "operation": "skip",
+        "value": "new",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['changed']": {
+        "operation": "skip",
+        "value": "updated",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.custom_tags['removed']": {
+        "operation": "skip",
+        "reason": "ancestor is a variable reference"
+      },
+      "job_clusters[job_cluster_key='variable_cluster'].new_cluster.spark_env_vars": {
+        "operation": "skip",
+        "value": {
+          "ADDED": "value"
+        },
+        "reason": "ancestor is a variable reference"
+      }
+    }
+  },
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "unapplied_changes"
+    }
+  ]
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
 
 === Telemetry
 
@@ -60,6 +151,43 @@ Resource: resources.jobs.my_job
   "state_source": "local",
   "states_available_count": 2,
   "state_resource_ids": {
+    "resource_job_ids": [
+      "[MY_JOB_ID]"
+    ]
+  },
+  "selected_resource_ids": {
+    "resource_job_ids": [
+      "[MY_JOB_ID]"
+    ]
+  },
+  "in_git_repo": false
+}
+{
+  "save": true,
+  "changes_total": 6,
+  "add_count": 3,
+  "replace_count": 2,
+  "remove_count": 1,
+  "resource_changes": [
+    {
+      "resource_type": "jobs",
+      "changes_count": 6,
+      "add_count": 3,
+      "replace_count": 2,
+      "remove_count": 1
+    }
+  ],
+  "skipped_changes_count": 6,
+  "state_serial": 1,
+  "state_lineage": "[UUID]",
+  "state_source": "local",
+  "states_available_count": 2,
+  "state_resource_ids": {
+    "resource_job_ids": [
+      "[MY_JOB_ID]"
+    ]
+  },
+  "selected_resource_ids": {
     "resource_job_ids": [
       "[MY_JOB_ID]"
     ]

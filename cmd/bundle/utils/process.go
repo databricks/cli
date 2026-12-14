@@ -566,6 +566,17 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// The source code digests of apps follow the same rules, but only deploy and plan
+	// use them, and computing them reads every file under each started app's
+	// source_code_path, so no other command pays for it. This also keeps them out of
+	// the state `bundle deployment bind` records, which deploys nothing.
+	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
+		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
 	if opts.Deploy {
 		var outputHandler sync.OutputHandler
 		if opts.Verbose {
@@ -788,7 +799,8 @@ To see an example of a supported pipelines template, create a new Pipelines CLI 
 // WithLineage tags the user agent and the command's telemetry with the hashed state
 // lineage, so requests and events from different CLI invocations against the same
 // deployment can be correlated. Before the first deploy there is no lineage and nothing
-// is added.
+// is added; the deploy that saves the first state tags its telemetry with
+// statemgmt.ReportSavedLineage.
 func WithLineage(ctx context.Context, stateDesc *statemgmt.StateDesc) context.Context {
 	lineage := stateDesc.LineageHash()
 	if lineage == "" {

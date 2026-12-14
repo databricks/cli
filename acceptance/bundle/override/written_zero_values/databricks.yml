@@ -1,0 +1,50 @@
+# Zero values written in the configuration: the base sets them in fields that
+# ForceSendFields cannot record (a health rule's value and a run_job_task's job_id, in
+# structs without ForceSendFields), and a target writes zeros over base values
+# (queue.enabled has no omitempty; bundle.git.branch is an omitempty field of a struct
+# without ForceSendFields; description is an omitempty string). The output records which
+# zeros replace the base value and which are dropped: the empty bundle.git.branch leaves
+# the base value in place, and an empty description removes it.
+bundle:
+  name: written-zero-values
+  git:
+    branch: main
+
+resources:
+  jobs:
+    my_job:
+      name: My Job
+      description: base description
+      max_concurrent_runs: 5
+      queue:
+        enabled: true
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 0
+      tasks:
+        - task_key: main
+          description: base task description
+          timeout_seconds: 60
+          run_job_task:
+            job_id: 0
+
+targets:
+  default:
+    default: true
+  zeros:
+    bundle:
+      git:
+        branch: ""
+    resources:
+      jobs:
+        my_job:
+          description: ""
+          max_concurrent_runs: 0
+          queue:
+            enabled: false
+          tasks:
+            - task_key: main
+              description: ""
+              timeout_seconds: 0

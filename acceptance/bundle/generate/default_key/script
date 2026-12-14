@@ -5,16 +5,18 @@ trace $CLI bundle generate job --existing-job-id $JOB_ID
 trace $CLI bundle validate -o json | jq -c '.resources.jobs | keys'
 rm -rf resources
 
-# A name with no letters or digits gives no key.
-JOB_ID=$($CLI jobs create --json '{"name": "🚀", "tasks": [{"task_key": "t", "existing_cluster_id": "c1", "spark_python_task": {"python_file": "dbfs:/x.py"}}]}' | jq -r .job_id)
+# A name with no letters or digits gives no key: generate asks for --key and writes nothing.
+MSYS_NO_PATHCONV=1 $CLI workspace import "/Workspace/Users/$CURRENT_USER_NAME/nb" --format SOURCE --language PYTHON --file nb.py
+JOB_ID=$(MSYS_NO_PATHCONV=1 $CLI jobs create --json "{\"name\": \"🚀\", \"tasks\": [{\"task_key\": \"t\", \"existing_cluster_id\": \"c1\", \"notebook_task\": {\"notebook_path\": \"/Workspace/Users/$CURRENT_USER_NAME/nb\"}}]}" | jq -r .job_id)
 add_repl "$JOB_ID" JOB_ID_2
-trace $CLI bundle generate job --existing-job-id $JOB_ID
-trace find.py '^resources/'
-trace musterr $CLI bundle validate
-rm -rf resources
+trace musterr $CLI bundle generate job --existing-job-id $JOB_ID
+trace find.py --expect 0 '^(resources|src)/'
 
 PIPELINE_ID=$($CLI pipelines create --json '{"name": "🚀"}' | jq -r .pipeline_id)
-trace $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID
-trace find.py '^resources/'
-trace musterr $CLI bundle validate
-rm -rf resources
+trace musterr $CLI bundle generate pipeline --existing-pipeline-id $PIPELINE_ID
+trace find.py --expect 0 '^(resources|src)/'
+
+DASHBOARD_ID=$(MSYS_NO_PATHCONV=1 $CLI lakeview create --json "{\"display_name\": \"🚀\", \"parent_path\": \"/Workspace/Users/$CURRENT_USER_NAME\", \"serialized_dashboard\": \"{}\"}" | jq -r .dashboard_id)
+add_repl "$DASHBOARD_ID" DASHBOARD_ID
+trace musterr $CLI bundle generate dashboard --existing-id $DASHBOARD_ID
+trace find.py --expect 0 '^(resources|src)/'

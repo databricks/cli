@@ -48,6 +48,10 @@ type ConfigChangeDesc struct {
 	// a local library path a failed build left in the config: leaving it unapplied loses no
 	// remote edit.
 	remoteUnchanged bool
+
+	// elements writes a list replace as changes to its elements, which ResolveChanges applies
+	// all together or not at all.
+	elements []elementChange
 }
 
 type ResourceChanges map[string]*ConfigChangeDesc
@@ -189,9 +193,21 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		return nil, nil
 	}
 	synced, err := applyLifecycle(resourceKey, path, changeDesc, gitSource)
+	var elements []elementChange
 	dropsConfigOnlyFields := errors.Is(err, errConfigOnlyFields)
 	if dropsConfigOnlyFields {
-		synced, err = changeDesc, nil
+		var aligned bool
+		elements, aligned, err = alignElements(resourceKey, path, changeDesc, owner, namePrefix, gitSource)
+		if err != nil {
+			return nil, fmt.Errorf("failed to align list elements: %w", err)
+		}
+		if aligned && len(elements) == 0 {
+			return nil, nil
+		}
+		if !aligned {
+			synced = changeDesc
+		}
+		dropsConfigOnlyFields = !aligned
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to apply lifecycle rules: %w", err)
@@ -214,8 +230,38 @@ func convertPlanChange(resourceKey, path string, changeDesc *deployplan.ChangeDe
 		change.LocalEdit = true
 	}
 	change.Value = stripNamePrefix(fullPath, change.Value, namePrefix)
-	change.dropsConfigOnlyFields = dropsConfigOnlyFields
+	change.dropsConfigOnlyFields = dropsConfigOnlyFields || (elements == nil && unwritableAppEnv(resourceKey, path, change.Value))
+	change.elements = elements
 	return change, nil
+}
+
+// unwritableAppEnv reports whether value, the normalized value written at path in resourceKey,
+// holds an app env var with neither value nor value_from, or renames one. The Apps API returns
+// env vars with their name only, so one added in the UI would be written without them, which
+// deploy rejects, and a renamed one would keep the value of the env var it replaces. The path is
+// matched apart from the resource key, which can hold dots.
+func unwritableAppEnv(resourceKey, path string, value any) bool {
+	if !strings.HasPrefix(resourceKey, "resources.apps.") {
+		return false
+	}
+	var env []any
+	switch {
+	case matchPattern("config.env[*].name", path):
+		return true
+	case matchPattern("config", path):
+		appConfig, _ := value.(map[string]any)
+		env, _ = appConfig["env"].([]any)
+	case matchPattern("config.env", path):
+		env, _ = value.([]any)
+	case matchPattern("config.env[*]", path):
+		env = []any{value}
+	}
+	for _, element := range env {
+		if m, _ := element.(map[string]any); m["value"] == nil && m["value_from"] == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // diffedByField reports whether config and remote are both set and the same struct, which the

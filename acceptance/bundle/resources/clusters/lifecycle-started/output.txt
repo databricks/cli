@@ -2,6 +2,7 @@
 === Deploy with started=true: cluster created and running
 
 >>> [CLI] bundle deploy
+Bundle "lifecycle-started-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created clusters.mycluster
 Files: 2 uploaded, 0 deleted
@@ -17,6 +18,23 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "instance_pool_id": "[TEST_INSTANCE_POOL_ID]",
     "num_workers": 1,
     "spark_version": "15.4.x-scala2.12"
+  }
+}
+
+>>> [CLI] clusters get [UUID]
+"RUNNING"
+
+=== Start the cluster while it is running
+
+>>> musterr [CLI] clusters start [UUID] --log-file LOG.start --log-level debug
+Error: Cluster [UUID] is in unexpected state Running.
+
+>>> print_requests.py //clusters/start
+{
+  "method": "POST",
+  "path": "/api/2.1/clusters/start",
+  "body": {
+    "cluster_id": "[UUID]"
   }
 }
 
