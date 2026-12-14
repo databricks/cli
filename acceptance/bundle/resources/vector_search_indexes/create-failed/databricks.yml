@@ -8,7 +8,7 @@ resources:
       endpoint_type: STANDARD
   vector_search_indexes:
     my_index:
-      name: main.default.vs_index
+      name: main.default.vs_index_sync_failed
       endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name}
       primary_key: id
       index_type: DELTA_SYNC

@@ -1,1 +1,4 @@
 trace $CLI bundle deploy
+
+# The index is still OFFLINE_FAILED.
+trace $CLI bundle deploy

@@ -7,3 +7,8 @@ Warn: deploying resources.vector_search_indexes.my_index: Stopped waiting for cr
 Created vector_search_indexes.my_index
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/vs-index-create-failed/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged

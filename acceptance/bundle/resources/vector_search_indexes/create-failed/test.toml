@@ -1,27 +1,6 @@
 Cloud = false
 
-Badness = "The initial sync of the index failed (OFFLINE_FAILED), but deploy keeps polling until the create timeout (75 minutes; capped here by DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT) and then reports success. It should fail at once with the failure message."
+Badness = "The initial sync of the index failed (OFFLINE_FAILED), but deploy keeps polling: without a cap it fails with a timeout after 75 minutes; with DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT set, as here, it warns and reports the index as created. It should fail at once with the failure message. The second deploy reports the failed index as unchanged and succeeds."
 
 # Without the cap the wait would run for 75 minutes. With it, the cap expiring is what ends the wait.
 Env.DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT = "3"
-
-# The index is created but its initial sync fails: the backend reports it as not ready, with the reason in failed_status.
-[[Server]]
-Pattern = "GET /api/2.0/vector-search/indexes/{index_name}"
-Response.Body = '''
-{
-  "name": "main.default.vs_index",
-  "endpoint_name": "vs-endpoint",
-  "index_type": "DELTA_SYNC",
-  "primary_key": "id",
-  "status": {
-    "ready": false,
-    "detailed_state": "OFFLINE_FAILED",
-    "message": "Index creation failed.",
-    "failed_status": {
-      "error_code": "INVALID_PARAMETER_VALUE",
-      "error_message": "Column 'vector' has dimension 3, expected 768."
-    }
-  }
-}
-'''
