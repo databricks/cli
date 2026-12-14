@@ -1,0 +1,25 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  jobs:
+    both_job:
+      name: both-$UNIQUE_NAME
+      description: top-level description
+      run_as:
+        user_name: $CURRENT_USER_NAME
+
+targets:
+  dev:
+    default: true
+    mode: development
+    resources:
+      jobs:
+        # Defined only in this target.
+        target_job:
+          name: target-$UNIQUE_NAME
+          description: dev only
+        both_job:
+          description: target description
+          run_as:
+            user_name: $CURRENT_USER_NAME

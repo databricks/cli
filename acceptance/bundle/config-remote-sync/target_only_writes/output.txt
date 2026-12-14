@@ -1,0 +1,67 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.both_job
+Created jobs.target_job
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Add a tag to and clear the description of both jobs, switch run_as of both_job
+
+=== Save the changes as the UI does
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.jobs.both_job": {
+      "description": {
+        "operation": "remove"
+      },
+      "run_as.service_principal_name": {
+        "operation": "add",
+        "value": "1234-sp"
+      },
+      "run_as.user_name": {
+        "operation": "remove"
+      },
+      "tags['owner']": {
+        "operation": "add",
+        "value": "all"
+      }
+    },
+    "resources.jobs.target_job": {
+      "description": {
+        "operation": "remove"
+      },
+      "tags['team']": {
+        "operation": "add",
+        "value": "data"
+      }
+    }
+  }
+}
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -6,7 +6,11 @@
+     both_job:
+       name: both-[UNIQUE_NAME]
+-      description: top-level description
+       run_as:
+-        user_name: [USERNAME]
++        service_principal_name: 1234-sp
++      tags:
++        owner: all
++    target_job:
++      tags:
++        team: data
+
+ targets:
+@@ -19,5 +23,4 @@
+         target_job:
+           name: target-[UNIQUE_NAME]
+-          description: dev only
+         both_job:
+           description: target description
