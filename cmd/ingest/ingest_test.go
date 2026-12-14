@@ -70,12 +70,23 @@ func TestRawHTTPClientSkipVerifyWithoutTransport(t *testing.T) {
 	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
 }
 
+func TestRunWorkspaceIDFlagMustMatchProfile(t *testing.T) {
+	cmd := newRunCommand(t, "[]")
+	cmdctx.WorkspaceClient(cmd.Context()).Config.WorkspaceID = "42"
+	require.NoError(t, cmd.Flags().Set("workspace-id", "1"))
+	err := run(cmd, []string{"main.default.events"}, "", "[]", "", "1", "", "")
+	exitErr, ok := errors.AsType[*zb.ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, zb.ExitConfig, exitErr.Code)
+	assert.ErrorContains(t, err, "does not match the configured workspace ID 42")
+}
+
 func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	// A profile without workspace_id gets the ID from the host at authentication
 	// time, so the other-workspace guard only applies when the ID is known. With
 	// no ID the run must reach the input read and fail there with exit 15. The
 	// upper-case scheme also proves that the https check ignores case.
-	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test", "")
+	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test", "", "", "")
 	exitErr, ok := errors.AsType[*zb.ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 15, exitErr.Code)
@@ -89,7 +100,15 @@ func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
 func TestRunIngestResult(t *testing.T) {
 	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
 	// The endpoint that resolveEndpoint returns when the profile gives zerobus_region.
-	builtEndpoint := zb.BuiltEndpoint{Endpoint: endpoint, WorkspaceID: "1", Cloud: "aws", Region: "us-west-2", RegionSource: "profile key " + zb.ProfileKeyRegion}
+	builtEndpoint := zb.BuiltEndpoint{
+		Endpoint:          endpoint,
+		WorkspaceID:       "1",
+		WorkspaceIDSource: "profile key " + zb.ProfileKeyWorkspaceID,
+		Cloud:             "aws",
+		CloudSource:       "the workspace's public /.well-known/databricks-config",
+		Region:            "us-west-2",
+		RegionSource:      "profile key " + zb.ProfileKeyRegion,
+	}
 	printErr := errors.New("output closed")
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
@@ -160,10 +179,14 @@ func TestRunIngestResult(t *testing.T) {
 			originalResolve := resolveEndpoint
 			t.Cleanup(func() { resolveEndpoint = originalResolve })
 			resolved := false
-			resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, region, regionSource string) (zb.BuiltEndpoint, error) {
+			resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, workspaceID, workspaceIDSource, region, regionSource, cloud, cloudSource string) (zb.BuiltEndpoint, error) {
 				resolved = true
+				assert.Equal(t, "1", workspaceID)
+				assert.Equal(t, "profile key workspace_id", workspaceIDSource)
 				assert.Equal(t, "us-west-2", region)
 				assert.Equal(t, "profile key zerobus_region", regionSource)
+				assert.Empty(t, cloud)
+				assert.Empty(t, cloudSource)
 				return builtEndpoint, nil
 			}
 			called := false
@@ -200,7 +223,7 @@ func TestRunIngestResult(t *testing.T) {
 			assert.Equal(t, tc.exitCode, root.ExitStatus(err))
 			endpointSource := "--endpoint"
 			if tc.built {
-				endpointSource = "built, region from " + builtEndpoint.RegionSource
+				endpointSource = fmt.Sprintf("built, workspace ID from %s, cloud from %s, region from %s", builtEndpoint.WorkspaceIDSource, builtEndpoint.CloudSource, builtEndpoint.RegionSource)
 			}
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
@@ -229,6 +252,68 @@ func TestRunIngestResult(t *testing.T) {
 					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in 1 unary batch\(es\) in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
 				}
 			}
+		})
+	}
+}
+
+func TestEndpointSettingsPrecedence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	profile := "[P]\nworkspace_id = 42\nzerobus_endpoint = https://42.zerobus.us-west-2.cloud.databricks.test\nzerobus_region = us-west-2\nzerobus_cloud = azure\n"
+	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+	cfg := &config.Config{Profile: "P", ConfigFile: path, WorkspaceID: "42"}
+
+	for _, tc := range []struct {
+		name        string
+		endpoint    string
+		workspaceID string
+		region      string
+		cloud       string
+		want        endpointInputs
+	}{
+		{
+			name:        "part flags override profile values and endpoint",
+			workspaceID: "99",
+			cloud:       "AWS",
+			want: endpointInputs{
+				workspaceID:       "99",
+				workspaceIDSource: zb.FlagWorkspaceID,
+				region:            "us-west-2",
+				regionSource:      "profile key " + zb.ProfileKeyRegion,
+				cloud:             "AWS",
+				cloudSource:       zb.FlagCloud,
+			},
+		},
+		{
+			name: "profile endpoint ignores profile parts",
+			want: endpointInputs{
+				endpoint:       "https://42.zerobus.us-west-2.cloud.databricks.test",
+				endpointSource: "profile key " + zb.ProfileKeyEndpoint,
+			},
+		},
+		{
+			name:   "region flag overrides profile endpoint",
+			region: "us-east-1",
+			want: endpointInputs{
+				workspaceID:       "42",
+				workspaceIDSource: "profile key " + zb.ProfileKeyWorkspaceID,
+				region:            "us-east-1",
+				regionSource:      zb.FlagRegion,
+				cloud:             "azure",
+				cloudSource:       "profile key " + zb.ProfileKeyCloud,
+			},
+		},
+		{
+			name:     "endpoint flag ignores profile parts",
+			endpoint: "https://1.zerobus.us-west-2.cloud.databricks.test",
+			want: endpointInputs{
+				endpoint:       "https://1.zerobus.us-west-2.cloud.databricks.test",
+				endpointSource: zb.FlagEndpoint,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := endpointSettings(t.Context(), cfg, tc.endpoint, tc.workspaceID, tc.region, tc.cloud)
+			assert.Equal(t, tc.want, got)
 		})
 	}
 }

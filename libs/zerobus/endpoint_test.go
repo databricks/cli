@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"net/http"
@@ -215,12 +216,43 @@ func TestValidRegion(t *testing.T) {
 	}
 }
 
-func TestBuiltEndpointHintNamesTheRegionSource(t *testing.T) {
-	b := BuiltEndpoint{Endpoint: "https://1.zerobus.us-west-9.cloud.databricks.test", WorkspaceID: "1", Cloud: "aws", Region: "us-west-9", RegionSource: FlagRegion}
+func TestValidWorkspaceID(t *testing.T) {
+	for _, id := range []string{"1", "00042", "123456789012345678901234567890"} {
+		assert.True(t, ValidWorkspaceID(id), id)
+	}
+	for _, id := range []string{"", "0x123", "12 3", "-123", "１２３"} {
+		assert.False(t, ValidWorkspaceID(id), id)
+	}
+}
+
+func TestValidCloud(t *testing.T) {
+	for _, cloud := range []string{"aws", "Azure", "GCP"} {
+		assert.True(t, ValidCloud(cloud), cloud)
+	}
+	for _, cloud := range []string{"", "oracle", "aws "} {
+		assert.False(t, ValidCloud(cloud), cloud)
+	}
+	assert.ErrorContains(t, InvalidCloudError("oracle", FlagCloud), "Use aws, azure or gcp with --cloud")
+}
+
+func TestBuiltEndpointHintNamesPartSources(t *testing.T) {
+	b := BuiltEndpoint{
+		Endpoint:          "https://1.zerobus.us-west-9.cloud.databricks.test",
+		WorkspaceID:       "1",
+		WorkspaceIDSource: FlagWorkspaceID,
+		Cloud:             "aws",
+		CloudSource:       FlagCloud,
+		Region:            "us-west-9",
+		RegionSource:      FlagRegion,
+	}
 	h := BuiltEndpointHint(b)
-	assert.Contains(t, h, "Check that us-west-9 is the workspace's region")
+	assert.Contains(t, h, "Check that workspace ID 1 (from --workspace-id) is correct")
+	assert.Contains(t, h, "Check that cloud aws (from --cloud) is correct")
+	assert.Contains(t, h, "Check that us-west-9 (from --region) is the workspace's region")
 	assert.Contains(t, h, "--endpoint")
 
+	b.WorkspaceIDSource = workspaceIDFromLookup
+	b.CloudSource = cloudFromWellKnown
 	b.RegionSource = regionFromMetastore
 	assert.NotContains(t, BuiltEndpointHint(b), "Check that")
 }
@@ -256,9 +288,9 @@ func TestResolveEndpointRefusesNonPublicHostBeforeAnyCall(t *testing.T) {
 		w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: host, Token: "t", WorkspaceID: "1", HTTPTransport: sdkCounting})
 		require.NoError(t, err, host)
 		sdkCalls = 0
-		_, err = ResolveEndpoint(t.Context(), w, &http.Client{Transport: counting}, "us-gov-west-1", FlagRegion)
+		_, err = ResolveEndpoint(t.Context(), w, &http.Client{Transport: counting}, "", "", "us-gov-west-1", FlagRegion, "", "")
 		require.Error(t, err, host)
-		assert.Contains(t, err.Error(), "--region and zerobus_region don't help: pass the full endpoint with --endpoint", host)
+		assert.Contains(t, err.Error(), "pass the full endpoint with --endpoint", host)
 		exit, ok := errors.AsType[*ExitError](err)
 		require.True(t, ok, host)
 		assert.Equal(t, 10, exit.Code)
@@ -445,16 +477,45 @@ func assertExit(t *testing.T, err error, code int) {
 func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 	cases := []struct {
 		name, workspaceID string
+		inputWorkspaceID  string
+		inputSource       string
 		wantMe            bool
 		routes            map[string]http.HandlerFunc
 		wantExit          int
 		wantErr           string
 		wantID            string
 	}{
-		{name: "ID in the profile: no Me call", workspaceID: "42", wantID: "42"},
-		{name: "ID from the Me header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("42")}, wantMe: true, wantID: "42"},
-		{name: "Me without the header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("")}, wantMe: true, wantExit: 10, wantErr: "can't find the workspace ID"},
-		{name: "Me with a bad header", routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("abc")}, wantMe: true, wantExit: 10, wantErr: "can't find the workspace ID"},
+		{
+			name:        "ID in the profile: no Me call",
+			workspaceID: "42",
+			wantID:      "42",
+		},
+		{
+			name:             "ID from the flag: no Me call",
+			inputWorkspaceID: "42",
+			inputSource:      FlagWorkspaceID,
+			wantID:           "42",
+		},
+		{
+			name:   "ID from the Me header",
+			routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("42")},
+			wantMe: true,
+			wantID: "42",
+		},
+		{
+			name:     "Me without the header",
+			routes:   map[string]http.HandlerFunc{pathMe: meWorkspaceID("")},
+			wantMe:   true,
+			wantExit: 10,
+			wantErr:  "can't find the workspace ID",
+		},
+		{
+			name:     "Me with a bad header",
+			routes:   map[string]http.HandlerFunc{pathMe: meWorkspaceID("abc")},
+			wantMe:   true,
+			wantExit: 10,
+			wantErr:  "can't find the workspace ID",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -462,7 +523,20 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 			maps.Copy(routes, c.routes)
 			srv, calls := newLookupServer(t, routes)
 			w := lookupClient(t, srv.URL, c.workspaceID)
-			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "us-west-2", FlagRegion)
+			hc := srv.Client()
+			var wellKnownWorkspaceID string
+			if c.inputWorkspaceID != "" {
+				hc = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					wellKnownWorkspaceID = r.Header.Get("X-Databricks-Workspace-Id")
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     make(http.Header),
+						Body:       io.NopCloser(strings.NewReader(`{"cloud_provider":"aws"}`)),
+						Request:    r,
+					}, nil
+				})}
+			}
+			b, err := resolveBuiltEndpoint(t.Context(), w, hc, c.inputWorkspaceID, c.inputSource, "us-west-2", FlagRegion, "", "")
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.ErrorContains(t, err, c.wantErr)
@@ -470,6 +544,9 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 			assert.Equal(t, c.wantID, b.WorkspaceID)
 			assert.Equal(t, c.wantID, w.Config.WorkspaceID)
 			assert.Equal(t, c.wantMe, hasLookup(*calls, pathMe))
+			if c.inputWorkspaceID != "" {
+				assert.Equal(t, c.inputWorkspaceID, wellKnownWorkspaceID)
+			}
 		})
 	}
 }
@@ -574,7 +651,7 @@ func TestResolveBuiltEndpointTokenOutcomes(t *testing.T) {
 			if c.canceled {
 				cancel()
 			}
-			_, err := resolveBuiltEndpoint(ctx, w, srv.Client(), "", "")
+			_, err := resolveBuiltEndpoint(ctx, w, srv.Client(), "", "", "", "", "", "")
 			if c.canceled {
 				// A canceled run keeps its own error, with no configuration exit code.
 				require.ErrorIs(t, err, context.Canceled)
@@ -615,7 +692,7 @@ func TestResolveBuiltEndpointCloud(t *testing.T) {
 				pathSummary:   replyWith(http.StatusOK, `{"cloud":"azure"}`),
 			})
 			w := lookupClient(t, srv.URL, "")
-			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "us-west-2", FlagRegion)
+			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "", "us-west-2", FlagRegion, "", "")
 			require.NoError(t, err)
 			assert.Equal(t, c.wantEndpoint, b.Endpoint)
 			assert.Equal(t, c.wantSummary, hasLookup(*calls, pathSummary))
@@ -632,6 +709,45 @@ func TestResolveBuiltEndpointCloud(t *testing.T) {
 			assert.True(t, meSeen)
 		})
 	}
+}
+
+func TestResolveBuiltEndpointSkipsLookupsWhenAllPartsAreKnown(t *testing.T) {
+	srv, calls := newLookupServer(t, nil)
+	w := lookupClient(t, srv.URL, "")
+	wellKnownCalls := 0
+	hc := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		wellKnownCalls++
+		return nil, errors.New("unexpected public cloud lookup")
+	})}
+	b, err := resolveBuiltEndpoint(t.Context(), w, hc, "42", FlagWorkspaceID, "us-west-2", FlagRegion, "aws", FlagCloud)
+	require.NoError(t, err)
+	assert.Equal(t, "https://42.zerobus.us-west-2.cloud.databricks.com", b.Endpoint)
+	assert.Equal(t, "42", w.Config.WorkspaceID)
+	assert.Zero(t, wellKnownCalls)
+	assert.False(t, hasLookup(*calls, pathMe))
+	assert.False(t, hasLookup(*calls, pathSummary))
+}
+
+func TestResolveBuiltEndpointCloudSkipsWellKnownLookup(t *testing.T) {
+	srv, calls := newLookupServer(t, map[string]http.HandlerFunc{
+		pathSummary: replyWith(http.StatusOK, `{"region":"us-west-2"}`),
+	})
+	w := lookupClient(t, srv.URL, "42")
+	wellKnownCalls := 0
+	hc := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		wellKnownCalls++
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("")),
+			Request:    r,
+		}, nil
+	})}
+	b, err := resolveBuiltEndpoint(t.Context(), w, hc, "", "", "", "", "aws", FlagCloud)
+	require.NoError(t, err)
+	assert.Equal(t, "https://42.zerobus.us-west-2.cloud.databricks.com", b.Endpoint)
+	assert.True(t, hasLookup(*calls, pathSummary))
+	assert.Zero(t, wellKnownCalls)
 }
 
 func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
@@ -671,7 +787,7 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 				pathSummary:   replyWith(http.StatusOK, `{"region":"us-west-2","cloud":"oracle"}`),
 			},
 			wantExit: 10,
-			wantErr:  `unknown cloud "oracle"`,
+			wantErr:  `the cloud "oracle"`,
 		},
 	}
 	for _, c := range cases {
@@ -681,7 +797,7 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			srv, _ := newLookupServer(t, routes)
 			// The workspace ID is in the profile, so only the region and cloud lookups run.
 			w := lookupClient(t, srv.URL, "42")
-			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "")
+			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), "", "", "", "", "", "")
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.ErrorContains(t, err, c.wantErr)

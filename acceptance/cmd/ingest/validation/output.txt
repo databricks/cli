@@ -30,25 +30,31 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
-Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
---region together are an error. Without an endpoint, the CLI builds it: the
-workspace ID from the profile or the API, the cloud from the workspace, and
-the region from --region, the profile key zerobus_region, or the workspace's
-metastore. The API lookups need the service principal to have workspace
-access; without it, set workspace_id in the profile and pass the region.
-Building works for public-cloud workspaces only: with private networking or
-in a non-public cloud such as GovCloud, pass --endpoint.
+Pass it with --endpoint or the profile key zerobus_endpoint. --endpoint cannot be
+combined with --workspace-id, --region or --cloud. Without an endpoint, the CLI
+builds it from --workspace-id or the profile key workspace_id (or looks up the
+workspace ID), --region or the profile key zerobus_region (or the metastore),
+and --cloud or the profile key zerobus_cloud (or the workspace's public config or
+the metastore). If all three parts are set by flags or profile keys, the CLI does
+not look up the workspace ID, call the public well-known endpoint or query the
+metastore. The workspace ID and metastore API lookups need the
+service principal to have workspace access; without it, set workspace_id,
+zerobus_region and zerobus_cloud in the profile. Building works for public-cloud
+workspaces only: with private networking or in a non-public cloud such as GovCloud,
+pass --endpoint.
 
 Exit codes:
 
   0   all records written
   1   unexpected error
   10  configuration error: the endpoint is invalid or can't be built;
-      --endpoint and --region are both set; the region is invalid; the
-      workspace host is not in a public Databricks cloud; the profile is an
-      account profile or has no host; --target or --environment is set; the
-      command runs in a bundle directory without --profile; or the profile
-      can't be loaded
+      --endpoint and --workspace-id, --region or --cloud are both set; a
+      workspace ID is empty, not numeric or differs from the profile; the cloud
+      is empty or invalid; the region is empty or invalid; the workspace host is
+      not in a public Databricks
+      cloud; the profile is an account profile or has no host; --target or
+      --environment is set; the command runs in a bundle directory without
+      --profile; or the profile can't be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -70,11 +76,13 @@ Usage:
   databricks ingest TABLE [flags]
 
 Flags:
-      --endpoint string     Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key zerobus_endpoint); worked out from the workspace if not set
-      --file string         Read records from this file (- for stdin)
-  -h, --help[=true|false]   help for ingest
-      --json string         Records as an inline JSON object, array, or JSON Lines
-      --region string       Cloud region of the workspace, e.g. us-west-2, used to build the Zerobus endpoint (profile key zerobus_region)
+      --cloud string          Workspace cloud: aws, azure or gcp, used to build the Zerobus endpoint (profile key zerobus_cloud)
+      --endpoint string       Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key zerobus_endpoint); built from endpoint parts if not set
+      --file string           Read records from this file (- for stdin)
+  -h, --help[=true|false]     help for ingest
+      --json string           Records as an inline JSON object, array, or JSON Lines
+      --region string         Cloud region of the workspace, e.g. us-west-2, used to build the Zerobus endpoint (profile key zerobus_region)
+      --workspace-id string   Numeric workspace ID used to build the Zerobus endpoint (profile key workspace_id)
 
 Global Flags:
       --debug[=true|false]   enable debug logging
@@ -122,21 +130,21 @@ Exit code: 10
 === a missing endpoint is refused on a non-public host; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
-Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from its parts; pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
 === the endpoint can't be built for a host outside the public clouds
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region us-west-2
-Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from its parts; pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
 === --region beats the profile key zerobus_endpoint
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_ENDPOINT --region us-west-2
-Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from the region, so --region and zerobus_region don't help: pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the workspace host 127.0.0.1 is not in a public Databricks cloud (it may be in a non-public cloud such as GovCloud, or use a custom domain). The Zerobus endpoint of such workspaces can't be built from its parts; pass the full endpoint with --endpoint, or set zerobus_endpoint in the profile
 
 Exit code: 10
 
@@ -161,6 +169,20 @@ Error: pass either --endpoint (the full Zerobus endpoint) or --region (the CLI b
 
 Exit code: 10
 
+=== --endpoint and --workspace-id together
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test --workspace-id [WORKSPACE_ID]
+Error: pass either --endpoint (the full Zerobus endpoint) or --workspace-id (the CLI builds the endpoint from it), not both
+
+Exit code: 10
+
+=== --endpoint and --cloud together
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test --cloud aws
+Error: pass either --endpoint (the full Zerobus endpoint) or --cloud (the CLI builds the endpoint from it), not both
+
+Exit code: 10
+
 === an empty --endpoint is refused
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint 
@@ -172,6 +194,34 @@ Exit code: 10
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --region 
 Error: the --region value is empty. Pass a region such as us-west-2 with --region, or omit --region to read the region from the profile or the workspace
+
+Exit code: 10
+
+=== a non-numeric --workspace-id is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --workspace-id not-a-number
+Error: the workspace ID "not-a-number" (from --workspace-id) must contain only digits. Pass a numeric ID with --workspace-id, set workspace_id = <id> in the profile, or omit the ID to look it up
+
+Exit code: 10
+
+=== an empty --workspace-id is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --workspace-id=
+Error: the --workspace-id value is empty. Pass a numeric workspace ID with --workspace-id, or omit --workspace-id to use the profile or look it up
+
+Exit code: 10
+
+=== an invalid --cloud is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --cloud oracle
+Error: the cloud "oracle" (from --cloud) is invalid. Use aws, azure or gcp with --cloud, set zerobus_cloud = <cloud> in the profile, or pass the full endpoint with --endpoint
+
+Exit code: 10
+
+=== an empty --cloud is refused
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --cloud=
+Error: the --cloud value is empty. Pass aws, azure or gcp with --cloud, or omit --cloud to read the cloud from the profile or the workspace
 
 Exit code: 10
 

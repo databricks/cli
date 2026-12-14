@@ -62,7 +62,7 @@ var Spec = root.CommandSpec{
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	var file, jsonInput, endpoint, region string
+	var file, jsonInput, endpoint, workspaceID, region, cloud string
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
 warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
 
@@ -91,25 +91,31 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint is https://<workspace-id>.zerobus.<region>.<cloud domain>.
-Pass it with --endpoint or the profile key zerobus_endpoint; --endpoint and
---region together are an error. Without an endpoint, the CLI builds it: the
-workspace ID from the profile or the API, the cloud from the workspace, and
-the region from --region, the profile key zerobus_region, or the workspace's
-metastore. The API lookups need the service principal to have workspace
-access; without it, set workspace_id in the profile and pass the region.
-Building works for public-cloud workspaces only: with private networking or
-in a non-public cloud such as GovCloud, pass --endpoint.
+Pass it with --endpoint or the profile key zerobus_endpoint. --endpoint cannot be
+combined with --workspace-id, --region or --cloud. Without an endpoint, the CLI
+builds it from --workspace-id or the profile key workspace_id (or looks up the
+workspace ID), --region or the profile key zerobus_region (or the metastore),
+and --cloud or the profile key zerobus_cloud (or the workspace's public config or
+the metastore). If all three parts are set by flags or profile keys, the CLI does
+not look up the workspace ID, call the public well-known endpoint or query the
+metastore. The workspace ID and metastore API lookups need the
+service principal to have workspace access; without it, set workspace_id,
+zerobus_region and zerobus_cloud in the profile. Building works for public-cloud
+workspaces only: with private networking or in a non-public cloud such as GovCloud,
+pass --endpoint.
 
 Exit codes:
 
   0   all records written
   1   unexpected error
   10  configuration error: the endpoint is invalid or can't be built;
-      --endpoint and --region are both set; the region is invalid; the
-      workspace host is not in a public Databricks cloud; the profile is an
-      account profile or has no host; --target or --environment is set; the
-      command runs in a bundle directory without --profile; or the profile
-      can't be loaded
+      --endpoint and --workspace-id, --region or --cloud are both set; a
+      workspace ID is empty, not numeric or differs from the profile; the cloud
+      is empty or invalid; the region is empty or invalid; the workspace host is
+      not in a public Databricks
+      cloud; the profile is an account profile or has no host; --target or
+      --environment is set; the command runs in a bundle directory without
+      --profile; or the profile can't be loaded
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   12  the service principal's client ID or secret was rejected
@@ -132,12 +138,14 @@ Examples:
 	}
 	cmd.Flags().StringVar(&file, "file", "", "Read records from this file (- for stdin)")
 	cmd.Flags().StringVar(&jsonInput, "json", "", "Records as an inline JSON object, array, or JSON Lines")
-	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key "+zb.ProfileKeyEndpoint+"); worked out from the workspace if not set")
+	cmd.Flags().StringVar(&endpoint, "endpoint", "", "Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key "+zb.ProfileKeyEndpoint+"); built from endpoint parts if not set")
+	cmd.Flags().StringVar(&workspaceID, "workspace-id", "", "Numeric workspace ID used to build the Zerobus endpoint (profile key "+zb.ProfileKeyWorkspaceID+")")
 	cmd.Flags().StringVar(&region, "region", "", "Cloud region of the workspace, e.g. us-west-2, used to build the Zerobus endpoint (profile key "+zb.ProfileKeyRegion+")")
+	cmd.Flags().StringVar(&cloud, "cloud", "", "Workspace cloud: aws, azure or gcp, used to build the Zerobus endpoint (profile key "+zb.ProfileKeyCloud+")")
 	cmd.MarkFlagsMutuallyExclusive("file", "json")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return withExitStatus(run(cmd, args, file, jsonInput, endpoint, region))
+		return withExitStatus(run(cmd, args, file, jsonInput, endpoint, workspaceID, region, cloud))
 	}
 }
 
@@ -201,7 +209,7 @@ func withExitStatus(err error) error {
 	return err
 }
 
-func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region string) error {
+func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, workspaceID, region, cloud string) error {
 	ctx := cmd.Context()
 	w := cmdctx.WorkspaceClient(ctx)
 	table := args[0]
@@ -215,32 +223,62 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 	}
 
 	// An empty value is refused, as openInput refuses an empty --json: an unset
-	// $VAR in `--region "$VAR"` would otherwise build the endpoint without the user noticing.
+	// variable in a flag would otherwise hide the value the user meant to pass.
 	if cmd.Flags().Changed("endpoint") && endpoint == "" {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the %s value is empty. Pass the Zerobus endpoint with %s, or omit %s to build it", zb.FlagEndpoint, zb.FlagEndpoint, zb.FlagEndpoint))
+	}
+	if cmd.Flags().Changed("workspace-id") && workspaceID == "" {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the %s value is empty. Pass a numeric workspace ID with %s, or omit %s to use the profile or look it up", zb.FlagWorkspaceID, zb.FlagWorkspaceID, zb.FlagWorkspaceID))
 	}
 	if cmd.Flags().Changed("region") && region == "" {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the %s value is empty. Pass a region such as us-west-2 with %s, or omit %s to read the region from the profile or the workspace", zb.FlagRegion, zb.FlagRegion, zb.FlagRegion))
 	}
+	if cmd.Flags().Changed("cloud") && cloud == "" {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the %s value is empty. Pass aws, azure or gcp with %s, or omit %s to read the cloud from the profile or the workspace", zb.FlagCloud, zb.FlagCloud, zb.FlagCloud))
+	}
 	// Checked here, not with MarkFlagsMutuallyExclusive: cobra's error exits 1, not 10.
-	if endpoint != "" && region != "" {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("pass either %s (the full Zerobus endpoint) or %s (the CLI builds the endpoint from it), not both", zb.FlagEndpoint, zb.FlagRegion))
+	if endpoint != "" {
+		for _, part := range []struct {
+			flag  string
+			value string
+		}{
+			{flag: zb.FlagWorkspaceID, value: workspaceID},
+			{flag: zb.FlagRegion, value: region},
+			{flag: zb.FlagCloud, value: cloud},
+		} {
+			if part.value != "" {
+				return zb.WithExit(zb.ExitConfig, fmt.Errorf("pass either %s (the full Zerobus endpoint) or %s (the CLI builds the endpoint from it), not both", zb.FlagEndpoint, part.flag))
+			}
+		}
+	}
+
+	settings := endpointSettings(ctx, w.Config, endpoint, workspaceID, region, cloud)
+	if settings.endpoint == "" {
+		if settings.workspaceID != "" && !zb.ValidWorkspaceID(settings.workspaceID) {
+			return zb.WithExit(zb.ExitConfig, zb.InvalidWorkspaceIDError(settings.workspaceID, settings.workspaceIDSource))
+		}
+		if settings.workspaceIDSource == zb.FlagWorkspaceID && w.Config.WorkspaceID != "" && settings.workspaceID != w.Config.WorkspaceID {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the workspace ID %s from %s does not match the configured workspace ID %s. Use matching IDs, or use the configuration for the requested workspace", settings.workspaceID, zb.FlagWorkspaceID, w.Config.WorkspaceID))
+		}
+		if settings.region != "" && !zb.ValidRegion(settings.region) {
+			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s, or set %s in the profile", settings.region, settings.regionSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
+		}
+		if settings.cloud != "" && !zb.ValidCloud(settings.cloud) {
+			return zb.WithExit(zb.ExitConfig, zb.InvalidCloudError(settings.cloud, settings.cloudSource))
+		}
 	}
 	// The public well-known lookup and the token mint send raw requests to the
 	// workspace host, so they share one client with the profile's transport settings.
 	hc := rawHTTPClient(w.Config)
 	var built zb.BuiltEndpoint
-	var endpointSource, regionSource string
-	endpoint, endpointSource, region, regionSource = endpointSettings(ctx, w.Config, endpoint, region)
+	endpoint, endpointSource := settings.endpoint, settings.endpointSource
 	if endpoint == "" {
-		if region != "" && !zb.ValidRegion(region) {
-			return zb.WithExit(zb.ExitConfig, fmt.Errorf("the region %q (from %s) is not a cloud region name such as us-west-2 (AWS), westeurope (Azure) or us-east1 (GCP). Fix the region, or pass the full endpoint with %s, or set %s in the profile", region, regionSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
-		}
-		built, err = resolveEndpoint(ctx, w, hc, region, regionSource)
+		built, err = resolveEndpoint(ctx, w, hc, settings.workspaceID, settings.workspaceIDSource, settings.region, settings.regionSource, settings.cloud, settings.cloudSource)
 		if err != nil {
 			return err
 		}
-		endpoint, endpointSource = built.Endpoint, "built, region from "+built.RegionSource
+		endpoint = built.Endpoint
+		endpointSource = fmt.Sprintf("built, workspace ID from %s, cloud from %s, region from %s", built.WorkspaceIDSource, built.CloudSource, built.RegionSource)
 	}
 	// The token and the records are sent over the endpoint, so a plain http endpoint
 	// would send the table-scoped token and the records in the clear.
@@ -251,12 +289,12 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 	if !strings.EqualFold(u.Scheme, "https") {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) must start with https://. Pass an https endpoint with %s, or set %s in the profile", endpoint, endpointSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
 	}
-	workspaceID, err := zb.WorkspaceIDFromEndpoint(endpoint)
+	endpointWorkspaceID, err := zb.WorkspaceIDFromEndpoint(endpoint)
 	if err != nil {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) doesn't start with a workspace ID. Pass a full https://<workspace-id>.zerobus.<region>.<cloud domain> endpoint with %s, or set %s in the profile", endpoint, endpointSource, zb.FlagEndpoint, zb.ProfileKeyEndpoint))
 	}
-	if w.Config.WorkspaceID != "" && workspaceID != w.Config.WorkspaceID {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) is for workspace %s, but the profile is for workspace %s. Use the endpoint of the profile's workspace, or the profile of the endpoint's workspace", endpoint, endpointSource, workspaceID, w.Config.WorkspaceID))
+	if w.Config.WorkspaceID != "" && endpointWorkspaceID != w.Config.WorkspaceID {
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s (from %s) is for workspace %s, but the profile is for workspace %s. Use the endpoint of the profile's workspace, or the profile of the endpoint's workspace", endpoint, endpointSource, endpointWorkspaceID, w.Config.WorkspaceID))
 	}
 
 	in, err := openInput(cmd, file, jsonInput)
@@ -273,7 +311,7 @@ func run(cmd *cobra.Command, args []string, file, jsonInput, endpoint, region st
 	}
 
 	start := time.Now()
-	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: workspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc}
+	tokens := &zb.TokenSource{Host: w.Config.Host, WorkspaceID: endpointWorkspaceID, Table: table, Creds: creds, Source: credentialsSource, HTTPClient: hc}
 	batches, err := ingestUnary(ctx, endpoint, w.Config.Host, tokens, rows)
 	// A token request that could not reach the token endpoint gets no endpoint hint:
 	// the failing host is the workspace's token endpoint, not the Zerobus endpoint.
@@ -386,23 +424,49 @@ func rawHTTPClient(cfg *config.Config) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: transport}
 }
 
-// endpointSettings returns the endpoint and region settings with where each
-// came from. Flags win over the profile, so --region overrides a
-// zerobus_endpoint in the profile.
-func endpointSettings(ctx context.Context, cfg *config.Config, endpoint, region string) (string, string, string, string) {
-	switch {
-	case endpoint != "":
-		return endpoint, zb.FlagEndpoint, "", ""
-	case region != "":
-		return "", "", region, zb.FlagRegion
+type endpointInputs struct {
+	endpoint          string
+	endpointSource    string
+	workspaceID       string
+	workspaceIDSource string
+	region            string
+	regionSource      string
+	cloud             string
+	cloudSource       string
+}
+
+// endpointSettings returns endpoint parts with their sources. A part flag wins
+// over the profile and takes precedence over a profile endpoint, as --region did.
+func endpointSettings(ctx context.Context, cfg *config.Config, endpoint, workspaceID, region, cloud string) endpointInputs {
+	if endpoint != "" {
+		return endpointInputs{endpoint: endpoint, endpointSource: zb.FlagEndpoint}
 	}
-	if v := profileValue(ctx, cfg, zb.ProfileKeyEndpoint); v != "" {
-		return v, "profile key " + zb.ProfileKeyEndpoint, "", ""
+	if workspaceID == "" && region == "" && cloud == "" {
+		if v := profileValue(ctx, cfg, zb.ProfileKeyEndpoint); v != "" {
+			return endpointInputs{endpoint: v, endpointSource: "profile key " + zb.ProfileKeyEndpoint}
+		}
 	}
-	if v := profileValue(ctx, cfg, zb.ProfileKeyRegion); v != "" {
-		return "", "", v, "profile key " + zb.ProfileKeyRegion
+
+	inputs := endpointInputs{}
+	if workspaceID != "" {
+		inputs.workspaceID, inputs.workspaceIDSource = workspaceID, zb.FlagWorkspaceID
+	} else if cfg.WorkspaceID != "" {
+		inputs.workspaceID, inputs.workspaceIDSource = cfg.WorkspaceID, "configuration"
+		if cfg.Profile != "" {
+			inputs.workspaceIDSource = "profile key " + zb.ProfileKeyWorkspaceID
+		}
 	}
-	return "", "", "", ""
+	if region != "" {
+		inputs.region, inputs.regionSource = region, zb.FlagRegion
+	} else if v := profileValue(ctx, cfg, zb.ProfileKeyRegion); v != "" {
+		inputs.region, inputs.regionSource = v, "profile key "+zb.ProfileKeyRegion
+	}
+	if cloud != "" {
+		inputs.cloud, inputs.cloudSource = cloud, zb.FlagCloud
+	} else if v := profileValue(ctx, cfg, zb.ProfileKeyCloud); v != "" {
+		inputs.cloud, inputs.cloudSource = v, "profile key "+zb.ProfileKeyCloud
+	}
+	return inputs
 }
 
 // profileValue returns the value of key in the current profile. The SDK config
