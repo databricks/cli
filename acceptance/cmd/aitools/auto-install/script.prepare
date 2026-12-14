@@ -4,6 +4,26 @@ auto_install_state() {
     if [ -f "$path" ]; then cat "$path"; else echo "(no auto-install state)"; fi
 }
 
+# edit_auto_install_state applies a jq filter to the persisted auto-install state.
+edit_auto_install_state() {
+    local path="${USERPROFILE:-$HOME}/.databricks/aitools/auto-install.json"
+    jq "$1" "$path" > "$path.tmp"
+    mv "$path.tmp" "$path"
+}
+
+# end_retry_wait moves the last failed attempt back by an hour, past the retry
+# backoff while staying within the 24-hour daily cooldown.
+end_retry_wait() {
+    edit_auto_install_state '.last_attempt = (now - 3600 | floor | todate)'
+}
+
+# end_day_wait moves the given timestamp field (default: last_attempt) past the
+# 24-hour daily cooldown.
+end_day_wait() {
+    local field="${1:-last_attempt}"
+    edit_auto_install_state ".$field = \"2000-01-01T00:00:00Z\""
+}
+
 # print_consent_events prints the consent events among the telemetry events
 # uploaded since the last print_telemetry call.
 print_consent_events() {

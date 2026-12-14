@@ -352,7 +352,7 @@ func consentCard(ctx context.Context, names []string) string {
 		"\n" +
 		"  Install Databricks AI tools for " + joinWithAnd(names) + ".\n" +
 		"\n" +
-		"  Skills update automatically with each new CLI version. To update plugins, run: " + cmdio.Bold(ctx, "databricks aitools update") + "\n" +
+		"  Skills update automatically. To update plugins, run: " + cmdio.Bold(ctx, "databricks aitools update") + "\n" +
 		"  To turn off automatic installs and updates: " + cmdio.Bold(ctx, "databricks aitools auto-install disable") + "\n"
 }
 

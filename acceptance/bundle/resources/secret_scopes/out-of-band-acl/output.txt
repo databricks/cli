@@ -16,6 +16,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan
 update secret_scopes.appsecrets.permissions
+  - acls[principal='[OUT_OF_BAND_SP]']:
+      @ {permission: "READ", principal: "[OUT_OF_BAND_SP]"}
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

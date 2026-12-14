@@ -32,7 +32,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Repeated plans keep warning about the remote edit
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:7:7
@@ -50,7 +50,7 @@ update genie_agents.agent
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Warning: genie agent "agent" has been modified remotely
   at resources.genie_agents.agent
   in databricks.yml:7:7
@@ -111,7 +111,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   }
 }
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A definition edit after saving a plan rejects that plan's update
