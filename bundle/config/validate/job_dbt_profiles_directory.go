@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -49,7 +50,7 @@ func (v *jobDbtProfilesDirectory) Apply(_ context.Context, b *bundle.Bundle) dia
 }
 
 func checkDbtProfilesDirectory(b *bundle.Bundle, task *jobs.DbtTask, taskPath *structpath.PathNode) diag.Diagnostics {
-	if task == nil || !path.IsAbs(task.ProfilesDirectory) {
+	if task == nil || !isAbsolutePath(task.ProfilesDirectory) {
 		return nil
 	}
 
@@ -70,4 +71,10 @@ func checkDbtProfilesDirectory(b *bundle.Bundle, task *jobs.DbtTask, taskPath *s
 		Locations: b.Config.GetLocationsOf(p),
 		Paths:     []*structpath.PathNode{p},
 	}}
+}
+
+// With sync_mode: immutable, workspace.file_path is still a reference to the snapshot here;
+// it resolves to an absolute workspace path only after the snapshot is created.
+func isAbsolutePath(p string) bool {
+	return path.IsAbs(p) || strings.HasPrefix(p, resources.SnapshotFullPathRef)
 }
