@@ -759,6 +759,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.PipelineGetUpdate(req.Vars["pipeline_id"], req.Vars["update_id"])
 	})
 
+	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}/graph/elements", func(req Request) any {
+		return req.Workspace.PipelineListGraphElements(req)
+	})
+
 	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/stop", func(req Request) any {
 		return req.Workspace.PipelineStop(req.Vars["pipeline_id"])
 	})

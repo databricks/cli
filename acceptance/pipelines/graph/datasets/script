@@ -1,0 +1,25 @@
+# update-4, the most recent update, is a dry run without a graph yet.
+record_graph update-3 "$TESTDIR/../graph.json"
+
+title "help marks the command as Private Preview"
+trace $CLI pipelines datasets --help | contains.py "This command is in Private Preview and may change without notice."
+
+title "the most recent update is tried first, including a dry run"
+trace $CLI pipelines datasets $PIPELINE_ID
+trace print_requests.py //api/2.0/pipelines --get
+
+title "--last-run skips dry runs"
+trace $CLI pipelines datasets $PIPELINE_ID --last-run | contains.py "in update update-3" > /dev/null
+trace print_requests.py //api/2.0/pipelines --get
+
+title "datasets of a given update"
+trace $CLI pipelines datasets $PIPELINE_ID --update-id update-3 | contains.py "in update update-3" > /dev/null
+trace print_requests.py //api/2.0/pipelines --get
+
+title "json output names the updates skipped on the way"
+trace $CLI pipelines datasets $PIPELINE_ID --output json
+
+title "the update can be chosen one way only"
+musterr trace $CLI pipelines datasets $PIPELINE_ID --describe --last-run
+musterr trace $CLI pipelines datasets $PIPELINE_ID --last-run --update-id update-3
+musterr trace $CLI pipelines datasets $PIPELINE_ID --describe=false

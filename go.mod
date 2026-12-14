@@ -16,7 +16,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4 // MIT
 	github.com/charmbracelet/x/ansi v0.12.0 // MIT
 	github.com/charmbracelet/x/vt v0.1.1 // MIT
-	github.com/databricks/databricks-sdk-go v0.209.0 // Apache-2.0
+	github.com/databricks/databricks-sdk-go v0.211.0 // Apache-2.0
 	github.com/databricks/sdk-go/auth v0.3.0 // Apache-2.0
 	github.com/databricks/sdk-go/clusterpolicies v0.13.0 // Apache-2.0
 	github.com/databricks/sdk-go/core v0.2.0 // Apache-2.0
@@ -97,7 +97,6 @@ require (
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/exp v0.0.0-20240222234643-814bf88cf225 // indirect
 	golang.org/x/time v0.14.0 // indirect
 	google.golang.org/api v0.265.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect

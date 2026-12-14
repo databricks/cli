@@ -1,0 +1,46 @@
+
+=== the most recent update is used, even a dry run
+
+>>> [CLI] pipelines datasets [PIPELINE_ID]
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] --describe
+
+=== --last-run uses the most recent update that is not a dry run
+
+>>> [CLI] pipelines datasets [PIPELINE_ID] --last-run
+
+>>> [CLI] pipelines lineage [PIPELINE_ID] orders_clean --last-run --output json
+
+>>> print_requests.py //api/2.0/pipelines --get
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-4/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-4/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[PIPELINE_ID]/updates/update-3/graph/elements"
+}

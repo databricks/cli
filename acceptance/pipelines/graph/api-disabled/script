@@ -1,0 +1,4 @@
+title "a disabled API fails at once instead of trying older updates"
+musterr trace $CLI pipelines datasets $PIPELINE_ID
+trace print_requests.py //api/2.0/pipelines --get
+musterr trace $CLI pipelines lineage $PIPELINE_ID --update-id update-3

@@ -1,0 +1,481 @@
+{
+  "graph_elements": [
+    {
+      "identifier": "main.bronze.events_00",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_00",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_00"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_01",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_01",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_01",
+        "input_datasets": [
+          "main.bronze.events_00"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_02",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_02",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_02",
+        "input_datasets": [
+          "main.bronze.events_01"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_03",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_03",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_03",
+        "input_datasets": [
+          "main.bronze.events_02"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_04",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_04",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_04",
+        "input_datasets": [
+          "main.bronze.events_03"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_05",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_05",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_05",
+        "input_datasets": [
+          "main.bronze.events_04"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_06",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_06",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_06",
+        "input_datasets": [
+          "main.bronze.events_05"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_07",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_07",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_07",
+        "input_datasets": [
+          "main.bronze.events_06"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_08",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_08",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_08",
+        "input_datasets": [
+          "main.bronze.events_07"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_09",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_09",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_09",
+        "input_datasets": [
+          "main.bronze.events_08"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_10",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_10",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_10",
+        "input_datasets": [
+          "main.bronze.events_09"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_11",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_11",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_11",
+        "input_datasets": [
+          "main.bronze.events_10"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_12",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_12",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_12",
+        "input_datasets": [
+          "main.bronze.events_11"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_13",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_13",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_13",
+        "input_datasets": [
+          "main.bronze.events_12"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_14",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_14",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_14",
+        "input_datasets": [
+          "main.bronze.events_13"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_15",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_15",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_15",
+        "input_datasets": [
+          "main.bronze.events_14"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_16",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_16",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_16",
+        "input_datasets": [
+          "main.bronze.events_15"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_17",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_17",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_17",
+        "input_datasets": [
+          "main.bronze.events_16"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_18",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_18",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_18",
+        "input_datasets": [
+          "main.bronze.events_17"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_19",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_19",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_19",
+        "input_datasets": [
+          "main.bronze.events_18"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_20",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_20",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_20",
+        "input_datasets": [
+          "main.bronze.events_19"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_21",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_21",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_21",
+        "input_datasets": [
+          "main.bronze.events_20"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_22",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_22",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_22",
+        "input_datasets": [
+          "main.bronze.events_21"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_23",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_23",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_23",
+        "input_datasets": [
+          "main.bronze.events_22"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_24",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_24",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_24",
+        "input_datasets": [
+          "main.bronze.events_23"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_25",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_25",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_25",
+        "input_datasets": [
+          "main.bronze.events_24"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_26",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_26",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_26",
+        "input_datasets": [
+          "main.bronze.events_25"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_27",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_27",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_27",
+        "input_datasets": [
+          "main.bronze.events_26"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_28",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_28",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_28",
+        "input_datasets": [
+          "main.bronze.events_27"
+        ]
+      }
+    },
+    {
+      "identifier": "main.bronze.events_29",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "main.bronze.events_29",
+      "flow": {
+        "flow_type": "APPEND",
+        "output_dataset": "main.bronze.events_29",
+        "input_datasets": [
+          "main.bronze.events_28"
+        ]
+      }
+    }
+  ]
+}

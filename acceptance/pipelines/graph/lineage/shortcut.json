@@ -1,0 +1,59 @@
+{
+  "graph_elements": [
+    {
+      "identifier": "s",
+      "dataset": {
+        "dataset_type": "STREAMING_TABLE"
+      }
+    },
+    {
+      "identifier": "x",
+      "dataset": {
+        "dataset_type": "MATERIALIZED_VIEW"
+      }
+    },
+    {
+      "identifier": "y",
+      "dataset": {
+        "dataset_type": "MATERIALIZED_VIEW"
+      }
+    },
+    {
+      "identifier": "z",
+      "dataset": {
+        "dataset_type": "MATERIALIZED_VIEW"
+      }
+    },
+    {
+      "identifier": "x",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "x",
+        "input_datasets": [
+          "s"
+        ]
+      }
+    },
+    {
+      "identifier": "y",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "y",
+        "input_datasets": [
+          "s",
+          "x"
+        ]
+      }
+    },
+    {
+      "identifier": "z",
+      "flow": {
+        "flow_type": "MATERIALIZED_VIEW",
+        "output_dataset": "z",
+        "input_datasets": [
+          "y"
+        ]
+      }
+    }
+  ]
+}

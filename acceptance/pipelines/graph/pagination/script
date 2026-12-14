@@ -1,0 +1,6 @@
+record_graph update-3 graph.json
+
+title "elements are read from every page"
+trace $CLI pipelines datasets $PIPELINE_ID --update-id update-3
+trace $CLI pipelines lineage $PIPELINE_ID 3+events_29 --update-id update-3
+trace print_requests.py //api/2.0/pipelines/$PIPELINE_ID/updates/update-3/graph/elements --get

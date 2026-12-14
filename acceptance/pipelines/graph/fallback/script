@@ -1,0 +1,15 @@
+# update-4 is a dry run; it, update-3 and update-2 have no graph yet.
+record_graph update-1 "$TESTDIR/../graph.json"
+
+title "the most recent update with a graph is used"
+trace $CLI pipelines datasets $PIPELINE_ID | contains.py "in update update-1" > /dev/null
+trace print_requests.py //api/2.0/pipelines --get
+
+title "a given update without a graph is an error"
+musterr trace $CLI pipelines lineage $PIPELINE_ID orders_clean --update-id update-3
+
+title "an error when no recent update has a graph"
+PIPELINE_ID=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+add_repl $PIPELINE_ID OTHER_PIPELINE_ID
+musterr trace $CLI pipelines datasets $PIPELINE_ID
+musterr trace $CLI pipelines lineage $PIPELINE_ID --last-run

@@ -1,0 +1,12 @@
+# Once the server records the graph of a dry run, it is the default.
+record_graph update-4 "$TESTDIR/../graph.json"
+record_graph update-3 "$TESTDIR/../graph.json"
+
+title "the most recent update is used, even a dry run"
+trace $CLI pipelines datasets $PIPELINE_ID | contains.py "in update update-4" > /dev/null
+trace $CLI pipelines lineage $PIPELINE_ID --describe | contains.py "in update update-4" > /dev/null
+
+title "--last-run uses the most recent update that is not a dry run"
+trace $CLI pipelines datasets $PIPELINE_ID --last-run | contains.py "in update update-3" > /dev/null
+trace $CLI pipelines lineage $PIPELINE_ID orders_clean --last-run --output json | contains.py '"update_id": "update-3"' > /dev/null
+trace print_requests.py //api/2.0/pipelines --get
