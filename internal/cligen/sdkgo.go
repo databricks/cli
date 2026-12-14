@@ -138,8 +138,8 @@ type ModularPlan struct {
 }
 
 // WaitPlan is how a command polls the object of its wait through sdk-go, as its classic
-// waiter does. The command's start response is empty, since sdk-go's waiter doesn't return
-// it, so --no-wait prints nothing.
+// waiter does. planWait plans only a command whose start response is empty, since sdk-go's
+// waiter doesn't return it, so --no-wait prints nothing.
 type WaitPlan struct {
 	// Poll is the sdk-go method that gets the object, whose response is Object, the
 	// object's climod key. Bindings are the fields of Poll's request that the command's
@@ -547,6 +547,9 @@ func (p *modularPlanner) planWait(
 		if _, reason := p.waitPath("status message", object, w.MessagePath); reason != "" {
 			return nil, reason
 		}
+	}
+	if m.Response != nil && !m.Response.IsEmptyResponse {
+		return nil, "sdk-go's waiter doesn't return the start response, which --no-wait prints"
 	}
 	return nil, "cli.json gives no failure states or poll binding for the wait"
 }

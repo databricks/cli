@@ -1,13 +1,13 @@
 package sdkgo
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -186,17 +186,38 @@ func TestWaitPollsWithoutALimitForANegativeTimeout(t *testing.T) {
 	assert.Len(t, userAgents, 3)
 }
 
-func TestWaitShowsASpinner(t *testing.T) {
-	var out, stderr bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &out, &stderr, cmdio.TestOptions{}))
-	var userAgents []string
-	running := &warehouse{State: "RUNNING"}
-	got, err := Wait(ctx, time.Minute, pollOf(&userAgents, running))
+func TestWaitShowsTheStatusMessageInASpinner(t *testing.T) {
+	stop := make(chan struct{})
+	stopOnce := sync.OnceFunc(func() { close(stop) })
+	t.Cleanup(stopOnce)
+	polls := 0
+	w := WaitFor[warehouse]{
+		// The second poll holds the wait until the screen shows the first poll's
+		// status message.
+		Poll: func(ctx context.Context) (*warehouse, error) {
+			polls++
+			if polls == 1 {
+				return &warehouse{State: "STARTING", Health: &health{Summary: "warming up"}}, nil
+			}
+			select {
+			case <-stop:
+				return &warehouse{State: "RUNNING"}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		},
+		Success: []string{"RUNNING"},
+		State:   warehouseState,
+		Message: warehouseSummary,
+	}
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (*warehouse, error) {
+		return Wait(ctx, time.Minute, w)
+	})
+	tm.WaitForScreen("warming up")
+	stopOnce()
+	got, err := tm.Result()
 	require.NoError(t, err)
-	assert.Same(t, running, got)
-	// The spinner shows nothing on streams that aren't terminals.
-	assert.Empty(t, out.String())
-	assert.Empty(t, stderr.String())
+	assert.Equal(t, "RUNNING", got.State)
 }
 
 func TestBackoffIsTheClassicSDKs(t *testing.T) {

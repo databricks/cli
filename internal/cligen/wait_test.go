@@ -30,6 +30,9 @@ func waitPlanner() *modularPlanner {
 	p.climod.Schemas["widgets/v1.StartWidgetRequest"] = &sdkgo.Schema{
 		Fields: map[string]*sdkgo.Field{"id": str("Id")},
 	}
+	p.climod.Schemas["widgets/v1.StartWidgetResponse"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"id": str("Id")},
+	}
 	widget := p.climod.Schemas["widgets/v1.Widget"].Fields
 	widget["state"] = &sdkgo.Field{Go: "State", Type: sdkgo.JSONTypeString, Enum: "widgets/v1.State"}
 	widget["health"] = &sdkgo.Field{
@@ -53,6 +56,9 @@ func waitPlanner() *modularPlanner {
 	p.classic["compute.State"] = &clijson.SchemaJSON{Enum: []string{"STARTING", "RUNNING", "FAILED"}}
 	p.classic["compute.Health"] = &clijson.SchemaJSON{
 		Fields: map[string]*clijson.SchemaFieldJSON{"summary": {}},
+	}
+	p.classic["compute.StartWidgetResponse"] = &clijson.SchemaJSON{
+		Fields: map[string]*clijson.SchemaFieldJSON{"id": {}},
 	}
 	return p
 }
@@ -150,6 +156,13 @@ func TestPlanWaitReasons(t *testing.T) {
 				delete(p.climod.Enums, "widgets/v1.State")
 			},
 			classic: "climod has no enum widgets/v1.State for the wait's status",
+		},
+		{
+			name: "a start response that --no-wait prints",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.Response.IsEmptyResponse = false
+			},
+			classic: "sdk-go's waiter doesn't return the start response, which --no-wait prints",
 		},
 		{
 			name: "a status message field that sdk-go lacks",
