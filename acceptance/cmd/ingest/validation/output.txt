@@ -164,6 +164,13 @@ Error: the region "US West 2" (from --region) is not a cloud region name such as
 
 Exit code: 10
 
+=== an invalid cloud from the profile key zerobus_cloud
+
+>>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL_WITH_CLOUD
+Error: the cloud "oracle" (from profile key zerobus_cloud) is invalid. Use aws, azure or gcp with --cloud, set zerobus_cloud = <cloud> in the profile, or pass the full endpoint with --endpoint
+
+Exit code: 10
+
 === --endpoint and --region together
 
 >>> [CLI] ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test --region us-west-2

@@ -266,6 +266,9 @@ func TestBuiltEndpointHintNamesPartSources(t *testing.T) {
 	b.CloudSource = ProfileKeySource(ProfileKeyCloud)
 	assert.True(t, b.workspaceIDFromUser())
 	assert.True(t, b.cloudFromUser())
+	h = BuiltEndpointHint(b)
+	assert.Contains(t, h, "Check that workspace ID 1 (from profile key workspace_id) is correct")
+	assert.Contains(t, h, "Check that cloud aws (from profile key zerobus_cloud) is correct")
 }
 
 func TestInvalidWorkspaceIDErrorAdviceFollowsSource(t *testing.T) {
@@ -504,26 +507,32 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 		routes            map[string]http.HandlerFunc
 		wantExit          int
 		wantErr           string
-		wantID            string
+		// wantFlag, when set, is a flag the error must name.
+		wantFlag   string
+		wantSource string
+		wantID     string
 	}{
 		{
 			name:             "ID from the configuration: no Me call",
 			workspaceID:      "42",
 			inputWorkspaceID: "42",
 			inputSource:      WorkspaceIDFromConfig,
+			wantSource:       WorkspaceIDFromConfig,
 			wantID:           "42",
 		},
 		{
 			name:             "ID from the flag: no Me call",
 			inputWorkspaceID: "42",
 			inputSource:      FlagWorkspaceID,
+			wantSource:       FlagWorkspaceID,
 			wantID:           "42",
 		},
 		{
-			name:   "ID from the Me header",
-			routes: map[string]http.HandlerFunc{pathMe: meWorkspaceID("42")},
-			wantMe: true,
-			wantID: "42",
+			name:       "ID from the Me header",
+			routes:     map[string]http.HandlerFunc{pathMe: meWorkspaceID("42")},
+			wantMe:     true,
+			wantSource: workspaceIDFromLookup,
+			wantID:     "42",
 		},
 		{
 			name:     "Me without the header",
@@ -531,6 +540,7 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 			wantMe:   true,
 			wantExit: 10,
 			wantErr:  "can't find the workspace ID",
+			wantFlag: FlagWorkspaceID,
 		},
 		{
 			name:     "Me with a bad header",
@@ -538,6 +548,7 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 			wantMe:   true,
 			wantExit: 10,
 			wantErr:  "can't find the workspace ID",
+			wantFlag: FlagWorkspaceID,
 		},
 	}
 	for _, c := range cases {
@@ -563,6 +574,12 @@ func TestResolveBuiltEndpointWorkspaceID(t *testing.T) {
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.ErrorContains(t, err, c.wantErr)
+			}
+			if c.wantFlag != "" {
+				assert.ErrorContains(t, err, c.wantFlag)
+			}
+			if c.wantSource != "" {
+				assert.Equal(t, c.wantSource, b.WorkspaceIDSource)
 			}
 			assert.Equal(t, c.wantID, b.WorkspaceID)
 			assert.Equal(t, c.wantID, w.Config.WorkspaceID)
@@ -697,27 +714,98 @@ func TestResolveBuiltEndpointCloud(t *testing.T) {
 	const aws = "https://42.zerobus.us-west-2.cloud.databricks.com"
 	const azure = "https://42.zerobus.us-west-2.azuredatabricks.net"
 	cases := []struct {
-		name, wantEndpoint string
-		wellKnown          http.HandlerFunc
-		wantSummary        bool
+		name            string
+		wantEndpoint    string
+		wantCloud       string
+		wantCloudSource string
+		wellKnown       http.HandlerFunc
+		// summary, when nil, answers with the metastore's lower-case azure cloud.
+		summary     http.HandlerFunc
+		wantSummary bool
+		wantExit    int
+		wantErr     string
 	}{
-		{name: "cloud_provider from .well-known: no metastore call", wellKnown: replyWith(http.StatusOK, `{"cloud_provider":"aws"}`), wantEndpoint: aws},
-		{name: "no cloud_provider: the metastore's cloud", wellKnown: replyWith(http.StatusOK, `{}`), wantEndpoint: azure, wantSummary: true},
-		{name: ".well-known fails with 500: the metastore's cloud", wellKnown: replyWith(http.StatusInternalServerError, ""), wantEndpoint: azure, wantSummary: true},
-		{name: ".well-known is not JSON: the metastore's cloud", wellKnown: replyWith(http.StatusOK, "not json"), wantEndpoint: azure, wantSummary: true},
-		{name: ".well-known has no response: the metastore's cloud", wellKnown: dropConnection, wantEndpoint: azure, wantSummary: true},
+		{
+			name:            "cloud_provider from .well-known: no metastore call",
+			wellKnown:       replyWith(http.StatusOK, `{"cloud_provider":"aws"}`),
+			wantEndpoint:    aws,
+			wantCloud:       "aws",
+			wantCloudSource: cloudFromWellKnown,
+		},
+		{
+			name:            "no cloud_provider: the metastore's cloud",
+			wellKnown:       replyWith(http.StatusOK, `{}`),
+			wantEndpoint:    azure,
+			wantCloud:       "azure",
+			wantCloudSource: cloudFromMetastore,
+			wantSummary:     true,
+		},
+		{
+			name:            ".well-known fails with 500: the metastore's cloud",
+			wellKnown:       replyWith(http.StatusInternalServerError, ""),
+			wantEndpoint:    azure,
+			wantCloud:       "azure",
+			wantCloudSource: cloudFromMetastore,
+			wantSummary:     true,
+		},
+		{
+			name:            ".well-known is not JSON: the metastore's cloud",
+			wellKnown:       replyWith(http.StatusOK, "not json"),
+			wantEndpoint:    azure,
+			wantCloud:       "azure",
+			wantCloudSource: cloudFromMetastore,
+			wantSummary:     true,
+		},
+		{
+			name:            ".well-known has no response: the metastore's cloud",
+			wellKnown:       dropConnection,
+			wantEndpoint:    azure,
+			wantCloud:       "azure",
+			wantCloudSource: cloudFromMetastore,
+			wantSummary:     true,
+		},
+		{
+			name:            "the metastore's cloud in upper case: lowered",
+			wellKnown:       replyWith(http.StatusOK, `{}`),
+			summary:         replyWith(http.StatusOK, `{"cloud":"AZURE"}`),
+			wantEndpoint:    azure,
+			wantCloud:       "azure",
+			wantCloudSource: cloudFromMetastore,
+			wantSummary:     true,
+		},
+		{
+			name:      "an unknown cloud_provider from .well-known",
+			wellKnown: replyWith(http.StatusOK, `{"cloud_provider":"oracle"}`),
+			wantExit:  10,
+			wantErr:   `the cloud "oracle" (from ` + cloudFromWellKnown + ")",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			summary := c.summary
+			if summary == nil {
+				summary = replyWith(http.StatusOK, `{"cloud":"azure"}`)
+			}
 			srv, calls := newLookupServer(t, map[string]http.HandlerFunc{
 				pathWellKnown: c.wellKnown,
 				pathMe:        meWorkspaceID("42"),
-				pathSummary:   replyWith(http.StatusOK, `{"cloud":"azure"}`),
+				pathSummary:   summary,
 			})
 			w := lookupClient(t, srv.URL, "")
 			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), BuiltEndpoint{Region: "us-west-2", RegionSource: FlagRegion})
-			require.NoError(t, err)
-			assert.Equal(t, c.wantEndpoint, b.Endpoint)
+			assertExit(t, err, c.wantExit)
+			if c.wantErr != "" {
+				assert.ErrorContains(t, err, c.wantErr)
+			}
+			if c.wantEndpoint != "" {
+				assert.Equal(t, c.wantEndpoint, b.Endpoint)
+			}
+			if c.wantCloud != "" {
+				assert.Equal(t, c.wantCloud, b.Cloud)
+			}
+			if c.wantCloudSource != "" {
+				assert.Equal(t, c.wantCloudSource, b.CloudSource)
+			}
 			assert.Equal(t, c.wantSummary, hasLookup(*calls, pathSummary))
 			// Every lookup after the Me call carries the resolved workspace ID. The SDK
 			// fetches the host metadata itself before the Me call, without the ID.
@@ -737,30 +825,36 @@ func TestResolveBuiltEndpointCloud(t *testing.T) {
 func TestResolveBuiltEndpointSkipsLookupsWhenAllPartsAreKnown(t *testing.T) {
 	srv, calls := newLookupServer(t, nil)
 	w := lookupClient(t, srv.URL, "")
+	n := len(*calls)
 	wellKnownCalls := 0
 	hc := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		wellKnownCalls++
 		return nil, errors.New("unexpected public cloud lookup")
 	})}
+	// The given cloud is lower-cased, as the lookups' values are.
 	b, err := resolveBuiltEndpoint(t.Context(), w, hc, BuiltEndpoint{
 		WorkspaceID:       "42",
 		WorkspaceIDSource: FlagWorkspaceID,
 		Region:            "us-west-2",
 		RegionSource:      FlagRegion,
-		Cloud:             "aws",
+		Cloud:             "AWS",
 		CloudSource:       FlagCloud,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "https://42.zerobus.us-west-2.cloud.databricks.com", b.Endpoint)
+	assert.Equal(t, "aws", b.Cloud)
 	assert.Equal(t, "42", w.Config.WorkspaceID)
+	// No lookup ran at all, on any route.
+	assert.Len(t, *calls, n)
 	assert.Zero(t, wellKnownCalls)
 	assert.False(t, hasLookup(*calls, pathMe))
 	assert.False(t, hasLookup(*calls, pathSummary))
 }
 
 func TestResolveBuiltEndpointCloudSkipsWellKnownLookup(t *testing.T) {
+	// The metastore also reports a cloud, but the user's cloud wins.
 	srv, calls := newLookupServer(t, map[string]http.HandlerFunc{
-		pathSummary: replyWith(http.StatusOK, `{"region":"us-west-2"}`),
+		pathSummary: replyWith(http.StatusOK, `{"region":"us-west-2","cloud":"azure"}`),
 	})
 	w := lookupClient(t, srv.URL, "42")
 	wellKnownCalls := 0
@@ -776,16 +870,49 @@ func TestResolveBuiltEndpointCloudSkipsWellKnownLookup(t *testing.T) {
 	b, err := resolveBuiltEndpoint(t.Context(), w, hc, BuiltEndpoint{WorkspaceID: "42", WorkspaceIDSource: WorkspaceIDFromConfig, Cloud: "aws", CloudSource: FlagCloud})
 	require.NoError(t, err)
 	assert.Equal(t, "https://42.zerobus.us-west-2.cloud.databricks.com", b.Endpoint)
+	assert.Equal(t, "aws", b.Cloud)
+	assert.Equal(t, FlagCloud, b.CloudSource)
+	assert.Equal(t, "us-west-2", b.Region)
+	assert.Equal(t, regionFromMetastore, b.RegionSource)
 	assert.True(t, hasLookup(*calls, pathSummary))
+	assert.False(t, hasLookup(*calls, pathMe))
+	assert.Zero(t, wellKnownCalls)
+}
+
+func TestResolveBuiltEndpointLooksUpOnlyWorkspaceID(t *testing.T) {
+	srv, calls := newLookupServer(t, map[string]http.HandlerFunc{
+		pathMe: meWorkspaceID("42"),
+	})
+	w := lookupClient(t, srv.URL, "")
+	wellKnownCalls := 0
+	hc := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		wellKnownCalls++
+		return nil, errors.New("unexpected public cloud lookup")
+	})}
+	b, err := resolveBuiltEndpoint(t.Context(), w, hc, BuiltEndpoint{
+		Region:       "us-west-2",
+		RegionSource: FlagRegion,
+		Cloud:        "aws",
+		CloudSource:  FlagCloud,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "https://42.zerobus.us-west-2.cloud.databricks.com", b.Endpoint)
+	assert.Equal(t, "42", b.WorkspaceID)
+	assert.Equal(t, workspaceIDFromLookup, b.WorkspaceIDSource)
+	assert.Equal(t, "42", w.Config.WorkspaceID)
+	assert.True(t, hasLookup(*calls, pathMe))
+	assert.False(t, hasLookup(*calls, pathSummary))
 	assert.Zero(t, wellKnownCalls)
 }
 
 func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 	cases := []struct {
 		name, wantEndpoint string
+		region             string
 		routes             map[string]http.HandlerFunc
 		wantExit           int
 		wantErr            string
+		wantCloudSource    string
 	}{
 		{
 			name:         "region from the metastore",
@@ -819,6 +946,16 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			wantExit: 10,
 			wantErr:  `the cloud "oracle"`,
 		},
+		{
+			name:   "the metastore reports no cloud",
+			region: "us-west-2",
+			routes: map[string]http.HandlerFunc{
+				pathWellKnown: replyWith(http.StatusOK, `{}`),
+				pathSummary:   replyWith(http.StatusOK, `{"region":"us-west-2"}`),
+			},
+			wantExit:        10,
+			wantCloudSource: cloudFromMetastore,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -827,12 +964,20 @@ func TestResolveBuiltEndpointRegionFromMetastore(t *testing.T) {
 			srv, _ := newLookupServer(t, routes)
 			// The workspace ID is in the profile, so only the region and cloud lookups run.
 			w := lookupClient(t, srv.URL, "42")
-			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), BuiltEndpoint{WorkspaceID: "42", WorkspaceIDSource: WorkspaceIDFromConfig})
+			parts := BuiltEndpoint{WorkspaceID: "42", WorkspaceIDSource: WorkspaceIDFromConfig}
+			if c.region != "" {
+				parts.Region = c.region
+				parts.RegionSource = FlagRegion
+			}
+			b, err := resolveBuiltEndpoint(t.Context(), w, srv.Client(), parts)
 			assertExit(t, err, c.wantExit)
 			if c.wantErr != "" {
 				assert.ErrorContains(t, err, c.wantErr)
 			}
 			assert.Equal(t, c.wantEndpoint, b.Endpoint)
+			if c.wantCloudSource != "" {
+				assert.Equal(t, c.wantCloudSource, b.CloudSource)
+			}
 			if c.wantEndpoint != "" {
 				assert.Equal(t, regionFromMetastore, b.RegionSource)
 			}

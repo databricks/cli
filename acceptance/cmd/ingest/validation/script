@@ -42,6 +42,10 @@ title "a malformed region from the flag"
 musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --region "US West 2"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
+title "an invalid cloud from the profile key zerobus_cloud"
+musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL_WITH_CLOUD
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
 title "--endpoint and --region together"
 musterr trace $CLI ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL --endpoint "$ENDPOINT" --region us-west-2
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

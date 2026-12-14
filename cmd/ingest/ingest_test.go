@@ -115,6 +115,122 @@ func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	assert.ErrorContains(t, err, "no records to ingest")
 }
 
+func TestRunPassesFlagPartsToBuild(t *testing.T) {
+	endpoint := "https://1.zerobus.us-west-2.cloud.databricks.test"
+	// The endpoint that resolveEndpoint returns for the three flag parts.
+	builtEndpoint := zb.BuiltEndpoint{
+		Endpoint:          endpoint,
+		WorkspaceID:       "1",
+		WorkspaceIDSource: zb.FlagWorkspaceID,
+		Cloud:             "aws",
+		CloudSource:       zb.FlagCloud,
+		Region:            "us-west-2",
+		RegionSource:      zb.FlagRegion,
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /oidc/v1/token", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"access_token":"tok"}`)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+	testutil.CleanupEnvironment(t)
+	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\nclient_id = id\nclient_secret = secret\n", srv.URL), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+
+	originalResolve := resolveEndpoint
+	t.Cleanup(func() { resolveEndpoint = originalResolve })
+	originalUnary := ingestUnary
+	t.Cleanup(func() { ingestUnary = originalUnary })
+	var gotParts zb.BuiltEndpoint
+	resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, parts zb.BuiltEndpoint) (zb.BuiltEndpoint, error) {
+		gotParts = parts
+		return builtEndpoint, nil
+	}
+	called := false
+	ingestUnary = func(_ context.Context, gotEndpoint, _ string, _ *zb.TokenSource, _ []json.RawMessage) (int, error) {
+		called = true
+		assert.Equal(t, endpoint, gotEndpoint)
+		return 1, nil
+	}
+	var out bytes.Buffer
+	cli := root.NewTree(t.Context())
+	cli.Add(Spec)
+	cli.AddGroups(cobra.Group{ID: GroupID, Title: "Ingestion"})
+	cli.SetOut(&out)
+	cli.SetErr(io.Discard)
+	err := cli.Execute(t.Context(), []string{"ingest", "main.default.events", "--profile", "P", "--json", `{"id":1}`, "--workspace-id", "1", "--region", "us-west-2", "--cloud", "aws", "-o", "json"})
+	require.True(t, called, "%v", err)
+	require.NoError(t, err)
+	assert.Equal(t, zb.BuiltEndpoint{
+		WorkspaceID:       "1",
+		WorkspaceIDSource: zb.FlagWorkspaceID,
+		Region:            "us-west-2",
+		RegionSource:      zb.FlagRegion,
+		Cloud:             "aws",
+		CloudSource:       zb.FlagCloud,
+	}, gotParts)
+	var result map[string]any
+	require.NoError(t, json.Unmarshal(out.Bytes(), &result))
+	assert.Equal(t, endpoint, result["endpoint"])
+	assert.Equal(t, "built, workspace ID from --workspace-id, cloud from --cloud, region from --region", result["endpoint_source"])
+}
+
+func TestRunRefusesInvalidConfiguredWorkspaceID(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		profile string
+		want    string
+	}{
+		{
+			name:    "workspace_id in the profile",
+			profile: "[P]\nworkspace_id = abc\n",
+			want:    "profile key workspace_id",
+		},
+		{
+			name:    "workspace ID set by the SDK",
+			profile: "[P]\nhost = https://ws.test\n",
+			want:    zb.WorkspaceIDFromConfig,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "databrickscfg")
+			require.NoError(t, os.WriteFile(path, []byte(tc.profile), 0o600))
+			cmd := newRunCommand(t, "[]")
+			cfg := cmdctx.WorkspaceClient(cmd.Context()).Config
+			cfg.Profile, cfg.ConfigFile, cfg.WorkspaceID = "P", path, "abc"
+			err := run(cmd, []string{"main.default.events"}, "", "[]", "", "", "", "")
+			exitErr, ok := errors.AsType[*zb.ExitError](err)
+			require.True(t, ok, "%v", err)
+			assert.Equal(t, zb.ExitConfig, exitErr.Code)
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
+}
+
+func TestRunWorkspaceIDFlagMatchingConfiguredIDPasses(t *testing.T) {
+	originalResolve := resolveEndpoint
+	t.Cleanup(func() { resolveEndpoint = originalResolve })
+	resolveEndpoint = func(_ context.Context, _ *databricks.WorkspaceClient, _ *http.Client, _ zb.BuiltEndpoint) (zb.BuiltEndpoint, error) {
+		return zb.BuiltEndpoint{Endpoint: "https://42.zerobus.us-west-2.cloud.databricks.test"}, nil
+	}
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nworkspace_id = 42\n"), 0o600))
+	cmd := newRunCommand(t, "[]")
+	cfg := cmdctx.WorkspaceClient(cmd.Context()).Config
+	cfg.Profile, cfg.ConfigFile, cfg.WorkspaceID = "P", path, "42"
+	require.NoError(t, cmd.Flags().Set("workspace-id", "42"))
+	// The matching flag passes the workspace guard, so the run reaches the input
+	// read and fails there with exit 15.
+	err := run(cmd, []string{"main.default.events"}, "", "[]", "", "42", "", "")
+	exitErr, ok := errors.AsType[*zb.ExitError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, 15, exitErr.Code)
+	assert.ErrorContains(t, err, "no records to ingest")
+}
+
 type failingOutput struct{ err error }
 
 func (w failingOutput) Write([]byte) (int, error) { return 0, w.err }
@@ -283,12 +399,14 @@ func TestRunIngestResult(t *testing.T) {
 
 func TestEndpointSettingsPrecedence(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	profile := "[P]\nworkspace_id = 42\nzerobus_endpoint = https://42.zerobus.us-west-2.cloud.databricks.test\nzerobus_region = us-west-2\nzerobus_cloud = azure\n"
+	profile := "[P]\nworkspace_id = 42\nzerobus_endpoint = https://42.zerobus.us-west-2.cloud.databricks.test\nzerobus_region = us-west-2\nzerobus_cloud = azure\n" +
+		"\n[Q]\nworkspace_id = 42\nzerobus_region = us-west-2\nzerobus_cloud = azure\n"
 	require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
 	cfg := &config.Config{Profile: "P", ConfigFile: path, WorkspaceID: "42"}
 
 	for _, tc := range []struct {
 		name        string
+		profile     string
 		endpoint    string
 		workspaceID string
 		region      string
@@ -309,10 +427,46 @@ func TestEndpointSettingsPrecedence(t *testing.T) {
 			},
 		},
 		{
+			name:        "the workspace ID flag overrides the profile endpoint",
+			workspaceID: "99",
+			want: endpointParts{
+				workspaceID:       "99",
+				workspaceIDSource: zb.FlagWorkspaceID,
+				region:            "us-west-2",
+				regionSource:      "profile key " + zb.ProfileKeyRegion,
+				cloud:             "azure",
+				cloudSource:       "profile key " + zb.ProfileKeyCloud,
+			},
+		},
+		{
+			name:  "the cloud flag overrides the profile endpoint",
+			cloud: "gcp",
+			want: endpointParts{
+				workspaceID:       "42",
+				workspaceIDSource: "profile key " + zb.ProfileKeyWorkspaceID,
+				region:            "us-west-2",
+				regionSource:      "profile key " + zb.ProfileKeyRegion,
+				cloud:             "gcp",
+				cloudSource:       zb.FlagCloud,
+			},
+		},
+		{
 			name: "profile endpoint ignores profile parts",
 			want: endpointParts{
 				endpoint:       "https://42.zerobus.us-west-2.cloud.databricks.test",
 				endpointSource: "profile key " + zb.ProfileKeyEndpoint,
+			},
+		},
+		{
+			name:    "all parts from the profile keys",
+			profile: "Q",
+			want: endpointParts{
+				workspaceID:       "42",
+				workspaceIDSource: "profile key " + zb.ProfileKeyWorkspaceID,
+				region:            "us-west-2",
+				regionSource:      "profile key " + zb.ProfileKeyRegion,
+				cloud:             "azure",
+				cloudSource:       "profile key " + zb.ProfileKeyCloud,
 			},
 		},
 		{
@@ -337,7 +491,11 @@ func TestEndpointSettingsPrecedence(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := endpointSettings(t.Context(), cfg, tc.endpoint, tc.workspaceID, tc.region, tc.cloud)
+			c := cfg
+			if tc.profile != "" {
+				c = &config.Config{Profile: tc.profile, ConfigFile: path, WorkspaceID: "42"}
+			}
+			got := endpointSettings(t.Context(), c, tc.endpoint, tc.workspaceID, tc.region, tc.cloud)
 			assert.Equal(t, tc.want, got)
 		})
 	}
