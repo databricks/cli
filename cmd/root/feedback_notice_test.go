@@ -67,25 +67,33 @@ func TestFeedbackNoticeOnWrappedInvariantError(t *testing.T) {
 	assert.Equal(t, "Error: wrapped: internal error: x was not built\n"+agents.FeedbackNoticeText+"\n", r.stderr)
 }
 
-func TestFeedbackNoticeSkippedForOtherErrors(t *testing.T) {
-	errs := map[string]error{
-		"untyped":      errors.New("boom"),
-		"api 400":      &apierr.APIError{StatusCode: 400, Message: "bad"},
-		"api 401":      &apierr.APIError{StatusCode: 401, Message: "bad"},
-		"api 403":      &apierr.APIError{StatusCode: 403, Message: "bad"},
-		"api 429":      &apierr.APIError{StatusCode: 429, Message: "bad"},
-		"api 500":      &apierr.APIError{StatusCode: 500, Message: "bad"},
-		"api 503":      &apierr.APIError{StatusCode: 503, Message: "bad"},
-		"wrapped api":  fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 500}),
-		"cancellation": context.Canceled,
-		"invalid args": &InvalidArgsError{Message: "bad args", Command: &cobra.Command{Use: "x"}},
+func TestFeedbackNoticeForAPIErrors(t *testing.T) {
+	cases := map[string]struct {
+		err    error
+		notice bool
+	}{
+		"api 400":     {err: &apierr.APIError{StatusCode: 400, Message: "bad"}, notice: true},
+		"api 429":     {err: &apierr.APIError{StatusCode: 429, Message: "bad"}, notice: true},
+		"api 500":     {err: &apierr.APIError{StatusCode: 500, Message: "bad"}, notice: true},
+		"api 503":     {err: &apierr.APIError{StatusCode: 503, Message: "bad"}, notice: true},
+		"wrapped 500": {err: fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 500}), notice: true},
+		"api 401":     {err: &apierr.APIError{StatusCode: 401, Message: "bad"}},
+		"api 404":     {err: &apierr.APIError{StatusCode: 404, Message: "bad"}},
+		"api 403":     {err: &apierr.APIError{StatusCode: 403, Message: "bad"}},
+		"untyped":     {err: errors.New("boom")},
+		"canceled":    {err: context.Canceled},
+		"invalid args": {
+			err: &InvalidArgsError{Message: "bad args", Command: &cobra.Command{Use: "x"}},
+		},
 	}
-	for name, e := range errs {
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			ctx := noticeCtx(t, "CLAUDECODE")
-			r := runNotice(t, ctx, []string{"clusters"}, func(*cobra.Command) error { return e })
+			r := runNotice(t, ctx, []string{"clusters"}, func(*cobra.Command) error { return c.err })
 			require.Error(t, r.err)
-			assert.NotContains(t, r.stderr, "databricks feedback")
+			assert.Empty(t, r.stdout)
+			assert.Equal(t, c.notice, strings.HasSuffix(r.stderr, agents.FeedbackNoticeText+"\n"), r.stderr)
+			assert.LessOrEqual(t, strings.Count(r.stderr, "databricks feedback"), 1)
 		})
 	}
 }
@@ -169,7 +177,7 @@ func TestFeedbackNoticeCooldownPerProviderAndExpiry(t *testing.T) {
 	assert.Contains(t, run("CLAUDECODE").stderr, "databricks feedback")
 }
 
-func TestFeedbackNoticeSkippedWhenCacheCannotBeWritten(t *testing.T) {
+func TestFeedbackNoticeSkippedWhenCacheIsDisabled(t *testing.T) {
 	ctx := noticeCtx(t, "CLAUDECODE")
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "false")
 	r := runNotice(t, ctx, []string{"clusters"}, func(*cobra.Command) error { return invariant() })

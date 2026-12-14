@@ -262,7 +262,7 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
 	// The error as the command returned it, before the enrichment below.
-	_, cliDefect := errors.AsType[*InvariantError](err)
+	cliDefect := suggestsFeedback(err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
@@ -278,7 +278,7 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
 	}
 
-	// A coding agent that hits a CLI defect gets the pointer to `databricks
+	// A coding agent that hits a CLI defect or an API error gets the pointer to `databricks
 	// feedback` after the diagnostic, instead of the generic skills hint.
 	if cliDefect && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
 		fmt.Fprintln(cmd.ErrOrStderr(), agents.FeedbackNoticeText)

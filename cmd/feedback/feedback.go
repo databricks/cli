@@ -67,7 +67,7 @@ type submission struct {
 // Spec declares the feedback command.
 var Spec = root.CommandSpec{
 	Use:     "feedback MESSAGE",
-	Short:   "Report a CLI issue or suggestion to Databricks.",
+	Short:   "Report a CLI issue or suggestion to Databricks",
 	GroupID: "development",
 	Build:   buildCommand,
 }
