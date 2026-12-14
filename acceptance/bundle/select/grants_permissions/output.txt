@@ -26,7 +26,7 @@ Bundle "select-subnodes-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/select-subnodes-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Created jobs.my_job.permissions
-Files: 3 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
 
 === bundle deploy --select schemas.my_schema

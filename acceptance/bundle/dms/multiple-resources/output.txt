@@ -16,18 +16,17 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> cat [OUTPUT_DIR]/out.requests.txt
 {
-  "staged_operation_count": 6,
-  "operation_recording_success_count": 6,
+  "staged_operation_count": 5,
+  "operation_recording_success_count": 5,
   "operation_recording_failure_count": 0,
   "operation_recording_pending_count": 0,
   "queued_update_count_at_timeout": 0,
   "recording_attempt_failure_count": 0,
-  "recording_attempt_success_count": 6,
+  "recording_attempt_success_count": 5,
   "queue_size_in_range": true
 }
 
 >>> print_requests.py --dms //versions/1/operations --sort --del-body state --oneline
-{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "/Workspace/Users/[USERNAME]/.bundle/dms-multiple-resources-[UNIQUE_NAME]/default/files", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.five", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "[FIVE_ID]", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.four", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "[FOUR_ID]", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.one", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "[ONE_ID]", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
@@ -54,11 +53,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "last_version_id": "1",
-    "resource_key": "internal_files.bundle"
-  },
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
@@ -232,11 +226,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "last_version_id": "1",
-    "resource_key": "internal_files.bundle"
-  },
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",

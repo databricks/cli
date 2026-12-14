@@ -37,7 +37,7 @@ POST /api/2.2/jobs/create
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json
-"skip"
+json.action = "skip";
 
 === A deploy without edits writes no workspace files
 
@@ -62,7 +62,7 @@ update internal_files.bundle
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan -o json
-"update"
+json.action = "update";
 
 === The deploy uploads only the edited file
 

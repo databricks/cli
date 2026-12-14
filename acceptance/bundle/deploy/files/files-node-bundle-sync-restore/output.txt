@@ -1,0 +1,36 @@
+
+>>> [CLI] bundle deploy
+Bundle "files-node" path: /Workspace/Users/[USERNAME]/.bundle/files-node/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Created jobs.foo
+Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Edit a file and upload it with bundle sync, outside a deploy
+
+>>> update_file.py lib.py "a" "b"
+
+>>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py
+VALUE = "b"
+
+=== Restore the deployed content: its hash is the deployed one, but the sync snapshot has the edit
+
+>>> update_file.py lib.py "b" "a"
+
+>>> [CLI] bundle plan
+update internal_files.bundle
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== The deploy uploads the restored file
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py
+VALUE = "a"
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

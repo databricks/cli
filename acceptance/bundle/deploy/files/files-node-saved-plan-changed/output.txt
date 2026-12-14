@@ -11,14 +11,13 @@ Warning: the bundle's files changed since the plan was made; deploying the curre
 
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
 Created jobs.foo
-Files: 4 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --summary --sort //files-node/default/files
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/databricks.yml overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/notebook.py overwrite=true
-POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/plan.json overwrite=true
 
 >>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py
 VALUE = "b"
@@ -27,8 +26,8 @@ VALUE = "b"
 
 >>> [CLI] bundle plan -o json
 
->>> jq .plan["resources.internal_files.bundle"].action .databricks/plan.json
-"update"
+>>> plan_filter.py resources.internal_files.bundle
+json.action = "update";
 
 >>> update_file.py lib.py "b" "c"
 
@@ -36,11 +35,12 @@ VALUE = "b"
 Warning: the bundle's files changed since the plan was made; deploying the current files
 
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
-Files: 1 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --summary --sort //files-node/default/files
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/plan.json overwrite=true
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

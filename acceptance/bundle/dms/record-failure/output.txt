@@ -54,28 +54,10 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
     "operations": [
       {
         "action_type": "OPERATION_ACTION_TYPE_CREATE",
-        "resource_key": "internal_files.bundle"
-      },
-      {
-        "action_type": "OPERATION_ACTION_TYPE_CREATE",
         "resource_key": "jobs.doomed"
       }
     ],
     "version_type": "VERSION_TYPE_DEPLOY"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle",
-  "q": {
-    "update_mask": "state,error_message,resource_id,status"
-  },
-  "body": {
-    "error_message": "",
-    "resource_id": "/Workspace/Users/[USERNAME]/.bundle/dms-record-failure-[UNIQUE_NAME]/default/files",
-    "sequence_id": 0,
-    "state": "{\"state\":{\"remote_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-record-failure-[UNIQUE_NAME]/default/files\",\"content_hash\":\"[CONTENT_HASH]\"}}",
-    "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }
 {
@@ -101,28 +83,10 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 === The failed resource is not listed at all: state is what projects a resource, and a failed create records none, so a later deploy plans to create it rather than treating it as already deployed
 
 >>> MSYS_NO_PATHCONV=1 [CLI] api get /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources
-{
-  "resources": [
-    {
-      "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-      "last_version_id": "1",
-      "name": "deployments/[DEPLOYMENT_ID]/resources/internal_files.bundle",
-      "resource_id": "/Workspace/Users/[USERNAME]/.bundle/dms-record-failure-[UNIQUE_NAME]/default/files",
-      "resource_key": "internal_files.bundle",
-      "resource_type": "",
-      "state": "{\"state\":{\"remote_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-record-failure-[UNIQUE_NAME]/default/files\",\"content_hash\":\"[CONTENT_HASH]\"}}"
-    }
-  ]
-}
+{}
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
-[
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "last_version_id": "1",
-    "resource_key": "internal_files.bundle"
-  }
-]
+[]
 
 >>> print_state.py --no-dms
 {
@@ -147,6 +111,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 === Redeploying after pulling remote file state still creates the failed resource: it was never applied, so it must not be skipped as unchanged
 
 >>> [CLI] bundle plan
+update internal_files.bundle
 create jobs.doomed
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

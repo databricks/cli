@@ -25,28 +25,10 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
     "operations": [
       {
         "action_type": "OPERATION_ACTION_TYPE_CREATE",
-        "resource_key": "internal_files.bundle"
-      },
-      {
-        "action_type": "OPERATION_ACTION_TYPE_CREATE",
         "resource_key": "jobs.foo"
       }
     ],
     "version_type": "VERSION_TYPE_DEPLOY"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle",
-  "q": {
-    "update_mask": "state,error_message,resource_id,status"
-  },
-  "body": {
-    "error_message": "",
-    "resource_id": "/Workspace/Users/[USERNAME]/.bundle/dms-provenance-[UNIQUE_NAME]/dev/files",
-    "sequence_id": 0,
-    "state": "{\"state\":{\"remote_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-provenance-[UNIQUE_NAME]/dev/files\",\"content_hash\":\"[CONTENT_HASH]\"}}",
-    "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }
 {
@@ -108,11 +90,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "last_version_id": "1",
-    "resource_key": "internal_files.bundle"
-  },
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",

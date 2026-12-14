@@ -100,13 +100,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/4/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
-[
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "resource_id": "/Workspace/Users/[USERNAME]/.bundle/dms-bind-unbind-[UNIQUE_NAME]/default/files",
-    "resource_key": "internal_files.bundle"
-  }
-]
+[]
 
 === Unbinding an already unbound resource records no version
 

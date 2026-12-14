@@ -31,11 +31,6 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
-    "resource_key": "internal_files.bundle"
-  },
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "last_version_id": "1",
     "resource_key": "schemas.foo"
   }
 ]
@@ -91,12 +86,12 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> cat [OUTPUT_DIR]/out.requests.txt
 {
-  "staged_operation_count": 2,
-  "operation_recording_success_count": 2,
+  "staged_operation_count": 1,
+  "operation_recording_success_count": 1,
   "operation_recording_failure_count": 0,
   "operation_recording_pending_count": 0,
   "recording_attempt_failure_count": 1,
-  "recording_attempt_success_count": 2,
+  "recording_attempt_success_count": 1,
   "queued_update_count_at_timeout": 0
 }
 
@@ -104,11 +99,6 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
-    "last_version_id": "2",
-    "resource_key": "internal_files.bundle"
-  },
   {
     "last_action_type": "OPERATION_ACTION_TYPE_RECREATE",
     "last_version_id": "2",
@@ -158,30 +148,12 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
     "cli_version": "[CLI_VERSION]",
     "operations": [
       {
-        "action_type": "OPERATION_ACTION_TYPE_UPDATE",
-        "resource_key": "internal_files.bundle"
-      },
-      {
         "action_type": "OPERATION_ACTION_TYPE_RECREATE",
         "resource_key": "schemas.foo"
       }
     ],
     "previous_version_id": "1",
     "version_type": "VERSION_TYPE_DEPLOY"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/internal_files.bundle",
-  "q": {
-    "update_mask": "state,error_message,resource_id,status"
-  },
-  "body": {
-    "error_message": "",
-    "resource_id": "/Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default/files",
-    "sequence_id": 0,
-    "state": "{\"state\":{\"remote_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default/files\",\"content_hash\":\"[CONTENT_HASH][1]\"}}",
-    "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }
 {
@@ -235,7 +207,6 @@ Warn: Failed to complete deployment history version: Fault injected by test.
 Destroy: 1 deleted
 
 >>> print_requests.py --dms //versions/3 --oneline
-{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/internal_files.bundle", "q": {"update_mask": "state,error_message,status"}, "body": {"error_message": "", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/schemas.foo", "q": {"update_mask": "state,error_message,status"}, "body": {"error_message": "", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}
 

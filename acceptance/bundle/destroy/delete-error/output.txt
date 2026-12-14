@@ -24,7 +24,6 @@ Files: 1 uploaded, 0 deleted
 json.settings.name = "bar-[UNIQUE_NAME]";
 
 >>> print_state.py
-json.state.resources.internal_files.bundle.__id__ = "/Workspace/Users/[USERNAME]/.bundle/delete-error-[UNIQUE_NAME]/default/files";
 json.state.resources.jobs.bar.__id__ = "[BAR_ID]";
 json.state.resources.jobs.foo.__id__ = "[FOO_ID]";
 

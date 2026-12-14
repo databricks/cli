@@ -14,11 +14,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
-    "resource_key": "internal_files.bundle"
-  },
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "last_version_id": "1",
     "resource_key": "jobs.foo"
   },
   {
@@ -208,11 +203,6 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
-    "last_version_id": "2",
-    "resource_key": "internal_files.bundle"
-  },
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",

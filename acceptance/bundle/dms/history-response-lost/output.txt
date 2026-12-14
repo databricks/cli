@@ -21,11 +21,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   {
     "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
     "last_version_id": "1",
-    "resource_key": "internal_files.bundle"
-  },
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_CREATE",
-    "last_version_id": "1",
     "resource_key": "jobs.foo"
   }
 ]
@@ -56,11 +51,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   {
     "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
     "last_version_id": "2",
-    "resource_key": "internal_files.bundle"
-  },
-  {
-    "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
-    "last_version_id": "2",
     "resource_key": "jobs.foo"
   }
 ]
@@ -71,9 +61,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"1"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations","q":null}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle","q":{"update_mask":"state,error_message,resource_id,status"}}
-{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle","q":null}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources","q":null}
@@ -81,7 +70,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"2"}}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/internal_files.bundle","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources","q":null}
@@ -102,7 +90,6 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"3"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations","q":null}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/internal_files.bundle","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete","q":null}
 
@@ -157,6 +144,5 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions","q":{"version_id":"6"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations","q":null}
-{"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations/internal_files.bundle","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete","q":null}
