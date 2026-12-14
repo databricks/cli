@@ -19,6 +19,8 @@ func (s *FakeWorkspace) OnlineTablesCreate(req Request) Response {
 		}
 	}
 
+	// The error code follows UC's for other taken names; the message is not verified
+	// against a real workspace.
 	if _, exists := s.OnlineTables[table.Name]; exists {
 		return Response{
 			StatusCode: http.StatusBadRequest,
