@@ -1,0 +1,38 @@
+
+>>> [CLI] clusters list-node-types
+r5d.large  4    31232  Storage Optimized
+m5.large   2.5  0      
+
+>>> [CLI] clusters list-node-types -o json
+{
+  "node_types": [
+    {
+      "category": "Storage Optimized",
+      "description": "r5d.large",
+      "instance_type_id": "r5d.large",
+      "memory_mb": 31232,
+      "node_type_id": "r5d.large",
+      "num_cores": 4
+    },
+    {
+      "category": "",
+      "description": "",
+      "instance_type_id": "",
+      "memory_mb": 0,
+      "node_type_id": "m5.large",
+      "num_cores": 2.5
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //clusters
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list-node-types"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/clusters/list-node-types"
+}
