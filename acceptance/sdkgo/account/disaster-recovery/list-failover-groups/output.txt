@@ -1,17 +1,15 @@
 
->>> [CLI] account disaster-recovery list-failover-groups accounts/abc-123 --page-size 10
+>>> [CLI] account disaster-recovery list-failover-groups accounts/abc-123 --page-size 2
 [
   {
-    "create_time": "1999-01-02T03:04:05.123Z",
+    "create_time": "[TIMESTAMP]",
     "effective_primary_region": "us-east-1",
-    "etag": "RENUAAABs+M/2w==",
-    "initial_primary_region": "us-east-1",
+    "initial_primary_region": "",
     "name": "accounts/abc-123/failover-groups/fg-1",
     "regions": [
       "us-east-1",
       "us-west-2"
     ],
-    "state": "ACTIVE",
     "workspace_sets": [
       {
         "name": "set-1",
@@ -23,10 +21,42 @@
     ]
   },
   {
+    "create_time": "[TIMESTAMP]",
+    "effective_primary_region": "us-east-1",
     "initial_primary_region": "",
     "name": "accounts/abc-123/failover-groups/fg-2",
-    "regions": [],
-    "workspace_sets": []
+    "regions": [
+      "us-east-1",
+      "us-west-2"
+    ],
+    "workspace_sets": [
+      {
+        "name": "set-1",
+        "workspace_ids": [
+          "1234",
+          "5678"
+        ]
+      }
+    ]
+  },
+  {
+    "create_time": "[TIMESTAMP]",
+    "effective_primary_region": "us-east-1",
+    "initial_primary_region": "",
+    "name": "accounts/abc-123/failover-groups/fg-3",
+    "regions": [
+      "us-east-1",
+      "us-west-2"
+    ],
+    "workspace_sets": [
+      {
+        "name": "set-1",
+        "workspace_ids": [
+          "1234",
+          "5678"
+        ]
+      }
+    ]
   }
 ]
 
@@ -37,6 +67,14 @@
   "method": "GET",
   "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups",
   "q": {
-    "page_size": "10"
+    "page_size": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/disaster-recovery/v1/accounts/abc-123/failover-groups",
+  "q": {
+    "page_size": "2",
+    "page_token": "2"
   }
 }

@@ -1268,6 +1268,38 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
 	})
 
+	server.Handle("POST", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/networking/v1/accounts/{account_id}/endpoints", func(req Request) any {
+		return req.Workspace.NetworkingEndpointsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/federationPolicies", func(req Request) any {
+		return req.Workspace.AccountFederationPoliciesList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/failover-groups", func(req Request) any {
+		return req.Workspace.FailoverGroupsList(req, req.Vars["account_id"])
+	})
+
+	server.Handle("POST", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsCreate(req, req.Vars["account_id"])
+	})
+
+	server.Handle("GET", "/api/disaster-recovery/v1/accounts/{account_id}/stable-urls", func(req Request) any {
+		return req.Workspace.StableUrlsList(req, req.Vars["account_id"])
+	})
+
 	// SQL Statement Execution lifecycle. Tests program these by registering
 	// matchers via Server.HandleSQL / HandleSQLPattern (see statements.go).
 	// They live here, not in New, so they act as overridable defaults: a test

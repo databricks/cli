@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -23,7 +24,10 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
+	"github.com/databricks/databricks-sdk-go/service/disasterrecovery"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
+	"github.com/databricks/databricks-sdk-go/service/networking"
+	"github.com/databricks/databricks-sdk-go/service/oauth2"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
@@ -332,6 +336,12 @@ type FakeWorkspace struct {
 	// WorkspaceSettings holds settings written through the settings v2 public API, keyed by name.
 	WorkspaceSettings map[string]settingsv2.Setting
 
+	// Account resources, keyed by name, such as accounts/{account_id}/endpoints/{endpoint_id}.
+	NetworkingEndpoints       map[string]networking.Endpoint
+	AccountFederationPolicies map[string]oauth2.FederationPolicy
+	FailoverGroups            map[string]disasterrecovery.FailoverGroup
+	StableUrls                map[string]disasterrecovery.StableUrl
+
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
 
@@ -492,6 +502,26 @@ func resourceNotFound[T any](key string) Response {
 		StatusCode: 404,
 		Body:       map[string]string{"message": fmt.Sprintf("Resource %T not found: %v", value, key)},
 	}
+}
+
+// resourceAlreadyExists is the 409 that a create returns for a name that is taken.
+func resourceAlreadyExists(message string) Response {
+	return Response{
+		StatusCode: http.StatusConflict,
+		Body:       map[string]string{"error_code": "RESOURCE_ALREADY_EXISTS", "message": message},
+	}
+}
+
+// listChildren returns the items of a collection keyed by resource name whose name starts
+// with prefix, such as "accounts/abc/endpoints/", in name order.
+func listChildren[T any](collection map[string]T, prefix string) []T {
+	var items []T
+	for _, name := range slices.Sorted(maps.Keys(collection)) {
+		if strings.HasPrefix(name, prefix) {
+			items = append(items, collection[name])
+		}
+	}
+	return items
 }
 
 // pageByOffset returns the page of items that a list request's page size, read from its
@@ -665,6 +695,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
+		NetworkingEndpoints:       map[string]networking.Endpoint{},
+		AccountFederationPolicies: map[string]oauth2.FederationPolicy{},
+		FailoverGroups:            map[string]disasterrecovery.FailoverGroup{},
+		StableUrls:                map[string]disasterrecovery.StableUrl{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		Groups:                    map[string]iam.Group{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},

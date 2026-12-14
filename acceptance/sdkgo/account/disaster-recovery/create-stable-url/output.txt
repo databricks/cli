@@ -2,9 +2,8 @@
 >>> [CLI] account disaster-recovery create-stable-url accounts/abc-123 url-1 1234 --validate-only
 {
   "effective_workspace_id": "1234",
-  "initial_workspace_id": "1234",
-  "name": "accounts/abc-123/stable-urls/url-1",
-  "url": "https://url-1.example.test"
+  "initial_workspace_id": "",
+  "name": "accounts/abc-123/stable-urls/url-1"
 }
 
 === Recorded requests
