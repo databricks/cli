@@ -3,6 +3,10 @@ bundle:
   deployment:
     lock:
       enabled: true
+sync:
+  # The version cleanup writes LOG.cleanup between deploys.
+  exclude:
+    - LOG.*
 resources:
   jobs:
     foo:
