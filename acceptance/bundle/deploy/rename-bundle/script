@@ -60,7 +60,7 @@ trace job_count
 # Undefined: the remote state under the first name is left in place and holds the same job and
 # schema IDs, so a destroy from a checkout that still has the first name would delete the
 # resources the renamed bundle now deploys. Whether deploy should remove, mark or warn about the
-# old state is not decided.
+# old state is not decided (https://github.com/databricks/cli/issues/4582, OSS-17).
 trace state_ids
 
 title "Rename again, without the local cache (a CI runner that does not keep .databricks)"
@@ -70,7 +70,8 @@ trace rm -rf .databricks
 # bundle.name means a new root path with no state, so deploy starts a fresh deployment.
 # The job is created a second time and the schema create fails with "already exists".
 # Undefined: whether deploy should warn that the deployment's root path has no state while its
-# resources already exist, or name the earlier root path; today it says neither.
+# resources already exist, or name the earlier root path; today it says neither
+# (https://github.com/databricks/cli/issues/4582, OSS-17).
 trace musterr $CLI bundle deploy
 trace requests
 trace job_count

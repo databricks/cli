@@ -1,0 +1,4 @@
+# What the text plan shows is the same for every backend, so one local run records it.
+Cloud = false
+RecordRequests = false
+Ignore = [".databricks"]

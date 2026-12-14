@@ -727,12 +727,18 @@ func normalizeLoginHost(authArguments *auth.AuthArguments) error {
 	return nil
 }
 
+// trimLoginHost drops the spaces around host and a trailing slash, as login
+// does before it reads the query.
+func trimLoginHost(host string) string {
+	return strings.TrimSuffix(strings.TrimSpace(host), "/")
+}
+
 // parseLoginHost trims host and extracts its query params. It returns
 // errInvalidHost if host is not a URL with a hostname.
 func parseLoginHost(host string) (auth.HostParams, error) {
 	// Extract query parameters from the host URL (?o=workspace_id, ?a=account_id).
 	// URL params from explicit --host override stale profile values.
-	params := auth.ExtractHostQueryParams(strings.TrimSuffix(strings.TrimSpace(host), "/"))
+	params := auth.ExtractHostQueryParams(trimLoginHost(host))
 	if !hasHostname(params.Host) {
 		return auth.HostParams{}, fmt.Errorf("%w %q", errInvalidHost, host)
 	}
@@ -742,14 +748,19 @@ func parseLoginHost(host string) (auth.HostParams, error) {
 // hasHostname reports whether host, with or without a scheme, is an http or
 // https URL with a hostname.
 func hasHostname(host string) bool {
-	u, err := url.Parse(host)
-	// url.Parse can't read a host without a scheme, e.g. "localhost:8080", so
-	// check it as an https host. A host with "//" has a scheme, possibly a
-	// malformed one like in "https//x.test", so it is checked as is.
-	if (err != nil || !isHTTPScheme(u.Scheme)) && !strings.Contains(host, "//") {
-		u, err = url.Parse("https://" + host)
-	}
+	u, err := url.Parse(withHTTPSScheme(host))
 	return err == nil && isHTTPScheme(u.Scheme) && u.Hostname() != ""
+}
+
+// withHTTPSScheme returns host as an https URL when it has no http or https
+// scheme: url.Parse can't read a host without one, e.g. "localhost:8080". A
+// host with "//" has a scheme, possibly a malformed one like in
+// "https//x.test", so it is returned as is.
+func withHTTPSScheme(host string) string {
+	if u, err := url.Parse(host); (err != nil || !isHTTPScheme(u.Scheme)) && !strings.Contains(host, "//") {
+		return "https://" + host
+	}
+	return host
 }
 
 func isHTTPScheme(scheme string) bool {
