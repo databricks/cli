@@ -1,0 +1,5 @@
+trace $CLI volumes list main default --include-browse --max-results 10
+trace $CLI volumes list main default
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/volumes

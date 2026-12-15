@@ -181,5 +181,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"policy-compliance-for-jobs enforce-compliance",
 		"policy-compliance-for-jobs get-compliance",
 		"policy-compliance-for-jobs list-compliance",
+		"policy-families get",
+		"policy-families list",
 	}, built)
 }
