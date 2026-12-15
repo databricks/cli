@@ -13,7 +13,7 @@
   "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
   "q": {
     "count": "10000",
-    "startIndex": "3"
+    "startIndex": "4"
   }
 }
 {
@@ -41,6 +41,15 @@
     "attributes": "displayName",
     "count": "1",
     "startIndex": "3"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
+  "q": {
+    "attributes": "displayName",
+    "count": "1",
+    "startIndex": "4"
   }
 }
 {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"uuid"
 
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
@@ -430,9 +431,9 @@ func (s *FakeWorkspace) permissionsResponse(update permissionsUpdate, stored iam
 }
 
 // checkOwners applies the owner rules of jobs and pipelines to the ACL that a PUT or a
-// PATCH would store, which needs at least minOwners owners. A PATCH can't take away an
-// owner that the ACL names. An ACL that was never stored has no entry for the creator,
-// whom the API keeps as the owner, so a PATCH of it passes 0. Call with s.mu held.
+// PATCH would store, which needs at least minOwners owners. A PATCH can't take away the
+// owner of the ACL that it starts from, and passes 0 only when that ACL has none, as for
+// a job that doesn't exist. Call with s.mu held.
 func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.ObjectPermissions, token string, minOwners int) *Response {
 	// Jobs and pipelines require exactly one owner. The real Permissions API rejects
 	// a PUT with zero owners OR more than one owner (verified against the backend);
@@ -466,8 +467,7 @@ func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.Ob
 		caller := userForToken(token).UserName
 		if jobId, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
 			owner := s.jobOwner(jobId)
-			// An ACL without an owner, which only a PATCH can store, keeps the owner.
-			if owner != caller && cmp.Or(aclOwner(permissions), owner) != owner {
+			if owner != caller && aclOwner(permissions) != owner {
 				response := jobPermissionDenied(caller + " does not have Manage permissions on Jobs: only workspace admins can change the owner of a job. Please contact the owner or an administrator for access.")
 				return &response
 			}
@@ -486,13 +486,14 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		return *errResponse
 	}
 	permissions := s.permissions(update)
+	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
+	if _, stored := s.Permissions[update.objectKey()]; !stored {
+		permissions.AccessControlList = append(permissions.AccessControlList, s.creatorOwner(update)...)
+		permissions.AccessControlList = append(permissions.AccessControlList, defaultPermissions(update.requestObjectType)...)
+	}
 	minOwners := 0
 	if aclOwner(permissions) != "" {
 		minOwners = 1
-	}
-	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
-	if _, stored := s.Permissions[update.objectKey()]; !stored {
-		permissions.AccessControlList = append(permissions.AccessControlList, defaultPermissions(update.requestObjectType)...)
 	}
 	for _, acl := range update.request.AccessControlList {
 		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
@@ -502,6 +503,30 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 	}
 	s.Permissions[update.objectKey()] = permissions
 	return Response{Body: s.permissionsResponse(update, permissions)}
+}
+
+// creatorOwner returns the IS_OWNER entry of a job's or pipeline's creator, who owns it
+// until its permissions are set. Call with s.mu held.
+func (s *FakeWorkspace) creatorOwner(update permissionsUpdate) []iam.AccessControlResponse {
+	var creator string
+	switch update.requestObjectType {
+	case "jobs":
+		if jobId, err := strconv.ParseInt(update.objectId, 10, 64); err == nil {
+			creator = s.Jobs[jobId].CreatorUserName
+		}
+	case "pipelines":
+		creator = s.Pipelines[update.objectId].CreatorUserName
+	}
+	if creator == "" {
+		return nil
+	}
+
+	// A service principal's user name is its application ID, a UUID.
+	acl := iam.AccessControlRequest{UserName: creator, PermissionLevel: "IS_OWNER"}
+	if _, err := uuid.Parse(creator); err == nil {
+		acl = iam.AccessControlRequest{ServicePrincipalName: creator, PermissionLevel: "IS_OWNER"}
+	}
+	return []iam.AccessControlResponse{aclResponse(acl)}
 }
 
 // withInheritedPermissions adds to a PATCH's entry the permissions that its principal

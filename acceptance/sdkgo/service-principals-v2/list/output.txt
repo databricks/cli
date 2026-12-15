@@ -2,8 +2,15 @@
 >>> [CLI] service-principals-v2 list
 [
   {
-    "active": true,
     "applicationId": "[UUID][0]",
+    "id": "[USERID]",
+    "schemas": [
+      "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+    ]
+  },
+  {
+    "active": true,
+    "applicationId": "[UUID][1]",
     "displayName": "alpha",
     "id": "[ALPHA_ID]",
     "schemas": [
@@ -11,7 +18,7 @@
     ]
   },
   {
-    "applicationId": "[UUID][1]",
+    "applicationId": "[UUID][2]",
     "displayName": "beta",
     "id": "[BETA_ID]",
     "schemas": [
@@ -23,6 +30,9 @@
 >>> [CLI] service-principals-v2 list --count 1 --attributes displayName
 [
   {
+    "id": "[USERID]"
+  },
+  {
     "displayName": "alpha",
     "id": "[ALPHA_ID]"
   },
@@ -32,10 +42,10 @@
   }
 ]
 
->>> [CLI] service-principals-v2 list --filter applicationId eq "[UUID][1]"
+>>> [CLI] service-principals-v2 list --filter applicationId eq "[UUID][2]"
 [
   {
-    "applicationId": "[UUID][1]",
+    "applicationId": "[UUID][2]",
     "displayName": "beta",
     "id": "[BETA_ID]",
     "schemas": [
@@ -48,7 +58,7 @@
 [
   {
     "active": true,
-    "applicationId": "[UUID][0]",
+    "applicationId": "[UUID][1]",
     "displayName": "alpha",
     "id": "[ALPHA_ID]",
     "schemas": [
@@ -60,7 +70,7 @@
 >>> [CLI] service-principals-v2 list --sort-by displayName --sort-order descending --excluded-attributes schemas --limit 1
 [
   {
-    "applicationId": "[UUID][1]",
+    "applicationId": "[UUID][2]",
     "displayName": "beta",
     "id": "[BETA_ID]"
   }
