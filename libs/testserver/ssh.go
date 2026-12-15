@@ -29,11 +29,11 @@ func sshTunnelRemoteUser() string {
 }
 
 // sshClientPublicKeySecretKey is the secret the CLI stores its authorized public key
-// under (mirrors clientPublicKeyName in experimental/ssh); sshd authorizes it below.
+// under (mirrors clientPublicKeyName in libs/ssh); sshd authorizes it below.
 const sshClientPublicKeySecretKey = "client-public-key"
 
 // sshServerPublicKeySecretKey is the secret the tunnel server publishes its host key
-// under (mirrors serverPublicKeyName in experimental/ssh); the client reads it to pin
+// under (mirrors serverPublicKeyName in libs/ssh); the client reads it to pin
 // the host key before connecting.
 const sshServerPublicKeySecretKey = "server-public-key"
 

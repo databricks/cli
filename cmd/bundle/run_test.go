@@ -2,7 +2,6 @@ package bundle
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
@@ -36,9 +35,8 @@ func TestPromptRunArgumentSameNameJobs(t *testing.T) {
 			_, err := tm.Result()
 			assert.ErrorIs(t, err, cmdio.ErrCtrlC)
 
-			// BUG: only one of job_a and job_b is listed, so the other can't be selected.
-			// The prompt should list both.
-			assert.Equal(t, 1, strings.Count(screen, "Job: "+name), screen)
+			assert.Contains(t, screen, "Job: "+name+" (job_a)", screen)
+			assert.Contains(t, screen, "Job: "+name+" (job_b)", screen)
 		})
 	}
 }

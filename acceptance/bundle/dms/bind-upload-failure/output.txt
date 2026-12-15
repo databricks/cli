@@ -26,7 +26,7 @@ API message: Fault injected by test.
 
 === A history upload failure only warns the bind, but fails its version: the service holds no record of the binding
 
->>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 500 0 1
+>>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 400 0 1
 
 >>> [CLI] bundle deployment bind history_failed [JOB_ID] --auto-approve
 Warn: Failed to record deployment history for bind: recording operation for resources.jobs.history_failed: Fault injected by test.

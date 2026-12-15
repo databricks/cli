@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/databricks/cli/libs/log"
@@ -22,6 +23,40 @@ type fsSource struct {
 	// source cannot stat its files, as for a release fetched over HTTP.
 	stat  func(name string) (fs.FileInfo, error)
 	label string
+
+	// memo keeps manifests validated by catalog or file reads, so file reads
+	// can reuse each release's repo_dir mappings. Local and bundled sources
+	// leave it nil.
+	memo *manifestMemo
+}
+
+// manifestMemo holds the validated manifest of each release a command has read,
+// by release label. It lives as long as the command's source.
+type manifestMemo struct {
+	mu        sync.Mutex
+	manifests map[string]*Manifest
+}
+
+func (m *manifestMemo) get(label string) (*Manifest, bool) {
+	if m == nil {
+		return nil, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, ok := m.manifests[label]
+	return manifest, ok
+}
+
+func (m *manifestMemo) put(label string, manifest *Manifest) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.manifests == nil {
+		m.manifests = map[string]*Manifest{}
+	}
+	m.manifests[label] = manifest
 }
 
 // NewFSSource returns a Source over fsys, laid out like a skills release:
@@ -41,6 +76,7 @@ func (s *fsSource) Catalog(ctx context.Context) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.memo.put(s.label, m)
 	catalog := &Catalog{Version: m.Version, Label: s.label, FetchedAt: time.Now()}
 	if m.CatalogRules != "" {
 		data, err := s.read(ctx, m.CatalogRules)
@@ -99,9 +135,14 @@ func (s *fsSource) FileSize(ctx context.Context, skill, file string) (int64, err
 // filePath returns the path of a skill file in the release. The manifest must
 // list the file for the skill.
 func (s *fsSource) filePath(ctx context.Context, skill, file string) (string, error) {
-	m, err := s.manifest(ctx)
-	if err != nil {
-		return "", err
+	m, ok := s.memo.get(s.label)
+	if !ok {
+		var err error
+		m, err = s.manifest(ctx)
+		if err != nil {
+			return "", err
+		}
+		s.memo.put(s.label, m)
 	}
 	meta, ok := m.Skills[skill]
 	if !ok {

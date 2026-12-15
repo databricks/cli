@@ -2,15 +2,18 @@ DASHBOARD_NAME="export-dir-dashboard-$UNIQUE_NAME"
 DASHBOARD_DIR="/Workspace/Users/$CURRENT_USER_NAME/export-dir-dashboard-$UNIQUE_NAME"
 dashboard_id=""
 
+# MSYS_NO_PATHCONV=1 on a command stops Git Bash on Windows from rewriting its
+# /Workspace/... or /Users/... argument into a Windows path. It is set per command
+# because Python cannot find the acceptance/bin helpers with it set.
 cleanup() {
     if [ -n "$dashboard_id" ]; then
         $CLI lakeview trash "$dashboard_id" >> LOG.cleanup 2>&1 || true
     fi
-    $CLI workspace delete "$DASHBOARD_DIR" --recursive >> LOG.cleanup 2>&1 || true
+    MSYS_NO_PATHCONV=1 $CLI workspace delete "$DASHBOARD_DIR" --recursive >> LOG.cleanup 2>&1 || true
 }
 trap cleanup EXIT
 
-trace $CLI workspace mkdirs "$DASHBOARD_DIR"
+MSYS_NO_PATHCONV=1 trace $CLI workspace mkdirs "$DASHBOARD_DIR"
 
 $CLI lakeview create \
     --display-name "$DASHBOARD_NAME" \
@@ -22,7 +25,7 @@ dashboard_id=$(jq -r '.dashboard_id' created.json)
 add_repl "$dashboard_id" DASHBOARD_ID
 
 mkdir -p "$TEST_TMP_DIR/export"
-trace $CLI workspace export-dir "$DASHBOARD_DIR" "$TEST_TMP_DIR/export"
+MSYS_NO_PATHCONV=1 trace $CLI workspace export-dir "$DASHBOARD_DIR" "$TEST_TMP_DIR/export"
 
 # The Lakeview backend normalizes the serialized dashboard on create (e.g. it
 # drops an empty "layout": []), so the exported content is not byte-identical to
@@ -38,11 +41,11 @@ LAKEVIEW_PATH=$(jq -r .path created.json)
 trace echo "$LAKEVIEW_PATH"
 
 title "Overwrite the dashboard with new content through the workspace import API, at the path Lakeview reports"
-trace $CLI workspace import "$LAKEVIEW_PATH" --file imported.lvdash.json --format AUTO --overwrite
+MSYS_NO_PATHCONV=1 trace $CLI workspace import "$LAKEVIEW_PATH" --file imported.lvdash.json --format AUTO --overwrite
 
 title "The workspace object still names the same dashboard, under both spellings of its path"
-trace $CLI workspace get-status "$LAKEVIEW_PATH" | jq '{object_type, resource_id}'
-trace $CLI workspace get-status "$DASHBOARD_PATH" | jq '{object_type, resource_id}'
+MSYS_NO_PATHCONV=1 trace $CLI workspace get-status "$LAKEVIEW_PATH" | jq '{object_type, resource_id}'
+MSYS_NO_PATHCONV=1 trace $CLI workspace get-status "$DASHBOARD_PATH" | jq '{object_type, resource_id}'
 
 title "The dashboard has the imported content"
 # Wait for the import to be visible: the etag changes on every write.

@@ -3,6 +3,7 @@ package migrate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -209,16 +210,8 @@ func BuildStateFromTF(
 			// resource cannot have the field set either. Record it as unset: the first direct
 			// plan sees the difference and applies it once the referenced resource exists.
 			if referencesUndeployed(pending.refTemplate, tfIDs) {
-				current, err := structaccess.Get(sv.Value, fieldPath)
-				if err != nil {
-					return warningsSeen, fmt.Errorf("%s: reading field %q: %w", node, pending.fieldPathStr, err)
-				}
-				// A nil value means the field is already unset (e.g. an unresolved ref in a number).
-				if current != nil {
-					zero := reflect.Zero(reflect.TypeOf(current)).Interface()
-					if err := structaccess.Set(sv.Value, fieldPath, zero); err != nil {
-						return warningsSeen, fmt.Errorf("%s: cannot unset field %q: %w", node, pending.fieldPathStr, err)
-					}
+				if err := unsetField(sv.Value, fieldPath); err != nil {
+					return warningsSeen, fmt.Errorf("%s: %w", node, err)
 				}
 				delete(sv.Refs, pending.fieldPathStr)
 				continue
@@ -227,6 +220,16 @@ func BuildStateFromTF(
 			// ResolveFieldRef returns the fully resolved value for this field,
 			// using either Method A (TF state lookup) or Method B (template evaluation).
 			value, warned, err := ResolveFieldRef(ctx, tfAttrs, srcGroup, srcName, fieldPath, pending.refTemplate, warnPrefix)
+			// The deployed resource does not have the field (e.g. a task added since the last
+			// deploy) and the referenced value is not in the terraform state either (e.g. a field
+			// of another new task). Record it as unset, as above: the first direct plan applies it.
+			if errors.Is(err, ErrFieldNotDeployed) {
+				if err := unsetField(sv.Value, fieldPath); err != nil {
+					return warningsSeen, fmt.Errorf("%s: %w", node, err)
+				}
+				delete(sv.Refs, pending.fieldPathStr)
+				continue
+			}
 			if err != nil {
 				return warningsSeen, fmt.Errorf("%s: cannot resolve field %q (template %q): %w", node, pending.fieldPathStr, pending.refTemplate, err)
 			}
@@ -293,6 +296,23 @@ func BuildStateFromTF(
 	}
 
 	return warningsSeen, nil
+}
+
+// unsetField sets the field at fieldPath to its type's zero value.
+func unsetField(value any, fieldPath *structpath.PathNode) error {
+	current, err := structaccess.Get(value, fieldPath)
+	if err != nil {
+		return fmt.Errorf("reading field %q: %w", fieldPath, err)
+	}
+	// A nil value means the field is already unset (e.g. an unresolved ref in a number).
+	if current == nil {
+		return nil
+	}
+	zero := reflect.Zero(reflect.TypeOf(current)).Interface()
+	if err := structaccess.Set(value, fieldPath, zero); err != nil {
+		return fmt.Errorf("cannot unset field %q: %w", fieldPath, err)
+	}
+	return nil
 }
 
 // referencesUndeployed reports whether refTemplate references a resource that is not in the terraform state.

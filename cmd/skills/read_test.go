@@ -105,7 +105,7 @@ func TestRunReadStaleCatalogWritesProvenanceToStderr(t *testing.T) {
 	err := runRead(cmd, src, "demo-skill")
 	require.NoError(t, err)
 
-	assert.Equal(t, "# Demo\n", stdout.String())
+	assert.Equal(t, "# Demo\n"+linksFooter, stdout.String())
 	assert.Contains(t, stderr.String(), "Skills come from release cache (release 0.0.1, fetched ")
 	assert.Contains(t, stderr.String(), " The skills may be out of date.\n")
 }

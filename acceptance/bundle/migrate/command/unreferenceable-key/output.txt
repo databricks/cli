@@ -38,6 +38,7 @@ Successfully bound job with an id '[JOB__ID]'
 Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle deploy
+Bundle "migrate-unreferenceable-key" path: /Workspace/Users/[USERNAME]/.bundle/migrate-unreferenceable-key/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/migrate-unreferenceable-key/default/files...
 Created jobs.job.permissions
 Files: 2 uploaded, 0 deleted

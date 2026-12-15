@@ -1,0 +1,4 @@
+# A duplicate key in the output of Python code, in a resource whose name has a space.
+trace uv run $UV_ARGS -q $CLI bundle validate --output json | jq '.resources.jobs["my job"].tags'
+
+rm -fr .databricks __pycache__

@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
@@ -25,8 +26,8 @@ import (
 
 // Prompt text shared by install, uninstall and the mcp commands.
 const (
-	// cancelledMessage is printed when the user declines at a prompt, and the command ends without a change.
-	cancelledMessage = "Cancelled."
+	// canceledMessage is printed when the user declines at a prompt, and the command ends without a change.
+	canceledMessage = "Canceled."
 )
 
 // Package-level seams for testability. Tests override these via helpers in
@@ -378,11 +379,11 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				printInstallScope(ctx, scope)
 			}
 			// Only a run past this point waits for the telemetry auth. A run that
-			// ended earlier (a flag error, a cancelled prompt, no agent detected,
+			// ended earlier (a flag error, a canceled prompt, no agent detected,
 			// a --path dump) uploads its events only if auth had already resolved,
 			// so it stays instant. The funnel therefore under-counts the fastest
 			// early exits (which usually end before auth resolves), and their
-			// STARTED events, relative to slower ones such as a cancelled prompt.
+			// STARTED events, relative to slower ones such as a canceled prompt.
 			auth.WaitAtExit = true
 
 			var outcomes []agentOutcome
@@ -569,7 +570,7 @@ func agentStateLabel(s agents.DisplayState) string {
 	}
 }
 
-func defaultPromptAgentSelection(_ context.Context, scope string, choices []agentChoice) ([]*agents.Agent, error) {
+func defaultPromptAgentSelection(ctx context.Context, scope string, choices []agentChoice) ([]*agents.Agent, error) {
 	options := make([]huh.Option[string], 0, len(choices))
 	byName := make(map[string]*agents.Agent, len(choices))
 	for _, c := range choices {
@@ -616,15 +617,15 @@ type pickerModel struct {
 	searching func() bool
 	// onKey runs after each message the form takes; nil when nothing depends on
 	// the keys.
-	onKey     func()
-	cancelled bool
+	onKey    func()
+	canceled bool
 }
 
 func (p *pickerModel) Init() tea.Cmd { return p.form.Init() }
 
 func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyEsc && (p.searching == nil || !p.searching()) {
-		p.cancelled = true
+	if key, ok := msg.(tea.KeyPressMsg); ok && key.Code == tea.KeyEscape && (p.searching == nil || !p.searching()) {
+		p.canceled = true
 		return p, tea.Quit
 	}
 	next, cmd := p.form.Update(msg)
@@ -640,13 +641,15 @@ func (p *pickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, cmd
 }
 
-// View draws nothing once Esc cancelled the picker, so Esc leaves no picker on screen. Ctrl+C interrupts the program,
-// which keeps the last frame, as huh's Run does.
-func (p *pickerModel) View() string {
-	if p.cancelled {
-		return ""
+// View draws nothing once Esc canceled the picker, so Esc leaves no picker on screen. Ctrl+C interrupts the program,
+// which keeps the last frame, as huh's Run does. It reports focus, as huh's Run does.
+func (p *pickerModel) View() tea.View {
+	if p.canceled {
+		return tea.NewView("")
 	}
-	return p.form.View()
+	v := tea.NewView(p.form.View())
+	v.ReportFocus = true
+	return v
 }
 
 // newPicker returns the program of form, whose search searching reports (nil for
@@ -659,18 +662,29 @@ func newPicker(form *huh.Form, searching func() bool) *pickerModel {
 }
 
 // runPicker runs the picker p and returns huh.ErrUserAborted when the user
-// cancels it, with Esc or Ctrl+C. It takes the program options huh's Run sets:
-// the picker draws on stderr, so a redirected stdout gets none of it, and
-// reports focus.
+// cancels it, with Esc or Ctrl+C. The picker draws on stderr, so a redirected
+// stdout gets none of it. runPicker takes no context, so its program passes no
+// cmdio.TeaContextOptions: Bubble Tea reads the process's environment, and an
+// MSYS2 pty or FakeTTY on stderr gets no window size.
 func runPicker(p *pickerModel) error {
-	_, err := tea.NewProgram(p, tea.WithOutput(os.Stderr), tea.WithReportFocus()).Run()
-	return pickerError(p.cancelled, err)
+	return runPickerWith(p, os.Stdin, os.Stderr)
+}
+
+// runPickerWith is runPicker reading keys from in and drawing on out, so tests
+// can drive a picker through pipes. Shift+Enter submits and Shift+Backspace
+// deletes, as in the forms run through cmdio.RunHuhField; the picker runs its
+// form in its own program, which would otherwise miss that filter. The program
+// is cmdio's, so on a terminal it also waits for the terminal's answers before
+// it quits.
+func runPickerWith(p *pickerModel, in io.Reader, out io.Writer) error {
+	_, err := cmdio.NewTeaProgram(p, in, out, cmdio.ShiftKeysAsPlain).Run()
+	return pickerError(p.canceled, err)
 }
 
 // pickerError is the result of a picker's program: a cancel, by Esc or Ctrl+C,
 // is huh.ErrUserAborted, as huh's Run returns it.
-func pickerError(cancelled bool, err error) error {
-	if cancelled || errors.Is(err, tea.ErrInterrupted) {
+func pickerError(canceled bool, err error) error {
+	if canceled || errors.Is(err, tea.ErrInterrupted) {
 		return huh.ErrUserAborted
 	}
 	return err
@@ -748,13 +762,13 @@ func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly,
 }
 
 // pluginAlreadyInstalled reports whether the agent already has the databricks
-// plugin for this install scope. When the CLI can read the agent's own plugin
-// manifest, the manifest decides, as in agents.DatabricksTooling: a plugin
-// removed with the agent's own CLI leaves the CLI's record behind. Otherwise,
-// or when the manifest exists but cannot be read, the CLI's install state for
-// the scope does, together with the plugin the agent's own config records for
-// the scope (see configPluginMarketplaces), which covers one installed without
-// the CLI.
+// plugin for this install scope. The agent's own records decide, as in
+// agents.DatabricksTooling: its plugin manifest (Claude Code) or its config
+// (Codex, Copilot; see configPluginMarketplaces). They follow the agent's home
+// and cover a plugin installed or removed without the CLI. The CLI's install
+// state is machine-wide, so it counts only when those records cannot be read,
+// and for a project install by an agent without a manifest reader, where it is
+// the only record.
 func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) bool {
 	if a.HasPluginManifestReader() {
 		active, err := manifestPluginActive(ctx, a, scope)
@@ -762,8 +776,12 @@ func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) 
 			return active
 		}
 		log.Debugf(ctx, "Could not read the plugin manifest of %s, using the install state: %v", a.DisplayName, err)
+	} else if scope == installer.ScopeGlobal {
+		return a.PluginConfiguredOrRecorded(ctx, func() bool {
+			return installer.PluginRecorded(ctx, scope, a.Name)
+		})
 	}
-	return len(configPluginMarketplaces(ctx, a, scope)) > 0 || installer.PluginRecorded(ctx, scope, a.Name)
+	return installer.PluginRecorded(ctx, scope, a.Name)
 }
 
 // configPluginMarketplaces returns the marketplaces of the databricks plugins
@@ -771,17 +789,17 @@ func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) 
 // agents.Agent.DatabricksPluginConfigured) that serve this install scope. Those
 // agents install plugins for the user only, so their plugin serves a global
 // install. A project install is shared through the repository, which a
-// personal plugin does not cover, as in manifestPluginActive. An unreadable
-// config has none.
-func configPluginMarketplaces(ctx context.Context, a *agents.Agent, scope string) []string {
+// personal plugin does not cover, as in manifestPluginActive. A config that
+// cannot be read has none, and its error is returned.
+func configPluginMarketplaces(ctx context.Context, a *agents.Agent, scope string) ([]string, error) {
 	if scope != installer.ScopeGlobal {
-		return nil
+		return nil, nil
 	}
 	marketplaces, err := a.DatabricksPluginConfigMarketplaces(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not read the plugin config of %s: %v", a.DisplayName, err)
 	}
-	return marketplaces
+	return marketplaces, err
 }
 
 // agentRecordsPlugin reports whether the agent's own records show a databricks
@@ -793,7 +811,8 @@ func agentRecordsPlugin(ctx context.Context, a *agents.Agent, scope string) bool
 	if active, err := manifestPluginActive(ctx, a, scope); err == nil && active {
 		return true
 	}
-	return len(configPluginMarketplaces(ctx, a, scope)) > 0
+	marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
+	return len(marketplaces) > 0
 }
 
 // manifestPluginActive reports whether the agent's own plugin manifest has a
@@ -935,10 +954,14 @@ func skillsBatchError(ctx context.Context, rerun installInvocation, skillsAgents
 // that were just given skill files, whether or not every file could be
 // written: those whose CLI is missing, and those under --skills-only. They
 // have no plugin (see pluginAlreadyInstalled and planItemFor), so a record
-// left by a removal with the agent's own CLI, or in the agent itself, is
-// stale, and list and update would keep treating them as plugin agents and
-// never refresh their skill files. The skills are already installed, so a
-// failure here is only a warning.
+// left by a removal with the agent's own CLI is stale, and list and update
+// would keep treating them as plugin agents and never refresh their skill
+// files. The record is machine-wide, so with several Codex or Copilot homes it
+// can also be the plugin of another home, whose own config still shows it; that
+// plugin is then no longer known to list, update and uninstall. A later update
+// in that home can add skill files next to its plugin because the skills-only
+// choice is also machine-wide. The skills are already
+// installed, so a failure here is only a warning.
 func forgetStalePluginRecords(ctx context.Context, scope string, items []agentPlanItem) {
 	if len(items) == 0 {
 		return

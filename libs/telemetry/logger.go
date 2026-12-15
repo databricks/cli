@@ -107,8 +107,9 @@ type logger struct {
 	running atomic.Int32
 }
 
-// SetStateLineageHash records the hashed lineage of the bundle state the command read, so that
-// the command's execution context can report it. Like Log, it is a no-op without a logger.
+// SetStateLineageHash records the hashed lineage of the bundle state the command read or, on a
+// first deploy, saved, so that the command's execution context can report it. Like Log, it is a
+// no-op without a logger.
 func SetStateLineageHash(ctx context.Context, hash string) {
 	if l, ok := loggerFromContext(ctx); ok {
 		l.stateLineageHash = hash
@@ -353,14 +354,18 @@ func within[T any](ctx context.Context, running *atomic.Int32, f func() (T, erro
 	resc := make(chan result, 1)
 	running.Add(1)
 	go func() {
-		defer running.Add(-1)
+		var res result
+		// The count drops before the result is sent, so that a caller that
+		// got the result sees the goroutine as done, and an Upload right
+		// after a finished one is not skipped.
 		defer func() {
 			if r := recover(); r != nil {
-				resc <- result{err: fmt.Errorf("panic: %v", r)}
+				res = result{err: fmt.Errorf("panic: %v", r)}
 			}
+			running.Add(-1)
+			resc <- res
 		}()
-		v, err := f()
-		resc <- result{v, err}
+		res.v, res.err = f()
 	}()
 	select {
 	case res := <-resc:

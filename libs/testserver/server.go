@@ -317,6 +317,9 @@ Response.Body = '<response body here>'
 	s.Handle("POST", "/__testserver/genie/agents/{genie_agent_id}/move", func(req Request) any {
 		return req.Workspace.GenieAgentMove(req)
 	})
+	s.Handle("POST", "/__testserver/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
+		return req.Workspace.GitWebhooksPush(req)
+	})
 
 	// Register a default handler for the SDK's host metadata discovery endpoint.
 	// The SDK resolves this during config initialization (as of v0.126.0) to

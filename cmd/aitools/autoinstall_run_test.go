@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
@@ -590,8 +591,9 @@ func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []p
 }
 
 // The run after a yes at login installs as `databricks aitools install` does:
-// Claude Code gets the plugin through its CLI, without a time limit, and the
-// run shows what it does.
+// Claude Code gets the plugin through its CLI, without a time limit. The
+// installer's own lines are not shown: one line per agent, in the order the
+// question named them, says what it got.
 func TestAutoInstallAfterAYesInstallsThePlugin(t *testing.T) {
 	home, pluginInstalls := claudeAndCursorHome(t)
 	stubLegacyCleanup(t)
@@ -606,10 +608,96 @@ func TestAutoInstallAfterAYesInstallsThePlugin(t *testing.T) {
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.NoDirExists(t, filepath.Join(home, ".claude", "skills"))
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
-	out := stderr.String()
-	assert.Contains(t, out, "Installing databricks plugin for Claude Code...")
-	assert.Contains(t, out, "Installed Databricks AI tools for Cursor, Claude Code. "+autoInstallNoticeCommands)
+	out := ansi.Strip(stderr.String())
+	assert.NotContains(t, out, "Installing databricks plugin for Claude Code...")
+	assert.True(t, strings.HasPrefix(out, "\n"), "a blank line follows the answer; stderr: %q", out)
+	assert.True(t, strings.HasSuffix(out, afterYesRows(
+		"✓ Claude Code  databricks plugin v0.2.6",
+		"✓ Cursor       1 skill",
+		"Remove anytime: databricks aitools uninstall",
+	)), "stderr: %q", out)
 	assert.NotContains(t, out, notInstalledAfterYes)
+}
+
+// afterYesRows is the end of what the run after a yes at login prints: lines,
+// each indented as the question is.
+func afterYesRows(lines ...string) string {
+	var b strings.Builder
+	for _, l := range lines {
+		b.WriteString("  " + l + "\n")
+	}
+	return b.String()
+}
+
+// failPluginInstalls makes every plugin install fail.
+func failPluginInstalls(t *testing.T) {
+	orig := installPluginForAgentFn
+	t.Cleanup(func() { installPluginForAgentFn = orig })
+	installPluginForAgentFn = func(context.Context, *agents.Agent, string, string) (installer.PluginRecord, error) {
+		return installer.PluginRecord{}, errors.New("claude-code: install-failed: network unreachable")
+	}
+}
+
+// An agent that got nothing after a yes is named as not installed, and the
+// next step finishes the install. Why it failed goes to the debug log only.
+func TestAutoInstallAfterAYesReportsAFailedAgent(t *testing.T) {
+	claudeAndCursorHome(t)
+	failPluginInstalls(t)
+	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
+
+	sig, outcomes, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+
+	assert.Nil(t, sig)
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+	out := ansi.Strip(stderr.String())
+	assert.True(t, strings.HasSuffix(out, afterYesRows(
+		"✗ Claude Code  not installed",
+		"✓ Cursor       1 skill",
+		"To finish the install, run: databricks aitools install",
+	)), "stderr: %q", out)
+	assert.NotContains(t, out, "network unreachable")
+}
+
+// When the plugin installs after a yes but cannot be recorded, the install is
+// not finished: the next step finishes it, and removal is not offered.
+func TestAutoInstallAfterAYesReportsAPluginRecordFailure(t *testing.T) {
+	claudeAndCursorHome(t)
+	stubLegacyCleanup(t)
+	orig := recordPluginInstallsFn
+	t.Cleanup(func() { recordPluginInstallsFn = orig })
+	recordPluginInstallsFn = func(context.Context, string, map[string]installer.PluginRecord, string) error {
+		return errors.New("disk full")
+	}
+	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
+
+	sig, outcomes, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+
+	assert.Nil(t, sig)
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
+	out := ansi.Strip(stderr.String())
+	assert.True(t, strings.HasSuffix(out, afterYesRows(
+		"✓ Claude Code  databricks plugin version unknown",
+		"✓ Cursor       1 skill",
+		"To finish the install, run: databricks aitools install",
+	)), "stderr: %q", out)
+	assert.NotContains(t, out, "Remove anytime")
+	assert.NotContains(t, out, notInstalledAfterYes)
+}
+
+// When no agent got its tools after a yes, the rows end with the line that
+// says nothing was installed.
+func TestAutoInstallAfterAYesReportsThatNothingWasInstalled(t *testing.T) {
+	home, _ := claudeAndCursorHome(t)
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
+	failPluginInstalls(t)
+	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
+
+	sig, outcomes, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+
+	assert.Nil(t, sig)
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
+	out := ansi.Strip(stderr.String())
+	assert.True(t, strings.HasSuffix(out, "  ✗ Claude Code  not installed\n"+notInstalledAfterYes+"\n"), "stderr: %q", out)
 }
 
 // Ctrl+C during the install after a yes stops it. The attempt is counted and
@@ -645,6 +733,45 @@ func TestAutoInstallAfterAYesStopsWhenInterrupted(t *testing.T) {
 	assert.NotContains(t, stderr.String(), notInstalledAfterYes)
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
 	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, ID: "treatment-machine"}, state)
+}
+
+// Ctrl+C while an agent CLI runs closes the progress spinner at once, before
+// the install returns: the signal is raised again once the agent CLI stops,
+// which ends the CLI with the cursor hidden unless the spinner showed it again.
+func TestAutoInstallAfterAYesClosesTheSpinnerWhenInterrupted(t *testing.T) {
+	claudeAndCursorHome(t)
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	var interrupt context.CancelFunc
+	calls := 0
+	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
+		calls++
+		if calls == 1 {
+			// The gate lookup.
+			return ctx, func() os.Signal { return nil }
+		}
+		ctx, interrupt = context.WithCancel(ctx)
+		return ctx, func() os.Signal { return os.Interrupt }
+	}
+	var stderr lockedBuffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &bytes.Buffer{}, &stderr, cmdio.TestOptions{
+		StdinTTY:  true,
+		StdoutTTY: true,
+		StderrTTY: true,
+	}))
+	ctx = telemetry.WithNewLogger(dbr.MockRuntime(ctx, dbr.Environment{}))
+	installPlugin := installPluginForAgentFn
+	t.Cleanup(func() { installPluginForAgentFn = installPlugin })
+	installPluginForAgentFn = func(ctx context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
+		// Ctrl+C arrives while the agent CLI runs.
+		interrupt()
+		assert.Eventually(t, func() bool { return strings.Contains(stderr.String(), ansi.ShowCursor) }, 10*time.Second, time.Millisecond, "the spinner is closed while the agent CLI runs")
+		return installPlugin(ctx, a, scope, ref)
+	}
+
+	sig, _, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+
+	assert.Equal(t, os.Interrupt, sig)
 }
 
 // Ctrl+C during the plugin install, after Cursor got its skills, still leaves
@@ -811,7 +938,6 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.True(t, next.fresh())
-	assert.False(t, next.plugins)
 	assert.Equal(t, []string{"Cursor"}, planAgentNames(next.plan))
 }
 
@@ -1173,6 +1299,9 @@ func setupAutoInstallHome(t *testing.T, state string, env ...string) string {
 		"DATABRICKS_SKILLS_REF", "test-ref",
 		"DATABRICKS_SKILLS_BASE_URL", url,
 		"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0",
+		// The tests that run the root command get their cmdio from this
+		// environment, and color follows TERM; without one the card is plain.
+		"TERM", "xterm-256color",
 	}
 	kv = append(kv, env...)
 	// Windows sockets need SystemRoot.

@@ -48,12 +48,32 @@ func TestSshTunnelTeardownEventEncodesFalseExplicitly(t *testing.T) {
 	}
 }
 
+// Whatever the local ssh client probe could not observe is left out of the payload, so an
+// unavailable value never arrives as an empty string that looks like a reported one.
+func TestSshLocalClientOmitsUnavailableData(t *testing.T) {
+	b, err := json.Marshal(SshTunnelEvent{})
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(b, &got))
+	assert.NotContains(t, got, "local_ssh_client")
+
+	b, err = json.Marshal(SshSetupEvent{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(b))
+
+	b, err = json.Marshal(SshLocalClient{})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(b))
+}
+
 // Guards fields added later: a bool that can legitimately be false must not
 // carry omitempty, or its false case arrives as NULL and cannot be counted.
 func TestSshTunnelEventBoolFieldsOmitOmitempty(t *testing.T) {
 	for _, typ := range []reflect.Type{
 		reflect.TypeFor[SshTunnelEvent](),
 		reflect.TypeFor[SshTunnelTeardownEvent](),
+		reflect.TypeFor[SshSetupEvent](),
+		reflect.TypeFor[SshLocalClient](),
 	} {
 		for field := range typ.Fields() {
 			if field.Type.Kind() != reflect.Bool {
@@ -64,4 +84,16 @@ func TestSshTunnelEventBoolFieldsOmitOmitempty(t *testing.T) {
 				"%s.%s has omitempty; a false value would be indistinguishable from not reported", typ.Name(), field.Name)
 		}
 	}
+}
+
+// The install-failure reason applies only to IDE_SSH_EXTENSION_INSTALL_FAILED events, so it is
+// absent from every other event. This pins both that and its wire name.
+func TestSshTunnelEventEncodesExtensionInstallFailure(t *testing.T) {
+	b, err := json.Marshal(SshTunnelEvent{})
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "ssh_extension_install_failure")
+
+	b, err = json.Marshal(SshTunnelEvent{SshExtensionInstallFailure: SshTunnelExtensionInstallFailureNetwork})
+	require.NoError(t, err)
+	assert.Contains(t, string(b), `"ssh_extension_install_failure":"NETWORK"`)
 }

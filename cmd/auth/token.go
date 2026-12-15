@@ -236,6 +236,7 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		if err != nil && !errors.Is(err, profile.ErrNoConfiguration) {
 			return nil, err
 		}
+		matchingProfiles = profile.PreferSameHostSpelling(matchingProfiles, args.authArguments.Host)
 		if len(matchingProfiles) > 1 {
 			configPath, _ := args.profiler.GetPath(ctx)
 			if configPath == "" {

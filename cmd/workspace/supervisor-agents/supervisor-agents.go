@@ -85,7 +85,7 @@ func newCreateExample() *cobra.Command {
 
 	cmd.Flags().Var(&createExampleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createExampleReq.Example.Name, "name", createExampleReq.Example.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/examples/{example_id}.`)
+	cmd.Flags().StringVar(&createExampleReq.Example.Name, "name", createExampleReq.Example.Name, `The resource name of the example.`)
 
 	cmd.Use = "create-example PARENT QUESTION GUIDELINES"
 	cmd.Short = `*Beta* Create an example for a Supervisor Agent.`
@@ -98,8 +98,9 @@ Create an example for a Supervisor Agent.
   Arguments:
     PARENT: Parent resource where this example will be created. Format:
       supervisor-agents/{supervisor_agent_id}
-    QUESTION: The example question.
-    GUIDELINES: Guidelines for answering the question.`
+    QUESTION: The sample question the example teaches the agent to answer.
+    GUIDELINES: Guidelines for answering the question, such as which tool to use or how to
+      cite sources.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -279,10 +280,10 @@ func newCreateTool() *cobra.Command {
 	cmd.Flags().Var(&createToolJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: complex arg: app
-	cmd.Flags().StringVar(&createToolReq.Tool.Description, "description", createToolReq.Tool.Description, `Description of what this tool does (user-facing).`)
+	cmd.Flags().StringVar(&createToolReq.Tool.Description, "description", createToolReq.Tool.Description, `A description of what the tool does.`)
 	// TODO: complex arg: genie_space
 	// TODO: complex arg: knowledge_assistant
-	cmd.Flags().StringVar(&createToolReq.Tool.Name, "name", createToolReq.Tool.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}.`)
+	cmd.Flags().StringVar(&createToolReq.Tool.Name, "name", createToolReq.Tool.Name, `The resource name of the Tool.`)
 	// TODO: complex arg: uc_connection
 	// TODO: complex arg: uc_function
 	// TODO: complex arg: volume
@@ -293,28 +294,19 @@ func newCreateTool() *cobra.Command {
 
 Create a Tool.
 
-  Creates a Tool under a Supervisor Agent. Specify one of "genie_space",
-  "knowledge_assistant", "uc_function", "uc_connection", "app", "volume",
-  "dashboard", "table", "vector_search_index", "catalog", "schema",
-  "supervisor_agent", "databricks_web_search", "skill" in the request body. The
-  legacy values "lakeview_dashboard", "uc_table", and "web_search" are also
-  accepted and remain equivalent to "dashboard", "table", and
-  "databricks_web_search" respectively. The "databricks_web_search" tool_type
-  maps to the web_search spec field.
+  Creates a Tool under a Supervisor Agent. Set tool_type and the matching spec
+  field in the same request, for example tool_type "genie_space" with the
+  genie_space field.
 
   Arguments:
     PARENT: Parent resource where this tool will be created. Format:
       supervisor-agents/{supervisor_agent_id}
-    TOOL_ID: The ID to use for the tool, which will become the final component of the
-      tool's resource name.
-    TOOL_TYPE: Tool type. Must be one of: "genie_space", "knowledge_assistant",
-      "uc_function", "uc_connection", "uc_mcp", "app", "volume", "dashboard",
-      "serving_endpoint", "table", "vector_search_index", "catalog", "schema",
-      "supervisor_agent", "databricks_web_search", "skill". The legacy values
-      "lakeview_dashboard", "uc_table", and "web_search" are also accepted and
-      remain equivalent to "dashboard", "table", and "databricks_web_search"
-      respectively. The "databricks_web_search" tool_type maps to the
-      web_search spec field.`
+    TOOL_ID: The ID to use for the tool. It becomes the final component of the tool's
+      resource name. It can contain letters, digits, underscores, periods and
+      hyphens, and must be 4 to 63 characters long.
+    TOOL_TYPE: The type of tool to attach. It must match the spec field that is set in
+      the same request: "genie_space", "knowledge_assistant", "uc_function",
+      "uc_connection", "app", or "volume".`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1037,7 +1029,7 @@ func newListTools() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listToolsLimit int
 
-	cmd.Flags().IntVar(&listToolsReq.PageSize, "page-size", listToolsReq.PageSize, ``)
+	cmd.Flags().IntVar(&listToolsReq.PageSize, "page-size", listToolsReq.PageSize, `The maximum number of tools to return.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listToolsLimit, "limit", 0, `Maximum number of results to return.`)
@@ -1195,7 +1187,7 @@ func newUpdateExample() *cobra.Command {
 
 	cmd.Flags().Var(&updateExampleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&updateExampleReq.Example.Name, "name", updateExampleReq.Example.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/examples/{example_id}.`)
+	cmd.Flags().StringVar(&updateExampleReq.Example.Name, "name", updateExampleReq.Example.Name, `The resource name of the example.`)
 
 	cmd.Use = "update-example NAME UPDATE_MASK QUESTION GUIDELINES"
 	cmd.Short = `*Beta* Update an example in a Supervisor Agent.`
@@ -1210,8 +1202,9 @@ Update an example in a Supervisor Agent.
       supervisor-agents/{supervisor_agent_id}/examples/{example_id}
     UPDATE_MASK: Comma-delimited list of fields to update on the example. Allowed values:
       question, guidelines. Examples: - question - question,guidelines
-    QUESTION: The example question.
-    GUIDELINES: Guidelines for answering the question.`
+    QUESTION: The sample question the example teaches the agent to answer.
+    GUIDELINES: Guidelines for answering the question, such as which tool to use or how to
+      cite sources.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1484,10 +1477,10 @@ func newUpdateTool() *cobra.Command {
 	cmd.Flags().Var(&updateToolJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: complex arg: app
-	cmd.Flags().StringVar(&updateToolReq.Tool.Description, "description", updateToolReq.Tool.Description, `Description of what this tool does (user-facing).`)
+	cmd.Flags().StringVar(&updateToolReq.Tool.Description, "description", updateToolReq.Tool.Description, `A description of what the tool does.`)
 	// TODO: complex arg: genie_space
 	// TODO: complex arg: knowledge_assistant
-	cmd.Flags().StringVar(&updateToolReq.Tool.Name, "name", updateToolReq.Tool.Name, `Full resource name: supervisor-agents/{supervisor_agent_id}/tools/{tool_id}.`)
+	cmd.Flags().StringVar(&updateToolReq.Tool.Name, "name", updateToolReq.Tool.Name, `The resource name of the Tool.`)
 	// TODO: complex arg: uc_connection
 	// TODO: complex arg: uc_function
 	// TODO: complex arg: volume
@@ -1503,17 +1496,15 @@ Update a Tool.
   recreate it.
 
   Arguments:
-    NAME: Full resource name:
-      supervisor-agents/{supervisor_agent_id}/tools/{tool_id}
-    UPDATE_MASK: Field mask for fields to be updated.
-    TOOL_TYPE: Tool type. Must be one of: "genie_space", "knowledge_assistant",
-      "uc_function", "uc_connection", "uc_mcp", "app", "volume", "dashboard",
-      "serving_endpoint", "table", "vector_search_index", "catalog", "schema",
-      "supervisor_agent", "databricks_web_search", "skill". The legacy values
-      "lakeview_dashboard", "uc_table", and "web_search" are also accepted and
-      remain equivalent to "dashboard", "table", and "databricks_web_search"
-      respectively. The "databricks_web_search" tool_type maps to the
-      web_search spec field.`
+    NAME: The resource name of the Tool. Format:
+      supervisor-agents/{supervisor_agent_id}/tools/{tool_id} The server builds
+      the name from the parent agent and the tool ID.
+    UPDATE_MASK: Comma-separated list of fields to update. The only supported value is
+      description. The request fails if the mask is empty or names any other
+      field.
+    TOOL_TYPE: The type of tool to attach. It must match the spec field that is set in
+      the same request: "genie_space", "knowledge_assistant", "uc_function",
+      "uc_connection", "app", or "volume".`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

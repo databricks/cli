@@ -19,6 +19,12 @@ const (
 	// previewEnv is set. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
 
+	// contextualHintEnv makes the first-use hint name the exact skill to read
+	// for an unambiguously mapped command, instead of the generic skills list
+	// line. It only has an effect while skill hints are on. It is a separate
+	// switch so evals can run the generic and contextual hints as two arms.
+	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
+
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
 	// and the aitools hints and auto-install. It wins over previewEnv and hintsEnv.
 	AgentFeaturesDisabledEnv = "DATABRICKS_CLI_DISABLE_AGENT_FEATURES"
@@ -81,6 +87,13 @@ func HintsEnabled(ctx context.Context) bool {
 		memo.resolved = true
 	}
 	return memo.on
+}
+
+// ContextualHintEnabled reports whether the first-use hint may name a concrete
+// skill to read. It needs skill hints on and DATABRICKS_SKILLS_HINTS_CONTEXTUAL
+// set to a true value; unset, the hint stays the generic skills list line.
+func ContextualHintEnabled(ctx context.Context) bool {
+	return HintsEnabled(ctx) && envTrue(ctx, contextualHintEnv)
 }
 
 // resolveHints reads the hints value with the feature on: the environment

@@ -10,6 +10,7 @@ export CLAUDE_CODE_SESSION_ID=session-1
 
 title "Claude Code is hinted, and its help has the skills footer"
 trace CLAUDECODE=1 $CLI jobs list
+# Each help hint shows twice: tail keeps the stdout copy, and the agent's stderr copy passes by tail.
 trace CLAUDECODE=1 $CLI fs --help | tail -n 3
 trace CLAUDECODE=1 $CLI --help | tail -n 2
 

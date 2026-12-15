@@ -608,6 +608,11 @@ func TestEnvironmentConfigValidate(t *testing.T) {
 			"",
 		},
 		{
+			"non-numeric version rejected",
+			environmentConfig{Version: stringOrInt{set: true, raw: "six"}},
+			"unsupported client image version \"six\" in environment.version: version must be an integer, optionally prefixed with databricks_ai_v",
+		},
+		{
 			"old databricks ai version rejected",
 			environmentConfig{
 				Version:      stringOrInt{set: true, raw: "databricks_ai_v4"},
@@ -886,7 +891,7 @@ func TestWriteConfigFieldHelp(t *testing.T) {
 	var environmentVersion strings.Builder
 	require.NoError(t, writeConfigFieldHelp(&environmentVersion, "config.environment.version"))
 	assert.Contains(t, environmentVersion.String(), "The Databricks AI environment adds PyTorch, Transformers, and other ML libraries.")
-	assert.Contains(t, environmentVersion.String(), "https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment")
+	assert.Contains(t, environmentVersion.String(), "https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md")
 
 	// Top-level fields are listed under headings, most commonly needed first.
 	var root strings.Builder
@@ -1043,7 +1048,7 @@ func TestRenderComputeHelpDocs(t *testing.T) {
 			field, err := resolveConfigField(tt.path)
 			require.NoError(t, err)
 			var out strings.Builder
-			renderConfigField(&out, field, tt.options, false)
+			renderConfigField(&out, runCommandPath, field, tt.options, false)
 			if tt.wantDocs {
 				assert.Contains(t, out.String(), "\n  Docs:\n")
 				assert.Contains(t, out.String(), "#accelerator-types")
@@ -1203,14 +1208,14 @@ func TestConfigSchemaSharedByHelpAndOverride(t *testing.T) {
 
 	for _, p := range []string{"code_source.type", "code_source.snapshot.root_path"} {
 		t.Run(p+" compatibility override", func(t *testing.T) {
-			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}))
+			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}, configSchema()))
 			_, err := resolveConfigField(p)
 			require.Error(t, err)
 		})
 	}
 	for _, p := range paths {
 		t.Run(p, func(t *testing.T) {
-			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}))
+			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}, configSchema()))
 			// The help path accepts the same field (free-form sub-paths resolve to
 			// the map itself, which is the schema's most specific node).
 			_, err := resolveConfigField(p)
@@ -1221,7 +1226,7 @@ func TestConfigSchemaSharedByHelpAndOverride(t *testing.T) {
 	}
 
 	// A field unknown to one is unknown to the other.
-	require.Error(t, validateOverridePaths([]overrideEntry{{path: "compute.bogus", raw: "x"}}))
+	require.Error(t, validateOverridePaths([]overrideEntry{{path: "compute.bogus", raw: "x"}}, configSchema()))
 	_, err := resolveConfigField("compute.bogus")
 	require.Error(t, err)
 }
@@ -1260,13 +1265,31 @@ func TestGroupFieldsRequiredFirst(t *testing.T) {
 }
 
 func TestConfigFieldHelpListsDocsForEveryCloud(t *testing.T) {
-	var out strings.Builder
-	require.NoError(t, writeConfigFieldHelp(&out, "config.environment.version"))
-	help := out.String()
-	assert.Contains(t, help, "  Docs:\n"+
-		"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment\n"+
-		"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment\n")
-	assert.Less(t, strings.Index(help, "  Docs:"), strings.Index(help, "  Type:"))
+	for _, tt := range []struct {
+		path string
+		docs string
+	}{
+		{
+			path: "config.environment.version",
+			docs: "  Docs:\n" +
+				"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md\n" +
+				"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment?accept=text/markdown\n",
+		},
+		{
+			path: "config.environment.dependencies",
+			docs: "  Docs:\n" +
+				"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment\n" +
+				"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment\n",
+		},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			var out strings.Builder
+			require.NoError(t, writeConfigFieldHelp(&out, tt.path))
+			help := out.String()
+			assert.Contains(t, help, tt.docs)
+			assert.Less(t, strings.Index(help, "  Docs:"), strings.Index(help, "  Type:"))
+		})
+	}
 
 	// Inline links would only cover one cloud, so docs links live in the Docs section.
 	for _, f := range configSchema().children {
@@ -1274,9 +1297,22 @@ func TestConfigFieldHelpListsDocsForEveryCloud(t *testing.T) {
 	}
 }
 
+func TestEnvironmentVersionHelpLinksPackagePins(t *testing.T) {
+	var out strings.Builder
+	require.NoError(t, writeConfigFieldHelp(&out, "config.environment.version"))
+	// The links hardcode the default version, so they must track it.
+	version := strings.TrimPrefix(defaultDlRuntimeImage, "CLIENT-GPU-")
+	for _, kind := range []string{"ai", "env"} {
+		assert.Contains(t, out.String(), "https://docs.databricks.com/aws/en/documents/requirements-"+kind+"-gpu-"+version+".txt")
+	}
+}
+
 func assertNoInlineDocsLinks(t *testing.T, f configField) {
 	t.Helper()
-	assert.NotContains(t, f.help, "docs.databricks.com", "%s: use the docs tag instead of an inline link", f.path)
+	// environment.version links the preinstalled-package lists, which exist only on the AWS docs site, so its help is exempt.
+	if f.path != "config.environment.version" {
+		assert.NotContains(t, f.help, "docs.databricks.com", "%s: use the docs tag instead of an inline link", f.path)
+	}
 	for _, c := range f.children {
 		assertNoInlineDocsLinks(t, c)
 	}

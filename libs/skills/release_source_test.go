@@ -143,10 +143,7 @@ func TestReleaseSourceCallerCancelIsNotUnreachable(t *testing.T) {
 	assert.NotErrorIs(t, err, ErrSourceUnreachable)
 }
 
-func TestReleaseSourceUnreachableFallbackAfterFailedLookup(t *testing.T) {
-	prev := releaseTimeout
-	releaseTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { releaseTimeout = prev })
+func TestReleaseSourceLatestReleaseLookupFailureIsUnreachable(t *testing.T) {
 	// Without a pinned ref, the release is the latest one, which is looked up.
 	// A cached compatibility manifest that tracks latest keeps the test from
 	// reading a pinned version, and so from the network.
@@ -171,7 +168,9 @@ func TestReleaseSourceUnreachableFallbackAfterFailedLookup(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			LatestSkillsReleaseRefFn = lookup
 
-			_, err := NewReleaseSource().Catalog(t.Context())
+			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+			_, err := NewReleaseSource().Catalog(ctx)
 			assert.ErrorIs(t, err, ErrSourceUnreachable)
 		})
 	}
@@ -196,18 +195,16 @@ func TestReleaseSourceReadsFallbackWhenLatestLookupFails(t *testing.T) {
 	assert.True(t, catalog.Stale)
 }
 
-func TestReleaseSourceTimeoutIsUnreachable(t *testing.T) {
-	prev := releaseTimeout
-	releaseTimeout = 50 * time.Millisecond
-	t.Cleanup(func() { releaseTimeout = prev })
-
+func TestReleaseSourceDeadlineIsUnreachable(t *testing.T) {
 	serveRelease(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		// Answer only once the client gives up, so the release source's own
-		// timeout is what ends the call.
+		// Answer only once the client gives up, so the caller's deadline is what
+		// ends the call.
 		<-r.Context().Done()
 	}))
 
-	_, err := NewReleaseSource().ReadFile(t.Context(), "alpha", "SKILL.md")
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	_, err := NewReleaseSource().ReadFile(ctx, "alpha", "SKILL.md")
 	assert.ErrorIs(t, err, ErrSourceUnreachable)
 }
 
@@ -329,4 +326,37 @@ func TestRedactUserinfo(t *testing.T) {
 	assert.Equal(t, "https://mirror.test/v1.2.3", redactUserinfo("https://user@mirror.test/v1.2.3"))
 	assert.Equal(t, "https://mirror.test/v1.2.3", redactUserinfo("https://mirror.test/v1.2.3"))
 	assert.Equal(t, "not a url\x7f", redactUserinfo("not a url\x7f"))
+}
+
+// A command that reads the catalog and then a file fetches the manifest once:
+// the file read reuses the manifest the catalog call validated.
+func TestReleaseSourceFileReadReusesTheCatalogManifest(t *testing.T) {
+	manifests := 0
+	files := http.StripPrefix("/v1.2.0/", http.FileServer(http.FS(os.DirFS("testdata/release"))))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/manifest.json") {
+			manifests++
+		}
+		files.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v1.2.0")
+
+	src := NewReleaseSource()
+	cat, err := src.Catalog(t.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, cat.Skills)
+	name := cat.Skills[0].Name
+
+	_, err = src.(releasePinner).At(cat.Version).ReadFile(t.Context(), name, "SKILL.md")
+	require.NoError(t, err)
+	_, err = src.ReadFile(t.Context(), name, "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, 1, manifests, "the catalog call fetched the manifest and the file reads reused it")
+
+	// A new source, as for the next command, reads the manifest again.
+	_, err = NewReleaseSource().ReadFile(t.Context(), name, "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, 2, manifests)
 }

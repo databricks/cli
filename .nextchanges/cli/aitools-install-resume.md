@@ -1,1 +1,0 @@
-* `databricks aitools install`, `databricks aitools update` and the automatic install now record each skill as soon as it is in place, so an install cut short continues where it stopped, and `databricks aitools uninstall` removes what it left. ([#8320](https://github.com/databricks/cli/pull/8320))

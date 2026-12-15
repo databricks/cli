@@ -1,10 +1,5 @@
 ---
 description: How to add or extend bundle deploy telemetry metrics
-globs:
-  - "libs/telemetry/**/*.go"
-  - "bundle/telemetry.go"
-  - "bundle/phases/telemetry.go"
-  - "bundle/phases/resources_metadata.go"
 paths:
   - "libs/telemetry/**/*.go"
   - "bundle/telemetry.go"
@@ -26,7 +21,7 @@ The deploy payload is declared twice: the proto in the universe repo (`proto/log
 
 1. Add the field to the relevant message in `libs/telemetry/protos/`, and populate it in `bundle/phases/telemetry.go`.
 2. Refresh the acceptance golden: `go test ./acceptance -run '^TestAccept/bundle/telemetry' -update`.
-3. Send the universe PR adding the same field to the proto, with a `compliance.data_label` annotation matching the neighbouring fields.
+3. Send the universe PR adding the same field to the proto, with a `compliance.data_label` annotation matching the neighboring fields.
 
 **RULE: Never send a resource name, path, or any other user-authored string.** Names are PII. Resource identity goes through the numeric/UUID ID lists (`resource_job_ids` and friends), and only for types that have such an ID.
 

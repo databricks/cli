@@ -1,0 +1,51 @@
+
+=== yes: what each agent got, and how to remove it
+
+>>> ptytest --raw pty.log -- [CLI] auth login --host [DATABRICKS_URL]
+--- snapshot: installed (120x40) ---
+Databricks profile name [[LOOPBACK_PROFILE]]:
+Profile [LOOPBACK_PROFILE] was successfully saved
+
+  ✦ Make your coding agents work better with Databricks
+
+  Install Databricks AI tools for Claude Code and Cursor.
+
+  Skills update automatically with each new CLI version. To update plugins, run: databricks aitools update
+  To turn off automatic installs and updates: databricks aitools auto-install disable
+
+  Install? [y/n]: y
+
+  ✓ Claude Code  databricks plugin test-ref
+  ✓ Cursor       1 skill
+  Remove anytime: databricks aitools uninstall
+--- end snapshot ---
+exit code: 0
+
+>>> cat claude-calls.log
+claude plugin --help
+claude plugin marketplace list
+claude plugin marketplace add anthropics/claude-plugins-official
+claude plugin marketplace update claude-plugins-official
+claude plugin install databricks@claude-plugins-official --scope user
+
+=== yes, and the plugin install fails: Cursor still gets its skills, and the next step finishes the install
+
+>>> ptytest -- [CLI] auth login --host [DATABRICKS_URL]
+--- snapshot: installed (120x40) ---
+Databricks profile name [[LOOPBACK_PROFILE]]:
+Profile [LOOPBACK_PROFILE] was successfully saved
+
+  ✦ Make your coding agents work better with Databricks
+
+  Install Databricks AI tools for Claude Code and Cursor.
+
+  Skills update automatically with each new CLI version. To update plugins, run: databricks aitools update
+  To turn off automatic installs and updates: databricks aitools auto-install disable
+
+  Install? [y/n]: y
+
+  ✗ Claude Code  not installed
+  ✓ Cursor       1 skill
+  To finish the install, run: databricks aitools install
+--- end snapshot ---
+exit code: 0

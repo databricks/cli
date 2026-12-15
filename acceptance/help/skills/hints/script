@@ -14,3 +14,31 @@ trace $CLI auth --help | contains.py "!databricks skills" > /dev/null
 
 # A leaf command under a mapped group shows the same footer as its group.
 trace $CLI fs ls --help | tail -n 4
+
+# A coding agent also gets the hint on stderr; a person gets only the stdout footer.
+trace CLAUDECODE=1 $CLI fs --help 2>&1 >/dev/null
+trace CLAUDECODE=1 $CLI --help 2>&1 >/dev/null
+trace $CLI fs --help 2>&1 >/dev/null
+
+# A coding agent on a group no skill covers gets the fallback line on stderr and on stdout.
+trace CLAUDECODE=1 $CLI auth --help 2>&1 >/dev/null
+trace CLAUDECODE=1 $CLI auth --help | tail -n 2
+
+# A person on the same group gets no stderr line.
+trace $CLI auth --help 2>&1 >/dev/null
+
+# An agent reading help for the skills commands already uses them, so the fallback
+# that points at skills list skips them.
+trace CLAUDECODE=1 $CLI skills --help 2>&1 >/dev/null
+trace CLAUDECODE=1 $CLI skills list --help 2>&1 >/dev/null
+
+# The fallback also skips the commands the first-use hint keeps quiet, such as version.
+trace CLAUDECODE=1 $CLI version --help 2>&1 >/dev/null
+
+# A reader that closes stdout before the CLI writes does not drop the stderr hint:
+# it prints before the help. On Unix the CLI then ends by SIGPIPE, as it does for
+# a person, and on Windows the write fails, so the exit code is not checked.
+trace CLAUDECODE=1 closed_stdout.py $CLI fs ls --help || true
+
+# air writes its own help, and its stderr hint also prints before it.
+trace CLAUDECODE=1 closed_stdout.py $CLI air --help || true

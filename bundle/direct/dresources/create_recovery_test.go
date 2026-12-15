@@ -191,7 +191,7 @@ func TestCreateRecoveryIgnoresNonTransientError(t *testing.T) {
 	assert.Equal(t, 0, s.getCount)
 }
 
-func TestCreateRecoveryStopsOnCancelledContext(t *testing.T) {
+func TestCreateRecoveryStopsOnCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	s := &featureCreateScript{t: t, creates: []any{featureTimeout}, gets: []any{featureNotFound}, onGet: cancel}
 	_, _, err := createTestFeature(t, s, ctx)

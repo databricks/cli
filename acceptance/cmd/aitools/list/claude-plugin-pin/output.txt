@@ -1,0 +1,9 @@
+
+=== version and update --check show the version Claude Code installed
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Plugin (Claude Code, global, user scope): v0.2.28
+
+>>> [CLI] aitools update --check --scope=global
+  Claude Code  databricks plugin v0.2.28 (latest skills release v0.2.62; the claude-plugins-official marketplace decides which version Claude Code installs)

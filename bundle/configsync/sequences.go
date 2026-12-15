@@ -73,7 +73,7 @@ type blockResolver struct {
 
 // newBlockResolver builds the location -> block mapping for the bundle's resources,
 // returning nil when the source cannot be re-read so callers keep their existing
-// single-block behaviour.
+// single-block behavior.
 //
 // The contributing files are parsed directly rather than reloaded through the mutator
 // pipeline, which would run the bundle's preinit script a second time.
@@ -395,7 +395,7 @@ type routeDestination struct {
 
 // scopeKey identifies the destination for index bookkeeping, so operations on one
 // block cannot shift positions recorded for another. An unrouted destination shares
-// one scope, which is the behaviour before blocks were known.
+// one scope, which is the behavior before blocks were known.
 func (d routeDestination) scopeKey() string {
 	if d.block == nil {
 		return ""
@@ -644,6 +644,14 @@ func (r *blockResolver) pathWithinBlock(block sourceBlock, change resolvedChange
 	nodes := change.path.AsSlice()
 	indices := make([]int, len(change.steps))
 	for i, step := range change.steps {
+		if _, positional := nodes[step.component].Index(); step.newElement && positional {
+			index, err := r.insertIndexWithinBlock(block, change, step)
+			if err != nil {
+				return nil, err
+			}
+			indices[i] = index
+			continue
+		}
 		if step.newElement {
 			// Keeps the [*] placeholder; the edit appends to the block's
 			// sequence.
@@ -682,6 +690,34 @@ func (r *blockResolver) pathWithinBlock(block sourceBlock, change resolvedChange
 	return result, nil
 }
 
+// insertIndexWithinBlock returns where in block a new element of a positional sequence goes:
+// at the position of the element it goes before, or at the end of the block's sequence, or -1
+// to append when the block does not write the sequence yet.
+func (r *blockResolver) insertIndexWithinBlock(block sourceBlock, change resolvedChange, step sequenceStep) (int, error) {
+	sequencePath, ok := r.sequencePathWithinBlock(block, change, step.sequencePath)
+	if !ok {
+		return 0, fmt.Errorf("%w: enclosing element has no position in %s", errAmbiguousBlock, block.file)
+	}
+	if step.before.IsValid() {
+		index, ok := r.indexWithinBlock(block, sequencePath, step.before)
+		if !ok {
+			return 0, fmt.Errorf("%w: the element a new one goes before has no position in %s", errAmbiguousBlock, block.file)
+		}
+		return index, nil
+	}
+	// The merged sequence holds the other blocks' elements after this block's, so the end of
+	// this block is not the end of the list.
+	if len(r.blocksDefiningSequence(change, step.sequencePath)) > 1 {
+		return 0, fmt.Errorf("%w: a new element at the end of a sequence several blocks write has no position in %s", errAmbiguousBlock, block.file)
+	}
+	sequence, _ := dyn.GetByPath(r.blocks[block], r.regionPath(block, sequencePath))
+	entries, ok := sequence.AsSequence()
+	if !ok {
+		return -1, nil
+	}
+	return len(entries), nil
+}
+
 // sequenceStep records a sequence element that a change path navigated through.
 // The element's index inside a physical block is only known once the block has
 // been chosen, so the merged position is kept until then.
@@ -693,6 +729,9 @@ type sequenceStep struct {
 	element      dyn.Value
 	// newElement marks an Add whose key is not in the merged sequence yet.
 	newElement bool
+	// before is the element a new element addressed by index goes before; invalid for one
+	// that goes at the end.
+	before dyn.Value
 }
 
 // scopedParent keys index bookkeeping by the sequence a path addresses, per block.

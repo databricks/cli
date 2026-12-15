@@ -1,7 +1,5 @@
 RecordRequests = true
 
-Badness = "bundle run --restart cancels the active runs before it validates --only, --params and --pipeline-params. When validation fails, the runs are cancelled and no new run starts. It should fail before cancelling anything, as pipelines already do."
-
 [[Repls]]
 Old = '/runs/\d+'
 New = '/runs/[RUN_ID]'

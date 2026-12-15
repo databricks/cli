@@ -212,7 +212,7 @@ func TestNewCacheOffWithoutPreview(t *testing.T) {
 	assert.Nil(t, NewCache(ctx), "the feature is off, so nothing is cached")
 }
 
-func TestNewCacheHonoursCacheEnabled(t *testing.T) {
+func TestNewCacheHonorsCacheEnabled(t *testing.T) {
 	ctx := newCacheTestCtx(t)
 
 	assert.Nil(t, NewCache(env.Set(ctx, "DATABRICKS_CACHE_ENABLED", "false")), "a disabled cache stores nothing")
@@ -301,13 +301,19 @@ func TestNewCachePinnedForTests(t *testing.T) {
 	assert.False(t, ok, "a pinned source's files are read again")
 }
 
-func TestCacheRejectsZeroFetchTimeAndEmptyFile(t *testing.T) {
+func TestCacheRejectsZeroFetchTime(t *testing.T) {
 	c := &Cache{dir: t.TempDir()}
 	require.Error(t, c.putCatalog(release("1.0.0")))
+}
 
-	require.NoError(t, c.writeFile("1.0.0", "alpha", "SKILL.md", nil))
-	_, ok := c.readFile("1.0.0", "alpha", "SKILL.md")
-	assert.False(t, ok, "a file a crash left empty is a miss")
+func TestCacheServesEmptyFile(t *testing.T) {
+	// A release can ship an empty file, such as __init__.py. It is a hit, so it
+	// is not fetched again on every read and still reads offline.
+	c := &Cache{dir: t.TempDir()}
+	require.NoError(t, c.writeFile("1.0.0", "alpha", "__init__.py", nil))
+	data, ok := c.readFile("1.0.0", "alpha", "__init__.py")
+	assert.True(t, ok)
+	assert.Empty(t, data)
 }
 
 func TestNewCacheWithoutCacheFolderStoresNothing(t *testing.T) {
@@ -350,4 +356,27 @@ func TestChainSameSchemaVersionGetsOneFolderPerRelease(t *testing.T) {
 	require.Len(t, entries, 2)
 	assert.Equal(t, "1.2.0", entries[0].Name())
 	assert.Equal(t, "1.3.0", entries[1].Name())
+}
+
+// With the release-layout value, a source pinned only by a base URL gets the
+// release-version subfolders and file caching, isolated by source. A pinned ref does not.
+func TestNewCacheReleaseLayoutForTests(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), pinnedCacheEnv, releaseLayoutCache)
+	plain := NewCache(ctx)
+	require.NotNil(t, plain)
+
+	mirror := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_BASE_URL", "http://localhost:8080"))
+	require.NotNil(t, mirror)
+	assert.NotEqual(t, plain.dir, mirror.dir, "a mirror never shares the published release folder")
+	require.NoError(t, mirror.writeFile("1.0.0", "alpha", "SKILL.md", []byte("body")))
+	data, ok := mirror.readFile("1.0.0", "alpha", "SKILL.md")
+	assert.True(t, ok)
+	assert.Equal(t, "body", string(data), "files are cached")
+	_, ok = plain.readFile("1.0.0", "alpha", "SKILL.md")
+	assert.False(t, ok, "a published release never serves a test mirror's files")
+
+	pinnedRef := NewCache(env.Set(ctx, "DATABRICKS_SKILLS_REF", "v1.0.0"))
+	require.NotNil(t, pinnedRef)
+	assert.NotEqual(t, plain.dir, pinnedRef.dir, "a pinned ref keeps its own folder")
+	assert.True(t, pinnedRef.pinned)
 }

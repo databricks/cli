@@ -14,7 +14,7 @@ type elementsByKey struct {
 
 func (e elementsByKey) doMap(_ dyn.Path, v dyn.Value, mergeFunc func(a, b dyn.Value) (dyn.Value, error)) (dyn.Value, error) {
 	// We know the type of this value is a sequence.
-	// For additional defence, return self if it is not.
+	// For additional defense, return self if it is not.
 	elements, ok := v.AsSequence()
 	if !ok {
 		return v, nil

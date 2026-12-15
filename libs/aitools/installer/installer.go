@@ -64,7 +64,9 @@ func stateRepoDir(state *InstallState, name string) string {
 var fetchFileFn func(ctx context.Context, ref, repoDir, skillName, filePath string) ([]byte, error) = fetchSkillFile
 
 // renamePathFn is the function used to move paths into place. Tests replace it
-// to exercise cross-device fallback paths without depending on host mounts.
+// to inject rename failures without depending on host mounts or open files.
+// Production code calls it only through renamePath, which retries while a file
+// is locked.
 var renamePathFn = os.Rename
 
 // DisplaySkillsVersion renders a skills ref for humans: a release tag drops its
@@ -454,7 +456,7 @@ func InstallSkillsForAgents(ctx context.Context, src ManifestSource, targetAgent
 		if keepModified[name] {
 			// A kept skill keeps its recorded version and files.
 			log.Warnf(ctx, "Warning: keeping %q at %s: its installed files were modified.", name, state.Skills[name])
-			failed = exposeSkill(ctx, name, agentsWithoutSkill(ctx, name, targetAgents, params), params, useSymlinksFor(params.scope, targetAgents))
+			failed = exposeSkill(ctx, name, agentsWithoutSkill(ctx, name, targetAgents, params), params, useSymlinksFor(params.scope, targetAgents), nil)
 		} else {
 			sp.Update("Installing " + name + "...")
 			var records map[string]FileRecord
@@ -707,11 +709,17 @@ type installParams struct {
 // in failed with its error; the other agents still get the skill.
 func installSkillForAgents(ctx context.Context, skillName string, meta SkillMeta, detectedAgents []*agents.Agent, params installParams) (records map[string]FileRecord, failed map[*agents.Agent]error, err error) {
 	canonicalDir := filepath.Join(params.baseDir, skillName)
+	// Told apart before the canonical copy is replaced: an agent's copy from
+	// an earlier install matches the files there now, not the new ones.
+	handPlaced := map[*agents.Agent]bool{}
+	for _, agent := range detectedAgents {
+		_, _, handPlaced[agent] = handPlacedSkill(ctx, []*agents.Agent{agent}, []string{skillName}, params, nil, nil)
+	}
 	records, err = installSkillToDir(ctx, params.ref, meta.RepoDir, meta.SourceName, canonicalDir, meta.Files)
 	if err != nil {
 		return nil, nil, err
 	}
-	return records, exposeSkill(ctx, skillName, detectedAgents, params, useSymlinksFor(params.scope, detectedAgents)), nil
+	return records, exposeSkill(ctx, skillName, detectedAgents, params, useSymlinksFor(params.scope, detectedAgents), handPlaced), nil
 }
 
 // useSymlinksFor reports whether a skill installed for targetAgents is
@@ -756,8 +764,9 @@ func agentsWithoutSkill(ctx context.Context, skillName string, targetAgents []*a
 
 // exposeSkill exposes the skill in the canonical directory to each agent, by a
 // symlink or a copy. An agent that cannot get it is logged and returned with
-// its error; the other agents still get the skill.
-func exposeSkill(ctx context.Context, skillName string, detectedAgents []*agents.Agent, params installParams, useSymlinks bool) map[*agents.Agent]error {
+// its error; the other agents still get the skill. handPlaced marks the agents
+// whose entry of skillName the CLI did not install (see handPlacedSkill).
+func exposeSkill(ctx context.Context, skillName string, detectedAgents []*agents.Agent, params installParams, useSymlinks bool, handPlaced map[*agents.Agent]bool) map[*agents.Agent]error {
 	canonicalDir := filepath.Join(params.baseDir, skillName)
 	failed := map[*agents.Agent]error{}
 
@@ -771,7 +780,7 @@ func exposeSkill(ctx context.Context, skillName string, detectedAgents []*agents
 
 		destDir := filepath.Join(agentSkillDir, skillName)
 
-		if err := backupThirdPartySkill(ctx, destDir, canonicalDir, skillName, agent.DisplayName); err != nil {
+		if err := backupThirdPartySkill(ctx, destDir, canonicalDir, skillName, agent.DisplayName, handPlaced[agent]); err != nil {
 			log.Warnf(ctx, "Failed to back up existing skill for %s: %v", agent.DisplayName, err)
 			failed[agent] = err
 			continue
@@ -817,9 +826,63 @@ func agentSkillsDirForScope(ctx context.Context, agent *agents.Agent, scope, cwd
 	return agent.SkillsDir(ctx)
 }
 
+// agentSkillsDir is a directory the CLI may have exposed skills in for an agent.
+type agentSkillsDir struct {
+	path string
+	// legacy marks a directory the agent no longer reads, where earlier CLI
+	// versions installed skills (see agents.Agent.LegacySkillsDirs).
+	legacy bool
+}
+
+// agentSkillsDirsForScope returns every directory the CLI may have exposed
+// skills in for the agent: its skills directory first, then, in the global
+// scope, the legacy ones. It is for reading and removing what the CLI
+// installed; installs write to the first only.
+func agentSkillsDirsForScope(ctx context.Context, agent *agents.Agent, scope, cwd string) []agentSkillsDir {
+	dir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
+	if err != nil {
+		return nil
+	}
+	dirs := []agentSkillsDir{{path: dir}}
+	if scope != ScopeProject {
+		for _, legacy := range agent.LegacySkillsDirs(ctx) {
+			dirs = append(dirs, agentSkillsDir{path: legacy, legacy: true})
+		}
+	}
+	return dirs
+}
+
+// removable reports whether the entry for skillName in d is ours and safe to
+// remove (see exposureRemovable). In a legacy directory only a link into the
+// canonical store counts: later updates write copies to the agent's current
+// directory and record their checksums, so a copy left in the old one no longer
+// matches and cannot be claimed.
+func (d agentSkillsDir) removable(entry, canonicalDir, skillName string, state *InstallState) bool {
+	if d.legacy {
+		if fi, err := os.Lstat(entry); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return exposureRemovable(entry, canonicalDir, skillName, state)
+}
+
+// hasExposure reports whether d has an entry for skillName that points at the
+// canonical copy or may be a copy of it. In a legacy directory only a link into
+// the store counts.
+func (d agentSkillsDir) hasExposure(skillName, canonicalDir string) bool {
+	entry := filepath.Join(d.path, skillName)
+	if d.legacy {
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return skillExposureExists(entry, canonicalDir)
+}
+
 // backupThirdPartySkill moves destDir to a temp directory if it exists and is not
 // a symlink pointing to canonicalDir. This preserves skills installed by other tools.
-func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName, agentName string) error {
+// The move of a handPlaced entry, one the CLI did not install, is a warning.
+func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName, agentName string, handPlaced bool) error {
 	_, err := os.Lstat(destDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -839,11 +902,18 @@ func backupThirdPartySkill(ctx context.Context, destDir, canonicalDir, skillName
 	}
 
 	backupDest := filepath.Join(backupDir, skillName)
-	if err := movePathWithCrossDeviceFallback(destDir, backupDest); err != nil {
+	if err := movePathWithCrossDeviceFallback(ctx, destDir, backupDest); err != nil {
 		return fmt.Errorf("failed to move existing skill: %w", err)
 	}
 
-	log.Debugf(ctx, "Existing %q for %s moved to %s", skillName, agentName, backupDest)
+	// The user's or another tool's entry is replaced by the Databricks skill
+	// from now on, so the user is told where it went. A copy of an earlier
+	// install is not theirs.
+	if handPlaced {
+		log.Warnf(ctx, "Existing %q for %s moved to %s", skillName, agentName, filepath.ToSlash(backupDest))
+	} else {
+		log.Debugf(ctx, "Existing %q for %s moved to %s", skillName, agentName, filepath.ToSlash(backupDest))
+	}
 	return nil
 }
 
@@ -937,8 +1007,8 @@ func isCopyOf(dir, canonicalDir string) bool {
 
 var errNotCopy = errors.New("not a copy")
 
-func movePathWithCrossDeviceFallback(src, dest string) error {
-	if err := renamePathFn(src, dest); err != nil {
+func movePathWithCrossDeviceFallback(ctx context.Context, src, dest string) error {
+	if err := renamePath(ctx, src, dest); err != nil {
 		if !isCrossDeviceRenameError(err) {
 			return err
 		}
@@ -979,8 +1049,11 @@ func installSkillToDir(ctx context.Context, ref, repoDir, skillName, destDir str
 	}
 	cleanupTmp := true
 	defer func() {
-		if cleanupTmp {
-			_ = os.RemoveAll(tmpDir)
+		if !cleanupTmp {
+			return
+		}
+		if err := removeAllRetried(ctx, tmpDir); err != nil {
+			log.Warnf(ctx, "Failed to remove the temporary skill directory %s: %v", tmpDir, err)
 		}
 	}()
 
@@ -1020,14 +1093,17 @@ func installSkillToDir(ctx context.Context, ref, repoDir, skillName, destDir str
 		return nil, err
 	}
 
-	if err := replaceDir(destDir, tmpDir); err != nil {
+	if err := replaceDir(ctx, destDir, tmpDir); err != nil {
 		return nil, err
 	}
 	cleanupTmp = false
 	return records, nil
 }
 
-func replaceDir(destDir, tmpDir string) error {
+// replaceDir swaps tmpDir into destDir. An existing destDir is moved aside
+// first and restored if the swap fails. A failed move aside or swap is a
+// *MoveIntoPlaceError.
+func replaceDir(ctx context.Context, destDir, tmpDir string) error {
 	parentDir := filepath.Dir(destDir)
 	base := filepath.Base(destDir)
 
@@ -1040,25 +1116,29 @@ func replaceDir(destDir, tmpDir string) error {
 			return fmt.Errorf("failed to create backup directory: %w", mkErr)
 		}
 		backupDest = filepath.Join(backupParent, base)
-		if err := renamePathFn(destDir, backupDest); err != nil {
+		if err := renamePath(ctx, destDir, backupDest); err != nil {
 			_ = os.RemoveAll(backupParent)
-			return fmt.Errorf("failed to move existing skill aside: %w", err)
+			return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move existing skill aside: %w", err)}
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("failed to inspect existing skill: %w", err)
 	}
 
-	if err := renamePathFn(tmpDir, destDir); err != nil {
+	if err := renamePath(ctx, tmpDir, destDir); err != nil {
 		if backupDest != "" {
-			if restoreErr := renamePathFn(backupDest, destDir); restoreErr != nil {
-				return fmt.Errorf("failed to move skill into place: %w (also failed to restore existing skill: %v)", err, restoreErr) //nolint:errorlint // only the primary error belongs in the chain
+			if restoreErr := renamePath(ctx, backupDest, destDir); restoreErr != nil {
+				return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w (also failed to restore existing skill: %v)", err, restoreErr)} //nolint:errorlint // only the primary error belongs in the chain
 			}
+			// The existing skill is back in destDir; its backup directory is empty.
+			_ = os.RemoveAll(backupParent)
 		}
-		return fmt.Errorf("failed to move skill into place: %w", err)
+		return &MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", err)}
 	}
 
 	if backupParent != "" {
-		_ = os.RemoveAll(backupParent)
+		if err := removeAllRetried(ctx, backupParent); err != nil {
+			log.Warnf(ctx, "Failed to remove the previous version of the skill at %s: %v", backupParent, err)
+		}
 	}
 	return nil
 }

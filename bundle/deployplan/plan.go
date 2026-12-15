@@ -145,9 +145,12 @@ type PlanEntry struct {
 	//   - an UpdateWithID that only follows a parent's rename (or a rename found by the plan):
 	//     the backend already moved the resource, so applying it records the state under the
 	//     ID IDFromState gives it. It is left out of the textual plan and counted as unchanged.
-	//   - an Update of an otherwise unchanged resource whose state lacks its internal ID (recorded
-	//     before the ID was, or by bind): applying it records the ID from the remote state. It is
-	//     likewise left out of the textual plan and counted as unchanged.
+	//   - an Update of an otherwise unchanged resource whose state lacks its internal ID (written by
+	//     an older CLI, or by a migration that could not read the resource), or holds the one of an
+	//     object since replaced at the same ID outside the bundle (only for an internal ID the plan
+	//     does not use to find a renamed resource, such as a postgres project's uid): applying it
+	//     records the ID from the remote state. It is likewise left out of the textual plan and
+	//     counted as unchanged.
 	StateOnly   bool                     `json:"state_only,omitempty"`
 	NewState    *structvar.StructVarJSON `json:"new_state,omitempty"`
 	RemoteState any                      `json:"remote_state,omitempty"`
@@ -316,9 +319,13 @@ func (p *Plan) ReadUnlockEntry(resourceKey string) {
 	p.lockmap.RUnlock(resourceKey)
 }
 
-// ResolveSelectors maps each --select selector to its plan key ("resources.type.name")
-// against resourceKeys of that same form. A selector is a qualified "type.name" or an
-// unqualified "name"; it errors on no match or, when unqualified, more than one.
+// ResolveSelectors maps each --select selector to its plan keys ("resources.type.name")
+// against resourceKeys of that same form. A selector is a qualified "type.name", an
+// unqualified "name", or a pattern containing "*" (see matchSelectorPattern); it errors
+// on no match or, when an unqualified name, more than one. A selector containing "*" is
+// always a pattern, whatever keys exist: "*" matches a literal "*" in a key like any
+// other character, so "jobs.*" selects every job, one keyed "*" included. Each plan key
+// is returned once, in the order of the first selector that selects it.
 // Duplicate resourceKeys (a resource present in both config and state) collapse, so an
 // unqualified selector is never falsely ambiguous against itself.
 func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]string, error) {
@@ -347,27 +354,79 @@ func ResolveSelectors(resourceKeys iter.Seq[string], selectors []string) ([]stri
 	}
 
 	resolved := make([]string, 0, len(selectors))
+	seen := map[string]bool{}
 	for _, s := range selectors {
-		var qualified string
-		if strings.Contains(s, ".") {
+		var matches []string
+		if strings.Contains(s, "*") {
+			for qualified := range known {
+				if matchSelectorPattern(s, qualified) {
+					matches = append(matches, qualified)
+				}
+			}
+			if len(matches) == 0 {
+				return nil, fmt.Errorf("no resources match %s", s)
+			}
+			slices.Sort(matches)
+		} else if strings.Contains(s, ".") {
 			if _, ok := known[s]; !ok {
 				return nil, fmt.Errorf("no such resource: %s", s)
 			}
-			qualified = s
+			matches = []string{s}
 		} else {
-			switch matches := byName[s]; len(matches) {
-			case 0:
+			matches = byName[s]
+			if len(matches) == 0 {
 				return nil, fmt.Errorf("no such resource: %s", s)
-			case 1:
-				qualified = matches[0]
-			default:
+			}
+			if len(matches) > 1 {
 				slices.Sort(matches)
 				return nil, fmt.Errorf("ambiguous resource: %s (can resolve to %s); use a qualified name to disambiguate", s, strings.Join(matches, ", "))
 			}
 		}
-		resolved = append(resolved, "resources."+qualified)
+		for _, qualified := range matches {
+			if !seen[qualified] {
+				seen[qualified] = true
+				resolved = append(resolved, "resources."+qualified)
+			}
+		}
 	}
 	return resolved, nil
+}
+
+// matchSelectorPattern reports whether a --select pattern matches a qualified
+// "type.name". "*" matches any run of characters within a type or a name, never the
+// "." between them. A pattern with a dot is matched against "type.name" (e.g. "jobs.*",
+// "jobs.etl_*", "*.etl_*"); one without a dot against the name alone, across all
+// types (e.g. "etl_*" matches both jobs.etl_daily and pipelines.etl_raw).
+func matchSelectorPattern(pattern, qualified string) bool {
+	typePattern, namePattern, qualifiedPattern := strings.Cut(pattern, ".")
+	typeName, name, _ := strings.Cut(qualified, ".")
+	if !qualifiedPattern {
+		return matchStar(pattern, name)
+	}
+	return matchStar(typePattern, typeName) && matchStar(namePattern, name)
+}
+
+// matchStar reports whether s matches pattern, where "*" matches any run of
+// characters (including none) and every other character matches itself.
+func matchStar(pattern, s string) bool {
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == s
+	}
+	first, last := parts[0], parts[len(parts)-1]
+	if len(s) < len(first)+len(last) || !strings.HasPrefix(s, first) || !strings.HasSuffix(s, last) {
+		return false
+	}
+	// Leftmost match of each middle part is optimal: it leaves the most room for the rest.
+	rest := s[len(first) : len(s)-len(last)]
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(rest, part)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+len(part):]
+	}
+	return true
 }
 
 // FilterToSelected reduces the plan to the resources named in selected (resolved via

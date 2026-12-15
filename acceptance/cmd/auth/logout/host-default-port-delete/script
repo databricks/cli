@@ -1,0 +1,22 @@
+sethome "./home"
+
+# "prod" is the default profile. Logging out by host must still pick the
+# profile spelled like the host, not the default, since --delete removes it.
+cat > "./home/.databrickscfg" <<'ENDCFG'
+[__settings__]
+default_profile = prod
+
+[prod]
+host = https://h.test
+auth_type = databricks-cli
+
+[dev]
+host = https://h.test:443
+auth_type = databricks-cli
+ENDCFG
+
+title "Logout by the host with the default port"
+trace $CLI auth logout https://h.test:443 --delete --auto-approve
+
+title "Config after logout: dev removed, prod kept"
+cat "./home/.databrickscfg"

@@ -31,13 +31,14 @@ func pinnedSource(ctx context.Context) bool {
 // A command that reads files calls Catalog first and then ReadFile on the
 // source Resolve returned, so it reads at the release of the catalog it served.
 //
-// On a context from WithRecord, the source records what it reads into the Record.
+// On a context from WithRecord, the source records what it reads into the Record. Its skill names are recorded
+// only when they are published: a folder's, or a pinned ref's or mirror's, are the user's own.
 func Resolve(ctx context.Context) (Source, error) {
 	dir := env.Get(ctx, dirEnv)
 	if dir != "" {
-		return record(ctx, NewFSSource(os.DirFS(dir), filepath.ToSlash(dir)), OriginFolder), nil
+		return record(ctx, NewFSSource(os.DirFS(dir), filepath.ToSlash(dir)), OriginFolder, false), nil
 	}
-	return record(ctx, NewChain(NewReleaseSource(), NewCache(ctx), bundledFallback(ctx)), OriginLive), nil
+	return record(ctx, NewChain(NewReleaseSource(), NewCache(ctx), bundledFallback(ctx)), OriginLive, !pinnedSource(ctx)), nil
 }
 
 // bundledFallback is the bundled copy, or a source with nothing in it when the

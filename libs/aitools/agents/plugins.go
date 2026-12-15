@@ -59,6 +59,32 @@ type pluginInstall struct {
 type PluginInstall struct {
 	Marketplace string
 	Scope       string
+	// Version is the version the agent's manifest records for the install, ""
+	// when unversioned.
+	Version string
+	// ProjectPath is the project a project or local scope install applies to,
+	// as the manifest records it; "" for a machine-wide install.
+	ProjectPath string
+}
+
+// IsForProject reports whether the install is a project or local one recorded
+// for the project at dir itself, not for a project dir is nested in. Two
+// spellings of one directory (a symlink, a different case on a
+// case-insensitive file system) count as the same project.
+func (p PluginInstall) IsForProject(dir string) bool {
+	if p.ProjectPath == "" {
+		return false
+	}
+	root, dir := resolvePath(p.ProjectPath), resolvePath(dir)
+	if root == dir {
+		return true
+	}
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return false
+	}
+	dirInfo, err := os.Stat(dir)
+	return err == nil && os.SameFile(rootInfo, dirInfo)
 }
 
 // appliesTo reports whether the agent loads this install when run in cwd:
@@ -203,7 +229,7 @@ func (a *Agent) databricksPluginInstalls(ctx context.Context, keep func(pluginIn
 	var out []PluginInstall
 	for _, install := range installs {
 		if keep(install) {
-			out = append(out, PluginInstall{Marketplace: install.Marketplace, Scope: install.Scope})
+			out = append(out, PluginInstall{Marketplace: install.Marketplace, Scope: install.Scope, Version: install.Version, ProjectPath: install.ProjectPath})
 		}
 	}
 	return out, nil
