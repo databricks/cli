@@ -20,7 +20,7 @@ func RouteVariablePauseStatus(target string, fieldChanges []FieldChange, preReso
 	docs := sourceDocs{}
 	for i := range fieldChanges {
 		fc := &fieldChanges[i]
-		if fc.Change.Operation != OperationReplace {
+		if fc.Change.Operation != OperationReplace && fc.Change.Operation != OperationAdd {
 			continue
 		}
 		node, path, ok := jobPauseStatusPath(fc.originalPath)
@@ -36,7 +36,7 @@ func RouteVariablePauseStatus(target string, fieldChanges []FieldChange, preReso
 		}
 		file := closestLocation(unselected, override)
 		writePath := targetPrefixedPath(target, (*structpath.PatternNode)(node))
-		if file == "" || docs.addSkipReason(file, writePath, "") != "" {
+		if file == "" || !writesTarget(docs, file, target) || docs.addSkipReason(file, writePath, "") != "" {
 			continue
 		}
 		change := *fc.Change
@@ -76,4 +76,15 @@ func closestLocation(config dyn.Value, path dyn.Path) string {
 		}
 	}
 	return ""
+}
+
+// writesTarget reports whether file itself writes targets.<target>, not a legacy
+// environments.<target> that loading renames.
+func writesTarget(docs sourceDocs, file, target string) bool {
+	doc := docs.doc(file)
+	if doc == nil {
+		return false
+	}
+	key, _ := keyWrittenAt(doc.Content[0], structpath.NewPatternStringKey(structpath.NewPatternStringKey(nil, "targets"), target).String())
+	return key
 }
