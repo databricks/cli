@@ -243,10 +243,20 @@ func TestAskEscapesControlCharactersInQuestion(t *testing.T) {
 		colored bool
 	}{
 		// As when a line prompt is asked: the CLI's own styling is kept.
-		{"color terminal", TestOptions{PromptSupported: true}, true},
+		{
+			name:    "color terminal",
+			opts:    TestOptions{PromptSupported: true},
+			colored: true,
+		},
 		// Without color the styling is removed rather than shown as text.
-		{"no color", TestOptions{PromptSupported: true, NoColor: true}, false},
-		{"stderr redirected", TestOptions{StdinTTY: true, StdoutTTY: true}, false},
+		{
+			name: "no color",
+			opts: TestOptions{PromptSupported: true, NoColor: true},
+		},
+		{
+			name: "stderr redirected",
+			opts: TestOptions{StdinTTY: true, StdoutTTY: true},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stderr bytes.Buffer

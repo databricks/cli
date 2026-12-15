@@ -35,10 +35,21 @@ func TestRunStepShowsOutputOnFailure(t *testing.T) {
 		output string
 	}{
 		// On a terminal with color the captured output is printed as is.
-		{"color terminal", cmdio.TestOptions{StderrTTY: true}, "line to stdout\nline to stderr\rprogress\x1b[K\n"},
+		{
+			name:   "color terminal",
+			opts:   cmdio.TestOptions{StderrTTY: true},
+			output: "line to stdout\nline to stderr\rprogress\x1b[K\n",
+		},
 		// Without color (NO_COLOR, or stderr redirected), escape sequences are removed.
-		{"no color", cmdio.TestOptions{StderrTTY: true, NoColor: true}, "line to stdout\nline to stderr\rprogress\n"},
-		{"redirected", cmdio.TestOptions{}, "line to stdout\nline to stderr\rprogress\n"},
+		{
+			name:   "no color",
+			opts:   cmdio.TestOptions{StderrTTY: true, NoColor: true},
+			output: "line to stdout\nline to stderr\rprogress\n",
+		},
+		{
+			name:   "redirected",
+			output: "line to stdout\nline to stderr\rprogress\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var w bytes.Buffer

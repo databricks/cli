@@ -65,10 +65,20 @@ func TestLogRawStringWritesAsIs(t *testing.T) {
 		colored bool
 	}{
 		// On a terminal with color it is passed through.
-		{"color terminal", cmdio.TestOptions{StderrTTY: true}, true},
+		{
+			name:    "color terminal",
+			opts:    cmdio.TestOptions{StderrTTY: true},
+			colored: true,
+		},
 		// Without color, its escape sequences are removed, as LogString does.
-		{"no color", cmdio.TestOptions{StderrTTY: true, NoColor: true}, false},
-		{"stderr redirected", cmdio.TestOptions{StdoutTTY: true}, false},
+		{
+			name: "no color",
+			opts: cmdio.TestOptions{StderrTTY: true, NoColor: true},
+		},
+		{
+			name: "stderr redirected",
+			opts: cmdio.TestOptions{StdoutTTY: true},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stderr bytes.Buffer
