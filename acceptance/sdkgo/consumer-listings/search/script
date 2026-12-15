@@ -1,7 +1,7 @@
 # A listing of the catalog, in any case.
 trace $CLI consumer-listings search WEATHER
-# "es" matches one listing of the catalog and the two published listings that the test
-# created.
+# "es" matches one listing of the catalog and the listings that the test created, of which
+# search leaves out the draft.
 trace $CLI consumer-listings search es --is-free
 trace $CLI consumer-listings search es --is-private-exchange
 # One listing per page, so the second request carries the page token, and --limit stops

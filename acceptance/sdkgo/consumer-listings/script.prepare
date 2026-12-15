@@ -22,5 +22,5 @@ batch_listing_ids() {
 # and a draft, which no consumer sees.
 OCEAN_ID=$(create_listing 'Ocean Temperatures' PUBLISHED PUBLIC FREE)
 PRICES_ID=$(create_listing 'Partner Prices' PUBLISHED PRIVATE PAID)
-DRAFT_ID=$(create_listing 'Store Openings' DRAFT PUBLIC FREE)
+DRAFT_ID=$(create_listing 'Store Closures' DRAFT PUBLIC FREE)
 rm -f "$OUT_REQUESTS"
