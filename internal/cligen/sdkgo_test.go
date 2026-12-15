@@ -942,10 +942,10 @@ func TestPlanReasonsOfALongRunningOperation(t *testing.T) {
 			name: "a flag of another Go type",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
-				fields["size"].Int64 = true
+				fields["size"].Type = sdkgo.JSONTypeNumber
 			},
 			classic: "request field size has type int in the classic SDK " +
-				"and int64 in sdk-go",
+				"and float64 in sdk-go",
 		},
 	}
 	for _, tc := range testCases {
