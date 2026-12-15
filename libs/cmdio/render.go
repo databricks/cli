@@ -182,12 +182,11 @@ type defaultRenderer struct {
 }
 
 func (d defaultRenderer) renderJson(ctx context.Context, w writeFlusher) error {
-	c := fromContext(ctx)
 	v, err := sortedKeys(ctx, d.t)
 	if err != nil {
 		return err
 	}
-	pretty, err := marshalJSON(v, c.capabilities.SupportsStdoutColor())
+	pretty, err := marshalJSON(v, colorEnabled(ctx))
 	if err != nil {
 		return err
 	}
@@ -507,7 +506,11 @@ func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostic
 	warningT := template.Must(template.New("warning").Funcs(fm).Parse(warningTemplate))
 	recommendationT := template.Must(template.New("recommendation").Funcs(fm).Parse(recommendationTemplate))
 
-	// Print errors and warnings.
+	// Print errors and warnings. Each diagnostic is rendered into a buffer and
+	// written in one call: the template writes piece by piece, and resources
+	// deployed in parallel print progress lines to the same stream, which could
+	// otherwise land in the middle of a diagnostic.
+	w := newBufferedFlusher(out)
 	for _, d := range diags {
 		var t *template.Template
 		switch d.Severity {
@@ -520,9 +523,12 @@ func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostic
 		}
 
 		// Render the diagnostic with the appropriate template.
-		err := t.Execute(out, d)
+		err := t.Execute(w, d)
 		if err != nil {
 			return fmt.Errorf("failed to render template: %w", err)
+		}
+		if err := w.Flush(); err != nil {
+			return fmt.Errorf("failed to write diagnostic: %w", err)
 		}
 	}
 

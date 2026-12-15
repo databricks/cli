@@ -1,0 +1,40 @@
+# `ssh setup --name <alias>` writes a host block whose name differs from the cluster ID,
+# while the ProxyCommand pins the server's host key under the cluster ID. Only the
+# HostKeyAlias line in the block makes OpenSSH look the key up under the pinned name, so
+# drive a real ssh client through the generated block instead of `ssh connect`, whose host
+# is always the session ID.
+#
+# The test server backs the /ssh websocket with a real sshd; skip when sshd is absent.
+if [ -z "$(command -v sshd || ls /usr/sbin/sshd /usr/local/sbin/sshd /sbin/sshd 2>/dev/null)" ]; then
+  echo "SKIP_TEST sshd (openssh-server) not installed"
+  exit 0
+fi
+
+sethome "./home"
+
+# No release artifacts locally and they're never executed; stand in placeholder archives.
+mkdir -p releases
+fake_release releases/databricks_cli_linux_amd64.zip
+fake_release releases/databricks_cli_linux_arm64.zip
+
+# The command echoes the whole host config, whose paths are absolute; keep it out of the output.
+$CLI ssh setup --name=my-alias --cluster=$TEST_DEFAULT_CLUSTER_ID &>LOG.setup
+HOST_CONFIG="$HOME/.databricks/ssh-tunnel-configs/my-alias"
+
+title "The host block is named after the alias and pins the key under the cluster ID"
+grep -E '^ *(Host|StrictHostKeyChecking|HostKeyAlias) ' "$HOST_CONFIG"
+
+# `ssh setup` has no --releases-dir, so the ProxyCommand would download the release over
+# the network. Point it at the stand-in archives instead; nothing else changes.
+update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --releases-dir=$PWD/releases "
+
+# OpenSSH reads ~/.ssh/config from the passwd home, not $HOME, so pass the config sethome
+# isolated. The block logs in as root, which a non-root sshd cannot serve, so -l overrides
+# User with the user the test server's sshd runs as (the one /metadata reports).
+title "ssh my-alias runs the remote command through the generated block"
+ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" >out.connect.txt 2>LOG.connect
+
+title "Without HostKeyAlias, strict checking rejects the key pinned under the cluster ID"
+update_file.py "$HOST_CONFIG" $'    HostKeyAlias '"$TEST_DEFAULT_CLUSTER_ID"$'\n' ""
+musterr ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" &>LOG.no-alias
+grep -o "Host key verification failed." LOG.no-alias

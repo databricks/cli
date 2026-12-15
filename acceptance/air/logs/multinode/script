@@ -1,0 +1,5 @@
+title "logs (multinode snapshot)"
+trace $CLI air logs 123
+
+title "logs with --tail (multinode snapshot)"
+trace $CLI air logs 123 --tail 1

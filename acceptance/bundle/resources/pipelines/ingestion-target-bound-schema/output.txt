@@ -1,0 +1,145 @@
+
+>>> [CLI] schemas create workday_raw main
+{
+  "full_name": "main.workday_raw"
+}
+
+=== Deploy the ingestion pipeline while the schema is not in the bundle
+
+>>> [CLI] bundle deploy -t dev
+Bundle "ingestion-target-bound-schema" path: /Workspace/Users/[USERNAME]/.bundle/ingestion-target-bound-schema/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/ingestion-target-bound-schema/dev/files...
+Created pipelines.report_ingestion
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //pipelines
+{
+  "method": "POST",
+  "target": "workday_raw",
+  "destination_schema": "workday_raw"
+}
+
+=== Add the existing schema to the bundle and bind it
+
+>>> [CLI] bundle deployment bind -t dev raw main.workday_raw --auto-approve
+Successfully bound schema with an id 'main.workday_raw'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle plan -t dev -o json
+{
+  "plan_version": [PLAN_VERSION],
+  "cli_version": "[CLI_VERSION]",
+  "lineage": "[UUID][0]",
+  "serial": 3,
+  "plan": {
+    "resources.pipelines.report_ingestion": {
+      "depends_on": [
+        {
+          "node": "resources.schemas.raw",
+          "label": "${resources.schemas.raw.name}"
+        }
+      ],
+      "action": "update",
+      "new_state": {
+        "value": {
+          "catalog": "main",
+          "channel": "CURRENT",
+          "deployment": {
+            "kind": "BUNDLE",
+            "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/ingestion-target-bound-schema/dev/state/metadata.json"
+          },
+          "development": true,
+          "edition": "ADVANCED",
+          "ingestion_definition": {
+            "connection_name": "my_workday_connection",
+            "objects": [
+              {
+                "report": {
+                  "destination_catalog": "main",
+                  "destination_schema": "workday_raw",
+                  "destination_table": "workers",
+                  "source_url": "https://example.test/report"
+                }
+              }
+            ]
+          },
+          "name": "[dev [USERNAME]] report-ingestion",
+          "tags": {
+            "dev": "[USERNAME]"
+          },
+          "target": "dev_[USERNAME]_workday_raw"
+        }
+      },
+      "changes": {
+        "ingestion_definition.data_staging_options": {
+          "action": "skip",
+          "reason": "backend_default",
+          "remote": {
+            "catalog_name": "main",
+            "schema_name": "",
+            "volume_name": "__databricks_ingestion_gateway_staging_data-[UUID][1]"
+          }
+        },
+        "target": {
+          "action": "update",
+          "old": "workday_raw",
+          "new": "dev_[USERNAME]_workday_raw",
+          "remote": "workday_raw"
+        }
+      }
+    },
+    "resources.schemas.raw": {
+      "action": "update",
+      "new_state": {
+        "value": {
+          "catalog_name": "main",
+          "comment": "managed by the bundle",
+          "name": "dev_[USERNAME]_workday_raw"
+        }
+      },
+      "changes": {
+        "comment": {
+          "action": "update",
+          "old": "managed by the bundle",
+          "new": "managed by the bundle"
+        },
+        "name": {
+          "action": "skip",
+          "reason": "id_changes",
+          "old": "dev_[USERNAME]_workday_raw",
+          "new": "dev_[USERNAME]_workday_raw",
+          "remote": "workday_raw"
+        },
+        "schema_id": {
+          "action": "skip",
+          "reason": "internal_id",
+          "old": "[UUID][2]",
+          "remote": "[UUID][2]"
+        }
+      }
+    }
+  }
+}
+
+>>> [CLI] bundle deploy -t dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/ingestion-target-bound-schema/dev/files...
+Updated pipelines.report_ingestion
+Updated schemas.raw
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //pipelines
+{
+  "method": "PUT",
+  "target": "dev_[USERNAME]_workday_raw",
+  "destination_schema": "workday_raw"
+}
+
+>>> [CLI] schemas get main.workday_raw
+{
+  "full_name": "main.workday_raw"
+}
+
+>>> musterr [CLI] schemas get main.dev_[USERNAME]_workday_raw
+Error: Schema 'main.dev_[USERNAME]_workday_raw' does not exist.

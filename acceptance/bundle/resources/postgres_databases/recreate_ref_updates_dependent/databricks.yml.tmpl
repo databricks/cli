@@ -1,0 +1,39 @@
+bundle:
+  name: recreate-ref-update-$UNIQUE_NAME
+
+sync:
+  paths: []
+
+# A reference to an output field of a resource being recreated is unknown at plan time (a
+# recreate does not preserve the id), so the dependent diffs its saved value against the
+# "${...}" placeholder and plans a change. The deploy keeps that action even when the
+# reference resolves to the same value: the recreated resource is a new object.
+#
+# Changing postgres_role recreates the role (the backend rejects the field in the update
+# mask; see postgres_roles/recreate-postgres-role) with the same role_id and name.
+# my_database.role references the name, so my_database is updated to the new role.
+resources:
+  postgres_projects:
+    my_project:
+      project_id: test-pg-proj-$UNIQUE_NAME
+      display_name: My project
+      pg_version: 16
+
+  postgres_branches:
+    my_branch:
+      parent: ${resources.postgres_projects.my_project.name}
+      branch_id: main
+      no_expiry: true
+
+  postgres_roles:
+    my_role:
+      parent: ${resources.postgres_branches.my_branch.name}
+      role_id: app-owner
+      postgres_role: app_role
+
+  postgres_databases:
+    my_database:
+      database_id: my-db
+      parent: ${resources.postgres_branches.my_branch.name}
+      postgres_database: mydb
+      role: ${resources.postgres_roles.my_role.name}

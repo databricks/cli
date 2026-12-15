@@ -1,0 +1,34 @@
+bundle:
+  name: test-bundle
+
+variables:
+  prefix:
+    default: ""
+
+presets:
+  name_prefix: ${var.prefix}
+
+resources:
+  jobs:
+    my_job:
+      name: qc
+  schemas:
+    my_schema:
+      catalog_name: my_catalog
+      name: qc
+  registered_models:
+    my_model:
+      catalog_name: my_catalog
+      schema_name: my_schema
+      name: qc
+  model_serving_endpoints:
+    my_endpoint:
+      name: qc
+
+targets:
+  default:
+    default: true
+
+  short_name:
+    presets:
+      name_prefix: ${workspace.current_user.short_name}_

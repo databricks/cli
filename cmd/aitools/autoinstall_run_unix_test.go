@@ -140,7 +140,8 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, helper.Start())
 
-	output := waitForOutput(t, stderr, cursorQuestion)
+	// The card is styled for the helper's terminal; the question line is not.
+	output := waitForOutput(t, stderr, installQuestion)
 	// Ctrl+C does not wait for the config that the login uploads with, which
 	// resolves while the question waits, so the signal is sent once it has.
 	if resolved := "finished resolving profile test to upload with"; !strings.Contains(output, resolved) {
@@ -210,7 +211,7 @@ func TestAutoInstallEndsByTheSignal(t *testing.T) {
 
 			state, err := autoinstall.Load(t.Context())
 			require.NoError(t, err)
-			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, Consented: true, ID: "treatment-machine"}, state)
+			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 		})
 	}
 }

@@ -1,0 +1,17 @@
+# The fs commands retry their reads themselves (retry.With), so the transport leaves those reads
+# to them, and a body cut halfway must still be retried there.
+DBFS="dbfs:/tmp/fs-read-cut-retried-${UNIQUE_NAME}"
+
+cleanup() {
+  $CLI fs rm -r ${DBFS} 2> LOG.cleanup || true
+}
+trap cleanup EXIT
+
+$CLI fs mkdir ${DBFS}
+$CLI fs cp hello.txt ${DBFS}/hello.txt > LOG.cp
+rm -f "$OUT_REQUESTS"
+
+title "A list whose body is cut halfway is retried"
+fault.py "GET /api/2.0/dbfs/list" truncate 0 1
+trace $CLI fs ls ${DBFS}
+trace print_requests.py --get //dbfs/list --del-field headers --del-field q --oneline

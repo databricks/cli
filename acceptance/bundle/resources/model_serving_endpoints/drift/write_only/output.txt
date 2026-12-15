@@ -2,6 +2,7 @@
 === Initial deployment
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created model_serving_endpoints.endpoint1
 Files: 1 uploaded, 0 deleted

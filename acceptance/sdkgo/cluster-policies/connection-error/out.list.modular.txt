@@ -1,0 +1,4 @@
+
+>>> musterr [CLI] cluster-policies list
+Warn: [hostmetadata] failed to fetch host metadata for [DATABRICKS_URL], will skip for 1m0s
+Error: Get "[DATABRICKS_URL]/api/2.0/policies/clusters/list": http: server gave HTTP response to HTTPS client

@@ -113,25 +113,6 @@ func TestCapabilities_SupportsColor(t *testing.T) {
 	}
 }
 
-func TestCapabilities_SupportsStreamColor(t *testing.T) {
-	tests := []struct {
-		name           string
-		caps           Capabilities
-		stdout, stderr bool
-	}{
-		{"both TTYs", withEnv(Capabilities{stdoutIsTTY: true, stderrIsTTY: true}, "TERM=xterm"), true, true},
-		{"NO_COLOR", withEnv(Capabilities{stdoutIsTTY: true, stderrIsTTY: true}, "TERM=xterm", "NO_COLOR=1"), false, false},
-		{"only stdout TTY", withEnv(Capabilities{stdoutIsTTY: true}, "TERM=xterm"), true, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.stdout, tt.caps.SupportsStdoutColor())
-			assert.Equal(t, tt.stderr, tt.caps.SupportsStderrColor())
-		})
-	}
-}
-
 func TestCapabilities_InteractiveMode(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -160,35 +141,38 @@ func TestNewTestIOWithMapsStreamsToCapabilities(t *testing.T) {
 		opts          TestOptions
 		wantPrompt    bool
 		wantStdoutTTY bool
-		wantStdout    bool
-		wantStderr    bool
+		wantStderrTTY bool
+		wantColor     bool
 	}{
 		{
-			name: "zero value is three pipes",
+			name:      "zero value is three pipes",
+			wantColor: true,
 		},
 		{
 			name:          "all terminals",
 			opts:          TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true},
 			wantPrompt:    true,
 			wantStdoutTTY: true,
-			wantStdout:    true,
-			wantStderr:    true,
+			wantStderrTTY: true,
+			wantColor:     true,
 		},
 		{
 			name:          "all terminals, NoColor",
 			opts:          TestOptions{StdinTTY: true, StdoutTTY: true, StderrTTY: true, NoColor: true},
 			wantPrompt:    true,
 			wantStdoutTTY: true,
+			wantStderrTTY: true,
 		},
 		{
 			name:          "stdout terminal only",
 			opts:          TestOptions{StdoutTTY: true},
 			wantStdoutTTY: true,
-			wantStdout:    true,
+			wantColor:     true,
 		},
 		{
-			name: "stderr terminal only, color off",
-			opts: TestOptions{StderrTTY: true, NoColor: true},
+			name:          "stderr terminal only, color off",
+			opts:          TestOptions{StderrTTY: true, NoColor: true},
+			wantStderrTTY: true,
 		},
 	}
 	for _, tc := range tests {
@@ -196,8 +180,8 @@ func TestNewTestIOWithMapsStreamsToCapabilities(t *testing.T) {
 			c := NewTestIOWith(nil, nil, nil, tc.opts).capabilities
 			assert.Equal(t, tc.wantPrompt, c.SupportsPrompt(), "SupportsPrompt")
 			assert.Equal(t, tc.wantStdoutTTY, c.stdoutIsTTY, "stdout is a terminal")
-			assert.Equal(t, tc.wantStdout, c.SupportsStdoutColor(), "SupportsStdoutColor")
-			assert.Equal(t, tc.wantStderr, c.SupportsStderrColor(), "SupportsStderrColor")
+			assert.Equal(t, tc.wantStderrTTY, c.stderrIsTTY, "stderr is a terminal")
+			assert.Equal(t, tc.wantColor, c.termColor, "terminal streams are colored")
 		})
 	}
 }

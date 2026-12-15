@@ -18,8 +18,10 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Postgres Project
+      URL:  (not deployed)
 
 >>> [CLI] bundle deploy
+Bundle "deploy-postgres-single-project-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-single-project-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/deploy-postgres-single-project-[UNIQUE_NAME]/default/files...
 Created postgres_projects.my_project
 Files: 0 uploaded, 0 deleted
@@ -58,6 +60,7 @@ Resources:
   Postgres projects:
     my_project:
       Name: Test Postgres Project
+      URL:  [DATABRICKS_URL]/lakebase/projects/[UUID]
 
 >>> print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get //postgres ^//workspace-files/ ^//workspace/ ^//telemetry-ext ^//operations/
 

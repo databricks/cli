@@ -1,0 +1,15 @@
+trace $CLI bundle deploy
+foo_id="$(read_id.py foo)"
+bar_id="$(read_id.py bar)"
+
+# Both jobs drift remotely, but only foo is selected, so only its change is counted.
+edit_resource.py jobs $foo_id <<EOF
+r["name"] = "foo renamed remotely"
+EOF
+edit_resource.py jobs $bar_id <<EOF
+r["name"] = "bar renamed remotely"
+EOF
+
+trace $CLI bundle config-remote-sync --select-ids "jobs:$foo_id"
+
+trace print_telemetry_events '.bundle_config_remote_sync_event | select(. != null) | {changes_total, replace_count, resource_changes, files_changed_count, selected_resource_ids}'

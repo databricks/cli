@@ -1,0 +1,1 @@
+* `databricks auth login` through login.databricks.com ignores routing environment variables such as `DATABRICKS_ACCOUNT_ID` and `DATABRICKS_WORKSPACE_ID` when it reads host metadata, so they no longer end up in the saved profile. ([#8627](https://github.com/databricks/cli/pull/8627))

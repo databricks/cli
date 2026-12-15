@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/labs/github"
-	"github.com/databricks/cli/internal/testcli"
+	"github.com/databricks/cli/cmd/labs/internal/testcli"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/python"
 	"github.com/databricks/databricks-sdk-go"
@@ -54,9 +54,6 @@ func TestRunningBlueprintEchoProfileWrongOverride(t *testing.T) {
 func TestRunningCommand(t *testing.T) {
 	ctx := devEnvContext(t)
 	r := testcli.NewRunner(t, ctx, "labs", "blueprint", "foo")
-	r.WithStdin()
-	defer r.CloseStdin()
-
 	r.RunBackground()
 	r.WaitForTextPrinted("What is your name?", 5*time.Second)
 	r.SendText("Dude\n")

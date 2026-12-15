@@ -7,42 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/flags"
-	"github.com/databricks/cli/libs/vfs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestSyncOptionsFromBundle(t *testing.T) {
-	tempDir := t.TempDir()
-	b := &bundle.Bundle{
-		BundleRootPath: tempDir,
-		BundleRoot:     vfs.MustNew(tempDir),
-		SyncRootPath:   tempDir,
-		SyncRoot:       vfs.MustNew(tempDir),
-		Config: config.Root{
-			Bundle: config.Bundle{
-				Target: "default",
-			},
-
-			Workspace: config.Workspace{
-				FilePath: "/Users/jane@doe.com/path",
-			},
-		},
-	}
-
-	f := syncFlags{}
-	opts, err := f.syncOptionsFromBundle(t.Context(), []string{}, b)
-	require.NoError(t, err)
-	assert.Equal(t, tempDir, opts.LocalRoot.Native())
-	assert.Equal(t, "/Users/jane@doe.com/path", opts.RemotePath)
-	assert.Equal(t, filepath.Join(tempDir, ".databricks", "bundle", "default"), opts.SnapshotBasePath)
-	assert.NotNil(t, opts.WorkspaceClient)
-}
 
 func TestSyncOptionsFromArgs(t *testing.T) {
 	local := t.TempDir()

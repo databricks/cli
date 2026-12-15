@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/spf13/cobra"
@@ -169,8 +170,10 @@ func newForwardTransport(cfg *config.Config) (http.RoundTripper, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to configure forward transport: %w", err)
 	}
-	if clientCfg.Transport != nil {
-		return clientCfg.Transport, nil
+	// The sandbox app's own client decides whether to retry its failing reads, and its responses
+	// must pass through unchanged, without the CLI's rewrite of retried API DELETEs.
+	if configured := httptransport.ConfiguredTransport(httptransport.Unwrap(clientCfg.Transport)); configured != nil {
+		return configured, nil
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Use HTTP/1.1 only: over HTTP/2, concurrent forwarded requests share one

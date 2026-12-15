@@ -54,17 +54,89 @@ var containerNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustC
 
 var secretTemplateRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^\{\{secrets/([^/{}]+)/([^/{}]+)\}\}$`) })
 
+var inlineEnvVarNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`) })
+
+// Delivery modes for env_variables_delivery.
+const (
+	// envDeliverySidecar is the default: the plain set goes to the launcher's
+	// env_vars.json only.
+	envDeliverySidecar = "sidecar"
+	// envDeliveryJobsAPI additionally sends the plain set in the submitted
+	// run's Jobs payload.
+	envDeliveryJobsAPI = "jobs_api"
+)
+
+// Inline-delivery limits the launcher sidecar does not enforce: the Jobs
+// environment-variables entry caps 20 variables and 512-character values, and
+// the backend adds ENABLE_V1_SP_API to the plain set itself, leaving 19.
+// Names follow the runtime's Linux env convention.
+const (
+	maxInlineEnvVars           = 19
+	maxInlineEnvVarNameLength  = 63
+	maxInlineEnvVarValueLength = 512
+)
+
+// deliversEnvVariablesInline reports whether the plain set also rides the Jobs
+// payload: the scheduler reads AI Runtime native ingress only from task env,
+// which the sidecar alone cannot provide.
+func (c *runConfig) deliversEnvVariablesInline() bool {
+	return c.EnvVariablesDelivery == envDeliveryJobsAPI
+}
+
+// validateInlineEnvVariables enforces the stricter limits of Jobs-API delivery,
+// which the sidecar path does not have: variable count, name convention, and
+// value length, plus no whole {{secrets/...}} value, which the backend would
+// read as an inline secret instead of the secret sidecar.
+func validateInlineEnvVariables(vars map[string]string) error {
+	if len(vars) > maxInlineEnvVars {
+		return fmt.Errorf("env_variables: jobs_api delivery allows at most %d variables (the backend adds ENABLE_V1_SP_API itself), got %d; remove some variables or set env_variables_delivery: sidecar (the default), which has no such limits", maxInlineEnvVars, len(vars))
+	}
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		if len(name) > maxInlineEnvVarNameLength || !inlineEnvVarNameRe().MatchString(name) {
+			return fmt.Errorf("env_variables.%s: jobs_api-delivered variable names must match ^[A-Z][A-Z0-9_]*$ with at most %d characters; rename it or set env_variables_delivery: sidecar (the default), which has no such limits", name, maxInlineEnvVarNameLength)
+		}
+		if len(vars[name]) > maxInlineEnvVarValueLength {
+			return fmt.Errorf("env_variables.%s: jobs_api-delivered variable values must be at most %d characters, got %d; shorten it or set env_variables_delivery: sidecar (the default), which has no such limits", name, maxInlineEnvVarValueLength, len(vars[name]))
+		}
+		if secretTemplateRe().MatchString(vars[name]) {
+			return fmt.Errorf("env_variables.%s: a jobs_api-delivered value cannot be a {{secrets/...}} reference; use secrets: instead, or set env_variables_delivery: sidecar (the default), which has no such limits", name)
+		}
+	}
+	return nil
+}
+
+// aiRuntimeIngressEnvVar is the variable AI Runtime native ingress keys off.
+// The scheduler reads it only from Jobs-API-delivered env, so this name is
+// referenced solely by envIngressDeliveryWarning.
+const aiRuntimeIngressEnvVar = "ENABLE_AIR_MODEL_SERVER"
+
+// envIngressDeliveryWarning returns a warning when the config sets
+// ENABLE_AIR_MODEL_SERVER=true while env_variables keep using the default
+// sidecar delivery, which the scheduler does not read for native ingress; ""
+// otherwise.
+func envIngressDeliveryWarning(cfg *runConfig) string {
+	if cfg.deliversEnvVariablesInline() {
+		return ""
+	}
+	value, ok := cfg.EnvVariables[aiRuntimeIngressEnvVar]
+	if !ok || !strings.EqualFold(strings.TrimSpace(value), "true") {
+		return ""
+	}
+	return "Warning: ENABLE_AIR_MODEL_SERVER=true does not enable AI Runtime native ingress while env variables are delivered via the launcher sidecar; set env_variables_delivery: jobs_api to send them through the Jobs API."
+}
+
 // runConfig is the top-level run YAML schema: experiment_name + compute /
 // environment / code_source plus the command and run options.
 type runConfig struct {
-	ExperimentName string             `yaml:"experiment_name" help:"Name of the experiment. Becomes the Jobs API task key: max 100 characters, alphanumerics, hyphens, and underscores only." required:"yes" group:"Workload"`
-	Compute        *computeConfig     `yaml:"compute" help:"Which accelerators to run on and how many." required:"yes" group:"Workload"`
-	Environment    *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
-	Command        *string            `yaml:"command" help:"Shell command that starts the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
-	Containers     []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
-	EnvVariables   map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets." group:"Workload"`
-	Secrets        map[string]string  `yaml:"secrets" help:"Environment variables sourced from secrets, as NAME: scope/key." group:"Workload"`
-	CodeSource     *codeSourceConfig  `yaml:"code_source" help:"Local code to upload and make available to the run." group:"Workload"`
+	ExperimentName       string             `yaml:"experiment_name" help:"Name of the experiment. Becomes the Jobs API task key: max 100 characters, alphanumerics, hyphens, and underscores only." required:"yes" group:"Workload"`
+	Compute              *computeConfig     `yaml:"compute" help:"Which accelerators to run on and how many." required:"yes" group:"Workload"`
+	Environment          *environmentConfig `yaml:"environment" help:"Python dependencies, runtime version, or a Unity Catalog image for a single-command run." group:"Workload"`
+	Command              *string            `yaml:"command" help:"Shell command that starts the workload. Mutually exclusive with containers. Max 1000 lines; move longer logic into a script under code_source." required:"unless containers is set" group:"Workload"`
+	Containers           []containerConfig  `yaml:"containers" help:"Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command." group:"Workload"`
+	EnvVariables         map[string]string  `yaml:"env_variables" help:"Plain environment variables, as NAME: value. A name here cannot also appear in secrets." group:"Workload"`
+	EnvVariablesDelivery string             `yaml:"env_variables_delivery" help:"Delivery path for plain env_variables. 'sidecar' (default) writes them to the launcher's env_vars.json only; 'jobs_api' also sends them in the submitted run's Jobs payload, which AI Runtime native ingress requires. Jobs-API delivery enforces inline limits: at most 19 variables, names matching ^[A-Z][A-Z0-9_]*$ (at most 63 characters), and values of at most 512 characters." hidden:"yes" group:"Workload"`
+	Secrets              map[string]string  `yaml:"secrets" help:"Environment variables sourced from secrets, as NAME: scope/key." group:"Workload"`
+	CodeSource           *codeSourceConfig  `yaml:"code_source" help:"Local code to upload and make available to the run." group:"Workload"`
 	// MaxRetries defaults to 3 when unset; default-filling is a normalization
 	// concern handled at launch, so a nil pointer is left as-is here.
 	MaxRetries                *int           `yaml:"max_retries" help:"How many times to retry a failed run. Must be >= 0. Defaults to 3 when unset." group:"Execution"`
@@ -131,6 +203,21 @@ func (c *runConfig) validate() error {
 	for _, name := range slices.Sorted(maps.Keys(c.EnvVariables)) {
 		if _, ok := c.Secrets[name]; ok {
 			return fmt.Errorf("%q is set in both env_variables and secrets; remove it from one", name)
+		}
+	}
+
+	// An unknown delivery value would silently fall back to the sidecar.
+	switch c.EnvVariablesDelivery {
+	case "", envDeliverySidecar, envDeliveryJobsAPI:
+	default:
+		return fmt.Errorf("env_variables_delivery must be 'sidecar' or 'jobs_api', got %q", c.EnvVariablesDelivery)
+	}
+
+	// Jobs-API delivery carries limits the sidecar path does not have; checking
+	// here rejects it for --dry-run too.
+	if c.deliversEnvVariablesInline() {
+		if err := validateInlineEnvVariables(c.EnvVariables); err != nil {
+			return err
 		}
 	}
 
@@ -356,7 +443,7 @@ func validateSecretRefs(secrets map[string]string) error {
 // settings.
 type environmentConfig struct {
 	Dependencies      dependencies `yaml:"dependencies" help:"Inline list of packages to install. Not allowed alongside unity_catalog_image." docs:"/machine-learning/ai-runtime/connecting/cli/yaml-config#environment"`
-	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and package lists." docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
+	Version           stringOrInt  `yaml:"version" help:"Managed environment to start from, e.g. 6 for the Standard environment or databricks_ai_v6 for the Databricks AI environment (default: 6). Standard includes CUDA but, from version 5, not PyTorch; add it with dependencies. The Databricks AI environment adds PyTorch, Transformers, and other ML libraries. See Docs below for supported versions and release notes.\n\n  Preinstalled packages (version 6; for another version, change 6 in the URL):\n    Databricks AI: https://docs.databricks.com/aws/en/documents/requirements-ai-gpu-6.txt\n    Standard:      https://docs.databricks.com/aws/en/documents/requirements-env-gpu-6.txt" docs:"/machine-learning/ai-runtime/develop-workloads/environment"`
 	UnityCatalogImage string       `yaml:"unity_catalog_image" help:"Unity Catalog custom image to run the workload on, as <catalog>.<schema>.<image>:<tag>. Not allowed alongside dependencies or version."`
 }
 
@@ -712,8 +799,10 @@ func schemaHelp(schema func() configField, commandPath string, agentSkill bool, 
 		if computeOptions != nil {
 			options = computeOptions(c, args, field)
 		}
+		hint := root.NewSkillsHelpHint(c)
+		hint.WriteStderr(c)
 		renderConfigField(c.OutOrStdout(), commandPath, field, options, agentSkill)
-		root.WriteSkillsHint(c)
+		hint.WriteFooter(c)
 	}
 }
 
@@ -1011,13 +1100,22 @@ const skillInstallCommand = "databricks aitools install --skills-only --skills d
 // variables (MLFLOW_RUN_ID especially, since the runtime has already created the
 // MLflow run), and the YAML schema is where people and agents look for them.
 const runtimeEnvHelp = `
-Set on every node (use in command and training code):
+Environment variables for the command on each node:
   CODE_SOURCE_PATH              Extracted code_source directory
-  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it
+  MLFLOW_RUN_ID                 MLflow run created for this attempt; log metrics and artifacts to it.
+                                mlflow.start_run() removes it from the environment, so read it
+                                first or use mlflow.active_run().info.run_id afterwards
   NUM_NODES, NODE_RANK          Node count and this node's rank (0 to NUM_NODES-1)
   WORLD_SIZE, LOCAL_WORLD_SIZE  GPUs across all nodes, and on this node
   MASTER_ADDR, MASTER_PORT      Rank-0 address for distributed launchers such as torchrun
   HYPERPARAMETERS_PATH          The parameters YAML, when parameters is set
+
+Use the node variables to configure torchrun. It assigns each worker a global RANK
+and a LOCAL_RANK within its node. To avoid the PyTorch error
+"Default process group has not been initialized", call torch.distributed.init_process_group()
+in each participating worker before a default-group collective such as
+torch.distributed.barrier(), unless your framework has already initialized the group.
+Single-process inference that uses no distributed operations needs no process group.
 `
 
 // agentSkillHelp closes `-h config`: users look up the schema while writing

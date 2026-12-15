@@ -46,6 +46,9 @@ func testPtr[T PtrValue](t *testing.T, cases []ptrCase) {
 	modularUsage := pflag.NewFlagSet("modular", pflag.ContinueOnError)
 	PtrVar(modularUsage, &unused, "field", "Usage of the field.")
 	assert.Equal(t, classicUsage.FlagUsages(), modularUsage.FlagUsages())
+	// The help leaves out a bool flag's type, so the type is compared too.
+	classicType := classicUsage.Lookup("field").Value.Type()
+	assert.Equal(t, classicType, modularUsage.Lookup("field").Value.Type())
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,6 +68,8 @@ func testPtr[T PtrValue](t *testing.T, cases []ptrCase) {
 			}
 			require.NoError(t, classicErr)
 			require.NoError(t, modularErr)
+			classicString := classic.Lookup("field").Value.String()
+			assert.Equal(t, classicString, modular.Lookup("field").Value.String())
 			if tc.want == nil {
 				var zero T
 				assert.Equal(t, zero, *value)
@@ -195,4 +200,15 @@ func TestPtrKeepsTheFieldForTheDefault(t *testing.T) {
 	assert.Equal(t, "preset", fs.Lookup("field").DefValue)
 	require.NoError(t, fs.Parse(nil))
 	assert.Equal(t, "preset", *field)
+}
+
+func TestPtrStringReadsANilField(t *testing.T) {
+	var field *int
+	fs := pflag.NewFlagSet("modular", pflag.ContinueOnError)
+	PtrVar(fs, &field, "field", "")
+	require.NoError(t, fs.Parse([]string{"--field", "5"}))
+	require.NotNil(t, field)
+	// Set leaves 5 in the bound value, so String must not show it once the field is nil.
+	field = nil
+	assert.Equal(t, "0", fs.Lookup("field").Value.String())
 }

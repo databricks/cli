@@ -1,0 +1,14 @@
+
+>>> ptytest --svg -- [CLI] selftest tui colors --lipgloss
+--- snapshot: colors (100x20) ---
+red:     the quick brown fox jumps over the lazy dog
+green:   the quick brown fox jumps over the lazy dog
+yellow:  the quick brown fox jumps over the lazy dog
+blue:    the quick brown fox jumps over the lazy dog
+cyan:    the quick brown fox jumps over the lazy dog
+hiblack: the quick brown fox jumps over the lazy dog
+hiblue:  the quick brown fox jumps over the lazy dog
+truecolor:
+256-color:
+--- end snapshot ---
+exit code: 0

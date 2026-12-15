@@ -122,7 +122,7 @@ func CreateArchive(archiveDir, binDir, repoRoot string) error {
 	for _, downloader := range downloaders {
 		err := downloader.Download()
 		if err != nil {
-			return fmt.Errorf("failed to download %s: %w", downloader, err)
+			return fmt.Errorf("failed to download %#v: %w", downloader, err)
 		}
 	}
 

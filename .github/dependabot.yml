@@ -7,6 +7,13 @@ updates:
     cooldown:
       default-days: 14
     groups:
+      # The Charm libraries are released together and require each other's
+      # versions (e.g. Bubble Tea 2.2.0 requires ANSI 0.12.0). Group them to
+      # avoid overlapping PRs that bump the same dependency twice.
+      charm:
+        patterns:
+          - charm.land/*
+          - github.com/charmbracelet/*
       # The new Databricks Go SDK ships as ~100 per-service submodules under
       # github.com/databricks/sdk-go. Bumping them individually would open one PR
       # per submodule; group them into a single PR.
