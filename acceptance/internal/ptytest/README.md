@@ -126,7 +126,7 @@ The replay shows the program's run raw: no replacement is applied, so a machine-
 ## Layout
 
 ```
-acceptance/internal/ptytest    the ptytest binary: flags, tape input, canonical environment, text output, SVG images, replay
+acceptance/internal/ptytest    the ptytest binary: flags, tape input, child environment, text output, SVG images, replay
 libs/termemu                   screen model: Screen, Snapshot, Cell, Style, Color, Key, text renderer
 libs/termemu/driver            the Terminal interface, the Driver and its frame, settle and exit rules, the Recording
 libs/termemu/svg               SVG images of a snapshot and an animated replay of a recording
