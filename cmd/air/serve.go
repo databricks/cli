@@ -182,8 +182,8 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		}
 		// YAML reads a model_version with no value as no model_version, which would
 		// serve the newest READY version in place of the one a template left blank.
-		// Other optional fields left blank fall back to a fixed, documented default;
-		// this one falls back to a version that changes with every registration.
+		// This field picks which version is served, and the newest one changes with
+		// every registration.
 		node, _ := mappingValue(document.Content[0], "model_version")
 		blankVersion = loaded.ModelVersion == nil && node != nil && opts.modelVersion == ""
 		cfg = loaded
