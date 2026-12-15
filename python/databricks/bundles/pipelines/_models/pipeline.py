@@ -273,7 +273,7 @@ class Pipeline(Resource):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Test configuration for this pipeline. Used only by test-only updates.
+    [Beta] Test configuration for this pipeline. Used only by test-only updates.
     """
 
     usage_policy_id: VariableOrOptional[str] = None
@@ -504,7 +504,7 @@ class PipelineDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Test configuration for this pipeline. Used only by test-only updates.
+    [Beta] Test configuration for this pipeline. Used only by test-only updates.
     """
 
     usage_policy_id: VariableOrOptional[str]

@@ -1376,13 +1376,12 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 		require.NoError(t, err)
 	}
 
-	// A resource that implements no DoDelete (permissions, grants, job_runs)
+	// A resource that implements no DoDelete (permissions, grants, job_runs, snapshots)
 	// leaves the resource in place, so DoRead still succeeds afterwards.
 	// postgres_snapshot_schedules does implement DoDelete but has no delete
 	// endpoint: it disables the schedule by setting an empty cadence set, and the
 	// schedule remains readable (it is intrinsic to the branch).
 	deleteIsNoop := !adapter.HasDoDelete() || group == "postgres_snapshot_schedules"
-	isImmutable := strings.HasSuffix(group, "internal_immutable_snapshots")
 	// Apps DoDelete is fire-and-forget: the API returns success while the app
 	// sits in DELETING state for up to ~20 minutes before the record is removed.
 	// A GET on the DELETING app returns the app, not 404 -- the testserver
@@ -1393,9 +1392,6 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 
 	remoteAfterDelete, err := adapter.DoRead(ctx, createdID)
 	switch {
-	case isImmutable:
-		require.NoError(t, err)
-		assert.True(t, adapter.IsGone(remoteAfterDelete))
 	case deleteIsNoop:
 		require.NoError(t, err)
 		// The resource genuinely still exists, so it must not report as gone.

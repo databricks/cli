@@ -21,20 +21,18 @@ var cmdOverrides []func(*cobra.Command)
 // Spec declares the command for this service.
 var Spec = root.CommandSpec{
 	Use:     "assume-group",
-	Short:   `*Public Preview* Manage the workspace's restricted sharing groups.`,
+	Short:   `Manage the workspace's restricted sharing groups.`,
 	GroupID: "iam",
 	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Manage the workspace's restricted sharing groups.`
+	cmd.Long = `Manage the workspace's restricted sharing groups.`
 	cmd.RunE = root.ReportUnknownSubcommand
 
 	cmd.Annotations = map[string]string{
-		"launch_stage":         "PUBLIC_PREVIEW",
-		"launch_stage_display": "Public Preview",
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
 	// Add methods
@@ -70,10 +68,8 @@ func newCreateRestrictedSharingGroup() *cobra.Command {
 	cmd.Flags().StringVar(&createRestrictedSharingGroupReq.RestrictedSharingGroup.Name, "name", createRestrictedSharingGroupReq.RestrictedSharingGroup.Name, `The resource name of the restricted sharing group.`)
 
 	cmd.Use = "create-restricted-sharing-group RESTRICTED_SHARING_GROUP_ID"
-	cmd.Short = `*Public Preview* Add a group to the restricted sharing list.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Add a group to the restricted sharing list.
+	cmd.Short = `Add a group to the restricted sharing list.`
+	cmd.Long = `Add a group to the restricted sharing list.
 
   Adds a group to the workspace's restricted list. The workspace allows at most
   100 restricted sharing groups. Requires workspace admin.
@@ -83,8 +79,8 @@ Add a group to the restricted sharing list.
       caller's account and can't be a system group.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -145,10 +141,8 @@ func newDeleteRestrictedSharingGroup() *cobra.Command {
 	var deleteRestrictedSharingGroupReq iam.DeleteRestrictedSharingGroupRequest
 
 	cmd.Use = "delete-restricted-sharing-group NAME"
-	cmd.Short = `*Public Preview* Remove a group from the restricted sharing list.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Remove a group from the restricted sharing list.
+	cmd.Short = `Remove a group from the restricted sharing list.`
+	cmd.Long = `Remove a group from the restricted sharing list.
 
   Removes a group from the workspace's restricted list. Requires workspace
   admin.
@@ -158,8 +152,8 @@ Remove a group from the restricted sharing list.
       restricted-sharing-groups/{restricted_sharing_group_id}`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -207,10 +201,8 @@ func newGetRestrictedSharingGroup() *cobra.Command {
 	var getRestrictedSharingGroupReq iam.GetRestrictedSharingGroupRequest
 
 	cmd.Use = "get-restricted-sharing-group NAME"
-	cmd.Short = `*Public Preview* Get a restricted sharing group.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-Get a restricted sharing group.
+	cmd.Short = `Get a restricted sharing group.`
+	cmd.Long = `Get a restricted sharing group.
 
   Gets a restricted sharing group in the workspace. Use it to check whether a
   group is on the workspace's restricted list. Requires workspace admin.
@@ -220,8 +212,8 @@ Get a restricted sharing group.
       restricted-sharing-groups/{restricted_sharing_group_id}`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -283,17 +275,15 @@ func newListRestrictedSharingGroups() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-restricted-sharing-groups"
-	cmd.Short = `*Public Preview* List restricted sharing groups.`
-	cmd.Long = `This command is in Public Preview and may change without notice.
-
-List restricted sharing groups.
+	cmd.Short = `List restricted sharing groups.`
+	cmd.Long = `List restricted sharing groups.
 
   Lists the restricted sharing groups in the workspace. Requires workspace
   admin.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Public Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)

@@ -16,11 +16,7 @@ title "Retry the state upload without recreating the job"
 trace $CLI bundle deploy
 
 title "Delete the last resource and persist an empty state"
-update_file.py databricks.yml "resources:
-  jobs:
-    my_job:
-      name: my-job
-" ""
+grep -v REMOVE_RESOURCES databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 trace $CLI bundle deploy
 test -f .databricks/bundle/default/resources.json
 trace print_state.py | contains.py '!__id__' > LOG.empty-state

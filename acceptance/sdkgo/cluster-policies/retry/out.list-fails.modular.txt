@@ -1,0 +1,5 @@
+
+>>> musterr [CLI] cluster-policies list
+Warn: retrying after 500 Internal Server Error from GET /api/2.0/policies/clusters/list
+Warn: retrying after 500 Internal Server Error from GET /api/2.0/policies/clusters/list
+Error: databricks-api error: Fault injected by test.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/deployplan"
@@ -48,39 +49,40 @@ func TestApprovalForDestroyQuietWhilePrompting(t *testing.T) {
 
 func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
 	for _, test := range []struct {
-		name  string
-		entry deployplan.PlanEntry
-		want  string
+		name    string
+		entry   deployplan.PlanEntry
+		applied bool
+		want    string
 	}{
 		{
 			name: "deleted",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,
 				Attempted: true,
-				Applied:   true,
 				Deleted:   true,
 			},
-			want: "Destroy: 1 deleted\n",
+			applied: true,
+			want:    "Destroy: 1 deleted\n",
 		},
 		{
 			name: "already missing",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,
 				Attempted: true,
-				Applied:   true,
 			},
-			want: "Destroy: 0 deleted\n",
+			applied: true,
+			want:    "Destroy: 0 deleted\n",
 		},
 		{
 			name: "unbound is not also deleted",
 			entry: deployplan.PlanEntry{
 				Action:    deployplan.Delete,
 				Attempted: true,
-				Applied:   true,
 				Deleted:   true,
 				Unbound:   true,
 			},
-			want: "Destroy: 0 deleted, 1 removed from state\n",
+			applied: true,
+			want:    "Destroy: 0 deleted, 1 removed from state\n",
 		},
 		{
 			name: "failed is not also unbound or deleted",
@@ -107,8 +109,12 @@ func TestDestroySummaryDeleteOutcomes(testingT *testing.T) {
 			ctx := logdiag.InitContext(testingT.Context())
 			ctx = cmdio.InContext(ctx, cmdio.NewTestIOWith(nil, io.Discard, &output, cmdio.TestOptions{}))
 			plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.my_job": &test.entry}}
+			b := &bundle.Bundle{}
+			if test.applied {
+				b.DeploymentBundle.DeployDurations.Store("resources.jobs.my_job", time.Duration(0))
+			}
 
-			logDestroySummary(ctx, &bundle.Bundle{}, plan)
+			logDestroySummary(ctx, b, plan)
 
 			assert.Equal(testingT, test.want, output.String())
 		})

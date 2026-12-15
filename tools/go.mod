@@ -2,7 +2,7 @@ module github.com/databricks/cli/tools
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/klauspost/compress v1.20.5

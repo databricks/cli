@@ -1,0 +1,6 @@
+# KD-12: a response body that ends before its Content-Length.
+title "get"
+trace musterr $CLI cluster-policies get a-policy &> out.get.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests"
+trace print_requests.py --get //policies/clusters/get
