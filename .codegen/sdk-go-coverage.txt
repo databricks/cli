@@ -1352,14 +1352,14 @@ warehouses start: classic-only: the command waits for a state, which the modular
 warehouses stop: classic-only: the command waits for a state, which the modular path doesn't do yet
 warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go
 warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
-workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace delete: modular
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
 workspace get-permission-levels: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-status: modular
 workspace import: classic-only: the override hook in overrides.go has no modular counterpart
 workspace list: classic-only: the override hook in overrides.go has no modular counterpart
-workspace mkdirs: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace mkdirs: modular
 workspace set-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace update-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace-bindings get-bindings: classic-only: path parameter securable_name is securable_full_name in sdk-go
