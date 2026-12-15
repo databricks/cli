@@ -1298,8 +1298,16 @@ func checkEnvFilters(t *testing.T, testEnv, envFilters []string) {
 // envAliases are short EnvMatrix keys, expanded here into the variable the CLI reads. Every
 // matrix key ends up in the variant's test name, so a long one makes every name that carries
 // it hard to read. Tests may still name the variable itself; the alias is only shorter.
-var envAliases = map[string]string{
-	"DMS": "DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY",
+//
+// emptyValue stands in when the matrix value is empty, so the plain variant pins an explicit
+// choice instead of leaving it to the workspace's enrollment (DMS="": recording off).
+type envAlias struct {
+	variable   string
+	emptyValue string
+}
+
+var envAliases = map[string]envAlias{
+	"DMS": {variable: "DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY", emptyValue: "false"},
 }
 
 // buildTestEnv builds the test environment from config.Env and customEnv.
@@ -1321,11 +1329,14 @@ func buildTestEnv(configEnv map[string]string, customEnv []string) []string {
 	// An alias sets the variable it stands for, unless the test set that itself.
 	for _, kv := range customEnv {
 		key, value, _ := strings.Cut(kv, "=")
-		full, ok := envAliases[key]
-		if !ok || hasKey(env, full) {
+		alias, ok := envAliases[key]
+		if !ok || hasKey(env, alias.variable) {
 			continue
 		}
-		env = append(env, full+"="+value)
+		if value == "" {
+			value = alias.emptyValue
+		}
+		env = append(env, alias.variable+"="+value)
 	}
 
 	return env
