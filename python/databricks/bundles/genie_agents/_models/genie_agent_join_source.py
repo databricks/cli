@@ -14,23 +14,17 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentJoinSource:
     """
-    :meta private: [EXPERIMENTAL]
-
     One side of a join.
     """
 
     identifier: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The full three-level name of the table or metric view.
+    The full three-level name of the table or metric view.
     """
 
     alias: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The alias the join condition uses for this side.
+    The alias the join condition uses for this side.
     """
 
     @classmethod
@@ -46,16 +40,12 @@ class GenieAgentJoinSourceDict(TypedDict, total=False):
 
     identifier: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The full three-level name of the table or metric view.
+    The full three-level name of the table or metric view.
     """
 
     alias: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The alias the join condition uses for this side.
+    The alias the join condition uses for this side.
     """
 
 

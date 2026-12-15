@@ -30,8 +30,6 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentResources:
     """
-    :meta private: [EXPERIMENTAL]
-
     The resources a Genie Agent can use.
     """
 
@@ -39,30 +37,22 @@ class GenieAgentResources:
         default_factory=list
     )
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog MCP connections, sorted by `mcp_connection`.
+    Unity Catalog MCP connections, sorted by `mcp_connection`.
     """
 
     sql_functions: VariableOrList[GenieAgentSqlFunction] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`.
+    Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`.
     """
 
     tables: VariableOrList[GenieAgentTable] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog tables, views, and metric views, sorted by `identifier`.
+    Unity Catalog tables, views, and metric views, sorted by `identifier`.
     """
 
     volumes: VariableOrList[GenieAgentVolume] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog volumes, sorted by `path`.
+    Unity Catalog volumes, sorted by `path`.
     """
 
     @classmethod
@@ -78,30 +68,22 @@ class GenieAgentResourcesDict(TypedDict, total=False):
 
     mcp_connections: VariableOrList[GenieAgentMcpConnectionParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog MCP connections, sorted by `mcp_connection`.
+    Unity Catalog MCP connections, sorted by `mcp_connection`.
     """
 
     sql_functions: VariableOrList[GenieAgentSqlFunctionParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`.
+    Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`.
     """
 
     tables: VariableOrList[GenieAgentTableParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog tables, views, and metric views, sorted by `identifier`.
+    Unity Catalog tables, views, and metric views, sorted by `identifier`.
     """
 
     volumes: VariableOrList[GenieAgentVolumeParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Unity Catalog volumes, sorted by `path`.
+    Unity Catalog volumes, sorted by `path`.
     """
 
 

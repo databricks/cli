@@ -1252,22 +1252,19 @@
                     "description": "A Genie Agent resource.",
                     "properties": {
                       "definition": {
-                        "description": "[Private Preview] The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.",
+                        "description": "The definition of the Genie Agent: its sample questions, data sources, instructions, and benchmarks. Must set at least one field. Replaced as a whole on update.",
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentDefinition",
-                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                        "doNotSuggest": true
+                        "x-databricks-launch-stage": "GA"
                       },
                       "description": {
-                        "description": "[Private Preview] Description of the Genie Agent. The maximum length is 4,096 characters.",
+                        "description": "Description of the Genie Agent. The maximum length is 4,096 characters.",
                         "$ref": "#/$defs/string",
-                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                        "doNotSuggest": true
+                        "x-databricks-launch-stage": "GA"
                       },
                       "display_name": {
-                        "description": "[Private Preview] Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.",
+                        "description": "Display name of the Genie Agent. Must be unique within its folder. The maximum length is 63 characters.",
                         "$ref": "#/$defs/string",
-                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                        "doNotSuggest": true
+                        "x-databricks-launch-stage": "GA"
                       },
                       "genie_agent_id": {
                         "description": "Client-specified ID for the agent: 32 lowercase hexadecimal characters (a UUID without dashes), not all zeros. Assigned by the server if omitted. Immutable: changing this field recreates the resource. After bundle destroy or deletion, the agent remains in trash with its ID reserved until permanently removed. Omit this field to let the server assign an ID.",
@@ -1278,10 +1275,9 @@
                         "$ref": "#/$defs/github.com/databricks/cli/bundle/config/resources.Lifecycle"
                       },
                       "parent_path": {
-                        "description": "[Private Preview] Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.",
+                        "description": "Workspace folder in which to create the Genie Agent. Defaults to the bundle's workspace resource path (${workspace.resource_path}). On update, setting it moves the agent and clearing it does not.",
                         "$ref": "#/$defs/string",
-                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                        "doNotSuggest": true
+                        "x-databricks-launch-stage": "GA"
                       },
                       "permissions": {
                         "description": "The permissions to apply to this resource.",
@@ -1289,10 +1285,9 @@
                         "markdownDescription": "A Sequence of permissions to apply to this resource, where each item grants a permission `level` to a single `user_name`, `group_name`, or `service_principal_name`. A principal cannot be set in both a resource's `permissions` and the top-level `permissions` mapping.\n\nSee [permissions](https://docs.databricks.com/dev-tools/bundles/settings.html#permissions) and [link](https://docs.databricks.com/dev-tools/bundles/permissions.html)."
                       },
                       "warehouse_id": {
-                        "description": "[Private Preview] ID of the SQL warehouse used by this Genie Agent.",
+                        "description": "ID of the SQL warehouse used by this Genie Agent.",
                         "$ref": "#/$defs/string",
-                        "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                        "doNotSuggest": true
+                        "x-databricks-launch-stage": "GA"
                       }
                     },
                     "additionalProperties": false,
@@ -1520,7 +1515,7 @@
                         "x-databricks-launch-stage": "GA"
                       },
                       "duration_target": {
-                        "description": "[Private Preview] The window the run aims to finish within, in hours, for a Cost-optimized serverless run.\nRequired only when `performance_target` is `COST_OPTIMIZED`. Must be one of the\nsupported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run\nuses the default cost-optimized performance level without additional cost-saving optimizations.",
+                        "description": "[Private Preview] The window the run aims to finish within, in hours, for a Cost-optimized serverless run.\nMust be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.\n`NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without\nadditional cost-saving optimizations.",
                         "$ref": "#/$defs/string",
                         "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                         "doNotSuggest": true
@@ -1585,7 +1580,7 @@
                         "x-databricks-launch-stage": "PUBLIC_BETA"
                       },
                       "performance_target": {
-                        "description": "The performance mode on a serverless job. This field determines the level of compute performance or cost-efficiency for the run.\nThe performance target does not apply to tasks that run on Serverless GPU compute.\n\n* `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.\n* `STANDARD`: Enables cost-efficient execution of serverless workloads.\n* `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.",
+                        "description": "The performance mode on a serverless job. This field determines the level of compute performance or cost-efficiency for the run.\nThe performance target does not apply to tasks that run on Serverless GPU compute.\n\n* `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.\n* `STANDARD`: Starts in a few minutes with predictable completion.\n* `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.",
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PerformanceTarget",
                         "x-databricks-launch-stage": "GA"
                       },
@@ -1630,9 +1625,9 @@
                         "x-databricks-launch-stage": "GA"
                       },
                       "triggers": {
-                        "description": "[Beta] List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the \"Multiple Triggers\" feature preview.",
+                        "description": "List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in\nthe same request as the legacy `schedule`, `trigger`, or `continuous` fields.",
                         "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/jobs.TriggerConfiguration",
-                        "x-databricks-launch-stage": "PUBLIC_BETA"
+                        "x-databricks-launch-stage": "GA"
                       },
                       "usage_policy_id": {
                         "description": "[Private Preview] The id of the user specified usage policy to use for this job.\nIf not specified, a default usage policy may be applied when creating or modifying the job.\nSee `effective_usage_policy_id` for the usage policy used by this workload.",
@@ -1702,7 +1697,7 @@
                         "deprecated": true
                       },
                       "duration_target": {
-                        "description": "[Private Preview] The window the run aims to finish within, in hours, for a Cost-optimized serverless run.\nRequired only when `performance_target` is `COST_OPTIMIZED`. Must be one of the\nsupported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run\nuses the default cost-optimized performance level without additional cost-saving optimizations.",
+                        "description": "[Private Preview] The window the run aims to finish within, in hours, for a Cost-optimized serverless run.\nMust be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.\n`NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without\nadditional cost-saving optimizations.",
                         "$ref": "#/$defs/string",
                         "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                         "doNotSuggest": true
@@ -1743,7 +1738,7 @@
                         "x-databricks-launch-stage": "GA"
                       },
                       "performance_target": {
-                        "description": "The performance mode on a serverless job. The performance target determines the level of compute performance or cost-efficiency for the run. This field overrides the performance target defined on the job level.\n\n* `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.\n* `STANDARD`: Enables cost-efficient execution of serverless workloads.\n* `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.",
+                        "description": "The performance mode on a serverless job. The performance target determines the level of compute performance or cost-efficiency for the run. This field overrides the performance target defined on the job level.\n\n* `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.\n* `STANDARD`: Starts in a few minutes with predictable completion.\n* `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.",
                         "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PerformanceTarget",
                         "x-databricks-launch-stage": "GA"
                       },
@@ -10123,16 +10118,14 @@
                   "description": "The expected answer to a benchmark question.",
                   "properties": {
                     "content": {
-                      "description": "[Private Preview] The answer.",
+                      "description": "The answer.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "format": {
-                      "description": "[Private Preview] The format of the answer.",
+                      "description": "The format of the answer.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkAnswerFormat",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10154,9 +10147,6 @@
                   "description": "The format of a benchmark answer.",
                   "enum": [
                     "GENIE_AGENT_BENCHMARK_ANSWER_FORMAT_SQL"
-                  ],
-                  "enumDescriptions": [
-                    "[Private Preview]"
                   ]
                 },
                 {
@@ -10172,28 +10162,24 @@
                   "description": "A benchmark question with its expected answer.",
                   "properties": {
                     "answer": {
-                      "description": "[Private Preview] The expected answer. At most one answer is supported; omit it when the question has no\nexpected answer.",
+                      "description": "The expected answer. At most one answer is supported; omit it when the question has no\nexpected answer.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkAnswer",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "evaluation_note": {
-                      "description": "[Private Preview] Notes on how to evaluate answers to the question.",
+                      "description": "Notes on how to evaluate answers to the question.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "id": {
-                      "description": "[Private Preview] Identifier of the question: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
+                      "description": "Identifier of the question: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "question": {
-                      "description": "[Private Preview] The question.",
+                      "description": "The question.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10215,10 +10201,9 @@
                   "description": "Benchmarks for evaluating a Genie Agent.",
                   "properties": {
                     "questions": {
-                      "description": "[Private Preview] The benchmark questions, sorted by `id` in descending order.",
+                      "description": "The benchmark questions, sorted by `id` in descending order.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarkQuestion",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10236,46 +10221,39 @@
                   "description": "Settings for one column of a table or metric view.",
                   "properties": {
                     "column": {
-                      "description": "[Private Preview] The name of the column. Must exist in the table or metric view.",
+                      "description": "The name of the column. Must exist in the table or metric view.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "description": {
-                      "description": "[Private Preview] Description of the column, overriding its Unity Catalog comment.",
+                      "description": "Description of the column, overriding its Unity Catalog comment.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "display_name": {
-                      "description": "[Private Preview] Display name of the column in the Genie Agent. Accepted only where column display names are\nenabled for the workspace.",
+                      "description": "Display name of the column in the Genie Agent. Accepted only where column display names are\nenabled for the workspace.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "enable_entity_matching": {
-                      "description": "[Private Preview] Whether the Genie Agent indexes the column's values to match them in questions.",
+                      "description": "Whether the Genie Agent indexes the column's values to match them in questions.",
                       "$ref": "#/$defs/bool",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "enable_format_assistance": {
-                      "description": "[Private Preview] Whether the Genie Agent samples example values from the column to learn its format.",
+                      "description": "Whether the Genie Agent samples example values from the column to learn its format.",
                       "$ref": "#/$defs/bool",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "exclude": {
-                      "description": "[Private Preview] Whether the column is hidden from the Genie Agent.",
+                      "description": "Whether the column is hidden from the Genie Agent.",
                       "$ref": "#/$defs/bool",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "synonyms": {
-                      "description": "[Private Preview] Synonyms for the column name.",
+                      "description": "Synonyms for the column name.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10296,10 +10274,9 @@
                   "description": "General settings of a Genie Agent. The warehouse, display name, and description are separate\nfields of the Genie Agent.",
                   "properties": {
                     "sample_questions": {
-                      "description": "[Private Preview] Sample questions shown to users of the Genie Agent, sorted by `id`.",
+                      "description": "Sample questions shown to users of the Genie Agent, sorted by `id`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSampleQuestion",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10317,28 +10294,24 @@
                   "description": "The definition of a Genie Agent.",
                   "properties": {
                     "benchmarks": {
-                      "description": "[Private Preview] Benchmarks for evaluating the quality of the Genie Agent's answers.",
+                      "description": "Benchmarks for evaluating the quality of the Genie Agent's answers.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentBenchmarks",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "config": {
-                      "description": "[Private Preview] General settings of the Genie Agent.",
+                      "description": "General settings of the Genie Agent.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentConfig",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "instructions": {
-                      "description": "[Private Preview] Instructions and SQL that guide how the Genie Agent answers questions.",
+                      "description": "Instructions and SQL that guide how the Genie Agent answers questions.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentInstructions",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "resources": {
-                      "description": "[Private Preview] The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents.",
+                      "description": "The resources the Genie Agent can use: data, SQL functions, connections, and sub-agents.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentResources",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10356,34 +10329,29 @@
                   "description": "An example question paired with the SQL that answers it.",
                   "properties": {
                     "id": {
-                      "description": "[Private Preview] Identifier of the example: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                      "description": "Identifier of the example: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "parameters": {
-                      "description": "[Private Preview] Parameters used in the SQL, in the order given.",
+                      "description": "Parameters used in the SQL, in the order given.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlParameter",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "question": {
-                      "description": "[Private Preview] The question.",
+                      "description": "The question.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql": {
-                      "description": "[Private Preview] The SQL that answers the question.",
+                      "description": "The SQL that answers the question.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "usage_guidance": {
-                      "description": "[Private Preview] Guidance on when to use this example.",
+                      "description": "Guidance on when to use this example.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10406,28 +10374,24 @@
                   "description": "Instructions and SQL that guide how a Genie Agent answers questions.",
                   "properties": {
                     "example_question_sqls": {
-                      "description": "[Private Preview] Example questions paired with the SQL that answers them.",
+                      "description": "Example questions paired with the SQL that answers them.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentExampleQuestionSql",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "join_specs": {
-                      "description": "[Private Preview] Predefined joins between tables or metric views.",
+                      "description": "Predefined joins between tables or metric views.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinSpec",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql_snippets": {
-                      "description": "[Private Preview] Reusable SQL filters, expressions, and measures.",
+                      "description": "Reusable SQL filters, expressions, and measures.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlSnippets",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "text_instruction": {
-                      "description": "[Private Preview] The general text instruction.",
+                      "description": "The general text instruction.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentTextInstruction",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10448,12 +10412,6 @@
                     "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_MANY",
                     "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_ONE_TO_ONE",
                     "GENIE_AGENT_JOIN_RELATIONSHIP_TYPE_MANY_TO_MANY"
-                  ],
-                  "enumDescriptions": [
-                    "[Private Preview]",
-                    "[Private Preview]",
-                    "[Private Preview]",
-                    "[Private Preview]"
                   ]
                 },
                 {
@@ -10469,16 +10427,14 @@
                   "description": "One side of a join.",
                   "properties": {
                     "alias": {
-                      "description": "[Private Preview] The alias the join condition uses for this side.",
+                      "description": "The alias the join condition uses for this side.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "identifier": {
-                      "description": "[Private Preview] The full three-level name of the table or metric view.",
+                      "description": "The full three-level name of the table or metric view.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10499,46 +10455,39 @@
                   "description": "A predefined join between two tables or metric views.",
                   "properties": {
                     "comment": {
-                      "description": "[Private Preview] Description of the join's purpose.",
+                      "description": "Description of the join's purpose.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "id": {
-                      "description": "[Private Preview] Identifier of the join: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                      "description": "Identifier of the join: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "instruction": {
-                      "description": "[Private Preview] Guidance on when to use the join.",
+                      "description": "Guidance on when to use the join.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "left": {
-                      "description": "[Private Preview] The left side of the join.",
+                      "description": "The left side of the join.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinSource",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "relationship_type": {
-                      "description": "[Private Preview] How the rows of the two sides relate.",
+                      "description": "How the rows of the two sides relate.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinRelationshipType",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "right": {
-                      "description": "[Private Preview] The right side of the join.",
+                      "description": "The right side of the join.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentJoinSource",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql": {
-                      "description": "[Private Preview] The join condition, for example `orders.customer_id = customers.id`.",
+                      "description": "The join condition, for example `orders.customer_id = customers.id`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10562,10 +10511,9 @@
                   "description": "A Unity Catalog MCP connection the Genie Agent can use.",
                   "properties": {
                     "mcp_connection": {
-                      "description": "[Private Preview] The name of the Unity Catalog connection, for example `system.ai.google_calendar`.",
+                      "description": "The name of the Unity Catalog connection, for example `system.ai.google_calendar`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10586,28 +10534,24 @@
                   "description": "The resources a Genie Agent can use.",
                   "properties": {
                     "mcp_connections": {
-                      "description": "[Private Preview] Unity Catalog MCP connections, sorted by `mcp_connection`.",
+                      "description": "Unity Catalog MCP connections, sorted by `mcp_connection`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentMcpConnection",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql_functions": {
-                      "description": "[Private Preview] Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`.",
+                      "description": "Unity Catalog SQL functions the generated SQL may call, sorted by `id`, then `identifier`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlFunction",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "tables": {
-                      "description": "[Private Preview] Unity Catalog tables, views, and metric views, sorted by `identifier`.",
+                      "description": "Unity Catalog tables, views, and metric views, sorted by `identifier`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentTable",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "volumes": {
-                      "description": "[Private Preview] Unity Catalog volumes, sorted by `path`.",
+                      "description": "Unity Catalog volumes, sorted by `path`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentVolume",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10625,16 +10569,14 @@
                   "description": "A sample question shown to users of the Genie Agent.",
                   "properties": {
                     "id": {
-                      "description": "[Private Preview] Identifier of the sample question: 32 lowercase hexadecimal characters, unique within the\nGenie Agent.",
+                      "description": "Identifier of the sample question: 32 lowercase hexadecimal characters, unique within the\nGenie Agent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "question": {
-                      "description": "[Private Preview] The text of the question.",
+                      "description": "The text of the question.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10656,40 +10598,34 @@
                   "description": "A reusable non-aggregated SQL expression (dimension).",
                   "properties": {
                     "alias": {
-                      "description": "[Private Preview] The alias the Genie Agent uses for the expression in generated SQL.",
+                      "description": "The alias the Genie Agent uses for the expression in generated SQL.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "display_name": {
-                      "description": "[Private Preview] Display name of the expression.",
+                      "description": "Display name of the expression.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "id": {
-                      "description": "[Private Preview] Identifier of the expression: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
+                      "description": "Identifier of the expression: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "instruction": {
-                      "description": "[Private Preview] Guidance on when to use the expression.",
+                      "description": "Guidance on when to use the expression.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql": {
-                      "description": "[Private Preview] The SQL of the expression.",
+                      "description": "The SQL of the expression.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "synonyms": {
-                      "description": "[Private Preview] Synonyms for the expression.",
+                      "description": "Synonyms for the expression.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10711,34 +10647,29 @@
                   "description": "A reusable SQL filter.",
                   "properties": {
                     "display_name": {
-                      "description": "[Private Preview] Display name of the filter.",
+                      "description": "Display name of the filter.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "id": {
-                      "description": "[Private Preview] Identifier of the filter: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                      "description": "Identifier of the filter: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "instruction": {
-                      "description": "[Private Preview] Guidance on when to use the filter.",
+                      "description": "Guidance on when to use the filter.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql": {
-                      "description": "[Private Preview] The SQL of the filter.",
+                      "description": "The SQL of the filter.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "synonyms": {
-                      "description": "[Private Preview] Synonyms for the filter.",
+                      "description": "Synonyms for the filter.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10760,16 +10691,14 @@
                   "description": "A Unity Catalog SQL function the generated SQL may call.",
                   "properties": {
                     "id": {
-                      "description": "[Private Preview] Identifier of the entry: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                      "description": "Identifier of the entry: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "identifier": {
-                      "description": "[Private Preview] The full three-level name of the function, for example `catalog.schema.function`.",
+                      "description": "The full three-level name of the function, for example `catalog.schema.function`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10791,40 +10720,34 @@
                   "description": "A reusable aggregated SQL measure.",
                   "properties": {
                     "alias": {
-                      "description": "[Private Preview] The alias the Genie Agent uses for the measure in generated SQL.",
+                      "description": "The alias the Genie Agent uses for the measure in generated SQL.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "display_name": {
-                      "description": "[Private Preview] Display name of the measure.",
+                      "description": "Display name of the measure.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "id": {
-                      "description": "[Private Preview] Identifier of the measure: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
+                      "description": "Identifier of the measure: 32 lowercase hexadecimal characters, unique within the Genie Agent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "instruction": {
-                      "description": "[Private Preview] Guidance on when to use the measure.",
+                      "description": "Guidance on when to use the measure.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql": {
-                      "description": "[Private Preview] The SQL of the measure.",
+                      "description": "The SQL of the measure.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "synonyms": {
-                      "description": "[Private Preview] Synonyms for the measure.",
+                      "description": "Synonyms for the measure.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10846,28 +10769,24 @@
                   "description": "A parameter of a parameterized SQL example.",
                   "properties": {
                     "default_value": {
-                      "description": "[Private Preview] The parameter's default value.",
+                      "description": "The parameter's default value.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlParameterDefaultValue",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "description": {
-                      "description": "[Private Preview] Description of the parameter.",
+                      "description": "Description of the parameter.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "name": {
-                      "description": "[Private Preview] The name of the parameter in the SQL.",
+                      "description": "The name of the parameter in the SQL.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "type_hint": {
-                      "description": "[Private Preview] The parameter's data type, for example `STRING` or `INTEGER`.",
+                      "description": "The parameter's data type, for example `STRING` or `INTEGER`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -10888,16 +10807,14 @@
                   "description": "A range of default values for a SQL parameter.",
                   "properties": {
                     "max": {
-                      "description": "[Private Preview] The upper end of the range.",
+                      "description": "The upper end of the range.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "min": {
-                      "description": "[Private Preview] The lower end of the range.",
+                      "description": "The lower end of the range.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10915,16 +10832,14 @@
                   "description": "The default value of a SQL parameter: a list of values or a range.",
                   "properties": {
                     "value_range": {
-                      "description": "[Private Preview] The default range.",
+                      "description": "The default range.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlParameterDefaultRange",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "values": {
-                      "description": "[Private Preview] The default values. A single default is a one-element list.",
+                      "description": "The default values. A single default is a one-element list.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10942,22 +10857,19 @@
                   "description": "Reusable SQL snippets.",
                   "properties": {
                     "expressions": {
-                      "description": "[Private Preview] Non-aggregated expressions (dimensions), such as `price * units`.",
+                      "description": "Non-aggregated expressions (dimensions), such as `price * units`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlExpression",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "filters": {
-                      "description": "[Private Preview] Filters, such as `state = 'CA'`.",
+                      "description": "Filters, such as `state = 'CA'`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlFilter",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "measures": {
-                      "description": "[Private Preview] Aggregated measures, such as `SUM(price * units)`.",
+                      "description": "Aggregated measures, such as `SUM(price * units)`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentSqlMeasure",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -10975,22 +10887,19 @@
                   "description": "A Unity Catalog table, view, or metric view the Genie Agent can access.",
                   "properties": {
                     "column_configs": {
-                      "description": "[Private Preview] Column settings for the table, sorted by `column`.",
+                      "description": "Column settings for the table, sorted by `column`.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/genieagents.GenieAgentColumnConfig",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "description": {
-                      "description": "[Private Preview] Description of the table.",
+                      "description": "Description of the table.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "identifier": {
-                      "description": "[Private Preview] The full three-level name, for example `catalog.schema.table`.",
+                      "description": "The full three-level name, for example `catalog.schema.table`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -11011,16 +10920,14 @@
                   "description": "A general text instruction for the Genie Agent.",
                   "properties": {
                     "content": {
-                      "description": "[Private Preview] The text of the instruction.",
+                      "description": "The text of the instruction.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "id": {
-                      "description": "[Private Preview] Identifier of the instruction: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
+                      "description": "Identifier of the instruction: 32 lowercase hexadecimal characters, unique within the Genie\nAgent.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -11042,16 +10949,14 @@
                   "description": "A Unity Catalog volume the Genie Agent can access.",
                   "properties": {
                     "description": {
-                      "description": "[Private Preview] Description of the volume.",
+                      "description": "Description of the volume.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "path": {
-                      "description": "[Private Preview] The volume path, for example `/Volumes/catalog/schema/volume`. May name a directory or file\nwithin the volume.",
+                      "description": "The volume path, for example `/Volumes/catalog/schema/volume`. May name a directory or file\nwithin the volume.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -11405,9 +11310,9 @@
                       "doNotSuggest": true
                     },
                     "deployments": {
-                      "description": "[Public Preview] Deployment specs for this task. Exactly one deployment is currently\nsupported (a single entry where every node runs the same command); this\nis a current-Preview constraint. Role-split workloads (driver + worker,\nparameter server, separate eval node, etc.) with multiple entries are the\neventual intent but not yet supported.",
+                      "description": "Deployment specs for this task. Exactly one deployment is currently\nsupported (a single entry where every node runs the same command); this\nis a current-Preview constraint. Role-split workloads (driver + worker,\nparameter server, separate eval node, etc.) with multiple entries are the\neventual intent but not yet supported.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/jobs.DeploymentSpec",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "docker_image_url": {
                       "description": "[Beta] Optional Docker image URL for a custom container image. When set,\nthe task runs on the specified container image instead of the default\nDatabricks client image. Format:\n`{organization}/{repository}:{tag}`",
@@ -11415,9 +11320,9 @@
                       "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "experiment": {
-                      "description": "[Public Preview] MLflow experiment name for this run. If an experiment with this name\nalready exists under the calling user, the run is appended to it;\notherwise a new experiment is created. To target a specific MLflow\nstorage location (for example, when running as a service principal), set\n`mlflow_experiment_directory`.",
+                      "description": "MLflow experiment name for this run. If an experiment with this name\nalready exists under the calling user, the run is appended to it;\notherwise a new experiment is created. To target a specific MLflow\nstorage location (for example, when running as a service principal), set\n`mlflow_experiment_directory`.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "mlflow_artifact_location": {
                       "description": "[Private Preview] Optional root location for MLflow artifacts logged by the run.\nIf this field isn't specified the default artifact location will be in dbfs\ni.e. `dbfs:/databricks/mlflow-tracking/\u003cexperiment_id\u003e/...`\nIf dbfs access is restricted or UC is preferred this can be a custom location in UC:\n`dbfs:/Volumes/\u003ccatalog\u003e/\u003cschema\u003e/\u003cvolume\u003e/...`\nThe location should be unique for each experiment.",
@@ -11426,14 +11331,14 @@
                       "doNotSuggest": true
                     },
                     "mlflow_experiment_directory": {
-                      "description": "[Public Preview] Optional workspace directory under which the MLflow experiment named in\n`experiment` is created. Must start with `/Workspace`. Set this when\nrunning as a service principal that has no default user directory; for\nregular users the experiment defaults to the user's home directory.",
+                      "description": "Optional workspace directory under which the MLflow experiment named in\n`experiment` is created. Must start with `/Workspace`. Set this when\nrunning as a service principal that has no default user directory; for\nregular users the experiment defaults to the user's home directory.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "mlflow_run": {
-                      "description": "[Public Preview] Optional display name for the MLflow run created under `experiment`. If\nomitted, MLflow generates a default name.",
+                      "description": "Optional display name for the MLflow run created under `experiment`. If\nomitted, MLflow generates a default name.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "priority_class": {
                       "description": "[Private Preview] Scheduling priority class for the workload. May only be set together with\na GPU Pool (a deployment's `compute.accelerator_pool_id` or legacy\n`compute.provisioned_capacity_id`); it is rejected on a workload that runs\non on-demand capacity.",
@@ -11666,9 +11571,9 @@
                   "description": "ComputeSpec: compute configuration — accelerator type and total\naccelerator count across all nodes.",
                   "properties": {
                     "accelerator_count": {
-                      "description": "[Public Preview] Total number of accelerators across all nodes. Must be a positive\nmultiple of the per-node accelerator count encoded in `accelerator_type`.\nFor example, `GPU_8xH100` with `accelerator_count: 16` allocates 2 nodes\n(8 GPUs per node).",
+                      "description": "Total number of accelerators across all nodes. Must be a positive\nmultiple of the per-node accelerator count encoded in `accelerator_type`.\nFor example, `GPU_8xH100` with `accelerator_count: 16` allocates 2 nodes\n(8 GPUs per node).",
                       "$ref": "#/$defs/int",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "accelerator_pool_id": {
                       "description": "[Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible\nin the workspace and support the requested accelerator type. An invalid or\ninaccessible pool is rejected and the workload will not fall back to on-demand\ncapacity.\nWhen omitted, the workspace's default capacity selection applies.",
@@ -11677,9 +11582,9 @@
                       "doNotSuggest": true
                     },
                     "accelerator_type": {
-                      "description": "[Public Preview] Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).\nThe number of accelerators per node is encoded in the enum value —\n`GPU_8xH100` means 8 H100 GPUs per node.",
+                      "description": "Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).\nThe number of accelerators per node is encoded in the enum value —\n`GPU_8xH100` means 8 H100 GPUs per node.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.ComputeSpecAcceleratorType",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "provisioned_capacity_id": {
                       "description": "[Private Preview] Legacy alias for `accelerator_pool_id`. Use `accelerator_pool_id` for new\nconfigurations. If both fields are set, they must contain the same ID.",
@@ -11713,11 +11618,11 @@
                     "GPU_1xRTX6000"
                   ],
                   "enumDescriptions": [
+                    "",
+                    "",
+                    "",
                     "[Public Preview]",
-                    "[Public Preview]",
-                    "[Public Preview]",
-                    "[Public Preview]",
-                    "[Public Preview]"
+                    ""
                   ]
                 },
                 {
@@ -11836,9 +11741,9 @@
                       "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "task_retry_mode": {
-                      "description": "[Beta] Whether the continuous job applies task-level retries. Defaults to NEVER.",
+                      "description": "Whether the continuous job applies task-level retries. Defaults to NEVER.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TaskRetryMode",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -11894,14 +11799,14 @@
                   "description": "Cron schedule trigger. Stripped-down counterpart to `CronSchedule`: `pause_status` and `sql_condition` are owned\nby the enclosing `TriggerConfiguration` and intentionally omitted here.",
                   "properties": {
                     "quartz_cron_expression": {
-                      "description": "[Beta] A Cron expression using Quartz syntax that describes the schedule for this trigger. See\n[Cron Trigger](http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html) for details.",
+                      "description": "A Cron expression using Quartz syntax that describes the schedule for this trigger. See\n[Cron Trigger](http://www.quartz-scheduler.org/documentation/quartz-2.3.0/tutorials/crontrigger.html) for details.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "timezone_id": {
-                      "description": "[Beta] A Java timezone ID. The schedule is resolved with respect to this timezone. See\n[Java TimeZone](https://docs.oracle.com/javase/7/docs/api/java/util/TimeZone.html) for details.",
+                      "description": "A Java timezone ID. The schedule is resolved with respect to this timezone. See\n[Java TimeZone](https://docs.oracle.com/javase/7/docs/api/java/util/TimeZone.html) for details.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -12116,19 +12021,19 @@
                   "description": "DeploymentSpec: configuration for one deployment within an AiRuntimeTask.\nEach entry in `AiRuntimeTask.deployments` describes a group of nodes that\nshare the same command and compute. Many single-program training\nalgorithms use a single entry where every node runs the same command;\nrole-split workloads (driver + worker, parameter server, separate eval\nnode, etc.) use multiple entries.",
                   "properties": {
                     "command_path": {
-                      "description": "[Public Preview] Workspace path of the script to run on each node in this deployment.\nUpload the script to this path and supply the path here. When the task\nruns, the file at this path is run on each node; if it fails, the task\nfails with its exit code.\n\nExample script contents:\n\n```bash\n# Plain Python:\npython train.py --epochs 10\n\n# Multi-GPU via accelerate:\naccelerate launch train.py --config config.yaml\n\n# Distributed via torchrun:\ntorchrun --nproc_per_node=8 train.py\n```",
+                      "description": "Workspace path of the script to run on each node in this deployment.\nUpload the script to this path and supply the path here. When the task\nruns, the file at this path is run on each node; if it fails, the task\nfails with its exit code.\n\nExample script contents:\n\n```bash\n# Plain Python:\npython train.py --epochs 10\n\n# Multi-GPU via accelerate:\naccelerate launch train.py --config config.yaml\n\n# Distributed via torchrun:\ntorchrun --nproc_per_node=8 train.py\n```",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "compute": {
-                      "description": "[Public Preview] Compute resources allocated to each node in this deployment.",
+                      "description": "Compute resources allocated to each node in this deployment.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.ComputeSpec",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "name": {
-                      "description": "[Public Preview] Optional human-readable name for this deployment (for example, `driver`,\n`worker`, `param_server`). Used for log and UI display. Distinct names\nare recommended so deployments can be told apart, but uniqueness is not\nenforced.",
+                      "description": "Optional human-readable name for this deployment (for example, `driver`,\n`worker`, `param_server`). Used for log and UI display. Distinct names\nare recommended so deployments can be told apart, but uniqueness is not\nenforced.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false,
@@ -12490,7 +12395,7 @@
               "oneOf": [
                 {
                   "type": "object",
-                  "description": "An upstream job to monitor.",
+                  "description": "An upstream job to monitor by ID.",
                   "properties": {
                     "job_id": {
                       "description": "[Beta] The ID of the upstream job.",
@@ -12505,7 +12410,6 @@
                   },
                   "additionalProperties": false,
                   "required": [
-                    "job_id",
                     "workspace_id"
                   ]
                 },
@@ -13379,7 +13283,7 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "tables": {
-                      "description": "[Public Preview] The tables to be exported to Power BI",
+                      "description": "[Public Preview] The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.",
                       "$ref": "#/$defs/slice/github.com/databricks/databricks-sdk-go/service/jobs.PowerBiTable",
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
@@ -14326,9 +14230,9 @@
                       "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "ai_runtime_task": {
-                      "description": "[Public Preview] The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify\nthe accelerator type and count, the command to run, and where the workload's\ncode and MLflow output are stored.",
+                      "description": "The task runs a multi-gpu compute workload on Databricks AI Runtime. Specify\nthe accelerator type and count, the command to run, and where the workload's\ncode and MLflow output are stored.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.AiRuntimeTask",
-                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "alert_task": {
                       "description": "[Public Preview] The task evaluates a Databricks alert and sends notifications to subscribers\nwhen the `alert_task` field is present.",
@@ -14683,14 +14587,14 @@
                   "description": "A single trigger attached to a job via `JobSettings.triggers`. Exactly one of the trigger-type fields\n(`periodic`, `schedule`, `continuous`, `file_arrival`, `table_update`, `model`, `job_completion`) must be set;\nmutual exclusivity is enforced in the API handler rather than via `oneof` so that codegen, validation, and JSON\nserialization across SDKs and Terraform behave consistently.",
                   "properties": {
                     "continuous": {
-                      "description": "[Beta] Continuous trigger configuration.",
+                      "description": "Continuous trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.ContinuousTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "file_arrival": {
-                      "description": "[Beta] File arrival trigger configuration.",
+                      "description": "File arrival trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.FileArrivalTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "job_completion": {
                       "description": "[Beta] Job completion trigger configuration.",
@@ -14704,19 +14608,19 @@
                       "doNotSuggest": true
                     },
                     "pause_status": {
-                      "description": "[Beta] Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
+                      "description": "Whether this trigger is paused. Defaults to UNPAUSED when unset; the server always returns an explicit value on read.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PauseStatus",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "periodic": {
-                      "description": "[Beta] Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler\nPeriodic trigger configuration.",
+                      "description": "Trigger type: exactly one must be set; mutual exclusivity is enforced in the API handler\nPeriodic trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.PeriodicTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "schedule": {
-                      "description": "[Beta] Cron schedule trigger configuration.",
+                      "description": "Cron schedule trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.CronTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     },
                     "sql_condition": {
                       "description": "[Beta] Optional SQL condition that gates whether this trigger fires.",
@@ -14724,9 +14628,9 @@
                       "x-databricks-launch-stage": "PUBLIC_BETA"
                     },
                     "table_update": {
-                      "description": "[Beta] Table update trigger configuration.",
+                      "description": "Table update trigger configuration.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/jobs.TableUpdateTriggerConfiguration",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "GA"
                     }
                   },
                   "additionalProperties": false
@@ -16987,6 +16891,18 @@
                       "x-databricks-launch-stage": "PRIVATE_PREVIEW",
                       "doNotSuggest": true
                     },
+                    "step_duration": {
+                      "description": "[Private Preview] How often the batch-computed part of the window refreshes. The served window covers between\nwindow_duration - step_duration and window_duration of data. Must be one of 1h, 2h, 3h, 4h,\n6h, 8h, 12h or 24h, and window_duration must be more than twice the step. Defaults to 24h.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
+                    "step_policy": {
+                      "description": "[Private Preview] How the step is chosen. The value is returned exactly as it was sent at creation.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/ml.SawtoothWindowStepPolicy",
+                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
+                      "doNotSuggest": true
+                    },
                     "window_duration": {
                       "description": "[Private Preview] The duration of the window. Must be positive and span more than twice the step (two days at\nthe default 24h step) when set, so that both the batch (N-1 day) and stale-path (N-2 day)\npartial aggregates are well defined. The duration need not be a whole number of days (e.g. 3\ndays 15 minutes is allowed). Absent means lifetime (aggregate over the entity's entire\nhistory).",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/common/types/duration.Duration",
@@ -16995,6 +16911,24 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "ml.SawtoothWindowStepPolicy": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "Controls how the sawtooth window's refresh step is selected.",
+                  "enum": [
+                    "AUTO"
+                  ],
+                  "enumDescriptions": [
+                    "[Private Preview]"
+                  ]
                 },
                 {
                   "type": "string",
@@ -17611,6 +17545,117 @@
                 }
               ]
             },
+            "pipelines.AdobeAnalyticsOptions": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "Adobe Analytics connector options, set in each `custom_report` table object's\nconnector_options.adobe_analytics_options. aggregation_window, sync_start_date and\ncustom_report_options are read per table, not source-wide.",
+                  "properties": {
+                    "aggregation_window": {
+                      "description": "[Beta] (Required) Aggregation window selecting the report's leading time dimension.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "custom_report_options": {
+                      "description": "[Beta] (Required) Custom report definition. Every Adobe Analytics table is a custom report built from\nthe report suites, metrics, calculated metrics, dimensions, and segments specified here.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "sync_start_date": {
+                      "description": "[Beta] (Required) Start date for the initial sync in YYYY-MM-DD format. Must not be in the future.",
+                      "$ref": "#/$defs/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "aggregation_window",
+                    "custom_report_options",
+                    "sync_start_date"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "pipelines.AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "description": "The report's leading time dimension (aggregation grain).",
+                  "enum": [
+                    "HOUR",
+                    "DAY",
+                    "WEEK",
+                    "MONTH",
+                    "QUARTER",
+                    "YEAR"
+                  ],
+                  "enumDescriptions": [
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]",
+                    "[Beta]"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
+            "pipelines.AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "description": "User-defined custom report for the Adobe Analytics connector. Only supported on\ntable-type objects, since a custom report requires a destination table.",
+                  "properties": {
+                    "calculated_metrics": {
+                      "description": "[Beta] (Optional) Calculated metrics to fetch for the report (e.g. \"cm\u003ccompany_id\u003e_\u003cmetric_id\u003e\").",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "dimensions": {
+                      "description": "[Beta] (Optional) Dimensions to break down the report (e.g. \"variables/mobiledevicetype\"). At most five.",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "include_all_report_suites": {
+                      "description": "[Beta] (Required) Whether to run the report against every report suite the credential can access.\nWhen false, include_specific_report_suites must be set.",
+                      "$ref": "#/$defs/bool",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "include_specific_report_suites": {
+                      "description": "[Beta] (Optional) Report suites to fetch the report against (e.g. \"myreportsuite\"). Required\nwhen include_all_report_suites is false.",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "metrics": {
+                      "description": "[Beta] (Optional) Metrics to fetch for the report (e.g. \"metrics/occurrences\"). At least one metric\nor calculated metric is required.",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
+                    "segments": {
+                      "description": "[Beta] (Optional) Segments to filter the data in the report (e.g. \"s\u003ccompany_id\u003e_\u003csegment_id\u003e\").",
+                      "$ref": "#/$defs/slice/string",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "include_all_report_suites"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\$\\{(var(\\._*\\p{L}+([-_]*[\\p{L}\\p{N}]+)*(\\[[0-9]+\\])*)+)\\}"
+                }
+              ]
+            },
             "pipelines.ApiSourceConnectorConfig": {
               "oneOf": [
                 {
@@ -17780,6 +17825,11 @@
                   "type": "object",
                   "description": "Wrapper message for source-specific options to support multiple connector types",
                   "properties": {
+                    "adobe_analytics_options": {
+                      "description": "[Beta] Adobe Analytics connector options, set in each `custom_report` table object's\nconnector_options.adobe_analytics_options. aggregation_window, sync_start_date and\ncustom_report_options are read per table, not source-wide.",
+                      "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.AdobeAnalyticsOptions",
+                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                    },
                     "api_source_connector_options": {
                       "description": "[Private Preview] Connector-specific options for API Source connectors.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.ApiSourceConnectorOptions",
@@ -17836,9 +17886,9 @@
                       "doNotSuggest": true
                     },
                     "outlook_options": {
-                      "description": "[Beta] Outlook specific options for ingestion",
+                      "description": "[Public Preview] Outlook specific options for ingestion",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookOptions",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "rabbitmq_options": {
                       "description": "[Beta] RabbitMQ specific options for ingestion.\nPerformance tuning options (consumers_per_task, max_messages_per_fetch, etc.)\nare intentionally not exposed in the public API. The managed connector uses\nsensible defaults internally. These can be added later if user demand arises.",
@@ -18691,6 +18741,7 @@
                     "SMARTSHEET",
                     "RABBITMQ",
                     "ONEDRIVE",
+                    "ADOBE_ANALYTICS",
                     "FOREIGN_CATALOG"
                   ],
                   "enumDescriptions": [
@@ -18715,10 +18766,11 @@
                     "[Public Preview]",
                     "[Public Preview]",
                     "[Public Preview]",
-                    "[Beta]",
+                    "[Public Preview]",
                     "[Public Preview]",
                     "[Beta]",
                     "[Private Preview]",
+                    "[Beta]",
                     "[Private Preview]"
                   ]
                 },
@@ -19278,10 +19330,10 @@
                     "NONE"
                   ],
                   "enumDescriptions": [
-                    "[Beta]",
-                    "[Beta]",
-                    "[Beta]",
-                    "[Beta]"
+                    "[Public Preview]",
+                    "[Public Preview]",
+                    "[Public Preview]",
+                    "[Public Preview]"
                   ]
                 },
                 {
@@ -19300,8 +19352,8 @@
                     "TEXT_PLAIN"
                   ],
                   "enumDescriptions": [
-                    "[Beta]",
-                    "[Beta]"
+                    "[Public Preview]",
+                    "[Public Preview]"
                   ]
                 },
                 {
@@ -19317,58 +19369,58 @@
                   "description": "Outlook specific options for ingestion",
                   "properties": {
                     "attachment_mode": {
-                      "description": "[Beta] (Optional) Controls which attachments to ingest.\nIf not specified, defaults to ALL.",
+                      "description": "[Public Preview] (Optional) Controls which attachments to ingest.\nIf not specified, defaults to ALL.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookAttachmentMode",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "body_format": {
-                      "description": "[Beta] (Optional) Defines how the body_content column is populated.\nTEXT_HTML: Preserves full formatting, links, and styling.\nTEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.",
+                      "description": "[Public Preview] (Optional) Defines how the body_content column is populated.\nTEXT_HTML: Preserves full formatting, links, and styling.\nTEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.",
                       "$ref": "#/$defs/github.com/databricks/databricks-sdk-go/service/pipelines.OutlookBodyFormat",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "folder_filter": {
-                      "description": "[Beta] Deprecated. Use include_folders instead.",
+                      "description": "[Public Preview] Deprecated. Use include_folders instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW",
                       "deprecationMessage": "This field is deprecated",
                       "deprecated": true
                     },
                     "include_folders": {
-                      "description": "[Beta] (Optional) Filter mail folders to include in the sync.\nIf not specified, all folders will be synced.\nExamples: Inbox, Sent Items, Custom_Folder\nFilter semantics: OR between different folders.",
+                      "description": "[Public Preview] (Optional) Filter mail folders to include in the sync.\nIf not specified, all folders will be synced.\nExamples: Inbox, Sent Items, Custom_Folder\nFilter semantics: OR between different folders.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "include_mailboxes": {
-                      "description": "[Beta] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).\nIf not specified, all accessible mailboxes are ingested.\nFilter semantics: OR between different mailboxes.",
+                      "description": "[Public Preview] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).\nIf not specified, all accessible mailboxes are ingested.\nFilter semantics: OR between different mailboxes.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "include_senders": {
-                      "description": "[Beta] (Optional) Filter emails by sender address. Uses exact email match.\nExamples: user@vendor.com, alerts@system.io, noreply@company.com\nIf not specified, emails from all senders will be synced.\nFilter semantics: OR between different senders.",
+                      "description": "[Public Preview] (Optional) Filter emails by sender address. Uses exact email match.\nExamples: user@vendor.com, alerts@system.io, noreply@company.com\nIf not specified, emails from all senders will be synced.\nFilter semantics: OR between different senders.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "include_subjects": {
-                      "description": "[Beta] (Optional) Filter emails by subject line. Values ending with \"*\" use prefix match (subject starts with\nthe part before \"*\"); otherwise substring match (subject contains the value).\nExamples: \"Invoice\" (substring), \"Re:*\" (prefix), \"Support Ticket\", \"URGENT*\"\nIf not specified, emails with all subjects will be synced.\nFilter semantics: OR between different subjects.",
+                      "description": "[Public Preview] (Optional) Filter emails by subject line. Values ending with \"*\" use prefix match (subject starts with\nthe part before \"*\"); otherwise substring match (subject contains the value).\nExamples: \"Invoice\" (substring), \"Re:*\" (prefix), \"Support Ticket\", \"URGENT*\"\nIf not specified, emails with all subjects will be synced.\nFilter semantics: OR between different subjects.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "sender_filter": {
-                      "description": "[Beta] Deprecated. Use include_senders instead.",
+                      "description": "[Public Preview] Deprecated. Use include_senders instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW",
                       "deprecationMessage": "This field is deprecated",
                       "deprecated": true
                     },
                     "start_date": {
-                      "description": "[Beta] (Optional) Start date for the initial sync in YYYY-MM-DD format.\nFormat: YYYY-MM-DD (e.g., 2024-01-01)\nThis determines the earliest date from which to sync historical data.\nIf not specified, complete history is ingested.",
+                      "description": "[Public Preview] (Optional) Start date for the initial sync in YYYY-MM-DD format.\nFormat: YYYY-MM-DD (e.g., 2024-01-01)\nThis determines the earliest date from which to sync historical data.\nIf not specified, complete history is ingested.",
                       "$ref": "#/$defs/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA"
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "subject_filter": {
-                      "description": "[Beta] Deprecated. Use include_subjects instead.",
+                      "description": "[Public Preview] Deprecated. Use include_subjects instead.",
                       "$ref": "#/$defs/slice/string",
-                      "x-databricks-launch-stage": "PUBLIC_BETA",
+                      "x-databricks-launch-stage": "PUBLIC_PREVIEW",
                       "deprecationMessage": "This field is deprecated",
                       "deprecated": true
                     }
@@ -22324,7 +22376,7 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "max_provisioned_concurrency": {
-                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22334,13 +22386,12 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "max_replicas": {
-                      "description": "[Private Preview] The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
+                      "description": "The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
                       "$ref": "#/$defs/int",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "min_provisioned_concurrency": {
-                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22350,10 +22401,9 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "min_replicas": {
-                      "description": "[Private Preview] The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
+                      "description": "The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.",
                       "$ref": "#/$defs/int",
-                      "x-databricks-launch-stage": "PRIVATE_PREVIEW",
-                      "doNotSuggest": true
+                      "x-databricks-launch-stage": "GA"
                     },
                     "name": {
                       "description": "The name of a served entity. It must be unique across an endpoint. A served entity name can consist of alphanumeric characters, dashes, and underscores. If not specified for an external model, this field defaults to external_model.name, with '.' and ':' replaced with '-', and if not specified for other entities, it defaults to entity_name-entity_version.",
@@ -22366,12 +22416,12 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "scale_to_zero_enabled": {
-                      "description": "Whether the compute resources for the served entity should scale down to zero.",
+                      "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
                       "$ref": "#/$defs/bool",
                       "x-databricks-launch-stage": "GA"
                     },
                     "workload_size": {
-                      "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+                      "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22410,7 +22460,7 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "max_provisioned_concurrency": {
-                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified.",
+                      "description": "The maximum provisioned concurrency that the endpoint can scale up to. Do not use if workload_size is specified. For GPU workloads, use max_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22420,7 +22470,7 @@
                       "x-databricks-launch-stage": "GA"
                     },
                     "min_provisioned_concurrency": {
-                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.",
+                      "description": "The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified. For GPU workloads, use min_replicas instead.",
                       "$ref": "#/$defs/int",
                       "x-databricks-launch-stage": "GA"
                     },
@@ -22450,12 +22500,12 @@
                       "x-databricks-launch-stage": "PUBLIC_PREVIEW"
                     },
                     "scale_to_zero_enabled": {
-                      "description": "Whether the compute resources for the served entity should scale down to zero.",
+                      "description": "Whether the compute resources for the served entity should scale down to zero. When enabled, the minimum provisioned concurrency or replicas must be 0 or unset.",
                       "$ref": "#/$defs/bool",
                       "x-databricks-launch-stage": "GA"
                     },
                     "workload_size": {
-                      "description": "The workload size of the served entity. The workload size corresponds to a range of provisioned concurrency that the compute autoscales between. A single unit of provisioned concurrency can process one request at a time. Valid workload sizes are \"Small\" (4 - 4 provisioned concurrency), \"Medium\" (8 - 16 provisioned concurrency), and \"Large\" (16 - 64 provisioned concurrency). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound of the provisioned concurrency for each workload size is 0. Do not use if min_provisioned_concurrency and max_provisioned_concurrency are specified.",
+                      "description": "The workload size of the served entity, which sets the range the compute autoscales between. CPU sizes are in provisioned concurrency, where one unit processes one request at a time: \"Small\" (4 - 4), \"Medium\" (8 - 16) and \"Large\" (16 - 64). GPU sizes are in replicas: typically \"Small\" (1), \"Medium\" (1 - 4) and \"Large\" (4 - 8). Additional custom workload sizes can also be used when available in the workspace. If scale-to-zero is enabled, the lower bound is 0. Do not use with provisioned concurrency or replicas.",
                       "$ref": "#/$defs/string",
                       "x-databricks-launch-stage": "GA"
                     },

@@ -118,6 +118,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newUpdateProject())
 	cmd.AddCommand(newUpdateRole())
 	cmd.AddCommand(newUpdateSnapshotSchedule())
+	cmd.AddCommand(newUpdateSyncedTable())
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
@@ -6304,6 +6305,139 @@ func newUpdateSnapshotSchedule() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range updateSnapshotScheduleOverrides {
 		fn(cmd, &updateSnapshotScheduleReq)
+	}
+
+	return cmd
+}
+
+// start update-synced-table command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateSyncedTableOverrides []func(
+	*cobra.Command,
+	*postgres.UpdateSyncedTableRequest,
+)
+
+func newUpdateSyncedTable() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateSyncedTableReq postgres.UpdateSyncedTableRequest
+	updateSyncedTableReq.SyncedTable = postgres.SyncedTable{}
+	var updateSyncedTableJson flags.JsonFlag
+
+	var updateSyncedTableSkipWait bool
+	var updateSyncedTableTimeout time.Duration
+
+	cmd.Flags().BoolVar(&updateSyncedTableSkipWait, "no-wait", updateSyncedTableSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&updateSyncedTableTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Flags().Var(&updateSyncedTableJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Flags().StringVar(&updateSyncedTableReq.SyncedTable.Name, "name", updateSyncedTableReq.SyncedTable.Name, `The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog names of the synced table.`)
+	// TODO: complex arg: spec
+	// TODO: complex arg: status
+
+	cmd.Use = "update-synced-table NAME UPDATE_MASK"
+	cmd.Short = `Update a Synced Table.`
+	cmd.Long = `Update a Synced Table.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-operation command.
+
+  Arguments:
+    NAME: The full resource name of the synced table, where (catalog, schema, table)
+      are the Unity Catalog names of the synced table.
+
+      Format: "synced_tables/{catalog}.{schema}.{table}".
+
+      For the corresponding source table in Unity Catalog, look for the
+      "source_table_full_name" attribute.
+    UPDATE_MASK: The list of fields to update. Updatable paths include
+      spec.accelerated_sync and *.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := updateSyncedTableJson.Unmarshal(&updateSyncedTableReq.SyncedTable)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateSyncedTableReq.Name = args[0]
+		if args[1] != "" {
+			updateMaskArray := strings.Split(args[1], ",")
+			updateSyncedTableReq.UpdateMask = *fieldmask.New(updateMaskArray)
+		}
+
+		// Determine which mode to execute based on flags.
+		switch {
+		case updateSyncedTableSkipWait:
+			wait, err := w.Postgres.UpdateSyncedTable(ctx, updateSyncedTableReq)
+			if err != nil {
+				return err
+			}
+
+			// Return operation immediately without waiting.
+			operation, err := w.Postgres.GetOperation(ctx, postgres.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return cmdio.Render(ctx, operation)
+
+		default:
+			wait, err := w.Postgres.UpdateSyncedTable(ctx, updateSyncedTableReq)
+			if err != nil {
+				return err
+			}
+
+			// Show spinner while waiting for completion.
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("Waiting for update-synced-table to complete...")
+
+			// Wait for completion.
+			opts := api.WithTimeout(updateSyncedTableTimeout)
+			response, err := wait.Wait(ctx, opts)
+			if err != nil {
+				return err
+			}
+			sp.Close()
+			return cmdio.Render(ctx, response)
+		}
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateSyncedTableOverrides {
+		fn(cmd, &updateSyncedTableReq)
 	}
 
 	return cmd

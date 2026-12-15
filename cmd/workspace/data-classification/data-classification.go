@@ -363,7 +363,7 @@ func newUpdateCatalogConfig() *cobra.Command {
   Arguments:
     NAME: Resource name in the format: catalogs/{catalog_name}/config.
     UPDATE_MASK: Comma-separated list of the fields of catalog_config to update, for
-      example included_schemas or auto_tag_configs.`
+      example included_schemas, auto_tag_configs, or mode.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

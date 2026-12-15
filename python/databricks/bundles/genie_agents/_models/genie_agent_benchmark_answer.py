@@ -18,23 +18,17 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentBenchmarkAnswer:
     """
-    :meta private: [EXPERIMENTAL]
-
     The expected answer to a benchmark question.
     """
 
     content: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The answer.
+    The answer.
     """
 
     format: VariableOr[GenieAgentBenchmarkAnswerFormat]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The format of the answer.
+    The format of the answer.
     """
 
     @classmethod
@@ -50,16 +44,12 @@ class GenieAgentBenchmarkAnswerDict(TypedDict, total=False):
 
     content: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The answer.
+    The answer.
     """
 
     format: VariableOr[GenieAgentBenchmarkAnswerFormatParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The format of the answer.
+    The format of the answer.
     """
 
 

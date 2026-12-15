@@ -12,6 +12,7 @@ Databricks Workspace
   repos                                  The Repos API allows users to manage their git repos.
   secrets                                The Secrets API allows you to manage secrets, secret scopes, and access permissions.
   workspace                              The Workspace API allows you to list, import, export, and delete workspace objects such as notebooks, files, folders, and dashboards.
+  workspace-files-v2                     *Beta* Lists the objects in a workspace directory, one page at a time.
 
 Compute
   cluster-policies                       You can use cluster policies to control users' ability to configure clusters based on a set of rules.
@@ -72,6 +73,7 @@ Databricks SQL
 
 AI/BI
   genie                                  Genie provides a no-code experience for business users, powered by AI/BI.
+  genie-agents                           Genie provides a no-code experience for business users, powered by AI/BI.
   lakeview                               These APIs provide specific management operations for Lakeview dashboards.
   lakeview-embedded                      Token-based Lakeview APIs for embedding dashboards in external applications.
 

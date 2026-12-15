@@ -30,6 +30,8 @@ ignore_remote_changes:
     reason: spec:output_only
   - field: created_by
     reason: spec:output_only
+  - field: function.aggregation_function.time_window.sawtooth.effective_step_duration
+    reason: spec:output_only
   - field: name
     reason: spec:output_only
   - field: output_type_text
@@ -37,4 +39,6 @@ ignore_remote_changes:
   - field: schema_name
     reason: spec:output_only
   - field: source.sdp_source.pipeline_state
+    reason: spec:output_only
+  - field: time_window.sawtooth.effective_step_duration
     reason: spec:output_only

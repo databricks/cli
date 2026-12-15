@@ -60,6 +60,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetUpdate())
+	cmd.AddCommand(newListGraphElements())
 	cmd.AddCommand(newListPipelineEvents())
 	cmd.AddCommand(newListPipelines())
 	cmd.AddCommand(newListUpdates())
@@ -641,6 +642,93 @@ func newGetUpdate() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range getUpdateOverrides {
 		fn(cmd, &getUpdateReq)
+	}
+
+	return cmd
+}
+
+// start list-graph-elements command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listGraphElementsOverrides []func(
+	*cobra.Command,
+	*pipelines.ListGraphElementsRequest,
+)
+
+func newListGraphElements() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listGraphElementsReq pipelines.ListGraphElementsRequest
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var listGraphElementsLimit int
+
+	cmd.Flags().IntVar(&listGraphElementsReq.PageSize, "page-size", listGraphElementsReq.PageSize, `Maximum number of elements to return in one page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listGraphElementsLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&listGraphElementsReq.PageToken, "page-token", listGraphElementsReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-graph-elements PIPELINE_ID UPDATE_ID"
+	cmd.Short = `List pipeline graph elements.`
+	cmd.Long = `List pipeline graph elements.
+
+  Lists the elements of a completed pipeline update's graph (datasets, sinks and
+  flows) with the data dependencies between them.
+
+  Error messages for these cases start with a stable reason token: -
+  GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still
+  being written. Retry later. - NO_GRAPH (NOT_FOUND): the update finished
+  without recording a graph. Retrying does not help. REQUEST_LIMIT_EXCEEDED
+  means the caller exceeded its rate limit.
+
+  Arguments:
+    PIPELINE_ID: ID of the pipeline.
+    UPDATE_ID: ID of the pipeline update. The update must have completed.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		listGraphElementsReq.PipelineId = args[0]
+		listGraphElementsReq.UpdateId = args[1]
+
+		response := w.Pipelines.ListGraphElements(ctx, listGraphElementsReq)
+		if listGraphElementsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listGraphElementsLimit)
+		}
+		if listGraphElementsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listGraphElementsLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listGraphElementsOverrides {
+		fn(cmd, &listGraphElementsReq)
 	}
 
 	return cmd

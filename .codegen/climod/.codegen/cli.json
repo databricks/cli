@@ -20594,6 +20594,21 @@
           "pointer": true,
           "type": "duration"
         },
+        "effective_step_duration": {
+          "go": "EffectiveStepDuration",
+          "pointer": true,
+          "type": "duration"
+        },
+        "step_duration": {
+          "go": "StepDuration",
+          "pointer": true,
+          "type": "duration"
+        },
+        "step_policy": {
+          "go": "StepPolicy",
+          "type": "string",
+          "enum": "features/v1.SawtoothWindow_StepPolicy"
+        },
         "window_duration": {
           "go": "WindowDuration",
           "pointer": true,
@@ -34934,6 +34949,69 @@
         }
       }
     },
+    "lakewatch/v1.CriblEnvelope": {
+      "fields": {
+        "header_retention": {
+          "go": "HeaderRetention",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "input_format": {
+          "go": "InputFormat",
+          "pointer": true,
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat"
+        }
+      }
+    },
+    "lakewatch/v1.CriblEnvelope_InputFormat": {
+      "fields": {
+        "csv": {
+          "go": "Kind.Csv",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_Csv",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_Csv"
+        },
+        "json_object": {
+          "go": "Kind.JsonObject",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_JsonObject",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_JsonObject"
+        },
+        "json_string": {
+          "go": "Kind.JsonString",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_JsonString",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_JsonString"
+        },
+        "xml": {
+          "go": "Kind.Xml",
+          "oneof_variant": "CriblEnvelope_InputFormat_Kind_Xml",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope_InputFormat_Xml"
+        }
+      }
+    },
+    "lakewatch/v1.CriblEnvelope_InputFormat_Csv": {
+      "fields": {
+        "options": {
+          "go": "Options",
+          "type": "map",
+          "items": "string"
+        }
+      }
+    },
+    "lakewatch/v1.CriblEnvelope_InputFormat_JsonObject": {},
+    "lakewatch/v1.CriblEnvelope_InputFormat_JsonString": {},
+    "lakewatch/v1.CriblEnvelope_InputFormat_Xml": {
+      "fields": {
+        "options": {
+          "go": "Options",
+          "type": "map",
+          "items": "string"
+        }
+      }
+    },
     "lakewatch/v1.Datasource": {
       "fields": {
         "annotations": {
@@ -35194,6 +35272,12 @@
           "type": "object",
           "ref": "lakewatch/v1.CloudWatchLogsEnvelope"
         },
+        "cribl": {
+          "go": "Kind.Cribl",
+          "oneof_variant": "Envelope_Kind_Cribl",
+          "type": "object",
+          "ref": "lakewatch/v1.CriblEnvelope"
+        },
         "json_array": {
           "go": "Kind.JsonArray",
           "oneof_variant": "Envelope_Kind_JsonArray",
@@ -35260,12 +35344,6 @@
           "type": "object",
           "ref": "lakewatch/v1.ServiceNowExportConfig"
         },
-        "slack": {
-          "go": "Destination.Slack",
-          "oneof_variant": "ExportConfig_Destination_Slack",
-          "type": "object",
-          "ref": "lakewatch/v1.SlackExportConfig"
-        },
         "tines": {
           "go": "Destination.Tines",
           "oneof_variant": "ExportConfig_Destination_Tines",
@@ -35280,6 +35358,20 @@
         },
         "workspace_id": {
           "go": "WorkspaceId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "lakewatch/v1.FileArrivalSchedule": {
+      "fields": {
+        "min_time_between_triggers": {
+          "go": "MinTimeBetweenTriggers",
+          "pointer": true,
+          "type": "string"
+        },
+        "wait_after_last_change": {
+          "go": "WaitAfterLastChange",
           "pointer": true,
           "type": "string"
         }
@@ -36333,6 +36425,12 @@
           "go": "Enabled",
           "pointer": true,
           "type": "boolean"
+        },
+        "file_arrival": {
+          "go": "Timing.FileArrival",
+          "oneof_variant": "Schedule_Timing_FileArrival",
+          "type": "object",
+          "ref": "lakewatch/v1.FileArrivalSchedule"
         }
       }
     },
@@ -36350,20 +36448,6 @@
         },
         "instance_id": {
           "go": "InstanceId",
-          "pointer": true,
-          "type": "string"
-        }
-      }
-    },
-    "lakewatch/v1.SlackExportConfig": {
-      "fields": {
-        "bot_token_uc_secret": {
-          "go": "BotTokenUcSecret",
-          "pointer": true,
-          "type": "string"
-        },
-        "channel": {
-          "go": "Channel",
           "pointer": true,
           "type": "string"
         }
@@ -36446,6 +36530,11 @@
           "go": "EffectiveStartTime",
           "pointer": true,
           "type": "timestamp"
+        },
+        "ingest_historical_data": {
+          "go": "IngestHistoricalData",
+          "pointer": true,
+          "type": "boolean"
         },
         "start_time": {
           "go": "StartTime",
@@ -46644,6 +46733,60 @@
       }
     },
     "oauth/v1.UpdatePublishedOAuthAppIntegrationResponse": {},
+    "pipelines/v2.AdobeAnalyticsOptions": {
+      "fields": {
+        "aggregation_window": {
+          "go": "AggregationWindow",
+          "type": "string",
+          "enum": "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow"
+        },
+        "custom_report_options": {
+          "go": "CustomReportOptions",
+          "pointer": true,
+          "type": "object",
+          "ref": "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions"
+        },
+        "sync_start_date": {
+          "go": "SyncStartDate",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsCustomReportOptions": {
+      "fields": {
+        "calculated_metrics": {
+          "go": "CalculatedMetrics",
+          "type": "array",
+          "items": "string"
+        },
+        "dimensions": {
+          "go": "Dimensions",
+          "type": "array",
+          "items": "string"
+        },
+        "include_all_report_suites": {
+          "go": "IncludeAllReportSuites",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "include_specific_report_suites": {
+          "go": "IncludeSpecificReportSuites",
+          "type": "array",
+          "items": "string"
+        },
+        "metrics": {
+          "go": "Metrics",
+          "type": "array",
+          "items": "string"
+        },
+        "segments": {
+          "go": "Segments",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
     "pipelines/v2.ApiSourceConnectorConfig": {
       "fields": {
         "configs": {
@@ -46941,6 +47084,12 @@
     },
     "pipelines/v2.ConnectorOptions": {
       "fields": {
+        "adobe_analytics_options": {
+          "go": "ConnectorOptions.AdobeAnalyticsOptions",
+          "oneof_variant": "ConnectorOptions_ConnectorOptions_AdobeAnalyticsOptions",
+          "type": "object",
+          "ref": "pipelines/v2.AdobeAnalyticsOptions"
+        },
         "api_source_connector_options": {
           "go": "ConnectorOptions.ApiSourceConnectorOptions",
           "oneof_variant": "ConnectorOptions_ConnectorOptions_ApiSourceConnectorOptions",
@@ -47300,6 +47449,26 @@
         }
       }
     },
+    "pipelines/v2.Dataset": {
+      "fields": {
+        "dataset_type": {
+          "go": "DatasetType",
+          "type": "string",
+          "enum": "pipelines/v2.DatasetType_DatasetType"
+        },
+        "input_flows": {
+          "go": "InputFlows",
+          "type": "array",
+          "items": "string"
+        },
+        "is_private": {
+          "go": "IsPrivate",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "pipelines/v2.DatasetType": {},
     "pipelines/v2.DeletePipelineRequest": {
       "fields": {
         "cascade": {
@@ -47646,6 +47815,30 @@
         }
       }
     },
+    "pipelines/v2.Flow": {
+      "fields": {
+        "flow_type": {
+          "go": "FlowType",
+          "type": "string",
+          "enum": "pipelines/v2.FlowType"
+        },
+        "input_datasets": {
+          "go": "InputDatasets",
+          "type": "array",
+          "items": "string"
+        },
+        "output_dataset": {
+          "go": "OutputDataset",
+          "pointer": true,
+          "type": "string"
+        },
+        "output_sink": {
+          "go": "OutputSink",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "pipelines/v2.GetPipelineRequest": {
       "fields": {
         "pipeline_id": {
@@ -47842,6 +48035,33 @@
           "go": "Url",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.GraphElement": {
+      "fields": {
+        "dataset": {
+          "go": "Kind.Dataset",
+          "oneof_variant": "GraphElement_Kind_Dataset",
+          "type": "object",
+          "ref": "pipelines/v2.Dataset"
+        },
+        "flow": {
+          "go": "Kind.Flow",
+          "oneof_variant": "GraphElement_Kind_Flow",
+          "type": "object",
+          "ref": "pipelines/v2.Flow"
+        },
+        "identifier": {
+          "go": "Identifier",
+          "pointer": true,
+          "type": "string"
+        },
+        "sink": {
+          "go": "Kind.Sink",
+          "oneof_variant": "GraphElement_Kind_Sink",
+          "type": "object",
+          "ref": "pipelines/v2.Sink"
         }
       }
     },
@@ -48352,6 +48572,45 @@
           "go": "TimeGranularity",
           "type": "string",
           "enum": "pipelines/v2.LinkedInAdsOptions_LinkedInAdsCustomReportOptions_LinkedInAdsTimeGranularity"
+        }
+      }
+    },
+    "pipelines/v2.ListGraphElementsRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "pipeline_id": {
+          "go": "PipelineId",
+          "pointer": true,
+          "type": "string"
+        },
+        "update_id": {
+          "go": "UpdateId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.ListGraphElementsResponse": {
+      "fields": {
+        "graph_elements": {
+          "go": "GraphElements",
+          "type": "array",
+          "items": "object",
+          "ref": "pipelines/v2.GraphElement"
+        },
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -49821,6 +50080,20 @@
           "go": "Url",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "pipelines/v2.Sink": {
+      "fields": {
+        "format": {
+          "go": "Format",
+          "pointer": true,
+          "type": "string"
+        },
+        "input_flows": {
+          "go": "InputFlows",
+          "type": "array",
+          "items": "string"
         }
       }
     },
@@ -53310,6 +53583,21 @@
           "pointer": true,
           "type": "object",
           "ref": "postgres/v1.SnapshotSchedule"
+        },
+        "update_mask": {
+          "go": "UpdateMask",
+          "pointer": true,
+          "type": "field_mask"
+        }
+      }
+    },
+    "postgres/v1.UpdateSyncedTableRequest": {
+      "fields": {
+        "synced_table": {
+          "go": "SyncedTable",
+          "pointer": true,
+          "type": "object",
+          "ref": "postgres/v1.SyncedTable"
         },
         "update_mask": {
           "go": "UpdateMask",
@@ -75933,6 +76221,85 @@
         }
       }
     },
+    "workspacefiles/v2.ListObjectsRequest": {
+      "fields": {
+        "page_size": {
+          "go": "PageSize",
+          "pointer": true,
+          "type": "integer"
+        },
+        "page_token": {
+          "go": "PageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "parent": {
+          "go": "Parent",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "workspacefiles/v2.ListObjectsResponse": {
+      "fields": {
+        "next_page_token": {
+          "go": "NextPageToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "objects": {
+          "go": "Objects",
+          "type": "array",
+          "items": "object",
+          "ref": "workspacefiles/v2.ObjectInfo"
+        }
+      }
+    },
+    "workspacefiles/v2.ObjectInfo": {
+      "fields": {
+        "create_time": {
+          "go": "CreateTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "directory_info": {
+          "go": "DirectoryInfo",
+          "pointer": true,
+          "type": "object",
+          "ref": "workspacefiles/v2.ObjectInfo_DirectoryInfo"
+        },
+        "object_id": {
+          "go": "ObjectId",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
+        "object_type": {
+          "go": "ObjectType",
+          "type": "string",
+          "enum": "workspacefiles/v2.ObjectType"
+        },
+        "path": {
+          "go": "Path",
+          "pointer": true,
+          "type": "string"
+        },
+        "update_time": {
+          "go": "UpdateTime",
+          "pointer": true,
+          "type": "timestamp"
+        }
+      }
+    },
+    "workspacefiles/v2.ObjectInfo_DirectoryInfo": {
+      "fields": {
+        "is_git_folder": {
+          "go": "IsGitFolder",
+          "pointer": true,
+          "type": "boolean"
+        }
+      }
+    },
     "workspaces/v1.AzureWorkspaceInfo": {
       "fields": {
         "resource_group": {
@@ -82063,6 +82430,15 @@
         }
       ]
     },
+    "features/v1.SawtoothWindow_StepPolicy": {
+      "go": "SawtoothWindow_StepPolicy",
+      "values": [
+        {
+          "wire": "AUTO",
+          "go": "SawtoothWindow_StepPolicy_Auto"
+        }
+      ]
+    },
     "features/v1.ScalarDataType": {
       "go": "ScalarDataType",
       "values": [
@@ -86998,6 +87374,35 @@
         }
       ]
     },
+    "pipelines/v2.AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow": {
+      "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow",
+      "values": [
+        {
+          "wire": "HOUR",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Hour"
+        },
+        {
+          "wire": "DAY",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Day"
+        },
+        {
+          "wire": "WEEK",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Week"
+        },
+        {
+          "wire": "MONTH",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Month"
+        },
+        {
+          "wire": "QUARTER",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Quarter"
+        },
+        {
+          "wire": "YEAR",
+          "go": "AdobeAnalyticsOptions_AdobeAnalyticsAggregationWindow_Year"
+        }
+      ]
+    },
     "pipelines/v2.CloneMode": {
       "go": "CloneMode",
       "values": [
@@ -87017,6 +87422,35 @@
         {
           "wire": "QUERY_BASED",
           "go": "ConnectorType_QueryBased"
+        }
+      ]
+    },
+    "pipelines/v2.DatasetType_DatasetType": {
+      "go": "DatasetType_DatasetType",
+      "values": [
+        {
+          "wire": "VIEW",
+          "go": "DatasetType_DatasetType_View"
+        },
+        {
+          "wire": "TABLE",
+          "go": "DatasetType_DatasetType_Table"
+        },
+        {
+          "wire": "MATERIALIZED_VIEW",
+          "go": "DatasetType_DatasetType_MaterializedView"
+        },
+        {
+          "wire": "STREAMING_TABLE",
+          "go": "DatasetType_DatasetType_StreamingTable"
+        },
+        {
+          "wire": "DATASET_TYPE_UNKNOWN",
+          "go": "DatasetType_DatasetType_DatasetTypeUnknown"
+        },
+        {
+          "wire": "MANAGED_TABLE",
+          "go": "DatasetType_DatasetType_ManagedTable"
         }
       ]
     },
@@ -87145,6 +87579,51 @@
         }
       ]
     },
+    "pipelines/v2.FlowType": {
+      "go": "FlowType",
+      "values": [
+        {
+          "wire": "INCREMENTAL",
+          "go": "FlowType_Incremental"
+        },
+        {
+          "wire": "COMPLETE",
+          "go": "FlowType_Complete"
+        },
+        {
+          "wire": "CHANGE",
+          "go": "FlowType_Change"
+        },
+        {
+          "wire": "SNAPSHOT_CHANGE",
+          "go": "FlowType_SnapshotChange"
+        },
+        {
+          "wire": "APPEND",
+          "go": "FlowType_Append"
+        },
+        {
+          "wire": "UPDATE",
+          "go": "FlowType_Update"
+        },
+        {
+          "wire": "MATERIALIZED_VIEW",
+          "go": "FlowType_MaterializedView"
+        },
+        {
+          "wire": "VIEW",
+          "go": "FlowType_View"
+        },
+        {
+          "wire": "UNKNOWN",
+          "go": "FlowType_Unknown"
+        },
+        {
+          "wire": "REPLACE_WHERE",
+          "go": "FlowType_ReplaceWhere"
+        }
+      ]
+    },
     "pipelines/v2.GoogleDriveOptions_GoogleDriveEntityType": {
       "go": "GoogleDriveOptions_GoogleDriveEntityType",
       "values": [
@@ -87264,6 +87743,10 @@
         {
           "wire": "ONEDRIVE",
           "go": "IngestionSourceType_Onedrive"
+        },
+        {
+          "wire": "ADOBE_ANALYTICS",
+          "go": "IngestionSourceType_AdobeAnalytics"
         },
         {
           "wire": "FOREIGN_CATALOG",
@@ -93624,6 +94107,59 @@
         {
           "wire": "DASHBOARD",
           "go": "ObjectType_Dashboard"
+        }
+      ]
+    },
+    "workspacefiles/v2.ObjectType": {
+      "go": "ObjectType",
+      "values": [
+        {
+          "wire": "NOTEBOOK",
+          "go": "ObjectType_Notebook"
+        },
+        {
+          "wire": "DIRECTORY",
+          "go": "ObjectType_Directory"
+        },
+        {
+          "wire": "LIBRARY",
+          "go": "ObjectType_Library"
+        },
+        {
+          "wire": "FILE",
+          "go": "ObjectType_File"
+        },
+        {
+          "wire": "MLFLOW_EXPERIMENT",
+          "go": "ObjectType_MlflowExperiment"
+        },
+        {
+          "wire": "DASHBOARD",
+          "go": "ObjectType_Dashboard"
+        },
+        {
+          "wire": "SYMLINK",
+          "go": "ObjectType_Symlink"
+        },
+        {
+          "wire": "ALERT",
+          "go": "ObjectType_Alert"
+        },
+        {
+          "wire": "DESIGNER_FILE",
+          "go": "ObjectType_DesignerFile"
+        },
+        {
+          "wire": "COMMUNITY_CONNECTOR",
+          "go": "ObjectType_CommunityConnector"
+        },
+        {
+          "wire": "BUNDLE_DEPLOYMENT",
+          "go": "ObjectType_BundleDeployment"
+        },
+        {
+          "wire": "CDP_PROFILE_AGENTS",
+          "go": "ObjectType_CdpProfileAgents"
         }
       ]
     },
@@ -108101,6 +108637,34 @@
         "response_token": "next_page_token"
       }
     },
+    "pipelines/v2.ListGraphElements": {
+      "verb": "GET",
+      "path": "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}/graph/elements",
+      "join_key": "GET /api/2.0/pipelines/{}/updates/{}/graph/elements",
+      "path_params": [
+        "pipeline_id",
+        "update_id"
+      ],
+      "query_params": [
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/pipelines",
+      "package": "github.com/databricks/sdk-go/pipelines/v2",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListGraphElements",
+      "request": "pipelines/v2.ListGraphElementsRequest",
+      "response": "pipelines/v2.ListGraphElementsResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "ListGraphElementsIter",
+        "item": "pipelines/v2.GraphElement",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
+    },
     "pipelines/v2.ListUpdates": {
       "verb": "GET",
       "path": "/api/2.0/pipelines/{pipeline_id}/updates",
@@ -109606,6 +110170,32 @@
         "type": "UpdateSnapshotScheduleOperation",
         "result": "postgres/v1.SnapshotSchedule",
         "metadata": "postgres/v1.SnapshotScheduleOperationMetadata"
+      }
+    },
+    "postgres/v1.UpdateSyncedTable": {
+      "verb": "PATCH",
+      "path": "/api/2.0/postgres/{synced_table.name=synced_tables/*}",
+      "join_key": "PATCH /api/2.0/postgres/{=synced_tables/*}",
+      "path_params": [
+        "synced_table.name"
+      ],
+      "query_params": [
+        "update_mask"
+      ],
+      "body": "synced_table",
+      "module": "github.com/databricks/sdk-go/postgres",
+      "package": "github.com/databricks/sdk-go/postgres/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "UpdateSyncedTable",
+      "request": "postgres/v1.UpdateSyncedTableRequest",
+      "response": "postgres/v1.Operation",
+      "request_json": true,
+      "response_json": true,
+      "long_running_operation": {
+        "type": "UpdateSyncedTableOperation",
+        "result": "postgres/v1.SyncedTable",
+        "metadata": "postgres/v1.SyncedTableOperationMetadata"
       }
     },
     "postgres/v1.getOperation": {
@@ -116370,6 +116960,31 @@
       "response": "workspacefiles/v1.MkdirsResponse",
       "request_json": true,
       "response_json": true
+    },
+    "workspacefiles/v2.ListObjects": {
+      "verb": "GET",
+      "path": "/api/3.0/workspace/list",
+      "join_key": "GET /api/3.0/workspace/list",
+      "query_params": [
+        "parent",
+        "page_size",
+        "page_token"
+      ],
+      "module": "github.com/databricks/sdk-go/workspacefiles",
+      "package": "github.com/databricks/sdk-go/workspacefiles/v2",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "ListObjects",
+      "request": "workspacefiles/v2.ListObjectsRequest",
+      "response": "workspacefiles/v2.ListObjectsResponse",
+      "request_json": true,
+      "response_json": true,
+      "pagination": {
+        "iterator": "ListObjectsIter",
+        "item": "workspacefiles/v2.ObjectInfo",
+        "request_token": "page_token",
+        "response_token": "next_page_token"
+      }
     },
     "workspaces/v1.CreateWorkspacePublic": {
       "verb": "POST",

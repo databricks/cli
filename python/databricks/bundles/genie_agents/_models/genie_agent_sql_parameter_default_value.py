@@ -18,23 +18,17 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentSqlParameterDefaultValue:
     """
-    :meta private: [EXPERIMENTAL]
-
     The default value of a SQL parameter: a list of values or a range.
     """
 
     value_range: VariableOrOptional[GenieAgentSqlParameterDefaultRange] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The default range.
+    The default range.
     """
 
     values: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The default values. A single default is a one-element list.
+    The default values. A single default is a one-element list.
     """
 
     @classmethod
@@ -50,16 +44,12 @@ class GenieAgentSqlParameterDefaultValueDict(TypedDict, total=False):
 
     value_range: VariableOrOptional[GenieAgentSqlParameterDefaultRangeParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The default range.
+    The default range.
     """
 
     values: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The default values. A single default is a one-element list.
+    The default values. A single default is a one-element list.
     """
 
 

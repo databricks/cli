@@ -1,3 +1,0 @@
-
->>> musterr [CLI] cluster-policies create --name empty -o json
-Error: unexpected end of JSON input

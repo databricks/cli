@@ -22,39 +22,29 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentBenchmarkQuestion:
     """
-    :meta private: [EXPERIMENTAL]
-
     A benchmark question with its expected answer.
     """
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the question: 32 lowercase hexadecimal characters, unique within the Genie
+    Identifier of the question: 32 lowercase hexadecimal characters, unique within the Genie
     Agent.
     """
 
     question: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The question.
+    The question.
     """
 
     answer: VariableOrList[GenieAgentBenchmarkAnswer] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The expected answer. At most one answer is supported; omit it when the question has no
+    The expected answer. At most one answer is supported; omit it when the question has no
     expected answer.
     """
 
     evaluation_note: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Notes on how to evaluate answers to the question.
+    Notes on how to evaluate answers to the question.
     """
 
     @classmethod
@@ -70,32 +60,24 @@ class GenieAgentBenchmarkQuestionDict(TypedDict, total=False):
 
     id: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Identifier of the question: 32 lowercase hexadecimal characters, unique within the Genie
+    Identifier of the question: 32 lowercase hexadecimal characters, unique within the Genie
     Agent.
     """
 
     question: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The question.
+    The question.
     """
 
     answer: VariableOrList[GenieAgentBenchmarkAnswerParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The expected answer. At most one answer is supported; omit it when the question has no
+    The expected answer. At most one answer is supported; omit it when the question has no
     expected answer.
     """
 
     evaluation_note: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Notes on how to evaluate answers to the question.
+    Notes on how to evaluate answers to the question.
     """
 
 

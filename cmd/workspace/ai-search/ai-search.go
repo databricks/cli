@@ -85,7 +85,7 @@ func newCreateEndpoint() *cobra.Command {
 	// TODO: array: custom_tags
 	// TODO: complex arg: endpoint_status
 	cmd.Flags().StringVar(&createEndpointReq.Endpoint.Name, "name", createEndpointReq.Endpoint.Name, `Full resource name of the endpoint, in the form workspaces/{workspace_id}/endpoints/{endpoint_id}.`)
-	cmd.Flags().IntVar(&createEndpointReq.Endpoint.ReplicaCount, "replica-count", createEndpointReq.Endpoint.ReplicaCount, `The client-supplied desired number of replicas for the endpoint, applied at create/update time.`)
+	cmd.Flags().IntVar(&createEndpointReq.Endpoint.ReplicaCount, "replica-count", createEndpointReq.Endpoint.ReplicaCount, `Deprecated: use target_qps to size the endpoint by query throughput instead.`)
 	// TODO: complex arg: scaling_info
 	cmd.Flags().IntVar(&createEndpointReq.Endpoint.TargetQps, "target-qps", createEndpointReq.Endpoint.TargetQps, `Target QPS for the endpoint.`)
 	// TODO: complex arg: throughput_info
@@ -990,7 +990,7 @@ func newUpdateEndpoint() *cobra.Command {
 	// TODO: array: custom_tags
 	// TODO: complex arg: endpoint_status
 	cmd.Flags().StringVar(&updateEndpointReq.Endpoint.Name, "name", updateEndpointReq.Endpoint.Name, `Full resource name of the endpoint, in the form workspaces/{workspace_id}/endpoints/{endpoint_id}.`)
-	cmd.Flags().IntVar(&updateEndpointReq.Endpoint.ReplicaCount, "replica-count", updateEndpointReq.Endpoint.ReplicaCount, `The client-supplied desired number of replicas for the endpoint, applied at create/update time.`)
+	cmd.Flags().IntVar(&updateEndpointReq.Endpoint.ReplicaCount, "replica-count", updateEndpointReq.Endpoint.ReplicaCount, `Deprecated: use target_qps to size the endpoint by query throughput instead.`)
 	// TODO: complex arg: scaling_info
 	cmd.Flags().IntVar(&updateEndpointReq.Endpoint.TargetQps, "target-qps", updateEndpointReq.Endpoint.TargetQps, `Target QPS for the endpoint.`)
 	// TODO: complex arg: throughput_info
@@ -1012,7 +1012,9 @@ func newUpdateEndpoint() *cobra.Command {
       in the request body.
     UPDATE_MASK: Comma-separated list of Endpoint fields to update. The updatable fields
       are budget_policy_id, usage_policy_id, custom_tags, replica_count,
-      and target_qps. The server rejects nested paths and unknown fields.
+      and target_qps. target_qps cannot be updated together with
+      replica_count or with throughput_info that requests replicas. The
+      server rejects nested paths and unknown fields.
     ENDPOINT_TYPE: Type of endpoint. Required on create and immutable thereafter.
       Supported values: [STANDARD, STORAGE_OPTIMIZED]`
 

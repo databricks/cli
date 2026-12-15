@@ -24,7 +24,7 @@ class ComputeSpec:
 
     accelerator_count: VariableOr[int]
     """
-    [Public Preview] Total number of accelerators across all nodes. Must be a positive
+    Total number of accelerators across all nodes. Must be a positive
     multiple of the per-node accelerator count encoded in `accelerator_type`.
     For example, `GPU_8xH100` with `accelerator_count: 16` allocates 2 nodes
     (8 GPUs per node).
@@ -32,7 +32,7 @@ class ComputeSpec:
 
     accelerator_type: VariableOr[ComputeSpecAcceleratorType]
     """
-    [Public Preview] Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).
+    Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).
     The number of accelerators per node is encoded in the enum value —
     `GPU_8xH100` means 8 H100 GPUs per node.
     """
@@ -69,7 +69,7 @@ class ComputeSpecDict(TypedDict, total=False):
 
     accelerator_count: VariableOr[int]
     """
-    [Public Preview] Total number of accelerators across all nodes. Must be a positive
+    Total number of accelerators across all nodes. Must be a positive
     multiple of the per-node accelerator count encoded in `accelerator_type`.
     For example, `GPU_8xH100` with `accelerator_count: 16` allocates 2 nodes
     (8 GPUs per node).
@@ -77,7 +77,7 @@ class ComputeSpecDict(TypedDict, total=False):
 
     accelerator_type: VariableOr[ComputeSpecAcceleratorTypeParam]
     """
-    [Public Preview] Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).
+    Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).
     The number of accelerators per node is encoded in the enum value —
     `GPU_8xH100` means 8 H100 GPUs per node.
     """

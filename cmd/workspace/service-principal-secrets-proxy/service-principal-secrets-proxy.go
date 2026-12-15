@@ -215,7 +215,7 @@ func newList() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listLimit int
 
-	cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, ``)
+	cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, `The maximum number of entries in one page of an account-wide (-) listing.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
@@ -230,10 +230,21 @@ func newList() *cobra.Command {
 
   List all secrets associated with the given service principal. This operation
   only returns information about the secrets themselves and does not include the
-  secret values.
+  secret values. On the account endpoint, pass - as the service principal to
+  list the secrets of every service principal in the account (account admins
+  only). On the workspace endpoint, pass - to list the secrets of the service
+  principals the caller may list (where enabled).
 
   Arguments:
-    SERVICE_PRINCIPAL_ID: The service principal ID.`
+    SERVICE_PRINCIPAL_ID: The service principal ID. On the account endpoint, - lists the secrets
+      of every service principal in the account; that form is account-admin only
+      and returns each secret with service_principal_id set to its owner. On the
+      workspace endpoint, - lists the secrets of the service principals in the
+      workspace that the caller may list secrets for, one page at a time, and
+      also sets service_principal_id on each secret. The caller must be a user,
+      not the system. Where the workspace listing is not enabled, the workspace
+      endpoint rejects -. The workspace form of - is in development; the
+      per-principal form is GA.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

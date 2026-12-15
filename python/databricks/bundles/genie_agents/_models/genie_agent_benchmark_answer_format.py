@@ -6,8 +6,6 @@ from typing import Literal
 
 class GenieAgentBenchmarkAnswerFormat(Enum):
     """
-    :meta private: [EXPERIMENTAL]
-
     The format of a benchmark answer.
     """
 

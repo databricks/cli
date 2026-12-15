@@ -911,6 +911,7 @@ pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0
 pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
 pipelines get-update: classic-only: response field update.config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
 pipelines get: classic-only: response field spec.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines list-graph-elements: modular
 pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
 pipelines list-updates: classic-only: response field updates[*].config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
@@ -996,6 +997,7 @@ postgres update-migration: classic-only: path parameter name is migration.name i
 postgres update-project: classic-only: path parameter name is project.name in sdk-go
 postgres update-role: classic-only: path parameter name is role.name in sdk-go
 postgres update-snapshot-schedule: classic-only: path parameter name is snapshot_schedule.name in sdk-go
+postgres update-synced-table: classic-only: path parameter name is synced_table.name in sdk-go
 provider-exchange-filters create: modular
 provider-exchange-filters delete: modular
 provider-exchange-filters list: modular
@@ -1373,6 +1375,7 @@ workspace-entity-tag-assignments delete-tag-assignment: modular
 workspace-entity-tag-assignments get-tag-assignment: modular
 workspace-entity-tag-assignments list-tag-assignments: modular
 workspace-entity-tag-assignments update-tag-assignment: classic-only: path parameter entity_type is tag_assignment.entity_type in sdk-go
+workspace-files-v2 list-objects: modular
 workspace-iam-v2 create-direct-group-member-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 create-group-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/groups
 workspace-iam-v2 create-service-principal-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/service-principals
@@ -1390,6 +1393,8 @@ workspace-iam-v2 get-external-group-proxy: classic-only: no sdk-go method for GE
 workspace-iam-v2 get-external-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-service-principals/*}
 workspace-iam-v2 get-external-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-users/*}
 workspace-iam-v2 get-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}
+workspace-iam-v2 get-me-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}
+workspace-iam-v2 get-me-transitive-parent-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me/transitive-parent-groups/*}
 workspace-iam-v2 get-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=service-principals/*}
 workspace-iam-v2 get-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=users/*}
 workspace-iam-v2 get-workspace-access-detail-local: classic-only: no sdk-go method for GET /api/2.0/identity/{=workspace-access-details/*}
@@ -1398,6 +1403,7 @@ workspace-iam-v2 get-workspace-assignment-proxy: classic-only: no sdk-go method 
 workspace-iam-v2 get-workspace-identity-detail: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*/workspace-identity-detail}
 workspace-iam-v2 list-direct-group-members-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 list-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/groups
+workspace-iam-v2 list-me-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}/transitive-parent-groups
 workspace-iam-v2 list-service-principals-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/service-principals
 workspace-iam-v2 list-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*}/transitive-parent-groups
 workspace-iam-v2 list-users-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/users

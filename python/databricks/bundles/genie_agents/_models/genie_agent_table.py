@@ -22,30 +22,22 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GenieAgentTable:
     """
-    :meta private: [EXPERIMENTAL]
-
     A Unity Catalog table, view, or metric view the Genie Agent can access.
     """
 
     identifier: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The full three-level name, for example `catalog.schema.table`.
+    The full three-level name, for example `catalog.schema.table`.
     """
 
     column_configs: VariableOrList[GenieAgentColumnConfig] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Column settings for the table, sorted by `column`.
+    Column settings for the table, sorted by `column`.
     """
 
     description: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the table.
+    Description of the table.
     """
 
     @classmethod
@@ -61,23 +53,17 @@ class GenieAgentTableDict(TypedDict, total=False):
 
     identifier: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] The full three-level name, for example `catalog.schema.table`.
+    The full three-level name, for example `catalog.schema.table`.
     """
 
     column_configs: VariableOrList[GenieAgentColumnConfigParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Column settings for the table, sorted by `column`.
+    Column settings for the table, sorted by `column`.
     """
 
     description: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] Description of the table.
+    Description of the table.
     """
 
 

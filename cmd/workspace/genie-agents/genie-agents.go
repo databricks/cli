@@ -26,10 +26,7 @@ var Spec = root.CommandSpec{
 	Use:     "genie-agents",
 	Short:   `Genie provides a no-code experience for business users, powered by AI/BI.`,
 	GroupID: "dashboards",
-
-	// This service is being previewed; hide from help output.
-	Hidden: true,
-	Build:  buildCommand,
+	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
@@ -41,8 +38,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.RunE = root.ReportUnknownSubcommand
 
 	cmd.Annotations = map[string]string{
-		"launch_stage":         "PRIVATE_PREVIEW",
-		"launch_stage_display": "Private Preview",
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
 	// Add methods
@@ -106,8 +103,8 @@ func newCreateGenieAgent() *cobra.Command {
     WAREHOUSE_ID: The ID of the SQL warehouse the Genie Agent uses to run queries.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -199,8 +196,8 @@ func newDeleteGenieAgent() *cobra.Command {
       agents/{genie_agent_id}.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -258,8 +255,8 @@ func newGetGenieAgent() *cobra.Command {
       agents/{genie_agent_id}.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -329,8 +326,8 @@ func newListGenieAgents() *cobra.Command {
   integration (for example, from a dashboard) are not listed.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -434,8 +431,8 @@ func newUpdateGenieAgent() *cobra.Command {
     WAREHOUSE_ID: The ID of the SQL warehouse the Genie Agent uses to run queries.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
