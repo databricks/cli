@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,7 +24,9 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/sdk-go/core/apierr"
+	"github.com/databricks/sdk-go/core/ops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -326,27 +330,28 @@ func TestFilesClientDownloadToOfMissingFileLeavesNothing(t *testing.T) {
 	assert.Empty(t, entries)
 }
 
-func TestFilesClientDownloadToRetries500(t *testing.T) {
+func TestFilesClientDownloadToLeavesRetriesToTheEngineOnceStorageAnswered(t *testing.T) {
 	f, server := newDownloadServerFiler(t)
 	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
-	// Both endpoints fail twice, then the presigned GET succeeds. Before the
-	// first byte, a 500 walks on to the next endpoint; the last one's 500 is
-	// retried.
+	// The presigned GET fails with a 500, so the download walks on to Files API
+	// 2.0, which fails too. The engine doesn't retry a 500, and the filer
+	// doesn't send a download again once a request reached storage.
 	var failed atomic.Int32
 	server.ResponseCallback = func(req *testserver.Request, resp *testserver.EncodedResponse) {
 		if req.Method == http.MethodGet && resp.StatusCode == http.StatusInternalServerError {
 			failed.Add(1)
 		}
 	}
-	setFault(t, server, "storage", "GET /testserver/presigned-download/**", http.StatusInternalServerError, 2)
-	setFault(t, server, "workspace", "GET /api/2.0/fs/files/**", http.StatusInternalServerError, 2)
-	local := filepath.Join(t.TempDir(), "hello")
+	setFault(t, server, "storage", "GET /testserver/presigned-download/**", http.StatusInternalServerError, 1)
+	setFault(t, server, "workspace", "GET /api/2.0/fs/files/**", http.StatusInternalServerError, 1)
+	dir := t.TempDir()
 
-	require.NoError(t, f.DownloadTo(t.Context(), "hello", local))
-	data, err := os.ReadFile(local)
+	err := f.DownloadTo(t.Context(), "hello", filepath.Join(dir, "hello"))
+	assert.Equal(t, http.StatusInternalServerError, httpStatus(err), "%v", err)
+	assert.Equal(t, int32(2), failed.Load(), "each endpoint was sent one GET")
+	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	assert.Equal(t, "abc", string(data))
-	assert.Equal(t, int32(4), failed.Load(), "both endpoints failed twice before the download succeeded")
+	assert.Empty(t, entries, "no temp file is left behind")
 }
 
 func TestDownloadRetrier(t *testing.T) {
@@ -360,9 +365,9 @@ func TestDownloadRetrier(t *testing.T) {
 		retries int
 	}{
 		{
-			name:    "500, as reads before the engine",
+			name:    "500",
 			err:     serverError(http.StatusInternalServerError),
-			retries: 3,
+			retries: 2,
 		},
 		{
 			name:    "502",
@@ -370,29 +375,29 @@ func TestDownloadRetrier(t *testing.T) {
 			retries: 2,
 		},
 		{
-			name:    "429, which the engine retries itself",
+			name:    "429",
 			err:     serverError(http.StatusTooManyRequests),
-			retries: 0,
+			retries: 2,
 		},
 		{
-			name:    "408, which the engine retries itself",
+			name:    "408",
 			err:     serverError(http.StatusRequestTimeout),
-			retries: 0,
+			retries: 2,
 		},
 		{
 			name:    "501",
 			err:     serverError(http.StatusNotImplemented),
+			retries: 2,
+		},
+		{
+			name:    "no answer, which isn't an API error",
+			err:     transport,
 			retries: 0,
 		},
 		{
-			name:    "no answer",
-			err:     transport,
-			retries: 2,
-		},
-		{
-			name:    "body broke off",
+			name:    "body broke off, which isn't an API error",
 			err:     fmt.Errorf("range: %w", io.ErrUnexpectedEOF),
-			retries: 2,
+			retries: 0,
 		},
 		{
 			name:    "404",
@@ -434,40 +439,164 @@ func TestDownloadRetrier(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, 7*time.Second, d)
 	})
-	t.Run("not once the destination changed", func(t *testing.T) {
+	t.Run("not once storage was reached or the destination changed", func(t *testing.T) {
 		r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return false }}
-		_, ok := r.IsRetriable(transport)
+		_, ok := r.IsRetriable(serverError(http.StatusServiceUnavailable))
 		assert.False(t, ok)
 	})
 	t.Run("not once the download is canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		r := &downloadRetrier{canceled: func() bool { return ctx.Err() != nil }, untouched: func() bool { return true }}
-		_, ok := r.IsRetriable(transport)
+		_, ok := r.IsRetriable(serverError(http.StatusServiceUnavailable))
 		assert.False(t, ok)
 	})
 }
 
-// A throttled download is not sent again by the filer: the engine retries
-// throttling itself, and a retry of the whole download would multiply that.
-func TestFilesClientDownloadToDoesNotRetryThrottling(t *testing.T) {
+// newFilesClientBehind returns a FilesClient whose workspace is a proxy in
+// front of server, as newDownloadServerFiler does, and the count of file HEADs
+// it saw. The proxy answers the first HEAD of a file with status and header.
+func newFilesClientBehind(t *testing.T, server *testserver.Server, status int, header http.Header) (*FilesClient, *atomic.Int32) {
+	target, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	var heads atomic.Int32
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead && strings.HasPrefix(r.URL.Path, "/api/2.0/fs/files/") && heads.Add(1) == 1 {
+			maps.Copy(w.Header(), header)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: front.URL, Token: "testtoken"})
+	require.NoError(t, err)
+	fc, err := NewFilesClient(t.Context(), client, "/Volumes/main/schema/vol")
+	require.NoError(t, err)
+	f := fc.(*FilesClient)
+	f.retryBackoff = ops.BackoffPolicy{Initial: time.Millisecond, Maximum: time.Millisecond}
+	require.NoError(t, f.Mkdir(t.Context(), ""))
+	return f, &heads
+}
+
+// files/v2 doesn't retry the HEAD it sends before a parallel download, so the
+// filer sends the download again after a throttled or failed HEAD, waiting at
+// least as long as Retry-After.
+func TestFilesClientDownloadToRetriesFailedHEAD(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the engine sends no HEAD before a sequential download")
 	}
-	f, server := newDownloadServerFiler(t)
-	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
-	var heads atomic.Int32
-	server.RequestCallback = func(req *testserver.Request) {
-		if req.Method == http.MethodHead && strings.HasPrefix(req.URL.Path, "/api/2.0/fs/files/") {
-			heads.Add(1)
-		}
-	}
-	// The engine doesn't retry the HEAD it sends before a parallel download.
-	setFault(t, server, "workspace", "HEAD /api/2.0/fs/files/**", http.StatusTooManyRequests, 100)
+	for _, tc := range []struct {
+		name   string
+		status int
+		header http.Header
+		wait   time.Duration
+	}{
+		{
+			name:   "429 with Retry-After",
+			status: http.StatusTooManyRequests,
+			header: http.Header{"Retry-After": {"1"}},
+			wait:   time.Second,
+		},
+		{
+			name:   "503",
+			status: http.StatusServiceUnavailable,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			testserver.AddDefaultHandlers(server)
+			f, heads := newFilesClientBehind(t, server, tc.status, tc.header)
+			require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+			local := filepath.Join(t.TempDir(), "hello")
 
-	err := f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "hello"))
-	assert.Equal(t, http.StatusTooManyRequests, httpStatus(err), "%v", err)
-	assert.Equal(t, int32(1), heads.Load())
+			start := time.Now()
+			require.NoError(t, f.DownloadTo(t.Context(), "hello", local))
+			assert.GreaterOrEqual(t, time.Since(start), tc.wait)
+			data, err := os.ReadFile(local)
+			require.NoError(t, err)
+			assert.Equal(t, "abc", string(data))
+			assert.Equal(t, int32(2), heads.Load(), "the HEAD was sent again")
+		})
+	}
+}
+
+// A HEAD that fails with a 404 or a 403 isn't sent again.
+func TestFilesClientDownloadToDoesNotRetryHEADOn4xx(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the engine sends no HEAD before a sequential download")
+	}
+	for _, tc := range []struct {
+		name   string
+		status int
+	}{
+		{
+			name:   "404",
+			status: http.StatusNotFound,
+		},
+		{
+			name:   "403",
+			status: http.StatusForbidden,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, server := newDownloadServerFiler(t)
+			require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+			var heads atomic.Int32
+			server.RequestCallback = func(req *testserver.Request) {
+				if req.Method == http.MethodHead && strings.HasPrefix(req.URL.Path, "/api/2.0/fs/files/") {
+					heads.Add(1)
+				}
+			}
+			setFault(t, server, "workspace", "HEAD /api/2.0/fs/files/**", tc.status, 100)
+
+			require.Error(t, f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "hello")))
+			assert.Equal(t, int32(1), heads.Load())
+		})
+	}
+}
+
+// Once a request has reached storage, a throttled download isn't sent again by
+// the filer: every request after the HEAD is the engine's to retry.
+func TestRetryBeforeFirstByteNotOnceStorageWasReached(t *testing.T) {
+	storage := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(storage.Close)
+	throttled := apierr.FromHTTPError(http.StatusTooManyRequests, nil, []byte(`{"error_code":"X","message":"boom"}`))
+	for _, tc := range []struct {
+		name         string
+		reachStorage bool
+		wantCalls    int
+	}{
+		{
+			name:      "before storage, retried twice",
+			wantCalls: 3,
+		},
+		{
+			name:         "after a request reached storage",
+			reachStorage: true,
+			wantCalls:    1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _ := newDownloadFiler(t)
+			calls := 0
+			err := f.retryBeforeFirstByte(t.Context(), func() bool { return true }, func(transfer *http.Client) error {
+				calls++
+				if tc.reachStorage {
+					req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, storage.URL, nil)
+					require.NoError(t, err)
+					resp, err := transfer.Do(req)
+					require.NoError(t, err)
+					_ = resp.Body.Close()
+				}
+				return throttled
+			})
+			assert.Equal(t, http.StatusTooManyRequests, httpStatus(err))
+			assert.Equal(t, tc.wantCalls, calls)
+		})
+	}
 }
 
 // resetFirst resets the connection of the first n requests, then answers with
@@ -490,9 +619,10 @@ func resetFirst(n int32, body string) (http.HandlerFunc, *atomic.Int32) {
 	}, &calls
 }
 
-func TestFilesClientDownloadToRetriesWhenNoByteArrived(t *testing.T) {
+func TestFilesClientDownloadToLeavesStorageRetriesToTheEngine(t *testing.T) {
 	// With presigned URLs the only endpoint, the engine sends a GET that gets no
-	// answer 3 times before it gives up: each DownloadTo attempt is 3 calls.
+	// answer 3 times before it gives up. The filer doesn't send the download
+	// again once a request reached storage.
 	for _, tc := range []struct {
 		name   string
 		resets int32
@@ -506,15 +636,9 @@ func TestFilesClientDownloadToRetriesWhenNoByteArrived(t *testing.T) {
 			ok:     true,
 		},
 		{
-			name:   "one retry of the download",
-			resets: 5,
-			calls:  6,
-			ok:     true,
-		},
-		{
-			name:   "two retries, then it fails",
-			resets: 9,
-			calls:  9,
+			name:   "then it fails, and the filer doesn't send it again",
+			resets: 3,
+			calls:  3,
 			ok:     false,
 		},
 	} {
@@ -696,29 +820,27 @@ func testserverPost(t *testing.T, server *testserver.Server, path, body string) 
 	require.Equal(t, http.StatusOK, resp.StatusCode, string(out))
 }
 
-// The engine sizes the temp file of a parallel download on its first write,
-// not before: until then it is empty, so a failure before the first byte is
-// retried on the parallel path too.
-func TestFilesClientDownloadToRetriesParallelDownloadBeforeFirstByte(t *testing.T) {
+// A range that fails with a 500 before any byte arrived fails the parallel
+// download: the engine doesn't retry a 500, and the request reached storage,
+// so the filer doesn't send the download again.
+func TestFilesClientDownloadToDoesNotRetryParallelDownloadOnceStorageAnswered(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("downloads are sequential on Windows")
 	}
 	var failed atomic.Int32
-	f, data := newParallelDownloadFiler(t, func(r *http.Request) *http.Response {
-		// The first range's first GET fails with a 500, which the engine
-		// doesn't retry.
+	f, _ := newParallelDownloadFiler(t, func(r *http.Request) *http.Response {
 		if r.Header.Get("Range") == "bytes=0-10485759" && failed.Add(1) == 1 {
 			return bareServerError(r)
 		}
 		return nil
 	})
-	local := filepath.Join(t.TempDir(), "big")
+	dir := t.TempDir()
 
-	require.NoError(t, f.DownloadTo(t.Context(), "big", local))
-	got, err := os.ReadFile(local)
+	require.Error(t, f.DownloadTo(t.Context(), "big", filepath.Join(dir, "big")))
+	assert.Equal(t, int32(1), failed.Load(), "the first range was requested once")
+	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	assert.True(t, bytes.Equal(data, got))
-	assert.Equal(t, int32(2), failed.Load(), "the first range was requested again")
+	assert.Empty(t, entries, "no temp file is left behind")
 }
 
 // A range that fails with a 503 is sent again by the engine, and the rest of
