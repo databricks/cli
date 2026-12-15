@@ -412,6 +412,10 @@ var testConfig map[string]any = map[string]any{
 			Exclude: []zeroops.ExcludeAssetSelector{{JobId: "456"}},
 		},
 		CustomInstructionsPath: "/Workspace/Users/user@example.com/instructions.md",
+		Notifications: []zeroops.EventSubscription{{
+			EventType: zeroops.NotificationEventTypeZeroOpsNewInsight,
+			Receivers: []zeroops.Receiver{{DestinationId: "11111111-1111-4111-8111-111111111111"}},
+		}},
 	},
 
 	"vector_search_endpoints": &resources.VectorSearchEndpoint{

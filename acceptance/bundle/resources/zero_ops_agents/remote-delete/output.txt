@@ -101,6 +101,16 @@ Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
 
 >>> print_requests.py //zero-ops //jobs
 {
+  "method": "PATCH",
+  "path": "/api/zero-ops/v1/agents/[AGENT1_ID_2]/notificationSubscription",
+  "q": {
+    "update_mask": "event_subscriptions"
+  },
+  "body": {
+    "name": "agents/[AGENT1_ID_2]/notificationSubscription"
+  }
+}
+{
   "method": "DELETE",
   "path": "/api/zero-ops/v1/agents/[AGENT1_ID_2]"
 }

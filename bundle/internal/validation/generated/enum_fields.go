@@ -359,6 +359,7 @@ var EnumFields = map[string][]string{
 	"resources.volumes.*.volume_type": {"EXTERNAL", "MANAGED"},
 
 	"resources.zero_ops_agents.*.automatic_maintenance.mode":                        {"BASIC_RETRY_ONLY", "NO_AUTOMATIC_MAINTENANCE"},
+	"resources.zero_ops_agents.*.notifications[*].event_type":                       {"ZERO_OPS_NEW_INSIGHT"},
 	"resources.zero_ops_agents.*.pause_status":                                      {"PAUSED", "UNPAUSED"},
 	"resources.zero_ops_agents.*.permissions[*].level":                              {"CAN_MANAGE", "CAN_MANAGE_INSIGHTS", "CAN_VIEW"},
 	"resources.zero_ops_agents.*.scope.include[*].all_accessible.resource_types[*]": {"JOB"},

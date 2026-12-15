@@ -6,6 +6,8 @@ Created zero_ops_agents.monitor
 Files: 1 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
+=== Sync a renamed agent and execution identity
+
 >>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
 {
   "status": "success",
@@ -36,6 +38,135 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
        pause_status: PAUSED
 +      run_as:
 +        service_principal_name: [UUID]
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Report a failed subscription read without overwriting the file
+
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+Error: cannot plan resources.zero_ops_agents.monitor: reading id="sync-monitor": cannot read notifications: Fault injected by test.
+
+{
+  "status": "failed",
+  "changes": {},
+  "skippedChanges": null
+}
+
+>>> diff.py before.yml databricks.yml
+
+=== Import a subscription added in the workspace
+
+>>> [CLI] bundle plan
+update zero_ops_agents.monitor
+  - notifications:
+      @ [{event_type: "ZERO_OPS_NEW_INSIGHT", receivers: [{destination_id: "[FIRST_DESTINATION]"}]}]
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+{
+  "status": "success",
+  "changes": {
+    "resources.zero_ops_agents.monitor": {
+      "notifications": {
+        "operation": "add",
+        "value": [
+          {
+            "event_type": "ZERO_OPS_NEW_INSIGHT",
+            "receivers": [
+              {
+                "destination_id": "[FIRST_DESTINATION]"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py before.yml databricks.yml
+--- before.yml
++++ databricks.yml
+@@ -16,2 +16,6 @@
+       run_as:
+         service_principal_name: [UUID]
++      notifications:
++        - event_type: ZERO_OPS_NEW_INSIGHT
++          receivers:
++            - destination_id: [FIRST_DESTINATION]
+
+=== A second sync leaves the file unchanged
+
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+{
+  "status": "success",
+  "changes": {},
+  "skippedChanges": null
+}
+
+>>> diff.py before.yml databricks.yml
+
+=== Replace the receiver in the workspace
+
+>>> [CLI] bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json
+{
+  "status": "success",
+  "changes": {
+    "resources.zero_ops_agents.monitor": {
+      "notifications": {
+        "operation": "replace",
+        "value": [
+          {
+            "event_type": "ZERO_OPS_NEW_INSIGHT",
+            "receivers": [
+              {
+                "destination_id": "[SECOND_DESTINATION]"
+              }
+            ]
+          }
+        ]
+      },
+      "notifications[event_type='ZERO_OPS_NEW_INSIGHT'].receivers[destination_id='[FIRST_DESTINATION]']": {
+        "operation": "remove"
+      },
+      "notifications[event_type='ZERO_OPS_NEW_INSIGHT'].receivers[destination_id='[SECOND_DESTINATION]']": {
+        "operation": "add",
+        "value": {
+          "destination_id": "[SECOND_DESTINATION]"
+        }
+      }
+    }
+  },
+  "skippedChanges": null
+}
+
+>>> diff.py before.yml databricks.yml
+--- before.yml
++++ databricks.yml
+@@ -19,3 +19,3 @@
+         - event_type: ZERO_OPS_NEW_INSIGHT
+           receivers:
+-            - destination_id: [FIRST_DESTINATION]
++            - destination_id: [SECOND_DESTINATION]
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== Removing the imported subscription clears the receivers
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/dev/files...
+Updated zero_ops_agents.monitor
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] api get /api/zero-ops/v1/agents/sync-monitor/notificationSubscription
+true
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

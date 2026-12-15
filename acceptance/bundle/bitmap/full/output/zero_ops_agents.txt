@@ -55,3 +55,9 @@
 5577 resources.zero_ops_agents.*.permissions[*].user_name
 5578 resources.zero_ops_agents.*.permissions[*].service_principal_name
 5579 resources.zero_ops_agents.*.permissions[*].group_name
+5580 resources.zero_ops_agents.*.notifications
+5581 resources.zero_ops_agents.*.notifications[*]
+5582 resources.zero_ops_agents.*.notifications[*].event_type
+5583 resources.zero_ops_agents.*.notifications[*].receivers
+5584 resources.zero_ops_agents.*.notifications[*].receivers[*]
+5585 resources.zero_ops_agents.*.notifications[*].receivers[*].destination_id
