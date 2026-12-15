@@ -148,6 +148,175 @@ custom_value
 
 >>> cat git-tag-output/example.txt
 custom_value
+{"template_name":"custom"}
+
+=== Git template still initializes directly in the current directory
+
+>>> [CLI] air init https://example.test/air-template --template-dir nested -o json
+✨ Successfully initialized template
+{
+  "outputs": [
+    "example.txt"
+  ]
+}
+
+>>> cat schema-current/example.txt
+custom_value
+{"template_name":"custom"}
+
+=== plain Git directory is copied literally
+
+>>> [CLI] air init https://example.test/plain-template --branch main --template-dir recipe --output-dir plain-output -o json
+✨ Successfully initialized template
+{
+  "outputs": [
+    "README.md",
+    "library/macros.tmpl",
+    "nested/message.tmpl",
+    "{{literal}}/value.txt"
+  ]
+}
+
+>>> cmp ../plain/README.md plain-output/README.md
+
+>>> cmp ../plain/nested/message.tmpl plain-output/nested/message.tmpl
+
+>>> cmp ../plain/library/macros.tmpl plain-output/library/macros.tmpl
+
+>>> cmp ../plain/{{literal}}/value.txt plain-output/{{literal}}/value.txt
+
+>>> cat plain-output/README.md
+# Plain recipe
+
+Jinja: {{ message['content'] }}
+{"template_name":"custom"}
+
+=== plain Git directory defaults to a source-named folder
+
+>>> [CLI] air init https://example.test/plain-template --template-dir recipe -o json
+✨ Successfully initialized template
+{
+  "outputs": [
+    "recipe/README.md",
+    "recipe/library/macros.tmpl",
+    "recipe/nested/message.tmpl",
+    "recipe/{{literal}}/value.txt"
+  ]
+}
+
+>>> ls -A plain-current
+recipe
+
+>>> cmp ../plain/README.md plain-current/recipe/README.md
+{"template_name":"custom"}
+
+=== an explicit empty output directory uses the current directory
+
+>>> [CLI] air init https://example.test/plain-template --template-dir recipe --output-dir  -o json
+✨ Successfully initialized template
+{
+  "outputs": [
+    "README.md",
+    "library/macros.tmpl",
+    "nested/message.tmpl",
+    "{{literal}}/value.txt"
+  ]
+}
+
+>>> cmp ../plain/README.md plain-empty-output/README.md
+{"template_name":"custom"}
+
+=== plain Git root defaults to a repository-named folder
+
+>>> [CLI] air init https://example.test/plain-template -o json
+✨ Successfully initialized template
+{
+  "outputs": [
+    "plain-template/recipe/README.md",
+    "plain-template/recipe/library/macros.tmpl",
+    "plain-template/recipe/nested/message.tmpl",
+    "plain-template/recipe/{{literal}}/value.txt",
+    "plain-template/root.txt"
+  ]
+}
+
+>>> ls -A plain-default-root
+plain-template
+
+>>> test ! -e plain-default-root/plain-template/.git
+
+>>> cmp ../root.txt plain-default-root/plain-template/root.txt
+{"template_name":"custom"}
+
+=== plain Git repository root excludes Git metadata
+
+>>> [CLI] air init https://example.test/plain-template --output-dir plain-root -o json
+✨ Successfully initialized template
+{
+  "outputs": [
+    "recipe/README.md",
+    "recipe/library/macros.tmpl",
+    "recipe/nested/message.tmpl",
+    "recipe/{{literal}}/value.txt",
+    "root.txt"
+  ]
+}
+
+>>> ls -A plain-root
+recipe
+root.txt
+
+>>> test ! -e plain-root/.git
+
+>>> cmp ../root.txt plain-root/root.txt
+{"template_name":"custom"}
+
+=== plain Git directory does not overwrite existing files
+
+>>> [CLI] air init https://example.test/plain-template --template-dir recipe --output-dir collision/plain
+Error: failed to initialize template, one or more files already exist: nested/message.tmpl
+
+>>> ls -A collision/plain
+nested
+
+>>> ls -A collision/plain/nested
+message.tmpl
+
+>>> cat collision/plain/nested/message.tmpl
+existing content
+
+>>> test ! -e collision/plain/README.md
+
+>>> test ! -e collision/plain/library
+
+=== source-named folder does not overwrite existing files
+
+>>> [CLI] air init https://example.test/plain-template --template-dir recipe
+Error: failed to initialize template, one or more files already exist: recipe/nested/message.tmpl
+
+>>> ls -A collision-default/recipe
+nested
+
+>>> cat collision-default/recipe/nested/message.tmpl
+existing content
+
+>>> test ! -e collision-default/recipe/README.md
+
+>>> test ! -e collision-default/recipe/library
+
+=== plain Git directory rejects template inputs
+
+>>> [CLI] air init https://example.test/plain-template --template-dir recipe --config-file ../config.json --output-dir plain-config
+Error: --config-file cannot be used with a plain Git directory: it has no template inputs
+
+>>> test ! -e plain-config
+
+=== bundle init still requires a template schema
+
+>>> [CLI] bundle init https://example.test/plain-template --template-dir recipe --output-dir bundle-plain
+Error: not a bundle template: expected to find a template schema file at databricks_template_schema.json
+
+>>> test ! -e bundle-plain
 
 === incompatible options
 

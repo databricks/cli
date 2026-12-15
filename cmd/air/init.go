@@ -19,9 +19,11 @@ func newInitCommand() *cobra.Command {
 quickstart template to write README.md, main.py, and workload.yaml to a
 python-quickstart directory. No template download or input prompts are required.
 
-TEMPLATE_URL is a Git repository URL containing a Databricks template. Use
---template-dir for a template in a subdirectory of a Git repository. Template
-inputs can be supplied with --config-file.
+TEMPLATE_URL is a Git repository URL. A directory containing a Databricks
+template schema is rendered using its inputs; any other directory is copied
+as-is. Use --template-dir to select a subdirectory. Template inputs can be
+supplied with --config-file. Plain directories are copied into a source-named
+folder by default, or directly into --output-dir when specified.
 
 Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.`,
 		Example: `  databricks air init
@@ -52,13 +54,18 @@ Explore more examples at https://github.com/databricks-solutions/ai-runtime-cook
 		if (templateDir != "" || tag != "" || branch != "") && !template.IsGitRepoUrl(templatePath) {
 			return errors.New("--template-dir, --tag, and --branch require a Git repository URL")
 		}
+		resolvedOutputDir := outputDir
+		if cmd.Flags().Changed("output-dir") && resolvedOutputDir == "" {
+			resolvedOutputDir = "."
+		}
 		r := template.Resolver{
-			TemplatePathOrUrl: templatePath,
-			ConfigFile:        configFile,
-			OutputDir:         outputDir,
-			TemplateDir:       templateDir,
-			Tag:               tag,
-			Branch:            branch,
+			TemplatePathOrUrl:      templatePath,
+			ConfigFile:             configFile,
+			OutputDir:              resolvedOutputDir,
+			TemplateDir:            templateDir,
+			Tag:                    tag,
+			Branch:                 branch,
+			AllowPlainGitDirectory: true,
 		}
 		ctx := cmd.Context()
 		tmpl, err := r.Resolve(ctx)

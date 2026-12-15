@@ -12,6 +12,16 @@ git -C remote commit -qm 'Add template'
 git -C remote tag v1
 git config --global url."file://$(pwd)/remote".insteadOf https://example.test/air-template
 
+mkdir plain-remote
+cp -r plain plain-remote/recipe
+cp root.txt plain-remote/root.txt
+git -C plain-remote init -q -b main
+git -C plain-remote config user.name Tester
+git -C plain-remote config user.email tester@example.test
+git -C plain-remote add recipe root.txt
+git -C plain-remote commit -qm 'Add plain recipe'
+git config --global url."file://$(pwd)/plain-remote".insteadOf https://example.test/plain-template
+
 mkdir work
 cd work
 
@@ -66,6 +76,77 @@ print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}
 title "Git template and tag"
 trace $CLI air init https://example.test/air-template --tag v1 --template-dir nested --output-dir git-tag-output
 trace cat git-tag-output/example.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "Git template still initializes directly in the current directory"
+mkdir schema-current
+withdir schema-current trace $CLI air init https://example.test/air-template --template-dir nested -o json
+trace cat schema-current/example.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "plain Git directory is copied literally"
+trace $CLI air init https://example.test/plain-template --branch main --template-dir recipe --output-dir plain-output -o json
+trace cmp ../plain/README.md plain-output/README.md
+trace cmp ../plain/nested/message.tmpl plain-output/nested/message.tmpl
+trace cmp ../plain/library/macros.tmpl plain-output/library/macros.tmpl
+trace cmp '../plain/{{literal}}/value.txt' 'plain-output/{{literal}}/value.txt'
+trace cat plain-output/README.md
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "plain Git directory defaults to a source-named folder"
+mkdir plain-current
+withdir plain-current trace $CLI air init https://example.test/plain-template --template-dir recipe -o json
+trace ls -A plain-current
+trace cmp ../plain/README.md plain-current/recipe/README.md
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "an explicit empty output directory uses the current directory"
+mkdir plain-empty-output
+withdir plain-empty-output trace $CLI air init https://example.test/plain-template --template-dir recipe --output-dir "" -o json
+trace cmp ../plain/README.md plain-empty-output/README.md
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "plain Git root defaults to a repository-named folder"
+mkdir plain-default-root
+withdir plain-default-root trace $CLI air init https://example.test/plain-template -o json
+trace ls -A plain-default-root
+trace test ! -e plain-default-root/plain-template/.git
+trace cmp ../root.txt plain-default-root/plain-template/root.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "plain Git repository root excludes Git metadata"
+trace $CLI air init https://example.test/plain-template --output-dir plain-root -o json
+trace ls -A plain-root
+trace test ! -e plain-root/.git
+trace cmp ../root.txt plain-root/root.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "plain Git directory does not overwrite existing files"
+mkdir -p collision/plain/nested
+cp ../existing.yaml collision/plain/nested/message.tmpl
+musterr trace $CLI air init https://example.test/plain-template --template-dir recipe --output-dir collision/plain
+trace ls -A collision/plain
+trace ls -A collision/plain/nested
+trace cat collision/plain/nested/message.tmpl
+trace test ! -e collision/plain/README.md
+trace test ! -e collision/plain/library
+
+title "source-named folder does not overwrite existing files"
+mkdir -p collision-default/recipe/nested
+cp ../existing.yaml collision-default/recipe/nested/message.tmpl
+withdir collision-default musterr trace $CLI air init https://example.test/plain-template --template-dir recipe
+trace ls -A collision-default/recipe
+trace cat collision-default/recipe/nested/message.tmpl
+trace test ! -e collision-default/recipe/README.md
+trace test ! -e collision-default/recipe/library
+
+title "plain Git directory rejects template inputs"
+musterr trace $CLI air init https://example.test/plain-template --template-dir recipe --config-file ../config.json --output-dir plain-config
+trace test ! -e plain-config
+
+title "bundle init still requires a template schema"
+musterr trace $CLI bundle init https://example.test/plain-template --template-dir recipe --output-dir bundle-plain
+trace test ! -e bundle-plain
 
 title "incompatible options"
 musterr trace $CLI air init --config-file ../config.json

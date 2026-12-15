@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"text/template"
 
 	"github.com/databricks/cli/bundle"
@@ -28,6 +29,63 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPlainGitRendererCopiesFilesLiterally(t *testing.T) {
+	input := plainGitFS{FS: fstest.MapFS{
+		"{{.name}}/message.tmpl": {Data: []byte("{{ unclosed"), Mode: 0o644},
+		"library/invalid.tmpl":   {Data: []byte("{{ not a template }}"), Mode: 0o644},
+		"binary.bin":             {Data: []byte{0, 0xff, 0x7b, 0x7d}, Mode: 0o644},
+		".git/config":            {Data: []byte("metadata"), Mode: 0o644},
+	}}
+	ctx := t.Context()
+	r, err := newRenderer(ctx, nil, nil, input, templateDirName, libraryDirName)
+	require.NoError(t, err)
+	require.NoError(t, r.walk())
+
+	outputDir := t.TempDir()
+	out, err := filer.NewLocalClient(outputDir)
+	require.NoError(t, err)
+	require.NoError(t, r.persistToDisk(ctx, out))
+	for path, want := range map[string][]byte{
+		"{{.name}}/message.tmpl": []byte("{{ unclosed"),
+		"library/invalid.tmpl":   []byte("{{ not a template }}"),
+		"binary.bin":             {0, 0xff, 0x7b, 0x7d},
+	} {
+		got, err := os.ReadFile(filepath.Join(outputDir, path))
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+	assert.NoDirExists(t, filepath.Join(outputDir, ".git"))
+}
+
+func TestPlainGitRendererDoesNotOverwrite(t *testing.T) {
+	input := plainGitFS{FS: fstest.MapFS{
+		"first.txt":  {Data: []byte("new"), Mode: 0o644},
+		"second.txt": {Data: []byte("new"), Mode: 0o644},
+	}}
+	ctx := t.Context()
+	r, err := newRenderer(ctx, nil, nil, input, templateDirName, libraryDirName)
+	require.NoError(t, err)
+	require.NoError(t, r.walk())
+	outputDir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(outputDir, "second.txt"), "existing")
+	out, err := filer.NewLocalClient(outputDir)
+	require.NoError(t, err)
+	assert.ErrorContains(t, r.persistToDisk(ctx, out), "one or more files already exist: second.txt")
+	assert.NoFileExists(t, filepath.Join(outputDir, "first.txt"))
+	got, err := os.ReadFile(filepath.Join(outputDir, "second.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "existing", string(got))
+}
+
+func TestPlainGitRendererRejectsSymlinks(t *testing.T) {
+	input := plainGitFS{FS: fstest.MapFS{
+		"sample": {Data: []byte("/outside"), Mode: fs.ModeSymlink | 0o777},
+	}}
+	r, err := newRenderer(t.Context(), nil, nil, input, templateDirName, libraryDirName)
+	require.NoError(t, err)
+	assert.EqualError(t, r.walk(), "cannot copy symbolic link sample")
+}
 
 func assertBuiltinTemplateValid(t *testing.T, template string, settings map[string]any, target string, isServicePrincipal, build bool, tempDir string) {
 	ctx := dbr.MockRuntime(t.Context(), dbr.Environment{})
