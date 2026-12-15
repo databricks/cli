@@ -31,7 +31,12 @@ var liteboxPermissionTypes = []string{"directories", "files", "notebooks", "work
 
 // configureDMSLitebox routes DMS and workspace hierarchy/ACLs to Litebox while
 // keeping ordinary file content in testserver.
-func configureDMSLitebox(t *testing.T, server *testserver.Server) {
+//
+// caseToken is the token of the test that owns a dedicated server, so that
+// requests the test sends with another token, such as a fixed one in its
+// .databrickscfg, stay in its own case folder. The shared default server passes
+// "" and keys each request by its own token.
+func configureDMSLitebox(t *testing.T, server *testserver.Server, caseToken string) {
 	t.Helper()
 	settings := loadDMSLiteboxSettings(t)
 	if settings == nil {
@@ -41,7 +46,11 @@ func configureDMSLitebox(t *testing.T, server *testserver.Server) {
 	client := newLiteboxClient(t, settings)
 	t.Cleanup(client.CloseIdleConnections)
 	handler := func(r testserver.Request) any {
-		caseHome := liteboxCaseHome(r.Token)
+		token := caseToken
+		if token == "" {
+			token = r.Token
+		}
+		caseHome := liteboxCaseHome(token)
 		if err := ensureLiteboxCase(r.Context, client, dmsURL, caseHome); err != nil {
 			return liteboxFailure(err)
 		}
@@ -328,10 +337,18 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 			local := h
 			h = func(req testserver.Request) any {
 				var input struct {
-					Path string `json:"path"`
+					Path      string `json:"path"`
+					Recursive bool   `json:"recursive"`
 				}
 				if json.Unmarshal(req.Body, &input) == nil && req.Workspace.FileExists(input.Path) {
 					return local(req)
+				}
+				if !input.Recursive {
+					// File contents live only in testserver, so Litebox would delete a
+					// folder that still holds files, which a real workspace refuses.
+					if response, ok := local(req).(testserver.Response); ok && response.StatusCode == http.StatusBadRequest {
+						return response
+					}
 				}
 				response := handler(req).(testserver.Response)
 				if response.StatusCode >= 200 && response.StatusCode < 300 {

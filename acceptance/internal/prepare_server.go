@@ -38,7 +38,7 @@ var defaultServerHosts map[string]string
 func StartDefaultServer(t *testing.T, logRequests bool) {
 	s := testserver.New(t)
 	testserver.AddDefaultHandlers(s)
-	configureDMSLitebox(t, s)
+	configureDMSLitebox(t, s, "")
 	defaultServerHosts = s.HostURLs()
 
 	// Log API responses if the -logrequests flag is set.
@@ -191,7 +191,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	// Same topology as cloud, with the testserver as the upstream. Both servers see
 	// the same requests, so only the proxy records and logs.
 	if isTruePtr(config.Proxy) {
-		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir)
+		upstream, hosts := startLocalServer(t, config.Server, false, false, nil, outputDir, token)
 		host := startProxyServer(t, &sdkconfig.Config{
 			Host:  upstream,
 			Token: token,
@@ -218,7 +218,7 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 
 	// Default case. Start a dedicated local server for the test with the server stubs configured
 	// as overrides.
-	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir)
+	host, hosts := startLocalServer(t, config.Server, recordRequests, logRequests, config.IncludeRequestHeaders, outputDir, token)
 	cfg := &sdkconfig.Config{
 		Host:  host,
 		Token: token,
@@ -552,6 +552,7 @@ func startLocalServer(t *testing.T,
 	logRequests bool,
 	includeHeaders []string,
 	outputDir string,
+	token string,
 ) (string, map[string]string) {
 	s := testserver.New(t)
 
@@ -599,7 +600,7 @@ func startLocalServer(t *testing.T,
 	// The first handler registered for a given pattern wins, so default
 	// handlers registered last serve as fallbacks.
 	testserver.AddDefaultHandlers(s)
-	configureDMSLitebox(t, s)
+	configureDMSLitebox(t, s, token)
 	return s.URL, s.HostURLs()
 }
 
