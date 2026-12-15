@@ -637,9 +637,9 @@ func resolveSkills(ctx context.Context, manifestSkills map[string]SkillMeta, opt
 // aitools install --scope=global --skills-only`, it does not record the
 // skills-only choice in install state, because the user did not decline the
 // plugin: a later `aitools update` may still migrate eligible agents to it.
-// The question stores the consent to keep the tools up to date. The install
-// records itself in the execution (see Installer.Run), so the auto-updater
-// does nothing after the command. Installing the skills is an optional step
+// The install stores the consent to keep the tools up to date that the "yes"
+// gives, and records itself in the execution (see Installer.Run), so the
+// auto-updater does nothing after the command. Installing the skills is an optional step
 // of apps init, so a run that installed nothing and printed why, such as a
 // release without a skill this CLI can install, is no failure.
 func InstallAfterAppsInitYes(ctx context.Context) error {
