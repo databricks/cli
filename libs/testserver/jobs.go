@@ -270,6 +270,7 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 // replace the job's entry of the same task_key or job_cluster_key and are added otherwise.
 // fields_to_remove then drops top-level fields, and tasks/<task_key> and
 // job_clusters/<job_cluster_key> entries, the only nested fields it can remove.
+// Its errors weren't measured on a workspace: a missing job gets the 404 of JobsGet.
 func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 	var request struct {
 		JobId          int64                      `json:"job_id"`
@@ -1430,6 +1431,7 @@ func (s *FakeWorkspace) JobsGetRunOutput(req Request) Response {
 // since the fake renders no notebook HTML, and no DASHBOARD view, since it keeps no
 // notebook dashboards. A job's run is not a task run, so it is not found, and the run of
 // another kind of task is rejected, since the Jobs API exports only notebook task runs.
+// These two errors and the empty DASHBOARDS export weren't measured on a workspace.
 func (s *FakeWorkspace) JobsExportRun(req Request) Response {
 	query := req.URL.Query()
 	runId := query.Get("run_id")
