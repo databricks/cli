@@ -312,7 +312,6 @@ func TestConsentAskedSurvivesTheOtherChanges(t *testing.T) {
 		"GiveIfUnknown": func() error { _, err := GiveIfUnknown(ctx); return err },
 		"Set":           func() error { _, err := Set(ctx, OptedOut); return err },
 		"Decline": func() error {
-			t.Cleanup(ResetDeclined)
 			_, err := Decline(ctx)
 			return err
 		},
