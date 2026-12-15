@@ -577,12 +577,13 @@ func isBatchNotServed(err error) bool {
 }
 
 // isRejected reports whether the service refused a batch without applying it, so its updates can
-// be resent one by one: a 4xx that is neither transient nor throttling, which a resend per update
-// would only multiply.
+// be resent one by one: a 4xx other than one a resend per update would only multiply, such as
+// throttling, missing credentials or a transient status.
 func isRejected(ctx context.Context, err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	return ok && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 &&
-		apiErr.StatusCode != http.StatusTooManyRequests && !retry.IsTransient(ctx, err)
+		apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusUnauthorized &&
+		!retry.IsTransient(ctx, err)
 }
 
 // finish records the outcome of the upload for each update in batch.
@@ -740,7 +741,12 @@ func (b *OperationBuffer) settleRetry() {
 func (b *OperationBuffer) WaitErr() error {
 	b.mu.Lock()
 	retrying := b.retrying
+	err := b.err
 	b.mu.Unlock()
+	// A recorded error is final: a later write being retried can't change what this returns.
+	if err != nil {
+		return err
+	}
 	if retrying != nil {
 		<-retrying
 	}

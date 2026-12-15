@@ -16,7 +16,7 @@ title "The raw recorded state after deploy"
 trace print_state.py --no-dms
 
 title "A recreate records twice, and the first one fails: the second must still carry the sequence id staging left, because a rejected update earned no new one"
-# A 400, since a 500 is retried. The rejected batch holds one update, so it is not resent.
+# A definite rejection. The batch holds one update, so it is not resent.
 trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate" 400 0 1
 # Unity Catalog has no catalog called "other", so make one to move the schema into.
 other_catalog="dms_other_${UNIQUE_NAME}"

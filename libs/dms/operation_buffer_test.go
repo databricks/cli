@@ -413,6 +413,20 @@ func TestRejectedSingleUpdateBatchIsNotResent(t *testing.T) {
 	assert.Empty(t, patches)
 }
 
+// A batch refused for its credentials is not resent per update: each resend would carry the
+// same credentials and fail the same way.
+func TestUnauthorizedBatchIsNotResent(t *testing.T) {
+	ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+		return apiErrorResponse(http.StatusUnauthorized, "UNAUTHENTICATED", "invalid token")
+	}, nil)
+
+	err := b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar))
+
+	assert.ErrorContains(t, err, "recording operations for "+batchFoo+", "+batchBar+": invalid token")
+	_, patches := s.requests()
+	assert.Empty(t, patches)
+}
+
 // Once one update of a resent batch failed for good, WaitErr reports it without waiting for the
 // rest of the resend, so the apply stops before it changes another resource.
 func TestWaitErrReportsAFailedResendWithoutWaitingForTheRest(t *testing.T) {
