@@ -142,6 +142,14 @@ func TestCommandsAttachJSON(t *testing.T) {
 	assert.Equal(t, "done\n", result.Stdout)
 }
 
+func TestCommandsAttachFailsWhenCommandEndedWithoutExitCode(t *testing.T) {
+	// The daemon reports a command it could not spawn this way.
+	server, _ := attachServer(t, []*sandboxexec.ProcessEvent{{Event: &sandboxexec.ProcessEvent_End{End: &sandboxexec.EndEvent{}}}}, nil)
+	_, _, err := runCommandsAttach(t, server, "c1")
+	assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
+	assert.EqualError(t, err, "command c1 did not complete")
+}
+
 func TestCommandsAttachFailureExitsWithCLIStatusAndLeavesCommandRunning(t *testing.T) {
 	server, _ := attachServer(t, nil, status.Error(codes.NotFound, "command not found"))
 	_, _, err := runCommandsAttach(t, server, "c1")

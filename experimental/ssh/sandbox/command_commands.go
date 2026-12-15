@@ -174,5 +174,8 @@ func attachCommand(cmd *cobra.Command, deps CommandDependencies, requested, comm
 		}
 		return execCLIError(fmt.Errorf("follow command %s: %w", commandID, err))
 	}
-	return remoteExitStatus(exitCode)
+	if exitCode == nil {
+		return execCLIError(fmt.Errorf("command %s did not complete", commandID))
+	}
+	return remoteExitStatus(*exitCode)
 }
