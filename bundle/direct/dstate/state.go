@@ -617,8 +617,7 @@ func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode M
 	db.Path = path
 	db.operationBufferStats = nil
 	db.mode = mode
-	// Only OpenDeploymentHistory passes ids here, taken from the service; every other mode passes
-	// "" and 0.
+	// Assigned even when empty: reset keeps the ids after Finalize, so a reopen must not inherit them.
 	db.DeploymentID = deploymentID
 	db.VersionID = lastVersionID
 
