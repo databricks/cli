@@ -328,15 +328,15 @@ func TestBatchRecoversAnAppliedBatchWhoseResponseWasLost(t *testing.T) {
 	}
 }
 
-// The read-back decides per update: those the service holds are kept, and only the others are
-// sent again. An update that still fails is reported with its own error.
-func TestPartiallyAppliedBatchResendsOnlyTheUpdatesTheServiceLacks(t *testing.T) {
+// A batch the read-back finds not applied is retried whole. When the retry is rejected, the
+// updates are resent one by one, and one that still fails is reported with its own error.
+func TestUnappliedBatchIsRetriedWholeThenResentPerUpdate(t *testing.T) {
 	invalid := apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad")
 	ctx, b, s := statefulBuffer(t, func(call int, _ testserver.Request, apply func() testserver.Response) any {
 		if call == 1 {
 			return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
 		}
-		// baz is invalid, so the retry of bar and baz is rejected whole.
+		// baz is invalid, so the retry is rejected whole.
 		return invalid
 	}, func(_ int, req testserver.Request, apply func() testserver.Response) any {
 		if req.Vars["resource_key"] == "jobs.baz" {
@@ -344,18 +344,14 @@ func TestPartiallyAppliedBatchResendsOnlyTheUpdatesTheServiceLacks(t *testing.T)
 		}
 		return apply()
 	})
-	// foo's update reached the service before the batch failed.
-	foo := s.deployment.Operations[OperationName("dep-1", 1, batchFoo)]
-	foo.SequenceId = 1
-	foo.Status = bundledeployments.OperationStatusOperationStatusSucceeded
 
 	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar, batchBaz)))
 
 	batches, patches := s.requests()
-	assert.Equal(t, [][]string{{"jobs.foo", "jobs.bar", "jobs.baz"}, {"jobs.bar", "jobs.baz"}}, batches)
-	assert.Equal(t, []string{"jobs.bar", "jobs.baz"}, patches)
+	all := []string{"jobs.foo", "jobs.bar", "jobs.baz"}
+	assert.Equal(t, [][]string{all, all}, batches)
+	assert.Equal(t, all, patches)
 	assert.Equal(t, recordingSucceeded, b.operations[batchFoo].state)
-	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
 	assert.Equal(t, recordingFailed, b.operations[batchBaz].state)
 	assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
 	assert.Equal(t, map[string]bool{batchBaz: true}, b.failedKeys)
@@ -471,9 +467,9 @@ func TestWaitErrReportsAFailedResendWithoutWaitingForTheRest(t *testing.T) {
 	assert.ErrorContains(t, b.WaitErr(), "recording operation for "+batchFoo+": bad")
 }
 
-// Once a read-back ran out of attempts, the rest of the write's read-backs get one attempt each:
-// each read retries on its own, so an outage would otherwise hold the apply once per update. Each
-// update is still read, since a read can fail for its resource alone.
+// A failed batch is read back once per attempt, through its first update, since the service
+// applies a batch all or none. Once a read-back ran out of attempts, the rest of the write's
+// read-backs get one attempt each, so an outage doesn't hold the apply once per update.
 func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
 	require.Equal(t, 2, retry.MaxRetries, "the reads below assume two retries")
 	boom := apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
@@ -485,17 +481,17 @@ func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
 		wantGets    []string
 	}{
 		{
-			// Foo's first read retries; every read after it, of bar and in the two retried batches, is one.
+			// The first attempt's read retries; each of the two retried batches reads once.
 			name:     "batch retried",
 			batch:    boom,
-			wantGets: []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar", "jobs.foo", "jobs.bar", "jobs.foo", "jobs.bar"},
+			wantGets: []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo"},
 		},
 		{
 			// The reads after each update's resend don't restart the retries either.
 			name:        "batch resent per update",
 			batch:       outdated,
 			wantPatches: []string{"jobs.foo", "jobs.bar"},
-			wantGets:    []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar", "jobs.foo", "jobs.bar"},
+			wantGets:    []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

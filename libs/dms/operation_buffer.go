@@ -373,10 +373,9 @@ var errBatchResponse = errors.New("the batch response does not match the updates
 
 // write records one batch and returns the error of updates that failed together. Updates resent
 // one per request record their own errors, and write returns nil. A batch that
-// fails with a transient error is retried. After a failure that may have been applied, each update
-// is read back, and only those the service does not hold are sent again. The service applies a
-// batch all or none, so a batch it rejected is resent one update per request: one bad update then
-// costs only its own resource.
+// fails with a transient error is retried. After a failure that may have been applied, one update
+// is read back to tell whether the batch was. The service applies a batch all or none, so a batch
+// it rejected is resent one update per request: one bad update then costs only its own resource.
 func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	if len(batch) == 0 {
 		return nil
@@ -518,27 +517,28 @@ func (b *OperationBuffer) send(ctx context.Context, w *databricks.WorkspaceClien
 	return nil
 }
 
-// recoverApplied reads back each update of a failed batch, records those the service holds, and
-// returns the others. Keys with an earlier failed write are not read back, as in writeOne.
+// recoverApplied reads back the first update of a failed batch whose key has no earlier failed
+// write (see writeOne), and returns the updates still to send. The service applies a batch all or
+// none, so that one read settles the batch: when the service holds the update, every update is
+// recorded at one past the sequence id it was sent at.
 func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry) []batchEntry {
-	var rest []batchEntry
-	for _, e := range entries {
-		if b.failedKeys[e.key] {
-			rest = append(rest, e)
-			continue
-		}
-		_, readCheck := b.retryChecks()
-		recovered, err := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update)
-		if err != nil {
-			b.readsFailed = true
-		}
-		if recovered == nil {
-			rest = append(rest, e)
-			continue
-		}
-		b.succeed(e, recovered.SequenceId)
+	i := slices.IndexFunc(entries, func(e batchEntry) bool { return !b.failedKeys[e.key] })
+	if i < 0 {
+		return entries
 	}
-	return rest
+	_, readCheck := b.retryChecks()
+	e := entries[i]
+	recovered, err := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update)
+	if err != nil {
+		b.readsFailed = true
+	}
+	if recovered == nil {
+		return entries
+	}
+	for _, e := range entries {
+		b.succeed(e, e.request.Operation.SequenceId+1)
+	}
+	return nil
 }
 
 // retryChecks returns the checks that decide whether a failed write, and a read-back after it, is
@@ -595,12 +595,13 @@ func isBatchNotServed(err error) bool {
 
 // isRejected reports whether the service refused a batch without applying it, so its updates can
 // be resent one by one: a 4xx other than one every update would share, so that a resend per update
-// would only multiply it, such as throttling, credentials, permissions or a transient status.
+// would only multiply it, such as credentials, permissions, or one the SDK already retried, as it
+// does throttling and transient messages on any status.
 func isRejected(ctx context.Context, err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	shared := []int{http.StatusTooManyRequests, http.StatusUnauthorized, http.StatusForbidden}
 	return ok && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 &&
-		!slices.Contains(shared, apiErr.StatusCode) && !retry.IsTransient(ctx, err)
+		apiErr.StatusCode != http.StatusUnauthorized && apiErr.StatusCode != http.StatusForbidden &&
+		!apiErr.IsRetriable(ctx) && !retry.IsTransient(ctx, err)
 }
 
 // finish records the outcome of the upload for each update in batch.
