@@ -2,6 +2,7 @@ package mutator
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -30,10 +31,18 @@ func (m *warnInternalFields) Name() string {
 	return "WarnInternalFields"
 }
 
-// internalField is a field tagged `bundle:"internal"`: the key under every value matching parent.
+// internalField is a field tagged `bundle:"internal"`: the key under every map whose path matches
+// parent, where "*" matches any key.
 type internalField struct {
-	parent dyn.Pattern
+	parent []string
 	key    string
+	hint   string
+}
+
+// internalFieldHints names what to set instead, for internal fields the CLI fills in from a
+// configuration field.
+var internalFieldHints = map[string]string{
+	"resources.apps.*.thumbnail": "Set thumbnail_path to a PNG or JPEG file instead.",
 }
 
 var internalFields = sync.OnceValues(func() ([]internalField, error) {
@@ -45,7 +54,7 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 			return true
 		}
 		p := path.String()
-		if isUserInternalField(p) {
+		if skipInternalFieldWalk(p) {
 			return false
 		}
 		if !structtag.BundleTag(field.Tag.Get("bundle")).Internal() {
@@ -56,16 +65,16 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 			return false
 		}
 		seen[p] = true
-		parent, key, ok := strings.CutLast(p, ".")
-		if !ok {
-			parent, key = "", p
-		}
-		pattern, err := dyn.NewPatternFromString(parent)
-		if err != nil {
-			walkErr = err
+		if strings.Contains(p, "[") {
+			walkErr = fmt.Errorf("internal field %s is inside a list, which WarnInternalFields does not support", p)
 			return false
 		}
-		fields = append(fields, internalField{parent: pattern, key: key})
+		components := strings.Split(p, ".")
+		fields = append(fields, internalField{
+			parent: components[:len(components)-1],
+			key:    components[len(components)-1],
+			hint:   internalFieldHints[p],
+		})
 		return false
 	})
 	if err == nil {
@@ -74,11 +83,11 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 	return fields, err
 })
 
-// isUserInternalField reports whether p is an internal field that is not reported here: a
-// top-level YAML anchors block, the CLI's own __ metadata, a per-target copy (merged away before
-// this runs), one that RejectInternalResources already rejects, or workspace.metadata_service_url,
+// skipInternalFieldWalk reports whether the walk skips p and everything under it: a top-level YAML
+// anchors block, the CLI's own __ metadata, per-target copies (merged away before this runs), the
+// internal resources that RejectInternalResources already rejects, and workspace.metadata_service_url,
 // which users set for auth and which is internal only to keep it out of the JSON schema.
-func isUserInternalField(p string) bool {
+func skipInternalFieldWalk(p string) bool {
 	top, _, _ := strings.Cut(p, ".")
 	switch {
 	case top == "definitions" || top == "targets" || top == "environments":
@@ -91,6 +100,19 @@ func isUserInternalField(p string) bool {
 	return false
 }
 
+// matchesParent reports whether path, the path of a map in the configuration, is parent.
+func matchesParent(path dyn.Path, parent []string) bool {
+	if len(path) != len(parent) {
+		return false
+	}
+	for i, c := range path {
+		if parent[i] != "*" && parent[i] != c.Key() {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	fields, err := internalFields()
 	if err != nil {
@@ -99,37 +121,49 @@ func (m *warnInternalFields) Apply(_ context.Context, b *bundle.Bundle) diag.Dia
 
 	var diags diag.Diagnostics
 	err = b.Config.Mutate(func(root dyn.Value) (dyn.Value, error) {
-		for _, f := range fields {
-			var err error
-			root, err = dyn.MapByPattern(root, f.parent, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-				m, ok := v.AsMap()
-				if !ok {
-					return v, nil
+		// Walk the configuration rather than look the patterns up: a value can still be a
+		// ${var...} string where a map belongs, and then it holds no fields to check.
+		return dyn.Walk(root, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			if len(p) == 1 && skipInternalFieldWalk(p[0].Key()) {
+				return v, dyn.ErrSkip
+			}
+			m, ok := v.AsMap()
+			if !ok {
+				return v, nil
+			}
+			drop := map[string]bool{}
+			for _, f := range fields {
+				if !matchesParent(p, f.parent) {
+					continue
 				}
 				pair, ok := m.GetPairByString(f.key)
 				if !ok {
-					return v, nil
+					continue
+				}
+				detail := "The CLI sets this field. The value in the configuration is ignored."
+				if f.hint != "" {
+					detail += " " + f.hint
 				}
 				diags = diags.Append(diag.Diagnostic{
 					Severity:  diag.Warning,
 					Summary:   "internal field: " + f.key,
-					Detail:    "The CLI sets this field. The value in the configuration is ignored.",
+					Detail:    detail,
 					Locations: pair.Key.Locations(),
 					Paths:     dyn.ToStructPaths(p.Append(dyn.Key(f.key))),
 				})
-				out := dyn.NewMapping()
-				for _, kv := range m.Pairs() {
-					if kv.Key.MustString() != f.key {
-						out.SetLoc(kv.Key.MustString(), kv.Key.Locations(), kv.Value)
-					}
-				}
-				return dyn.NewValue(out, v.Locations()), nil
-			})
-			if err != nil {
-				return dyn.InvalidValue, err
+				drop[f.key] = true
 			}
-		}
-		return root, nil
+			if len(drop) == 0 {
+				return v, nil
+			}
+			out := dyn.NewMapping()
+			for _, kv := range m.Pairs() {
+				if !drop[kv.Key.MustString()] {
+					out.SetLoc(kv.Key.MustString(), kv.Key.Locations(), kv.Value)
+				}
+			}
+			return dyn.NewValue(out, v.Locations()), nil
+		})
 	})
 	return diags.Extend(diag.FromErr(err))
 }

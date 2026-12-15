@@ -16,14 +16,14 @@ func TestWarnInternalFields(t *testing.T) {
     team: data
 
 workspace:
-  host: https://example.com
+  host: https://myworkspace.test
   metadata_service_url: http://localhost:1234
 
 resources:
   jobs:
     my_job:
       name: my_job
-      url: https://example.com/jobs/1
+      url: https://myworkspace.test/jobs/1
       tags: *tags
   apps:
     my_app:
@@ -45,6 +45,9 @@ resources:
 		assert.Equal(t, diag.Warning, d.Severity)
 		require.Len(t, d.Paths, 1)
 		got = append(got, d.Paths[0].String())
+		if d.Summary == "internal field: thumbnail" {
+			assert.Contains(t, d.Detail, "Set thumbnail_path to a PNG or JPEG file instead.")
+		}
 	}
 	assert.ElementsMatch(t, []string{
 		"resources.jobs.my_job.url",
@@ -65,6 +68,29 @@ func TestWarnInternalFieldsNone(t *testing.T) {
   jobs:
     my_job:
       name: my_job
+`))
+	require.NoError(t, loadDiags.Error())
+	b := &bundle.Bundle{Config: *root}
+
+	diags := bundle.Apply(t.Context(), b, WarnInternalFields())
+	assert.Empty(t, diags)
+}
+
+func TestWarnInternalFieldsSkipsUnresolvedVariables(t *testing.T) {
+	root, loadDiags := config.LoadFromBytes("databricks.yml", []byte(`variables:
+  jobs:
+    type: complex
+  run:
+    type: complex
+
+resources:
+  jobs: ${var.jobs}
+  job_runs:
+    r: ${var.run}
+  apps:
+    my_app:
+      name: my-app
+      config: ${var.app_config}
 `))
 	require.NoError(t, loadDiags.Error())
 	b := &bundle.Bundle{Config: *root}

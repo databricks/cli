@@ -48,7 +48,7 @@ Warning: internal field: thumbnail
   at resources.apps.myapp.thumbnail
   in databricks.yml:9:7
 
-The CLI sets this field. The value in the configuration is ignored.
+The CLI sets this field. The value in the configuration is ignored. Set thumbnail_path to a PNG or JPEG file instead.
 
 Name: test-bundle
 Target: default
