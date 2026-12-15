@@ -5,7 +5,7 @@
 
 >>> update_file.py lib.py "a" "b"
 
->>> [CLI] bundle deploy --plan plan.json
+>>> [CLI] bundle deploy --plan plan.out
 Bundle "files-node" path: /Workspace/Users/[USERNAME]/.bundle/files-node/default
 Warning: the bundle's files changed since the plan was made; deploying the current files
 
@@ -18,7 +18,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/databricks.yml overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/notebook.py overwrite=true
-POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/plan.json overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/plan.out overwrite=true
 
 >>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py
 VALUE = "b"
@@ -30,13 +30,13 @@ VALUE = "b"
 >>> plan_filter.py resources.internal_files.bundle
 json.action = "skip";
 
->>> [CLI] bundle deploy --plan plan.json
+>>> [CLI] bundle deploy --plan plan.out
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --summary --sort //files-node/default/files
-POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/plan.json overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/plan.out overwrite=true
 
 === A plain deploy after it, with no edits, uploads nothing
 

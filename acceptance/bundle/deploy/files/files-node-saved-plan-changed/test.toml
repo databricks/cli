@@ -1,2 +1,2 @@
 RecordRequests = true
-Ignore = ["plan.json"]
+Ignore = ["plan.out"]

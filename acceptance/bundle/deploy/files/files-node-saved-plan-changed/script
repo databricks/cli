@@ -1,17 +1,19 @@
 cleanup() { $CLI bundle destroy --auto-approve &> LOG.destroy; }
 trap cleanup EXIT
 
+# The plan in the bundle root has no .json suffix: the files' hash leaves out any file that holds a
+# plan, whatever its name.
 title "A plan saved in the bundle root changes the files, so its deploy warns and syncs them"
-trace $CLI bundle plan -o json > plan.json
+trace $CLI bundle plan -o json > plan.out
 trace update_file.py lib.py '"a"' '"b"'
-trace $CLI bundle deploy --plan plan.json
+trace $CLI bundle deploy --plan plan.out
 trace print_requests.py --summary --sort //files-node/default/files
 MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/lib.py
 
 title "The next plan saved in the bundle root, with no edits, matches the deployed files"
-trace $CLI bundle plan -o json > plan.json
-trace plan_filter.py resources.internal_files.bundle < plan.json | gron.py | grep '^json.action'
-trace $CLI bundle deploy --plan plan.json
+trace $CLI bundle plan -o json > plan.out
+trace plan_filter.py resources.internal_files.bundle < plan.out | gron.py | grep '^json.action'
+trace $CLI bundle deploy --plan plan.out
 trace print_requests.py --summary --sort //files-node/default/files
 
 title "A plain deploy after it, with no edits, uploads nothing"
