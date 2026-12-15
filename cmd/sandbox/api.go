@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/sandboxlifecycle"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -83,21 +82,15 @@ const listPageSize = 100
 const defaultAutoStopSecs = 600
 
 // newSandboxAPI returns a sandboxAPI bound to the workspace client's config.
-func newSandboxAPI(w *databricks.WorkspaceClient) (*sandboxAPI, error) {
-	cfg := w.Config
-	if cfg.WorkspaceID == profile.WorkspaceIDNone {
-		return nil, errors.New("sandbox commands require a workspace; select a workspace-scoped profile with --profile")
-	}
-	return &sandboxAPI{w: w}, nil
+func newSandboxAPI(w *databricks.WorkspaceClient) *sandboxAPI {
+	return &sandboxAPI{w: w}
 }
 
 // headers attaches the workspace routing identifier so multi-workspace
-// gateways (e.g. SPOG hosts) can scope the credential. The
-// profile.WorkspaceIDNone sentinel ("none") is treated as unset so the
-// literal string never goes on the wire.
+// gateways (e.g. SPOG hosts) can scope the credential.
 func (a *sandboxAPI) headers() map[string]string {
 	wsID := a.w.Config.WorkspaceID
-	if wsID == "" || wsID == profile.WorkspaceIDNone {
+	if wsID == "" {
 		return nil
 	}
 	return map[string]string{orgIDHeader: wsID}

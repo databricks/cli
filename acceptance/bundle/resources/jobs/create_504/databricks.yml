@@ -1,0 +1,18 @@
+bundle:
+  name: test-bundle
+
+experimental:
+  deployment_history: true
+
+resources:
+  jobs:
+    etl:
+      name: etl
+
+targets:
+  default:
+    default: true
+  # The same source deployed to another folder: another deployment, whose job has the same name.
+  clone:
+    workspace:
+      root_path: ~/.bundle/test-bundle-clone

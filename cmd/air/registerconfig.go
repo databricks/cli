@@ -47,6 +47,14 @@ const (
 	maxDependencies        = 1000
 )
 
+// volumeDirectoryRe matches a volume, or a path in one: the names of the volume's
+// catalog and schema and its own, which hold no space, control character, ".", "/"
+// or backtick. An empty part, a blank one and "." or ".." are no names.
+var volumeDirectoryRe = sync.OnceValue(func() *regexp.Regexp {
+	const name = "[^\\s\\x00-\\x1f\\x7f./`]+"
+	return regexp.MustCompile("^/Volumes/" + name + "/" + name + "/" + name + "(/|$)")
+})
+
 // registrationKeyRe matches the registration keys the server records.
 var registrationKeyRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`) })
 
@@ -149,6 +157,23 @@ func validateModelSource(field, v string) error {
 func validateVolumeDirectory(field, v string) error {
 	if !strings.HasPrefix(v, volumeSourcePrefix) || serverLength(v) > maxVolumePathChars {
 		return fmt.Errorf("%s must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most %d characters, got %q", field, maxVolumePathChars, v)
+	}
+	// A path that ends before the volume names a catalog or a schema, which holds no
+	// files to copy. The server is only asked on a real run, so a dry run would pass it.
+	if !volumeDirectoryRe().MatchString(v) {
+		return fmt.Errorf("%s must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, whose catalog, schema and volume names hold no space, \".\", \"/\" or backtick, got %q", field, v)
+	}
+	// Further down, an empty or blank part is a typo, and a ".." can climb back out
+	// of the volume, to the schema or the catalog, so the path is taken only as
+	// written. The first five parts are what the pattern matched; one "/" may end
+	// the path.
+	for _, part := range strings.Split(strings.TrimSuffix(v, "/"), "/")[5:] {
+		switch {
+		case strings.TrimSpace(part) == "":
+			return fmt.Errorf("%s can't have an empty or blank part: remove the extra \"/\" or space, got %q", field, v)
+		case part == "." || part == "..":
+			return fmt.Errorf("%s can't have a \".\" or \"..\" part: write the folder's path in full, got %q", field, v)
+		}
 	}
 	return nil
 }

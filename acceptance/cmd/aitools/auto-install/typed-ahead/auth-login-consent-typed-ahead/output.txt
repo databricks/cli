@@ -11,7 +11,7 @@ Profile [LOOPBACK_PROFILE] was successfully saved
 
   Install Databricks AI tools for Cursor.
 
-  Skills update automatically with each new CLI version. To update plugins, run: databricks aitools update
+  Skills update automatically. To update plugins, run: databricks aitools update
   To turn off automatic installs and updates: databricks aitools auto-install disable
 
   Install? [y/n]:
@@ -25,7 +25,7 @@ Profile [LOOPBACK_PROFILE] was successfully saved
 
   Install Databricks AI tools for Cursor.
 
-  Skills update automatically with each new CLI version. To update plugins, run: databricks aitools update
+  Skills update automatically. To update plugins, run: databricks aitools update
   To turn off automatic installs and updates: databricks aitools auto-install disable
 
   Install? [y/n]: n
@@ -36,6 +36,7 @@ exit code: 0
 >>> auto_install_state
 {
   "last_version": "1.30.0",
+  "last_run": "[LAST_RUN]",
   "opted_out": true,
   "consent_asked": true,
   "id": "treatment-machine"

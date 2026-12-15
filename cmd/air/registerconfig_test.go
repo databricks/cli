@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -167,6 +168,11 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			wantErr: `--model-source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got "/dbfs/w"`,
 		},
 		{
+			name:    "a model source that ends before the volume",
+			opts:    registerOptions{modelSource: "/Volumes/a/b", ucModel: "a.b.c"},
+			wantErr: `--model-source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, whose catalog, schema and volume names hold no space, ".", "/" or backtick, got "/Volumes/a/b"`,
+		},
+		{
 			name:    "a bad model",
 			opts:    registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "qwen"},
 			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
@@ -182,6 +188,35 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			_, err := loadRegisterConfig(t.Context(), tt.opts)
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
+	}
+}
+
+func TestValidateVolumeDirectoryNeedsAVolume(t *testing.T) {
+	for _, v := range []string{
+		"/Volumes/", "/Volumes/main", "/Volumes/main/", "/Volumes/main/models", "/Volumes/main/models/",
+		// A part that is empty, blank or dots is no name.
+		"/Volumes/main//weights/qwen3_8b", "/Volumes//models/weights", "/Volumes/main/models/ ", "/Volumes/ /models/weights",
+		"/Volumes/./models/weights", "/Volumes/main/../weights", "/Volumes/main/models/..",
+		// Nor is one that holds a space, a dot or a control character.
+		"/Volumes/main/models/my vol/x", "/Volumes/main/models/v1.0/x", "/Volumes/ma\x00in/models/weights", "/Volumes/main/models/weights\x7f",
+	} {
+		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf(`model_source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, whose catalog, schema and volume names hold no space, ".", "/" or backtick, got %q`, v))
+	}
+	// After the volume, an empty or blank part is a typo.
+	for _, v := range []string{"/Volumes/main/models/weights//qwen3_8b", "/Volumes/main/models/weights/ ", "/Volumes/main/models/weights/qwen3_8b/ /base", "/Volumes/main/models/weights//"} {
+		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf(`model_source can't have an empty or blank part: remove the extra "/" or space, got %q`, v))
+	}
+	// Dots after the volume can lead back out of it.
+	for _, v := range []string{"/Volumes/main/models/weights/..", "/Volumes/main/models/weights/../..", "/Volumes/main/models/weights/./qwen3_8b", "/Volumes/main/models/weights/qwen3_8b/../../other"} {
+		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf(`model_source can't have a "." or ".." part: write the folder's path in full, got %q`, v))
+	}
+	// After the volume a name may hold dots and spaces. A volume itself is a
+	// directory, and one "/" may end the path.
+	for _, v := range []string{
+		"/Volumes/main/models/weights", "/Volumes/main/models/weights/", "/Volumes/main/models/weights/qwen3_8b", "/Volumes/main/models/weights/qwen3_8b/",
+		"/Volumes/main/models/weights/qwen3.5/v1.0", "/Volumes/main/models/weights/my checkpoint",
+	} {
+		assert.NoError(t, validateVolumeDirectory("model_source", v))
 	}
 }
 
@@ -223,6 +258,11 @@ func TestRegisterConfigValidation(t *testing.T) {
 			name:    "path outside volumes",
 			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/dbfs/weights"),
 			wantErr: "model_source must be a Unity Catalog volume directory",
+		},
+		{
+			name:    "path that ends before the volume",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/main/models"),
+			wantErr: `model_source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, whose catalog, schema and volume names hold no space, ".", "/" or backtick, got "/Volumes/main/models"`,
 		},
 		{
 			name:    "path too long",
@@ -319,8 +359,8 @@ func TestRegisterConfigValidation(t *testing.T) {
 }
 
 func TestRegisterConfigCountsCharactersNotBytes(t *testing.T) {
-	// 1,000 two-byte characters fit the 1,024-character cap on a volume path.
-	_, err := loadRegisterConfigText(t, replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/"+strings.Repeat("é", 1000))(commandRegisterConfig))
+	// 990 two-byte characters fit the 1,024-character cap on a volume path.
+	_, err := loadRegisterConfigText(t, replaceFirst("/Volumes/main/models/weights/qwen3_8b", "/Volumes/main/models/weights/"+strings.Repeat("é", 990))(commandRegisterConfig))
 	assert.NoError(t, err)
 }
 

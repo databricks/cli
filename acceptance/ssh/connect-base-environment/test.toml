@@ -1,0 +1,35 @@
+Cloud = false
+
+# Record requests so we can assert the base_environment each bootstrap job is submitted with.
+RecordRequests = true
+
+# Stand-in release archives staged by the script and the host keys the CLI pins under
+# known-hosts; not golden output.
+Ignore = [
+  "releases",
+  "known-hosts",
+]
+
+# The successful connects drive a real sshd, reliable only on Linux.
+GOOS.linux = true
+GOOS.darwin = false
+GOOS.windows = false
+
+# The test server has no environments API, so stub the workspace base environments the CLI
+# resolves --base-environment against: a CPU one and a GPU one.
+[[Server]]
+Pattern = "GET /api/environments/v1/workspace-base-environments"
+Response.Body = '''
+{
+  "workspace_base_environments": [
+    {"name": "workspace-base-environments/cpu-env-id", "display_name": "team-cpu", "base_environment_type": "CPU"},
+    {"name": "workspace-base-environments/gpu-env-id", "display_name": "team-gpu", "base_environment_type": "GPU"}
+  ]
+}
+'''
+
+[[Server]]
+Pattern = "GET /api/environments/v1/workspace-base-environments/cpu-env-id"
+Response.Body = '''
+{"name": "workspace-base-environments/cpu-env-id", "display_name": "team-cpu", "base_environment_type": "CPU"}
+'''

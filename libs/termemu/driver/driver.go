@@ -124,7 +124,17 @@ func (d *Driver) WaitFunc(ctx context.Context, pred func(*termemu.Snapshot) bool
 	if err := checkDuration("timeout", o.Timeout); err != nil {
 		return nil, err
 	}
-	return d.untilFrame(ctx, orDefault(o.Timeout, d.opts.WaitTimeout), o.History, false, pred)
+	return d.recorded(d.untilFrame(ctx, orDefault(o.Timeout, d.opts.WaitTimeout), o.History, false, pred))
+}
+
+// recorded records the frame a wait matched before the wait returns. The recorder
+// samples the screen on its own, so it can see that frame only after the caller's
+// next key, which would put the key before the screen it answered.
+func (d *Driver) recorded(snap *termemu.Snapshot, err error) (*termemu.Snapshot, error) {
+	if err == nil {
+		d.rec.frame(snap)
+	}
+	return snap, err
 }
 
 // Settle returns the frame once the screen has stayed unchanged for window, as the
@@ -275,9 +285,9 @@ func (m matcher) match(s *termemu.Snapshot) bool {
 
 // wait is untilFrame for a matcher, the form Wait, WaitNot and WaitRegex share.
 func (d *Driver) wait(ctx context.Context, m matcher, negate bool, timeout time.Duration) (*termemu.Snapshot, error) {
-	return d.untilFrame(ctx, orDefault(timeout, d.opts.WaitTimeout), m.history, negate, func(s *termemu.Snapshot) bool {
+	return d.recorded(d.untilFrame(ctx, orDefault(timeout, d.opts.WaitTimeout), m.history, negate, func(s *termemu.Snapshot) bool {
 		return m.match(s) != negate
-	})
+	}))
 }
 
 // Needle returns the text a wait looks for. Rows are read without trailing spaces,
