@@ -55,8 +55,8 @@ Like the other aitools events, these upload at exit only when the command resolv
 
 Auto-install runs only on a machine whose user agreed to it. The CLI logs an `aitools_consent_event`
 whenever it puts that question to the user or stores a different answer, with the `occasion`
-(`AUTH_LOGIN_QUESTION`, `APPS_INIT_QUESTION`, `INSTALL` for a global `databricks aitools install`
-that set an agent up, `AUTO_INSTALL_ENABLE`, `AUTO_INSTALL_DISABLE`, `UNINSTALL` for a global
+(`AUTH_LOGIN_QUESTION`, `APPS_INIT_QUESTION`, `INSTALL` for a global `databricks aitools install`,
+logged when it starts, `AUTO_INSTALL_ENABLE`, `AUTO_INSTALL_DISABLE`, `UNINSTALL` for a global
 `databricks aitools uninstall` that removed something, `EXISTING_INSTALL` for a global installation
 that the CLI made, found on a machine whose user never answered), the `answer` (`CONSENTED`,
 `OPTED_OUT` or `UNANSWERED`) and the consent stored before (`previous`: `UNKNOWN`, `CONSENTED`,

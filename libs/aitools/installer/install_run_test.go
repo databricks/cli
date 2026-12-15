@@ -50,54 +50,34 @@ func fakeSkillsInstall(install func(ctx context.Context) error) Deps {
 	}
 }
 
-// A global install of `databricks aitools install` stores the consent to keep
-// the tools up to date once it set an agent up, and logs the event of the
-// install occasion. An earlier opt-out stays. A global install that set no
-// agent up, a project install and the install after a "yes" at login, whose
-// question stores the consent, store none.
+// A global install stores the consent to keep the tools up to date when it
+// starts, and logs the event of the occasion its caller passes. An earlier
+// opt-out stays. A project install stores no consent.
 func TestInstallerRunStoresTheConsent(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		caller     Caller
-		scope      string
-		prior      consent.Status
-		installErr error
-		want       consent.Status
-		wantEvent  []protos.AitoolsConsentEvent
+		name      string
+		scope     string
+		prior     consent.Status
+		want      consent.Status
+		wantEvent []protos.AitoolsConsentEvent
 	}{
 		{
 			name:      "global",
-			caller:    CallerInstallCommand,
 			scope:     ScopeGlobal,
 			want:      consent.Given,
-			wantEvent: []protos.AitoolsConsentEvent{{Occasion: protos.AitoolsConsentOccasionInstall, Answer: protos.AitoolsConsentAnswerConsented, Previous: protos.AitoolsStoredConsentUnknown}},
+			wantEvent: []protos.AitoolsConsentEvent{{Occasion: protos.AitoolsConsentOccasionAuthLoginQuestion, Answer: protos.AitoolsConsentAnswerConsented, Previous: protos.AitoolsStoredConsentUnknown}},
 		},
 		{
-			// The install occasion logs only a change of the stored consent.
-			name:   "global keeps an opt-out",
-			caller: CallerInstallCommand,
-			scope:  ScopeGlobal,
-			prior:  consent.OptedOut,
-			want:   consent.OptedOut,
+			name:      "global keeps an opt-out",
+			scope:     ScopeGlobal,
+			prior:     consent.OptedOut,
+			want:      consent.OptedOut,
+			wantEvent: []protos.AitoolsConsentEvent{{Occasion: protos.AitoolsConsentOccasionAuthLoginQuestion, Answer: protos.AitoolsConsentAnswerConsented, Previous: protos.AitoolsStoredConsentOptedOut}},
 		},
 		{
-			name:       "global that set no agent up",
-			caller:     CallerInstallCommand,
-			scope:      ScopeGlobal,
-			installErr: errors.New("disk full"),
-			want:       consent.Unknown,
-		},
-		{
-			name:   "project",
-			caller: CallerInstallCommand,
-			scope:  ScopeProject,
-			want:   consent.Unknown,
-		},
-		{
-			name:   "auth login",
-			caller: CallerAuthLogin,
-			scope:  ScopeGlobal,
-			want:   consent.Unknown,
+			name:  "project",
+			scope: ScopeProject,
+			want:  consent.Unknown,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,18 +91,18 @@ func TestInstallerRunStoresTheConsent(t *testing.T) {
 			_, err := Installer{
 				Plan:    skillsPlan(),
 				Options: InstallOptions{Scope: tc.scope},
-				Caller:  tc.caller,
+				Caller:  CallerAuthLogin,
 				Quiet:   true,
 				Deps: fakeSkillsInstall(func(ctx context.Context) error {
 					s, err := consent.Load(ctx)
 					require.NoError(t, err)
 					during = s.Consent()
-					return tc.installErr
+					return nil
 				}),
 			}.Run(ctx)
-			assert.Equal(t, tc.installErr != nil, err != nil, "Run() = %v", err)
+			require.NoError(t, err)
 
-			assert.Equal(t, tc.prior, during, "the consent is stored once the install set an agent up")
+			assert.Equal(t, tc.want, during, "the consent is stored before anything is installed")
 			s, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, s.Consent())
@@ -202,7 +182,10 @@ func TestInstallerRunInstallsNothingWhenAFirstInstallCannotBeRecorded(t *testing
 
 	assert.Error(t, err)
 	assert.Empty(t, res.Outcomes)
-	assert.Empty(t, telemetry.BufferedEvents(ctx))
+	// No install event is logged; the login question still logs its consent event.
+	for _, ev := range telemetry.BufferedEvents(ctx) {
+		assert.Nil(t, ev.AitoolsInstallEvent)
+	}
 }
 
 // An install that GlobalPlan.FirstInstaller did not make records no first
@@ -243,16 +226,15 @@ func TestInstallerRunLogsTheEventsOfItsCaller(t *testing.T) {
 			want:   events{Consents: []protos.AitoolsConsentOccasion{protos.AitoolsConsentOccasionInstall}, Triggers: []protos.AitoolsInstallTrigger{""}},
 		},
 		{
-			// The question of the login logs the consent.
 			name:   "auth login",
 			caller: CallerAuthLogin,
-			want:   events{Triggers: []protos.AitoolsInstallTrigger{protos.AitoolsInstallTriggerAutoFirstRun}},
+			want:   events{Consents: []protos.AitoolsConsentOccasion{protos.AitoolsConsentOccasionAuthLoginQuestion}, Triggers: []protos.AitoolsInstallTrigger{protos.AitoolsInstallTriggerAutoFirstRun}},
 		},
 		{
-			// apps init logs no install event, and its question logs the
-			// consent.
+			// apps init logs no install event.
 			name:   "apps init",
 			caller: CallerAppsInit,
+			want:   events{Consents: []protos.AitoolsConsentOccasion{protos.AitoolsConsentOccasionAppsInitQuestion}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -330,4 +312,80 @@ func TestInstallerRunConvertsCanceledContextToInterrupted(t *testing.T) {
 	s, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.True(t, s.Installing)
+}
+
+// Question occasions (auth login, apps init) still log their consent event with
+// previous=UNKNOWN when saving auto-install.json fails; CallerInstallCommand
+// does not.
+func TestInstallerRunLogsQuestionConsentEventWhenStateUnreadable(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		caller    Caller
+		wantEvent bool
+		wantOcc   protos.AitoolsConsentOccasion
+	}{
+		{name: "auth login", caller: CallerAuthLogin, wantEvent: true, wantOcc: protos.AitoolsConsentOccasionAuthLoginQuestion},
+		{name: "apps init", caller: CallerAppsInit, wantEvent: true, wantOcc: protos.AitoolsConsentOccasionAppsInitQuestion},
+		{name: "install command", caller: CallerInstallCommand, wantEvent: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := installerTestContext(t)
+			home, err := env.UserHomeDir(ctx)
+			require.NoError(t, err)
+			stateDir := filepath.Join(home, ".databricks", "aitools")
+			require.NoError(t, os.MkdirAll(stateDir, 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(stateDir, "auto-install.json"), []byte("{not json"), 0o600))
+
+			_, err = Installer{
+				Caller:  tc.caller,
+				Plan:    skillsPlan(),
+				Options: InstallOptions{Scope: ScopeGlobal},
+				Quiet:   true,
+				Deps:    fakeSkillsInstall(func(context.Context) error { return nil }),
+			}.Run(ctx)
+			require.NoError(t, err)
+
+			var got []*protos.AitoolsConsentEvent
+			for _, ev := range telemetry.BufferedEvents(ctx) {
+				if ev.AitoolsConsentEvent != nil {
+					got = append(got, ev.AitoolsConsentEvent)
+				}
+			}
+			if !tc.wantEvent {
+				assert.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			assert.Equal(t, tc.wantOcc, got[0].Occasion)
+			assert.Equal(t, protos.AitoolsConsentAnswerConsented, got[0].Answer)
+			assert.Equal(t, protos.AitoolsStoredConsentUnknown, got[0].Previous)
+		})
+	}
+}
+
+// A global `aitools install` whose plan is only skips stores no consent.
+func TestInstallerRunSkipsConsentForSkipOnlyInstallCommandPlan(t *testing.T) {
+	ctx := installerTestContext(t)
+	skipPlan := []AgentPlanItem{{
+		Agent:             agents.ByName(agents.NameClaudeCode),
+		Delivery:          DeliverySkip,
+		Reason:            "already has the databricks plugin",
+		SkipErrorCategory: protos.AitoolsErrorCategoryUncategorized,
+		Explicit:          true,
+	}}
+	_, err := Installer{
+		Caller:  CallerInstallCommand,
+		Plan:    skipPlan,
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Quiet:   true,
+		Deps:    fakeSkillsInstall(func(context.Context) error { return nil }),
+	}.Run(ctx)
+	require.Error(t, err)
+
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.Unknown, s.Consent())
+	for _, ev := range telemetry.BufferedEvents(ctx) {
+		assert.Nil(t, ev.AitoolsConsentEvent)
+	}
 }

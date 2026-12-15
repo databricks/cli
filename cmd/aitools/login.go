@@ -53,7 +53,8 @@ const notInstalledAfterYes = "  Databricks AI tools were not installed. To insta
 // Databricks AI tools for the coding agents on this machine and keep them up
 // to date, and installs them after a "yes": the plugin for agents whose CLI
 // can install it (when agentCLIsStoppable holds), skill files for the others.
-// "Yes" stores the consent. "No" stores the opt-out. Any other end leaves the
+// The install after a "yes" stores the consent; an opt-out stored while the
+// question waited stays. "No" stores the opt-out. Any other end leaves the
 // consent unknown; the question is never asked again either way. It never
 // fails the login and never writes to stdout.
 //
@@ -79,8 +80,11 @@ func AskAtLogin(cmd *cobra.Command, profile string) (sig os.Signal) {
 		return nil
 	}
 	a := askConsent(ctx, displayNames(offer.NewAgents()), profile)
-	if a.Signal != nil || !a.agreed() {
+	if a.Signal != nil {
 		return a.Signal
+	}
+	if a.Answer != consent.Given {
+		return nil
 	}
 	return installAfterYes(ctx, offer)
 }
@@ -209,6 +213,8 @@ func installAfterYes(ctx context.Context, offer installer.GlobalPlan) os.Signal 
 func installForLogin(sigCtx, ctx context.Context, offer installer.GlobalPlan) bool {
 	unlock, ok := consent.TryLock(ctx)
 	if !ok {
+		// The "yes" is the consent also when nothing is installed.
+		installer.StoreConsent(ctx, installer.CallerAuthLogin)
 		log.Debugf(ctx, "auto-install: not installed: another CLI process is running auto-install")
 		return false
 	}
