@@ -1,0 +1,29 @@
+envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    title "Destroy deletes the files node and the bundle's files"
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+title "A fresh bundle plans the files node as a create"
+trace $CLI bundle plan
+
+title "The deploy creates the files node and uploads the files to workspace.file_path"
+trace $CLI bundle deploy
+# jq on Windows ends lines with CRLF; strip the CR so it does not end up in the path.
+FILE_PATH=$($CLI bundle summary -o json | jq -r .workspace.file_path | tr -d '\r')
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "$FILE_PATH" -o json | jq -c '.[] | {path, object_type}' | sort
+
+title "With no edits the plan shows no files change"
+trace $CLI bundle plan
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
+
+title "After editing one file the plan shows the files update"
+trace update_file.py lib.py '"a"' '"b"'
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
+
+title "The deploy uploads the edit"
+trace $CLI bundle deploy
+trace MSYS_NO_PATHCONV=1 $CLI workspace export "$FILE_PATH/lib.py"
+trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle | gron.py | grep '^json.action'
