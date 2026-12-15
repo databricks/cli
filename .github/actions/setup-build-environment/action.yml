@@ -88,7 +88,8 @@ runs:
     # main still restore main's most recent cache and rebuild only
     # the delta.
     - name: Restore Go cache (non-main)
-      if: github.ref != 'refs/heads/main' || inputs.save-cache != 'true'
+      # Temporary: no Go cache on macOS, so every module comes from the go-modules artifact.
+      if: (github.ref != 'refs/heads/main' || inputs.save-cache != 'true') && runner.os != 'macOS'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
