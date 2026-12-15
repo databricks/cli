@@ -1,1 +1,1 @@
-* Add `databricks sandbox commands list` to list the commands in a sandbox and `databricks sandbox commands attach` to follow a command's output and exit with its status. ([#8978](https://github.com/databricks/cli/pull/8978))
+* Add `databricks sandbox commands list` to list the commands in a sandbox and `databricks sandbox commands attach` to follow a command's output and exit with its status. ([#8981](https://github.com/databricks/cli/pull/8981))
