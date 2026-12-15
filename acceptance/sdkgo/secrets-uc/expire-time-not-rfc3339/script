@@ -1,0 +1,25 @@
+# The expire times are in the year 3030, which the [TIMESTAMP] replacement leaves as
+# they are.
+
+# KD-18: an expire time with a comma before its fractional seconds.
+title "create with an expire time with a comma before its fractional seconds"
+trace_fails_on_modular $CLI secrets-uc create-secret comma main default value --expire-time 3030-01-02T03:04:05,5Z &> out.comma.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-18: an expire time with a one-digit hour.
+title "create with an expire time with a one-digit hour"
+trace_fails_on_modular $CLI secrets-uc create-secret one-digit-hour main default value --expire-time 3030-01-02T3:04:05Z &> out.one-digit-hour.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-18: an expire time with an offset of 24 hours.
+title "create with an expire time with an offset of 24 hours"
+trace_fails_on_modular $CLI secrets-uc create-secret offset-24h main default value --expire-time 3030-01-02T03:04:05+24:00 &> out.offset-24h.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-18: an expire time with an offset of 60 minutes.
+title "create with an expire time with an offset of 60 minutes"
+trace_fails_on_modular $CLI secrets-uc create-secret offset-60m main default value --expire-time 3030-01-02T03:04:05+23:60 &> out.offset-60m.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-18: an expire time of --json with a comma before its fractional seconds.
+title "create from --json with an expire time with a comma before its fractional seconds"
+trace_fails_on_modular $CLI secrets-uc create-secret --json '{"name": "json-comma", "catalog_name": "main", "schema_name": "default", "value": "value", "expire_time": "3030-01-02T03:04:05,5Z"}' &> out.json-comma.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests"
+print_requests.py //unity-catalog/secrets &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
