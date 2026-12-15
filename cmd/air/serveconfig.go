@@ -96,7 +96,7 @@ type serveComputeConfig struct {
 type serveGPUConfig struct {
 	AcceleratorType *string      `yaml:"accelerator_type" json:"accelerator_type,omitempty" help:"What each replica runs on: GPU_1xA10, GPU_4xA10, GPU_8xA10, GPU_1xH100, GPU_8xH100, GPU_1xRTX6000, or CPU for a version not registered with a command (default: GPU_1xA10 for a version registered with a command, CPU for any other)."`
 	MinReplicas     *wholeNumber `yaml:"min_replicas" json:"min_replicas,omitempty" help:"Fewest replicas the endpoint scales down to: 0 or more (default: 1). With 0, the endpoint scales to zero when it isn't queried. A version registered with a command runs on a fixed number of replicas, so it must equal max_replicas; air serve also sends a minimum of 0 as is, which Model Serving refuses unless the workspace lets such an endpoint scale to zero. On GPU_1xH100 and GPU_8xH100 it must equal max_replicas, because endpoints there don't scale."`
-	MaxReplicas     *wholeNumber `yaml:"max_replicas" json:"max_replicas,omitempty" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised. For a version registered with a command, set min_replicas to the count you want and leave this out."`
+	MaxReplicas     *wholeNumber `yaml:"max_replicas" json:"max_replicas,omitempty" help:"Most replicas the endpoint scales up to: at least 1, and at least min_replicas (default: min_replicas, or 1). Model Serving allows 128 unless your workspace's limit was raised. For a version registered with a command, set min_replicas and max_replicas to the same count."`
 }
 
 // serveModelUnitsConfig is the `compute.model_units` block.
@@ -158,6 +158,16 @@ func (c *serveComputeConfig) mode() (string, error) {
 	return mode, nil
 }
 
+// replicaCount is n as an error quotes min_replicas: marked as the default when the
+// config doesn't set it, so a config that sets only max_replicas is told where
+// the other number is from.
+func replicaCount(n int, defaulted bool) string {
+	if defaulted {
+		return strconv.Itoa(n) + " (its default)"
+	}
+	return strconv.Itoa(n)
+}
+
 // shape returns the serving compute compute.gpu asks for, with accelerator as the
 // accelerator when it sets none. A nil block takes every default.
 func (g *serveGPUConfig) shape(accelerator string) (servingCompute, error) {
@@ -194,7 +204,7 @@ func (g *serveGPUConfig) shape(accelerator string) (servingCompute, error) {
 	case minReplicas > maxReplicas:
 		return servingCompute{}, fmt.Errorf("compute.gpu.min_replicas must be at most max_replicas, got %d and %d", minReplicas, maxReplicas)
 	case shape.fixedScale && minReplicas != maxReplicas:
-		return servingCompute{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas on %s, because endpoints there don't scale; got %d and %d", shape.accelerator, minReplicas, maxReplicas)
+		return servingCompute{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas on %s, because endpoints there don't scale; got %s and %d. Set both to the count you want", shape.accelerator, replicaCount(minReplicas, gpu.MinReplicas == nil), maxReplicas)
 	}
 	return servingCompute{
 		WorkloadType:   shape.workloadType,
@@ -284,11 +294,7 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 	// replicas. Some workspaces also let it scale between none and all of them,
 	// which only the server knows, so a minimum of 0 is left for it to judge.
 	if pkg.command && serving.MinConcurrency != 0 && serving.MinConcurrency != serving.MaxConcurrency {
-		// A config that sets only max_replicas is told where the other number is from.
-		minReplicas := strconv.Itoa(serving.MinConcurrency / concurrencyPerReplica)
-		if compute.GPU.MinReplicas == nil {
-			minReplicas += " (its default)"
-		}
+		minReplicas := replicaCount(serving.MinConcurrency/concurrencyPerReplica, compute.GPU.MinReplicas == nil)
 		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, got %s and %d: %s is served by its command, which Model Serving runs on a fixed number of replicas. Set both to the count you want, or min_replicas to 0 where your workspace lets such an endpoint scale to zero", minReplicas, serving.MaxConcurrency/concurrencyPerReplica, described)
 	}
 	entity.Serving = serving
