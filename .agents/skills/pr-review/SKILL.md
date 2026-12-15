@@ -344,11 +344,11 @@ short list if there are several.
    holds at TARGET and nobody has answered it. A reply with a reason the
    maintainers accepted answers it, and so does a commit that fixes it, with
    or without a reply. Bot threads count like any other, and any open
-   thread that is a nit is dropped, not repeated. A point that only an
-   earlier review's body makes has no thread, so it cannot be an open
-   thread. Do not repeat it inline. Name it in one body line when it still
-   holds at TARGET, is not a nit, and the description does not already
-   answer it.
+   thread that is a nit gets no step 5 follow-up and is not repeated. A
+   point that only an earlier review's body makes has no thread, so it
+   cannot be an open thread. Do not repeat it inline. Name it in one body
+   line when it still holds at TARGET, is not a nit, and the description
+   does not already answer it.
 
 ## 5. Output
 
