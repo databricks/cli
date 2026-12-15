@@ -52,6 +52,7 @@ resources:
   jobs:
     torchrun-a10-smoke-test:
       name: torchrun-a10-smoke-test
+      max_concurrent_runs: 1000
       tasks:
         - task_key: torchrun-a10-smoke-test
           environment_key: default
@@ -64,7 +65,7 @@ resources:
                 compute:
                   accelerator_type: GPU_1xA10
                   accelerator_count: 1
-                  provisioned_capacity_id: capacity-1
+                  accelerator_pool_id: capacity-1
             code_source_path: ./dist/code_source.tgz
             mlflow_artifact_location: dbfs:/Volumes/main/default/artifacts
             priority_class: NORMAL
@@ -166,6 +167,7 @@ resources:
   jobs:
     b300-smoke-test:
       name: b300-smoke-test
+      max_concurrent_runs: 1000
       tasks:
         - task_key: b300-smoke-test
           environment_key: default
@@ -237,6 +239,110 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/databricks-ai-v5-smoke-test/dev
 
 Validation OK!
+
+=== jobs_api env delivery and usage_policy_name map onto the job
+
+>>> [CLI] air convert-to-dabs train.yaml
+Wrote a Databricks Asset Bundle to .:
+  databricks.yml
+  generated_artifacts/training_config.yaml
+  generated_artifacts/command.sh
+  generated_artifacts/env_vars.json
+
+To deploy and run this workload as a bundle:
+  1. [CLI] bundle validate
+  2. [CLI] bundle deploy
+  3. [CLI] bundle run jobs-api-smoke-test --no-wait
+
+bundle deploy uploads the code source and launch scripts automatically.
+To see what it deployed and where: [CLI] bundle summary
+
+Unlike `air run` (which submits an ephemeral run), bundle deploy creates a
+persistent job that is not garbage-collected. When you are done, remove the
+job and its uploaded files with:
+  [CLI] bundle destroy
+
+Note: the YAML does not set max_retries, so the job uses the `air run` default
+(max_retries: 3, retry_on_timeout: true). Edit databricks.yml to change it.
+
+>>> cat databricks.yml
+bundle:
+  name: jobs-api-smoke-test
+variables:
+  usage_policy_id:
+    lookup:
+      usage_policy: ml-team
+sync:
+  paths:
+    - generated_artifacts
+artifacts:
+  code_source:
+    type: tgz
+    path: .
+    include:
+      - src
+    files:
+      - source: ./dist/code_source.tgz
+targets:
+  dev:
+    mode: development
+    default: true
+resources:
+  jobs:
+    jobs-api-smoke-test:
+      name: jobs-api-smoke-test
+      max_concurrent_runs: 1000
+      tasks:
+        - task_key: jobs-api-smoke-test
+          environment_key: default
+          max_retries: 3
+          retry_on_timeout: true
+          environment_variables_key: default
+          ai_runtime_task:
+            experiment: jobs-api-smoke-test
+            deployments:
+              - command_path: ./generated_artifacts/command.sh
+                compute:
+                  accelerator_type: GPU_1xA10
+                  accelerator_count: 1
+                  accelerator_pool_id: pool-1
+            code_source_path: ./dist/code_source.tgz
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "6"
+      environment_variables:
+        - environment_variables_key: default
+          spec:
+            variables:
+              ENABLE_AIR_MODEL_SERVER: "true"
+              FOO: bar
+      budget_policy_id: ${var.usage_policy_id}
+
+=== bundle deploy resolves the usage policy; jobs/create carries the env vars, the policy id, the pool and the concurrency limit
+
+>>> print_requests.py //jobs/create
+{
+  "max_concurrent_runs": 1000,
+  "budget_policy_id": "[USAGE_POLICY_ID]",
+  "environment_variables": [
+    {
+      "environment_variables_key": "default",
+      "spec": {
+        "variables": {
+          "ENABLE_AIR_MODEL_SERVER": "true",
+          "FOO": "bar"
+        }
+      }
+    }
+  ],
+  "environment_variables_key": "default",
+  "compute": {
+    "accelerator_count": 1,
+    "accelerator_pool_id": "pool-1",
+    "accelerator_type": "GPU_1xA10"
+  }
+}
 
 === a parent that already holds a bundle is not suggested: converting there would replace it
 

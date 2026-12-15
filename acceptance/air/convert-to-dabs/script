@@ -44,5 +44,16 @@ trace grep -E 'environment_version|base_environment' generated-databricks-ai/dat
 title "the Databricks AI bundle validates"
 (cd generated-databricks-ai && trace $CLI bundle validate)
 
+title "jobs_api env delivery and usage_policy_name map onto the job"
+add_repl 11111111-2222-3333-4444-555555555555 USAGE_POLICY_ID
+cd jobs-api
+trace $CLI air convert-to-dabs train.yaml
+trace cat databricks.yml
+
+title "bundle deploy resolves the usage policy; jobs/create carries the env vars, the policy id, the pool and the concurrency limit"
+$CLI bundle deploy > ../LOG.deploy 2>&1
+trace print_requests.py //jobs/create | jq '.body | {max_concurrent_runs, budget_policy_id, environment_variables, environment_variables_key: .tasks[0].environment_variables_key, compute: .tasks[0].ai_runtime_task.deployments[0].compute}'
+cd ..
+
 title "a parent that already holds a bundle is not suggested: converting there would replace it"
 musterr trace $CLI air convert-to-dabs workloads/eval.yaml

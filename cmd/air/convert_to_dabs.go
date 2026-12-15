@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -40,6 +41,13 @@ import (
 // include_paths just add `git` / a narrowed `include` to the same artifact.
 // Dependencies are folded into the job's environments[] spec, which the runtime
 // installs from directly; no requirements.yaml is emitted.
+
+// jobsMaxConcurrentRunsLimit is the highest max_concurrent_runs the Jobs API accepts.
+const jobsMaxConcurrentRunsLimit = 1000
+
+// usagePolicyVariableName is the bundle variable that resolves usage_policy_name
+// to a policy id at deploy, through the same lookup `air run` uses.
+const usagePolicyVariableName = "usage_policy_id"
 
 // dabsTargetName is the single default target emitted; a development-mode target
 // is the conventional starting point for a generated bundle.
@@ -129,11 +137,6 @@ does not contact the workspace.`,
 func convertToDabs(ctx context.Context, cfg *runConfig, configPath, bundleDir string) (map[string]dyn.Value, []uploadItem, error) {
 	// idempotency_token is intentionally not mapped: it dedups a single runs/submit
 	// call, which has no analog for a persistent, repeatedly-runnable bundle job.
-	//
-	// usage_policy_name resolution is not ported (mirrors the submit path).
-	if cfg.UsagePolicyName != nil {
-		return nil, nil, errors.New("usage_policy_name is not yet supported by convert-to-dabs")
-	}
 	if len(cfg.Containers) > 0 {
 		return nil, nil, errors.New("containers are not yet supported by convert-to-dabs; run this config with 'databricks air run'")
 	}
@@ -383,9 +386,8 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		"accelerator_type":  nv(cfg.Compute.AcceleratorType, 1),
 		"accelerator_count": nv(cfg.Compute.NumAccelerators, 2),
 	}
-	// Bundles still use the legacy field supported by their current schema.
 	if poolID := cfg.Compute.AcceleratorPoolID; poolID != nil {
-		compute["provisioned_capacity_id"] = nv(*poolID, 3)
+		compute["accelerator_pool_id"] = nv(*poolID, 3)
 	}
 	deployment := map[string]dyn.Value{
 		"command_path": nv(localBundlePath(path.Join(generatedArtifactsDir, commandScriptName)), 1),
@@ -440,6 +442,12 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		task["timeout_seconds"] = nv(cfg.timeoutSeconds(), taskLine)
 		taskLine++
 	}
+	// jobs_api delivery: the scheduler reads AI Runtime native ingress only from
+	// task env, so the plain set also rides the job, as on runs/submit.
+	if cfg.deliversEnvVariablesInline() {
+		task["environment_variables_key"] = nv(aiRuntimeEnvironmentKey, taskLine)
+		taskLine++
+	}
 	task["ai_runtime_task"] = nv(aiRuntimeTask, taskLine)
 
 	// environments[]: version + the dependency set. The runtime installs deps from this
@@ -469,18 +477,27 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 	}
 
 	job := map[string]dyn.Value{
-		"name":         nv(name, 1),
-		"tasks":        nv([]dyn.Value{dyn.V(task)}, 2),
-		"environments": nv([]dyn.Value{dyn.V(environment)}, 3),
+		"name": nv(name, 1),
+		// Each `air run` is its own runs/submit run, so launches never wait on each
+		// other. Without this the bundle defaults the job to 1 concurrent run (4 in
+		// development mode) and further launches queue behind the running ones.
+		"max_concurrent_runs": nv(jobsMaxConcurrentRunsLimit, 2),
+		"tasks":               nv([]dyn.Value{dyn.V(task)}, 3),
+		"environments":        nv([]dyn.Value{dyn.V(environment)}, 4),
 	}
-	// usage_policy_id is an already-resolved budget policy id, so it maps directly
-	// to the job's budget_policy_id. (usage_policy_name needs server-side resolution
-	// and is rejected in convertToDabs.)
+	if cfg.deliversEnvVariablesInline() {
+		job["environment_variables"] = nv([]dyn.Value{buildEnvironmentVariablesValue(cfg.EnvVariables)}, 5)
+	}
+	// usage_policy_id is an already-resolved policy id and maps directly to the
+	// job's budget_policy_id; usage_policy_name resolves through a lookup variable.
 	if cfg.UsagePolicyID != nil {
-		job["budget_policy_id"] = nv(*cfg.UsagePolicyID, 4)
+		job["budget_policy_id"] = nv(*cfg.UsagePolicyID, 6)
+	}
+	if cfg.UsagePolicyName != nil {
+		job["budget_policy_id"] = nv("${var."+usagePolicyVariableName+"}", 6)
 	}
 	if perms := buildPermissionsValue(cfg.Permissions); perms.Kind() != dyn.KindInvalid {
-		job["permissions"] = nv(perms.MustSequence(), 5)
+		job["permissions"] = nv(perms.MustSequence(), 7)
 	}
 
 	rootValue := map[string]dyn.Value{
@@ -492,24 +509,49 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		// it too would upload the tree twice.
 		"sync": nv(map[string]dyn.Value{
 			"paths": nv([]dyn.Value{nv(generatedArtifactsDir, 1)}, 1),
-		}, 2),
+		}, 3),
 		"targets": nv(map[string]dyn.Value{
 			dabsTargetName: nv(map[string]dyn.Value{
 				"mode":    nv("development", 1),
 				"default": nv(true, 2),
 			}, 1),
-		}, 4),
+		}, 5),
 		"resources": nv(map[string]dyn.Value{
 			"jobs": nv(map[string]dyn.Value{
 				bundleResourceKey(name): nv(job, 1),
 			}, 1),
-		}, 5),
+		}, 6),
+	}
+	if cfg.UsagePolicyName != nil {
+		rootValue["variables"] = nv(map[string]dyn.Value{
+			usagePolicyVariableName: nv(map[string]dyn.Value{
+				"lookup": nv(map[string]dyn.Value{
+					"usage_policy": nv(*cfg.UsagePolicyName, 1),
+				}, 1),
+			}, 1),
+		}, 2)
 	}
 	// The `tgz` artifact that packages the code_source (nil only when there is none).
 	if art != nil {
-		rootValue["artifacts"] = nv(buildArtifactsValue(art), 3)
+		rootValue["artifacts"] = nv(buildArtifactsValue(art), 4)
 	}
 	return rootValue
+}
+
+// buildEnvironmentVariablesValue builds the job's environment_variables entry for
+// jobs_api delivery, keyed like the task's environment_variables_key. Keys are
+// sorted so the emitted YAML is stable.
+func buildEnvironmentVariablesValue(vars map[string]string) dyn.Value {
+	variables := map[string]dyn.Value{}
+	for i, k := range slices.Sorted(maps.Keys(vars)) {
+		variables[k] = nv(vars[k], i+1)
+	}
+	return dyn.V(map[string]dyn.Value{
+		"environment_variables_key": nv(aiRuntimeEnvironmentKey, 1),
+		"spec": nv(map[string]dyn.Value{
+			"variables": nv(variables, 1),
+		}, 2),
+	})
 }
 
 // buildArtifactsValue builds the `artifacts` block for the code_source: a

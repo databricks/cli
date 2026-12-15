@@ -478,7 +478,7 @@ environment:
 	assert.Equal(t, "./"+generatedArtifactsDir+"/"+commandScriptName, get(t, root, dep+".command_path").MustString())
 	assert.Equal(t, "GPU_1xH100", get(t, root, dep+".compute.accelerator_type").MustString())
 	assert.Equal(t, int64(1), get(t, root, dep+".compute.accelerator_count").MustInt())
-	assert.Equal(t, "capacity-1", get(t, root, dep+".compute.provisioned_capacity_id").MustString())
+	assert.Equal(t, "capacity-1", get(t, root, dep+".compute.accelerator_pool_id").MustString())
 
 	env := jobPath + ".environments[0]"
 	assert.Equal(t, "default", get(t, root, env+".environment_key").MustString())
@@ -561,9 +561,9 @@ func TestConvertToDabsPreservesPoolPriorityAndUnityCatalogImage(t *testing.T) {
 			aiRuntimeTask := "resources.jobs." + loaded.ExperimentName + ".tasks[0].ai_runtime_task"
 			compute := aiRuntimeTask + ".deployments[0].compute"
 			if tc.poolID == "" {
-				assert.False(t, has(root, compute+".provisioned_capacity_id"))
+				assert.False(t, has(root, compute+".accelerator_pool_id"))
 			} else {
-				assert.Equal(t, tc.poolID, get(t, root, compute+".provisioned_capacity_id").MustString())
+				assert.Equal(t, tc.poolID, get(t, root, compute+".accelerator_pool_id").MustString())
 			}
 			if tc.priorityClass == "" {
 				assert.False(t, has(root, aiRuntimeTask+".priority_class"))
@@ -745,6 +745,47 @@ parameters:
 	art := "resources.jobs." + name + ".tasks[0].ai_runtime_task"
 	assert.False(t, has(root, art+".env_variables"))
 	assert.False(t, has(root, art+".secrets"))
+	// The default sidecar delivery sends no Jobs-API env.
+	assert.False(t, has(root, "resources.jobs."+name+".environment_variables"))
+	assert.False(t, has(root, "resources.jobs."+name+".tasks[0].environment_variables_key"))
+}
+
+// jobs_api delivery also sends the plain env vars through the job, keyed by the
+// task's environment_variables_key, as `air run` does on runs/submit.
+func TestConvertToDabsJobsAPIEnvDelivery(t *testing.T) {
+	cfg := minimalConfig + `
+env_variables:
+  ENABLE_AIR_MODEL_SERVER: "true"
+  FOO: bar
+env_variables_delivery: jobs_api
+`
+	path := writeConfigFile(t, "run.yaml", cfg)
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+
+	root, artifacts, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
+	require.NoError(t, err)
+
+	job := "resources.jobs." + loaded.ExperimentName
+	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".tasks[0].environment_variables_key").MustString())
+	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".environment_variables[0].environment_variables_key").MustString())
+	vars := job + ".environment_variables[0].spec.variables"
+	assert.Equal(t, "true", get(t, root, vars+".ENABLE_AIR_MODEL_SERVER").MustString())
+	assert.Equal(t, "bar", get(t, root, vars+".FOO").MustString())
+	// The sidecar is still staged, matching what `air run` uploads.
+	assert.Contains(t, itemNames(artifacts), envVarsName)
+}
+
+// Each `air run` is a separate run, so the converted job must not cap concurrent
+// launches at the bundle's default.
+func TestConvertToDabsAllowsConcurrentRuns(t *testing.T) {
+	path := writeConfigFile(t, "run.yaml", minimalConfig)
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+
+	root, _, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
+	require.NoError(t, err)
+	assert.Equal(t, int64(1000), get(t, root, "resources.jobs."+loaded.ExperimentName+".max_concurrent_runs").MustInt())
 }
 
 // code_source_path points at the built `tgz` artifact and no code is copied — the
@@ -828,7 +869,7 @@ func TestConvertToDabsGitPinEmitsArtifact(t *testing.T) {
 // into the environments[] spec, which the runtime installs deps from directly.
 // Convert emits no requirements.yaml artifact of its own.
 // usage_policy_id is a resolved budget policy id and maps to the job's
-// budget_policy_id (usage_policy_name, which needs resolution, is rejected).
+// budget_policy_id.
 func TestConvertToDabsMapsUsagePolicyID(t *testing.T) {
 	cfg := minimalConfig + "usage_policy_id: 12345678-90ab-cdef-1234-567890abcdef\n"
 	path := writeConfigFile(t, "run.yaml", cfg)
@@ -1066,15 +1107,18 @@ func TestConvertToDabsCommandPrintsRetryNoteOnlyWhenUnset(t *testing.T) {
 	}
 }
 
-func TestConvertToDabsRejectsUnsupported(t *testing.T) {
-	t.Run("usage_policy_name", func(t *testing.T) {
-		cfg := minimalConfig + "usage_policy_name: my-policy\n"
-		path := writeConfigFile(t, "run.yaml", cfg)
-		loaded, err := loadRunConfig(path)
-		require.NoError(t, err)
-		_, _, err = convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
-		require.ErrorContains(t, err, "usage_policy_name is not yet supported")
-	})
+// usage_policy_name resolves at deploy through a usage_policy lookup variable
+// that feeds the job's budget_policy_id.
+func TestConvertToDabsMapsUsagePolicyName(t *testing.T) {
+	cfg := minimalConfig + "usage_policy_name: my-policy\n"
+	path := writeConfigFile(t, "run.yaml", cfg)
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+
+	root, _, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
+	require.NoError(t, err)
+	assert.Equal(t, "my-policy", get(t, root, "variables.usage_policy_id.lookup.usage_policy").MustString())
+	assert.Equal(t, "${var.usage_policy_id}", get(t, root, "resources.jobs."+loaded.ExperimentName+".budget_policy_id").MustString())
 }
 
 // rayLayoutConfig writes ray/<recipe>/workload.yaml under dir, snapshotting its parent
