@@ -61,20 +61,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 }
 {
   "method": "POST",
-  "path": "/api/2.0/workspace/mkdirs",
-  "body": {
-    "path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/workspace/mkdirs",
-  "body": {
-    "path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state"
-  }
-}
-{
-  "method": "POST",
   "path": "/api/2.0/apps",
   "q": {
     "no_compute": "true"

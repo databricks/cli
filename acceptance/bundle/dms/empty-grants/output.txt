@@ -143,7 +143,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   "lineage": "[UUID][1]",
   "serial": 2,
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   }
 }
 
@@ -170,7 +171,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
  "lineage": "[UUID][1]",
  "serial": 2,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
   "resources.internal_files.bundle": {

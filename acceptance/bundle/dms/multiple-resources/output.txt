@@ -42,7 +42,8 @@ Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
   "lineage": "[UUID]",
   "serial": 1,
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   }
 }
 
@@ -89,7 +90,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
   "resources.internal_files.bundle": {
@@ -215,7 +217,8 @@ false
   "lineage": "[UUID]",
   "serial": 1,
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   }
 }
 
@@ -262,7 +265,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
   "resources.internal_files.bundle": {

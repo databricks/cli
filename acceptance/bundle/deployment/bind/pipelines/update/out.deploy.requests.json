@@ -9,20 +9,6 @@
   "method": "POST",
   "path": "/api/2.0/workspace/mkdirs",
   "body": {
-    "path": "/Workspace/Users/[USERNAME]/.bundle/test-pipeline-recreate/default"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/workspace/mkdirs",
-  "body": {
-    "path": "/Workspace/Users/[USERNAME]/.bundle/test-pipeline-recreate/default/state"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/workspace/mkdirs",
-  "body": {
     "path": "/Workspace/Users/[USERNAME]/.bundle/test-pipeline-recreate/default/files"
   }
 }

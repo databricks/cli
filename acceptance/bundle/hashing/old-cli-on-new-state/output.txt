@@ -2,6 +2,10 @@
 === Current CLI deploys: serialized_dashboard is stored as a content hash
 json.state.resources.dashboards.dashboard1.state.serialized_dashboard = "sha256:[HASH]";
 
+=== A CLI older than the files node refuses the state with an upgrade message
+Error: migrating state [TEST_TMP_DIR]/.databricks/bundle/default/resources.json: the deployment state requires features this CLI does not support: internal_files; upgrade to the latest CLI version and see https://docs.databricks.com/aws/en/dev-tools/bundles/state-features#state-features for more information
+
+
 === Old CLI on the hashed state plans a drift update, not a recreate or crash
 
 === The old CLI redeploys and writes full content back, so the drift is self-correcting

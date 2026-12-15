@@ -20,7 +20,8 @@ Files: 2 uploaded, 0 deleted
   "lineage": "[UUID]",
   "serial": 1,
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   }
 }
 
@@ -95,7 +96,8 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
   "resources.internal_files.bundle": {

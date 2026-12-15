@@ -62,7 +62,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
 {
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   },
   "resource_id": "[JOB_ID]"
 }
@@ -74,7 +75,8 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> jq {features, state} .databricks/bundle/default/resources.json
 {
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   },
   "state": {
     "resources.internal_files.bundle": {
@@ -116,7 +118,9 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
 {
-  "features": null,
+  "features": {
+    "internal_files": {}
+  },
   "resource_id": "[JOB_ID]"
 }
 
@@ -133,7 +137,8 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
 {
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   },
   "resource_id": "[JOB_ID]"
 }
@@ -153,7 +158,8 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> jq {features, resource_id: .state["resources.jobs.foo"].__id__} .databricks/bundle/default/resources.json
 {
   "features": {
-    "deployment_history_shadow": {}
+    "deployment_history_shadow": {},
+    "internal_files": {}
   },
   "resource_id": "[JOB_ID]"
 }

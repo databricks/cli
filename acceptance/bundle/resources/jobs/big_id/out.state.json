@@ -3,6 +3,9 @@
  "cli_version": "[CLI_VERSION]",
  "lineage": "[UUID]",
  "serial": 1,
+ "features": {
+  "internal_files": {}
+ },
  "state": {
   "resources.internal_files.bundle": {
    "__id__": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files",

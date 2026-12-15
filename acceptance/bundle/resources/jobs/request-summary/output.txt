@@ -42,8 +42,6 @@ POST /api/2.0/workspace/delete
 POST /api/2.0/workspace/mkdirs
 POST /api/2.0/workspace/mkdirs
 POST /api/2.0/workspace/mkdirs
-POST /api/2.0/workspace/mkdirs
-POST /api/2.0/workspace/mkdirs
 POST /api/2.2/jobs/create
 
 >>> [CLI] bundle deploy
@@ -68,8 +66,6 @@ POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/req
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/request-summary/default/state/resources.json overwrite=true
 POST /api/2.0/workspace/delete
 POST /api/2.0/workspace/delete
-POST /api/2.0/workspace/mkdirs
-POST /api/2.0/workspace/mkdirs
 POST /api/2.0/workspace/mkdirs
 
 >>> [CLI] bundle destroy --auto-approve

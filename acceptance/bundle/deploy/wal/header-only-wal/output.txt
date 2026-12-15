@@ -9,7 +9,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Exit code: [KILLED]
 
 >>> cat .databricks/bundle/default/resources.json.wal
-{"state_version":3,"cli_version":"[CLI_VERSION]","lineage":"[UUID]","serial":1}
+{"state_version":3,"cli_version":"[CLI_VERSION]","lineage":"[UUID]","serial":1,"features":{"internal_files":{}}}
 {"k":"resources.internal_files.bundle","v":{"__id__":"/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files","state":{"remote_path":"/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files","content_hash":"[CONTENT_HASH]"}}}
 
 === Second deploy (killed again, leaves another header-only WAL)
@@ -22,7 +22,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/defaul
 Exit code: [KILLED]
 
 >>> cat .databricks/bundle/default/resources.json.wal
-{"state_version":3,"cli_version":"[CLI_VERSION]","lineage":"[UUID]","serial":2}
+{"state_version":3,"cli_version":"[CLI_VERSION]","lineage":"[UUID]","serial":2,"features":{"internal_files":{}}}
 
 === Third deploy (must recover and succeed, not blocked by the leftover WAL)
 

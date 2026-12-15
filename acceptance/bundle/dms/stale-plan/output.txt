@@ -39,7 +39,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
  "lineage": "[UUID]",
  "serial": 1,
  "features": {
-  "deployment_history_shadow": {}
+  "deployment_history_shadow": {},
+  "internal_files": {}
  },
  "state": {
   "resources.internal_files.bundle": {
@@ -80,7 +81,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 === Replay: re-deploying the same plan is rejected - it predates the recorded version
 
 >>> musterr [CLI] bundle deploy --plan tmp.plan.json
-Error: plan lineage "" does not match state lineage "[UUID]"; the state may have been modified by another process
+Error: this plan was created for a different set of state features than the target now has; run 'bundle plan' again
 
 
 === Only the first deploy recorded a version; the rejected replay created none
