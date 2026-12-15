@@ -1,0 +1,11 @@
+$CLI instance-pools create setup r5d.large > LOG.pool
+POOL_ID=$(jq -r .instance_pool_id LOG.pool)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI instance-pools get-permission-levels $POOL_ID
+
+title "an instance pool that doesn't exist still gets the levels of its type"
+trace $CLI instance-pools get-permission-levels missing-pool
+
+title "Recorded requests"
+trace print_requests.py --get //permissions/instance-pools

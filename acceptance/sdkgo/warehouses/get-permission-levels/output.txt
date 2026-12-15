@@ -1,0 +1,56 @@
+
+>>> [CLI] warehouses get-permission-levels [UUID]
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "CAN_USE"
+    },
+    {
+      "permission_level": "IS_OWNER"
+    },
+    {
+      "permission_level": "CAN_MONITOR"
+    },
+    {
+      "permission_level": "CAN_VIEW"
+    }
+  ]
+}
+
+=== a warehouse that doesn't exist still gets the levels of its type
+
+>>> [CLI] warehouses get-permission-levels missing-warehouse
+{
+  "permission_levels": [
+    {
+      "permission_level": "CAN_MANAGE"
+    },
+    {
+      "permission_level": "CAN_USE"
+    },
+    {
+      "permission_level": "IS_OWNER"
+    },
+    {
+      "permission_level": "CAN_MONITOR"
+    },
+    {
+      "permission_level": "CAN_VIEW"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/warehouses
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/warehouses/[UUID]/permissionLevels"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/warehouses/missing-warehouse/permissionLevels"
+}

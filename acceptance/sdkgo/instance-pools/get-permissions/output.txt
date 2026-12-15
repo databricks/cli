@@ -1,0 +1,70 @@
+
+=== permissions that were never set
+
+>>> [CLI] instance-pools get-permissions [UUID][0]
+{
+  "object_id": "/instance-pools/[UUID][0]",
+  "object_type": "instance-pool"
+}
+
+>>> print_requests.py --get //permissions/instance-pools
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/instance-pools/[UUID][0]"
+}
+
+=== an entry for a user, a group and a service principal
+
+>>> [CLI] instance-pools get-permissions [UUID][0]
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_MANAGE"
+        }
+      ],
+      "display_name": "alpha@example.com",
+      "user_name": "alpha@example.com"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "group_name": "users"
+    },
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_ATTACH_TO"
+        }
+      ],
+      "display_name": "[UUID][1]",
+      "service_principal_name": "[UUID][1]"
+    }
+  ],
+  "object_id": "/instance-pools/[UUID][0]",
+  "object_type": "instance-pool"
+}
+
+=== an instance pool that doesn't exist
+
+>>> musterr [CLI] instance-pools get-permissions missing-pool
+Error: instance-pool missing-pool does not exist
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/instance-pools
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/instance-pools/[UUID][0]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/instance-pools/missing-pool"
+}
