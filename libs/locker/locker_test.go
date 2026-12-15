@@ -497,8 +497,8 @@ func TestUnlockFailsWhenTheDeleteKeepsFailing(t *testing.T) {
 	assert.NoError(t, l.AssertLockHeld(ctx), "the lock is still ours")
 }
 
-// A release whose delete was applied but answered with a 5xx is not repeated once the lock is
-// read back gone.
+// A release whose delete was applied but every attempt of which is answered with a 5xx succeeds
+// once the lock is read back gone.
 func TestUnlockSucceedsWhenTheFailedDeleteLanded(t *testing.T) {
 	deletes := 0
 	w := unlockServer(t, func(req testserver.Request) any {
@@ -516,5 +516,6 @@ func TestUnlockSucceedsWhenTheFailedDeleteLanded(t *testing.T) {
 	require.NoError(t, l.Lock(ctx, false))
 
 	require.NoError(t, l.Unlock(ctx))
+	assert.Equal(t, 1+retry.MaxRetries, deletes)
 	assert.False(t, l.Active)
 }
