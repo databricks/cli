@@ -6,16 +6,9 @@ Badness = "A Python mutator that changes a dashboard, genie space or alert loade
 # Dashboards, genie spaces and alerts are only in the current wheel.
 EnvMatrix.PYDAB_VERSION = ["current"]
 
-# Genie spaces are only deployed by the direct engine.
-Env.DATABRICKS_BUNDLE_ENGINE = "direct"
-
-# MSYS2 would rewrite parent_path /Users/... on Windows.
-Env.MSYS_NO_PATHCONV = "1"
-
 Ignore = [
     "requirements-latest.txt",
     "*/databricks.yml",
-    "*/mutators.py",
     "*/requirements-latest.txt",
     "*/.databricks",
     "*/__pycache__",

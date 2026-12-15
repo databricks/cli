@@ -7,7 +7,7 @@ trap cleanup EXIT
 
 for dir in dashboard genie_space alert; do
     title "Python mutator changes the $dir loaded from file_path"
-    cp mutators.py requirements-latest.txt $dir/
+    cp requirements-latest.txt $dir/
     cd $dir
     envsubst < databricks.yml.tmpl > databricks.yml
     trace musterr uv run $UV_ARGS -q $CLI bundle deploy
