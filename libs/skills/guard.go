@@ -19,10 +19,8 @@ const (
 	// previewEnv is set. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
 
-	// contextualHintEnv turns the smart first-use hint off when set to a false
-	// value: the generic skills list line prints instead. Unset, the smart hint
-	// names the skills to read. It only has an effect while skill hints are on,
-	// and it lets evals run the two lines as two arms.
+	// contextualHintEnv turns contextual agent help off when set to false.
+	// It only has an effect while skill hints are on.
 	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
 
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
@@ -60,10 +58,8 @@ func Enabled(ctx context.Context) bool {
 
 // WithHintsMemo returns ctx with the hints value resolved once for the run.
 // Every HintsEnabled call on the returned context, and on contexts derived from
-// it, gives the answer of the first call. A cache refresh later in the run,
-// such as the auto-install before the deferred hint prints, cannot then change
-// that hint's text, its throttle or the skills command exemption. The memo is
-// safe for concurrent use.
+// it, gives the answer of the first call. A cache refresh later in the run
+// cannot change the help hint. The memo is safe for concurrent use.
 func WithHintsMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, hintsMemoKey{}, &hintsMemo{})
 }
@@ -93,11 +89,9 @@ func HintsEnabled(ctx context.Context) bool {
 	return memo.on
 }
 
-// ContextualHintEnabled reports whether the first-use hint is the smart one: a
-// MUST line that names the skills for the command, and a session's later
-// commands are hinted again when they reach a new skill. It needs skill hints
-// on. It is on by default, and DATABRICKS_SKILLS_HINTS_CONTEXTUAL set to a
-// false value turns it off.
+// ContextualHintEnabled reports whether contextual agent help is enabled. It
+// requires skill hints and defaults to on; DATABRICKS_SKILLS_HINTS_CONTEXTUAL
+// set to a false value turns it off.
 func ContextualHintEnabled(ctx context.Context) bool {
 	if !HintsEnabled(ctx) {
 		return false

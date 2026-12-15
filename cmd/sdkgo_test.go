@@ -183,6 +183,8 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"consumer-providers batch-get",
 		"consumer-providers get",
 		"consumer-providers list",
+		"policy-families get",
+		"policy-families list",
 		"provider-exchange-filters create",
 		"provider-exchange-filters delete",
 		"provider-exchange-filters list",

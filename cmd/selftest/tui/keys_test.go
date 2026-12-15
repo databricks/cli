@@ -78,3 +78,17 @@ func TestRunDecodedKeysReturnsOnSignal(t *testing.T) {
 	var out lockedBuffer
 	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), r, &out, 0, signals) })
 }
+
+func TestRunDecodedKeysReturnsOnTimeout(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = r.Close()
+		_ = w.Close()
+	})
+
+	// The timer fires before Run starts, so this checks that an early quit
+	// is not dropped.
+	var out lockedBuffer
+	waitForKeys(t, func() error { return runDecodedKeys(t.Context(), r, &out, time.Nanosecond, nil) })
+}

@@ -18,8 +18,10 @@ import (
 	cliauth "github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/sdk-go/core/apierr"
 	"github.com/databricks/sdk-go/core/ops"
 	files "github.com/databricks/sdk-go/files/v2"
@@ -513,6 +515,72 @@ func TestFilesAPIErrorText(t *testing.T) {
 
 	nonStandard := apierr.FromHTTPError(520, nil, []byte("<html>oops</html>"))
 	assert.EqualError(t, describeFilesError(nonStandard, "read", "/p"), "read /p: Files API returned HTTP 520")
+
+	legacyCode := apierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`))
+	assert.EqualError(t, describeFilesError(legacyCode, "read", "/p"), "read /p: Files API returned HTTP 400 Bad Request (400)")
+
+	whitespaceMessage := apierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`))
+	assert.EqualError(t, describeFilesError(whitespaceMessage, "read", "/p"), "read /p: Files API returned HTTP 500 Internal Server Error")
+}
+
+// The files client serves databricks fs on /Volumes and /Skills and returns errors from
+// sdk-go's files/v2 through describeFilesError. root.Execute then runs sdkgo.DescribeAPIError
+// and auth.EnrichAuthError on them.
+func TestDescribeAndEnrichFilesError(t *testing.T) {
+	cfg := &config.Config{Host: "https://example.test", AuthType: cliauth.AuthTypePat}
+	for _, tc := range []struct {
+		name   string
+		op     string
+		path   string
+		status int
+		body   []byte
+		want   string
+	}{
+		{
+			name:   "400 with message",
+			op:     "read",
+			path:   "/Volumes/main/default/vol/bad.txt",
+			status: http.StatusBadRequest,
+			body:   []byte(`{"error_code": "INVALID_PARAMETER_VALUE", "message": "Invalid path."}`),
+			want:   "Invalid path.",
+		},
+		{
+			name:   "401 with message",
+			op:     "read",
+			path:   "/Volumes/main/default/vol/secret.txt",
+			status: http.StatusUnauthorized,
+			body:   []byte(`{"error_code": "UNAUTHENTICATED", "message": "Invalid access token."}`),
+			want: "Invalid access token.\n" +
+				"\nHost:      https://example.test" +
+				"\nAuth type: Personal Access Token (pat)" +
+				"\n\nNext steps:" +
+				"\n  - Regenerate your access token" +
+				"\n  - Check your identity: databricks auth describe" +
+				"\n  - Consider setting up a profile: databricks auth login --profile <name>",
+		},
+		{
+			name:   "403 without body",
+			op:     "stat",
+			path:   "/Volumes/main/default/vol/denied.txt",
+			status: http.StatusForbidden,
+			want: "stat /Volumes/main/default/vol/denied.txt: Files API returned HTTP 403 Forbidden\n" +
+				"\nHost:      https://example.test" +
+				"\nAuth type: Personal Access Token (pat)" +
+				"\n\nNext steps:" +
+				"\n  - Verify you have the required permissions for this operation" +
+				"\n  - Check your identity: databricks auth describe" +
+				"\n  - Consider setting up a profile: databricks auth login --profile <name>",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := apierr.FromHTTPError(tc.status, nil, tc.body)
+			err := describeFilesError(original, tc.op, tc.path)
+			err = sdkgo.DescribeAPIError(err)
+			err = cliauth.EnrichAuthError(t.Context(), cfg, err)
+			assert.EqualError(t, err, tc.want)
+			assert.ErrorIs(t, err, original)
+		})
+	}
 }
 
 // failThenNotFound answers the first request with status and every later one
