@@ -112,13 +112,15 @@ type DeploymentState struct {
 	// completion after an explicit one does nothing.
 	versionCompleted bool
 
-	// DeploymentID is the recorded deployment's id. Set at Open, or by the first deploy that creates
-	// the deployment, which Open cannot know about.
+	// DeploymentID is the recorded deployment's id. Set by OpenDeploymentHistory, or by
+	// InitializeOperationBuffer: for the first deploy that creates the deployment, and in shadow
+	// mode, which Open leaves empty.
 	DeploymentID string
 
 	// VersionID is the service-owned counter for recorded deployments. A copy is stored in
 	// resources.json as Serial to ensure outdated resource state is not read.
-	// Open always takes the authoritative value from the service.
+	// OpenDeploymentHistory takes the authoritative value from the service; Open leaves it zero,
+	// and InitializeOperationBuffer sets the version being recorded.
 	VersionID int
 }
 
@@ -164,10 +166,11 @@ type WALEntry struct {
 }
 
 // InitializeOperationBuffer opens the operation buffer that records each subsequent state write with
-// DMS under deploymentID and versionID, so what the service holds mirrors the WAL. It uses the client
-// Open built, so it is called only when the deployment records history, and once the version exists
-// (after approval) - which is why it is not an Open option. It also records the id a first deploy
-// just created, which Open could not know, so CompleteVersion later has it.
+// DMS under deploymentID and versionID, so what the service holds mirrors the WAL. It is called only
+// when the deployment records history, and once the version exists (after approval) - which is why
+// it is not an open option. It also records the ids that no open had: the id a first deploy just
+// created, and in shadow mode, which Open leaves without ids, the ids prepareDeploymentHistoryShadow
+// got from the service. CompleteVersion later uses them.
 func (db *DeploymentState) InitializeOperationBuffer(ctx context.Context, deploymentID string, versionID, operationCount int) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -538,32 +541,30 @@ type WithRecovery bool
 // Open loads deployment state and enables reads or writes according to mode:
 //   - ReadingFile: reads resources.json; state writes are disabled.
 //   - WritingFile: reads resources.json and opens a WAL for state writes.
-//   - WritingDeploymentHistoryOnly: reads and writes resources through DMS; no WAL is opened.
 //   - WritingDeploymentHistoryShadow: behaves like WritingFile and also records DMS history.
-//     History errors do not fail the deployment.
-//   - WritingDeploymentHistoryShadow: also persists a feature marker that rejects
-//     older clients that do not support history recording.
+//     History errors do not fail the deployment. It also persists a feature marker that
+//     rejects older clients that do not support history recording.
 //
-// All modes read deployment metadata and feature markers from resources.json.
-// Open rejects modes that conflict with those markers.
+// Every mode reads deployment metadata and feature markers from resources.json, and Open
+// rejects modes that conflict with those markers. A leftover WAL is recovered only when
+// withRecovery is set.
 //
-// File modes recover a leftover WAL only when withRecovery is set.
-// DMS modes reject any leftover WAL.
-//
-// DMS reads require a workspace client on ctx. DMS writes and history recording
-// start after a version exists and InitializeOperationBuffer is called.
+// Open leaves DeploymentID empty and VersionID zero. Shadow mode records history only after a
+// version exists and InitializeOperationBuffer is called with its ids.
 //
 // WritingDeploymentHistoryOnly needs the recorded deployment's ids, so it is opened with
-// OpenDeploymentHistory instead.
+// OpenDeploymentHistory, and Open panics on it.
 func (db *DeploymentState) Open(ctx context.Context, path string, mode Mode, withRecovery WithRecovery) error {
 	if mode == WritingDeploymentHistoryOnly {
-		panic("internal error: open a deployment that records history with OpenDeploymentHistory")
+		panic("internal error: WritingDeploymentHistoryOnly is opened with OpenDeploymentHistory")
 	}
 	return db.open(ctx, path, mode, withRecovery, "", 0)
 }
 
-// OpenDeploymentHistory opens the state in WritingDeploymentHistoryOnly mode, reading the resources
-// of the recorded deployment from the service.
+// OpenDeploymentHistory opens the state in WritingDeploymentHistoryOnly mode: it reads and writes
+// resources through DMS and opens no WAL. It reads deployment metadata and feature markers from
+// resources.json like Open, and rejects any leftover WAL. DMS reads require a workspace client on
+// ctx; DMS writes start after a version exists and InitializeOperationBuffer is called.
 //
 // deploymentID is the deployment's server-minted id, empty when no deployment exists for the bundle
 // yet. lastVersionID is the most recent version the service has recorded, zero when it has none.
@@ -616,9 +617,9 @@ func (db *DeploymentState) unlockedOpen(ctx context.Context, path string, mode M
 	db.Path = path
 	db.operationBufferStats = nil
 	db.mode = mode
+	// Only OpenDeploymentHistory passes ids here, taken from the service; every other mode passes
+	// "" and 0.
 	db.DeploymentID = deploymentID
-	// The service owns the version number; the state file stores a copy.
-	// No deployment yet means no versions, hence zero.
 	db.VersionID = lastVersionID
 
 	// The state file is the source of truth for whether this deployment records history: read it
@@ -1156,7 +1157,7 @@ func (db *DeploymentState) dataForFile() Database {
 		}
 		header.Features[FeatureDeploymentHistory] = struct{}{}
 		// Store a copy of the current version to ensure outdated resource state is not read.
-		// Open still takes the authoritative version from the service.
+		// OpenDeploymentHistory still takes the authoritative version from the service.
 		header.Serial = db.VersionID
 
 		return Database{

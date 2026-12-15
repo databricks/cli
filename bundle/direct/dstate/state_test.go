@@ -312,6 +312,16 @@ func TestPanicOnDoubleOpen(t *testing.T) {
 	mustFinalize(t, &db)
 }
 
+func TestOpenPanicsForDeploymentHistoryOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+
+	var db DeploymentState
+	assert.PanicsWithValue(t, "internal error: WritingDeploymentHistoryOnly is opened with OpenDeploymentHistory", func() {
+		_ = db.Open(t.Context(), path, WritingDeploymentHistoryOnly, WithRecovery(false))
+	})
+	assert.False(t, db.IsOpen())
+}
+
 // TestCLIVersionRecordsLastWriter pins that cli_version tracks the CLI that last
 // wrote the state, not the one that created it. Previously the field was only set
 // when the state was first created: the WAL header carried the deploying CLI's
