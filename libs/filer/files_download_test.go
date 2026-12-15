@@ -170,6 +170,42 @@ func TestFilesClientDownloadToKeepsFileCreatedMeanwhile(t *testing.T) {
 	assert.Len(t, entries, 1, "no temp file is left behind")
 }
 
+// The temp file is created with the mode the downloaded file gets, so it is
+// never more permissive than that, and the umask doesn't narrow it.
+func TestCreateDownloadTempMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not honor unix file modes")
+	}
+	for _, tc := range []struct {
+		name string
+		perm fs.FileMode
+		want fs.FileMode
+	}{
+		{
+			name: "a new file",
+			want: newFileMode(t),
+		},
+		{
+			name: "an existing file that only its owner can read",
+			perm: 0o600,
+			want: 0o600,
+		},
+		{
+			name: "an existing file anyone can write",
+			perm: 0o666,
+			want: 0o666,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			temp, err := createDownloadTemp(filepath.Join(t.TempDir(), "f"), tc.perm)
+			require.NoError(t, err)
+			info, err := os.Stat(temp)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, info.Mode().Perm())
+		})
+	}
+}
+
 func TestFilesClientDownloadToOverDanglingSymlinkWritesThrough(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("creating symlinks needs a privilege on Windows")

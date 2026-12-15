@@ -39,6 +39,10 @@ func DownloadEngineEnabled(ctx context.Context) bool {
 	return enabled
 }
 
+// newFilePerm is the mode, before the umask, that LocalClient.Write gives a new
+// file.
+const newFilePerm fs.FileMode = 0o644
+
 // LocalPath returns the path on the local filesystem of the file at name.
 func (w *LocalClient) LocalPath(name string) (string, error) {
 	return w.root.Join(name)
@@ -245,15 +249,21 @@ func (w *FilesClient) downloadInPlace(ctx context.Context, absPath, localPath st
 }
 
 // createDownloadTemp creates an empty temp file next to localPath, with perm,
-// or else the mode (before the umask) LocalClient.Write gives a new file, so
-// that the downloaded file gets it without a window in which it has another.
+// or else the mode (before the umask) LocalClient.Write gives a new file. The
+// file is created with that mode, so it is never more permissive than the
+// downloaded file will be: the umask can only narrow it, and a Chmod then
+// undoes the umask for perm.
 func createDownloadTemp(localPath string, perm fs.FileMode) (string, error) {
 	dir := filepath.Dir(localPath)
+	mode := perm
+	if perm == 0 {
+		mode = newFilePerm
+	}
 	for {
 		var suffix [8]byte
 		_, _ = rand.Read(suffix[:])
 		temp := filepath.Join(dir, ".download-"+hex.EncodeToString(suffix[:]))
-		f, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		f, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
@@ -265,7 +275,8 @@ func createDownloadTemp(localPath string, perm fs.FileMode) (string, error) {
 			return "", err
 		}
 		if perm != 0 {
-			// Chmod, unlike the mode OpenFile takes, isn't subject to the umask.
+			// Chmod, unlike the mode OpenFile takes, isn't subject to the umask, so
+			// the file gets perm exactly.
 			if err := os.Chmod(temp, perm); err != nil {
 				_ = os.Remove(temp)
 				return "", err
