@@ -225,7 +225,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 	}
 
 	// A consumer installs a personalized listing only once its provider fulfilled the
-	// consumer's personalization request, and the fake has no provider to fulfill one.
+	// consumer's personalization request, and the fake has no provider to fulfill one. The
+	// error's code and text are the fake's own, not checked against the real API.
 	if listing.listingType == marketplace.ListingTypePersonalized {
 		return Response{
 			StatusCode: http.StatusForbidden,
@@ -346,7 +347,8 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	}
 
 	defer s.LockUnlock()()
-	// A consumer makes at most one personalization request for a listing.
+	// A consumer makes at most one personalization request for a listing. The error's code
+	// and text are the fake's own, not checked against the real API.
 	if len(s.marketplacePersonalizationRequests(listing.id)) > 0 {
 		return Response{
 			StatusCode: http.StatusConflict,
