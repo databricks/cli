@@ -144,7 +144,7 @@ account private-access list: classic-only: cli.json has no schema provisioning.P
 account private-access replace: classic-only: path parameter account_id is customer_facing_private_access_settings.account_id in sdk-go
 account private-network-gateways create-private-network-gateway: classic-only: sdk-go exports no operation for --no-wait to print
 account private-network-gateways delete-private-network-gateway: modular
-account private-network-gateways get-private-network-gateway-operation: modular
+account private-network-gateways get-private-network-gateway-operation: classic-only: sdk-go's method getPrivateNetworkGatewayOperation is unexported
 account private-network-gateways get-private-network-gateway: modular
 account private-network-gateways list-private-network-gateways: modular
 account private-network-gateways update-private-network-gateway: classic-only: path parameter name is private_network_gateway.name in sdk-go
@@ -335,7 +335,7 @@ apps get-app-deployment-scan-finding: modular
 apps get-deployment: modular
 apps get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}/permissionLevels
 apps get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}
-apps get-space-operation: modular
+apps get-space-operation: classic-only: sdk-go's method getSpaceOperation is unexported
 apps get-space: modular
 apps get-update: modular
 apps get: modular
@@ -536,7 +536,7 @@ entity-tag-assignments update: classic-only: path parameter entity_type is tag_a
 environments create-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 environments delete-workspace-base-environment: modular
 environments get-default-workspace-base-environment: modular
-environments get-operation: modular
+environments get-operation: classic-only: sdk-go's method getOperation is unexported
 environments get-workspace-base-environment: modular
 environments list-workspace-base-environments: modular
 environments refresh-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
@@ -544,7 +544,7 @@ environments update-default-workspace-base-environment: classic-only: path param
 environments update-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
-experiments create-issue: classic-only: flag --last-seen-time is a timestamp, which the modular path doesn't parse yet
+experiments create-issue: modular
 experiments create-logged-model: modular
 experiments create-run: modular
 experiments delete-experiment: modular
@@ -604,7 +604,7 @@ external-metadata get-external-metadata: modular
 external-metadata list-external-metadata: modular
 external-metadata update-external-metadata: classic-only: path parameter name is external_metadata.name in sdk-go
 feature-engineering backfill-features: classic-only: sdk-go exports no operation for --no-wait to print
-feature-engineering cancel-operation: modular
+feature-engineering cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 feature-engineering create-feature-spec: modular
 feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
@@ -622,14 +622,14 @@ feature-engineering get-feature: modular
 feature-engineering get-kafka-config: modular
 feature-engineering get-materialization-set: modular
 feature-engineering get-materialized-feature: modular
-feature-engineering get-operation: modular
+feature-engineering get-operation: classic-only: sdk-go's method getOperation is unexported
 feature-engineering get-stream: modular
 feature-engineering list-features: modular
 feature-engineering list-kafka-configs: modular
 feature-engineering list-materialized-features: modular
 feature-engineering list-streams: modular
 feature-engineering purge-feature-entities: classic-only: sdk-go exports no operation for --no-wait to print
-feature-engineering trigger-materialization-set: classic-only: flag --materialization-time is a timestamp, which the modular path doesn't parse yet
+feature-engineering trigger-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering update-feature: classic-only: path parameter full_name is feature.full_name in sdk-go
 feature-engineering update-kafka-config: classic-only: path parameter name is kafka_config.name in sdk-go
 feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go
@@ -685,12 +685,12 @@ genie-agents get-genie-agent: modular
 genie-agents list-genie-agents: modular
 genie-agents update-genie-agent: classic-only: path parameter name is genie_agent.name in sdk-go
 genie-migrate add-files: modular
-genie-migrate cancel-operation: modular
+genie-migrate cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 genie-migrate convert-project-files: classic-only: sdk-go exports no operation for --no-wait to print
 genie-migrate create: classic-only: positional argument project_config: request field project_config has type non-scalar in the classic SDK and object in sdk-go
 genie-migrate delete: modular
 genie-migrate get-file: modular
-genie-migrate get-operation: modular
+genie-migrate get-operation: classic-only: sdk-go's method getOperation is unexported
 genie-migrate get: modular
 genie-migrate list-files: modular
 genie-migrate list: modular
@@ -801,7 +801,7 @@ lakeview-embedded get-published-dashboard-token-info: modular
 lakewatch create-datasource: classic-only: positional argument schedule: request field schedule has type non-scalar in the classic SDK and object in sdk-go
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
-lakewatch create-rule: classic-only: flag --suppress-until-time is a timestamp, which the modular path doesn't parse yet
+lakewatch create-rule: classic-only: positional argument output: request field output has type non-scalar in the classic SDK and object in sdk-go
 lakewatch delete-datasource: modular
 lakewatch delete-parser-version: modular
 lakewatch delete-parser: modular
@@ -967,7 +967,7 @@ postgres get-data-api: modular
 postgres get-database: modular
 postgres get-endpoint: modular
 postgres get-migration: modular
-postgres get-operation: modular
+postgres get-operation: classic-only: sdk-go's method getOperation is unexported
 postgres get-project: modular
 postgres get-role: modular
 postgres get-snapshot-schedule: modular
@@ -1134,11 +1134,11 @@ secrets list-acls: modular
 secrets list-scopes: classic-only: the override hook in overrides.go has no modular counterpart
 secrets list-secrets: classic-only: the override hook in overrides.go has no modular counterpart
 secrets put-acl: modular
-secrets-uc create-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc create-secret: modular
 secrets-uc delete-secret: modular
 secrets-uc get-secret: modular
 secrets-uc list-secrets: modular
-secrets-uc update-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc update-secret: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 serverless-compute-service create-compute-policy: modular
 serverless-compute-service delete-compute-policy: modular
 serverless-compute-service get-compute-policy: modular
@@ -1312,7 +1312,7 @@ vector-search-endpoints get-permission-levels: classic-only: no sdk-go method fo
 vector-search-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-endpoints list-endpoints: modular
 vector-search-endpoints patch-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time has type string in the classic SDK and timestamp in sdk-go
+vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time is a string in the classic SDK, which sends the text as given, and a timestamp in sdk-go, which sends it in UTC with 0, 3, 6 or 9 fractional digits
 vector-search-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-endpoints start-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
 vector-search-endpoints stop-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
