@@ -16,6 +16,7 @@
   "method": "PUT",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[UUID][1]",
   "body": {
+    "installation": {},
     "installation_id": "[UUID][1]",
     "listing_id": "[UUID][0]",
     "rotate_token": true

@@ -465,6 +465,80 @@ func TestPlanSkipsTheRequestBodyField(t *testing.T) {
 	assert.Equal(t, "Name", plan.Required[0].Climod.Go)
 }
 
+// requireSpec gives createWidget's request a required field spec, which climod
+// describes as f.
+func requireSpec(p *modularPlanner, m *MethodJSON, f *sdkgo.Field) {
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["spec"] = f
+	m.AllFields = append(m.AllFields, &FieldJSON{
+		Name:               "spec",
+		Required:           true,
+		IsRequestBodyField: true,
+		Entity:             &EntityJSON{PascalName: "Part", IsObject: true},
+	})
+}
+
+func specMessage() *sdkgo.Field {
+	return &sdkgo.Field{
+		Go:      "Spec",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeObject,
+		Ref:     "widgets/v1.Part",
+	}
+}
+
+// The classic SDK sends a required message that nothing sets as its zero value, so the
+// plan has the modular command send an empty message. A Struct, a message held by value
+// and a member of a oneof get none.
+func TestPlanRequiredMessages(t *testing.T) {
+	structField := specMessage()
+	structField.Ref = ""
+	valueField := specMessage()
+	valueField.Pointer = false
+	oneofMember := specMessage()
+	oneofMember.Go = "Shape.Spec"
+	oneofMember.OneofVariant = "CreateWidgetRequest_Shape_Spec"
+	testCases := []struct {
+		name  string
+		field *sdkgo.Field
+		want  []string
+	}{
+		{
+			name:  "message",
+			field: specMessage(),
+			want:  []string{"Owner string", "Spec widgets/v1.Part"},
+		},
+		{
+			name:  "struct",
+			field: structField,
+			want:  []string{"Owner string"},
+		},
+		{
+			name:  "message held by value",
+			field: valueField,
+			want:  []string{"Owner string"},
+		},
+		{
+			name:  "oneof member",
+			field: oneofMember,
+			want:  []string{"Owner string"},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidgetWithoutTimestamp()
+			requireSpec(p, m, tc.field)
+			plan, reason := p.plan(testService(), m)
+			require.Empty(t, reason)
+			var required []string
+			for _, r := range plan.Required {
+				required = append(required, r.Climod.Go+" "+r.GoType)
+			}
+			assert.Equal(t, tc.want, required)
+		})
+	}
+}
+
 func TestPlanReasons(t *testing.T) {
 	testCases := []struct {
 		name    string

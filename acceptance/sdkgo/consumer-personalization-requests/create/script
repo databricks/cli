@@ -7,6 +7,6 @@ title "A request whose --json leaves out the required consumer terms"
 trace $CLI consumer-personalization-requests create $FOOT_TRAFFIC_LISTING_ID --json '{"intended_use": "Store planning"}'
 
 # KD-20: the request body also holds the path parameter listing_id.
-# KD-33: the last request's body leaves out the required accepted_consumer_terms.
+# KD-14: the last request's accepted_consumer_terms leaves out its required version.
 title "Recorded requests"
 trace print_requests.py --get //marketplace-consumer &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

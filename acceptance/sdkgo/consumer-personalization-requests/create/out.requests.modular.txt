@@ -31,6 +31,7 @@
   "method": "POST",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][1]/personalization-requests",
   "body": {
+    "accepted_consumer_terms": {},
     "intended_use": "Store planning",
     "listing_id": "[UUID][1]"
   }

@@ -64,7 +64,7 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type or a qualified enum type.
+	// type or a qualified enum or message type.
 	Pointer bool
 	GoType  string
 }
@@ -189,6 +189,8 @@ func newModularJSON(
 		}
 		if e := p.climod.Enums[fp.Climod.Enum]; e != nil {
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
+		} else if isMessage(fp.Climod) {
+			f.GoType = imports.qualify(fp.Climod.Ref)
 		}
 		return f
 	}

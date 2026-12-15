@@ -312,6 +312,18 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	}
 }
 
+// TestServiceTemplateSendsAnEmptyRequiredMessage checks that the modular constructor
+// gives a required message that nothing sets an empty message of its sdk-go type.
+func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	requireSpec(p, create, specMessage())
+	src := renderService(t, testService(create), p, map[string]bool{"widgets": true})
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, modular, "\t\tif createReq.Spec == nil {\n"+
+		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {
