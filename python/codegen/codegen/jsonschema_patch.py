@@ -55,8 +55,18 @@ DOCUMENTATION_LINK_REPLACEMENTS = {
         r"^Source link: https://src\.dev\.databricks\.com/databricks/universe/-/blob/elastic-spark-common/api/messages/schedule\.proto(?:\r?\n|$)",
         re.MULTILINE,
     ): "",
-    re.compile(r":method:jobs/run\s*Now\b"): "``jobs/run-now``",
+    re.compile(r":method:jobs/run(\s*)Now\b( ?)"): (
+        lambda match: _replace_wrapped_run_now(*match.groups())
+    ),
 }
+
+
+def _replace_wrapped_run_now(separator: str, trailing_space: str) -> str:
+    # Upstream wraps the reference as "jobs/run\nNow with ..."; move the line
+    # break after the literal so docstrings keep their original wrapping.
+    if "\n" in separator and trailing_space:
+        return "``jobs/run-now``" + separator
+    return "``jobs/run-now``" + trailing_space
 
 
 def repair_documentation_links(schemas: dict[str, Schema]):

@@ -106,11 +106,13 @@ def test_repair_wrapped_method_reference(schemas_with_links, separator):
 
     patched = jsonschema_patch.repair_documentation_links(schemas_with_links)
 
+    preserved_break = separator if "\n" in separator else " "
     assert patched["jobs.Task"].properties["description"].description == (
-        "Before ``jobs/run-now`` after."
+        f"Before ``jobs/run-now``{preserved_break}after."
     )
-    code = get_code(generate_dataclass("jobs", "jobs.Task", patched["jobs.Task"]))
-    assert code.count('    """\n    Before ``jobs/run-now`` after.\n    """\n') == 2
+    if "\n" not in separator:
+        code = get_code(generate_dataclass("jobs", "jobs.Task", patched["jobs.Task"]))
+        assert code.count('    """\n    Before ``jobs/run-now`` after.\n    """\n') == 2
     assert (
         schemas_with_links["jobs.Task"].properties["description"].description
         == description

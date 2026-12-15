@@ -43,7 +43,8 @@ builds, not only the task command line.
 
 ## GitHub Pages publishing
 
-The existing documentation remains at `https://databricks.github.io/cli/python/`.
+The existing documentation remains at `https://databricks.github.io/cli/python/`,
+but no workflow refreshes it any more: it keeps its last published release.
 The redesigned site is published separately at
 `https://databricks.github.io/cli/python-preview/` by `release-pydabs-docs.yml`.
 The workflow builds `main` on release tags or an authorized manual dispatch, and

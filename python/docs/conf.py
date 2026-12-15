@@ -46,6 +46,8 @@ html_static_path = ["images", "_static"]
 html_css_files = ["pydabs.css"]
 html_title = "Bundle configuration in Python"
 html_sidebars = {"**": ["sidebar.html"]}
+# pydabs.css overrides the positioning, but Alabaster only renders the sidebar
+# before the document (the order the CSS grid relies on) when this is set.
 html_theme_options = {"fixed_sidebar": "true"}
 
 python_maximum_signature_line_length = 20

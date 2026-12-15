@@ -1,7 +1,8 @@
 name: release-pydabs-docs
 
 # Publish the redesigned PyDABs docs to /cli/python-preview/ after every release.
-# Keep the existing /cli/python/ site unchanged until an explicit cutover.
+# The existing /cli/python/ site is no longer refreshed; it keeps its last
+# published release until an explicit cutover.
 
 on:
   push:
