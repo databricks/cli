@@ -29,7 +29,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
 		// Warns and removes any internal resource fields set by the user.
 		mutator.RejectInternalResources(),
-		resourcemutator.RejectConfiguredAppThumbnail(),
+		// Reads and updates (dynamic): every field tagged bundle:"internal"
+		// Warns about and removes the ones the user's configuration sets.
+		mutator.WarnInternalFields(),
 
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
