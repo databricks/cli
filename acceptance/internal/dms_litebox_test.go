@@ -53,4 +53,13 @@ func TestRouteLiteboxNonRecursiveDeleteOfNonEmptyFolder(t *testing.T) {
 	liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", string(relativeBody))
 	assert.Equal(t, int32(2), forwarded.Load(), "the delete of a relative path reaches Litebox")
 	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path=/dir/file.py", ""))
+
+	// A recursive delete of the same folder goes to Litebox and then clears testserver's files.
+	exportURL := server.URL + "/api/2.0/workspace/export?path=/dir/file.py"
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, exportURL, ""))
+	recursiveBody, err := json.Marshal(map[string]any{"path": "/dir", "recursive": true})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", string(recursiveBody)))
+	assert.Equal(t, int32(3), forwarded.Load(), "the recursive delete reaches Litebox")
+	assert.Equal(t, http.StatusNotFound, liteboxTestRequest(t, http.MethodGet, exportURL, ""), "the recursive delete clears testserver's files")
 }
