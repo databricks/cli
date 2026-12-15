@@ -1,0 +1,15 @@
+cleanup() {
+    for dir in dashboard genie_space alert; do
+        (cd $dir && uv run $UV_ARGS -q $CLI bundle destroy --auto-approve &> ../LOG.destroy.$dir) || true
+    done
+}
+trap cleanup EXIT
+
+for dir in dashboard genie_space alert; do
+    title "Python mutator changes the $dir loaded from file_path"
+    cp mutators.py requirements-latest.txt $dir/
+    cd $dir
+    envsubst < databricks.yml.tmpl > databricks.yml
+    trace musterr uv run $UV_ARGS -q $CLI bundle deploy
+    cd ..
+done
