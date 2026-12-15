@@ -36,31 +36,43 @@ func TestDisplayNameControlCharactersAreEscaped(t *testing.T) {
 		name string
 		run  func(out *bytes.Buffer) error
 	}{
-		{"status", func(stdout *bytes.Buffer) error {
-			cmd := newStatusCommand()
-			cmd.SetContext(ctx)
-			cmd.SetOut(stdout)
-			return cmd.RunE(cmd, []string{"test-id"})
-		}},
-		{"list", func(stdout *bytes.Buffer) error {
-			cmd := newListCommand()
-			cmd.SetContext(ctx)
-			cmd.SetOut(stdout)
-			return cmd.RunE(cmd, nil)
-		}},
-		{"config", func(stdout *bytes.Buffer) error {
-			cmd := newConfigCommand()
-			require.NoError(t, cmd.Flags().Set("name", "proj"))
-			cmd.SetContext(ctx)
-			cmd.SetOut(stdout)
-			return cmd.RunE(cmd, []string{"test-id"})
-		}},
-		{"delete prompt", func(stderr *bytes.Buffer) error {
-			// The prompt goes to stderr; answering no deletes nothing.
-			cmd := newDeleteCommand()
-			cmd.SetContext(cmdio.InContext(ctx, cmdio.NewTestIOWith(strings.NewReader("n\n"), io.Discard, stderr, cmdio.TestOptions{PromptSupported: true})))
-			return cmd.RunE(cmd, []string{"test-id"})
-		}},
+		{
+			name: "status",
+			run: func(stdout *bytes.Buffer) error {
+				cmd := newStatusCommand()
+				cmd.SetContext(ctx)
+				cmd.SetOut(stdout)
+				return cmd.RunE(cmd, []string{"test-id"})
+			},
+		},
+		{
+			name: "list",
+			run: func(stdout *bytes.Buffer) error {
+				cmd := newListCommand()
+				cmd.SetContext(ctx)
+				cmd.SetOut(stdout)
+				return cmd.RunE(cmd, nil)
+			},
+		},
+		{
+			name: "config",
+			run: func(stdout *bytes.Buffer) error {
+				cmd := newConfigCommand()
+				require.NoError(t, cmd.Flags().Set("name", "proj"))
+				cmd.SetContext(ctx)
+				cmd.SetOut(stdout)
+				return cmd.RunE(cmd, []string{"test-id"})
+			},
+		},
+		{
+			name: "delete prompt",
+			run: func(stderr *bytes.Buffer) error {
+				// The prompt goes to stderr; answering no deletes nothing.
+				cmd := newDeleteCommand()
+				cmd.SetContext(cmdio.InContext(ctx, cmdio.NewTestIOWith(strings.NewReader("n\n"), io.Discard, stderr, cmdio.TestOptions{PromptSupported: true})))
+				return cmd.RunE(cmd, []string{"test-id"})
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
