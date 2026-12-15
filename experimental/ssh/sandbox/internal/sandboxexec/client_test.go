@@ -121,6 +121,12 @@ func TestClientRejectsPlaintext(t *testing.T) {
 
 func TestOutputRecoversFromLongOutputOnlyOutage(t *testing.T) {
 	t.Parallel()
+	// The outage ends after a number of attaches, not after a duration: on a slow
+	// runner, an attach can hit its 200ms lifetime before the handler counts it,
+	// and a duration then fits one counted attach fewer. The client backs off at
+	// least 250ms, 500ms, 1s, 2s and 2s between the failed attaches, so the outage
+	// lasts 5.75s or more.
+	const failedAttaches = 5
 	const outage = 5 * time.Second
 	started := sync.OnceValue(time.Now)
 	var attaches atomic.Int32
@@ -129,10 +135,11 @@ func TestOutputRecoversFromLongOutputOnlyOutage(t *testing.T) {
 		if err := stream.RecvMsg(request); err != nil {
 			return err
 		}
-		attaches.Add(1)
+		started()
+		attach := attaches.Add(1)
 		assert.Equal(t, "command-id", request.GetCommandId())
 		assert.Equal(t, int64(7), request.GetLastSequenceNumber())
-		if time.Since(started()) < outage {
+		if attach <= failedAttaches {
 			return status.Error(codes.Unavailable, "command output temporarily unavailable")
 		}
 		return stream.SendMsg(&sandboxexec.ExecuteCommandResponse{SequenceNumber: new(int64(8))})
@@ -141,7 +148,6 @@ func TestOutputRecoversFromLongOutputOnlyOutage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(8), response.GetSequenceNumber())
 	assert.GreaterOrEqual(t, time.Since(started()), outage)
-	assert.Greater(t, attaches.Load(), int32(5))
 	_, err = output.Recv()
 	require.ErrorIs(t, err, io.EOF)
 	assert.Equal(t, int32(1), starts.Load())
