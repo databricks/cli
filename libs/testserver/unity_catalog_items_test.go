@@ -571,6 +571,40 @@ func TestSchemasRejectATakenName(t *testing.T) {
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "schema", "main.other"))
 }
 
+func TestCatalogsCreateRejectsANameTakenInAnotherCase(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "taken", Comment: "first"})
+	require.NoError(t, err)
+
+	_, err = w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "Taken", Comment: "second"})
+	requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'Taken' already exists")
+
+	catalogs, err := w.Catalogs.ListAll(ctx, catalog.ListCatalogsRequest{})
+	require.NoError(t, err)
+	require.Len(t, catalogs, 1)
+	assert.Equal(t, "taken", catalogs[0].Name)
+	assert.Equal(t, "first", catalogs[0].Comment)
+}
+
+func TestSchemasCreateRejectsANameTakenInAnotherCase(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "taken", CatalogName: "MAIN", Comment: "first"})
+	require.NoError(t, err)
+
+	// UC matches the catalog in any case, and lowercases the schema name before it looks for a
+	// schema that holds it.
+	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "Taken", CatalogName: "main", Comment: "second"})
+	requireAlreadyExists(t, err, "SCHEMA_ALREADY_EXISTS", "Schema 'taken' already exists")
+
+	schemas, err := w.Schemas.ListAll(ctx, catalog.ListSchemasRequest{CatalogName: "main"})
+	require.NoError(t, err)
+	require.Len(t, schemas, 1)
+	assert.Equal(t, "MAIN.taken", schemas[0].FullName)
+	assert.Equal(t, "first", schemas[0].Comment)
+}
+
 func TestGrantsFollowTheirSchema(t *testing.T) {
 	w := newUCWorkspace(t)
 	ctx := t.Context()

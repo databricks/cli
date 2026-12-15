@@ -37,7 +37,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		}
 	}
 
-	if _, exists := s.Catalogs[createRequest.Name]; exists {
+	if s.catalogExists(createRequest.Name, "") {
 		return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", createRequest.Name)
 	}
 
@@ -121,13 +121,10 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
-		// UC lowercases the catalog names that the fake keeps as given, so a name is taken in
-		// any case, and names the catalog lowercased. A rename to the catalog's own name, in
-		// any case, takes no other catalog's name.
-		for key := range s.Catalogs {
-			if key != name && strings.EqualFold(key, updateRequest.NewName) {
-				return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
-			}
+		// UC names the catalog lowercased. A rename to the catalog's own name, in any case,
+		// takes no other catalog's name.
+		if s.catalogExists(updateRequest.NewName, name) {
+			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
 		}
 		existing.Name = updateRequest.NewName
 		existing.FullName = updateRequest.NewName
@@ -146,6 +143,18 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	return Response{
 		Body: existing,
 	}
+}
+
+// catalogExists reports whether a catalog other than the one under ownKey holds name in any
+// case, since UC lowercases the catalog names that the fake keeps as given. ownKey is the
+// key of the catalog being renamed, and empty for a create. The caller must hold the lock.
+func (s *FakeWorkspace) catalogExists(name, ownKey string) bool {
+	for key := range s.Catalogs {
+		if key != ownKey && strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // moveCatalogChildren mirrors UC, where the schemas, tables, volumes, functions, connections, registered models and secrets of a renamed catalog move with it.
