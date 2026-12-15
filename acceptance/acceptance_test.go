@@ -732,18 +732,30 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				}
 				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL)
 			} else {
-				// The variants that will run, so a plain variant is left out on Litebox only when
-				// its DMS=true sibling really runs in its place.
+				// Under selection.EnvVar, an invariant dir re-enabled by a
+				// specific config change runs only its matching variants.
+				variantSelected := func(envset []string) bool {
+					return !selectChanged || isSelectedVariant(changedTests, namedTests, dir, envset)
+				}
+				// variantSkipReason holds every per-variant gate, so that the variants the loop
+				// below runs and the ones the Litebox check counts as running are the same set.
+				variantSkipReason := func(envset []string) string {
+					if !variantSelected(envset) {
+						return "Not selected by " + selection.EnvVar
+					}
+					if reason := subset.skipReason(dir, envset); reason != "" {
+						return reason
+					}
+					return envFilterSkipReason(buildTestEnv(config.Env, envset), envFilters)
+				}
+				// A plain variant is left out on Litebox only when its DMS=true sibling really
+				// runs in its place.
 				runnable := slices.DeleteFunc(slices.Clone(expanded), func(envset []string) bool {
-					return (selectChanged && !isSelectedVariant(changedTests, namedTests, dir, envset)) ||
-						subset.skipReason(dir, envset) != "" ||
-						!selection.MatchesFilters(buildTestEnv(config.Env, envset), envFilters)
+					return variantSkipReason(envset) != ""
 				})
 				matched := false
 				for ind, envset := range expanded {
-					// Under selection.EnvVar, an invariant dir re-enabled by a
-					// specific config change runs only its matching variants.
-					if selectChanged && !isSelectedVariant(changedTests, namedTests, dir, envset) {
+					if !variantSelected(envset) {
 						continue
 					}
 					matched = true
@@ -752,10 +764,12 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						if runParallel {
 							t.Parallel()
 						}
-						if reason := subset.skipReason(dir, envset); reason != "" {
+						if reason := variantSkipReason(envset); reason != "" {
 							t.Skip(reason)
 						}
-						if liteboxConfigured && !Forcerun && hasDMSSibling(runnable, envset) {
+						// A -run that names a variant keeps it, as -forcerun does, since -run
+						// filters out the DMS=true sibling that runnable still lists.
+						if liteboxConfigured && !Forcerun && !hasRunFilter() && hasDMSSibling(runnable, envset) {
 							t.Skip("Disabled on Litebox, which runs the DMS=true variant of this test instead")
 						}
 						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL)
@@ -869,6 +883,9 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 	if liteboxConfigured {
 		if config.Litebox != nil && !*config.Litebox {
 			return "Disabled via Litebox setting in " + configPath
+		}
+		if config.Litebox == nil && isTruePtr(config.IsServicePrincipal) {
+			return "Disabled on Litebox, which has one fixed user identity, via IsServicePrincipal setting in " + configPath
 		}
 		// Litebox serves every test from one shared workspace, so it runs only the tests that are
 		// already written to run in a real one, unless a test opts in or out itself.
@@ -1320,10 +1337,17 @@ func truncateLines(s string, maxLines int) string {
 // share a key are alternatives, so INPUT_CONFIG=a together with INPUT_CONFIG=b runs both
 // variants rather than neither (see selection.MatchesFilters).
 func checkEnvFilters(t *testing.T, testEnv, envFilters []string) {
-	if !selection.MatchesFilters(testEnv, envFilters) {
-		t.Skipf("Skipping because test environment (%s) does not match filters (%s)",
-			strings.Join(testEnv, " "), strings.Join(envFilters, " "))
+	if reason := envFilterSkipReason(testEnv, envFilters); reason != "" {
+		t.Skip(reason)
 	}
+}
+
+func envFilterSkipReason(testEnv, envFilters []string) string {
+	if selection.MatchesFilters(testEnv, envFilters) {
+		return ""
+	}
+	return fmt.Sprintf("Skipping because test environment (%s) does not match filters (%s)",
+		strings.Join(testEnv, " "), strings.Join(envFilters, " "))
 }
 
 // envAliases are short EnvMatrix keys, expanded here into the variable the CLI reads. Every

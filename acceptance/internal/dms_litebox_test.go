@@ -1,0 +1,47 @@
+package internal
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func liteboxTestRequest(t *testing.T, method, url, body string) int {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer test-token")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	return resp.StatusCode
+}
+
+// Litebox holds only the folders, so it would accept a non-recursive delete of a folder whose
+// files live in testserver. The route must answer it from testserver without reaching Litebox.
+func TestRouteLiteboxNonRecursiveDeleteOfNonEmptyFolder(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	// The handler runs on the server's goroutine.
+	var forwarded atomic.Int32
+	routeLitebox(server, func(req testserver.Request) any {
+		forwarded.Add(1)
+		return testserver.Response{StatusCode: http.StatusOK, Body: map[string]string{}}
+	})
+
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/mkdirs", `{"path":"/dir"}`))
+	require.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace-files/import-file/dir/file.py?overwrite=true", "content"))
+	require.Equal(t, int32(1), forwarded.Load(), "mkdirs reaches Litebox")
+
+	deleteBody, err := json.Marshal(map[string]any{"path": "/dir", "recursive": false})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, liteboxTestRequest(t, http.MethodPost, server.URL+"/api/2.0/workspace/delete", string(deleteBody)))
+	assert.Equal(t, int32(1), forwarded.Load(), "the delete does not reach Litebox")
+	assert.Equal(t, http.StatusOK, liteboxTestRequest(t, http.MethodGet, server.URL+"/api/2.0/workspace/get-status?path=/dir/file.py", ""))
+}
