@@ -65,7 +65,9 @@ jobs:
     needs: changes
     if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.python == 'true') }}
     name: tests
-    runs-on: ubuntu-latest
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
 
     strategy:
       fail-fast: false
@@ -81,6 +83,9 @@ jobs:
 
       - name: Checkout repository and submodules
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup registry proxy
+        uses: ./.github/actions/setup-registry-proxy
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -100,7 +105,9 @@ jobs:
     needs: changes
     if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.python == 'true') }}
     name: lint
-    runs-on: ubuntu-latest
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
 
     steps:
       - name: Fail if change detection did not succeed
@@ -111,6 +118,9 @@ jobs:
 
       - name: Checkout repository and submodules
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup registry proxy
+        uses: ./.github/actions/setup-registry-proxy
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -129,7 +139,9 @@ jobs:
     needs: changes
     if: ${{ always() && (needs.changes.result != 'success' || needs.changes.outputs.python == 'true') }}
     name: docs
-    runs-on: ubuntu-latest
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
 
     steps:
       - name: Fail if change detection did not succeed
@@ -140,6 +152,9 @@ jobs:
 
       - name: Checkout repository and submodules
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup registry proxy
+        uses: ./.github/actions/setup-registry-proxy
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

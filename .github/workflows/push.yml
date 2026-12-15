@@ -32,7 +32,9 @@ jobs:
         run: gh cache delete --all --repo databricks/cli || true
 
   testmask:
-    runs-on: ubuntu-latest
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
     outputs:
       targets: ${{ steps.mask1.outputs.targets || steps.mask2.outputs.targets || steps.mask3.outputs.targets }}
     steps:
@@ -40,6 +42,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Setup registry proxy
+        uses: ./.github/actions/setup-registry-proxy
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -70,10 +75,54 @@ jobs:
           # Always run all tests
           echo "targets=[\"test\"]" >> $GITHUB_OUTPUT
 
+  # GitHub-hosted macOS runners cannot reach the registry proxy, so this job downloads
+  # the modules of every go.mod the macOS cells build, and they read them from its
+  # artifact.
+  go-modules:
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup registry proxy
+        uses: ./.github/actions/setup-registry-proxy
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # An empty module cache, so the artifact holds only what these go.mod files need.
+          cache: false
+
+      - name: Download Go modules
+        id: download
+        run: |
+          go mod download
+          go -C tools mod download
+          go -C tools/task mod download
+          echo "dir=$(go env GOMODCACHE)/cache/download" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Go modules
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-modules
+          path: ${{ steps.download.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 1
+          # Module zips are already compressed.
+          compression-level: 0
+
   test:
     needs:
       - cleanups
       - testmask
+      - go-modules
 
     # Only run if the target is in the list of targets from testmask
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test') }}
@@ -85,6 +134,8 @@ jobs:
         shell: bash
 
     permissions:
+      # Required by setup-jfrog (PyPI token exchange) on the macOS cells.
+      id-token: write
       contents: read
 
     env:
@@ -140,6 +191,7 @@ jobs:
         uses: ./.github/actions/setup-build-environment
         with:
           cache-key: test-${{ matrix.deployment.name }}
+          go-modules-artifact: ${{ matrix.os.name == 'macos' && 'go-modules' || '' }}
           # Coverage runs (below) build with -cover, so a cache they saved would lack the
           # plain objects every other Linux run needs; the nightly run saves it instead.
           save-cache: ${{ !(matrix.os.name == 'linux' && github.event_name == 'push') }}
@@ -256,6 +308,7 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - go-modules
 
     # Only run if the target is in the list of targets from testmask
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-aitools') }}
@@ -267,6 +320,8 @@ jobs:
         shell: bash
 
     permissions:
+      # Required by setup-jfrog (PyPI token exchange) on the macOS cells.
+      id-token: write
       contents: read
 
     strategy:
@@ -296,6 +351,7 @@ jobs:
         uses: ./.github/actions/setup-build-environment
         with:
           cache-key: test-exp-aitools
+          go-modules-artifact: ${{ matrix.os.name == 'macos' && 'go-modules' || '' }}
 
       - name: Run tests
         run: |
@@ -305,6 +361,7 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - go-modules
 
     # Only run if the target is in the list of targets from testmask
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-exp-ssh') }}
@@ -316,6 +373,8 @@ jobs:
         shell: bash
 
     permissions:
+      # Required by setup-jfrog (PyPI token exchange) on the macOS cells.
+      id-token: write
       contents: read
 
     env:
@@ -347,6 +406,7 @@ jobs:
         uses: ./.github/actions/setup-build-environment
         with:
           cache-key: test-exp-ssh
+          go-modules-artifact: ${{ matrix.os.name == 'macos' && 'go-modules' || '' }}
 
       # The ssh acceptance test drives a real sshd behind the tunnel; the runner
       # ships only the client. Install it on Linux (the OS the test is gated to);
@@ -363,6 +423,7 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - go-modules
 
     # Only run if the target is in the list of targets from testmask
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-pipelines') }}
@@ -374,6 +435,8 @@ jobs:
         shell: bash
 
     permissions:
+      # Required by setup-jfrog (PyPI token exchange) on the macOS cells.
+      id-token: write
       contents: read
 
     env:
@@ -405,6 +468,7 @@ jobs:
         uses: ./.github/actions/setup-build-environment
         with:
           cache-key: test-pipelines
+          go-modules-artifact: ${{ matrix.os.name == 'macos' && 'go-modules' || '' }}
 
       - name: Run tests
         run: |
@@ -414,6 +478,7 @@ jobs:
     needs:
       - cleanups
       - testmask
+      - go-modules
 
     # Only run if the target is in the list of targets from testmask
     if: ${{ contains(fromJSON(needs.testmask.outputs.targets), 'test-sandbox') }}
@@ -425,6 +490,8 @@ jobs:
         shell: bash
 
     permissions:
+      # Required by setup-jfrog (PyPI token exchange) on the macOS cells.
+      id-token: write
       contents: read
 
     env:
@@ -456,6 +523,7 @@ jobs:
         uses: ./.github/actions/setup-build-environment
         with:
           cache-key: test-sandbox
+          go-modules-artifact: ${{ matrix.os.name == 'macos' && 'go-modules' || '' }}
 
       - name: Run tests
         run: |
@@ -472,6 +540,8 @@ jobs:
   # Reference: https://github.com/orgs/community/discussions/25970
   test-result:
     needs:
+      # Its failure skips the test jobs, which this job would otherwise read as passing.
+      - go-modules
       - test
       - test-exp-aitools
       - test-exp-ssh
@@ -492,7 +562,9 @@ jobs:
 
   validate-generated:
     needs: cleanups
-    runs-on: ubuntu-latest
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
 
     permissions:
       contents: read

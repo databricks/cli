@@ -16,10 +16,15 @@ on:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on:
+      group: databricks-protected-runner-group-large
+      labels: linux-ubuntu-latest-large
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup registry proxy
+        uses: ./.github/actions/setup-registry-proxy
 
       - name: Test workflow automation
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
