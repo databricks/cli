@@ -28,13 +28,14 @@ musterr trace $CLI bundle deploy --select jobs.producer
 musterr trace $CLI bundle plan -o json
 
 # A plan saved by an older CLI, which did not check references to deleted resources, is
-# checked at deploy. Make one by planning without the reference and adding it back to the
+# checked at deploy, with and without --select. Make one by planning without the reference and adding it back to the
 # saved plan. (The plan JSON embeds remote state that differs between local and cloud, so
 # it is kept out of the recorded output.)
 cp databricks.yml databricks.yml.with-ref
 grep -v 'job_id: ${resources.jobs.producer.id}' databricks.yml | grep -v 'run_job_task:' | grep -v 'task_key: run_producer' | grep -v 'tasks: # REMOVE_CONSUMER' > databricks.yml.tmp && mv databricks.yml.tmp databricks.yml
 $CLI bundle plan -o json | jq '.plan["resources.jobs.consumer"].depends_on = [{"node": "resources.jobs.producer", "label": "${resources.jobs.producer.id}"}]' > plan.json
 mv databricks.yml.with-ref databricks.yml
+musterr trace $CLI bundle deploy --plan plan.json
 musterr trace $CLI bundle deploy --plan plan.json --select jobs.producer
 rm plan.json
 
