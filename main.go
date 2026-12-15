@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 
 	"github.com/databricks/cli/cmd"
 	"github.com/databricks/cli/cmd/aitools"
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/process"
+	"github.com/spf13/cobra"
 
 	// Registers a disk-cached HostMetadataResolver factory on the SDK so every
 	// *config.Config the CLI constructs reuses the cached /.well-known lookup.
@@ -26,15 +29,23 @@ func main() {
 		os.Setenv("DATABRICKS_CLI_PATH", arg0)
 	}
 
-	// cmd/root runs auto-install after a command but cannot import cmd/aitools,
-	// which imports it, and `auth login` asks about it but must not import
-	// another command group. It is wired here, not in a package init, for the
-	// same reason as DATABRICKS_CLI_PATH above.
-	autoinstall.Run = aitools.AutoInstall
-	autoinstall.AskAtLogin = aitools.AskAtLogin
-
+	// Wire the post-command auto-updater (which only main.go may construct, so
+	// in-process tests never run it) and the `auth login` question (so cmd/auth
+	// does not import cmd/aitools) as TreeOptions here.
 	ctx := context.Background()
-	err := cmd.New(ctx).Execute(ctx, os.Args[1:])
+	err := cmd.New(ctx,
+		root.WithAfterCommand(func(ctx context.Context, c *cobra.Command) os.Signal {
+			if aitools.IsAutoUpdateExempt(c) {
+				return nil
+			}
+			return installer.AutoUpdater{}.Run(ctx)
+		}),
+		root.WithAfterLogin(aitools.AskAtLogin),
+	).Execute(ctx, os.Args[1:])
+	if exit, ok := errors.AsType[*root.SignalExit](err); ok {
+		process.Raise(exit.Signal)
+		return
+	}
 	if err != nil {
 		os.Exit(root.ExitStatus(err))
 	}

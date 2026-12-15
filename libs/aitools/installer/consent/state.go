@@ -35,8 +35,8 @@ type State struct {
 	Attempts int `json:"attempts,omitempty"`
 
 	// LastAttempt is when the last of Attempts started. The next attempt
-	// waits until a delay after it has passed (see autoinstall.Decide). It
-	// is zero once LastVersion is settled, and when no install started (a
+	// waits until a delay after it has passed (see installer.AutoUpdater).
+	// It is zero once LastVersion is settled, and when no install started (a
 	// failed gate lookup uses up the attempts for the day without one).
 	LastAttempt time.Time `json:"last_attempt,omitzero"`
 
@@ -72,7 +72,7 @@ type State struct {
 
 	// Installing is set while auto-install makes a first install, and stays
 	// set when the install did not finish, including one that was refused
-	// the skills (see autoinstall.RecordUnfinished). The skills such an
+	// the skills (see installer.AutoUpdater). The skills such an
 	// install left have no install state, like the ones the user put there,
 	// so a later run uses it to finish the install instead of leaving the
 	// skills alone.
