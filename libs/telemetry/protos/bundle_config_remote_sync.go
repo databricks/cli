@@ -81,9 +81,11 @@ type BundleConfigRemoteSyncEvent struct {
 
 	// Number of fields that held a pure ${var.X} and take the new value as a
 	// literal: a string, bool or integer that matches neither that variable nor
-	// exactly one other, or any float, map or list, which are never restored. A
-	// list replaced whole is compared by position. Counted without --save too.
-	RefsReplacedWithLiteral int64 `json:"refs_replaced_with_literal,omitempty"`
+	// exactly one other, or any float, map or list, which are never restored.
+	// Elements of a replaced list are matched to the config's elements by index,
+	// so an element inserted remotely can shift which references are counted.
+	// Counted without --save too. Not omitempty: a zero is a measured count.
+	RefsReplacedWithLiteral int64 `json:"refs_replaced_with_literal"`
 
 	// Identity of the resource state this run read, so a selector that matched
 	// nothing can be attributed: a stale local cache, a different target's or
