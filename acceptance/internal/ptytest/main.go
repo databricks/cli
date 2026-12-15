@@ -19,9 +19,8 @@
 //
 // Each child inherits the environment, with TERM set from --term and COLUMNS and
 // LINES from the size, so the program sees that terminal, 256 colors by default.
-// The acceptance harness clears the agent, color, terminal and CI variables for
-// every test, not this binary. A test sets a variable with --env, which is
-// applied last, so --env NO_COLOR=1 sets color off. --env TERM=... replaces --term.
+// A test sets a variable with --env, which is applied last, so --env NO_COLOR=1
+// sets color off. --env TERM=... replaces --term.
 //
 // The report goes to stdout: one block per snapshot and the exit status. On a
 // failure, a block with the error, the screen and the raw output tail goes to
@@ -306,8 +305,6 @@ func (n *noteSink) Note(text string) error {
 // its size, then the --env values. The program sees the last value of a name, so
 // these replace the shell's, and --env replaces them. A resize changes the PTY,
 // not COLUMNS and LINES, so a program that prefers them sees the starting size.
-// The acceptance harness clears the variables that would make a golden depend on
-// the machine, so ptytest passes the rest through.
 func childEnvironment(environ []string, term string, cols, rows int, extra []string) []string {
 	env := append(slices.Clip(environ), "TERM="+term, "COLUMNS="+strconv.Itoa(cols), "LINES="+strconv.Itoa(rows))
 	return append(env, extra...)
