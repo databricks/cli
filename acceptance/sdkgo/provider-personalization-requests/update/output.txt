@@ -1,9 +1,8 @@
 
->>> [CLI] provider-personalization-requests update weather-listing [UUID][0] --reason Shared the full data set --json {"status": "FULFILLED", "share": {"name": "weather_share", "type": "FULL"}}
+>>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] --reason Shared the full data set --json {"status": "FULFILLED", "share": {"name": "forecast_share", "type": "FULL"}}
 {
   "request": {
     "consumer_region": {
-      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -12,12 +11,14 @@
       "last_name": "Lovelace"
     },
     "created_at": [UNIX_TIME_MILLIS][0],
-    "id": "[UUID][0]",
+    "id": "[UUID][1]",
     "intended_use": "Forecasting",
-    "listing_id": "weather-listing",
-    "metastore_id": "[UUID][1]",
+    "listing_id": "[UUID][0]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
     "share": {
-      "name": "weather_share",
+      "name": "forecast_share",
       "type": "FULL"
     },
     "status": "FULFILLED",
@@ -26,11 +27,10 @@
   }
 }
 
->>> [CLI] provider-personalization-requests update weather-listing [UUID][0] DENIED --reason Contract ended
+>>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] DENIED --reason Contract ended
 {
   "request": {
     "consumer_region": {
-      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -39,12 +39,14 @@
       "last_name": "Lovelace"
     },
     "created_at": [UNIX_TIME_MILLIS][0],
-    "id": "[UUID][0]",
+    "id": "[UUID][1]",
     "intended_use": "Forecasting",
-    "listing_id": "weather-listing",
-    "metastore_id": "[UUID][1]",
+    "listing_id": "[UUID][0]",
+    "listing_name": "Retail Sales Forecasts",
+    "metastore_id": "[UUID][2]",
+    "provider_id": "[UUID][3]",
     "share": {
-      "name": "weather_share",
+      "name": "forecast_share",
       "type": "FULL"
     },
     "status": "DENIED",

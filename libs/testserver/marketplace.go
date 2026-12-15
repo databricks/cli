@@ -11,8 +11,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/marketplace"
 )
 
-// The Marketplace provider and exchange APIs. The fake has no listings, so a listing ID
-// that a request names is not checked, and the listing's name stays empty.
+// The Marketplace provider and exchange APIs. An exchange's link to a listing doesn't check
+// the listing ID that it names, and the listing's name stays empty.
 
 // marketplaceAnalyticsDashboardTemplateVersion is the version of the template that a new
 // provider analytics dashboard is created from, which is also the latest version.
@@ -618,54 +618,8 @@ func (s *FakeWorkspace) MarketplaceAnalyticsDashboardUpdate(id string) Response 
 	return marketplaceInvalid("Provider analytics dashboard is already up to date")
 }
 
-// MarketplacePersonalizationRequestCreate is a consumer's request for a listing, which the
-// listing's provider then lists and answers. A consumer has at most one request for each
-// listing.
-func (s *FakeWorkspace) MarketplacePersonalizationRequestCreate(req Request, listingID string) Response {
-	var request marketplace.CreatePersonalizationRequest
-	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
-		return *errResponse
-	}
-
-	defer s.LockUnlock()()
-
-	consumer := userForToken(req.Token)
-	for _, existing := range s.MarketplacePersonalizationRequests {
-		// The contact's email is always the consumer's, since the request can't set it.
-		if existing.ListingId != listingID || existing.ContactInfo.Email != consumer.UserName {
-			continue
-		}
-		message := fmt.Sprintf("User %s has an outstanding request with status %s for listing %s", consumer.Id, existing.Status, listingID)
-		if existing.Status == marketplace.PersonalizationRequestStatusFulfilled {
-			message = fmt.Sprintf("User %s request for listing %s has already been fulfilled", consumer.Id, listingID)
-		}
-		return marketplaceError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", message)
-	}
-	now := req.nowMilli()
-	personalizationRequest := marketplace.PersonalizationRequest{
-		Id:          nextUUID(),
-		ListingId:   listingID,
-		Comment:     request.Comment,
-		IntendedUse: request.IntendedUse,
-		ContactInfo: &marketplace.ContactInfo{
-			FirstName: request.FirstName,
-			LastName:  request.LastName,
-			Company:   request.Company,
-			Email:     consumer.UserName,
-		},
-		RecipientType:    request.RecipientType,
-		IsFromLighthouse: request.IsFromLighthouse,
-		// The consumer's Unity Catalog metastore, which receives the share.
-		MetastoreId:    TestMetastore.MetastoreId,
-		ConsumerRegion: marketplace.RegionInfo{Cloud: "aws", Region: "us-west-2"},
-		Status:         marketplace.PersonalizationRequestStatusNew,
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-	s.MarketplacePersonalizationRequests[personalizationRequest.Id] = personalizationRequest
-	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}
-}
-
+// MarketplacePersonalizationRequestList lists the requests that consumers made
+// (MarketplacePersonalizationRequestsCreate) for the provider to answer.
 func (s *FakeWorkspace) MarketplacePersonalizationRequestList(req Request) Response {
 	defer s.LockUnlock()()
 
