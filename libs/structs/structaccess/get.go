@@ -362,7 +362,7 @@ func forceSendFields(owner reflect.Value) reflect.Value {
 }
 
 // forceSendFieldsIndexCache memoizes lookupForceSendFieldsIndex per struct type, for the same
-// reason as structFieldCache: every field access checks its owner's ForceSendFields.
+// reason as structFieldsCache: every field access checks its owner's ForceSendFields.
 var forceSendFieldsIndexCache sync.Map // reflect.Type -> int
 
 func cachedForceSendFieldsIndex(t reflect.Type) int {
