@@ -460,7 +460,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 				log.Warnf(ctx, "Could not drop the --skills-only choice for %s: %v", strings.Join(failed, ", "), err)
 			}
 		}
-		if len(records) > 0 && skillsErr != nil && HasUntrackedSkills(ctx, opts.Scope) {
+		if len(records) > 0 && skillsErr != nil && hasUntrackedSkills(ctx, opts.Scope) {
 			// Skills with no state file are on disk (an install that predates
 			// state tracking, or an interrupted first install). A state file
 			// holding only these plugins would hide those skills from update and

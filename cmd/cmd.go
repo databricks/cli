@@ -81,8 +81,8 @@ func workspaceSpec(spec root.CommandSpec) root.CommandSpec {
 }
 
 // New returns the CLI's command tree.
-func New(ctx context.Context) *root.Tree {
-	cli := root.NewTree(ctx)
+func New(ctx context.Context, opts ...root.TreeOption) *root.Tree {
+	cli := root.NewTree(ctx, opts...)
 	cli.Add(topLevelSpecs()...)
 	if skills.Enabled(ctx) {
 		cli.Add(skillscmd.Spec)

@@ -296,7 +296,7 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		// that cannot get the skill stays a logged warning: install, which
 		// reinstalls a skill for every agent that is missing it (see
 		// allAgentsHaveSkill), is the fix, and auto-install retries its first
-		// install with it (see planTools in cmd/aitools).
+		// install with it (see PlanGlobal).
 		records, _, err := installSkillForAgents(ctx, change.Name, meta, targetAgents, params)
 		if err != nil {
 			return nil, err
@@ -375,13 +375,13 @@ func buildUpdateSkillSet(state *InstallState, manifest *Manifest, opts UpdateOpt
 	return skillSet
 }
 
-// HasUntrackedSkills reports whether the global scope has skills on disk but no
+// hasUntrackedSkills reports whether the global scope has skills on disk but no
 // state file: from an install that predates state tracking, or from a first
 // install that failed before it saved state. Only the global scope is checked,
 // so a first project install interrupted the same way is not detected. A state
 // file that can't be read counts as no: the caller's next state load reports
 // that error itself.
-func HasUntrackedSkills(ctx context.Context, cliScope string) bool {
+func hasUntrackedSkills(ctx context.Context, cliScope string) bool {
 	if cliScope != ScopeGlobal {
 		return false
 	}
