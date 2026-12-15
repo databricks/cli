@@ -3,13 +3,16 @@
 {
   "permission_levels": [
     {
-      "permission_level": "CAN_ATTACH_TO"
+      "permission_level": "CAN_MANAGE"
     },
     {
       "permission_level": "CAN_RESTART"
     },
     {
-      "permission_level": "CAN_MANAGE"
+      "permission_level": "CAN_ATTACH_TO"
+    },
+    {
+      "permission_level": "CAN_VIEW"
     }
   ]
 }
@@ -17,6 +20,9 @@
 >>> [CLI] permissions get-permission-levels authorization tokens
 {
   "permission_levels": [
+    {
+      "permission_level": "CAN_MANAGE"
+    },
     {
       "permission_level": "CAN_USE"
     }

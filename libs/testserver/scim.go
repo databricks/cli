@@ -154,6 +154,13 @@ func (s *FakeWorkspace) SCIMList(resourceType string, req Request) Response {
 		if !ok {
 			return scimError(http.StatusBadRequest, "invalidFilter", "Bad filter.")
 		}
+		// A sub-attribute or a multi-valued one would match nothing here, which a golden
+		// would show as the API's answer.
+		if strings.ContainsAny(attribute, ".[") || slices.ContainsFunc(matches, func(resource scimResource) bool {
+			return !isSCIMScalar(resource[attribute])
+		}) {
+			return scimError(http.StatusBadRequest, "invalidFilter", "Filter is not modeled by the test server: "+filter)
+		}
 		matches = slices.DeleteFunc(matches, func(resource scimResource) bool {
 			return !scimAttributeEquals(resource, attribute, value)
 		})
@@ -219,6 +226,16 @@ func parseSCIMEqualityFilter(filter string) (string, string, bool) {
 		return attribute, unquoted, closed
 	}
 	return attribute, value, value != ""
+}
+
+// isSCIMScalar reports whether an attribute's value is missing or a single value that an eq
+// filter can compare.
+func isSCIMScalar(value any) bool {
+	switch value.(type) {
+	case nil, string, bool, json.Number:
+		return true
+	}
+	return false
 }
 
 // scimAttributeEquals reports whether a string, number or boolean attribute has the
@@ -334,8 +351,11 @@ func applySCIMPatchOperation(resource scimResource, operation scimPatchOperation
 		return nil
 	case "remove":
 		attribute, filter, hasFilter := strings.Cut(operation.Path, "[")
-		if attribute == "" || strings.Contains(attribute, ".") {
+		if attribute == "" {
 			return scimBadRequest("noTarget", "A remove operation needs a path.")
+		}
+		if strings.Contains(attribute, ".") {
+			return scimBadRequest("invalidPath", "Path is not modeled by the test server: "+operation.Path)
 		}
 		if !hasFilter {
 			delete(resource, attribute)
