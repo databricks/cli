@@ -421,18 +421,23 @@ func TestGrantsFollowTheirCatalog(t *testing.T) {
 	require.NoError(t, err)
 	grantSelect(t, w, "catalog", "mycatalog")
 	grantSelect(t, w, "schema", "mycatalog.s")
+	// An external location has no parent, even when its name starts with the catalog's.
+	grantSelect(t, w, "external_location", "mycatalog.loc")
+	grantSelect(t, w, "external_location", "renamed.loc")
 
 	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "mycatalog", NewName: "renamed"})
 	require.NoError(t, err)
 	assert.Len(t, securableGrants(t, w, "catalog", "renamed"), 1)
 	assert.Len(t, securableGrants(t, w, "schema", "renamed.s"), 1)
 	assert.Empty(t, securableGrants(t, w, "catalog", "mycatalog"))
+	assert.Len(t, securableGrants(t, w, "external_location", "mycatalog.loc"), 1)
 
 	require.NoError(t, w.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{Name: "renamed", Force: true}))
 	_, err = w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "renamed"})
 	require.NoError(t, err)
 	assert.Empty(t, securableGrants(t, w, "catalog", "renamed"))
 	assert.Empty(t, securableGrants(t, w, "schema", "renamed.s"))
+	assert.Len(t, securableGrants(t, w, "external_location", "renamed.loc"), 1)
 }
 
 func TestConnectionsRenameKeepsGrants(t *testing.T) {

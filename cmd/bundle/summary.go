@@ -21,16 +21,24 @@ Useful after deployment to see what was created and where to find it.`,
 
 	var forcePull bool
 	var includeLocations bool
+	var includeReferences bool
 	cmd.Flags().BoolVar(&forcePull, "force-pull", false, "Skip local cache and load the state from the remote workspace")
 	cmd.Flags().BoolVar(&includeLocations, "include-locations", false, "Include location information in the output")
 	cmd.Flags().MarkHidden("include-locations")
+	cmd.Flags().BoolVar(&includeReferences, "include-references", false, "Include information about ${...} references in the JSON output")
+	cmd.Flags().MarkHidden("include-references")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := checkIncludeReferences(cmd, includeReferences); err != nil {
+			return err
+		}
+
 		b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
-			ReadState:        true,
-			AlwaysPull:       forcePull,
-			IncludeLocations: includeLocations,
-			InitIDs:          true,
+			ReadState:         true,
+			AlwaysPull:        forcePull,
+			IncludeLocations:  includeLocations,
+			IncludeReferences: includeReferences,
+			InitIDs:           true,
 			// Let users inspect a bundle that pins the removed Terraform engine, or one
 			// with a "*" resource key (its ID is needed to bind it again under a new key).
 			InitFunc: func(b *bundle.Bundle) {

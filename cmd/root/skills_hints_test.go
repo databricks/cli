@@ -41,9 +41,8 @@ func TestExecuteSkillHintsOncePerRun(t *testing.T) {
 	assert.True(t, after, "a cache refresh during the command changed skills hints for that run")
 }
 
-// A command run without execute has no deferred-hint slot. Its skills hint prints
-// when the command starts, instead of being dropped.
-func TestStartAgentHintWithoutSlotPrintsTheSkillsHint(t *testing.T) {
+// A command run without execute has no deferred-hint slot and still prints the install hint.
+func TestStartAgentHintWithoutSlotPrintsInstallHint(t *testing.T) {
 	testutil.SetAgentEnv(t, "CLAUDECODE", "1")
 	dir := t.TempDir()
 	const manifest = `{"version": "0.0.1", "skills": {"demo": {"version": "0.0.1", "description": "A skill for tests.", "files": ["SKILL.md"], "commands": ["clusters"]}}}`
@@ -51,6 +50,7 @@ func TestStartAgentHintWithoutSlotPrintsTheSkillsHint(t *testing.T) {
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS_CONTEXTUAL", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", dir)
 	ctx = env.WithUserHomeDir(ctx, t.TempDir())
 	ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
@@ -58,5 +58,6 @@ func TestStartAgentHintWithoutSlotPrintsTheSkillsHint(t *testing.T) {
 	cmd := &cobra.Command{Use: "clusters"}
 	(&cobra.Command{Use: "databricks"}).AddCommand(cmd)
 	startAgentHint(ctx, cmd, nil)
-	assert.Contains(t, stderr.String(), "databricks skills read demo")
+	assert.Contains(t, stderr.String(), "databricks aitools install")
+	assert.NotContains(t, stderr.String(), "databricks skills read demo")
 }

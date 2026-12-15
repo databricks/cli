@@ -4,3 +4,6 @@ trace $CLI grants update catalog main --json '{"changes": [{"principal": "someon
 
 title "Recorded requests"
 trace print_requests.py --get //unity-catalog/permissions
+
+title "The grants after the updates"
+trace $CLI grants get catalog main | grants_fields

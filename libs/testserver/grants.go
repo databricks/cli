@@ -35,7 +35,26 @@ func (s *FakeWorkspace) moveGrants(securableType, oldFullName, newFullName strin
 	}
 }
 
-// moveGrantsUnder re-keys the grants of the securables whose full name starts with
+// childSecurableTypes are the grant securable types of the items that a catalog's or
+// schema's rename or forced delete moves or deletes. The other types, such as external
+// locations, have no parent, even when their name holds a period.
+var childSecurableTypes = map[string]bool{
+	"SCHEMA":     true,
+	"TABLE":      true,
+	"VOLUME":     true,
+	"FUNCTION":   true,
+	"CONNECTION": true,
+	"SECRET":     true,
+}
+
+// childGrantUnder reports whether a grants key belongs to a child securable whose
+// lowercased full name starts with prefix, and returns its type and full name.
+func childGrantUnder(key, prefix string) (string, string, bool) {
+	securableType, fullName, _ := strings.Cut(key, ":")
+	return securableType, fullName, childSecurableTypes[securableType] && strings.HasPrefix(fullName, prefix)
+}
+
+// moveGrantsUnder re-keys the grants of the child securables whose full name starts with
 // oldPrefix, such as "main." for a catalog's children, to newPrefix, as UC keeps them when
 // it renames their parent. The caller must hold the lock.
 func (s *FakeWorkspace) moveGrantsUnder(oldPrefix, newPrefix string) {
@@ -43,8 +62,7 @@ func (s *FakeWorkspace) moveGrantsUnder(oldPrefix, newPrefix string) {
 	// Collect the keys first: a rename that only changes case maps a key onto itself, which
 	// a range over the map could then visit again.
 	for _, key := range slices.Collect(maps.Keys(s.Grants)) {
-		securableType, fullName, _ := strings.Cut(key, ":")
-		if strings.HasPrefix(fullName, oldPrefix) {
+		if securableType, fullName, ok := childGrantUnder(key, oldPrefix); ok {
 			grants := s.Grants[key]
 			delete(s.Grants, key)
 			s.Grants[grantsKey(securableType, newPrefix+fullName[len(oldPrefix):])] = grants
@@ -52,13 +70,12 @@ func (s *FakeWorkspace) moveGrantsUnder(oldPrefix, newPrefix string) {
 	}
 }
 
-// deleteGrantsUnder deletes the grants of the securables whose full name starts with
+// deleteGrantsUnder deletes the grants of the child securables whose full name starts with
 // prefix, as moveGrantsUnder matches them, since UC drops them with their parent. The
 // caller must hold the lock.
 func (s *FakeWorkspace) deleteGrantsUnder(prefix string) {
 	for key := range s.Grants {
-		_, fullName, _ := strings.Cut(key, ":")
-		if strings.HasPrefix(fullName, strings.ToLower(prefix)) {
+		if _, _, ok := childGrantUnder(key, strings.ToLower(prefix)); ok {
 			delete(s.Grants, key)
 		}
 	}
