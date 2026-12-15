@@ -1396,10 +1396,10 @@ func AddDefaultHandlers(server *Server) {
 		return MarketplaceProvidersGet(req.Vars["id"])
 	})
 	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/fulfillments", func(req Request) any {
-		return MarketplaceFulfillmentsList(req, req.Vars["listing_id"])
+		return req.Workspace.MarketplaceFulfillmentsList(req, req.Vars["listing_id"])
 	})
 	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/content", func(req Request) any {
-		return MarketplaceListingContentGet(req, req.Vars["listing_id"])
+		return req.Workspace.MarketplaceListingContentGet(req, req.Vars["listing_id"])
 	})
 	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
 		return req.Workspace.MarketplaceInstallationsCreate(req, req.Vars["listing_id"])
@@ -1424,6 +1424,35 @@ func AddDefaultHandlers(server *Server) {
 	})
 	server.Handle("GET", marketplaceConsumer+"/personalization-requests", func(req Request) any {
 		return req.Workspace.MarketplacePersonalizationRequestsList(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingList(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings:batchGet", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingBatchGet(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingGet(req.Vars["id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/search-listings", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingSearch(req)
+	})
+
+	// Marketplace listings, as their provider sees them:
+	server.Handle("POST", "/api/2.0/marketplace-provider/listing", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/listings", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingGet(req.Vars["id"])
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-provider/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingDelete(req.Vars["id"])
 	})
 
 	// SQL Statement Execution lifecycle. Tests program these by registering
