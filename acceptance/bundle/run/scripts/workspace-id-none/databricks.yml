@@ -1,0 +1,6 @@
+bundle:
+  name: test-bundle
+
+scripts:
+  print_workspace_id:
+    content: echo "workspace_id=$DATABRICKS_WORKSPACE_ID"

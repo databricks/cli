@@ -1,0 +1,7 @@
+# The CLI clears the "none" sentinel from its own client, but a child process gets it back, so
+# the child's SDK does not back-fill workspace_id from host metadata.
+export DATABRICKS_WORKSPACE_ID=none
+
+trace $CLI bundle run print_workspace_id
+
+trace $CLI bundle run -- sh -c 'echo "workspace_id=$DATABRICKS_WORKSPACE_ID"'

@@ -21,6 +21,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/execv"
 	"github.com/databricks/cli/libs/flags"
@@ -279,6 +280,9 @@ Example usage:
 
 func scriptEnv(cmd *cobra.Command, b *bundle.Bundle) []string {
 	out := auth.ProcessEnv(cmdctx.ConfigUsed(cmd.Context()))
+	if b.WorkspaceIDNone() {
+		out = append(out, bundle.WorkspaceIDEnvVar+"="+profile.WorkspaceIDNone)
+	}
 
 	// If user has specified a target, pass it to the child command.
 	//

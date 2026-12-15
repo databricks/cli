@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
@@ -227,6 +228,48 @@ func TestWorkspaceClientHostAndProfileOverridesAuthEnv(t *testing.T) {
 	assert.Equal(t, "tst", client.Config.Profile)
 	assert.Equal(t, "https://tst.cloud.databricks.test", client.Config.Host)
 	assert.Equal(t, "tst-token", client.Config.Token)
+}
+
+func TestWorkspaceClientClearsWorkspaceIDNone(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		workspaceID     string
+		wantID          string
+		workspaceIDNone bool
+	}{
+		{
+			name:            "none sentinel",
+			workspaceID:     profile.WorkspaceIDNone,
+			workspaceIDNone: true,
+		},
+		{
+			name:        "workspace ID",
+			workspaceID: "1234567890",
+			wantID:      "1234567890",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupWorkspaceTest(t)
+
+			err := databrickscfg.SaveToProfile(t.Context(), &config.Config{
+				Profile:     "tst",
+				Host:        "https://tst.cloud.databricks.test",
+				Token:       "tst-token",
+				WorkspaceID: tc.workspaceID,
+			})
+			require.NoError(t, err)
+
+			w := Workspace{Profile: "tst"}
+			client, err := w.Client(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantID, client.Config.WorkspaceID)
+
+			client, workspaceIDNone, err := w.ClientAndWorkspaceIDNone(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantID, client.Config.WorkspaceID)
+			assert.Equal(t, tc.workspaceIDNone, workspaceIDNone)
+		})
+	}
 }
 
 func TestWorkspaceConfigHTTPTimeout(t *testing.T) {

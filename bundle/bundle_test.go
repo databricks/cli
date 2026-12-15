@@ -8,6 +8,8 @@ import (
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/env"
+	"github.com/databricks/cli/internal/testutil"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
@@ -202,6 +204,40 @@ func TestClearWorkspaceClient(t *testing.T) {
 	require.Error(t, err2)
 	assert.Contains(t, err2.Error(), "profile-B", "expected re-execution to pick up new profile")
 	assert.NotContains(t, err2.Error(), "profile-A", "stale cached error should not appear")
+}
+
+func TestAuthEnvKeepsWorkspaceIDNone(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		workspaceID string
+	}{
+		{
+			name:        "none sentinel",
+			workspaceID: profile.WorkspaceIDNone,
+		},
+		{
+			name:        "workspace ID",
+			workspaceID: "1234567890",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.CleanupEnvironment(t)
+			t.Setenv("DATABRICKS_HOST", "https://tst.cloud.databricks.test")
+			t.Setenv("DATABRICKS_TOKEN", "token")
+			t.Setenv("DATABRICKS_WORKSPACE_ID", tc.workspaceID)
+
+			b := &Bundle{}
+			w, err := b.WorkspaceClientE(t.Context())
+			require.NoError(t, err)
+			assert.NotEqual(t, profile.WorkspaceIDNone, w.Config.WorkspaceID)
+
+			// The child's SDK would back-fill an unset workspace_id from host metadata, which
+			// "none" prevents.
+			env, err := b.AuthEnv(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.workspaceID, env["DATABRICKS_WORKSPACE_ID"])
+		})
+	}
 }
 
 func TestBundleSyncMode(t *testing.T) {

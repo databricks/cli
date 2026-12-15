@@ -202,6 +202,13 @@ func (w *Workspace) NormalizeHostURL() {
 }
 
 func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, error) {
+	client, _, err := w.ClientAndWorkspaceIDNone(ctx)
+	return client, err
+}
+
+// ClientAndWorkspaceIDNone is Client, and also reports whether the resolved workspace_id was the
+// CLI-only "none" sentinel, which the client's config no longer holds.
+func (w *Workspace) ClientAndWorkspaceIDNone(ctx context.Context) (*databricks.WorkspaceClient, bool, error) {
 	// Extract query parameters (?o=, ?a=) from the host URL before building
 	// the SDK config. This ensures workspace_id and account_id are available
 	// for profile resolution during EnsureResolved().
@@ -236,7 +243,7 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	// we need to verify that a profile, if loaded, matches the host configured in the bundle.
 	err := cfg.EnsureResolved()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	// Now that the configuration is resolved, we can verify that the host in the bundle configuration
@@ -244,7 +251,7 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	if w.Host != "" && w.Profile != "" {
 		err := databrickscfg.ValidateConfigAndProfileHost(cfg, w.Profile)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
 
@@ -253,5 +260,9 @@ func (w *Workspace) Client(ctx context.Context) (*databricks.WorkspaceClient, er
 	cfg.HTTPTransport = httptransport.HealthChecked(cfg.InsecureSkipVerify)
 	httptransport.RetryReads(cfg)
 
-	return databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+	client, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+	if err != nil {
+		return nil, false, err
+	}
+	return client, auth.StripWorkspaceIDNone(client.Config), nil
 }

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -11,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+const checkEnrollmentsPath = "/api/2.0/bundle/enrollments:check"
 
 func enrollmentsClient(t *testing.T, server *testserver.Server) *databricks.WorkspaceClient {
 	t.Helper()
@@ -65,6 +68,8 @@ func checkEnrollmentsWorkspaceIDHeader(t *testing.T, workspaceID string) []strin
 
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: workspaceID})
 	require.NoError(t, err)
+	// The CLI's client constructors, such as the bundle's Workspace.Client, clear "none".
+	auth.StripWorkspaceIDNone(w.Config)
 	got, err := CheckEnrollments(t.Context(), w, FeatureRecordHistoryAuto)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{FeatureRecordHistoryAuto: true}, got)
