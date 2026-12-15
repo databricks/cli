@@ -610,10 +610,9 @@ func TestPlanReasons(t *testing.T) {
 			classic: "sdk-go's method createWidget is unexported",
 		},
 		{
-			name:   "a waiter",
-			change: func(_ *modularPlanner, m *MethodJSON) { m.Wait = &WaitJSON{} },
-			classic: "the command waits for a state, " +
-				"which the modular path doesn't do yet",
+			name:    "a wait that sdk-go's method doesn't have",
+			change:  func(_ *modularPlanner, m *MethodJSON) { m.Wait = &WaitJSON{} },
+			classic: "the command waits for a state, which sdk-go's method doesn't",
 		},
 		{
 			name: "a request field that sdk-go lacks",
