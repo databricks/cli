@@ -153,15 +153,10 @@ func status(code int) func(engineRequest) bool {
 	return func(r engineRequest) bool { return r.status == code }
 }
 
-// largeFile is over the 50 MiB at which the engine downloads in parallel
-// ranges and uploads in parts.
-func largeFile() []byte {
-	return bytes.Repeat([]byte("0123456789abcdef"), (60<<20)/16+3)
-}
-
-// distinctLargeFile is a file as large as largeFile with no repeating pattern,
-// different for each seed, so a download that serves another file, or a range
-// from the wrong offset, doesn't compare equal.
+// distinctLargeFile is a file over the 50 MiB at which the engine downloads in
+// parallel ranges and uploads in parts. It has no repeating pattern and differs
+// for each seed, so a download that serves another file, or a range or part
+// stored at the wrong offset, doesn't compare equal.
 func distinctLargeFile(seed byte) []byte {
 	data := make([]byte, (60<<20)+48)
 	_, _ = rand.NewChaCha8([32]byte{seed}).Read(data)
@@ -415,7 +410,7 @@ func TestEngineDownloadsManyFilesAtOnce(t *testing.T) {
 // An upload in parts sends no credentials to storage.
 func TestEngineUploadSendsNoCredentialsToStorage(t *testing.T) {
 	f := newEngineFixture(t)
-	data := largeFile()
+	data := distinctLargeFile(0)
 
 	_, err := f.fc.Upload(t.Context(), downloadDir+"/big", bytes.NewReader(data))
 	require.NoError(t, err)
