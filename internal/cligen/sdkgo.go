@@ -46,12 +46,19 @@ type climodMethod struct {
 
 	Pagination           *climodPagination `json:"pagination,omitempty"`
 	LongRunningOperation *climodOperation  `json:"long_running_operation,omitempty"`
-	Wait                 json.RawMessage   `json:"wait,omitempty"`
+	Wait                 *climodWaiter     `json:"wait,omitempty"`
 }
 
 type climodPagination struct {
 	Iterator string `json:"iterator"`
 	Item     string `json:"item"`
+}
+
+// climodWaiter is the waiter that a method of sdk-go returns, which polls another method
+// until its object reaches a state.
+type climodWaiter struct {
+	// Result is the climod key of the polled object, or "" when the waiter returns none.
+	Result string `json:"result,omitempty"`
 }
 
 // climodOperation is the long-running operation that a method starts. Result is the climod
@@ -131,6 +138,38 @@ type ModularPlan struct {
 	// prompt lists names; each is nil for a command without one.
 	List   *ListPlan
 	Prompt *PromptPlan
+
+	// Wait is how a command that waits for a state polls its object, or nil.
+	Wait *WaitPlan
+}
+
+// WaitPlan is how a command polls the object of its wait through sdk-go, as its classic
+// waiter does. planWait plans only a command whose start response is empty, since sdk-go's
+// waiter doesn't return it, so --no-wait prints nothing.
+type WaitPlan struct {
+	// Poll is the sdk-go method that gets the object, whose response is Object, the
+	// object's climod key. Bindings are the fields of Poll's request that the command's
+	// request sets.
+	Poll     *climodMethod
+	Object   string
+	Bindings []WaitBinding
+
+	// Success and Failure are the wire values of the states that end the wait.
+	Success []string
+	Failure []string
+
+	// Status and Message are the climod fields along the path from the object to its
+	// state and to its status message. Message is nil when the classic waiter has no status
+	// message.
+	Status  []*sdkgo.Field
+	Message []*sdkgo.Field
+}
+
+// WaitBinding is a field of the poll's request that a field of the command's request, of
+// the same Go type, sets.
+type WaitBinding struct {
+	Poll    *sdkgo.Field
+	Request *sdkgo.Field
 }
 
 // FieldPlan is a scalar field of an sdk-go request that an input sets.
@@ -372,8 +411,6 @@ func (p *modularPlanner) planCall(
 		return nil, reason
 	}
 	switch {
-	case m.Wait != nil || cm.Wait != nil:
-		return nil, "the command waits for a state, which the modular path doesn't do yet"
 	case m.IsResponseByteStream:
 		return nil, "the response is a byte stream"
 	case !cm.RequestJSON:
@@ -498,7 +535,115 @@ func (p *modularPlanner) planCall(
 			plan.List = list
 		}
 	}
+
+	wait, reason := p.planWait(pkg, m, cm)
+	if reason != "" {
+		return nil, reason
+	}
+	plan.Wait = wait
 	return plan, ""
+}
+
+// planWait returns how command m of the classic package pkg polls the object of its wait
+// through sdk-go's method cm, nil for a command that doesn't wait, or why it can't.
+//
+// cli.json doesn't give the states that fail a wait or the fields of its poll's request
+// yet, so a wait that passes every other check stops at the last one.
+func (p *modularPlanner) planWait(
+	pkg string, m *MethodJSON, cm *climodMethod,
+) (*WaitPlan, classicOnly) {
+	w := m.Wait
+	switch {
+	case w == nil && cm.Wait == nil:
+		return nil, ""
+	case w == nil:
+		return nil, "sdk-go's method waits for a state, which the command doesn't"
+	case cm.Wait == nil:
+		return nil, "the command waits for a state, which sdk-go's method doesn't"
+	case cm.Wait.Result == "":
+		return nil, "sdk-go's waiter returns no object"
+	}
+	object := cm.Wait.Result
+	classicKey := pkg + "." + w.Poll.Response.PascalName
+	if reason := p.missing("polled object", classicKey, object); reason != "" {
+		return nil, reason
+	}
+	status, reason := p.waitPath("status", object, w.StatusPath)
+	if reason != "" {
+		return nil, reason
+	}
+	if reason := p.waitStates(status[len(status)-1], w.Success); reason != "" {
+		return nil, reason
+	}
+	if len(w.MessagePath) > 0 {
+		message, reason := p.waitPath("status message", object, w.MessagePath)
+		if reason != "" {
+			return nil, reason
+		}
+		// A classic waiter shows no status message while the message at the head of a
+		// longer path is unset, which sdk-go tells apart from an empty one only for a
+		// message it holds by pointer.
+		if head := message[0]; len(message) > 1 && !head.Pointer {
+			return nil, classicOnlyf(
+				"the wait's status message reads through %s, which sdk-go holds by value",
+				head.Go)
+		}
+	}
+	if m.Response != nil && !m.Response.IsEmptyResponse {
+		return nil, "sdk-go's waiter doesn't return the start response, which --no-wait prints"
+	}
+	return nil, "cli.json gives no failure states or poll binding for the wait"
+}
+
+// waitPath returns the climod fields along path, cli_v1's Go names of the fields from the
+// polled object schema to the string that holds the wait's kind of value, or why sdk-go's
+// schemas don't hold them.
+func (p *modularPlanner) waitPath(
+	kind, schema string, path []*FieldRef,
+) ([]*sdkgo.Field, classicOnly) {
+	var fields []*sdkgo.Field
+	for i, ref := range path {
+		f := p.fieldByGo(schema, ref.PascalName)
+		if f == nil || f.OneofVariant != "" {
+			return nil, classicOnlyf("the wait's %s field %s isn't a field of sdk-go's %s",
+				kind, ref.PascalName, schema)
+		}
+		fields = append(fields, f)
+		if i == len(path)-1 {
+			break
+		}
+		if f.Type != sdkgo.JSONTypeObject || f.Ref == "" {
+			return nil, classicOnlyf(
+				"the wait reads its %s through %s, which is %s in sdk-go",
+				kind, ref.PascalName, describe(f))
+		}
+		schema = f.Ref
+	}
+	if last := fields[len(fields)-1]; last.Type != sdkgo.JSONTypeString {
+		return nil, classicOnlyf("the wait's %s field %s is %s in sdk-go",
+			kind, last.Go, describe(last))
+	}
+	return fields, ""
+}
+
+// waitStates returns why sdk-go's status field f can't hold each of states, or "".
+func (p *modularPlanner) waitStates(f *sdkgo.Field, states []*EnumEntryJSON) classicOnly {
+	if f.Enum == "" {
+		return ""
+	}
+	e := p.climod.Enums[f.Enum]
+	if e == nil {
+		return classicOnlyf("climod has no enum %s for the wait's status", f.Enum)
+	}
+	for _, s := range states {
+		if !slices.ContainsFunc(e.Values, func(v sdkgo.EnumValue) bool {
+			return v.Wire == s.Content
+		}) {
+			return classicOnlyf("the wait's state %s isn't a value of sdk-go's %s",
+				s.Content, f.Enum)
+		}
+	}
+	return ""
 }
 
 // planFlag returns how flag f sets its field fp.
@@ -769,6 +914,20 @@ func (p *modularPlanner) field(schema, name string) *sdkgo.Field {
 		return nil
 	}
 	return s.Fields[name]
+}
+
+// fieldByGo returns the field of climod's schema whose Go name is goName, or nil.
+func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
+	s := p.climod.Schemas[schema]
+	if s == nil {
+		return nil
+	}
+	for _, f := range s.Fields {
+		if f.Go == goName {
+			return f
+		}
+	}
+	return nil
 }
 
 // missing returns why the fields of the classic schema classicKey, and of the messages
