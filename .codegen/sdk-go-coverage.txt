@@ -303,7 +303,7 @@ ai-search get-endpoint: modular
 ai-search get-index: modular
 ai-search list-endpoints: modular
 ai-search list-indexes: modular
-ai-search query-index: classic-only: request field score_threshold has type float64 in the classic SDK and float32 in sdk-go
+ai-search query-index: classic-only: request field score_threshold is a float32 in sdk-go, which rounds or refuses some values that the classic float64 keeps, such as 0.30000001 and 1e39
 ai-search remove-data: modular
 ai-search scan-index: modular
 ai-search sync-index: modular
