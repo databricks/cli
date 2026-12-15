@@ -37,12 +37,12 @@ type TestConfig struct {
 	// If absent, default to true.
 	GOOS map[string]bool
 
-	// Every test runs locally against the fake server in libs/testserver. None of the
-	// three cloud fields that follow can prevent that: they are only consulted when
-	// CLOUD_ENV is set (an additional run against a real workspace) and can only
-	// subtract from that run. What skips a test locally is a different set entirely:
-	// GOOS, RunsOnDbr, DATABRICKS_TEST_SELECT_CHANGED. The exception is a local run
-	// against Litebox, where an unset Litebox follows Cloud.
+	// Every test runs locally against the fake server in libs/testserver. With CLOUD_ENV
+	// set (an additional run against a real workspace), the three cloud fields that
+	// follow can only subtract from that cloud run. What skips a test locally is GOOS,
+	// RunsOnDbr and DATABRICKS_TEST_SELECT_CHANGED, plus, when local DMS connection
+	// settings are found (a run against Litebox), Litebox: an unset Litebox follows
+	// Cloud there, so on Litebox a test whose Cloud isn't true is skipped.
 
 	// Which Clouds the test is enabled on. Allowed values: "aws", "azure", "gcp".
 	// If absent, default to true.
