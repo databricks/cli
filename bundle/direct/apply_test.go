@@ -672,4 +672,14 @@ func TestDeployRefusesAnEntryWhoseResourceLeftTheState(t *testing.T) {
 		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, action, entry)
 		require.EqualError(t, err, "state entry not found", action)
 	}
+
+	// Only a state-only update that carries an ID (a bind) may address a resource the state lacks:
+	// a state-only rekey with an ID, or a state-only update without one, is refused as well.
+	for name, entry := range map[string]*deployplan.PlanEntry{
+		"state-only rekey with an ID":  {Action: deployplan.UpdateWithID, StateOnly: true, ID: "123"},
+		"state-only update without ID": {Action: deployplan.Update, StateOnly: true},
+	} {
+		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, entry.Action, entry)
+		require.EqualError(t, err, "state entry not found", name)
+	}
 }
