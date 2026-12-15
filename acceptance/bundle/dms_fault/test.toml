@@ -6,11 +6,8 @@ Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = '0'
 Ignore = ['work']
 SortLines.deploy_actions = '^  (Created|Updated|Deleted|Recreated|Resized) \S+$'
 
+# Which updates share a batch depends on when each resource finished, so one batch's failure
+# and each update's own read the same.
 [[Repls]]
-Old = 'recording operation for resources\.[^:]+:'
+Old = 'recording operations? for resources\.[^:]+:'
 New = 'recording operation for [RESOURCE_KEY]:'
-
-# A batch holds the resources whose updates were queued together, in the order they finished.
-[[Repls]]
-Old = 'recording operations for resources\.[^:]+:'
-New = 'recording operations for [RESOURCE_KEYS]:'

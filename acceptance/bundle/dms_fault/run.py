@@ -43,8 +43,8 @@ def main():
         "update_deployment": "PATCH /api/2.0/bundle/deployments/{id}",
         "update_operation": "PATCH /api/2.0/bundle/deployments/{id}/versions/*/operations/*",
     }
-    # Faults a case needs besides its own, as (pattern, status, error_code). The CLI sends
-    # UpdateOperation only where the batch endpoint is not served, so that case takes it away.
+    # Faults a case needs besides its own, as (pattern, status, error_code). The CLI sends every
+    # update through UpdateOperation where the batch endpoint is not served, so that case takes it away.
     SETUP_FAULTS = {
         "update_operation": [
             ("POST /api/2.0/bundle/deployments/{id}/versions/*/operations:batchUpdate", "404", "ENDPOINT_NOT_FOUND"),

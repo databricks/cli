@@ -57,7 +57,8 @@ type BufferOptions struct {
 type OperationBufferStats struct {
 	StagedOperationCount   int
 	PeakPendingUpdateCount int
-	// Updates still queued when the drain timed out, not counting the batch being sent.
+	// Updates still queued when the drain timed out, not counting those the writer already took
+	// off the queue: the batch being sent and one carried over to the next batch.
 	QueuedUpdateCountAtTimeout   int
 	RecordingAttemptFailureCount int
 	// Successful history uploads. Intermediate and repeated updates count separately.
@@ -240,7 +241,8 @@ func (b *OperationBuffer) take(resourceKey string) (*bufferedUpdate, bool) {
 	return entry, ok
 }
 
-// queuedWrite is an update the writer took off the queue.
+// queuedWrite is a resource key the writer took off the queue. entry is nil until collect takes
+// the key's update from pending; until then a later write for the resource still merges into it.
 type queuedWrite struct {
 	key   string
 	entry *bufferedUpdate
@@ -285,53 +287,50 @@ func (b *OperationBuffer) run(ctx context.Context) {
 	}
 }
 
-// next takes the next queued update. With wait it blocks for one; without, it reports false when
-// none is queued. It also reports false once the queue is closed and drained, and, for best-effort
-// history, once ctx is done.
+// next takes the next queued key, leaving its update pending. With wait it blocks for one;
+// without, it reports false when none is queued. It also reports false once the queue is closed
+// and drained, and, for best-effort history, once ctx is done.
 func (b *OperationBuffer) next(ctx context.Context, wait bool) (queuedWrite, bool) {
-	for {
-		var resourceKey string
-		var ok bool
-		switch {
-		case !wait:
-			select {
-			case resourceKey, ok = <-b.queue:
-			default:
-				return queuedWrite{}, false
-			}
-		case b.bestEffort:
-			select {
-			case resourceKey, ok = <-b.queue:
-			case <-ctx.Done():
-				// Drain calls cancel on timeout. Parent cancellation can also stop history.
-				b.setErr(ctx.Err())
-				return queuedWrite{}, false
-			}
+	var resourceKey string
+	var ok bool
+	switch {
+	case !wait:
+		select {
+		case resourceKey, ok = <-b.queue:
 		default:
-			resourceKey, ok = <-b.queue
-		}
-		if !ok {
 			return queuedWrite{}, false
 		}
-		if entry, ok := b.take(resourceKey); ok {
-			return queuedWrite{key: resourceKey, entry: entry}, true
+	case b.bestEffort:
+		select {
+		case resourceKey, ok = <-b.queue:
+		case <-ctx.Done():
+			// Drain calls cancel on timeout. Parent cancellation can also stop history.
+			b.setErr(ctx.Err())
+			return queuedWrite{}, false
 		}
-		// Unreachable: a key is queued only when nothing was waiting for it. Guard so
-		// a stray key could never write a zero-valued update.
+	default:
+		resourceKey, ok = <-b.queue
 	}
+	return queuedWrite{key: resourceKey}, ok
 }
 
 // collect builds a batch from first and the updates already queued behind it, up to what one
 // request may carry. It returns the update that ended the batch early: one past the size cap, or
 // a resource written again after the batch took it, whose write needs the sequence id this batch
-// earns.
+// earns. The latter stays pending, so writes for it during this batch merge into one update.
 func (b *OperationBuffer) collect(ctx context.Context, first queuedWrite) ([]batchEntry, *queuedWrite) {
 	var batch []batchEntry
 	size := batchRequestOverhead
-	w := first
-	for {
+	for w, ok := first, true; ok; w, ok = b.next(ctx, false) {
 		if slices.ContainsFunc(batch, func(e batchEntry) bool { return e.key == w.key }) {
 			return batch, &w
+		}
+		if w.entry == nil {
+			if w.entry, ok = b.take(w.key); !ok {
+				// Unreachable: a key is queued only when nothing was waiting for it. Guard so
+				// a stray key could never write a zero-valued update.
+				continue
+			}
 		}
 		e, err := b.entry(w)
 		switch {
@@ -347,11 +346,8 @@ func (b *OperationBuffer) collect(ctx context.Context, first queuedWrite) ([]bat
 		if len(batch) == maxBatchOperations {
 			return batch, nil
 		}
-		var ok bool
-		if w, ok = b.next(ctx, false); !ok {
-			return batch, nil
-		}
 	}
+	return batch, nil
 }
 
 // entry builds w's request entry, at the sequence id its resource is at, and measures it.
@@ -444,6 +440,8 @@ func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.Workspace
 	for _, e := range entries {
 		if err := b.writeOne(ctx, w, e); err != nil {
 			b.setErr(errors.Join(batchErr, err))
+			// The error is final, so WaitErr need not wait for the rest of the resend.
+			b.settleRetry()
 		}
 	}
 }
@@ -463,7 +461,7 @@ func (b *OperationBuffer) writeOne(ctx context.Context, w *databricks.WorkspaceC
 		b.markRetrying()
 		// Read back before the pause between attempts: an update that was applied needs no retry.
 		if !b.failedKeys[e.key] && mayHaveApplied(ctx, err) {
-			if recovered := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update); recovered != nil {
+			if recovered, _ := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update); recovered != nil {
 				return recovered, nil
 			}
 		}
@@ -508,17 +506,25 @@ func (b *OperationBuffer) send(ctx context.Context, w *databricks.WorkspaceClien
 }
 
 // recoverApplied reads back each update of a failed batch, records those the service holds, and
-// returns the others. Keys with an earlier failed write are not read back, as in writeOne.
+// returns the others. Keys with an earlier failed write are not read back, as in writeOne. Once a
+// read fails, the rest are not read in this attempt: each read retries on its own, so an outage
+// would hold the apply for every update in the batch in turn.
 func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.WorkspaceClient, readCheck func(context.Context, error) bool, entries []batchEntry) []batchEntry {
 	var rest []batchEntry
-	for _, e := range entries {
-		if !b.failedKeys[e.key] {
-			if recovered := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update); recovered != nil {
-				b.succeed(e, recovered.SequenceId)
-				continue
-			}
+	for i, e := range entries {
+		if b.failedKeys[e.key] {
+			rest = append(rest, e)
+			continue
 		}
-		rest = append(rest, e)
+		recovered, err := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update)
+		if err != nil {
+			return append(rest, entries[i:]...)
+		}
+		if recovered == nil {
+			rest = append(rest, e)
+			continue
+		}
+		b.succeed(e, recovered.SequenceId)
 	}
 	return rest
 }
@@ -619,20 +625,21 @@ func mayHaveApplied(ctx context.Context, err error) bool {
 // sequence id the server already moved past and is rejected as outdated. This buffer is the only
 // writer of the version's operations, so while no earlier write for the resource failed, an
 // operation one past sequenceID with the status sent holds this update. The read retries while
-// check allows: after an outdated rejection the caller's loop makes no further attempt.
-func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
+// check allows: after an outdated rejection the caller's loop makes no further attempt. The error
+// is the read's own, when the operation could not be looked up.
+func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, name string, sequenceID int64, update OperationUpdate) (*bundledeployments.Operation, error) {
 	operation, err := retry.With(ctx, check, func(ctx context.Context) (*bundledeployments.Operation, error) {
 		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
 	})
 	if err != nil {
 		log.Debugf(ctx, "Could not look up %s after a failed update: %s", name, err)
-		return nil
+		return nil, err
 	}
 	if operation.SequenceId != sequenceID+1 || (update.Fields.Has(FieldStatus) && operation.Status != update.Status) {
-		return nil
+		return nil, nil
 	}
 	log.Debugf(ctx, "Update of %s failed, but the service holds it at sequence id %d; using it", name, operation.SequenceId)
-	return operation
+	return operation, nil
 }
 
 // Drain waits for buffered uploads before version completion.

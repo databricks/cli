@@ -98,6 +98,9 @@ func TestBatchLeavesARepeatedResourceForTheNextBatch(t *testing.T) {
 	s.record("resources.jobs.foo", stateUpdate(t, "v1"), false, nil)
 	first, ok := s.next(t.Context(), false)
 	require.True(t, ok)
+	// The batch has taken foo's v1 by the time v2 is written.
+	first.entry, ok = s.take(first.key)
+	require.True(t, ok)
 	s.record("resources.jobs.foo", stateUpdate(t, "v2"), false, nil)
 	s.record("resources.jobs.bar", stateUpdate(t, "v1"), false, nil)
 
@@ -106,8 +109,17 @@ func TestBatchLeavesARepeatedResourceForTheNextBatch(t *testing.T) {
 	require.Len(t, batch, 1)
 	require.NotNil(t, carried)
 	assert.Equal(t, "resources.jobs.foo", carried.key)
-	assert.JSONEq(t, `{"state":{"name":"v2"}}`, string(carried.entry.update.State))
 	assert.Len(t, s.queue, 1, "bar waits behind it")
+
+	// v2 stays pending while the batch is in flight, so a v3 written meanwhile merges into it
+	// instead of costing a request of its own.
+	s.record("resources.jobs.foo", stateUpdate(t, "v3"), false, nil)
+	assert.Len(t, s.queue, 1, "v3 is not queued again")
+	next, carried := s.collect(t.Context(), *carried)
+	assert.Nil(t, carried)
+	require.Len(t, next, 2)
+	assert.Equal(t, "resources.jobs.foo", next[0].key)
+	assert.JSONEq(t, `{"state":{"name":"v3"}}`, string(next[0].entry.update.State))
 }
 
 const (
@@ -399,6 +411,78 @@ func TestRejectedSingleUpdateBatchIsNotResent(t *testing.T) {
 	assert.Equal(t, map[string]bool{batchFoo: true}, b.failedKeys)
 	_, patches := s.requests()
 	assert.Empty(t, patches)
+}
+
+// Once one update of a resent batch failed for good, WaitErr reports it without waiting for the
+// rest of the resend, so the apply stops before it changes another resource.
+func TestWaitErrReportsAFailedResendWithoutWaitingForTheRest(t *testing.T) {
+	barSent := make(chan struct{})
+	release := make(chan struct{})
+	invalid := apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad")
+	ctx, b, _ := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+		return invalid
+	}, func(_ int, req testserver.Request, apply func() testserver.Response) any {
+		if req.Vars["resource_key"] == "jobs.foo" {
+			return invalid
+		}
+		close(barSent)
+		<-release
+		return apply()
+	})
+	batch := queuedBatch(t, ctx, b, batchFoo, batchBar)
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		assert.NoError(t, b.write(ctx, batch))
+	}()
+	defer func() {
+		close(release)
+		<-written
+	}()
+
+	<-barSent
+	assert.ErrorContains(t, b.WaitErr(), "recording operation for "+batchFoo+": bad")
+}
+
+// Once a read-back fails, the rest of the batch is not read in that attempt: each read retries
+// on its own, so an outage would otherwise hold the apply once per update.
+func TestBatchStopsReadingBackOnceAReadFails(t *testing.T) {
+	server := testserver.New(t)
+	boom := apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	var mu sync.Mutex
+	batches := 0
+	var gets []string
+	server.Handle("POST", fooBatchPath, func(testserver.Request) any {
+		mu.Lock()
+		defer mu.Unlock()
+		batches++
+		return boom
+	})
+	server.Handle("GET", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
+		mu.Lock()
+		defer mu.Unlock()
+		gets = append(gets, req.Vars["resource_key"])
+		return boom
+	})
+	ctx, b := writerFor(t, server)
+	ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+	var entries []batchEntry
+	for _, key := range []string{"resources.jobs.foo", "resources.jobs.bar"} {
+		e, err := b.entry(queuedWrite{key: key, entry: &bufferedUpdate{update: stateUpdate(t, key)}})
+		require.NoError(t, err)
+		entries = append(entries, e)
+	}
+
+	err := b.write(ctx, entries)
+
+	assert.ErrorContains(t, err, "recording operations for resources.jobs.foo, resources.jobs.bar: boom")
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, retry.MaxRetries+1, batches)
+	// Each attempt reads foo with its own retries and never gets to bar.
+	assert.Len(t, gets, (retry.MaxRetries+1)*(retry.MaxRetries+1))
+	assert.NotContains(t, gets, "jobs.bar")
+	assert.True(t, b.gaveUp)
 }
 
 func TestBatchStaysUnderTheSizeCap(t *testing.T) {
