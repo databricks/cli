@@ -382,6 +382,31 @@ func TestServiceTemplateFailsOnAnUnscannableArgument(t *testing.T) {
 	assert.Equal(t, surface(legacy), surface(modular))
 }
 
+// TestPlanModularGroupsLeavesAnUnscannableEnumUnimported checks that a list of enums
+// argument doesn't import its enum's package, which the constructor never names.
+func TestPlanModularGroupsLeavesAnUnscannableEnumUnimported(t *testing.T) {
+	p := testPlanner()
+	create := createWidgetWithoutTimestamp()
+	unscannableArgs(p, create)
+	p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields["labels"].Enum = "colors/v1.Color"
+	p.climod.Enums["colors/v1.Color"] = &sdkgo.Enum{
+		Go:     "Color",
+		Values: []sdkgo.EnumValue{{Wire: "RED", Go: "Color_Red"}},
+	}
+	s := testService(create)
+
+	_, err := planModularGroups(&CommandsBlock{Services: []*ServiceJSON{s}},
+		p, map[string]bool{"widgets": true}, serviceTemplate())
+	require.NoError(t, err)
+	require.NotNil(t, create.Modular)
+	require.Len(t, create.Modular.Args, 3)
+	assert.True(t, create.Modular.Args[2].Unscannable)
+	assert.Empty(t, create.Modular.Args[2].GoType)
+	assert.Equal(t, []ModularImport{
+		{Alias: "widgets", Path: "github.com/databricks/sdk-go/widgets/v1"},
+	}, s.ModularImports)
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {
