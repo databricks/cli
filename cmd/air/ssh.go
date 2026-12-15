@@ -281,7 +281,9 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				return runID, dashboardURL, withDebugErrorTip(cmd, err)
 			},
 			submitted: func(ctx context.Context, runID int64, dashboardURL string) {
-				printSubmitResult(ctx, cmd.OutOrStdout(), strconv.FormatInt(runID, 10), dashboardURL)
+				// To stderr: stdout is the session's, so `-- cmd > file` captures the command's
+				// output alone.
+				printSubmitResult(ctx, cmd.ErrOrStderr(), strconv.FormatInt(runID, 10), dashboardURL)
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
 			},
 		})
