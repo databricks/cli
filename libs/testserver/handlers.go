@@ -604,7 +604,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/list", func(req Request) any {
-		return req.Workspace.JobsList()
+		return req.Workspace.JobsList(req)
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/run-now", func(req Request) any {
@@ -621,6 +621,18 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req Request) any {
 		return req.Workspace.JobsCancelRun(req)
+	})
+
+	server.Handle("POST", "/api/2.2/jobs/runs/cancel-all", func(req Request) any {
+		return req.Workspace.JobsCancelAllRuns(req)
+	})
+
+	server.Handle("GET", "/api/2.0/policies/jobs/get-compliance", func(req Request) any {
+		return req.Workspace.JobsGetPolicyCompliance(req)
+	})
+
+	server.Handle("GET", "/api/2.0/policies/jobs/list-compliance", func(req Request) any {
+		return req.Workspace.JobsListPolicyCompliance(req)
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/runs/delete", func(req Request) any {
@@ -743,6 +755,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.PipelineGet(req.Vars["pipeline_id"])
 	})
 
+	server.Handle("GET", "/api/2.0/pipelines", func(req Request) any {
+		return req.Workspace.PipelineList(req)
+	})
+
 	server.Handle("POST", "/api/2.0/pipelines", func(req Request) any {
 		return req.Workspace.PipelineCreate(req)
 	})
@@ -769,6 +785,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/stop", func(req Request) any {
 		return req.Workspace.PipelineStop(req.Vars["pipeline_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/environment/apply", func(req Request) any {
+		return req.Workspace.PipelineApplyEnvironment(req.Vars["pipeline_id"])
 	})
 
 	// Tables:
