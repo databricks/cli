@@ -2,22 +2,22 @@
 >>> print_requests.py //scim/v2/ServicePrincipals
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]",
   "body": {
     "active": true,
     "applicationId": "[UUID]",
     "displayName": "renamed",
-    "id": "[SCIM_ID]"
+    "id": "[SP_ID]"
   }
 }
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]",
   "body": {
     "active": false,
     "applicationId": "[UUID]",
     "displayName": "json",
-    "id": "[SCIM_ID]"
+    "id": "[SP_ID]"
   }
 }
 {

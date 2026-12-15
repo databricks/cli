@@ -1,5 +1,6 @@
 $CLI users-v2 create --user-name setup@example.com > LOG.user
 ID=$(jq -r .id LOG.user)
+add_repl "$ID" SETUP_USER_ID
 rm -f "$OUT_REQUESTS"
 
 trace $CLI users-v2 delete $ID

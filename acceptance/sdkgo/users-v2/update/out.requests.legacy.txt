@@ -2,7 +2,7 @@
 >>> print_requests.py //scim/v2/Users
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "body": {
     "active": true,
     "displayName": "Renamed",
@@ -11,7 +11,7 @@
 }
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "body": {
     "active": false,
     "name": {

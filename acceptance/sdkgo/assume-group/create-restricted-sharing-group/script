@@ -1,7 +1,9 @@
 $CLI groups-v2 create --display-name first > LOG.first
 FIRST=$(jq -r .id LOG.first)
+add_repl "$FIRST" FIRST_GROUP_ID
 $CLI groups-v2 create --display-name second > LOG.second
 SECOND=$(jq -r .id LOG.second)
+add_repl "$SECOND" SECOND_GROUP_ID
 rm -f "$OUT_REQUESTS"
 
 trace $CLI assume-group create-restricted-sharing-group $FIRST

@@ -2,7 +2,7 @@
 >>> print_requests.py //scim/v2/Groups
 {
   "method": "PATCH",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
   "body": {
     "Operations": [
       {
@@ -24,7 +24,7 @@
         "path": "members[value eq \"100\"]"
       }
     ],
-    "id": "[SCIM_ID]",
+    "id": "[GROUP_ID]",
     "schemas": [
       "urn:ietf:params:scim:api:messages:2.0:PatchOp"
     ]
@@ -32,7 +32,7 @@
 }
 {
   "method": "PATCH",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
   "body": {
     "Operations": [
       {
@@ -42,19 +42,19 @@
         }
       }
     ],
-    "id": "[SCIM_ID]"
+    "id": "[GROUP_ID]"
   }
 }
 {
   "method": "PATCH",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
   "body": {
-    "id": "[SCIM_ID]"
+    "id": "[GROUP_ID]"
   }
 }
 {
   "method": "PATCH",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
   "body": {
     "Operations": [
       {
@@ -62,6 +62,6 @@
         "path": "displayName"
       }
     ],
-    "id": "[SCIM_ID]"
+    "id": "[GROUP_ID]"
   }
 }
