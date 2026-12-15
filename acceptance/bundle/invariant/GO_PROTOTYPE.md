@@ -58,21 +58,10 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 9. **`libs/testserver/server.go`**:
    - Added `testserver.NewInMemory(t)`, `(*Server).RoundTripper()`, `sync.RWMutex` for token/host lookups, and `CompactJSON` option.
 
-### Performance Optimizations (Behavior-Preserving, Full Acceptance Verified)
-- **`libs/structs/structaccess/get.go`**: Cached per-type struct field resolution (`structMetaCache`).
-- **`libs/dyn/mapping.go`, `libs/dyn/merge/elements_by_key.go`, & `libs/dyn/convert/{struct_info,from_typed,to_typed,sdk_native_types}.go`**: Cached `structInfo` (`sync.Map`) with precomputed `orderedField`, `orderByKey`, and `hasDeepForceEmpty`; added lazy `Mapping.index` (linear scan for `<= 8` keys), `SetNewLoc`, non-boxing `fromTypedValue`/`toTypedValue`, `freshZero` tracking in `ToTyped` to skip redundant `SetZero`, and a sorted-unique fast path in `ElementsBySortedKey`.
-- **`libs/dyn/visit.go`, `libs/dyn/walk_read_only.go`, & `libs/dyn/dynvar/resolve.go`**: Lazy `suggestKeys` computation only when `noSuchKeyError.Error()` is formatted; added `WalkReadOnlyScratch` (reusing the path slice backing array across recursion) for `dynvar`, `bundle/config/validate`, and `bundle_plan` reference extraction; and short-circuited `dynvar.Resolve` after a read-only scan when zero references exist.
-- **`libs/dyn/jsonloader/json.go` & `bundle/config/mutator/python/python_mutator.go`**: Added `LoadJSONWithDiagnostics` (with duplicate-key warnings and int64-overflow fallback to `yamlloader`) so `loadOutput` parses Python JSON without `yaml.v4` overhead.
-- **`libs/calladapt/{calladapt,validate}.go`, `bundle/direct/{pkg,bundle_plan,apply}.go`, `bundle/direct/dresources/{adapter,all,job}.go`, `bundle/phases/deploy.go`, & `bundle/configsync/permissions.go`**: Cached `PrepareCall`, `EnsureNoExtraMethods`, and `Adapter` validation in `sync.Map`; lazily initialized only the resource adapters actually needed (`dresources.InitOne`) instead of calling `InitAll` on every plan/deploy/destroy; skipped `InitForApply` JSON decoding for `Delete`/`Skip` plan entries; skipped `loadPersistedState` on `ResourceJob` delete/recreate (where `DoDelete` uses only the job ID); added `dresources.WithAllowSummaryDeleteRead` / `WithReadForDelete` so `bundle destroy` and non-plan `deploy` deletes check job existence via single-page `GetByJobId` instead of paginating all task pages; and replaced `GetResourceTypeFromKey(fullPath.String())` in `bundle_plan.go` with direct `config.GetNodeAndType`.
-- **`bundle/bitmap/{schema,builder}.go`**: Cached `EmbeddedSchema()` (`sync.OnceValue`) and its `indexSchema` lookup map (`embeddedSchemaIndexOnce`).
-- **`bundle/config/validate/{required,enum,sensitive_variable_references,tf_only_references}.go`**: Cached schema tries via `sync.OnceValues` and used `dyn.WalkReadOnlyScratch`.
-- **`cmd/cmd.go`, `cmd/root/{command_spec,tree}.go`, & `cmd/bundle/bundle.go`**: Cached `topLevelSpecs`/`topLevelCommandGroups` via `sync.OnceValue`, deferred placeholder `*cobra.Command` construction until non-direct commands (`help`, `completion`, flags) need them, built only the invoked `bundle` subcommand when `root.SubArgs` names a direct subcommand, and replaced `reflect.DeepEqual` in `NewCommand` with direct field checks.
-- **`libs/git/ignore.go`**: Cached compiled default `stringIgnoreRules` via `sync.Map`.
-- **`bundle/mutator.go`, `bundle/config/root.go`, `bundle/config/mutator/...`, `bundle/libraries/...`, `bundle/phases/...`, `bundle/artifacts/prepare.go`, `bundle/scripts/scripts.go`, `cmd/bundle/utils/process.go`**:
-  - Added `ApplyTypedSeqContext` and `MarkMutatorEntrySynced`; kept `ReadOnlyMutator` in scope in `ApplySeqContext`; combined `ApplyDefaults` rules into one `Mutate` pass; guarded unused resource-type-specific mutators/validators when their resource maps are empty and script hooks via `scripts.HasCommand`; used read-only `b.Config.Value()` checks (skipping no-op `Mutate` / `ToTyped` passes) in `SyncDefaultPath`, `ResolveVariableReferences`, `DropEmptyStrings`, `ComputeIdToClusterId`, `NormalizePaths`, `RewriteWorkspacePrefix`, `TranslatePaths`, `MergeJobTasks`, `collectLocalLibraries`, `ReplaceWithRemotePath`, `CheckForSameNameLibraries`, `ExpandGlobReferences`, and `LogDeployTelemetry`; and grouped typed-only mutators in `resourcemutator` with `ApplyTypedSeqContext`.
-- **`libs/cache/cache.go`**: Fast-pathed `*noopFileCache` in `GetOrCompute`.
-- **`libs/testserver/jobs.go`**: Unmarshaled `JobsCreate` directly into `jobs.JobSettings` instead of double-marshaling via `jsonConvert`.
-- **`bundle/direct/dresources/job_run.go`**: Honored `retry.Interval(ctx, 0)` override for run polling (`DATABRICKS_BUNDLE_RETRY_INTERVAL_MS`).
+10. **`libs/testserver/jobs.go`**:
+   - `JobsCreate` decodes the request into `jobs.JobSettings` once instead of decoding, re-encoding and decoding again. The old suite uses the same server, so this is not a difference between the suites.
+
+No CLI speedups are on this branch: both suites below run the same CLI code. See "Follow-ups".
 
 ## Unavoidable Externals Decisions
 
@@ -80,23 +69,28 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 - **`validate_bitmap` (Python `databricks.bundles._bitmap`)**: A single persistent `python3` worker (`bitmapPythonWorker`, `PYTHONPATH=../python`) imports `databricks.bundles._bitmap` once and decodes encoded bitmaps over a mutex-guarded JSON-lines pipe.
 - **`job_pydabs_10_tasks` / `job_pydabs_1000_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all 743 subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so 1000-task, `continue_293`, and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
 
-## Measured Results (8-core Linux, Go 1.27.5)
+## Measured Results (8-core Arclet, 2026-12-15, same CLI on both sides)
 
-- **Old suite baseline (`TestAccept/bundle/invariant`)**: `157.374s` cold build+run; `98.555s` warm build on this machine (Coordinator reference warm baselines: `123.5s` / `117.6s`).
-- **New (`TestInvariant` — 743 local variants)**: `4.862s`, `5.063s`, `4.943s`, `5.505s`, `5.709s` across 5 consecutive `-count=1` runs (**5-run median `5.063s`**: `19.5x` vs `98.555s` local warm, `31.1x` vs `157.374s` local cold, `23.2x` vs `117.6s` reference warm baseline, `24.4x` vs `123.5s`).
-  - CPU profile (`inv_p2.cpu`, `22.57s` total Go samples):
-    - `databricks-sdk-go/marshal.Unmarshal` (`reflect.(*visibleFieldsWalker).walk` `1.82s`, `reflect.StructTag.Lookup` `0.43s`): `3.97s` (17.6%)
-    - `syscall.Syscall6` / `Syscall`: `3.10s` (13.7%)
-    - `libs/dyn/convert` (`fromTypedStruct` `1.97s` + `toTypedStruct` `0.99s`): `2.96s` (13.1%)
-    - `runtime.mallocgc`: `4.33s` (19.2%)
-- **Race detector**: `go test ./acceptance -run '^TestInvariant' -race -count=1` passes (`26.716s`).
-- **Full regression verification**:
-  - `go test ./acceptance -count=1` passes (`456.005s`, all `2,119` `TestAccept` + `743` `TestInvariant` tests green).
-  - `go test $(go list ./... | grep -v /acceptance)` passes.
-  - `./task fmt-q` & `./task lint-q`: 0 issues.
-- **Fidelity**:
-  - `TestInvariantVariantsMatchOldSuite` confirms exact `743` local variants (`auto-migrate`: 42, `continue_293`: 51, `delete_idempotent`: 138, `destroy_idempotent`: 137, `migrate`: 42, `no_drift`: 264, `validate_bitmap`: 69) and `413` cloud variants.
-  - Three injected bugs tested against both `TestAccept/bundle/invariant/...` and `TestInvariant/...` (and reverted):
-    1. Dropping `settings.Name` in `ResourceJob` `makeJobRemote` -> caught as `update` drift by both (`no_drift`).
-    2. Disabling `apierr.IsMissing` tolerance on delete in `bundle_plan.go` + `apply.go` -> caught as 404 delete failure on second deploy by both (`delete_idempotent`).
-    3. Flipping bit 0 in `bitmap.Decode` -> caught as decoded `+P   variables` mismatch by both (`validate_bitmap`).
+Both suites run this branch's CLI. Times are `go test` wall time with a warm build cache, three runs each after one warm-up.
+
+| | Old (`TestAccept/bundle/invariant`) | New (`TestInvariant`) | Speedup |
+|---|---|---|---|
+| All 743 local variants | 129-133s | 30-33s | about 4.3x |
+| Without `job_pydabs_1000_tasks` (736 variants) | 92-96s | 15-17s | about 6x |
+
+Why it stops there:
+- The new suite's time is the CLI's own work. A CPU profile of the 736-variant run puts 86% of samples under `root.(*Tree).Execute`, mostly bundle config conversion (`libs/dyn/convert.fromTyped`: 31%). The variants add up to 118s of work on 8 cores (about 0.16s each), which is the 15s.
+- With all 743 variants, the wall time is set by the two `no_drift` variants of `job_pydabs_1000_tasks` (27-28s each): the current CLI is slow on a job with 1000 tasks.
+- `continue_293` runs the released v0.293.0 binary against a loopback server: 51 variants, 0.20s each on average.
+
+Reaching 20x needs the CLI itself to get faster; those changes speed up both suites, so they are follow-ups (below).
+
+Checks on this branch:
+- `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass; `TestInvariantVariantsMatchOldSuite` confirms the same 743 local and 413 cloud variants as the old suite (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
+- The same with `-race`: passes, no races reported.
+- Fidelity: an injected bug that drops the job name from the remote state fails `no_drift` in both suites on this branch. Two more (404 on delete not tolerated, a bitmap bit flipped) failed both suites on the prototype before the rebase.
+
+## Follow-ups
+
+- CLI speedups, each as its own PR with old and new suite measured on the same CLI. The prototype's candidates: cached struct metadata in `libs/dyn/convert` and `libs/structs`; skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
+- Retire the bash suite once the Go suite has run on cloud for a while.
