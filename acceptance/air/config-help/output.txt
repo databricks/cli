@@ -119,6 +119,26 @@ config.command
   Type:     string
   Required: unless containers is set
 
+>>> [CLI] air run -h config.containers
+config.containers
+  Rank-partitioned containers for heterogeneous workloads. Mutually exclusive with command.
+
+  Fields:
+    name                   (required) Unique container name: 1–32 lowercase letters, digits, or hyphens; start with a letter and end with a letter or digit.
+    command                (required) Shell command run on every rank assigned to this container under bash -euo pipefail (errexit, nounset, and pipefail).
+    ranks                  (required) Zero-based node ranks assigned to this container.
+    unity_catalog_image    (required) Unity Catalog image as <catalog>.<schema>.<image>:<tag>.
+    environment_variables  Environment variables scoped to this container.
+
+For details on a field, run "databricks air run -h config.containers.<field>".
+
+>>> [CLI] air run -h config.containers.command
+config.containers.command
+  Shell command run on every rank assigned to this container under bash -euo pipefail (errexit, nounset, and pipefail).
+
+  Type:     string
+  Required: yes
+
 === nested object lists its fields
 
 >>> [CLI] air run -h config.compute

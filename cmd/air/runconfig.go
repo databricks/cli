@@ -323,7 +323,7 @@ func (c *runConfig) validate() error {
 // field yet.
 type containerConfig struct {
 	Name                 string                               `yaml:"name" help:"Unique container name: 1–32 lowercase letters, digits, or hyphens; start with a letter and end with a letter or digit." required:"yes"`
-	Command              *string                              `yaml:"command" help:"Shell command run on every rank assigned to this container." required:"yes"`
+	Command              *string                              `yaml:"command" help:"Shell command run on every rank assigned to this container under bash -euo pipefail (errexit, nounset, and pipefail)." required:"yes"`
 	Ranks                []int                                `yaml:"ranks" help:"Zero-based node ranks assigned to this container." required:"yes"`
 	UnityCatalogImage    string                               `yaml:"unity_catalog_image" help:"Unity Catalog image as <catalog>.<schema>.<image>:<tag>." required:"yes"`
 	EnvironmentVariables *containerEnvironmentVariablesConfig `yaml:"environment_variables" help:"Environment variables scoped to this container."`
