@@ -3,6 +3,9 @@ for name in alpha beta gamma; do
   $CLI groups-v2 create --display-name $name > LOG.$name
   $CLI assume-group create-restricted-sharing-group $(jq -r .id LOG.$name) > LOG.$name.restricted
 done
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
+add_repl "$(jq -r .id LOG.gamma)" GAMMA_ID
 $CLI groups-v2 delete $(jq -r .id LOG.gamma)
 rm -f "$OUT_REQUESTS"
 

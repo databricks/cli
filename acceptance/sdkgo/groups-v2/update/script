@@ -1,5 +1,6 @@
 $CLI groups-v2 create --json '{"displayName": "setup", "members": [{"value": "100"}]}' > LOG.group
 ID=$(jq -r .id LOG.group)
+add_repl "$ID" GROUP_ID
 rm -f "$OUT_REQUESTS"
 
 trace $CLI groups-v2 update $ID --display-name renamed --external-id ext-1

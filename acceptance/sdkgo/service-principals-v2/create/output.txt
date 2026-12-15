@@ -7,7 +7,7 @@
   "applicationId": "[UUID][0]",
   "displayName": "flags",
   "externalId": "ext-1",
-  "id": "[SCIM_ID][0]",
+  "id": "[FLAGS_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
   ]
@@ -24,7 +24,7 @@
       "value": "allow-cluster-create"
     }
   ],
-  "id": "[SCIM_ID][1]",
+  "id": "[JSON_ID]",
   "roles": [
     {
       "primary": true,
@@ -42,7 +42,7 @@
 {
   "applicationId": "[UUID][2]",
   "displayName": "inactive",
-  "id": "[SCIM_ID][2]",
+  "id": "[INACTIVE_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
   ]
@@ -55,7 +55,7 @@
   "active": false,
   "applicationId": "[UUID][3]",
   "displayName": "from-json",
-  "id": "[SCIM_ID][3]",
+  "id": "[FROM_JSON_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
   ]

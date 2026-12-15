@@ -1,6 +1,9 @@
 $CLI users-v2 create --user-name alpha@example.com --display-name Alpha --active > LOG.alpha
 $CLI users-v2 create --user-name beta@example.com --display-name Beta > LOG.beta
 $CLI users-v2 create --user-name gamma@example.com --display-name Gamma > LOG.gamma
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
+add_repl "$(jq -r .id LOG.gamma)" GAMMA_ID
 rm -f "$OUT_REQUESTS"
 
 # The SDK asks for the next page until a page has no users.

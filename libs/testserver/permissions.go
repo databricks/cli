@@ -57,25 +57,28 @@ func permissionsRequestObjectType(req Request) string {
 }
 
 // permissionsObjectType returns the object type of a permissions request's object, or ""
-// for an unknown request type. The ID of an authorization object, tokens or passwords, is
-// its type.
+// for an unknown one. The ID of an authorization object, tokens or passwords, is its type;
+// without an ID, the caller's check for a missing ID answers.
 func permissionsObjectType(requestObjectType, objectId string) string {
-	if requestObjectType == "authorization" {
-		return objectId
+	if requestObjectType == "authorization" && objectId != "" {
+		if objectId == "tokens" || objectId == "passwords" {
+			return objectId
+		}
+		return ""
 	}
 	return requestObjectTypeToObjectType[requestObjectType]
 }
 
 // permissionLevelsByObjectType lists the permission levels of each object type that
-// GetPermissionLevels models.
+// GetPermissionLevels models, in the order that a real workspace lists them.
 var permissionLevelsByObjectType = map[string][]iam.PermissionLevel{
-	"cluster":        {"CAN_ATTACH_TO", "CAN_RESTART", "CAN_MANAGE"},
+	"cluster":        {"CAN_MANAGE", "CAN_RESTART", "CAN_ATTACH_TO", "CAN_VIEW"},
 	"cluster-policy": {"CAN_USE"},
 	"instance-pool":  {"CAN_MANAGE", "CAN_ATTACH_TO"},
-	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "IS_OWNER", "CAN_MANAGE"},
+	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE", "IS_OWNER"},
 	"passwords":      {"CAN_USE"},
 	"pipelines":      {"CAN_VIEW", "CAN_RUN", "CAN_MANAGE", "IS_OWNER"},
-	"tokens":         {"CAN_USE"},
+	"tokens":         {"CAN_MANAGE", "CAN_USE"},
 	"warehouses":     {"CAN_MANAGE", "CAN_USE", "IS_OWNER", "CAN_MONITOR", "CAN_VIEW"},
 }
 
@@ -402,44 +405,7 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	for _, acl := range update.request.AccessControlList {
 		upsertACL(&existingPermissions, aclResponse(acl))
 	}
-
-	// Apply cloud environment fixups - better match cloud env
-	if requestObjectType == "jobs" {
-		existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, iam.AccessControlResponse{
-			AllPermissions: []iam.Permission{
-				{
-					Inherited:           true,
-					InheritedFromObject: []string{"/jobs/"},
-					PermissionLevel:     "CAN_MANAGE",
-				},
-			},
-			GroupName: "admins",
-		})
-	}
-
-	// Add default ACLs for alertsv2 to match cloud environment
-	if requestObjectType == "alertsv2" {
-		existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, iam.AccessControlResponse{
-			AllPermissions: []iam.Permission{
-				{
-					Inherited:           true,
-					InheritedFromObject: []string{"/directories/4454031293888593"},
-					PermissionLevel:     "CAN_MANAGE",
-				},
-			},
-			UserName:    "shreyas.goenka@databricks.com",
-			DisplayName: "shreyas.goenka@databricks.com",
-		}, iam.AccessControlResponse{
-			AllPermissions: []iam.Permission{
-				{
-					Inherited:           true,
-					InheritedFromObject: []string{"/directories/"},
-					PermissionLevel:     "CAN_MANAGE",
-				},
-			},
-			GroupName: "admins",
-		})
-	}
+	existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, defaultPermissions(requestObjectType)...)
 
 	if errResponse := s.checkOwners(update, existingPermissions, req.Token, 1); errResponse != nil {
 		return *errResponse
@@ -450,6 +416,50 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	return Response{
 		Body: s.permissionsResponse(update, existingPermissions),
 	}
+}
+
+// defaultPermissions returns the entries that an object of the request type has besides
+// the ones that a PUT sets, which PUT appends and which a PATCH of an object whose
+// permissions were never set starts from.
+func defaultPermissions(requestObjectType string) []iam.AccessControlResponse {
+	switch requestObjectType {
+	// Apply cloud environment fixups - better match cloud env
+	case "jobs":
+		return []iam.AccessControlResponse{{
+			AllPermissions: []iam.Permission{
+				{
+					Inherited:           true,
+					InheritedFromObject: []string{"/jobs/"},
+					PermissionLevel:     "CAN_MANAGE",
+				},
+			},
+			GroupName: "admins",
+		}}
+
+	// Add default ACLs for alertsv2 to match cloud environment
+	case "alertsv2":
+		return []iam.AccessControlResponse{{
+			AllPermissions: []iam.Permission{
+				{
+					Inherited:           true,
+					InheritedFromObject: []string{"/directories/4454031293888593"},
+					PermissionLevel:     "CAN_MANAGE",
+				},
+			},
+			UserName:    "shreyas.goenka@databricks.com",
+			DisplayName: "shreyas.goenka@databricks.com",
+		}, {
+			AllPermissions: []iam.Permission{
+				{
+					Inherited:           true,
+					InheritedFromObject: []string{"/directories/"},
+					PermissionLevel:     "CAN_MANAGE",
+				},
+			},
+			GroupName: "admins",
+		}}
+	}
+	return nil
 }
 
 // permissionsResponse is the response of a PUT or a PATCH that stored the given
@@ -538,6 +548,9 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		minOwners = 1
 	}
 	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
+	if _, stored := s.Permissions[update.objectKey()]; !stored {
+		permissions.AccessControlList = append(permissions.AccessControlList, defaultPermissions(update.requestObjectType)...)
+	}
 	for _, acl := range update.request.AccessControlList {
 		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
 	}

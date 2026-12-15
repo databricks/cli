@@ -2,9 +2,3 @@
 # until these commands support the modular one.
 RecordRequests = true
 EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
-
-# The IDs that the test server gives SCIM resources: 19-digit numbers that grow with time.
-[[Repls]]
-Old = '\b8\d{18}\b'
-New = '[SCIM_ID]'
-Distinct = true

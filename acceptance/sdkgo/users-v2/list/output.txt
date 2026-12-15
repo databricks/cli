@@ -11,7 +11,7 @@
   {
     "active": true,
     "displayName": "Alpha",
-    "id": "[SCIM_ID][0]",
+    "id": "[ALPHA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:User"
     ],
@@ -19,7 +19,7 @@
   },
   {
     "displayName": "Beta",
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:User"
     ],
@@ -27,7 +27,7 @@
   },
   {
     "displayName": "Gamma",
-    "id": "[SCIM_ID][2]",
+    "id": "[GAMMA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:User"
     ],
@@ -42,15 +42,15 @@
     "userName": "[USERNAME]"
   },
   {
-    "id": "[SCIM_ID][0]",
+    "id": "[ALPHA_ID]",
     "userName": "alpha@example.com"
   },
   {
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "userName": "beta@example.com"
   },
   {
-    "id": "[SCIM_ID][2]",
+    "id": "[GAMMA_ID]",
     "userName": "gamma@example.com"
   }
 ]
@@ -59,7 +59,7 @@
 [
   {
     "displayName": "Beta",
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:User"
     ],
@@ -75,7 +75,7 @@
   },
   {
     "displayName": "Gamma",
-    "id": "[SCIM_ID][2]",
+    "id": "[GAMMA_ID]",
     "userName": "gamma@example.com"
   }
 ]

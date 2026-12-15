@@ -1,5 +1,5 @@
 
->>> [CLI] users-v2 get [SCIM_ID]
+>>> [CLI] users-v2 get [SETUP_USER_ID]
 {
   "active": true,
   "emails": [
@@ -8,7 +8,7 @@
       "value": "setup@example.com"
     }
   ],
-  "id": "[SCIM_ID]",
+  "id": "[SETUP_USER_ID]",
   "name": {
     "givenName": "Setup"
   },
@@ -18,7 +18,7 @@
   "userName": "setup@example.com"
 }
 
->>> [CLI] users-v2 get [SCIM_ID] --attributes userName,emails
+>>> [CLI] users-v2 get [SETUP_USER_ID] --attributes userName,emails
 {
   "emails": [
     {
@@ -26,14 +26,14 @@
       "value": "setup@example.com"
     }
   ],
-  "id": "[SCIM_ID]",
+  "id": "[SETUP_USER_ID]",
   "userName": "setup@example.com"
 }
 
->>> [CLI] users-v2 get [SCIM_ID] --excluded-attributes emails,name --count 5 --start-index 2 --filter userName eq "x" --sort-by userName --sort-order descending
+>>> [CLI] users-v2 get [SETUP_USER_ID] --excluded-attributes emails,name --count 5 --start-index 2 --filter userName eq "x" --sort-by userName --sort-order descending
 {
   "active": true,
-  "id": "[SCIM_ID]",
+  "id": "[SETUP_USER_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:User"
   ],
@@ -50,18 +50,18 @@ Error: User with id 1234 not found.
 >>> print_requests.py --get //scim/v2/Users
 {
   "method": "GET",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]"
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "q": {
     "attributes": "userName,emails"
   }
 }
 {
   "method": "GET",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "q": {
     "count": "5",
     "excludedAttributes": "emails,name",

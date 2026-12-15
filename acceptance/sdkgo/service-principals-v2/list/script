@@ -1,5 +1,7 @@
 $CLI service-principals-v2 create --display-name alpha --application-id 11111111-2222-4333-8444-555555555555 --active > LOG.alpha
 $CLI service-principals-v2 create --display-name beta --application-id 66666666-7777-4888-9999-000000000000 > LOG.beta
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
 rm -f "$OUT_REQUESTS"
 
 # The SDK asks for the next page until a page has no service principals.

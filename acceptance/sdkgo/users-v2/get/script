@@ -1,5 +1,6 @@
 $CLI users-v2 create --json '{"userName": "setup@example.com", "active": true, "name": {"givenName": "Setup"}, "emails": [{"value": "setup@example.com", "primary": true}]}' > LOG.user
 ID=$(jq -r .id LOG.user)
+add_repl "$ID" SETUP_USER_ID
 rm -f "$OUT_REQUESTS"
 
 trace $CLI users-v2 get $ID
