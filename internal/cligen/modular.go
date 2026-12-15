@@ -74,8 +74,8 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind is "ptr", "value" or "enum", as FlagKind, and ArgType is the FlagSet method of
-	// a value flag.
+	// Kind is "ptr", "value", "enum" or "int-ptr", as FlagKind, and ArgType is the FlagSet
+	// method of a value flag.
 	Kind    string
 	ArgType string
 
@@ -209,6 +209,8 @@ func newModularJSON(
 			flag.ArgType = flagMethods[f.GoType]
 		case FlagEnum:
 			flag.Kind = "enum"
+		case FlagIntPtr:
+			flag.Kind = "int-ptr"
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}
