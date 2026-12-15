@@ -1,0 +1,21 @@
+
+>>> [CLI] storage-credentials get mycred
+{
+  "aws_iam_role": {
+    "external_id": "abc",
+    "role_arn": "arn:aws:iam::123456789012:role/uc"
+  },
+  "comment": "setup",
+  "id": "1234",
+  "name": "mycred",
+  "owner": "someone@example.com",
+  "read_only": true
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/storage-credentials
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/storage-credentials/mycred"
+}
