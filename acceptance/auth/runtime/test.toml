@@ -19,3 +19,9 @@ New = '/runs/[RUN_ID]'
 [[Repls]]
 Old = 'databricks-0\.0\.0-py3-none-\S+\.whl'
 New = '[CLI_WHEEL]'
+
+# Workspaces that record deployment history print this link after a deploy; the local
+# server doesn't. Dropped as in acceptance/bundle/test.toml, which this test is outside of.
+[[Repls]]
+Old = '(?m)^Current Deployment Version: .*\n'
+New = ''
