@@ -40,7 +40,7 @@ Panic Payload: runtime error: invalid memory address or nil pointer dereference
 
 Stack Trace:
 
-=== The task's file is new, the job's settings are old
+=== The task's file and the job's settings both stay at the last deploy
 
 >>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dot-in-resource-key/default/files/task.py
 print("v1")

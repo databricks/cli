@@ -111,7 +111,6 @@ Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 === Redeploying after pulling remote file state still creates the failed resource: it was never applied, so it must not be skipped as unchanged
 
 >>> [CLI] bundle plan
-update internal_files.bundle
 create jobs.doomed
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

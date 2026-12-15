@@ -6,37 +6,31 @@ Created jobs.foo
 Files: 3 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
-=== Edit two files; the upload of one fails, so the deploy stops partway through the sync
+=== Edit a file; its upload reaches the workspace but returns an error, so the deploy fails
 
 >>> update_file.py lib.py "a" "b"
 
->>> update_file.py notebook.py "notebook" "edited"
+>>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py
+VALUE = "b"
 
->>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/notebook
-# Databricks notebook source
-print("edited")
-
-=== Revert both edits: the hash is the deployed one, but the sync snapshot still has the failed sync
+=== Revert the edit: the hash is the deployed one, but the sync snapshot still has the failed sync
 
 >>> update_file.py lib.py "b" "a"
-
->>> update_file.py notebook.py "edited" "notebook"
 
 >>> [CLI] bundle plan
 update internal_files.bundle
 
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
-=== The deploy uploads the reverted notebook
+=== The deploy uploads the reverted file
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
->>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/notebook
-# Databricks notebook source
-print("notebook")
+>>> [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py
+VALUE = "a"
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
