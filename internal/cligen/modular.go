@@ -22,6 +22,7 @@ import (
 // its legacy constructor.
 var modularGroups = map[string]bool{
 	"cluster-policies": true,
+	"policy-families":  true,
 }
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
