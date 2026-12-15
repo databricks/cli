@@ -151,7 +151,7 @@ func TestAskAtLogin(t *testing.T) {
 		{
 			name:       "Enter asks again",
 			input:      "\n\ny\n",
-			wantState:  &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:  &consent.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer: consent.Given,
 			// The card is shown once; only the line that takes the answer
 			// is asked again.
@@ -159,9 +159,10 @@ func TestAskAtLogin(t *testing.T) {
 			wantLookups: 1,
 		},
 		{
+			// The install after a "yes" stores the consent.
 			name:        "yes agrees",
 			input:       "Y\n",
-			wantState:   &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   &consent.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  consent.Given,
 			wantLookups: 1,
 		},
@@ -202,7 +203,7 @@ func TestAskAtLogin(t *testing.T) {
 			name:        "a settled version still asks",
 			state:       `{"id": "treatment-machine", "last_version": "1.30.0"}`,
 			input:       "y\n",
-			wantState:   &consent.State{LastVersion: "1.30.0", Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState:   &consent.State{LastVersion: "1.30.0", ConsentAsked: true, ID: "treatment-machine"},
 			wantAnswer:  consent.Given,
 			wantLookups: 1,
 		},
@@ -264,7 +265,8 @@ func TestAskAtLogin(t *testing.T) {
 				assert.Contains(t, stderr.String(), "\x1b[1m", "the card is styled on a terminal")
 			}
 			assert.Equal(t, tc.wantAnswer, got.Answer)
-			assert.Equal(t, tc.wantAnswer != consent.Unknown, got.Stored, "the answer is stored")
+			// The question stores a "no"; the install after a "yes" stores the consent.
+			assert.Equal(t, tc.wantAnswer == consent.OptedOut, got.Stored, "the answer is stored")
 			assert.Equal(t, consent.Unknown, got.Previous)
 			assert.Nil(t, got.Signal)
 			if tc.wantStderr != "" {
@@ -279,10 +281,10 @@ func TestAskAtLogin(t *testing.T) {
 				assert.Equal(t, state, readState(t, home), "the state file is unchanged")
 			}
 			assert.Equal(t, tc.wantAnswer == consent.OptedOut, consent.Declined(ctx), "the execution honors a no")
-			// The question logs its answer when it was shown. A first install
-			// by the run after it reports the auto-install event.
+			// The question logs its answer when it was shown, except a "yes":
+			// the install after it logs that one.
 			var wantEvents []protos.DatabricksCliLog
-			if asked {
+			if asked && tc.wantAnswer != consent.Given {
 				wantEvents = []protos.DatabricksCliLog{consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, loginAnswerType[tc.wantAnswer], protos.AitoolsStoredConsentUnknown)}
 			}
 			assert.Equal(t, wantEvents, consentEvents(ctx))
@@ -319,7 +321,7 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 		{
 			name:      "treatment",
 			drawn:     "treatment-machine",
-			wantState: &consent.State{Consented: true, ConsentAsked: true, ID: "treatment-machine"},
+			wantState: &consent.State{ConsentAsked: true, ID: "treatment-machine"},
 			wantAsked: true,
 		},
 		{
@@ -354,7 +356,9 @@ func TestAskAtLoginSavesTheID(t *testing.T) {
 }
 
 // An opt-out stored while the question waited, by `aitools auto-install
-// disable` in another terminal say, stays after a "yes".
+// disable` in another terminal say, stays after a "yes": the question stores
+// nothing for a "yes", and the install keeps an opt-out (see
+// installer.TestInstallerRunStoresTheConsent).
 func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 	setupAutoInstallHome(t, unaskedState)
 	ctx, _, _ := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
@@ -372,15 +376,44 @@ func TestAskAtLoginKeepsAnOptOutStoredWhileItWaits(t *testing.T) {
 
 	assert.True(t, got.Asked)
 	assert.Equal(t, consent.Given, got.Answer)
-	assert.Equal(t, consent.OptedOut, got.Previous)
 	assert.False(t, got.Stored)
 	s, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, consent.State{OptedOut: true, ConsentAsked: true, ID: "treatment-machine"}, s)
-	// The "yes" is reported with the opt-out it found, which stays.
+	assert.Empty(t, telemetry.BufferedEvents(ctx))
+}
+
+// A "yes" installs also when an opt-out was stored while the question waited:
+// the install keeps the opt-out, and logs the "yes" with the opt-out it found.
+func TestAskAtLoginInstallsOverAnOptOutStoredWhileItWaits(t *testing.T) {
+	home := setupAutoInstallHome(t, unaskedState)
+	stubGate(t, true, nil)
+	// The question starts catching Ctrl+C after it recorded that it asks,
+	// right before it waits for the answer; the install catches it next.
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	calls := 0
+	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
+		calls++
+		if calls == 1 {
+			_, err := consent.Set(ctx, consent.OptedOut)
+			require.NoError(t, err)
+		}
+		return origNotify(ctx, sigs...)
+	}
+	ctx, _, _ := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
+	cmd := &cobra.Command{Use: "login"}
+	cmd.SetContext(ctx)
+
+	assert.Nil(t, AskAtLogin(cmd, "test"))
+
+	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.OptedOut, s.Consent(), "the opt-out stays")
 	assert.Equal(t, []protos.DatabricksCliLog{
 		consentEvent(protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentOptedOut),
-	}, telemetry.BufferedEvents(ctx))
+	}, consentEvents(ctx))
 }
 
 // unansweredStdin is a stdin that nobody writes to. It closes read when the
@@ -489,8 +522,10 @@ func newLoginStandIn() root.CommandSpec {
 	}
 }
 
-// After a "yes", AskAtLogin installs the tools itself and prints the notice;
-// the automatic run after the login does nothing.
+// After a "yes", the login installs the tools and prints what each agent got.
+// It is an install, not an auto-updater run: it counts no attempt and settles
+// no version, and the run after the same login does nothing, also when the
+// install failed. A later run repairs a failed install.
 func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -533,7 +568,7 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 		},
 		{
 			// The failed install leaves the record of the failed gate lookup
-			// alone: a run finishes the install once that cycle is over.
+			// alone: a run repairs the install once that cycle is over.
 			name:        "yes, after a failed gate lookup, and the install fails",
 			input:       "y\n",
 			state:       `{"id": "treatment-machine", "last_version": "1.30.0", "attempts": 3, "last_run": "2026-01-02T03:04:05Z"}`,
@@ -543,7 +578,7 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 		},
 		{
 			// The user waits for the answer to take effect, so a failure
-			// is shown. A later run finishes the install.
+			// is shown. A later run repairs the install.
 			name:        "yes, and the install fails",
 			input:       "y\n",
 			failInstall: true,
@@ -625,8 +660,9 @@ func TestAskAtLoginInstallsAfterAYes(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantState, s)
 			assert.Equal(t, tc.wantOutcome, events)
-			// Each login logs one consent event: the question logs its answer,
-			// or that it got none.
+			// Each login logs one consent event: the question logs a "no" or
+			// no answer, the install after a "yes" logs the "yes", also when
+			// it installs nothing.
 			wantAnswer := map[string]protos.AitoolsConsentAnswer{
 				"y\n": protos.AitoolsConsentAnswerConsented,
 				"n\n": protos.AitoolsConsentAnswerOptedOut,

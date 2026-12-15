@@ -21,22 +21,16 @@ const (
 	callerAutoUpdater
 )
 
-// validRunCaller reports whether c is a caller accepted by Installer.Run.
-func (c Caller) validRunCaller() bool {
-	switch c {
-	case CallerInstallCommand, CallerAuthLogin, CallerAppsInit:
-		return true
-	default:
-		return false
-	}
-}
-
 // consentOccasion returns the occasion of the consent event that a global
-// install for c logs, and false when the install does not store consent.
+// install for c logs, and false for a caller that stores no consent.
 func (c Caller) consentOccasion() (protos.AitoolsConsentOccasion, bool) {
 	switch c {
 	case CallerInstallCommand:
 		return protos.AitoolsConsentOccasionInstall, true
+	case CallerAuthLogin:
+		return protos.AitoolsConsentOccasionAuthLoginQuestion, true
+	case CallerAppsInit:
+		return protos.AitoolsConsentOccasionAppsInitQuestion, true
 	default:
 		return "", false
 	}

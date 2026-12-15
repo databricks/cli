@@ -1,0 +1,1 @@
+* A global `databricks aitools install` that fails now also turns on the automatic installation of Databricks AI tools, so it can install them after a later command. ([#8966](https://github.com/databricks/cli/pull/8966))

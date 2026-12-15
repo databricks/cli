@@ -674,6 +674,31 @@ func TestAutoInstallAfterAYesInstallsThePlugin(t *testing.T) {
 	assert.NotContains(t, out, notInstalledAfterYes)
 }
 
+// A global `databricks aitools install` stores the consent when it starts, so
+// one that fails is consent too: when it installed nothing, the next command
+// installs the tools.
+func TestAutoInstallInstallsAfterAFailedInstallCommand(t *testing.T) {
+	home := setupAutoInstallHome(t, `{"id": "treatment-machine"}`)
+	skillsURL := os.Getenv("DATABRICKS_SKILLS_BASE_URL")
+	// The skills download fails during the install.
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", "http://127.0.0.1:1")
+
+	ctx, err := runInstall(t, cmdio.MockDiscard(t.Context()), "--scope=global", "--skills-only")
+
+	require.Error(t, err)
+	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
+	state, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.State{Consented: true, ID: "treatment-machine"}, state)
+
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", skillsURL)
+	outcomes, state := runAutoInstallAt(t, time.Second)
+
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(time.Second), Consented: true, ID: "treatment-machine"}, state)
+}
+
 // The install after a yes at login is no run of auto-install: one that failed
 // counts no attempt and stays in progress, so the next command finishes it at
 // once instead of after the retry delay.
