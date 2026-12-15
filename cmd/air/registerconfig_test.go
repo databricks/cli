@@ -174,7 +174,7 @@ func TestValidateVolumeDirectoryNeedsAVolume(t *testing.T) {
 	}
 	// Dots after the volume can lead back out of it.
 	for _, v := range []string{"/Volumes/main/models/weights/..", "/Volumes/main/models/weights/../..", "/Volumes/main/models/weights/./qwen3_8b", "/Volumes/main/models/weights/qwen3_8b/../../other"} {
-		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf(`model_source can't have a "." or ".." part, got %q`, v))
+		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf(`model_source can't have a "." or ".." part: write the folder's path in full, got %q`, v))
 	}
 	// A name may hold dots, and a volume itself is a directory, with or without a
 	// trailing slash.

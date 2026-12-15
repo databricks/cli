@@ -140,7 +140,7 @@ func validateVolumeDirectory(field, v string) error {
 	// A ".." further down can climb back out of the volume, to the schema or the
 	// catalog, so the path is taken only as written.
 	if slices.ContainsFunc(strings.Split(v, "/"), func(part string) bool { return part == "." || part == ".." }) {
-		return fmt.Errorf("%s can't have a \".\" or \"..\" part, got %q", field, v)
+		return fmt.Errorf("%s can't have a \".\" or \"..\" part: write the folder's path in full, got %q", field, v)
 	}
 	return nil
 }
