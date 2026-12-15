@@ -1,0 +1,16 @@
+trace $CLI bundle deploy
+replace_ids.py
+trace print_requests.py //zero-ops
+
+title "An unchanged redeploy makes no writes"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops
+
+title "Select all supported resource types"
+trace update_file.py databricks.yml '[JOB]' '[]'
+trace $CLI bundle deploy
+trace print_requests.py //zero-ops
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve

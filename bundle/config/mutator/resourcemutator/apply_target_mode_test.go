@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -211,6 +212,19 @@ func mockBundle(mode config.Mode) *bundle.Bundle {
 					"genieagent1": {
 						GenieAgentConfig: resources.GenieAgentConfig{
 							DisplayName: "genieagent1",
+						},
+					},
+				},
+				ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+					"zeroopsagent1": {
+						ZeroOpsAgent: zeroops.ZeroOpsAgent{
+							DisplayName: "zeroopsagent1",
+						},
+					},
+					"zeroopsagent2": {
+						ZeroOpsAgent: zeroops.ZeroOpsAgent{
+							DisplayName: "zeroopsagent2",
+							PauseStatus: zeroops.ZeroOpsAgentPauseStatusUnpaused,
 						},
 					},
 				},
@@ -597,6 +611,7 @@ func TestAppropriateResourcesAreRenamed(t *testing.T) {
 		"PostgresCatalogs",
 		"PostgresDatabases",
 		"PostgresSyncedTables",
+		"ZeroOpsAgents",
 	}
 
 	diags := bundle.ApplySeq(t.Context(), b, ApplyTargetMode(), ApplyPresets())

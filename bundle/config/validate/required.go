@@ -149,6 +149,23 @@ func errorForMissingFields(ctx context.Context, b *bundle.Bundle) diag.Diagnosti
 		})
 	}
 
+	agents := b.Config.Value().Get("resources").Get("zero_ops_agents")
+	for key := range b.Config.Resources.ZeroOpsAgents {
+		maintenance := agents.Get(key).Get("automatic_maintenance")
+		if ref, ok := maintenance.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+			continue
+		}
+		if isMissingOrEmptyString(maintenance.Get("mode")) {
+			path := structpath.NewPath(nil, "resources", "zero_ops_agents", key)
+			diags = diags.Append(diag.Diagnostic{
+				Severity:  diag.Error,
+				Summary:   "automatic_maintenance.mode is required",
+				Locations: b.Config.GetLocationsOf(path),
+				Paths:     []*structpath.PathNode{path},
+			})
+		}
+	}
+
 	// sql_warehouses.name is optional in the SDK (json:"name,omitempty") but required
 	// by the backend, which rejects whitespace-only names (name.trim.nonEmpty).
 	for key, warehouse := range b.Config.Resources.SqlWarehouses {

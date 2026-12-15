@@ -40,6 +40,7 @@ var requestObjectTypeToObjectType = map[string]string{
 	"database-instances":      "database-instances",
 	"database-projects":       "database-projects",
 	"alertsv2":                "alertv2",
+	"zero-ops-agents":         "zero-ops-agent",
 }
 
 // permissionsRequestObjectType returns the request object type that a permissions
@@ -244,6 +245,12 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	// permissionsObjectMissing; permissionsParentExists covers types where only
 	// GET fails.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
+		if requestObjectType == "zero-ops-agents" {
+			return Response{
+				StatusCode: 403,
+				Body:       map[string]string{"error_code": "PERMISSION_DENIED", "message": "Cannot read agent permissions"},
+			}
+		}
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": fmt.Sprintf("%s %s not found.", requestObjectType, objectId)},
@@ -272,6 +279,9 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 // that fallback to keep their "empty ACL on miss" behavior.
 func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId string) bool {
 	switch requestObjectType {
+	case "zero-ops-agents":
+		_, exists := s.ZeroOpsAgents[objectId]
+		return exists
 	case "vector-search-endpoints":
 		for _, ep := range s.VectorSearchEndpoints {
 			if ep.Id == objectId {

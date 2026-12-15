@@ -1,0 +1,22 @@
+bundle:
+  name: test-bundle
+
+resources:
+  catalogs:
+    team:
+      name: team_catalog
+  schemas:
+    in_team:
+      catalog_name: ${resources.catalogs.team.name}
+      name: in_team
+    monitored:
+      catalog_name: main
+      name: monitored
+  zero_ops_agents:
+    agent1:
+      display_name: my-agent
+      automatic_maintenance: {mode: NO_AUTOMATIC_MAINTENANCE}
+      scope:
+        include:
+          - schema: main.monitored
+          - schema: team_catalog.in_team

@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -135,6 +136,17 @@ func TestCaptureUCDependencies(t *testing.T) {
 						OutputSchemaName: "mycatalog.myschema",
 					}},
 				},
+				ZeroOpsAgents: map[string]*resources.ZeroOpsAgent{
+					"monitor": {Scope: &zeroops.ZeroOpsAgentScope{
+						Include: []zeroops.IncludeAssetSelector{
+							{Schema: "mycatalog.myschema"},
+							{Schema: "${resources.catalogs.my_catalog.name}.myschema"},
+							{Tag: &zeroops.TagSelector{Key: "team", Value: "mycatalog.myschema"}},
+						},
+					}},
+					"no_scope":  {},
+					"nil_agent": nil,
+				},
 				ModelServingEndpoints: map[string]*resources.ModelServingEndpoint{
 					"my_endpoint": {CreateServingEndpoint: serving.CreateServingEndpoint{
 						AiGateway: &serving.AiGatewayConfig{
@@ -196,6 +208,12 @@ func TestCaptureUCDependencies(t *testing.T) {
 
 	// Quality monitor (compound "catalog.schema" field).
 	assert.Equal(t, catalogRef+"."+schemaRef, b.Config.Resources.QualityMonitors["my_monitor"].OutputSchemaName)
+
+	assert.Equal(t, []zeroops.IncludeAssetSelector{
+		{Schema: catalogRef + "." + schemaRef},
+		{Schema: catalogRef + ".myschema"},
+		{Tag: &zeroops.TagSelector{Key: "team", Value: "mycatalog.myschema"}},
+	}, b.Config.Resources.ZeroOpsAgents["monitor"].Scope.Include)
 
 	// Model serving endpoint.
 	itc := b.Config.Resources.ModelServingEndpoints["my_endpoint"].AiGateway.InferenceTableConfig

@@ -3,6 +3,7 @@ package resourcemutator
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/databricks/cli/bundle"
@@ -10,10 +11,12 @@ import (
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/sql"
+	"github.com/databricks/databricks-sdk-go/service/zeroops"
 )
 
 type setRunAs struct{}
@@ -183,6 +186,41 @@ func setRunAsForAlerts(b *bundle.Bundle) {
 	}
 }
 
+func setRunAsForZeroOpsAgents(b *bundle.Bundle) diag.Diagnostics {
+	var diags diag.Diagnostics
+	agents := b.Config.Value().Get("resources").Get("zero_ops_agents")
+	for _, key := range slices.Sorted(maps.Keys(b.Config.Resources.ZeroOpsAgents)) {
+		agent := b.Config.Resources.ZeroOpsAgents[key]
+		if agent == nil {
+			continue
+		}
+
+		// The SDK represents both omitted and empty run_as as a zero value.
+		if override := agents.Get(key).Get("run_as"); override.IsValid() {
+			if ref, ok := override.AsString(); ok && dynvar.IsPureVariableReference(ref) {
+				continue
+			}
+			if (agent.RunAs.UserName == "") == (agent.RunAs.ServicePrincipalName == "") {
+				diags = diags.Append(diag.Diagnostic{
+					Severity:  diag.Error,
+					Summary:   "run_as must specify exactly one non-empty identity: user_name or service_principal_name",
+					Paths:     structpath.NewPathSlice("resources", "zero_ops_agents", key, "run_as"),
+					Locations: override.Locations(),
+				})
+			}
+			continue
+		}
+
+		if runAs := b.Config.RunAs; runAs != nil {
+			if runAs.GroupName != "" {
+				return diag.Errorf("zero_ops_agents do not support run_as.group_name; set run_as.user_name or run_as.service_principal_name on each agent")
+			}
+			agent.RunAs = zeroops.ExecutionIdentity{UserName: runAs.UserName, ServicePrincipalName: runAs.ServicePrincipalName}
+		}
+	}
+	return diags
+}
+
 // Legacy behavior of run_as for SDP pipelines. Available under the experimental.use_run_as_legacy flag.
 // Only available to unblock customers stuck due to breaking changes in https://github.com/databricks/cli/pull/1233
 func setPipelineOwnersToRunAsIdentity(b *bundle.Bundle) {
@@ -220,7 +258,10 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	// Track whether top level run_as is set.
 	b.Telemetry.RunAsSet = new(b.Config.Value().Get("run_as").Kind() != dyn.KindInvalid)
 
-	// Mutator is a no-op if run_as is not specified in the bundle
+	if diags := setRunAsForZeroOpsAgents(b); diags.HasError() {
+		return diags
+	}
+
 	if b.Config.Value().Get("run_as").Kind() == dyn.KindInvalid {
 		return nil
 	}

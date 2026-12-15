@@ -1,0 +1,10 @@
+trace $CLI bundle deploy
+
+agent=/api/zero-ops/v1/agents/sync-monitor
+$CLI api patch "$agent?update_mask=run_as" --json '{"run_as":{"service_principal_name":"33333333-3333-4333-8333-333333333333"}}' > /dev/null
+
+cp databricks.yml before.yml
+trace $CLI bundle config-remote-sync --select-ids zero_ops_agents:sync-monitor --save -o json | jq '{status, changes, skippedChanges}'
+trace diff.py before.yml databricks.yml
+rm before.yml
+trace $CLI bundle plan

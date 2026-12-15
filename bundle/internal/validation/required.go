@@ -78,9 +78,14 @@ func extractRequiredFields(typ reflect.Type) ([]RequiredPatternInfo, error) {
 			return true
 		}
 
+		parentPath := path.Parent().String()
+		// The agent API requires run_as on create, when the CLI supplies the deployer.
+		if parentPath == "resources.zero_ops_agents.*" && fieldName == "run_as" {
+			return true
+		}
+
 		// A struct that shadows an embedded field of the same JSON name (e.g. apps' lifecycle
 		// over BaseResource's) is walked twice, so the same field can be reported twice.
-		parentPath := path.Parent().String()
 		if !slices.Contains(fieldsByPattern[parentPath], fieldName) {
 			fieldsByPattern[parentPath] = append(fieldsByPattern[parentPath], fieldName)
 		}
