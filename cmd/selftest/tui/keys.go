@@ -123,8 +123,9 @@ func runDecodedKeys(ctx context.Context, in io.Reader, out io.Writer, timeout ti
 	}
 	p = cmdio.NewTeaProgram(&keysModel{out: out, eol: eol}, in, out, nil,
 		append(cmdio.TeaContextOptions(ctx, out), tea.WithoutSignalHandler())...)
-	// Bubbletea's own signal handler is disabled, so forward the signals to a
-	// quit to let Run return and restore the terminal.
+	// Bubbletea's own signal handler is disabled, so SIGTERM and SIGINT are
+	// turned into a quit message (see sendQuit) to let Run return and restore
+	// the terminal.
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
