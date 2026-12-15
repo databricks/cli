@@ -78,9 +78,12 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 			}
 		}
 		// Registers the node that bundle deploy syncs the files with, so the plan shows the sync.
-		// Stdout redirected to a file in the bundle's directory is the saved plan, which the
-		// node leaves out.
-		stdout, _ := os.Stdout.Stat()
+		// A JSON plan redirected to a file in the bundle's directory is left out, as the deploy
+		// leaves out every file that holds a plan. A text plan is a file like any other.
+		var stdout os.FileInfo
+		if root.OutputType(cmd) == flags.OutputJSON {
+			stdout, _ = os.Stdout.Stat()
+		}
 		bundle.ApplyContext(ctx, b, files.PlanSync(stdout))
 		if logdiag.HasError(ctx) {
 			return root.ErrAlreadyPrinted

@@ -185,12 +185,18 @@ func (d *DeploymentUnit) Recreate(ctx context.Context, db *dstate.DeploymentStat
 	return d.Create(ctx, db, newState)
 }
 
+// isRetriableUpdate reports whether a failed DoUpdate is worth repeating: a transient error from
+// a step that didn't already retry its own requests.
+func isRetriableUpdate(ctx context.Context, err error) bool {
+	return !dresources.IsAlreadyRetried(err) && retry.IsTransient(ctx, err)
+}
+
 func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState, id string, newState any, planEntry *deployplan.PlanEntry) error {
 	if !d.Adapter.HasDoUpdate() {
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
+	remoteState, err := retry.With(ctx, isRetriableUpdate, func(context.Context) (any, error) {
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {

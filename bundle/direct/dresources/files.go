@@ -84,16 +84,23 @@ func WithFilesSyncedSinceDeploy(ctx context.Context) context.Context {
 	return context.WithValue(ctx, filesSyncedSinceDeployType{}, true)
 }
 
-// syncError is a sync that failed after the sync's own per-file retries. It hides the error's
-// type, so the engine's create and update wrappers don't repeat the whole sync on a transient
-// error, while errors.Is still sees through it, as for fs.ErrPermission.
+// syncError is a sync that failed after the sync's own per-file retries. IsAlreadyRetried tells
+// the engine's update wrapper not to repeat the whole sync; the create wrapper repeats only
+// errors marked retrySafe, which this isn't. It unwraps, so the API error's details still print.
 type syncError struct {
 	err error
 }
 
 func (e *syncError) Error() string { return e.err.Error() }
 
-func (e *syncError) Is(target error) bool { return errors.Is(e.err, target) }
+func (e *syncError) Unwrap() error { return e.err }
+
+// IsAlreadyRetried reports whether err comes from a step that already retried its own requests,
+// so repeating the step would only multiply those retries.
+func IsAlreadyRetried(err error) bool {
+	_, ok := errors.AsType[*syncError](err)
+	return ok
+}
 
 // WithFilesSyncResult has [ResourceFiles] store the result of its sync in result. It stays zero
 // when the plan skips the node.

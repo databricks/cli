@@ -39,6 +39,10 @@ func HasPendingChanges(ctx context.Context, opts SyncOptions, ignore string) (bo
 	if err != nil {
 		return false, err
 	}
+	// A sync with no files to upload saves no snapshot, so a missing one is then expected.
+	if snapshot.New && len(files) == 0 {
+		return false, nil
+	}
 	if snapshot.New || mtimesReset(snapshot.SnapshotState) {
 		return true, nil
 	}

@@ -1,6 +1,7 @@
 # A source-linked deployment needs the Databricks Runtime: TestPlanSyncSkipsWhenFilesAreNotCopied
 # in bundle/deploy/files covers it.
-for target in default immutable; do
-    title "target $target"
-    trace $CLI bundle plan -t $target -o json | jq '.plan | keys'
-done
+title "A bundle that copies its files gets the files node"
+trace $CLI bundle plan -t default | contains.py 'create internal_files.bundle'
+
+title "An immutable-folder bundle gets the snapshot instead"
+trace $CLI bundle plan -t immutable | contains.py 'internal_immutable_snapshots.immutable' '!internal_files.bundle'

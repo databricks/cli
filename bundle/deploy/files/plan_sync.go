@@ -68,9 +68,10 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 //
 // The content hash leaves out saved plans in the bundle's directory, as written by
 // "bundle plan -o json > plan.json": every plan rewrites them, so they would make every plan
-// differ from the deployed one. It leaves out each .json file that holds a plan, and planFile,
-// the file "bundle plan" writes its own output to, which is still empty while it hashes. They are
-// still synced and recorded like any other file.
+// differ from the deployed one. It leaves out each file that holds a plan, and planFile, the file
+// "bundle plan -o json" writes its own output to, which is still empty while it hashes and holds
+// a plan once it is done, so the deploy leaves it out too. They are still synced and recorded
+// like any other file.
 func PlanSync(planFile os.FileInfo) bundle.Mutator {
 	return &planSync{planFile: planFile}
 }
@@ -109,11 +110,9 @@ func isFile(b *bundle.Bundle, f fileset.File, planFile os.FileInfo) bool {
 // whitespace is removed.
 const planPrefix = `{"plan_version":`
 
-// holdsPlan reports whether f is a .json file that starts like a plan, reading only its start.
+// holdsPlan reports whether f starts like a plan, reading only its start. The hash reads every
+// file whole anyway.
 func holdsPlan(b *bundle.Bundle, f fileset.File) bool {
-	if !strings.HasSuffix(f.Relative, ".json") {
-		return false
-	}
 	r, err := os.Open(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
 	if err != nil {
 		return false
