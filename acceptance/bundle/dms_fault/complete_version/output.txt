@@ -75,8 +75,8 @@
 
 
 >>> bundle deployment unbind bar
-  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete
-  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/complete
+  Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/5/complete
   Warn: Failed to complete deployment history version: Fault injected by test.
 
 >>> bundle generate pipeline --existing-pipeline-id [BAR_ID] --key bar --config-dir resources --source-dir src --force --bind
