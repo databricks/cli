@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,6 +105,13 @@ func TestFeedbackNoticeForAPIErrors(t *testing.T) {
 		},
 		"api 403": {
 			err: &apierr.APIError{StatusCode: 403, Message: "bad"},
+		},
+		"sdk-go 500": {
+			err:    sdkgoapierr.FromHTTPError(500, nil, []byte(`{"error_code": "INTERNAL_ERROR", "message": "bad"}`)),
+			notice: true,
+		},
+		"sdk-go 400": {
+			err: sdkgoapierr.FromHTTPError(400, nil, []byte(`{"error_code": "INVALID_PARAMETER_VALUE", "message": "bad"}`)),
 		},
 		"untyped": {
 			err: errors.New("boom"),
