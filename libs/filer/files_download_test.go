@@ -721,6 +721,37 @@ func TestFilesClientDownloadToRetriesParallelDownloadBeforeFirstByte(t *testing.
 	assert.Equal(t, int32(2), failed.Load(), "the first range was requested again")
 }
 
+// A range that fails with a 503 is sent again by the engine, and the rest of
+// the download isn't started over. cmd/fs/cp/download can't show which range
+// it was: that depends on the order the ranges arrive in.
+func TestFilesClientDownloadToResendsRangeThatFailed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("downloads are sequential on Windows")
+	}
+	var firstRange, lastRange atomic.Int32
+	f, data := newParallelDownloadFiler(t, func(r *http.Request) *http.Response {
+		switch r.Header.Get("Range") {
+		case "bytes=0-10485759":
+			firstRange.Add(1)
+		case "bytes=52428800-62914559":
+			if lastRange.Add(1) == 1 {
+				resp := bareServerError(r)
+				resp.StatusCode = http.StatusServiceUnavailable
+				return resp
+			}
+		}
+		return nil
+	})
+	local := filepath.Join(t.TempDir(), "big")
+
+	require.NoError(t, f.DownloadTo(t.Context(), "big", local))
+	got, err := os.ReadFile(local)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(data, got))
+	assert.Equal(t, int32(2), lastRange.Load(), "the failed range was sent again")
+	assert.Equal(t, int32(1), firstRange.Load(), "the download was not started over")
+}
+
 // Once a range has written bytes, the temp file has its full size, and a
 // failure of another range is not retried by downloading the file again.
 func TestFilesClientDownloadToDoesNotRetryParallelDownloadAfterBytes(t *testing.T) {

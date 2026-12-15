@@ -92,7 +92,7 @@ Error: file does not exist: /Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/m
 big.bin
 small.txt
 
-=== With the kill switch, a download is one GET to the workspace
+=== With DATABRICKS_FILES_DOWNLOAD_ENGINE=false, a download is one GET to the workspace
 
 >>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/small.txt
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt -> local/small.txt
@@ -151,25 +151,50 @@ dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
 
 >>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
-presigned GETs: 6
-Files API 2.0 GETs: 0
+
+>>> print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
 
 === An expired presigned URL is minted again
 
 >>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
 
->>> print_requests.py --keep //api/2.0/fs/create-download-url --oneline
+>>> print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
 {"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
 {"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
-presigned GETs: 7
 
-=== Once bytes have landed, a range that fails with a retryable 503 is sent again
+=== Once bytes have landed, a range that fails with a retryable 503 doesn't move the download on
 
 >>> [CLI] fs cp --overwrite dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/big.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin -> local/big.bin
-presigned GETs: 7
-Files API 2.0 GETs: 0
+
+>>> print_requests.py --get --sort --unique //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin"}}
 
 === A directory of large files is downloaded whole
 
@@ -177,8 +202,32 @@ Files API 2.0 GETs: 0
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin -> local/tree/big1.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin -> local/tree/big2.bin
 dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin -> local/tree/big3.bin
-create-download-url: 3
-presigned GETs: 18
+
+>>> print_requests.py --get --sort //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
+{"headers": {"Range": ["bytes=0-10485759"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
+{"headers": {"Range": ["bytes=10485760-20971519"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
+{"headers": {"Range": ["bytes=20971520-31457279"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
+{"headers": {"Range": ["bytes=31457280-41943039"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
+{"headers": {"Range": ["bytes=41943040-52428799"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
+{"headers": {"Range": ["bytes=52428800-62914559"]}, "method": "GET", "path": "/testserver/presigned-download/w1/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}
+{"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big1.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big2.bin"}}
+{"method": "POST", "path": "/api/2.0/fs/create-download-url", "q": {"expire_time": "[TIMESTAMP]", "path": "/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/tree/big3.bin"}}
 
 === A file that changes during its download fails it, and leaves no local file
 
