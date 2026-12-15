@@ -3,7 +3,10 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -22,6 +25,56 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 		Body: value,
 	}
 }
+
+// PipelineList lists the pipelines. Of the filters the Pipelines API supports, it implements
+// "name LIKE '<pattern>'", with % and _ as wildcards, and rejects others.
+func (s *FakeWorkspace) PipelineList(req Request) Response {
+	defer s.LockUnlock()()
+
+	var match *regexp.Regexp
+	if filter := req.URL.Query().Get("filter"); filter != "" {
+		m := pipelineNameFilter().FindStringSubmatch(filter)
+		if m == nil {
+			return Response{
+				StatusCode: 400,
+				Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "unsupported filter in the test server: " + filter},
+			}
+		}
+		var pattern strings.Builder
+		for _, r := range strings.ReplaceAll(m[1], "''", "'") {
+			switch r {
+			case '%':
+				pattern.WriteString(".*")
+			case '_':
+				pattern.WriteString(".")
+			default:
+				pattern.WriteString(regexp.QuoteMeta(string(r)))
+			}
+		}
+		match = regexp.MustCompile("(?s)^" + pattern.String() + "$")
+	}
+
+	statuses := make([]pipelines.PipelineStateInfo, 0, len(s.Pipelines))
+	for _, p := range s.Pipelines {
+		if match != nil && !match.MatchString(p.Name) {
+			continue
+		}
+		statuses = append(statuses, pipelines.PipelineStateInfo{
+			CreatorUserName: p.CreatorUserName,
+			Name:            p.Name,
+			PipelineId:      p.PipelineId,
+			RunAsUserName:   p.RunAsUserName,
+			State:           p.State,
+		})
+	}
+	slices.SortFunc(statuses, func(a, b pipelines.PipelineStateInfo) int { return strings.Compare(a.PipelineId, b.PipelineId) })
+	return Response{Body: pipelines.ListPipelinesResponse{Statuses: statuses}}
+}
+
+// pipelineNameFilter matches the name filter; a quote in the value is doubled.
+var pipelineNameFilter = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^name LIKE '((?:[^']|'')*)'$`)
+})
 
 func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	defer s.LockUnlock()()
@@ -65,6 +118,22 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	r.Parameters = create.Parameters
 	if response := validatePipelineRunAs(create.RunAs); response != nil {
 		return *response
+	}
+
+	// Like the Pipelines API, reject a name another pipeline has unless allow_duplicate_names is set.
+	// Pipelines in a workspace folder (parent_path) are checked by the folder instead.
+	if !create.AllowDuplicateNames && spec.ParentPath == "" && spec.Name != "" {
+		for _, p := range s.Pipelines {
+			if p.Name == spec.Name {
+				return Response{
+					StatusCode: 409,
+					Body: map[string]string{
+						"error_code": "RESOURCE_CONFLICT",
+						"message":    fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name),
+					},
+				}
+			}
+		}
 	}
 
 	pipelineId := nextUUID()

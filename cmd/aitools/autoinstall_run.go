@@ -34,6 +34,7 @@ import (
 	"github.com/databricks/cli/libs/versioncheck"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 )
 
 // installTimeout bounds the install or update that follows a command the user
@@ -53,10 +54,10 @@ var installTimeout = 60 * time.Second
 var installNoticeDelay = 2 * time.Second
 
 // gateTimeout bounds the gate lookup, one compatibility manifest fetch. Every
-// machine pays it once per version while the gate is off, and a machine that
-// cannot reach the manifest waits this long after its command finished, so it
-// is kept short. A version gets one lookup: one that fails is not repeated
-// (see autoInstall). Tests raise it.
+// machine pays it at most once a day (or on a new version) while the gate is
+// off, and a machine that cannot reach the manifest waits this long after its
+// command finished, so it is kept short. A failed lookup waits CheckInterval
+// before trying again (see autoInstall). Tests raise it.
 var gateTimeout = time.Second
 
 // gateOn is autoinstall.GateOn; tests replace it.
@@ -110,8 +111,9 @@ var errInterrupted = errors.New("interrupted")
 const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall"
 
 // AutoInstall installs Databricks AI tools for the coding agents on this
-// machine, or updates an existing installation, on the first run of a new CLI
-// version, once the user agreed to it (see autoinstall.Consent). It asks
+// machine, or updates an existing installation, at most once a day or on the
+// first run of a new CLI version, once the user agreed to it (see
+// autoinstall.Consent). It asks
 // nothing. The root command runs it after a command succeeded. It never fails
 // the command and never writes to stdout. On stderr it prints one line on what
 // it did; why it skipped or failed goes only to the debug log.
@@ -299,12 +301,11 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		if err != nil {
 			// The gate is unknown. A machine that cannot reach the manifest
 			// (no route to GitHub) would wait for the lookup after every
-			// command, so the version gets no other attempt; the next version
-			// looks the gate up again, as does a run after a yes at login.
+			// command, so no other attempt runs until CheckInterval passes (or
+			// a newer CLI runs, or the user says yes at login).
 			// The feature may be off, so nothing is reported.
-			log.Debugf(ctx, "auto-install: could not resolve the gate, not trying again for this version: %v", err)
-			// No install started, so there is no last attempt.
-			if err := autoinstall.Record(ctx, version, autoinstall.MaxAttempts, id, time.Time{}); err != nil {
+			log.Debugf(ctx, "auto-install: could not resolve the gate, waiting before retrying: %v", err)
+			if err := autoinstall.RecordGateFailure(ctx, version, id, in.Now); err != nil {
 				log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 			}
 			return sig, false
@@ -345,9 +346,15 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 // install, if one did, and whether it installed or updated the
 // tools for some agent.
 func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (os.Signal, bool) {
-	attempt := autoinstall.NextAttempt(prior, r.version)
+	attempt := autoinstall.NextAttempt(prior, r.version, r.now)
+	// The event reports the latest release that the install's own lookup
+	// resolved (see releasesAfter).
+	ctx = skills.WithLatestReleaseMemo(ctx)
 	qctx := quietContext(ctx)
 	tools, err := planTools(qctx, prior, r.afterYes)
+	if err == nil {
+		r.fromRelease = releaseForTelemetry(tools.fromRelease)
+	}
 	// Count the attempt before making it: an attempt that never finishes (the
 	// process is killed) still counts, and a state that cannot be saved stops
 	// auto-install instead of retrying it on every run.
@@ -420,9 +427,10 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		// The installed skills are newer than the release this CLI would
 		// install (the downgrade guard), or a skills agent's directory has an
 		// entry named after a skill to install that the user or another tool
-		// put there. Retrying this version changes nothing: a later version
-		// tries again, and installs once a newer release is out or the user
-		// has moved that entry out of the agent's skills directory.
+		// put there. Retrying immediately changes nothing: a later run (after
+		// CheckInterval or on a newer CLI) tries again, and installs once a
+		// newer release is out or the user has moved that entry out of the
+		// agent's skills directory.
 		//
 		// The first install stays unfinished only when this attempt or an
 		// earlier one left something behind: a refusal before anything was
@@ -431,7 +439,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		// directory for its own.
 		log.Debugf(ctx, "auto-install: kept the installed tools: %v", err)
 		unfinished := tools.fresh() && (prior.Installing || installStateSaved(tools.globalDir))
-		result, err = installResult{outcome: protos.AitoolsAutoInstallOutcomeKept, unfinished: unfinished}, nil
+		result, err = installResult{outcome: protos.AitoolsAutoInstallOutcomeKept, unfinished: unfinished, noticeShown: result.noticeShown}, nil
 	}
 	switch {
 	case err != nil:
@@ -441,8 +449,12 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 		}
 		log.Debugf(ctx, "auto-install: attempt %d of %d failed: %v", attempt, autoinstall.MaxAttempts, err)
 		r.report(ctx, outcome, classifyInstallError(err))
+		if result.noticeShown {
+			cmdio.LogString(ctx, tools.closingNotice(true))
+		}
 		return sig, anyInstalled
 	default:
+		r.toRelease, r.latestRelease = releasesAfter(qctx, tools, result.outcome)
 		if result.unfinished {
 			r.settleUnfinished(ctx, result.outcome)
 		} else {
@@ -459,8 +471,41 @@ func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (o
 			cmdio.LogString(ctx, fmt.Sprintf("%s Databricks AI tools for %s. %s", verb, strings.Join(result.agents, ", "), autoInstallNoticeCommands))
 			return sig, true
 		}
+		if result.noticeShown {
+			cmdio.LogString(ctx, tools.closingNotice(false))
+		}
 		return sig, false
 	}
+}
+
+// releasesAfter returns the releases that the event of an attempt that did
+// not fail reports after it: the skills release that the global install state
+// records for INSTALLED and UP_TO_DATE, and the skills repo's latest release
+// when the install looked it up and resolved it. It makes no request of its
+// own: the latest release is the one the install's lookup left in the memo of
+// ctx, so a plan that changes nothing, a pin and a failed lookup report none.
+func releasesAfter(ctx context.Context, tools toolsPlan, outcome protos.AitoolsAutoInstallOutcome) (toRelease, latestRelease string) {
+	if outcome == protos.AitoolsAutoInstallOutcomeInstalled || outcome == protos.AitoolsAutoInstallOutcomeUpToDate {
+		state, err := installer.LoadState(tools.globalDir)
+		if err != nil {
+			log.Debugf(ctx, "auto-install: could not read the install state: %v", err)
+		} else {
+			toRelease = releaseForTelemetry(installer.RecordedSkillsRelease(state))
+		}
+	}
+	return toRelease, releaseForTelemetry(skills.LatestReleaseLookedUp(ctx))
+}
+
+// releaseForTelemetry returns ref as <major>.<minor>.<patch>, the form of
+// the release fields of the auto-install event, or "" when ref is no
+// release of that form: a branch or commit that DATABRICKS_SKILLS_REF
+// names, a prerelease, or a version with build metadata.
+func releaseForTelemetry(ref string) string {
+	v := "v" + strings.TrimPrefix(ref, "v")
+	if !semver.IsValid(v) || semver.Canonical(v) != v || semver.Prerelease(v) != "" {
+		return ""
+	}
+	return strings.TrimPrefix(v, "v")
 }
 
 // installAfterCommand carries out tools for a run that follows a command the
@@ -478,7 +523,7 @@ func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installRes
 	defer cancel()
 	stopNotice := noticeAfter(ctx, installNoticeDelay, tools.installingNotice())
 	result, err := tools.install(runCtx)
-	stopNotice()
+	result.noticeShown = stopNotice()
 	if sig := stop(); sig != nil {
 		log.Debugf(ctx, "auto-install: stopped by %v", sig)
 		return installResult{}, sig, withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
@@ -488,10 +533,11 @@ func installAfterCommand(ctx, qctx context.Context, tools toolsPlan) (installRes
 
 // noticeAfter prints line on stderr once delay has passed, unless the
 // returned function is called first. Once that function returns, the line is
-// either printed or never will be.
-func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func()) {
+// either printed or never will be, and stop reports which.
+func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop func() (shown bool)) {
 	done := make(chan struct{})
 	exited := make(chan struct{})
+	shown := false
 	go func() {
 		defer close(exited)
 		t := time.NewTimer(delay)
@@ -499,12 +545,14 @@ func noticeAfter(ctx context.Context, delay time.Duration, line string) (stop fu
 		select {
 		case <-t.C:
 			cmdio.LogString(ctx, line)
+			shown = true
 		case <-done:
 		}
 	}()
-	return func() {
+	return func() bool {
 		close(done)
 		<-exited
+		return shown
 	}
 }
 
@@ -515,6 +563,20 @@ func (t toolsPlan) installingNotice() string {
 		return "Updating Databricks AI tools for your coding agents..."
 	}
 	return "Installing Databricks AI tools for " + joinWithAnd(t.newAgents()) + "..."
+}
+
+// closingNotice is the line that ends installingNotice for a run that showed
+// it and gave no agent new tools, so that no progress line is left open:
+// failed reports whether the attempt failed.
+func (t toolsPlan) closingNotice(failed bool) string {
+	switch {
+	case t.existing == nil:
+		return "Databricks AI tools were not installed; a later command tries again."
+	case failed:
+		return "Databricks AI tools were not updated; a later command tries again."
+	default:
+		return "Databricks AI tools are up to date."
+	}
 }
 
 // installStateSaved reports whether the global directory has install state.
@@ -622,6 +684,9 @@ type autoInstallRun struct {
 	afterYes bool
 	// now is the time the run was decided at.
 	now time.Time
+	// fromRelease, toRelease and latestRelease are the skills releases the
+	// event reports (see protos.AitoolsAutoInstallEvent), set by attempt.
+	fromRelease, toRelease, latestRelease string
 }
 
 // settle records the version as done and reports outcome.
@@ -633,12 +698,12 @@ func (r autoInstallRun) settle(ctx context.Context, outcome protos.AitoolsAutoIn
 	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)
 }
 
-// settleUnfinished settles the version as settle does, but keeps the first
-// install unfinished: it was refused the skills, so a later version finishes
+// settleUnfinished settles the cycle as settle does, but keeps the first
+// install unfinished: it was refused the skills, so a later run finishes
 // it as a first install instead of updating what it recorded.
 func (r autoInstallRun) settleUnfinished(ctx context.Context, outcome protos.AitoolsAutoInstallOutcome) {
 	log.Debugf(ctx, "auto-install: %s, the first install is unfinished", strings.ToLower(string(outcome)))
-	if err := autoinstall.RecordUnfinished(ctx, r.version, r.id); err != nil {
+	if err := autoinstall.RecordUnfinished(ctx, r.version, r.id, r.now); err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 	}
 	r.report(ctx, outcome, protos.AitoolsErrorCategoryUnspecified)
@@ -656,6 +721,9 @@ func (r autoInstallRun) report(ctx context.Context, outcome protos.AitoolsAutoIn
 			HoldoutArm:    r.arm,
 			Interactive:   r.interactive,
 			ErrorCategory: category,
+			FromRelease:   r.fromRelease,
+			ToRelease:     r.toRelease,
+			LatestRelease: r.latestRelease,
 		},
 	})
 }
@@ -680,6 +748,9 @@ type installResult struct {
 	// unfinished is set when a first install was refused the skills after
 	// it left something behind: an agent did not get its tools.
 	unfinished bool
+	// noticeShown is set when the run printed installingNotice, which the
+	// attempt then ends with the outcome.
+	noticeShown bool
 }
 
 // toolsPlan is what an auto-install attempt does: update the existing global
@@ -696,6 +767,9 @@ type toolsPlan struct {
 	// skipWhy says why.
 	skip    protos.AitoolsAutoInstallOutcome
 	skipWhy string
+	// fromRelease is the skills release that the global install state
+	// planning read records (see installer.RecordedSkillsRelease).
+	fromRelease string
 }
 
 // fresh reports whether the plan is a first install.
@@ -741,6 +815,7 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	if err != nil {
 		return toolsPlan{}, err
 	}
+	fromRelease := installer.RecordedSkillsRelease(existing)
 	// What an unfinished first install of auto-install left is its own: skills
 	// without install state, or install state nothing else rewrote since.
 	unfinished := prior.Installing
@@ -755,16 +830,16 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 		plugins = false
 	}
 	if existing != nil && !unfinished {
-		return toolsPlan{globalDir: globalDir, existing: existing}, nil
+		return toolsPlan{globalDir: globalDir, existing: existing, fromRelease: fromRelease}, nil
 	}
 	// Skills without install state have no checksums to tell the user's edits
 	// from ours, and an install would replace them.
 	if !unfinished && installer.HasUntrackedSkills(ctx, installer.ScopeGlobal) {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeKept, skipWhy: "skills without install state are on disk", fromRelease: fromRelease}, nil
 	}
 	plan := buildPlan(ctx, agents.DetectInstalled(ctx), installer.ScopeGlobal, !plugins, false)
 	if len(plan) == 0 {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeSkippedNoAgents, skipWhy: "no supported coding agent has a config directory"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeSkippedNoAgents, skipWhy: "no supported coding agent has a config directory", fromRelease: fromRelease}, nil
 	}
 	var pluginAgents []string
 	switch {
@@ -787,7 +862,7 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 		})
 	}
 	if unfinished && len(plan) == 0 {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent got its tools before the install stopped, or is left for its plugin"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent got its tools before the install stopped, or is left for its plugin", fromRelease: fromRelease}, nil
 	}
 	if plugins {
 		for _, it := range plan {
@@ -799,9 +874,9 @@ func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (tool
 	// Without plugins an agent that has the plugin is skipped, so a plan with
 	// no skills agent changes nothing.
 	if !plugins && !slices.ContainsFunc(plan, func(it agentPlanItem) bool { return it.delivery == deliverySkills }) {
-		return toolsPlan{skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent already has the databricks plugin"}, nil
+		return toolsPlan{globalDir: globalDir, skip: protos.AitoolsAutoInstallOutcomeUpToDate, skipWhy: "every agent already has the databricks plugin", fromRelease: fromRelease}, nil
 	}
-	return toolsPlan{globalDir: globalDir, plan: plan, pluginAgents: pluginAgents}, nil
+	return toolsPlan{globalDir: globalDir, plan: plan, pluginAgents: pluginAgents, fromRelease: fromRelease}, nil
 }
 
 // installStateDigest returns a digest of the install state without its MCP

@@ -1,0 +1,5 @@
+# Verified against a real workspace on 2026-12-05: removing one key of the map works, but
+# removing the whole map names spec.default_endpoint_settings.pg_settings in update_mask with
+# no map in the body. The API accepts that and keeps the stored map (clear_field records the
+# same request), so the plan after the deploy shows no drift although the settings still apply.
+Badness = "Removing the whole default_endpoint_settings.pg_settings map is silently ignored: the deploy succeeds and the plan shows no drift, but the project keeps the old settings"

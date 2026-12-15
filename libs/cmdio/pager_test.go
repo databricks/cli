@@ -2,8 +2,11 @@ package cmdio
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"text/template"
 
@@ -354,4 +357,86 @@ func TestPagerModelWindowSizeFloorsAtMin(t *testing.T) {
 	m := newTestPager(t, &numberIterator{n: 100}, 50)
 	_, _ = m.Update(tea.WindowSizeMsg{Height: 3, Width: 80})
 	assert.Equal(t, pagerMinPageSize, m.pageSize)
+}
+
+// printedPages runs the prints of a batch's Sequence, without its last cmd,
+// and returns each print's lines.
+func printedPages(t *testing.T, cmd tea.Cmd) [][]string {
+	t.Helper()
+	cmds := unwrapCmds(t, runCmd(t, cmd))
+	var pages [][]string
+	for _, c := range cmds[:len(cmds)-1] {
+		pages = append(pages, strings.Split(printedText(t, runCmd(t, c)), "\n"))
+	}
+	return pages
+}
+
+func numberedLines(n int, format string) []string {
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = fmt.Sprintf(format, i+1)
+	}
+	return lines
+}
+
+// A page taller than the screen above the view is printed in pieces that fit,
+// in order: Bubble Tea pushes the view off the screen for a taller print.
+func TestPagerModelSplitsATallPageToFitTheScreen(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	lines := numberedLines(50, "item-%02d")
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: lines})
+
+	pages := printedPages(t, cmd)
+	require.Len(t, pages, 3)
+	assert.Len(t, pages[0], 20-pagerViewOverhead)
+	assert.Len(t, pages[1], 20-pagerViewOverhead)
+	assert.Equal(t, lines, slices.Concat(pages...))
+}
+
+// A line wider than the screen wraps, so it takes more than one row.
+func TestPagerModelCountsWrappedRows(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+	// Each line is 100 columns, three rows at width 40, so three fit above the
+	// one-row prompt.
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: numberedLines(7, "line %02d "+strings.Repeat("x", 92))})
+
+	pages := printedPages(t, cmd)
+	require.Len(t, pages, 3)
+	assert.Len(t, pages[0], 3)
+	assert.Len(t, pages[1], 3)
+	assert.Len(t, pages[2], 1)
+}
+
+// Without a known height the page is one print.
+func TestPagerModelPrintsAPageWholeWithoutAHeight(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: numberedLines(50, "item-%02d")})
+	assert.Len(t, printedPages(t, cmd), 1)
+}
+
+// A ZWJ sequence is 2 columns as graphemes and 4 by wcwidth. Bubble Tea counts
+// by wcwidth until the terminal enables Unicode core mode, so the wider count
+// is the one that keeps every print on the screen.
+func TestPagerModelCountsRowsByTheWiderWidth(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 1}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 3, Height: 10})
+	assert.Equal(t, 2, m.screenRows("\U0001F469\u200d\U0001F4BB"))
+}
+
+// On a terminal narrower than the prompt, the prompt wraps, and the pieces leave
+// room for both of its rows.
+func TestPagerModelLeavesRoomForAWrappedPrompt(t *testing.T) {
+	m := newTestPager(t, &numberIterator{n: 100}, 50)
+	_, _ = m.Update(tea.WindowSizeMsg{Width: 30, Height: 20})
+	m.fetching = true
+	_, cmd := m.Update(batchMsg{lines: numberedLines(50, "item-%02d")})
+
+	pages := printedPages(t, cmd)
+	require.Equal(t, 2, m.screenRows(pagerPromptText))
+	assert.Len(t, pages[0], 20-2)
 }

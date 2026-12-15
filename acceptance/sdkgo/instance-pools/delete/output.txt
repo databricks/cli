@@ -1,0 +1,13 @@
+
+>>> [CLI] instance-pools delete [UUID]
+
+=== Recorded requests
+
+>>> print_requests.py --get //instance-pools
+{
+  "method": "POST",
+  "path": "/api/2.0/instance-pools/delete",
+  "body": {
+    "instance_pool_id": "[UUID]"
+  }
+}

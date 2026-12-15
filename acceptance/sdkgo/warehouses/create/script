@@ -1,0 +1,6 @@
+trace $CLI warehouses create --name flags --cluster-size 2X-Small --max-num-clusters 1 --auto-stop-mins 10 --enable-photon
+# --no-wait prints the response of the create request, which holds only the ID.
+trace $CLI warehouses create --name no-wait --cluster-size 2X-Small --max-num-clusters 1 --no-wait
+
+title "Recorded requests"
+trace print_requests.py --get //sql/warehouses

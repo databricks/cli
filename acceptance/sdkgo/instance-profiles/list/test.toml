@@ -1,0 +1,11 @@
+# The second instance profile leaves its ARN out.
+[[Server]]
+Pattern = "GET /api/2.0/instance-profiles/list"
+Response.Body = '''
+{
+  "instance_profiles": [
+    {"instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/first", "iam_role_arn": "arn:aws:iam::123456789012:role/first", "is_meta_instance_profile": false},
+    {"is_meta_instance_profile": true}
+  ]
+}
+'''
