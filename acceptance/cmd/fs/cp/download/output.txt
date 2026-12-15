@@ -51,7 +51,15 @@ new contents
 === A download that fails on every endpoint leaves no local file
 
 >>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt local/failed.txt
-Error: databricks-api error: Fault injected by test.
+Error: Fault injected by test.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
 
 >>> print_requests.py --get //api/2.0/fs/create-download-url //api/2.0/fs/files //testserver/presigned-download --oneline
 {"method": "HEAD", "path": "/api/2.0/fs/files/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/small.txt"}
@@ -175,7 +183,7 @@ presigned GETs: 18
 === A file that changes during its download fails it, and leaves no local file
 
 >>> [CLI] fs cp dbfs:/Volumes/main/default/fs-cp-download-[UNIQUE_NAME]/big.bin local/changed.bin
-Error: databricks-api error: The request failed due to a precondition.
+Error: The request failed due to a precondition.
 
 >>> ls -A local
 big.bin
