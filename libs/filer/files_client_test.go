@@ -158,36 +158,52 @@ func TestFilesClientMkdirWhenFileExists(t *testing.T) {
 // non-seekable stream (e.g. a remote download body).
 type onlyReader struct{ io.Reader }
 
-func TestUploadEngineReader(t *testing.T) {
+func TestUseUploadEngine(t *testing.T) {
 	ctx := env.Set(t.Context(), multipartUploadEnvVar, "true")
 	in := []byte("hello, files API")
 
-	// A reader at its start goes to the engine as is, still at its start.
+	// A reader at its start goes to the engine, still at its start.
 	r := bytes.NewReader(in)
-	got, ok := uploadEngineReader(ctx, r)
-	require.True(t, ok)
-	assert.Same(t, r, got)
+	require.True(t, useUploadEngine(ctx, r))
 	b, err := io.ReadAll(r)
 	require.NoError(t, err)
 	assert.Equal(t, in, b)
 
 	// A non-seekable stream, and multipart upload turned off, take the single-shot
 	// path.
-	_, ok = uploadEngineReader(ctx, onlyReader{bytes.NewReader(in)})
-	assert.False(t, ok)
-	_, ok = uploadEngineReader(env.Set(ctx, multipartUploadEnvVar, "false"), bytes.NewReader(in))
-	assert.False(t, ok)
+	assert.False(t, useUploadEngine(ctx, onlyReader{bytes.NewReader(in)}))
+	assert.False(t, useUploadEngine(env.Set(ctx, multipartUploadEnvVar, "false"), bytes.NewReader(in)))
 
-	// A seeker without random access past its start takes the single-shot path
-	// and keeps its offset.
-	s := seekerOnly{bytes.NewReader(in)}
-	_, err = s.Seek(6, io.SeekStart)
-	require.NoError(t, err)
-	_, ok = uploadEngineReader(ctx, s)
-	assert.False(t, ok)
-	pos, err := s.Seek(0, io.SeekCurrent)
-	require.NoError(t, err)
-	assert.Equal(t, int64(6), pos)
+	// A reader past its start takes the single-shot path and keeps its offset,
+	// with or without random access, and past its end too.
+	for _, tc := range []struct {
+		name   string
+		reader io.ReadSeeker
+		offset int64
+	}{
+		{
+			name:   "with random access",
+			reader: bytes.NewReader(in),
+			offset: 6,
+		},
+		{
+			name:   "without random access",
+			reader: seekerOnly{bytes.NewReader(in)},
+			offset: 6,
+		},
+		{
+			name:   "past its end",
+			reader: bytes.NewReader(in),
+			offset: 100,
+		},
+	} {
+		_, err := tc.reader.Seek(tc.offset, io.SeekStart)
+		require.NoError(t, err)
+		assert.False(t, useUploadEngine(ctx, tc.reader), tc.name)
+		pos, err := tc.reader.Seek(0, io.SeekCurrent)
+		require.NoError(t, err)
+		assert.Equal(t, tc.offset, pos, tc.name)
+	}
 }
 
 func TestMultipartUploadEnabled(t *testing.T) {
@@ -646,9 +662,8 @@ func TestFilesClientUploadEngineSendsFromStartOffset(t *testing.T) {
 	f := newFilesClientWithFastRetries(t, server)
 	require.NoError(t, f.Mkdir(ctx, ""))
 
-	// A reader with random access goes to the engine as a section from its
-	// offset; one without takes the single-shot path. Both send only what
-	// follows the offset.
+	// A reader past its start takes the single-shot path, with or without random
+	// access, and sends only what follows the offset.
 	for name, reader := range map[string]io.ReadSeeker{
 		"readerat": strings.NewReader("skip:abc"),
 		"seeker":   seekerOnly{strings.NewReader("skip:abc")},

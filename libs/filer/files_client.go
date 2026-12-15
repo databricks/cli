@@ -383,15 +383,15 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 
 	overwrite := slices.Contains(mode, OverwriteIfExists)
 
-	// When the multipart flag is enabled, seekable uploads go through the files/v2
-	// upload engine, which sends small files in a single PUT and splits large ones
-	// into parts. Non-seekable streams and the flag-off case use the single-shot
-	// UploadFile endpoint below: the former to avoid buffering the whole stream in
-	// memory (uploadFile buffers only small ones, to retry them), the latter to
-	// keep the default behavior a plain PUT. The engine
-	// recovers an io.ReaderAt for concurrent positioned reads when the source
-	// provides one (a local file).
-	if engineReader, ok := uploadEngineReader(ctx, reader); ok {
+	// When the multipart flag is enabled, a seekable reader at its start goes
+	// through the files/v2 upload engine, which sends small files in a single PUT
+	// and splits large ones into parts. Other readers and the flag-off case use
+	// the single-shot UploadFile endpoint below: a non-seekable stream to avoid
+	// buffering it whole in memory (uploadFile buffers only small ones, to retry
+	// them), and the flag-off case to keep the default behavior a plain PUT. The
+	// engine recovers an io.ReaderAt for concurrent positioned reads when the
+	// source provides one (a local file).
+	if useUploadEngine(ctx, reader) {
 		opts := []files.UploadOption{
 			files.WithOverwrite(overwrite),
 			files.WithLimiter(w.limiter),
@@ -402,7 +402,7 @@ func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, 
 		if fn := uploadProgressFromContext(ctx); fn != nil {
 			opts = append(opts, files.WithProgress(fn))
 		}
-		_, uerr := w.client.Upload(ctx, absPath, engineReader, opts...)
+		_, uerr := w.client.Upload(ctx, absPath, reader, opts...)
 		return describeFilesError(mapUploadError(uerr, absPath), "write", absPath)
 	}
 
@@ -513,43 +513,25 @@ func (b *attemptBody) Close() error {
 	return nil
 }
 
-// uploadEngineReader returns the reader to hand the upload engine for reader, or
-// false if the write takes the single-shot path. The engine sends a seekable
-// reader from its start, while Write sends from the reader's current offset, so
-// a reader that is not at its start is given as a section from that offset;
-// one without random access then takes the single-shot path.
+// useUploadEngine reports whether Write sends reader through the upload engine:
+// multipart upload is on, and reader is a seeker at its start. The engine sends
+// a seekable reader from its start, while Write sends from the reader's current
+// offset, so a reader past its start takes the single-shot path, as a stream
+// that can't seek does. No caller passes a reader past its start today.
 //
 // The probe is a no-op Seek(0, io.SeekCurrent), not a seek to the end and back,
-// so a reader that turns out not to be usable keeps its position: the
-// single-shot path reads from the current offset and would otherwise upload a
-// truncated object. A reader past its start is returned to that offset.
-func uploadEngineReader(ctx context.Context, reader io.Reader) (io.Reader, bool) {
+// so a reader that takes the single-shot path keeps its position: that path
+// reads from the current offset and would otherwise upload a truncated object.
+func useUploadEngine(ctx context.Context, reader io.Reader) bool {
 	if !MultipartUploadEnabled(ctx) {
-		return nil, false
+		return false
 	}
-	s, ok := reader.(io.ReadSeeker)
+	s, ok := reader.(io.Seeker)
 	if !ok {
-		return nil, false
+		return false
 	}
-	start, err := s.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return nil, false
-	}
-	if start == 0 {
-		return reader, true
-	}
-	ra, ok := reader.(io.ReaderAt)
-	if !ok {
-		return nil, false
-	}
-	end, err := s.Seek(0, io.SeekEnd)
-	if err != nil {
-		return nil, false
-	}
-	if _, err := s.Seek(start, io.SeekStart); err != nil {
-		return nil, false
-	}
-	return io.NewSectionReader(ra, start, end-start), true
+	offset, err := s.Seek(0, io.SeekCurrent)
+	return err == nil && offset == 0
 }
 
 // mapUploadError translates the upload engine's already-exists sentinel into the
