@@ -647,41 +647,52 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
 	fields := s.List.NamedIDFields
-	name := p.stringPath(list.Item, fields.NamePath)
-	id := p.stringPath(list.Item, fields.IDPath)
-	if name == nil || id == nil {
-		return nil, classicOnlyf(
-			"the %s prompt's name and id aren't string fields of sdk-go's %s",
-			mapName, list.Item)
+	name, stop := p.stringPath(list.Item, fields.NamePath)
+	if stop != "" {
+		return nil, classicOnlyf("the %s prompt's name path %s", mapName, stop)
+	}
+	id, stop := p.stringPath(list.Item, fields.IDPath)
+	if stop != "" {
+		return nil, classicOnlyf("the %s prompt's id path %s", mapName, stop)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
 // stringPath returns the fields that the JSON names of path name from a message of
-// schema down, or nil unless each but the last is a message field and the last a string
-// field.
-func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
+// schema down. Unless each but the last is a message field and the last a string field,
+// it returns the path, the step it stops at and why instead.
+func (p *modularPlanner) stringPath(schema string, path []string) (FieldPath, string) {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
-		last := i == len(path)-1
-		if last && !isPromptString(f) || !last && !isPromptMessage(f) {
-			return nil
+		if why := promptStepProblem(f, i == len(path)-1); why != "" {
+			return nil, fmt.Sprintf("%s stops at %s in sdk-go's %s: %s",
+				strings.Join(path, "."), name, schema, why)
 		}
 		fields = append(fields, f)
 		schema = f.Ref
 	}
-	return fields
+	return fields, ""
 }
 
-func isPromptString(f *sdkgo.Field) bool {
-	return f != nil && f.Type == sdkgo.JSONTypeString && f.Enum == "" &&
-		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
-}
-
-func isPromptMessage(f *sdkgo.Field) bool {
-	return f != nil && f.Type == sdkgo.JSONTypeObject && f.Ref != "" &&
-		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+// promptStepProblem returns why field f can't be a step of a prompt's path, its last
+// step when last, or "".
+func promptStepProblem(f *sdkgo.Field, last bool) string {
+	switch {
+	case f == nil:
+		return "no such field"
+	// A oneof member's Go path goes through its oneof field, so no Go selector reaches
+	// it.
+	case f.OneofVariant != "" || strings.Contains(f.Go, "."):
+		return "a oneof member"
+	case f.Type == sdkgo.JSONTypeArray:
+		return "a list"
+	case last && (f.Type != sdkgo.JSONTypeString || f.Enum != ""):
+		return "not a string"
+	case !last && (f.Type != sdkgo.JSONTypeObject || f.Ref == ""):
+		return "not a message"
+	}
+	return ""
 }
 
 // commandGroup returns the command of service s as typed after "databricks", such as

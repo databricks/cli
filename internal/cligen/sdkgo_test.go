@@ -422,41 +422,58 @@ func TestPlanReadsANestedPromptField(t *testing.T) {
 	assert.Equal(t, "Id", plan.Prompt.ID.GoPath())
 }
 
+// widgetField returns the field name of sdk-go's message widgets/v1.<message>.
+func widgetField(p *modularPlanner, message, name string) *sdkgo.Field {
+	return p.climod.Schemas["widgets/v1."+message].Fields[name]
+}
+
 func TestPlanNeedsStringPromptFields(t *testing.T) {
-	settings := func(p *modularPlanner) *sdkgo.Field {
-		return p.climod.Schemas["widgets/v1.Widget"].Fields["settings"]
-	}
 	testCases := []struct {
 		name   string
 		change func(*modularPlanner, *ServiceJSON)
+		want   string
 	}{
 		{
 			name: "an id that isn't a string",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				p.climod.Schemas["widgets/v1.Widget"].Fields["id"].Type = sdkgo.JSONTypeInteger
+				widgetField(p, "Widget", "id").Type = sdkgo.JSONTypeInteger
 			},
+			want: "id path id stops at id in sdk-go's widgets/v1.Widget: not a string",
 		},
 		{
-			name: "a name in a message that sdk-go lacks",
+			name: "a name that sdk-go lacks",
 			change: func(_ *modularPlanner, s *ServiceJSON) {
-				s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+				s.List.NamedIDFields.NamePath = []string{"title"}
 			},
+			want: "name path title stops at title in sdk-go's widgets/v1.Widget: " +
+				"no such field",
 		},
 		{
-			name: "a name in a list of messages",
-			change: func(p *modularPlanner, s *ServiceJSON) {
-				nestWidgetName(p, s)
-				settings(p).Type = sdkgo.JSONTypeArray
-				settings(p).Items = sdkgo.JSONTypeObject
+			name: "a name that is a list",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				f := widgetField(p, "Widget", "name")
+				f.Type = sdkgo.JSONTypeArray
+				f.Items = sdkgo.JSONTypeString
 			},
+			want: "name path name stops at name in sdk-go's widgets/v1.Widget: a list",
 		},
 		{
-			name: "a name in a member of a oneof",
-			change: func(p *modularPlanner, s *ServiceJSON) {
-				nestWidgetName(p, s)
-				settings(p).Go = "Config.Settings"
-				settings(p).OneofVariant = "Widget_Config_Settings"
+			name: "a name that is a member of a oneof",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				f := widgetField(p, "Widget", "name")
+				f.Go = "Label.Name"
+				f.OneofVariant = "Widget_Label_Name"
 			},
+			want: "name path name stops at name in sdk-go's widgets/v1.Widget: " +
+				"a oneof member",
+		},
+		{
+			name: "a name that is an enum",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				widgetField(p, "Widget", "name").Enum = "widgets/v1.Kind"
+			},
+			want: "name path name stops at name in sdk-go's widgets/v1.Widget: " +
+				"not a string",
 		},
 		{
 			name: "a message for a name",
@@ -464,6 +481,86 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 				nestWidgetName(p, s)
 				s.List.NamedIDFields.NamePath = []string{"settings"}
 			},
+			want: "name path settings stops at settings in sdk-go's widgets/v1.Widget: " +
+				"not a string",
+		},
+		{
+			name: "a name in a message that sdk-go lacks",
+			change: func(_ *modularPlanner, s *ServiceJSON) {
+				s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+			},
+			want: "name path settings.name stops at settings in sdk-go's " +
+				"widgets/v1.Widget: no such field",
+		},
+		{
+			name: "a nested name that sdk-go lacks",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				delete(p.climod.Schemas["widgets/v1.WidgetSettings"].Fields, "name")
+			},
+			want: "name path settings.name stops at name in sdk-go's " +
+				"widgets/v1.WidgetSettings: no such field",
+		},
+		{
+			name: "a name in a list of messages",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				f := widgetField(p, "Widget", "settings")
+				f.Type = sdkgo.JSONTypeArray
+				f.Items = sdkgo.JSONTypeObject
+			},
+			want: "name path settings.name stops at settings in sdk-go's " +
+				"widgets/v1.Widget: a list",
+		},
+		{
+			name: "a nested name that is a list",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				f := widgetField(p, "WidgetSettings", "name")
+				f.Type = sdkgo.JSONTypeArray
+				f.Items = sdkgo.JSONTypeString
+			},
+			want: "name path settings.name stops at name in sdk-go's " +
+				"widgets/v1.WidgetSettings: a list",
+		},
+		{
+			name: "a name in a member of a oneof",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				f := widgetField(p, "Widget", "settings")
+				f.Go = "Config.Settings"
+				f.OneofVariant = "Widget_Config_Settings"
+			},
+			want: "name path settings.name stops at settings in sdk-go's " +
+				"widgets/v1.Widget: a oneof member",
+		},
+		{
+			name: "a nested name that is a member of a oneof",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				f := widgetField(p, "WidgetSettings", "name")
+				f.Go = "Label.Name"
+				f.OneofVariant = "WidgetSettings_Label_Name"
+			},
+			want: "name path settings.name stops at name in sdk-go's " +
+				"widgets/v1.WidgetSettings: a oneof member",
+		},
+		{
+			name: "a nested name that isn't a string",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				widgetField(p, "WidgetSettings", "name").Type = sdkgo.JSONTypeInteger
+			},
+			want: "name path settings.name stops at name in sdk-go's " +
+				"widgets/v1.WidgetSettings: not a string",
+		},
+		{
+			name: "a name in a field that isn't a message",
+			change: func(_ *modularPlanner, s *ServiceJSON) {
+				s.List.NamedIDFields.NamePath = []string{"id", "name"}
+			},
+			want: "name path id.name stops at id in sdk-go's widgets/v1.Widget: " +
+				"not a message",
 		},
 	}
 	for _, tc := range testCases {
@@ -473,8 +570,8 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			s := testService(listWidgets(), get)
 			tc.change(p, s)
 			_, reason := p.plan(s, get)
-			assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's name and id "+
-				"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
+			want := classicOnly("the WidgetNameToIdMap prompt's " + tc.want)
+			assert.Equal(t, want, reason)
 		})
 	}
 }
