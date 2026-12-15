@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "POST /api/disaster-recovery/v1/accounts/abc-123/failover-groups"
+Response.Body = '''
+{
+  "name": "accounts/abc-123/failover-groups/fg-1",
+  "state": "CREATING",
+  "regions": ["us-east-1", "us-west-2"],
+  "workspace_sets": [{"name": "set-1", "workspace_ids": ["1234", "5678"]}]
+}
+'''
