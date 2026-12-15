@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "POST /api/2.1/unity-catalog/connections"
+Response.Body = '{"name": "myconn", "connection_type": "POSTGRESQL", "options": {"host": "db.example.test", "port": "5432"}, "comment": "setup", "owner": "someone@example.com", "read_only": true}'

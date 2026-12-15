@@ -19,9 +19,12 @@ API message: Fault injected by test.
 
 >>> [CLI] bundle summary -o json
 {
+  "completion_throttled": null,
   "history_failed": null,
+  "history_throttled": null,
   "kept": "[JOB_ID]",
-  "upload_failed": null
+  "upload_failed": null,
+  "version_throttled": null
 }
 
 === A history upload failure only warns the bind, but fails its version: the service holds no record of the binding
@@ -40,7 +43,88 @@ Run 'bundle deploy' to deploy changes to your workspace
 
 >>> [CLI] bundle summary -o json
 {
+  "completion_throttled": null,
   "history_failed": "[JOB_ID]",
+  "history_throttled": null,
   "kept": "[JOB_ID]",
-  "upload_failed": null
+  "upload_failed": null,
+  "version_throttled": null
+}
+
+=== A history upload failure only warns the unbind, but fails its version
+
+>>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 500 0 1
+
+>>> [CLI] bundle deployment unbind kept
+Warn: Failed to record deployment history for unbind: recording operation for resources.jobs.kept: Fault injected by test.
+
+>>> print_requests.py --dms //complete --oneline
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/6/complete", "body": {"completion_reason": "VERSION_COMPLETE_FAILURE"}}
+
+=== Remote state no longer contains the unbound resource
+
+>>> [CLI] bundle summary -o json
+{
+  "completion_throttled": null,
+  "history_failed": "[JOB_ID]",
+  "history_throttled": null,
+  "kept": null,
+  "upload_failed": null,
+  "version_throttled": null
+}
+
+=== A throttled lookup costs the bind only its history budget, and records nothing
+
+>>> fault.py GET /api/2.0/bundle/deployments/* 429 0 3
+
+>>> DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 [CLI] bundle deployment bind history_throttled [JOB_ID] --auto-approve
+Warn: Failed to record deployment history for bind: gave up after 2.5s: Fault injected by test.
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> fault.py GET /api/2.0/bundle/deployments/* 429 0 0
+
+>>> print_requests.py --dms --get //bundle/deployments --oneline --unique
+{"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
+
+=== A throttled version creation costs the bind only its history budget, and records nothing
+
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions 429 0 3
+
+>>> DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 [CLI] bundle deployment bind version_throttled [JOB_ID] --auto-approve
+Warn: Failed to record deployment history for bind: gave up after 2.5s: failed to create deployment version: Fault injected by test.
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions 429 0 0
+
+>>> print_requests.py --dms //versions --oneline --unique
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions", "q": {"version_id": "9"}, "body": {"cli_version": "[CLI_VERSION]", "operations": [{"action_type": "OPERATION_ACTION_TYPE_UPDATE", "resource_key": "jobs.version_throttled"}], "previous_version_id": "6", "version_type": "VERSION_TYPE_DEPLOY"}}
+
+=== A throttled completion costs the bind only its history budget
+
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/complete 429 0 3
+
+>>> DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 [CLI] bundle deployment bind completion_throttled [JOB_ID] --auto-approve
+Warn: Failed to complete deployment history version: gave up after 2.5s: Fault injected by test.
+Successfully bound job with an id '[JOB_ID]'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/complete 429 0 0
+
+>>> print_requests.py --dms //versions --oneline --unique
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions", "q": {"version_id": "11"}, "body": {"cli_version": "[CLI_VERSION]", "operations": [{"action_type": "OPERATION_ACTION_TYPE_UPDATE", "resource_key": "jobs.completion_throttled"}], "previous_version_id": "6", "version_type": "VERSION_TYPE_DEPLOY"}}
+{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/operations/jobs.completion_throttled", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "resource_id": "[JOB_ID]", "sequence_id": 0, "state": "{\"state\":{\"deployment\":{\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-bind-upload-failure-[UNIQUE_NAME]/default/state/metadata.json\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"completion_throttled\",\"queue\":{\"enabled\":true}}}", "status": "OPERATION_STATUS_SUCCEEDED"}}
+{"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/11/complete", "body": {"completion_reason": "VERSION_COMPLETE_SUCCESS"}}
+
+=== Remote state holds the three bindings whose history was throttled
+
+>>> [CLI] bundle summary -o json
+{
+  "completion_throttled": "[JOB_ID]",
+  "history_failed": "[JOB_ID]",
+  "history_throttled": "[JOB_ID]",
+  "kept": null,
+  "upload_failed": null,
+  "version_throttled": "[JOB_ID]"
 }

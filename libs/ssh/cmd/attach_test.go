@@ -28,6 +28,14 @@ func TestAttachOptions(t *testing.T) {
 	assert.Equal(t, "dogfood", opts.Profile)
 }
 
+func TestAttachOptionsReconnect(t *testing.T) {
+	opts, err := attachOptions("dogfood", AttachOptions{ConnectionName: "air-ssh-1a2b", Check: runAlive, Timeout: time.Hour, ServerVersion: "0.290.0"})
+
+	require.NoError(t, err)
+	// The server runs the version that submitted it.
+	assert.Equal(t, "0.290.0", opts.ServerVersion)
+}
+
 func TestAttachOptionsRejects(t *testing.T) {
 	valid := AttachOptions{ConnectionName: "air-ssh-1", Check: runAlive, Timeout: time.Hour}
 	for _, tc := range []struct {
@@ -115,6 +123,8 @@ func TestCreateSessionKeysDeletesTheSessionSecretsWhenTheKeyFails(t *testing.T) 
 		"client-public-key-conn-air-ssh-1",
 		"server-private-key-conn-air-ssh-1",
 		"server-public-key-conn-air-ssh-1",
+		"cli-version-conn-air-ssh-1",
+		"run-id-conn-air-ssh-1",
 	}, deleted)
 }
 

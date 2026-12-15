@@ -31,13 +31,41 @@ type SecretNames struct {
 // runs the binary of the client that started it, but a --metadata reconnect can come from a
 // later CLI version, so the names of a session must stay the same from one version to the next.
 func SessionSecretNames(sessionID string, serverless bool) SecretNames {
-	key := sessionKey(sessionID, serverless)
 	return SecretNames{
-		ClientPrivateKey: clientPrivateKeyName + "-" + key,
-		ClientPublicKey:  clientPublicKeyName + "-" + key,
-		ServerPrivateKey: serverPrivateKeyName + "-" + key,
-		ServerPublicKey:  serverPublicKeyName + "-" + key,
+		ClientPrivateKey: SessionSecretName(clientPrivateKeyName, sessionID, serverless),
+		ClientPublicKey:  SessionSecretName(clientPublicKeyName, sessionID, serverless),
+		ServerPrivateKey: SessionSecretName(serverPrivateKeyName, sessionID, serverless),
+		ServerPublicKey:  SessionSecretName(serverPublicKeyName, sessionID, serverless),
 	}
+}
+
+// All returns the four names.
+func (n SecretNames) All() []string {
+	return []string{n.ClientPrivateKey, n.ClientPublicKey, n.ServerPrivateKey, n.ServerPublicKey}
+}
+
+// SessionSecretName returns the name of the session's secret base in the user's keys scope, for
+// a caller that keeps more of a session's secrets there than its keys. base must be no longer than
+// "client-private-key", the longest base sessionKey leaves room for.
+func SessionSecretName(base, sessionID string, serverless bool) string {
+	return base + "-" + sessionKey(sessionID, serverless)
+}
+
+// SessionOfSecretName returns the session whose secret is name, for the names SessionSecretNames
+// gives and those SessionSecretName gives for one of bases. It finds only a session whose ID
+// the names keep as it is: one that was cut or had characters replaced can't be read back.
+func SessionOfSecretName(name string, serverless bool, bases ...string) (string, bool) {
+	prefix := "cluster-"
+	if serverless {
+		prefix = "conn-"
+	}
+	for _, base := range append([]string{clientPrivateKeyName, clientPublicKeyName, serverPrivateKeyName, serverPublicKeyName}, bases...) {
+		sessionID, ok := strings.CutPrefix(name, base+"-"+prefix)
+		if ok && SessionSecretName(base, sessionID, serverless) == name {
+			return sessionID, true
+		}
+	}
+	return "", false
 }
 
 // sessionKey returns the part of a secret name that identifies the session. The "conn-" and

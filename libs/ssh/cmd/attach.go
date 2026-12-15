@@ -12,22 +12,29 @@ import (
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
 // The server a caller starts here runs this CLI's own `ssh server` with --session-id set to the
 // connection name and --serverless, so it uses the secrets `ssh connect` uses for a serverless
 // connection of that name, in the user's keys scope. The caller decides the order of the steps
 // and what to clean up.
-// TODO (v.chen): each attach needs a new name and leaves its secrets, key pair, known_hosts
-// file and ~/.ssh/config host per name; decide who removes them, and when, without breaking an
-// IDE's reconnects.
+// Each session leaves its secrets in that scope, and a key pair, known_hosts file and SSH config
+// host under its name, which a reconnect reuses. A later launch in the same workspace removes
+// them, through CleanupEndedSessions, once the run the session recorded has ended.
 
 const secretsCleanupTimeout = 30 * time.Second
 
+// ErrArgsWithIDE refuses ssh arguments for an IDE session.
+var ErrArgsWithIDE = errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh")
+
+// DefaultShutdownDelay is how long `ssh connect`'s server waits after its last client disconnects
+// before it shuts down. An `air ssh` session with no time limit of its own asks for the same.
+const DefaultShutdownDelay = defaultShutdownDelay
+
 // AttachOptions is a connection to an SSH server the caller starts.
 type AttachOptions struct {
-	// Must be new: the first server found under the name is used.
+	// The first server found under the name is used, so a name is reused only for a name read back
+	// from a run that is still up and was started by the caller.
 	ConnectionName string
 	// Returns an error once the server can no longer come up, for example when its run ended.
 	Check func(ctx context.Context) error
@@ -40,6 +47,11 @@ type AttachOptions struct {
 	// As `ssh connect --auto-approve` and `--skip-settings-check`.
 	AutoApprove       bool
 	SkipSettingsCheck bool
+	// The CLI version a server already running under ConnectionName runs. Empty means this CLI's
+	// version. See client.ClientOptions.
+	ServerVersion string
+	// The server was started by an earlier session: see client.ClientOptions.Reconnect.
+	Reconnect bool
 }
 
 // CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
@@ -83,7 +95,7 @@ func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a Att
 	}
 	names := keys.SessionSecretNames(a.ConnectionName, true)
 	if _, _, err := keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, w, scope, names.ClientPrivateKey, names.ClientPublicKey); err != nil {
-		DeleteSessionKeys(ctx, w, scope, a.ConnectionName)
+		DeleteSessionSecrets(ctx, w, scope, a.ConnectionName)
 		err = fmt.Errorf("failed to create the SSH client key: %w", err)
 		logAttachFailure(ctx, w, a, protos.SshTunnelErrorCategoryKeyGenerationFailed, err)
 		return SessionKeys{}, err
@@ -91,21 +103,16 @@ func CreateSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, a Att
 	return SessionKeys{Scope: scope, AuthorizedKeySecretName: names.ClientPublicKey}, nil
 }
 
-// DeleteSessionKeys deletes the secrets of the session named connectionName from scope, never the
-// scope itself: it holds the keys of all of the user's sessions. It is best effort, on its own
+// DeleteSessionSecrets deletes the secrets of the session named connectionName from scope, never
+// the scope itself: it holds the keys of all of the user's sessions. It is best effort, on its own
 // context: it often follows a Ctrl-C.
 //
 //deadcode:allow called by `air ssh` in cmd/air
-func DeleteSessionKeys(ctx context.Context, w *databricks.WorkspaceClient, scope, connectionName string) {
+func DeleteSessionSecrets(ctx context.Context, w *databricks.WorkspaceClient, scope, connectionName string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), secretsCleanupTimeout)
 	defer cancel()
-	names := keys.SessionSecretNames(connectionName, true)
-	for _, key := range []string{names.ClientPrivateKey, names.ClientPublicKey, names.ServerPrivateKey, names.ServerPublicKey} {
-		err := w.Secrets.DeleteSecret(ctx, workspace.DeleteSecret{Scope: scope, Key: key})
-		// A session may lack some of them, such as the server's when it never started.
-		if err != nil && !errors.Is(err, databricks.ErrResourceDoesNotExist) {
-			log.Warnf(ctx, "Failed to delete secret %s from secret scope %s: %v", key, scope, err)
-		}
+	if err := deleteSessionSecrets(ctx, w, scope, connectionName); err != nil {
+		log.Warnf(ctx, "Failed to delete the secrets of session %s: %v", connectionName, err)
 	}
 }
 
@@ -119,6 +126,14 @@ func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions)
 		return client.NotConnected(err)
 	}
 	return client.Run(ctx, w, opts)
+}
+
+// IsCannotReconnect reports whether an Attach error is a reconnect that can't reach its session
+// with the stored key pair, so the session has to be stopped and a new one started.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func IsCannotReconnect(err error) bool {
+	return errors.Is(err, keys.ErrCannotReconnect)
 }
 
 // IsNotConnected reports whether an Attach error came before a session started.
@@ -141,7 +156,7 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		return client.ClientOptions{}, errors.New("attaching to an SSH server needs a Check")
 	}
 	if a.IDE != "" && len(a.AdditionalArgs) > 0 {
-		return client.ClientOptions{}, errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh")
+		return client.ClientOptions{}, ErrArgsWithIDE
 	}
 	opts := client.ClientOptions{
 		Profile:               profile,
@@ -152,6 +167,8 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		SkipSettingsCheck:     a.SkipSettingsCheck,
 		ExternalServerCheck:   a.Check,
 		ExternalServerTimeout: a.Timeout,
+		ServerVersion:         a.ServerVersion,
+		Reconnect:             a.Reconnect,
 		ShutdownDelay:         defaultShutdownDelay,
 		MaxClients:            defaultMaxClients,
 		HandoverTimeout:       defaultHandoverTimeout,

@@ -14,8 +14,9 @@ no-isolation clusters all fail with `cluster '<id>' must be a dedicated single-u
 ## Network Requirements
 
 The server is the Linux build of the CLI with the client's version. The client downloads it and
-uploads it to `/Workspace/Users/<me>/.databricks/ssh-tunnel/<version>/` once per version, so the
-machine running `ssh connect` needs to reach one of:
+uploads it to `/Workspace/Users/<me>/.databricks/ssh-tunnel/<version>/` once per version (a
+development build uploads again only when its release archive differs from the one last
+uploaded, or the binary is missing), so the machine running `ssh connect` needs to reach one of:
 
 - GitHub (`github.com` and `release-assets.githubusercontent.com`), which serves the CLI release
   archives, or
@@ -96,6 +97,11 @@ deleted; the error then names the user's old scopes. A connection that an IDE
 re-establishes through its saved SSH configuration goes to the server it connected to before.
 If an earlier CLI version started that server, the per-user scope has no keys for the session
 and the connection fails; run `databricks ssh connect` again to start a new server.
+
+A session a caller starts through the attach hook (`air ssh`) is a serverless connection name,
+so its keys are the same four secrets in the same scope. It also records the ID of its run and
+the CLI version its server runs, as `run-id-conn-<name>` and `cli-version-conn-<name>`. Its
+cleanup and its failed launches delete only these six secrets of the session, never the scope.
 
 ### Filesystem access
 

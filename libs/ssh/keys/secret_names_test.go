@@ -67,3 +67,24 @@ func TestSessionSecretNamesHashKeysWithDots(t *testing.T) {
 	assert.NotEqual(t, cut, keys.SessionSecretNames(strings.Repeat("a", 87)+".0d819df7b0896c4a", true))
 	assert.Equal(t, "client-public-key-conn-a.b.3970210779438117", keys.SessionSecretNames("a.b", true).ClientPublicKey)
 }
+
+func TestSessionOfSecretName(t *testing.T) {
+	for _, name := range keys.SessionSecretNames("my-conn", true).All() {
+		session, ok := keys.SessionOfSecretName(name, true)
+		assert.True(t, ok, name)
+		assert.Equal(t, "my-conn", session)
+	}
+	session, ok := keys.SessionOfSecretName(keys.SessionSecretName("run-id", "my-conn", true), true, "run-id")
+	assert.True(t, ok)
+	assert.Equal(t, "my-conn", session)
+
+	// A base that wasn't asked for, the other kind of session, and a cut or replaced ID are not read back.
+	_, ok = keys.SessionOfSecretName(keys.SessionSecretName("run-id", "my-conn", true), true)
+	assert.False(t, ok)
+	_, ok = keys.SessionOfSecretName(keys.SessionSecretNames("my-conn", false).ClientPublicKey, true)
+	assert.False(t, ok)
+	_, ok = keys.SessionOfSecretName(keys.SessionSecretNames("a b", true).ClientPublicKey, true)
+	assert.False(t, ok)
+	_, ok = keys.SessionOfSecretName("client-public-key", true)
+	assert.False(t, ok)
+}

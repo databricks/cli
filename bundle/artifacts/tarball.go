@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -77,7 +78,7 @@ func buildTarballArtifact(ctx context.Context, b *bundle.Bundle, name string, a 
 	if a.Git != nil {
 		err = tarballFromGit(ctx, b, a, tmp)
 	} else {
-		err = tarballFromInclude(ctx, b, a, tmp)
+		err = tarballFromInclude(ctx, b, a, out, tmp)
 	}
 	if err != nil {
 		return err
@@ -103,8 +104,10 @@ func codeRel(b *bundle.Bundle, a *config.Artifact) (string, error) {
 // narrowed to `include` subpaths (relative to `path`). Entries are named relative to
 // `path`. The bundle's sync walker is used so .gitignore is honored, but the
 // bundle-wide sync.include/sync.exclude are deliberately NOT applied — they scope
-// bundle file sync, not a code artifact.
-func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifact, w io.Writer) error {
+// bundle file sync, not a code artifact. The output file `out` and its temp files
+// (the one being written and any left by interrupted builds) are never packed, even
+// when they sit under `path`.
+func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifact, out string, w io.Writer) error {
 	relBase, err := codeRel(b, a)
 	if err != nil {
 		return err
@@ -135,6 +138,18 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 			return !strings.HasPrefix(f.Relative, prefix)
 		})
 	}
+	output := newTarballOutput(out)
+	kept := list[:0]
+	for _, f := range list {
+		skip, err := output.matches(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
+		if err != nil {
+			return err
+		}
+		if !skip {
+			kept = append(kept, f)
+		}
+	}
+	list = kept
 	if len(list) == 0 {
 		return fmt.Errorf("artifact tgz: no files to pack under %q (empty, gitignored, or no `include` match)", a.Path)
 	}
@@ -157,6 +172,56 @@ func tarballFromInclude(ctx context.Context, b *bundle.Bundle, a *config.Artifac
 		return err
 	}
 	return gzw.Close()
+}
+
+// tarballOutput identifies a tgz artifact's own files, which must not be packed into
+// it: the output file (from an earlier build) and its temp files, the one being written
+// and any left by interrupted builds. Packing them would nest every previous build in
+// the archive, and copying the temp file while pgzip writes to it fails with
+// "archive/tar: write too long".
+type tarballOutput struct {
+	dir  string // the directory of the output file, as configured
+	base string // the output file's name, as configured
+}
+
+func newTarballOutput(out string) *tarballOutput {
+	return &tarballOutput{dir: filepath.Dir(out), base: filepath.Base(out)}
+}
+
+// matches reports whether file is one of the artifact's own files. A candidate name is
+// compared by identity with the same name spelled as configured, so a `files` source
+// spelled with different case still matches where the filesystem ignores case
+// (default macOS and Windows), and a user file differing only in case is still packed
+// where it doesn't. Only candidate names are stat'ed.
+func (o *tarballOutput) matches(file string) (bool, error) {
+	name := filepath.Base(file)
+	if len(name) < len(o.base) || (!strings.EqualFold(name, o.base) && !isTempName(name, o.base)) {
+		return false, nil
+	}
+	info, err := os.Stat(file)
+	if err != nil {
+		return false, err
+	}
+	own, err := os.Stat(filepath.Join(o.dir, o.base+name[len(o.base):]))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return os.SameFile(info, own), nil
+}
+
+// isTempName reports whether name, ignoring case, is <base>.<digits>.tmp: the name
+// os.CreateTemp gives the temp files buildTarballArtifact creates for base, while a
+// user file such as code.tgz.notes.tmp is still packed.
+func isTempName(name, base string) bool {
+	prefix := base + "."
+	if len(name) <= len(prefix) || !strings.EqualFold(name[:len(prefix)], prefix) {
+		return false
+	}
+	digits, ok := strings.CutSuffix(name[len(prefix):], ".tmp")
+	return ok && digits != "" && strings.Trim(digits, "0123456789") == ""
 }
 
 // tarballFromGit snapshots a git ref via `git archive`, so the archive reflects the
