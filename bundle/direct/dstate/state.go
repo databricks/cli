@@ -112,15 +112,16 @@ type DeploymentState struct {
 	// completion after an explicit one does nothing.
 	versionCompleted bool
 
-	// DeploymentID is the recorded deployment's id. Set by OpenDeploymentHistory, or by
-	// InitializeOperationBuffer: for the first deploy that creates the deployment, and in shadow
-	// mode, which Open leaves empty.
+	// DeploymentID is the recorded deployment's id. OpenDeploymentHistory sets it from the service.
+	// Open leaves it empty: in shadow mode prepareDeploymentHistoryShadow sets it, and on a first
+	// deploy createOrUpdateDeployment sets the id of the deployment it just created.
 	DeploymentID string
 
 	// VersionID is the service-owned counter for recorded deployments. A copy is stored in
 	// resources.json as Serial to ensure outdated resource state is not read.
-	// OpenDeploymentHistory takes the authoritative value from the service; Open leaves it zero,
-	// and InitializeOperationBuffer sets the version being recorded.
+	// OpenDeploymentHistory takes the authoritative value from the service. Open leaves it zero, and
+	// in shadow mode prepareDeploymentHistoryShadow sets it. InitializeOperationBuffer then advances
+	// it to the version being recorded.
 	VersionID int
 }
 
@@ -168,9 +169,8 @@ type WALEntry struct {
 // InitializeOperationBuffer opens the operation buffer that records each subsequent state write with
 // DMS under deploymentID and versionID, so what the service holds mirrors the WAL. It is called only
 // when the deployment records history, and once the version exists (after approval) - which is why
-// it is not an open option. It also records the ids that no open had: the id a first deploy just
-// created, and in shadow mode, which Open leaves without ids, the ids prepareDeploymentHistoryShadow
-// got from the service. CompleteVersion later uses them.
+// it is not an open option. It also advances VersionID to the version being recorded, so
+// CompleteVersion later has it.
 func (db *DeploymentState) InitializeOperationBuffer(ctx context.Context, deploymentID string, versionID, operationCount int) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
