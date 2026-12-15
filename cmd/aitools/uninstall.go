@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -142,10 +142,10 @@ The command exits with code 1 when every removal it attempts fails.`,
 			// one counts too: the update it runs re-adds removed skills. A run
 			// that removed nothing (a mistyped skill, nothing installed) does not.
 			if scope == installer.ScopeGlobal && (result.PluginsRemoved > 0 || result.SkillsChanged > 0) {
-				if previous, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut); err != nil {
+				if previous, err := consent.Set(ctx, consent.OptedOut); err != nil {
 					log.Warnf(ctx, "Could not turn off the automatic installation of Databricks AI tools: %v", err)
 				} else {
-					autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionUninstall, autoinstall.ConsentOptedOut, previous)
+					consent.Log(ctx, protos.AitoolsConsentOccasionUninstall, consent.OptedOut, previous)
 				}
 			}
 			// A plugin or skill that could not be removed is only a warning, unless
@@ -183,7 +183,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 // rather than waiting: the run is short, and the user can run the command
 // again when it finishes.
 func lockAutoInstall(ctx context.Context) (unlock func(), err error) {
-	unlock, err = autoinstall.Lock(ctx)
+	unlock, err = consent.Lock(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("an automatic installation of Databricks AI tools is running; run this command again when it finishes: %w", err)
 	}

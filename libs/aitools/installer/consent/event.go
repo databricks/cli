@@ -1,4 +1,4 @@
-package autoinstall
+package consent
 
 import (
 	"context"
@@ -7,14 +7,14 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// LogConsent logs the consent event of occasion (see
-// protos.AitoolsConsentEvent), when consentLogged says the occasion logs one.
-// answer is the user's answer, ConsentUnknown for a question that got none, or
+// Log logs the consent event of occasion (see
+// protos.AitoolsConsentEvent), when logged says the occasion logs one.
+// answer is the user's answer, Unknown for a question that got none, or
 // the consent that the occasion stands for; previous is the consent stored
 // before. The root command uploads the event at exit when the command resolved
 // auth.
-func LogConsent(ctx context.Context, occasion protos.AitoolsConsentOccasion, answer, previous Consent) {
-	if !consentLogged(occasion, answer, previous) {
+func Log(ctx context.Context, occasion protos.AitoolsConsentOccasion, answer, previous Status) {
+	if !logged(occasion, answer, previous) {
 		return
 	}
 	telemetry.Log(ctx, protos.DatabricksCliLog{
@@ -26,17 +26,17 @@ func LogConsent(ctx context.Context, occasion protos.AitoolsConsentOccasion, ans
 	})
 }
 
-// consentLogged reports whether occasion logs the consent event: a question
+// logged reports whether occasion logs the consent event: a question
 // whatever its answer, any other occasion only when it changed the stored
 // consent. A global install and an existing installation store the consent
-// only where the user never answered (see GiveConsentIfUnknown); the commands
+// only where the user never answered (see GiveIfUnknown); the commands
 // that turn auto-install on or off store their answer over any other.
-func consentLogged(occasion protos.AitoolsConsentOccasion, answer, previous Consent) bool {
+func logged(occasion protos.AitoolsConsentOccasion, answer, previous Status) bool {
 	switch occasion {
 	case protos.AitoolsConsentOccasionAuthLoginQuestion, protos.AitoolsConsentOccasionAppsInitQuestion:
 		return true
 	case protos.AitoolsConsentOccasionInstall, protos.AitoolsConsentOccasionExistingInstall:
-		return previous == ConsentUnknown
+		return previous == Unknown
 	default:
 		return answer != previous
 	}
@@ -44,11 +44,11 @@ func consentLogged(occasion protos.AitoolsConsentOccasion, answer, previous Cons
 
 // answerType returns the telemetry answer of c, the answer to a question or
 // what an occasion stands for.
-func (c Consent) answerType() protos.AitoolsConsentAnswer {
+func (c Status) answerType() protos.AitoolsConsentAnswer {
 	switch c {
-	case ConsentGiven:
+	case Given:
 		return protos.AitoolsConsentAnswerConsented
-	case ConsentOptedOut:
+	case OptedOut:
 		return protos.AitoolsConsentAnswerOptedOut
 	default:
 		return protos.AitoolsConsentAnswerUnanswered
@@ -56,11 +56,11 @@ func (c Consent) answerType() protos.AitoolsConsentAnswer {
 }
 
 // storedType returns the telemetry value of c as the stored consent.
-func (c Consent) storedType() protos.AitoolsStoredConsent {
+func (c Status) storedType() protos.AitoolsStoredConsent {
 	switch c {
-	case ConsentGiven:
+	case Given:
 		return protos.AitoolsStoredConsentConsented
-	case ConsentOptedOut:
+	case OptedOut:
 		return protos.AitoolsStoredConsentOptedOut
 	default:
 		return protos.AitoolsStoredConsentUnknown

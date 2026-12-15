@@ -14,8 +14,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
@@ -1439,10 +1439,10 @@ func pathCommand(goos string, rerun installInvocation) string {
 // installing the tools and keeping them up to date, unless the user answered
 // before: an earlier opt-out stays.
 func storeInstallConsent(ctx context.Context) {
-	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
+	previous, err := consent.GiveIfUnknown(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
 		return
 	}
-	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionInstall, autoinstall.ConsentGiven, previous)
+	consent.Log(ctx, protos.AitoolsConsentOccasionInstall, consent.Given, previous)
 }
