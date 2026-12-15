@@ -1,1 +1,1 @@
-* Upload the app thumbnail on the first deploy after `bundle deployment bind` or `bundle deployment migrate`. ([#8924](https://github.com/databricks/cli/pull/8924))
+* Upload the app thumbnail on the first deploy after `bundle deployment bind` or `bundle deployment migrate`. For an app with `thumbnail_path`, bind now plans that upload, so a non-interactive bind needs `--auto-approve`. ([#8924](https://github.com/databricks/cli/pull/8924))
