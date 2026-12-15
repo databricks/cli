@@ -6,7 +6,8 @@
       "targets.yml",
       "variables/origins.yml",
       "variables/origins_override.yml",
-      "variables/shared.yml"
+      "variables/shared.yml",
+      "variables/lookup_target.yml"
     ],
     "locations": {
       "bundle": [
@@ -219,6 +220,13 @@
           5
         ]
       ],
+      "variables.lookup_in_target_file": [
+        [
+          5,
+          7,
+          5
+        ]
+      ],
       "variables.lookup_overridden": [
         [
           1,
@@ -372,82 +380,96 @@
     "cluster_id": {
       "winner": {
         "kind": "lookup",
-        "file": "variables/origins.yml",
-        "line": 13,
-        "column": 7
+        "location": [
+          3,
+          13,
+          7
+        ]
       }
     },
     "complex_empty_leaf": {
       "winner": {
         "kind": "target_override",
-        "file": "variables/origins.yml",
-        "line": 39,
-        "column": 11
+        "location": [
+          3,
+          39,
+          11
+        ]
       },
-      "replaced_default": {
-        "file": "variables/origins_override.yml",
-        "line": 30,
-        "column": 7
-      }
+      "replaced_default": [
+        4,
+        30,
+        7
+      ]
     },
     "complex_later_empty": {
       "winner": {
         "kind": "target_override",
-        "file": "variables/origins.yml",
-        "line": 33,
-        "column": 11
+        "location": [
+          3,
+          33,
+          11
+        ]
       },
-      "replaced_default": {
-        "file": "variables/origins_override.yml",
-        "line": 22,
-        "column": 7
-      }
+      "replaced_default": [
+        4,
+        22,
+        7
+      ]
     },
     "complex_later_null": {
       "winner": {
         "kind": "target_override",
-        "file": "variables/origins.yml",
-        "line": 36,
-        "column": 11
+        "location": [
+          3,
+          36,
+          11
+        ]
       },
-      "replaced_default": {
-        "file": "variables/origins_override.yml",
-        "line": 26,
-        "column": 7
-      }
+      "replaced_default": [
+        4,
+        26,
+        7
+      ]
     },
     "complex_twice": {
       "winner": {
         "kind": "target_override",
-        "file": "variables/origins_override.yml",
-        "line": 7,
-        "column": 9
+        "location": [
+          4,
+          7,
+          9
+        ]
       },
-      "replaced_default": {
-        "file": "variables/origins.yml",
-        "line": 17,
-        "column": 7
-      }
+      "replaced_default": [
+        3,
+        17,
+        7
+      ]
     },
     "complex_var": {
       "winner": {
         "kind": "target_override",
-        "file": "databricks.yml",
-        "line": 43,
-        "column": 9
+        "location": [
+          1,
+          43,
+          9
+        ]
       },
-      "replaced_default": {
-        "file": "databricks.yml",
-        "line": 20,
-        "column": 7
-      }
+      "replaced_default": [
+        1,
+        20,
+        7
+      ]
     },
     "dash-name": {
       "winner": {
         "kind": "bundle_default",
-        "file": "databricks.yml",
-        "line": 30,
-        "column": 14
+        "location": [
+          1,
+          30,
+          14
+        ]
       }
     },
     "flag_and_env": {
@@ -468,127 +490,161 @@
     "from_file": {
       "winner": {
         "kind": "overrides_file",
-        "file": ".databricks/bundle/dev/variable-overrides.json",
-        "line": 2,
-        "column": 28
+        "location": [
+          0,
+          2,
+          28
+        ]
       }
     },
     "included": {
       "winner": {
         "kind": "target_override",
-        "file": "targets.yml",
-        "line": 4,
-        "column": 17
+        "location": [
+          2,
+          4,
+          17
+        ]
       },
-      "replaced_default": {
-        "file": "variables/shared.yml",
-        "line": 3,
-        "column": 14
-      }
+      "replaced_default": [
+        5,
+        3,
+        14
+      ]
     },
     "lookup_by_target": {
       "winner": {
         "kind": "lookup",
-        "file": "variables/origins.yml",
-        "line": 30,
-        "column": 11
+        "location": [
+          3,
+          30,
+          11
+        ]
       },
-      "replaced_default": {
-        "file": "variables/origins.yml",
-        "line": 19,
-        "column": 14
+      "replaced_default": [
+        3,
+        19,
+        14
+      ]
+    },
+    "lookup_in_target_file": {
+      "winner": {
+        "kind": "lookup",
+        "location": [
+          6,
+          7,
+          11
+        ]
       }
     },
     "lookup_overridden": {
       "winner": {
         "kind": "target_override",
-        "file": "databricks.yml",
-        "line": 44,
-        "column": 26
+        "location": [
+          1,
+          44,
+          26
+        ]
       }
     },
     "overridden_twice": {
       "winner": {
         "kind": "target_override",
-        "file": "variables/origins_override.yml",
-        "line": 5,
-        "column": 25
+        "location": [
+          4,
+          5,
+          25
+        ]
       },
-      "replaced_default": {
-        "file": "variables/origins.yml",
-        "line": 7,
-        "column": 14
-      }
+      "replaced_default": [
+        3,
+        7,
+        14
+      ]
     },
     "override_full": {
       "winner": {
         "kind": "target_override",
-        "file": "databricks.yml",
-        "line": 41,
-        "column": 18
+        "location": [
+          1,
+          41,
+          18
+        ]
       },
-      "replaced_default": {
-        "file": "databricks.yml",
-        "line": 26,
-        "column": 14
-      }
+      "replaced_default": [
+        1,
+        26,
+        14
+      ]
     },
     "override_short": {
       "winner": {
         "kind": "target_override",
-        "file": "databricks.yml",
-        "line": 39,
-        "column": 23
+        "location": [
+          1,
+          39,
+          23
+        ]
       },
-      "replaced_default": {
-        "file": "databricks.yml",
-        "line": 24,
-        "column": 14
-      }
+      "replaced_default": [
+        1,
+        24,
+        14
+      ]
     },
     "sequence_later_null": {
       "winner": {
         "kind": "target_override",
-        "file": "variables/origins.yml",
-        "line": 41,
-        "column": 18
+        "location": [
+          3,
+          41,
+          18
+        ]
       },
-      "replaced_default": {
-        "file": "variables/origins_override.yml",
-        "line": 33,
-        "column": 14
-      }
+      "replaced_default": [
+        4,
+        33,
+        14
+      ]
     },
     "simple": {
       "winner": {
         "kind": "bundle_default",
-        "file": "databricks.yml",
-        "line": 10,
-        "column": 14
+        "location": [
+          1,
+          10,
+          14
+        ]
       }
     },
     "split": {
       "winner": {
         "kind": "bundle_default",
-        "file": "variables/shared.yml",
-        "line": 5,
-        "column": 14
+        "location": [
+          5,
+          5,
+          14
+        ]
       }
     },
     "target_only": {
       "winner": {
         "kind": "target_override",
-        "file": "variables/origins.yml",
-        "line": 24,
-        "column": 20
+        "location": [
+          3,
+          24,
+          20
+        ]
       }
     },
     "var_in_var": {
       "winner": {
         "kind": "bundle_default",
-        "file": "databricks.yml",
-        "line": 22,
-        "column": 14
+        "location": [
+          1,
+          22,
+          14
+        ]
       }
     }
   },
@@ -601,6 +657,7 @@
     "target": "dev"
   },
   "include": [
+    "variables/lookup_target.yml",
     "variables/origins.yml",
     "variables/origins_override.yml",
     "variables/shared.yml",
@@ -694,6 +751,13 @@
       "value": "dev-included"
     },
     "lookup_by_target": {
+      "lookup": {
+        "cluster": "some-test-cluster"
+      },
+      "value": "4321"
+    },
+    "lookup_in_target_file": {
+      "description": "No bundle default, assigned by a lookup in an included target file",
       "lookup": {
         "cluster": "some-test-cluster"
       },

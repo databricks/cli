@@ -25,10 +25,10 @@ const (
 // Origin is where a variable value came from. It never holds the value itself,
 // so it is safe to show for sensitive variables.
 type Origin struct {
-	Kind   OriginKind `json:"kind"`
-	File   string     `json:"file,omitempty"`
-	Line   int        `json:"line,omitempty"`
-	Column int        `json:"column,omitempty"`
+	Kind   OriginKind
+	File   string
+	Line   int
+	Column int
 }
 
 // Provenance is the winning origin of a variable. ReplacedDefault is the bundle
@@ -37,15 +37,15 @@ type Origin struct {
 // Only a replaced bundle default is reported: a bundle lookup that a target default
 // replaces is not, and neither is any other input that lost.
 type Provenance struct {
-	Winner          Origin          `json:"winner"`
-	ReplacedDefault *OriginLocation `json:"replaced_default,omitempty"`
+	Winner          Origin
+	ReplacedDefault *OriginLocation
 }
 
 // OriginLocation is a position in a configuration file.
 type OriginLocation struct {
-	File   string `json:"file"`
-	Line   int    `json:"line"`
-	Column int    `json:"column"`
+	File   string
+	Line   int
+	Column int
 }
 
 // OriginAt returns an origin of the given kind at the location of v. When several files
