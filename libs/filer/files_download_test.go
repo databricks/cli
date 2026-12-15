@@ -103,13 +103,89 @@ func newFileMode(t *testing.T) fs.FileMode {
 	return info.Mode().Perm()
 }
 
+func TestParallelDownload(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		size int64
+		want bool
+	}{
+		{
+			name: "unknown size",
+			size: -1,
+			want: true,
+		},
+		{
+			name: "empty",
+			size: 0,
+			want: false,
+		},
+		{
+			name: "50 MiB, which files/v2 downloads sequentially",
+			size: downloadParallelMinSize,
+			want: false,
+		},
+		{
+			name: "over 50 MiB",
+			size: downloadParallelMinSize + 1,
+			want: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want && runtime.GOOS != "windows", parallelDownload(tc.size))
+		})
+	}
+}
+
+// A file of a known size of at most 50 MiB is downloaded without the HEAD
+// files/v2 sends to size a parallel download.
+func TestFilesClientDownloadToSkipsHEADForSmallFile(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		size  int64
+		heads int
+	}{
+		{
+			name:  "known to be small",
+			size:  3,
+			heads: 0,
+		},
+		{
+			name:  "of unknown size",
+			size:  -1,
+			heads: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && tc.heads > 0 {
+				t.Skip("the engine sends no HEAD before a sequential download")
+			}
+			f, requests := newDownloadFiler(t)
+			require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+			requests()
+			local := filepath.Join(t.TempDir(), "hello")
+
+			require.NoError(t, f.DownloadTo(t.Context(), "hello", local, tc.size))
+			data, err := os.ReadFile(local)
+			require.NoError(t, err)
+			assert.Equal(t, "abc", string(data))
+			heads := 0
+			for _, r := range requests() {
+				if strings.HasPrefix(r, "HEAD /api/2.0/fs/files/") {
+					heads++
+				}
+			}
+			assert.Equal(t, tc.heads, heads)
+		})
+	}
+}
+
 func TestFilesClientDownloadToNewFile(t *testing.T) {
 	f, _ := newDownloadFiler(t)
 	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
 	dir := t.TempDir()
 	local := filepath.Join(dir, "hello")
 
-	require.NoError(t, f.DownloadTo(t.Context(), "hello", local))
+	require.NoError(t, f.DownloadTo(t.Context(), "hello", local, -1))
 	data, err := os.ReadFile(local)
 	require.NoError(t, err)
 	assert.Equal(t, "abc", string(data))
@@ -129,12 +205,12 @@ func TestFilesClientDownloadToExistingFile(t *testing.T) {
 	requests()
 
 	// Without OverwriteIfExists, before any request.
-	err := f.DownloadTo(t.Context(), "hello", local)
+	err := f.DownloadTo(t.Context(), "hello", local, -1)
 	assert.ErrorIs(t, err, fs.ErrExist)
 	assert.Empty(t, requests())
 
 	// With it, replaced: the file keeps its mode.
-	require.NoError(t, f.DownloadTo(t.Context(), "hello", local, OverwriteIfExists))
+	require.NoError(t, f.DownloadTo(t.Context(), "hello", local, -1, OverwriteIfExists))
 	data, err := os.ReadFile(local)
 	require.NoError(t, err)
 	assert.Equal(t, "abc", string(data))
@@ -150,7 +226,7 @@ func TestFilesClientDownloadToMissingDirectory(t *testing.T) {
 	f, _ := newDownloadFiler(t)
 	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
 
-	err := f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "a", "hello"))
+	err := f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "a", "hello"), -1)
 	assert.ErrorAs(t, err, &noSuchDirectoryError{})
 }
 
@@ -165,7 +241,7 @@ func TestFilesClientDownloadToKeepsFileCreatedMeanwhile(t *testing.T) {
 		return nil
 	})
 
-	err := f.DownloadTo(t.Context(), "hello", local)
+	err := f.DownloadTo(t.Context(), "hello", local, -1)
 	assert.ErrorIs(t, err, fs.ErrExist)
 	data, err := os.ReadFile(local)
 	require.NoError(t, err)
@@ -191,7 +267,7 @@ func TestFilesClientDownloadToNewFileWithoutHardLinks(t *testing.T) {
 	dir := t.TempDir()
 	local := filepath.Join(dir, "hello")
 
-	require.NoError(t, f.DownloadTo(t.Context(), "hello", local))
+	require.NoError(t, f.DownloadTo(t.Context(), "hello", local, -1))
 	data, err := os.ReadFile(local)
 	require.NoError(t, err)
 	assert.Equal(t, "abc", string(data))
@@ -232,7 +308,7 @@ func TestFilesClientDownloadToWithoutHardLinksKeepsFileCreatedMeanwhile(t *testi
 				return nil
 			})
 
-			err := f.DownloadTo(t.Context(), "hello", local, tc.mode...)
+			err := f.DownloadTo(t.Context(), "hello", local, -1, tc.mode...)
 			if tc.mode == nil {
 				assert.ErrorIs(t, err, fs.ErrExist)
 			} else {
@@ -295,7 +371,7 @@ func TestFilesClientDownloadToOverDanglingSymlinkWritesThrough(t *testing.T) {
 	link := filepath.Join(dir, "link")
 	require.NoError(t, os.Symlink(target, link))
 
-	require.NoError(t, f.DownloadTo(t.Context(), "hello", link, OverwriteIfExists))
+	require.NoError(t, f.DownloadTo(t.Context(), "hello", link, -1, OverwriteIfExists))
 	data, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, "abc", string(data))
@@ -313,7 +389,7 @@ func TestFilesClientDownloadToOverFileInReadOnlyDirectoryWritesInPlace(t *testin
 	require.NoError(t, os.Chmod(dir, 0o555))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	require.NoError(t, f.DownloadTo(t.Context(), "hello", local, OverwriteIfExists))
+	require.NoError(t, f.DownloadTo(t.Context(), "hello", local, -1, OverwriteIfExists))
 	data, err := os.ReadFile(local)
 	require.NoError(t, err)
 	assert.Equal(t, "abc", string(data))
@@ -323,7 +399,7 @@ func TestFilesClientDownloadToOfMissingFileLeavesNothing(t *testing.T) {
 	f, _ := newDownloadFiler(t)
 	dir := t.TempDir()
 
-	err := f.DownloadTo(t.Context(), "missing", filepath.Join(dir, "missing"))
+	err := f.DownloadTo(t.Context(), "missing", filepath.Join(dir, "missing"), -1)
 	assert.ErrorAs(t, err, &fileDoesNotExistError{})
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -346,7 +422,7 @@ func TestFilesClientDownloadToLeavesRetriesToTheEngineOnceStorageAnswered(t *tes
 	setFault(t, server, "workspace", "GET /api/2.0/fs/files/**", http.StatusInternalServerError, 1)
 	dir := t.TempDir()
 
-	err := f.DownloadTo(t.Context(), "hello", filepath.Join(dir, "hello"))
+	err := f.DownloadTo(t.Context(), "hello", filepath.Join(dir, "hello"), -1)
 	assert.Equal(t, http.StatusInternalServerError, httpStatus(err), "%v", err)
 	assert.Equal(t, int32(2), failed.Load(), "each endpoint was sent one GET")
 	entries, err := os.ReadDir(dir)
@@ -513,7 +589,7 @@ func TestFilesClientDownloadToRetriesFailedHEAD(t *testing.T) {
 			local := filepath.Join(t.TempDir(), "hello")
 
 			start := time.Now()
-			require.NoError(t, f.DownloadTo(t.Context(), "hello", local))
+			require.NoError(t, f.DownloadTo(t.Context(), "hello", local, -1))
 			assert.GreaterOrEqual(t, time.Since(start), tc.wait)
 			data, err := os.ReadFile(local)
 			require.NoError(t, err)
@@ -552,7 +628,7 @@ func TestFilesClientDownloadToDoesNotRetryHEADOn4xx(t *testing.T) {
 			}
 			setFault(t, server, "workspace", "HEAD /api/2.0/fs/files/**", tc.status, 100)
 
-			require.Error(t, f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "hello")))
+			require.Error(t, f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "hello"), -1))
 			assert.Equal(t, int32(1), heads.Load())
 		})
 	}
@@ -651,7 +727,7 @@ func TestFilesClientDownloadToLeavesStorageRetriesToTheEngine(t *testing.T) {
 			dir := t.TempDir()
 			local := filepath.Join(dir, "hello")
 
-			err := f.DownloadTo(t.Context(), "hello", local)
+			err := f.DownloadTo(t.Context(), "hello", local, -1)
 			assert.Equal(t, tc.calls, calls.Load())
 			if !tc.ok {
 				require.Error(t, err)
@@ -678,7 +754,7 @@ func TestFilesClientDownloadToOverExistingFileKeepsItOnFailure(t *testing.T) {
 	local := filepath.Join(dir, "hello")
 	require.NoError(t, os.WriteFile(local, []byte("old contents"), 0o644))
 
-	require.Error(t, f.DownloadTo(t.Context(), "hello", local, OverwriteIfExists))
+	require.Error(t, f.DownloadTo(t.Context(), "hello", local, -1, OverwriteIfExists))
 	data, err := os.ReadFile(local)
 	require.NoError(t, err)
 	assert.Equal(t, "old contents", string(data))
@@ -699,7 +775,7 @@ func TestFilesClientDownloadToOverSymlinkReplacesItsTarget(t *testing.T) {
 	require.NoError(t, os.WriteFile(target, []byte("old contents"), 0o600))
 	require.NoError(t, os.Symlink(target, link))
 
-	require.NoError(t, f.DownloadTo(t.Context(), "hello", link, OverwriteIfExists))
+	require.NoError(t, f.DownloadTo(t.Context(), "hello", link, -1, OverwriteIfExists))
 	info, err := os.Lstat(link)
 	require.NoError(t, err)
 	assert.NotZero(t, info.Mode()&fs.ModeSymlink, "the link is still a link")
@@ -721,7 +797,7 @@ func TestFilesClientDownloadToOverReadOnlyFileFails(t *testing.T) {
 	require.NoError(t, os.WriteFile(local, []byte("old contents"), 0o444))
 	requests()
 
-	err := f.DownloadTo(t.Context(), "hello", local, OverwriteIfExists)
+	err := f.DownloadTo(t.Context(), "hello", local, -1, OverwriteIfExists)
 	assert.ErrorIs(t, err, fs.ErrPermission)
 	assert.Empty(t, requests(), "nothing is downloaded")
 	data, err := os.ReadFile(local)
@@ -836,7 +912,7 @@ func TestFilesClientDownloadToDoesNotRetryParallelDownloadOnceStorageAnswered(t 
 	})
 	dir := t.TempDir()
 
-	require.Error(t, f.DownloadTo(t.Context(), "big", filepath.Join(dir, "big")))
+	require.Error(t, f.DownloadTo(t.Context(), "big", filepath.Join(dir, "big"), -1))
 	assert.Equal(t, int32(1), failed.Load(), "the first range was requested once")
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -866,7 +942,7 @@ func TestFilesClientDownloadToResendsRangeThatFailed(t *testing.T) {
 	})
 	local := filepath.Join(t.TempDir(), "big")
 
-	require.NoError(t, f.DownloadTo(t.Context(), "big", local))
+	require.NoError(t, f.DownloadTo(t.Context(), "big", local, -1))
 	got, err := os.ReadFile(local)
 	require.NoError(t, err)
 	assert.True(t, bytes.Equal(data, got))
@@ -893,7 +969,7 @@ func TestFilesClientDownloadToDoesNotRetryParallelDownloadAfterBytes(t *testing.
 	})
 	dir := t.TempDir()
 
-	require.Error(t, f.DownloadTo(t.Context(), "big", filepath.Join(dir, "big")))
+	require.Error(t, f.DownloadTo(t.Context(), "big", filepath.Join(dir, "big"), -1))
 	assert.Equal(t, int32(1), firstRange.Load(), "the download was not started over")
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)

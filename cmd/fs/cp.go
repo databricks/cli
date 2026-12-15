@@ -102,7 +102,7 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			return c.cpFileToFile(ctx, sourcePath, targetPath)
+			return c.cpFileToFile(ctx, sourcePath, targetPath, entrySize(d))
 		})
 		return nil
 	})
@@ -114,20 +114,32 @@ func (c *copy) cpDirToDir(ctx context.Context, sourceDir, targetDir string) erro
 	return g.Wait()
 }
 
-func (c *copy) cpFileToDir(ctx context.Context, sourcePath, targetDir string) error {
+// entrySize returns the size of the file at d from the directory listing, or
+// -1 if the listing doesn't have it.
+func entrySize(d fs.DirEntry) int64 {
+	info, err := d.Info()
+	if err != nil {
+		return -1
+	}
+	return info.Size()
+}
+
+func (c *copy) cpFileToDir(ctx context.Context, sourcePath, targetDir string, size int64) error {
 	fileName := filepath.Base(sourcePath)
 	targetPath := path.Join(targetDir, fileName)
 
-	return c.cpFileToFile(ctx, sourcePath, targetPath)
+	return c.cpFileToFile(ctx, sourcePath, targetPath, size)
 }
 
-func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string) error {
+// cpFileToFile copies the file at sourcePath, of size bytes as the source
+// listed it (-1 if not known), to targetPath.
+func (c *copy) cpFileToFile(ctx context.Context, sourcePath, targetPath string, size int64) error {
 	if d, localPath, ok := c.localDownloader(ctx, targetPath); ok {
 		var mode []filer.WriteMode
 		if c.overwrite {
 			mode = append(mode, filer.OverwriteIfExists)
 		}
-		return c.copied(ctx, sourcePath, targetPath, d.DownloadTo(ctx, sourcePath, localPath, mode...))
+		return c.copied(ctx, sourcePath, targetPath, d.DownloadTo(ctx, sourcePath, localPath, size, mode...))
 	}
 
 	// Get reader for file at source path
@@ -330,11 +342,11 @@ func newCpCommand(filerForPath PathResolver) *cobra.Command {
 		// case 2: source path is a file, and target path is a directory. In this case
 		// we copy the file to inside the directory
 		if targetInfo, err := targetFiler.Stat(ctx, targetPath); err == nil && targetInfo.IsDir() {
-			return c.cpFileToDir(ctx, sourcePath, targetPath)
+			return c.cpFileToDir(ctx, sourcePath, targetPath, sourceInfo.Size())
 		}
 
 		// case 3: source path is a file, and target path is a file
-		return c.cpFileToFile(ctx, sourcePath, targetPath)
+		return c.cpFileToFile(ctx, sourcePath, targetPath, sourceInfo.Size())
 	}
 
 	v := newValidArgs()

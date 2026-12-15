@@ -56,10 +56,11 @@ func (w *LocalClient) LocalPath(name string) (string, error) {
 // path, which lets it resume a broken connection and fetch a large file in
 // parallel ranges. [FilesClient] implements it.
 type LocalDownloader interface {
-	// DownloadTo downloads the file at name to localPath. Without
+	// DownloadTo downloads the file at name, of size bytes as the caller
+	// already knows it (-1 if not known), to localPath. Without
 	// [OverwriteIfExists] it fails with an error matching fs.ErrExist if
 	// localPath exists, before downloading anything.
-	DownloadTo(ctx context.Context, name, localPath string, mode ...WriteMode) error
+	DownloadTo(ctx context.Context, name, localPath string, size int64, mode ...WriteMode) error
 }
 
 // downloadMaxRetries caps the retries of retryBeforeFirstByte.
@@ -152,11 +153,12 @@ func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
 // isn't detected as changed: files/v2 guards ranges and resumes only with
 // If-Unmodified-Since, which has one-second resolution. The fix is in the Go
 // SDK.
-func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, mode ...WriteMode) error {
+func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, size int64, mode ...WriteMode) error {
 	absPath, err := w.root.Join(name)
 	if err != nil {
 		return err
 	}
+	parallel := parallelDownload(size)
 	// Lstat, so that a symlink counts as existing, as for LocalClient.Write's
 	// O_EXCL.
 	_, err = os.Lstat(localPath)
@@ -164,9 +166,9 @@ func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, mo
 	case err == nil && !slices.Contains(mode, OverwriteIfExists):
 		return fileAlreadyExistsError{path: localPath}
 	case err == nil:
-		err = w.downloadOver(ctx, absPath, localPath)
+		err = w.downloadOver(ctx, absPath, localPath, parallel)
 	case errors.Is(err, fs.ErrNotExist):
-		err = w.downloadToNew(ctx, absPath, localPath, slices.Contains(mode, OverwriteIfExists))
+		err = w.downloadToNew(ctx, absPath, localPath, slices.Contains(mode, OverwriteIfExists), parallel)
 	}
 	if err != nil {
 		return w.readError(ctx, name, absPath, err)
@@ -180,7 +182,7 @@ func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, mo
 // overwrite, over whatever is at localPath; without it, over a file claimed at
 // localPath with O_EXCL first, so that a file that appeared meanwhile isn't
 // replaced.
-func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath string, overwrite bool) error {
+func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath string, overwrite, parallel bool) error {
 	temp, err := createDownloadTemp(localPath, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return noSuchDirectoryError{path: localPath}
@@ -189,7 +191,7 @@ func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath stri
 		return err
 	}
 	defer os.Remove(temp)
-	if err := w.downloadToTemp(ctx, absPath, temp); err != nil {
+	if err := w.downloadToTemp(ctx, absPath, temp, parallel); err != nil {
 		return err
 	}
 	err = linkFile(temp, localPath)
@@ -228,19 +230,19 @@ func claimNewFile(localPath string) error {
 
 // downloadOver downloads absPath over the existing file at localPath: to a
 // temp file renamed over it, or in place where that can't be done.
-func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath string) error {
+func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath string, parallel bool) error {
 	// A symlink is followed, so that it keeps pointing at the replaced file. One
 	// that points nowhere is written through, as LocalClient.Write does.
 	target, err := filepath.EvalSymlinks(localPath)
 	if err != nil {
-		return w.downloadInPlace(ctx, absPath, localPath)
+		return w.downloadInPlace(ctx, absPath, localPath, parallel)
 	}
 	info, err := os.Stat(target)
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return w.downloadInPlace(ctx, absPath, localPath)
+		return w.downloadInPlace(ctx, absPath, localPath, parallel)
 	}
 	// The rename needs only the directory to be writable: check the file is,
 	// so that a read-only file fails as LocalClient.Write's O_TRUNC does.
@@ -254,13 +256,13 @@ func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath strin
 	temp, err := createDownloadTemp(target, info.Mode().Perm())
 	if errors.Is(err, fs.ErrPermission) {
 		// A writable file in a directory that isn't: in place, as today.
-		return w.downloadInPlace(ctx, absPath, localPath)
+		return w.downloadInPlace(ctx, absPath, localPath, parallel)
 	}
 	if err != nil {
 		return err
 	}
 	defer os.Remove(temp)
-	if err := w.downloadToTemp(ctx, absPath, temp); err != nil {
+	if err := w.downloadToTemp(ctx, absPath, temp, parallel); err != nil {
 		return err
 	}
 	// On Windows, the rename replaces an existing file too (MoveFileEx with
@@ -270,14 +272,14 @@ func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath strin
 
 // downloadToTemp downloads absPath into the empty temp file. A failure is
 // retried only while the temp file is still empty.
-func (w *FilesClient) downloadToTemp(ctx context.Context, absPath, temp string) error {
+func (w *FilesClient) downloadToTemp(ctx context.Context, absPath, temp string, parallel bool) error {
 	untouched := func() bool {
 		info, err := os.Stat(temp)
 		return err == nil && info.Size() == 0
 	}
 	// The temp file exists, so the engine writes it in place.
 	return w.retryBeforeFirstByte(ctx, untouched, func(transfer *http.Client) error {
-		_, err := w.client.DownloadTo(ctx, absPath, temp, downloadOptions(transfer)...)
+		_, err := w.client.DownloadTo(ctx, absPath, temp, downloadOptions(transfer, parallel)...)
 		return err
 	})
 }
@@ -286,13 +288,13 @@ func (w *FilesClient) downloadToTemp(ctx context.Context, absPath, temp string) 
 // replaced, or a symlink that points nowhere, without a temp file. The
 // download is retried only while a symlink still points nowhere: a pipe or a
 // device can't tell whether bytes were written.
-func (w *FilesClient) downloadInPlace(ctx context.Context, absPath, localPath string) error {
+func (w *FilesClient) downloadInPlace(ctx context.Context, absPath, localPath string, parallel bool) error {
 	untouched := func() bool {
 		_, err := os.Stat(localPath)
 		return errors.Is(err, fs.ErrNotExist)
 	}
 	return w.retryBeforeFirstByte(ctx, untouched, func(transfer *http.Client) error {
-		_, err := w.client.DownloadTo(ctx, absPath, localPath, downloadOptions(transfer)...)
+		_, err := w.client.DownloadTo(ctx, absPath, localPath, downloadOptions(transfer, parallel)...)
 		return err
 	})
 }
@@ -335,13 +337,27 @@ func createDownloadTemp(localPath string, perm fs.FileMode) (string, error) {
 	}
 }
 
-// downloadOptions downloads a large file in parallel ranges, except on
-// Windows, where the engine downloads sequentially anyway and logs a warning
-// for every file asked to do otherwise, and sends presigned GETs through
-// transfer, which uses the client's connection pool.
-func downloadOptions(transfer *http.Client) []files.DownloadOption {
+// downloadParallelMinSize mirrors the size up to which files/v2 downloads a
+// file sequentially even when asked for parallel ranges: the doc of
+// files.WithDownloadParallel says "A file of at most 50 MiB ... downloaded
+// sequentially". files/v2 doesn't export it.
+const downloadParallelMinSize = 50 << 20
+
+// parallelDownload reports whether a file of size bytes (-1 if not known) is
+// downloaded in parallel ranges. Only a file over downloadParallelMinSize is:
+// asked for ranges, files/v2 first sends a HEAD to size the file, which a
+// smaller file doesn't need. A file of unknown size is, so that a large one
+// still gets ranges. Never on Windows, where the engine downloads sequentially
+// anyway and logs a warning for every file asked to do otherwise.
+func parallelDownload(size int64) bool {
+	return runtime.GOOS != "windows" && (size < 0 || size > downloadParallelMinSize)
+}
+
+// downloadOptions downloads in parallel ranges if parallel, and sends presigned
+// GETs through transfer, which uses the client's connection pool.
+func downloadOptions(transfer *http.Client, parallel bool) []files.DownloadOption {
 	return []files.DownloadOption{
-		files.WithDownloadParallel(runtime.GOOS != "windows"),
+		files.WithDownloadParallel(parallel),
 		files.WithDownloadTransferClient(transfer),
 	}
 }
