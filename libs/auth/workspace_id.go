@@ -23,6 +23,15 @@ func StripWorkspaceIDNone(cfg *config.Config) bool {
 	return true
 }
 
+// WorkspaceIDNoneEnv returns the environment variable that sets workspace_id to the "none"
+// sentinel, and its value. A child process's SDK back-fills an unset workspace_id from host
+// metadata, so an environment built for it from a config that StripWorkspaceIDNone cleared
+// sets this variable again.
+func WorkspaceIDNoneEnv() (string, string) {
+	name, _ := GetEnvFor("workspace_id")
+	return name, profile.WorkspaceIDNone
+}
+
 // ResolveWorkspaceID returns the workspace ID as a string, preferring the
 // value already configured on the client and falling back to a /Me probe.
 //

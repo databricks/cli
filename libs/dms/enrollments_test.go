@@ -4,7 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
@@ -66,10 +67,13 @@ func checkEnrollmentsWorkspaceIDHeader(t *testing.T, workspaceID string) []strin
 		return map[string]any{"enrollments": map[string]bool{FeatureRecordHistoryAuto: true}}
 	})
 
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: workspaceID})
+	// Built as the bundle builds its client, which clears "none".
+	testutil.CleanupEnvironment(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("DATABRICKS_TOKEN", "token")
+	ws := config.Workspace{Host: server.URL, WorkspaceID: workspaceID}
+	w, err := ws.Client(t.Context())
 	require.NoError(t, err)
-	// The CLI's client constructors, such as the bundle's Workspace.Client, clear "none".
-	auth.StripWorkspaceIDNone(w.Config)
 	got, err := CheckEnrollments(t.Context(), w, FeatureRecordHistoryAuto)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{FeatureRecordHistoryAuto: true}, got)

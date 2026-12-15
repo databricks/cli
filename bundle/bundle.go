@@ -24,7 +24,6 @@ import (
 	"github.com/databricks/cli/bundle/statemgmt/resourcestate"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
-	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
@@ -506,18 +505,15 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 
 	out := auth.Env(w.Config)
 	if b.WorkspaceIDNone() {
-		out[WorkspaceIDEnvVar] = profile.WorkspaceIDNone
+		name, value := auth.WorkspaceIDNoneEnv()
+		out[name] = value
 	}
 	return out, nil
 }
 
-// WorkspaceIDEnvVar is the environment variable that sets workspace_id for the SDK.
-const WorkspaceIDEnvVar = "DATABRICKS_WORKSPACE_ID"
-
 // WorkspaceIDNone reports whether the workspace client's resolved workspace_id was the CLI-only
-// "none" sentinel, which its config no longer holds. A child process's SDK would back-fill an
-// unset workspace_id from host metadata, so environments built for child processes from the
-// client's config set WorkspaceIDEnvVar to "none" again when this is true.
+// "none" sentinel, which its config no longer holds. Environments built for child processes
+// from the client's config then add auth.WorkspaceIDNoneEnv.
 func (b *Bundle) WorkspaceIDNone() bool {
 	return b.workspaceIDNone
 }
