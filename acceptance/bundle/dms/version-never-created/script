@@ -46,5 +46,5 @@ show_deployment_stamps
 title "Without a version, a job create whose response is lost is not recovered"
 trace update_file.py databricks.yml '#ADD_BAZ#' ''
 trace fault.py --after-handler "POST /api/2.2/jobs/create" 504 0 1 DEADLINE_EXCEEDED
-musterr $CLI bundle deploy
+trace musterr $CLI bundle deploy
 trace $CLI jobs list --name baz -o json | jq length

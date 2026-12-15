@@ -128,6 +128,8 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml #ADD_BAZ# 
 
 >>> fault.py --after-handler POST /api/2.2/jobs/create 504 0 1 DEADLINE_EXCEEDED
+
+>>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
 Warn: Could not enable deployment history for this deploy: failed to create deployment version: Version rejected by test.
 Error: cannot create resources.jobs.baz: Fault injected by test. (504 DEADLINE_EXCEEDED)
