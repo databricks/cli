@@ -296,7 +296,7 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 		// against it only when serving.
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new.", version, cfg.UCModel, cfg.Endpoint))
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil

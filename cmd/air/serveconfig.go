@@ -80,7 +80,7 @@ type serveConfig struct {
 	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve (default: its newest READY version)."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
-	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
+	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
 }
 
 // serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under

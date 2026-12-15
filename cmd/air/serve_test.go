@@ -460,7 +460,7 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute the endpoint has, or the default compute if the endpoint is new.")
+	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
 	assert.Contains(t, buf.String(), `Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.`)
 
 	buf.Reset()
@@ -470,7 +470,7 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	// A compute block with nothing in it names no compute, as when serving.
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig+"compute: {}\n", "dry-run", "true"))
-	assert.Contains(t, buf.String(), "on the compute the endpoint has, or the default compute if the endpoint is new.")
+	assert.Contains(t, buf.String(), "on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
