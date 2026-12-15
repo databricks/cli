@@ -171,7 +171,8 @@ func (s *FakeWorkspace) GrantsListEffective(req Request, securableType, fullName
 		}
 	}
 
-	// UC rejects a page too short to be sure to hold a whole assignment.
+	// UC rejects a page too short to be sure to hold a whole assignment, as the page_size
+	// description in .codegen/cli.json says; this wasn't checked against a workspace.
 	if pageSize, err := strconv.Atoi(req.URL.Query().Get("page_size")); err == nil && (pageSize < 0 || pageSize > 0 && pageSize < 150) {
 		return Response{
 			StatusCode: http.StatusBadRequest,

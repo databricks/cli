@@ -76,7 +76,9 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 }
 
 // setsPredictiveOptimization reports whether a securable's own setting overrides the one
-// it would inherit.
+// it would inherit. Its flag then has no inherited_from fields, which the field docs in
+// .codegen/cli.json leave blank when there was no inheritance; this wasn't checked
+// against a workspace.
 func setsPredictiveOptimization(setting catalog.EnablePredictiveOptimization) bool {
 	return setting == catalog.EnablePredictiveOptimizationEnable || setting == catalog.EnablePredictiveOptimizationDisable
 }
