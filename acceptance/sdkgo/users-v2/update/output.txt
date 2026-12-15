@@ -1,7 +1,7 @@
 
->>> [CLI] users-v2 update [SCIM_ID] --user-name renamed@example.com --display-name Renamed --active
+>>> [CLI] users-v2 update [SETUP_USER_ID] --user-name renamed@example.com --display-name Renamed --active
 
->>> [CLI] users-v2 update [SCIM_ID] --json {"userName": "json@example.com", "active": false, "name": {"familyName": "Json"}}
+>>> [CLI] users-v2 update [SETUP_USER_ID] --json {"userName": "json@example.com", "active": false, "name": {"familyName": "Json"}}
 
 === the user after the updates
 {
@@ -17,7 +17,7 @@
 >>> print_requests.py //scim/v2/Users
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "body": {
     "active": true,
     "displayName": "Renamed",
@@ -26,7 +26,7 @@
 }
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "body": {
     "active": false,
     "name": {

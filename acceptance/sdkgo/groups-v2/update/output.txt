@@ -1,7 +1,7 @@
 
->>> [CLI] groups-v2 update [SCIM_ID] --display-name renamed --external-id ext-1
+>>> [CLI] groups-v2 update [GROUP_ID] --display-name renamed --external-id ext-1
 
->>> [CLI] groups-v2 update [SCIM_ID] --json {"displayName": "json", "members": [{"value": "200"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a"}]}
+>>> [CLI] groups-v2 update [GROUP_ID] --json {"displayName": "json", "members": [{"value": "200"}], "roles": [{"value": "arn:aws:iam::123456789012:instance-profile/a"}]}
 
 === the group after the updates
 {
@@ -28,7 +28,7 @@ Error: Group with id 1234 not found.
 >>> print_requests.py //scim/v2/Groups
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
   "body": {
     "displayName": "renamed",
     "externalId": "ext-1"
@@ -36,7 +36,7 @@ Error: Group with id 1234 not found.
 }
 {
   "method": "PUT",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]",
   "body": {
     "displayName": "json",
     "members": [

@@ -5,7 +5,7 @@
 {
   "displayName": "flags",
   "externalId": "ext-1",
-  "id": "[SCIM_ID][0]",
+  "id": "[FLAGS_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:Group"
   ]
@@ -21,7 +21,7 @@
       "value": "workspace-access"
     }
   ],
-  "id": "[SCIM_ID][1]",
+  "id": "[JSON_ID]",
   "members": [
     {
       "display": "member",
@@ -42,7 +42,7 @@
 {
   "displayName": "from-json",
   "externalId": "from-flag",
-  "id": "[SCIM_ID][2]",
+  "id": "[FROM_JSON_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:Group"
   ]
@@ -56,7 +56,7 @@ Warning: unknown field: not_a_field
 
 {
   "displayName": "unknown",
-  "id": "[SCIM_ID][3]",
+  "id": "[UNKNOWN_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:Group"
   ]

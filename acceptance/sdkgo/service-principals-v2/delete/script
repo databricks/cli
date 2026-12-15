@@ -1,5 +1,6 @@
 $CLI service-principals-v2 create --display-name setup > LOG.sp
 ID=$(jq -r .id LOG.sp)
+add_repl "$ID" SP_ID
 rm -f "$OUT_REQUESTS"
 
 trace $CLI service-principals-v2 delete $ID

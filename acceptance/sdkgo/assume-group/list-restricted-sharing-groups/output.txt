@@ -3,13 +3,13 @@
 [
   {
     "group_display_name": "alpha",
-    "name": "restricted-sharing-groups/[SCIM_ID][0]",
-    "restricted_sharing_group_id": "[SCIM_ID][0]"
+    "name": "restricted-sharing-groups/[ALPHA_ID]",
+    "restricted_sharing_group_id": "[ALPHA_ID]"
   },
   {
     "group_display_name": "beta",
-    "name": "restricted-sharing-groups/[SCIM_ID][1]",
-    "restricted_sharing_group_id": "[SCIM_ID][1]"
+    "name": "restricted-sharing-groups/[BETA_ID]",
+    "restricted_sharing_group_id": "[BETA_ID]"
   }
 ]
 
@@ -17,13 +17,13 @@
 [
   {
     "group_display_name": "alpha",
-    "name": "restricted-sharing-groups/[SCIM_ID][0]",
-    "restricted_sharing_group_id": "[SCIM_ID][0]"
+    "name": "restricted-sharing-groups/[ALPHA_ID]",
+    "restricted_sharing_group_id": "[ALPHA_ID]"
   },
   {
     "group_display_name": "beta",
-    "name": "restricted-sharing-groups/[SCIM_ID][1]",
-    "restricted_sharing_group_id": "[SCIM_ID][1]"
+    "name": "restricted-sharing-groups/[BETA_ID]",
+    "restricted_sharing_group_id": "[BETA_ID]"
   }
 ]
 
@@ -31,8 +31,8 @@
 [
   {
     "group_display_name": "alpha",
-    "name": "restricted-sharing-groups/[SCIM_ID][0]",
-    "restricted_sharing_group_id": "[SCIM_ID][0]"
+    "name": "restricted-sharing-groups/[ALPHA_ID]",
+    "restricted_sharing_group_id": "[ALPHA_ID]"
   }
 ]
 
