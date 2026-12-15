@@ -227,11 +227,12 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 	}
 
 	defer s.LockUnlock()()
+
 	// A consumer installs a personalized listing only once its provider fulfilled the
-	// consumer's personalization request (provider-personalization-requests update). The
+	// consumer's personalization request (MarketplacePersonalizationRequestUpdate). The
 	// error's code and text are the fake's own, not checked against the real API.
-	fulfilled := slices.ContainsFunc(s.marketplacePersonalizationRequests(req, listing.id), func(r marketplace.PersonalizationRequest) bool {
-		return r.Status == marketplace.PersonalizationRequestStatusFulfilled
+	fulfilled := slices.ContainsFunc(s.marketplacePersonalizationRequests(req, listing.id), func(request marketplace.PersonalizationRequest) bool {
+		return request.Status == marketplace.PersonalizationRequestStatusFulfilled
 	})
 	if listing.listingType == marketplace.ListingTypePersonalized && !fulfilled {
 		return Response{
@@ -242,6 +243,7 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 			},
 		}
 	}
+
 	s.MarketplaceInstallations[installation.Id] = installation
 	return Response{Body: marketplace.Installation{Installation: &installation}}
 }

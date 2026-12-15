@@ -1,6 +1,11 @@
 $CLI provider-providers create --json '{"provider": {"name": "acme", "business_contact_email": "business@acme.test", "privacy_policy_link": "https://acme.test/privacy", "term_of_service_link": "https://acme.test/terms"}}' > LOG.provider
 PROVIDER_ID=$(jq -r .id LOG.provider)
 $CLI provider-files create --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}, "marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}' > LOG.file
+# A file of another provider, which a list of the first provider's files leaves out.
+$CLI provider-providers create --json '{"provider": {"name": "other", "business_contact_email": "business@other.test", "privacy_policy_link": "https://other.test/privacy", "term_of_service_link": "https://other.test/terms"}}' > LOG.other
+$CLI provider-files create --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$(jq -r .id LOG.other)'"}, "marketplace_file_type": "PROVIDER_ICON", "mime_type": "image/png"}' > LOG.other-file
+add_repl "$(jq -r .file_info.id LOG.file)" FILE_ID
+add_repl "$(jq -r .file_info.id LOG.other-file)" OTHER_FILE_ID
 rm -f "$OUT_REQUESTS"
 
 # The classic SDK's request keeps the file parent out of JSON, so --json can't set it, and
@@ -11,6 +16,12 @@ if [ "$DATABRICKS_CLI_GO_SDK" = modular ]; then
 else
     trace musterr $CLI provider-files list --page-size 1 --json '{"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "'$PROVIDER_ID'"}}' &> out.list.legacy.txt
 fi
+
+# The classic SDK writes a nested query field as file_parent.file_parent_type
+# (makeQueryString in httpclient/request.go), so a request that names the parent so lists
+# its files.
+title "a list that names the parent in the query"
+MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=$PROVIDER_ID" | file_info_ids
 
 title "Recorded requests"
 print_requests.py --get //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

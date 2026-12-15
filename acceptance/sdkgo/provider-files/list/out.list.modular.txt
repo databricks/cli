@@ -1,13 +1,13 @@
 
->>> [CLI] provider-files list --page-size 1 --json {"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "[UUID][0]"}}
+>>> [CLI] provider-files list --page-size 1 --json {"file_parent": {"file_parent_type": "PROVIDER", "parent_id": "[UUID]"}}
 [
   {
     "created_at": [UNIX_TIME_MILLIS],
     "file_parent": {
       "file_parent_type": "PROVIDER",
-      "parent_id": "[UUID][0]"
+      "parent_id": "[UUID]"
     },
-    "id": "[UUID][1]",
+    "id": "[FILE_ID]",
     "marketplace_file_type": "PROVIDER_ICON",
     "mime_type": "image/png",
     "status": "FILE_STATUS_STAGING",

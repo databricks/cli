@@ -24,7 +24,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
-	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/sandbox"
 
@@ -35,6 +34,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
@@ -306,6 +306,16 @@ type FakeWorkspace struct {
 	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
 	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
 
+	// MarketplaceInstallations holds the workspace's installations of marketplace listings,
+	// which every identity in the workspace lists, keyed by ID.
+	MarketplaceInstallations map[string]marketplace.InstallationDetail
+	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
+	// marketplace listings, keyed by ID. A consumer sees only its own.
+	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+	// MarketplaceListings holds the listings that the caller's provider profiles own, keyed by
+	// ID (see marketplace_listings.go).
+	MarketplaceListings map[string]marketplace.Listing
+
 	// The Marketplace objects of the provider and exchange APIs, keyed by ID (see
 	// marketplace.go).
 	MarketplaceProviders        map[string]marketplace.ProviderInfo
@@ -315,16 +325,6 @@ type FakeWorkspace struct {
 	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
-	// MarketplaceInstallations holds the workspace's installations of marketplace listings,
-	// which every identity in the workspace lists, keyed by ID.
-	MarketplaceInstallations map[string]marketplace.InstallationDetail
-	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
-	// marketplace listings, keyed by ID. A consumer sees only its own, and the listing's
-	// provider answers them.
-	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
-	// MarketplaceListings holds the listings that the caller's provider profiles own, keyed by
-	// ID (see marketplace_listings.go).
-	MarketplaceListings map[string]marketplace.Listing
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -736,13 +736,13 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
 		RegisteredModelVersions:            map[string]int{},
+		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
+		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
 		MarketplaceFiles:                   map[string]marketplace.FileInfo{},
 		MarketplaceExchanges:               map[string]marketplace.Exchange{},
 		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
 		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
-		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
-		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 	}
 }
 

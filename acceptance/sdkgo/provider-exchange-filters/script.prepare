@@ -1,4 +1,0 @@
-# marketplace_ids projects a list of Marketplace objects to their IDs.
-marketplace_ids() {
-    jq -c '[.[].id]'
-}

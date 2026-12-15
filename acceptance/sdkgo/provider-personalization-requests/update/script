@@ -5,8 +5,8 @@ rm -f "$OUT_REQUESTS"
 # With --json, the status goes in the JSON, since the share has no flag.
 trace $CLI provider-personalization-requests update $FORECAST_LISTING_ID $ID --reason "Shared the full data set" --json '{"status": "FULFILLED", "share": {"name": "forecast_share", "type": "FULL"}}'
 
-title "Once the request is fulfilled, the consumer installs the personalized listing"
-trace $CLI consumer-installations create $FORECAST_LISTING_ID --catalog-name retail_forecasts
+title "the consumer can install the listing once its request is fulfilled"
+trace $CLI consumer-installations create $FORECAST_LISTING_ID --catalog-name retail_forecasts | installation_fields
 
 trace $CLI provider-personalization-requests update $FORECAST_LISTING_ID $ID DENIED --reason "Contract ended"
 
