@@ -1,0 +1,18 @@
+FIRST_ID=$($CLI pipelines create --json '{"name": "first"}' | jq -r .pipeline_id)
+SECOND_ID=$($CLI pipelines create --json '{"name": "second"}' | jq -r .pipeline_id)
+rm -f "$OUT_REQUESTS"
+
+title "a pipeline that exists"
+trace $CLI pipelines delete $FIRST_ID
+
+title "the flags go in the query"
+trace $CLI pipelines delete $SECOND_ID --cascade --force
+
+title "a pipeline that's already deleted"
+trace musterr $CLI pipelines delete $FIRST_ID
+
+title "without an ID, the command loads the names for a prompt, which needs a terminal"
+trace musterr $CLI pipelines delete
+
+title "Recorded requests"
+trace print_requests.py --get //pipelines

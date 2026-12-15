@@ -778,6 +778,8 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	flags.PtrVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
 	{{- else if eq $f.Kind "enum" -}}
 	flags.EnumVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", "{{$f.EnumType}}", `{{template "modular-flag-usage" .}}`{{range $f.EnumValues}}, "{{.}}"{{end}})
+	{{- else if eq $f.Kind "int-ptr" -}}
+	flags.IntPtrVar(cmd.Flags(), &{{$f.Target}}, "{{$f.Name}}", `{{template "modular-flag-usage" .}}`)
 	{{- else -}}
 	cmd.Flags().{{$f.ArgType}}(&{{$f.Target}}, "{{$f.Name}}", {{$f.Target}}, `{{template "modular-flag-usage" .}}`)
 	{{- end -}}

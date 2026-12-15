@@ -1,0 +1,17 @@
+# Two of the three pipelines match the filter below.
+$CLI pipelines create --json '{"name": "run-a"}' > LOG.run-a
+$CLI pipelines create --json '{"name": "stop-b"}' > LOG.stop-b
+$CLI pipelines create --json '{"name": "run-c"}' > LOG.run-c
+rm -f "$OUT_REQUESTS"
+
+title "every pipeline, in one page"
+trace $CLI pipelines list-pipelines
+
+title "the query flags go in the request for each page"
+trace $CLI pipelines list-pipelines --filter "name LIKE 'run%'" --max-results 1
+
+title "--limit caps the results across pages"
+trace $CLI pipelines list-pipelines --max-results 1 --limit 2
+
+title "Recorded requests"
+trace print_requests.py --get //pipelines
