@@ -1,1 +1,3 @@
 cancel-all-runs: Using the legacy Go SDK for jobs commands
+create: Using the legacy Go SDK for jobs commands
+reset: Using the legacy Go SDK for jobs commands

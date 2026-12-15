@@ -59,7 +59,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	// Add methods
 	cmd.AddCommand(newCancelAllRuns(ctx))
 	cmd.AddCommand(newCancelRun())
-	cmd.AddCommand(newCreate())
+	cmd.AddCommand(newCreate(ctx))
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newDeleteRun())
 	cmd.AddCommand(newExportRun())
@@ -71,7 +71,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListRuns())
 	cmd.AddCommand(newRepairRun())
-	cmd.AddCommand(newReset())
+	cmd.AddCommand(newReset(ctx))
 	cmd.AddCommand(newRunNow())
 	cmd.AddCommand(newSetPermissions())
 	cmd.AddCommand(newSubmit())
@@ -387,7 +387,11 @@ var createModularOverrides []func(
 	*jobsv2.CreateJobRequest,
 )
 
-func newCreate() *cobra.Command {
+func newCreate(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newCreateLegacy, newCreateModular)
+}
+
+func newCreateLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var createReq jobs.CreateJob
@@ -437,6 +441,64 @@ func newCreate() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range createOverrides {
+		fn(cmd, &createReq)
+	}
+
+	return cmd
+}
+
+func newCreateModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var createReq jobsv2.CreateJobRequest
+	var createJson flags.JsonFlag
+
+	cmd.Flags().Var(&createJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "create"
+	cmd.Short = `Create a new job.`
+	cmd.Long = `Create a new job.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&createJson, &createReq, &climodMapping, "jobs/v2.CreateJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		response, err := c.CreateJob(ctx, createReq)
+		if err != nil {
+			return err
+		}
+		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range createModularOverrides {
 		fn(cmd, &createReq)
 	}
 
@@ -1510,7 +1572,11 @@ var resetModularOverrides []func(
 	*jobsv2.ResetJobRequest,
 )
 
-func newReset() *cobra.Command {
+func newReset(ctx context.Context) *cobra.Command {
+	return sdkgo.NewCommand(ctx, "jobs", newResetLegacy, newResetModular)
+}
+
+func newResetLegacy() *cobra.Command {
 	cmd := &cobra.Command{}
 
 	var resetReq jobs.ResetJob
@@ -1562,6 +1628,72 @@ func newReset() *cobra.Command {
 
 	// Apply optional overrides to this command.
 	for _, fn := range resetOverrides {
+		fn(cmd, &resetReq)
+	}
+
+	return cmd
+}
+
+func newResetModular() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var resetReq jobsv2.ResetJobRequest
+	var resetJson flags.JsonFlag
+
+	cmd.Flags().Var(&resetJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Use = "reset"
+	cmd.Short = `Update all job settings (reset).`
+	cmd.Long = `Update all job settings (reset).
+
+  Overwrite all settings for the given job. Use the [_Update_
+  endpoint](:method:jobs/update) to update job settings partially.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+		c, err := sdkgo.NewClient(ctx, w.Config, jobsv2.NewClient)
+		if err != nil {
+			return err
+		}
+		if cmd.Flags().Changed("json") {
+			diags := sdkgo.UnmarshalJSONFlag(&resetJson, &resetReq, &climodMapping, "jobs/v2.ResetJobRequest")
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+
+		// The classic SDK sends a required field that nothing sets as its zero value.
+		if resetReq.JobId == nil {
+			resetReq.JobId = new(int64)
+		}
+
+		_, err = c.ResetJob(ctx, resetReq)
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range resetModularOverrides {
 		fn(cmd, &resetReq)
 	}
 

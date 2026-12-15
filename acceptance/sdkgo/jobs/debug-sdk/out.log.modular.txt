@@ -1,1 +1,3 @@
 cancel-all-runs: Using the modular Go SDK for jobs commands
+create: Using the modular Go SDK for jobs commands
+reset: Using the modular Go SDK for jobs commands
