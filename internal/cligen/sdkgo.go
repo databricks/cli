@@ -45,13 +45,19 @@ type climodMethod struct {
 	ResponseJSON bool `json:"response_json,omitempty"`
 
 	Pagination           *climodPagination `json:"pagination,omitempty"`
-	LongRunningOperation json.RawMessage   `json:"long_running_operation,omitempty"`
+	LongRunningOperation *climodOperation  `json:"long_running_operation,omitempty"`
 	Wait                 json.RawMessage   `json:"wait,omitempty"`
 }
 
 type climodPagination struct {
 	Iterator string `json:"iterator"`
 	Item     string `json:"item"`
+}
+
+// climodOperation is the long-running operation that a method starts. Result is the climod
+// key of what the operation returns when it completes, or "" when it returns nothing.
+type climodOperation struct {
+	Result string `json:"result,omitempty"`
 }
 
 func parseClimod(path string) (*climodDoc, error) {
@@ -446,9 +452,6 @@ func (p *modularPlanner) planCall(
 	switch {
 	case m.Wait != nil || cm.Wait != nil:
 		return nil, "the command waits for a state, which the modular path doesn't do yet"
-	case m.LongRunningOperation != nil || cm.LongRunningOperation != nil:
-		return nil, "the command waits for a long-running operation, " +
-			"which the modular path doesn't do yet"
 	case m.IsResponseByteStream:
 		return nil, "the response is a byte stream"
 	case !cm.RequestJSON:
@@ -550,6 +553,18 @@ func (p *modularPlanner) planCall(
 			fp.GoType = goType(fp.Climod)
 			plan.Required = append(plan.Required, fp)
 		}
+	}
+
+	// The response of a method that starts an operation is the operation, which the
+	// command prints with --no-wait and otherwise waits for.
+	if m.LongRunningOperation != nil || cm.LongRunningOperation != nil {
+		if reason := p.operationMismatch(pkg, m, cm); reason != "" {
+			return nil, reason
+		}
+		// The legacy command prints with --no-wait the operation that get-operation
+		// returns. sdk-go's operation types give only the operation's name and
+		// metadata, and its get-operation method is unexported.
+		return nil, "sdk-go exports no operation for --no-wait to print"
 	}
 
 	if m.Response != nil && !m.Response.IsEmptyResponse {
@@ -701,6 +716,39 @@ func wellKnownMismatch(fp FieldPlan) classicOnly {
 	return ""
 }
 
+// operationMismatch returns why the legacy command of m doesn't wait for the long-running
+// operation that cm, the sdk-go method of m, starts, or for what it returns, or "". pkg is
+// the classic package of m.
+func (p *modularPlanner) operationMismatch(
+	pkg string, m *MethodJSON, cm *climodMethod,
+) classicOnly {
+	op := cm.LongRunningOperation
+	switch {
+	case m.LongRunningOperation == nil:
+		return "sdk-go's method starts a long-running operation, " +
+			"which the classic SDK doesn't wait for"
+	case op == nil:
+		return "the classic SDK waits for a long-running operation, " +
+			"which sdk-go's method doesn't start"
+	}
+	// cli.json says of the classic result only whether it is empty.
+	empty := m.LongRunningOperation.ResponseType != nil &&
+		m.LongRunningOperation.ResponseType.IsEmptyResponse
+	switch {
+	case empty && op.Result != "":
+		return classicOnlyf(
+			"the operation returns nothing in the classic SDK and %s in sdk-go", op.Result)
+	case !empty && op.Result == "":
+		return "the operation returns a message in the classic SDK and nothing in sdk-go"
+	case op.Result != "":
+		// Both SDKs name the result after its proto message, and cli.json doesn't name
+		// the classic one.
+		classicKey := pkg + op.Result[strings.LastIndex(op.Result, "."):]
+		return p.missing("result", classicKey, op.Result)
+	}
+	return ""
+}
+
 // planList returns how the items of list method cm are iterated: by its iterator, or,
 // when the classic SDK makes one request, by the only field of its response when it is a
 // list of messages. pg is cli_v1's pagination of the method.
@@ -844,7 +892,10 @@ func (p *modularPlanner) walk(
 		classicRef := p.classic[cf.Ref]
 		switch {
 		case classicRef != nil && classicRef.Enum != nil:
-			if mf.Enum == "" {
+			// A classic enum is a Go string type without JSON methods, so --json and the
+			// output carry any string in it as they do in a string field of sdk-go, such
+			// as one that the proto declares as a string and the OpenAPI spec as an enum.
+			if mf.Type != sdkgo.JSONTypeString {
 				return classicOnlyf(
 					"%s field %s%s is an enum in the classic SDK and %s in sdk-go",
 					kind, prefix, name, describe(mf))
