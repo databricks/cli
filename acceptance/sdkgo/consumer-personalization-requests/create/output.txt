@@ -9,6 +9,11 @@
 >>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json {"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}
 Error: A personalization request for listing [UUID][0] already exists.
 
+=== A missing listing
+
+>>> musterr [CLI] consumer-personalization-requests create [MISSING_LISTING_ID] --json {"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}
+Error: Listing [MISSING_LISTING_ID] has been removed by the provider. This operation cannot be performed.
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
@@ -30,6 +35,16 @@ Error: A personalization request for listing [UUID][0] already exists.
 {
   "method": "POST",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/personalization-requests",
+  "body": {
+    "accepted_consumer_terms": {
+      "version": "1"
+    },
+    "intended_use": "Demand planning"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_LISTING_ID]/personalization-requests",
   "body": {
     "accepted_consumer_terms": {
       "version": "1"

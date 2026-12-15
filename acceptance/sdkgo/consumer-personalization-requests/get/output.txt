@@ -24,10 +24,19 @@
   ]
 }
 
+=== A missing listing
+
+>>> musterr [CLI] consumer-personalization-requests get [MISSING_LISTING_ID]
+Error: Listing [MISSING_LISTING_ID] has been removed by the provider. This operation cannot be performed.
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
 {
   "method": "GET",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/personalization-requests"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_LISTING_ID]/personalization-requests"
 }

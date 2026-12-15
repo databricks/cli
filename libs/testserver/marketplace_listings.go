@@ -238,7 +238,7 @@ func (s *FakeWorkspace) MarketplaceConsumerListingGet(id string) Response {
 	listing, ok := s.findConsumerListing(id)
 	if !ok {
 		// The API says so of a listing that never existed or isn't published too.
-		return marketplaceNotFound(fmt.Sprintf("Listing %s has been removed by the provider. This operation cannot be performed.", id))
+		return marketplaceListingRemoved(id)
 	}
 	return Response{Body: marketplace.GetListingResponse{Listing: &listing}}
 }

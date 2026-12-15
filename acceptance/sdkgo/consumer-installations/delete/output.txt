@@ -6,10 +6,28 @@
 >>> [CLI] consumer-installations list-listing-installations [UUID][0]
 ["[UUID][2]"]
 
+=== A missing installation
+
+>>> musterr [CLI] consumer-installations delete [UUID][0] [UUID][1]
+Error: Installation Id [UUID][1] is not found.
+
+=== A missing listing, which the API looks up first
+
+>>> musterr [CLI] consumer-installations delete [MISSING_ID] [UUID][1]
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
+
 === Recorded requests
 
 >>> print_requests.py //marketplace-consumer
 {
   "method": "DELETE",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[UUID][1]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[UUID][1]"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/installations/[UUID][1]"
 }

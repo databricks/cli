@@ -12,6 +12,11 @@
   }
 }
 
+=== A missing installation
+
+>>> musterr [CLI] consumer-installations update [UUID][0] [MISSING_ID] --json {"installation": {"catalog_name": "nyc_taxi_trips"}}
+Error: Installation id [MISSING_ID] is not found
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
@@ -23,5 +28,14 @@
       "catalog_name": "nyc_taxi_trips"
     },
     "rotate_token": true
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[MISSING_ID]",
+  "body": {
+    "installation": {
+      "catalog_name": "nyc_taxi_trips"
+    }
   }
 }
