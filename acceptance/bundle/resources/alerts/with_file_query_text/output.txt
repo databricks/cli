@@ -1,12 +1,14 @@
 
 >>> [CLI] bundle validate -o json
-json.resources.alerts.myalert.query_text = "";
+json.resources.alerts.myalert.custom_description = "My alert from file";
+json.resources.alerts.myalert.query_text = "select 2";
 
 >>> [CLI] bundle plan -o json
 {
   "action": "create",
   "new_state": {
     "value": {
+      "custom_description": "My alert from file",
       "custom_summary": "My alert from file",
       "display_name": "My alert",
       "evaluation": {
@@ -23,7 +25,7 @@ json.resources.alerts.myalert.query_text = "";
         }
       },
       "parent_path": "/Workspace/Users/[USERNAME]/.bundle/alerts-with-file-query-text/default/resources",
-      "query_text": "",
+      "query_text": "select 2",
       "schedule": {
         "quartz_cron_schedule": "44 19 */1 * * ?",
         "timezone_id": "Europe/Amsterdam"
@@ -35,11 +37,30 @@ json.resources.alerts.myalert.query_text = "";
 
 === The file sets both query_text and query_lines
 
->>> [CLI] bundle validate -o json
-json.resources.alerts.myalert.query_text = "select 3\n";
+>>> [CLI] bundle validate
+Error: invalid .dbalert.json file alert.dbalert.json: query_text and query_lines are both set; set only one
+  at resources.alerts.myalert.file_path
+  in databricks.yml:9:18
+
+Name: alerts-with-file-query-text
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/alerts-with-file-query-text/default
+
+Found 1 error
 
 === The file sets both custom_description and custom_description_lines
 
->>> [CLI] bundle validate -o json
-json.resources.alerts.myalert.custom_description = "other\n";
-json.resources.alerts.myalert.query_text = "";
+>>> [CLI] bundle validate
+Error: invalid .dbalert.json file alert.dbalert.json: custom_description and custom_description_lines are both set; set only one
+  at resources.alerts.myalert.file_path
+  in databricks.yml:9:18
+
+Name: alerts-with-file-query-text
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/alerts-with-file-query-text/default
+
+Found 1 error
