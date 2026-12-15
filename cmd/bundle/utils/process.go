@@ -407,6 +407,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			decision := <-recordsHistory
 			if decision.Err != nil {
 				log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", decision.Err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 			if decision.Records {
 				stateMode = dstate.WritingDeploymentHistoryShadow
@@ -773,33 +774,54 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 	return deployment, nil
 }
 
-// keepRecordedDeploymentID stamps the deployment_id the saved state recorded onto every job and
-// pipeline, for a deploy that could not read deployment history. Without it the deploy would clear
-// the id, and the next deploy would not put it back: setting an id the remote lacks is skipped
-// until the resource changes for another reason. A bundle's jobs and pipelines share one id, so
-// one found on any of them also covers a resource the state has not recorded yet (just bound or
-// added); when they disagree, nothing is stamped.
+// keepRecordedDeploymentID stamps each job and pipeline with the deployment_id the saved state
+// recorded, for a deploy that could not read deployment history or check enrollment. Without it the
+// deploy would clear the id, and an auto-enrolled deployment would not put it back until the
+// resource changes for another reason. A resource uses its own saved id; one the state has not
+// recorded yet (just bound or added) uses the id the others share, if they agree on one.
 func keepRecordedDeploymentID(ctx context.Context, b *bundle.Bundle) {
-	ids := map[string]struct{}{}
+	saved := map[string]string{}
+	shared := map[string]struct{}{}
 	for key, entry := range b.DeploymentBundle.StateDB.Data.State {
 		if !strings.HasPrefix(key, "resources.jobs.") && !strings.HasPrefix(key, "resources.pipelines.") {
 			continue
 		}
-		var saved struct {
+		var state struct {
 			Deployment struct {
 				DeploymentID string `json:"deployment_id"`
 			} `json:"deployment"`
 		}
-		if json.Unmarshal(entry.State, &saved) == nil && saved.Deployment.DeploymentID != "" {
-			ids[saved.Deployment.DeploymentID] = struct{}{}
+		if json.Unmarshal(entry.State, &state) == nil && state.Deployment.DeploymentID != "" {
+			saved[key] = state.Deployment.DeploymentID
+			shared[state.Deployment.DeploymentID] = struct{}{}
 		}
 	}
-	if len(ids) != 1 {
+	if len(saved) == 0 {
 		return
 	}
-	for id := range ids {
-		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
+	idFor := func(key string) string {
+		if id := saved[key]; id != "" {
+			return id
+		}
+		if len(shared) == 1 {
+			for id := range shared {
+				return id
+			}
+		}
+		return ""
 	}
+	bundle.ApplyFuncContext(ctx, b, func(_ context.Context, b *bundle.Bundle) {
+		for name, job := range b.Config.Resources.Jobs {
+			if id := idFor("resources.jobs." + name); id != "" && job.Deployment != nil {
+				job.Deployment.DeploymentId = id
+			}
+		}
+		for name, pipeline := range b.Config.Resources.Pipelines {
+			if id := idFor("resources.pipelines." + name); id != "" && pipeline.Deployment != nil {
+				pipeline.Deployment.DeploymentId = id
+			}
+		}
+	})
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly

@@ -20,7 +20,9 @@ trace $CLI bundle plan
 
 title "A pipeline change that needs no API call shows no phantom update"
 update_file.py databricks.yml '#ADD_CASCADE#' ''
+rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
+print_requests.py //api/2.0/pipelines | jq -s 'map(select(.method == "PUT")) | length'
 trace $CLI bundle plan
 
 rm -f "$OUT_REQUESTS"
@@ -40,6 +42,16 @@ trace $CLI bundle deploy
 fault.py "GET /api/2.0/bundle/deployments/**" 500 0 0 > /dev/null
 print_requests.py //api/2.2/jobs/reset | jq '.body.new_settings.deployment.deployment_id'
 trace $CLI bundle plan
+
+title "A deploy whose enrollment check fails records nothing but keeps the deployment_id"
+fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 1000 > /dev/null
+update_file.py databricks.yml 'description: changed again' 'description: changed once more'
+trace $CLI bundle deploy
+fault.py "GET /api/2.0/bundle/enrollments:check" 500 0 0 > /dev/null
+print_requests.py //api/2.2/jobs/reset | jq '.body.new_settings.deployment.deployment_id'
+trace $CLI bundle plan
+
+rm -f "$OUT_REQUESTS"
 
 title "Recording off clears the deployment_id"
 DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false trace $CLI bundle deploy

@@ -51,6 +51,7 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/defau
 Updated pipelines.bar
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+0
 
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
@@ -78,6 +79,19 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 Warn: Could not read deployment history: Fault injected by test.
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
 Warn: Could not enable deployment history for this deploy: failed to create deployment: a deployment already exists under /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/state
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+"[DMS_DEPLOYMENT_ID]"
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+=== A deploy whose enrollment check fails records nothing but keeps the deployment_id
+
+>>> [CLI] bundle deploy
+Warn: Skipping deployment history: could not check whether this workspace is enrolled: checking enrollments: Fault injected by test.
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-existing/default/files...
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 1 unchanged

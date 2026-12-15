@@ -140,13 +140,15 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 		}
 		var stamped bool
 		switch v := sv.Value.(type) {
+		// An id already there is at most the one saved state recorded, stamped when the history
+		// read failed; the deployment just created replaces it.
 		case *jobs.JobSettings:
-			if v.Deployment.DeploymentId == "" {
+			if v.Deployment != nil && v.Deployment.DeploymentId != deploymentID {
 				v.Deployment.DeploymentId = deploymentID
 				stamped = true
 			}
 		case *dresources.PipelineState:
-			if v.Deployment.DeploymentId == "" {
+			if v.Deployment != nil && v.Deployment.DeploymentId != deploymentID {
 				v.Deployment.DeploymentId = deploymentID
 				stamped = true
 			}
