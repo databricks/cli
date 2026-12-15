@@ -1,0 +1,14 @@
+bundle:
+  name: mutator-file-path-dashboard-$UNIQUE_NAME
+
+python:
+  mutators:
+    - "mutators:update_dashboard"
+
+resources:
+  dashboards:
+    my_dashboard:
+      display_name: dashboard-$UNIQUE_NAME
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      parent_path: /Users/$CURRENT_USER_NAME
+      file_path: ./dashboard.lvdash.json

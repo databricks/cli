@@ -1,0 +1,13 @@
+bundle:
+  name: mutator-file-path-alert-$UNIQUE_NAME
+
+python:
+  mutators:
+    - "mutators:update_alert"
+
+resources:
+  alerts:
+    my_alert:
+      display_name: alert-$UNIQUE_NAME
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      file_path: ./alert.dbalert.json

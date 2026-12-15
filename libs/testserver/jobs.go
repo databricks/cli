@@ -469,11 +469,17 @@ func jobDeletePermissionDenied(principal string, jobId int64) Response {
 	return jobPermissionDenied(fmt.Sprintf("User %s does not have Admin or Owner permissions on job %d", principal, jobId))
 }
 
-func (s *FakeWorkspace) JobsList() Response {
+// JobsList lists the jobs, filtered by the name query parameter like the Jobs API: an exact,
+// case-insensitive match.
+func (s *FakeWorkspace) JobsList(req Request) Response {
 	defer s.LockUnlock()()
 
+	name := req.URL.Query().Get("name")
 	list := make([]jobs.BaseJob, 0, len(s.Jobs))
 	for _, job := range s.Jobs {
+		if name != "" && (job.Settings == nil || !strings.EqualFold(job.Settings.Name, name)) {
+			continue
+		}
 		job = setSourceIfNotSet(job)
 		baseJob := jobs.BaseJob{}
 		if err := jsonConvert(job, &baseJob); err != nil {
@@ -1191,17 +1197,51 @@ func (s *FakeWorkspace) JobsCancelRun(req Request) Response {
 	if !ok {
 		return Response{StatusCode: 404}
 	}
+	s.cancelRun(run)
+	return Response{}
+}
 
-	// A run that already finished keeps the outcome it reached.
-	if run.State.LifeCycleState == jobs.RunLifeCycleStateRunning {
-		run.State = &jobs.RunState{
-			LifeCycleState: jobs.RunLifeCycleStateTerminated,
-			ResultState:    jobs.RunResultStateCanceled,
+// JobsCancelAllRuns cancels the active runs of a job, and with all_queued_runs the queued runs
+// of every job, which the fake never has.
+func (s *FakeWorkspace) JobsCancelAllRuns(req Request) Response {
+	var request jobs.CancelAllRuns
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
 		}
-		s.JobRuns[request.RunId] = run
 	}
 
+	defer s.LockUnlock()()
+
+	if request.JobId == 0 {
+		return Response{}
+	}
+	if _, ok := s.Jobs[request.JobId]; !ok {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("Job %d does not exist.", request.JobId)},
+		}
+	}
+	for _, run := range s.JobRuns {
+		if run.JobId == request.JobId {
+			s.cancelRun(run)
+		}
+	}
 	return Response{}
+}
+
+// cancelRun cancels a running run; a run that already finished keeps the outcome it reached.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) cancelRun(run jobs.Run) {
+	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning {
+		return
+	}
+	run.State = &jobs.RunState{
+		LifeCycleState: jobs.RunLifeCycleStateTerminated,
+		ResultState:    jobs.RunResultStateCanceled,
+	}
+	s.JobRuns[run.RunId] = run
 }
 
 func (s *FakeWorkspace) JobsDeleteRun(req Request) Response {
