@@ -13,6 +13,11 @@ genie_spaces: dashboards.GenieSpace
 
 mcp_services: catalog.McpService
 
+# Views and metric views are managed with SQL DDL through the Statement
+# Execution API and have no REST API type.
+metric_views: null
+views: null
+
 model_provider_services: catalog.ModelProviderService
 
 model_services: catalog.ModelService

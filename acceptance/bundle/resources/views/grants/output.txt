@@ -1,0 +1,137 @@
+
+>>> [CLI] bundle validate -o json
+[
+  {
+    "principal": "account users",
+    "privileges": [
+      "SELECT"
+    ]
+  }
+]
+
+>>> [CLI] bundle plan
+create views.recent_orders
+create views.recent_orders.grants
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created views.recent_orders
+Created views.recent_orders.grants
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/table/main.myschema.recent_orders",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "SELECT"
+        ],
+        "principal": "account users",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+
+=== Grants on a view use the table securable type
+
+>>> print_grants main.myschema.recent_orders
+{
+  "privilege_assignments": [
+    {
+      "principal": "account users",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+=== Updating the query keeps the grants
+
+>>> update_file.py databricks.yml SELECT o_orderkey SELECT o_orderkey, o_totalprice
+
+>>> [CLI] bundle plan
+update views.recent_orders
+  ~ query:
+      - "SELECT o_orderkey FROM samples.tpch.orders"
+      + "SELECT o_orderkey, o_totalprice FROM samples.tpch.orders"
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //permissions
+
+>>> print_grants main.myschema.recent_orders
+{
+  "privilege_assignments": [
+    {
+      "principal": "account users",
+      "privileges": [
+        "SELECT"
+      ]
+    }
+  ]
+}
+
+=== A new privilege updates only the grants
+
+>>> update_file.py databricks.yml #ADD_MANAGE# 
+
+>>> [CLI] bundle plan
+update views.recent_orders.grants
+  ~ [principal='account users'].privileges: ["SELECT"] → ["MANAGE", "SELECT"]
+
+Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders.grants
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py //permissions
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/permissions/table/main.myschema.recent_orders",
+  "body": {
+    "changes": [
+      {
+        "add": [
+          "MANAGE",
+          "SELECT"
+        ],
+        "principal": "account users",
+        "remove": [
+          "ALL_PRIVILEGES"
+        ]
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.views.recent_orders
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.recent_orders
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

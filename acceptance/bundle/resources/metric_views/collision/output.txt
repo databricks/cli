@@ -1,0 +1,60 @@
+
+=== A deploy does not take over a metric view with the same name that it did not create
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created views.orders
+Error: cannot create resources.metric_views.orders_kpis: statement failed: BAD_REQUEST: [TABLE_OR_VIEW_ALREADY_EXISTS] Cannot create table or view `main`.`myschema`.`orders_kpis` because it already exists.
+
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> contains.py SUM(o_totalprice)
+
+=== Nor an ordinary view with the same name
+
+>>> musterr [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Error: cannot create resources.metric_views.orders_kpis: statement failed: BAD_REQUEST: [TABLE_OR_VIEW_ALREADY_EXISTS] Cannot create table or view `main`.`myschema`.`orders_kpis` because it already exists.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged, 1 failed
+
+>>> musterr [CLI] bundle deployment bind orders_kpis main.myschema.orders_kpis --auto-approve
+Error: failed to fetch the resource, err: main.myschema.orders_kpis exists as "VIEW", not a metric view
+
+=== A view and a metric view of the bundle cannot have the same name
+
+>>> update_file.py databricks.yml name: orders_kpis name: ORDERS
+
+>>> musterr [CLI] bundle validate
+Error: metric view "orders_kpis" has the same full name "main.myschema.ORDERS" as view "orders"
+  at resources.metric_views.orders_kpis
+     resources.views.orders
+  in databricks.yml:14:7
+     databricks.yml:7:7
+
+Unity Catalog names are case-insensitive, and views and metric views share one namespace, so both resources would manage the same object
+
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Found 1 error
+
+>>> update_file.py databricks.yml name: ORDERS name: orders_kpis
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.views.orders
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.orders
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

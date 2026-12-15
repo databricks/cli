@@ -1,0 +1,22 @@
+trace $CLI bundle deploy
+print_statements > /dev/null
+
+title "A new schema_name recreates the view, which needs approval"
+trace update_file.py databricks.yml "schema_name: myschema" "schema_name: otherschema"
+trace $CLI bundle plan
+trace musterr $CLI bundle deploy
+print_statements > /dev/null
+trace $CLI bundle deploy --auto-approve
+trace print_statements
+
+title "A new catalog_name recreates the view"
+trace update_file.py databricks.yml "catalog_name: main" "catalog_name: other"
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy --auto-approve
+trace print_statements
+
+trace $CLI bundle summary -o json | jq '.resources.metric_views.orders_kpis.id'
+
+trace $CLI bundle destroy --auto-approve
+print_statements > /dev/null

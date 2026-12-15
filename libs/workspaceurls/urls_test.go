@@ -176,6 +176,18 @@ func TestResourceURL(t *testing.T) {
 			expected:     "https://host.test/explore/data/models/cat/sch/model",
 		},
 		{
+			name:         "views normalizes dots",
+			resourceType: "views",
+			id:           "cat.sch.view",
+			expected:     "https://host.test/explore/data/cat/sch/view",
+		},
+		{
+			name:         "metric_views normalizes dots",
+			resourceType: "metric_views",
+			id:           "cat.sch.view",
+			expected:     "https://host.test/explore/data/cat/sch/view",
+		},
+		{
 			name:         "sql_warehouses alias resolves to warehouses",
 			resourceType: "sql_warehouses",
 			id:           "wh-1",

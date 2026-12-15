@@ -1,0 +1,19 @@
+trace $CLI bundle validate -o json | jq -r '.resources.metric_views.inline_mapping.spec'
+
+trace $CLI bundle deploy
+trace print_statements
+
+title "The definitions read back equal, so there is no drift"
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "A change to an unknown field is a change"
+trace update_file.py databricks.yml "threshold: 0.50" "threshold: 0.75"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+trace $CLI bundle destroy --auto-approve
+print_statements > /dev/null

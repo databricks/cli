@@ -1,0 +1,80 @@
+trace $CLI bundle validate -o json | jq '.resources.metric_views | map_values({comment, spec})'
+
+title "spec and file_path are mutually exclusive"
+trace update_file.py databricks.yml "#ADD_SPEC#" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml 'spec: {version: "1.1", source: t}' ""
+
+title "spec must be a string or a mapping"
+trace update_file.py databricks.yml "      file_path: spec.yaml" "      spec: [a]"
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "      spec: [a]" "      file_path: spec.yaml"
+
+title "A comment can be set in only one place"
+trace update_file.py databricks.yml "      #ADD_COMMENT#comment: Header comment" "      comment: Header comment"
+trace update_file.py databricks.yml "        source: SELECT 1 AS amount
+        #ADD_FILTER#" "        source: SELECT 1 AS amount
+        comment: Spec comment
+        #ADD_FILTER#"
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "      comment: Header comment" "      #ADD_COMMENT#comment: Header comment"
+trace update_file.py databricks.yml "        comment: Spec comment
+" ""
+
+title "A sensitive variable cannot be used in an inline definition"
+trace update_file.py databricks.yml "#ADD_FILTER#" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml 'filter: amount > ${var.token}' '#ADD_FILTER#filter: amount > ${var.token}'
+
+title "A sensitive variable cannot be used in a definition file"
+cp spec.yaml spec.yaml.orig
+echo 'filter: amount > ${var.token}' >> spec.yaml
+trace musterr $CLI bundle validate
+mv spec.yaml.orig spec.yaml
+
+title "A duplicate key in an inline definition is an error"
+trace update_file.py databricks.yml "        source: SELECT 1 AS amount" "        source: SELECT 1 AS amount
+        source: SELECT 2 AS amount"
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "
+        source: SELECT 2 AS amount" ""
+
+title "A duplicate key in a definition file is an error"
+cp spec.yaml spec.yaml.orig
+echo 'source: SELECT 2 AS amount' >> spec.yaml
+trace musterr $CLI bundle validate
+mv spec.yaml.orig spec.yaml
+
+title "A definition file must hold a single YAML mapping"
+cp spec.yaml spec.yaml.orig
+printf -- '---\nversion: "1.1"\nsource: t\n' >> spec.yaml
+trace musterr $CLI bundle validate
+: > spec.yaml
+trace musterr $CLI bundle validate
+mv spec.yaml.orig spec.yaml
+
+title "fields is an alias of dimensions; setting both is an error"
+cp spec.yaml spec.yaml.orig
+printf -- 'fields:\n  - name: other\n    expr: amount\n' >> spec.yaml
+trace musterr $CLI bundle validate
+mv spec.yaml.orig spec.yaml
+
+title "materialization.dry_run is rejected, because a bundle metric view is persistent"
+cp spec.yaml spec.yaml.orig
+printf -- 'materialization:\n  mode: relaxed\n  dry_run: true\n  materialized_views:\n    - name: mv\n      type: aggregated\n      dimensions: [amount]\n' >> spec.yaml
+trace musterr $CLI bundle validate
+mv spec.yaml.orig spec.yaml
+
+title "Table properties cannot use keys that the backend sets or reserves, or an empty key"
+trace update_file.py databricks.yml "#ADD_PROPERTIES#" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml 'properties: {team: sales, metric_view.from.name: x, comment: y, "": z}' '#ADD_PROPERTIES#properties: {team: sales, metric_view.from.name: x, comment: y, "": z}'
+
+title "A name part cannot contain a dot"
+trace update_file.py databricks.yml "      name: inline" "      name: in.line"
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "      name: in.line" "      name: inline"
+
+title "A warehouse_id is required"
+grep -v REMOVE_WAREHOUSE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle validate

@@ -1,0 +1,91 @@
+trace $CLI bundle deploy
+print_statements > /dev/null
+
+title "Change the comment alone: COMMENT ON TABLE"
+trace update_file.py databricks.yml "comment: Recent orders" "comment: Orders of the last week"
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+
+title "Change the query alone: ALTER VIEW ... AS keeps the comment"
+trace update_file.py databricks.yml "FROM samples.tpch.orders" "FROM samples.tpch.orders WHERE o_orderkey > 0"
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+
+title "Remove the comment and change the query: ALTER VIEW ... AS keeps the comment, so it is cleared after it"
+grep -v REMOVE_COMMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace update_file.py databricks.yml "WHERE o_orderkey > 0" "WHERE o_orderkey > 1"
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Change the query, add a comment, and set a table property: ALTER VIEW ... AS, COMMENT ON TABLE, and SET TBLPROPERTIES"
+trace update_file.py databricks.yml "#ADD_COMMENT2#" ""
+trace update_file.py databricks.yml "#ADD_PROPERTIES#" ""
+trace update_file.py databricks.yml "WHERE o_orderkey > 1" "WHERE o_orderkey > 2"
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Declare the columns: CREATE OR REPLACE VIEW"
+trace update_file.py databricks.yml "#ADD_COLUMNS#" ""
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Set the schema binding, in a spelling the backend normalizes"
+trace update_file.py databricks.yml "#ADD_BINDING#" ""
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Add a table property to a view that declares columns: SET TBLPROPERTIES"
+trace update_file.py databricks.yml "#ADD_TIER#" ""
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Set a table property outside the bundle: it is not drift"
+execute_sql.py "CREATE OR REPLACE VIEW \`main\`.\`myschema\`.\`recent_orders\` (\`order_key\` COMMENT 'The order') WITH SCHEMA TYPE EVOLUTION TBLPROPERTIES ('team' = 'sales', 'tier' = 'gold', 'added' = 'remotely') AS SELECT o_orderkey FROM samples.tpch.orders WHERE o_orderkey > 2"
+print_statements > /dev/null
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Remove the column comment: CREATE OR REPLACE VIEW keeps the table property set outside the bundle"
+grep -v REMOVE_COL_COMMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Remove a table property: UNSET TBLPROPERTIES IF EXISTS"
+grep -v REMOVE_TIER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Remove the table properties: the one set outside the bundle stays"
+grep -v REMOVE_PROPERTIES databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+execute_sql.py "DESCRIBE TABLE EXTENDED \`main\`.\`myschema\`.\`recent_orders\` AS JSON" | jq -r '.[0][0] | fromjson | .table_properties'
+print_statements > /dev/null
+
+trace $CLI bundle destroy --auto-approve
+print_statements > /dev/null

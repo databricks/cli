@@ -1,0 +1,38 @@
+require_uc_warehouse
+envsubst '$UNIQUE_NAME $TEST_DEFAULT_WAREHOUSE_ID' < databricks.yml.tmpl > databricks.yml
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+schema="\`main\`.\`views_$UNIQUE_NAME\`"
+describe() {
+    execute_sql.py "DESCRIBE TABLE EXTENDED $schema.\`$1\` AS JSON" | jq '.[0][0] | fromjson | {comment: (.comment // ""), view_text}'
+}
+
+title "Deploy a query from a file and a view that references it"
+trace $CLI bundle deploy
+trace describe amounts
+trace describe big_amounts
+trace $CLI bundle plan
+
+title "Update the query using a saved plan"
+trace update_file.py amounts.sql '(3)' '(3), (4)'
+trace $CLI bundle plan -o json > .databricks/update-plan.json
+trace $CLI bundle deploy --plan .databricks/update-plan.json
+trace describe amounts
+trace $CLI bundle plan
+
+title "Remove the comment: the query is unchanged, so it is cleared with COMMENT ON TABLE"
+grep -v REMOVE_COMMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace describe amounts
+trace $CLI bundle plan
+
+title "A different name renames the view in place, using a saved plan"
+trace update_file.py databricks.yml 'name: big_amounts' 'name: Renamed_Amounts'
+trace $CLI bundle plan -o json > .databricks/rename-plan.json
+trace $CLI bundle deploy --plan .databricks/rename-plan.json
+trace describe renamed_amounts
+trace $CLI bundle plan

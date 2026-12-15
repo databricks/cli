@@ -1,0 +1,39 @@
+require_uc_warehouse
+export SCHEMA_NAME="views_$UNIQUE_NAME"
+envsubst '$UNIQUE_NAME $SCHEMA_NAME $TEST_DEFAULT_WAREHOUSE_ID' < databricks.yml.tmpl > databricks.yml
+
+$CLI schemas create "$SCHEMA_NAME" main > /dev/null
+cleanup() {
+    $CLI schemas delete "main.$SCHEMA_NAME" --force
+}
+trap cleanup EXIT
+
+view="\`main\`.\`$SCHEMA_NAME\`.\`amounts\`"
+describe() {
+    execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" | jq '.[0][0] | fromjson | {comment, view_text}'
+}
+
+title "Create a view outside the bundle"
+execute_sql.py "CREATE VIEW $view COMMENT 'Amounts' AS SELECT * FROM VALUES (1), (2), (3) AS t(amount)"
+
+title "Bind it, after which the plan has no changes"
+trace $CLI bundle deployment bind amounts "main.$SCHEMA_NAME.amounts" --auto-approve
+trace $CLI bundle plan
+
+title "Update the bound view"
+trace update_file.py databricks.yml "(3) AS t" "(3), (4) AS t"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace describe
+trace $CLI bundle plan
+
+title "Unbind it, after which destroy leaves it in place"
+trace $CLI bundle deployment unbind amounts
+trace $CLI bundle destroy --auto-approve
+trace describe
+
+title "Bind it again; destroy drops the bound view"
+trace $CLI bundle deployment bind amounts "main.$SCHEMA_NAME.amounts" --auto-approve
+trace $CLI bundle destroy --auto-approve
+musterr execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" > LOG.dropped 2>&1
+trace contains.py TABLE_OR_VIEW_NOT_FOUND < LOG.dropped > /dev/null

@@ -42,6 +42,8 @@ materialization_sets: ml.MaterializationSet
 
 mcp_services: catalog.CreateMcpServiceRequest
 
+metric_views: catalog.CreateFunction
+
 model_provider_services: catalog.CreateModelProviderServiceRequest
 
 model_services: catalog.CreateModelServiceRequest
@@ -87,5 +89,7 @@ synced_database_tables: database.SyncedDatabaseTable
 vector_search_endpoints: vectorsearch.CreateEndpoint
 
 vector_search_indexes: vectorsearch.CreateVectorIndexRequest
+
+views: catalog.TableInfo
 
 volumes: catalog.VolumeInfo

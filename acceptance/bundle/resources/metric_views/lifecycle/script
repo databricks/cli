@@ -1,0 +1,51 @@
+require_uc_warehouse
+envsubst '$UNIQUE_NAME $TEST_DEFAULT_WAREHOUSE_ID' < databricks.yml.tmpl > databricks.yml
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
+view="\`main\`.\`metric_views_$UNIQUE_NAME\`.\`orders\`"
+describe() {
+    execute_sql.py "DESCRIBE TABLE EXTENDED $1 AS JSON" | jq -r '.[0][0] | fromjson | .comment, .view_text' > LOG.describe
+}
+
+title "Deploy a definition from a file, with an alias, variables, references, and dollar signs"
+trace $CLI bundle deploy
+# The deployed definition holds the resolved reference, and the dollar signs as written.
+read_state.py metric_views orders spec | contains.py '!${resources.' > /dev/null
+describe "$view"
+trace contains.py 'Metric view lifecycle test $$' 'cost $5 and $$' "metric_views_$UNIQUE_NAME" < LOG.describe > /dev/null
+trace $CLI bundle plan
+
+title "Update the definition"
+trace update_file.py orders.metricview.yaml 'SUM(amount)' 'COUNT(1)'
+trace $CLI bundle plan -o json | jq '.plan | map_values(.action)'
+trace $CLI bundle deploy
+describe "$view"
+trace contains.py 'COUNT(1)' '!SUM(amount)' < LOG.describe > /dev/null
+trace $CLI bundle plan
+
+title "Deploy dollar signs from a resource reference using a saved plan"
+trace update_file.py orders.metricview.yaml 'Metric view lifecycle test $$' '${resources.schemas.test.comment}'
+trace $CLI bundle plan -o json > .databricks/update-plan.json
+trace $CLI bundle deploy --plan .databricks/update-plan.json
+trace read_state.py metric_views orders comment
+trace $CLI bundle plan
+
+title "Remove the view and column comments using a saved plan"
+grep -v REMOVE_COMMENT orders.metricview.yaml > tmp.yaml && mv tmp.yaml orders.metricview.yaml
+trace $CLI bundle plan -o json > .databricks/uncomment-plan.json
+trace $CLI bundle deploy --plan .databricks/uncomment-plan.json
+trace execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" | jq '.[0][0] | fromjson | .comment // ""'
+describe "$view"
+trace contains.py '!cost $5' < LOG.describe > /dev/null
+trace $CLI bundle plan
+
+title "A different name renames the view in place, using a saved plan"
+trace update_file.py databricks.yml 'name: orders' 'name: Renamed_Orders'
+trace $CLI bundle plan -o json > .databricks/rename-plan.json
+trace $CLI bundle deploy --plan .databricks/rename-plan.json
+describe "\`main\`.\`metric_views_$UNIQUE_NAME\`.\`renamed_orders\`"
+trace contains.py 'COUNT(1)' < LOG.describe > /dev/null
+trace $CLI bundle plan

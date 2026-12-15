@@ -50,6 +50,16 @@ index drops all upserted vectors. Both can be expensive to rebuild:`
 This action will result in the deletion or recreation of the following Genie spaces.
 The conversation history attached to a deleted space is permanently lost:`
 
+	deleteOrRecreateViewMessage = `
+This action will result in the deletion or recreation of the following views.
+Recreation drops the old view before it creates the new one. If the create fails, including
+because the new name is taken, the old view no longer exists:`
+
+	deleteOrRecreateMetricViewMessage = `
+This action will result in the deletion or recreation of the following metric views.
+Recreation drops the old view before it creates the new one. If the create fails, including
+because the new name is taken, the old view no longer exists:`
+
 	deleteOrRecreateGenieAgentMessage = `
 This action will result in the deletion or recreation of the following Genie agents.
 The conversation history attached to a deleted agent is permanently lost:`
@@ -120,6 +130,12 @@ For Direct Access indexes, all upserted vectors are permanently lost:`
 
 	deleteGenieSpaceMessage = `This action will result in the deletion of the following Genie spaces.
 The conversation history attached to them is permanently lost:`
+
+	deleteViewMessage = `This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:`
+
+	deleteMetricViewMessage = `This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:`
 
 	deleteGenieAgentMessage = `This action will result in the deletion of the following Genie agents.
 The conversation history attached to them is permanently lost:`

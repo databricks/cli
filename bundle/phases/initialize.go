@@ -174,6 +174,12 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.
 		resourcemutator.CapturePipelineDependencies(),
 
+		// Reads (dynamic): resources.{views,metric_views}.*.{catalog_name,schema_name,name}
+		// Rejects a literal name part that is empty or has a dot, which the unquoted ID cannot
+		// hold, and two views with the same full name. Runs before a plan could recreate, and so
+		// drop, a deployed view.
+		validate.ViewNames(),
+
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),

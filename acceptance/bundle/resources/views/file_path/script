@@ -1,0 +1,18 @@
+title "The query is loaded from the file, with variables resolved"
+trace $CLI bundle validate -o json | jq '.resources.views'
+
+title "The view that the other one references is created first"
+trace $CLI bundle deploy
+trace print_statements
+
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "A change to the file updates the view"
+trace update_file.py resources/recent_orders.sql "7 DAYS" "14 DAYS"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_statements
+
+trace $CLI bundle destroy --auto-approve
+print_statements > /dev/null

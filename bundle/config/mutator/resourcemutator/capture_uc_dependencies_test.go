@@ -6,6 +6,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/databricks/databricks-sdk-go/service/ml"
@@ -551,6 +552,151 @@ func TestResolveVolumePath(t *testing.T) {
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			assert.Equal(t, tc.want, resolveVolumePath(b, tc.input))
+		})
+	}
+}
+
+func TestCaptureUCDependenciesViews(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Catalogs: map[string]*resources.Catalog{
+					"c": {CreateCatalog: catalog.CreateCatalog{Name: "analytics"}},
+				},
+				Schemas: map[string]*resources.Schema{
+					"s": {CreateSchema: catalog.CreateSchema{CatalogName: "analytics", Name: "sales"}},
+				},
+				Views: map[string]*resources.View{
+					"in_schema": {
+						CatalogName: "analytics",
+						SchemaName:  "sales",
+						Name:        "orders",
+					},
+					"in_catalog": {
+						CatalogName: "analytics",
+						SchemaName:  "other",
+						Name:        "orders",
+					},
+					"elsewhere": {
+						CatalogName: "main",
+						SchemaName:  "sales",
+						Name:        "orders",
+					},
+				},
+				MetricViews: map[string]*resources.MetricView{
+					"in_schema": {
+						CatalogName: "analytics",
+						SchemaName:  "sales",
+						Name:        "kpis",
+					},
+				},
+			},
+		},
+	}
+
+	diags := bundle.Apply(t.Context(), b, CaptureUCDependencies())
+	require.NoError(t, diags.Error())
+
+	views := b.Config.Resources.Views
+	assert.Equal(t, "${resources.catalogs.c.name}", views["in_schema"].CatalogName)
+	assert.Equal(t, "${resources.schemas.s.name}", views["in_schema"].SchemaName)
+	assert.Equal(t, "${resources.catalogs.c.name}", views["in_catalog"].CatalogName)
+	assert.Equal(t, "other", views["in_catalog"].SchemaName)
+	assert.Equal(t, "main", views["elsewhere"].CatalogName)
+	assert.Equal(t, "sales", views["elsewhere"].SchemaName)
+
+	mv := b.Config.Resources.MetricViews["in_schema"]
+	assert.Equal(t, "${resources.catalogs.c.name}", mv.CatalogName)
+	assert.Equal(t, "${resources.schemas.s.name}", mv.SchemaName)
+}
+
+func TestCaptureUCDependenciesViewsIgnoreCase(t *testing.T) {
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				Catalogs: map[string]*resources.Catalog{
+					"c": {CreateCatalog: catalog.CreateCatalog{Name: "main"}},
+				},
+				Schemas: map[string]*resources.Schema{
+					"s": {CreateSchema: catalog.CreateSchema{CatalogName: "main", Name: "sales"}},
+				},
+				Views: map[string]*resources.View{
+					"v": {
+						CatalogName: "MAIN",
+						SchemaName:  "SALES",
+						Name:        "orders",
+					},
+				},
+				MetricViews: map[string]*resources.MetricView{
+					"m": {
+						CatalogName: "Main",
+						SchemaName:  "Sales",
+						Name:        "kpis",
+					},
+				},
+			},
+		},
+	}
+
+	diags := bundle.Apply(t.Context(), b, CaptureUCDependencies())
+	require.NoError(t, diags.Error())
+
+	v := b.Config.Resources.Views["v"]
+	assert.Equal(t, "${resources.catalogs.c.name}", v.CatalogName)
+	assert.Equal(t, "${resources.schemas.s.name}", v.SchemaName)
+	mv := b.Config.Resources.MetricViews["m"]
+	assert.Equal(t, "${resources.catalogs.c.name}", mv.CatalogName)
+	assert.Equal(t, "${resources.schemas.s.name}", mv.SchemaName)
+}
+
+func TestCaptureUCDependenciesViewNames(t *testing.T) {
+	tests := []struct {
+		name      string
+		yaml      string
+		summaries []string
+	}{
+		{
+			name: "literal and reference to the same schema of the bundle",
+			yaml: `
+resources:
+  schemas:
+    s: {catalog_name: main, name: sales}
+  views:
+    a: {catalog_name: main, schema_name: "${resources.schemas.s.name}", name: orders}
+  metric_views:
+    b: {catalog_name: MAIN, schema_name: Sales, name: ORDERS}
+`,
+			summaries: []string{
+				`metric view "b" has the same full name "MAIN.${resources.schemas.s.name}.ORDERS" as view "a"`,
+			},
+		},
+		{
+			name: "same name in different schemas of the bundle",
+			yaml: `
+resources:
+  schemas:
+    s: {catalog_name: main, name: sales}
+    t: {catalog_name: main, name: marketing}
+  views:
+    a: {catalog_name: main, schema_name: sales, name: orders}
+    b: {catalog_name: main, schema_name: marketing, name: orders}
+`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			r, diags := config.LoadFromBytes("databricks.yml", []byte(tc.yaml))
+			require.NoError(t, diags.Error())
+			b := &bundle.Bundle{Config: *r}
+
+			diags = bundle.Apply(t.Context(), b, CaptureUCDependencies())
+			require.NoError(t, diags.Error())
+			diags = bundle.Apply(t.Context(), b, validate.ViewNames())
+			var summaries []string
+			for _, d := range diags {
+				summaries = append(summaries, d.Summary)
+			}
+			assert.Equal(t, tc.summaries, summaries)
 		})
 	}
 }

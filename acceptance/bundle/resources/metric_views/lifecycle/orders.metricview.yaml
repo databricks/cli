@@ -1,0 +1,12 @@
+version: ${var.version}
+source: ${resources.views.amounts.id}
+comment: "Metric view lifecycle test $$" # REMOVE_COMMENT
+fields:
+  - name: schema_name
+    expr: "'${resources.schemas.test.name}'"
+  - name: amount
+    expr: amount
+measures:
+  - name: total
+    expr: SUM(amount)
+    comment: "cost $5 and $$, O'Brien, C:\\tmp\\file" # REMOVE_COMMENT

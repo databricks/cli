@@ -1,0 +1,20 @@
+bundle:
+  name: test-bundle
+
+resources:
+  views:
+    recent_orders:
+      catalog_name: main
+      schema_name: myschema
+      name: recent_orders
+      warehouse_id: abc123
+      query: SELECT o_orderkey FROM samples.tpch.orders
+      grants:
+        - principal: account users
+          privileges:
+            #ADD_MANAGE#- MANAGE
+            - SELECT
+        # Duplicate principals and privileges are merged.
+        - principal: account users
+          privileges:
+            - SELECT

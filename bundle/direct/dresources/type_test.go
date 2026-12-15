@@ -25,6 +25,14 @@ var knownMissingInRemoteType = map[string][]string{
 	"external_locations": {
 		"skip_validation",
 	},
+	"metric_views": {
+		// DESCRIBE TABLE EXTENDED does not return the name or warehouse_id.
+		// DoReadWithState finds the view by its ID on warehouse_id (see metric_views.yml).
+		"catalog_name",
+		"schema_name",
+		"name",
+		"warehouse_id",
+	},
 	"model_serving_endpoints": {
 		"rate_limits",
 	},
@@ -35,6 +43,14 @@ var knownMissingInRemoteType = map[string][]string{
 	},
 	"quality_monitors": {
 		"skip_builtin_dashboard",
+		"warehouse_id",
+	},
+	"views": {
+		// DESCRIBE TABLE EXTENDED does not return the name or warehouse_id.
+		// DoReadWithState finds the view by its ID on warehouse_id (see views.yml).
+		"catalog_name",
+		"schema_name",
+		"name",
 		"warehouse_id",
 	},
 	"secret_scopes": {
@@ -110,6 +126,12 @@ var knownMissingInStateType = map[string][]string{
 		"file_path",
 	},
 	"genie_spaces": {
+		"file_path",
+	},
+	"metric_views": {
+		"file_path",
+	},
+	"views": {
 		"file_path",
 	},
 	"secret_scopes": {

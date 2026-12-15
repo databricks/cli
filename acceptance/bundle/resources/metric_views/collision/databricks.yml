@@ -1,0 +1,23 @@
+bundle:
+  name: test-bundle
+
+resources:
+  views:
+    orders:
+      catalog_name: main
+      schema_name: myschema
+      name: orders
+      warehouse_id: abc123
+      query: SELECT * FROM samples.tpch.orders
+  metric_views:
+    orders_kpis:
+      catalog_name: main
+      schema_name: myschema
+      name: orders_kpis
+      warehouse_id: abc123
+      spec:
+        version: "1.1"
+        source: ${resources.views.orders.id}
+        measures:
+          - name: total
+            expr: COUNT(1)

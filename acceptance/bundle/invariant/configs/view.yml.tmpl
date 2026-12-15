@@ -1,0 +1,26 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  schemas:
+    test:
+      catalog_name: main
+      name: test-schema-$UNIQUE_NAME
+  views:
+    foo:
+      catalog_name: main
+      schema_name: ${resources.schemas.test.name}
+      name: orders
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      # CREATE OR REPLACE VIEW and ALTER VIEW keep a comment the statement omits, so removing it must clear it.
+      comment: Orders # CAN_REMOVE
+      # Removing the properties must unset them in place.
+      properties: # CAN_REMOVE
+        team: sales # CAN_REMOVE
+      query: |
+        -- The backend stores the query without this comment and the semicolon.
+        SELECT * FROM VALUES (1), (2), (3) AS t(amount);
+      grants:
+        - principal: account users
+          privileges:
+            - SELECT

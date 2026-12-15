@@ -78,6 +78,12 @@ type Schema struct {
 	// Schema that must match one of the schemas in the array
 	OneOf []Schema `json:"oneOf,omitempty"`
 
+	// Schemas that must all match
+	AllOf []Schema `json:"allOf,omitempty"`
+
+	// Schema that must not match
+	Not *Schema `json:"not,omitempty"`
+
 	// Title of the object, rendered as inline documentation in the IDE.
 	// https://json-schema.org/understanding-json-schema/reference/annotations
 	Title string `json:"title,omitempty"`

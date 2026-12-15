@@ -1,0 +1,17 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  metric_views:
+    orders:
+      catalog_name: main
+      schema_name: $SCHEMA_NAME
+      name: orders
+      warehouse_id: $TEST_DEFAULT_WAREHOUSE_ID
+      comment: Orders
+      spec:
+        version: "1.1"
+        source: SELECT * FROM VALUES (1), (2), (3) AS t(amount)
+        measures:
+          - name: total
+            expr: SUM(amount)

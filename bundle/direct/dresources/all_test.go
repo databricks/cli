@@ -410,6 +410,49 @@ var testConfig map[string]any = map[string]any{
 		}},
 	},
 
+	"views": &resources.View{
+		CatalogName: "main",
+		SchemaName:  "default",
+		Name:        "my_view",
+		WarehouseId: testserver.TestDefaultWarehouseId,
+		Comment:     "Recent orders",
+		Columns: []resources.ViewColumn{
+			{
+				Name:    "order_id",
+				Comment: "The order",
+			},
+		},
+		SchemaBinding: "BINDING",
+		Properties: map[string]string{
+			"team": "sales",
+		},
+		Query: "SELECT order_id FROM main.default.orders",
+		Grants: []catalog.PrivilegeAssignment{{
+			Principal:  "user@example.com",
+			Privileges: []catalog.Privilege{catalog.PrivilegeSelect},
+		}},
+	},
+
+	"metric_views": &resources.MetricView{
+		CatalogName: "main",
+		SchemaName:  "default",
+		Name:        "my_metric_view",
+		WarehouseId: testserver.TestDefaultWarehouseId,
+		Spec: `version: "1.1"
+source: main.default.orders
+dimensions:
+  - name: order_date
+    expr: o_orderdate
+measures:
+  - name: order_count
+    expr: COUNT(1)
+`,
+		Grants: []catalog.PrivilegeAssignment{{
+			Principal:  "user@example.com",
+			Privileges: []catalog.Privilege{catalog.PrivilegeSelect},
+		}},
+	},
+
 	"internal_immutable_snapshots": &resources.Snapshot{
 		RemoteRoot: "/Workspace/Users/" + testserver.SnapshotRootUUID + "/.snapshots",
 		BundleID:   "test-bundle-id",
@@ -888,6 +931,28 @@ var testDeps = map[string]prepareWorkspace{
 		}, nil
 	},
 
+	"views.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &GrantsState{
+			SecurableType: "table",
+			FullName:      "main.default.my_view",
+			EmbeddedSlice: []catalog.PrivilegeAssignment{{
+				Privileges: []catalog.Privilege{catalog.PrivilegeSelect},
+				Principal:  "user@example.com",
+			}},
+		}, nil
+	},
+
+	"metric_views.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		return &GrantsState{
+			SecurableType: "table",
+			FullName:      "main.default.my_metric_view",
+			EmbeddedSlice: []catalog.PrivilegeAssignment{{
+				Privileges: []catalog.Privilege{catalog.PrivilegeSelect},
+				Principal:  "user@example.com",
+			}},
+		}, nil
+	},
+
 	"secrets.grants": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
 		return &GrantsState{
 			SecurableType: "secret",
@@ -1299,7 +1364,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	ctx := t.Context()
 
 	// initial DoRead() cannot find the resource
-	remote, err := adapter.DoRead(ctx, "1234")
+	remote, err := adapter.DoReadWithState(ctx, "1234", newState, nil)
 	require.Nil(t, remote)
 	require.Error(t, err)
 	// TODO: if errors.Is(err, databricks.ErrResourceDoesNotExist) {... }
@@ -1308,7 +1373,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	require.NoError(t, err, "DoCreate failed state=%v", newState)
 	require.NotEmpty(t, createdID, "ID returned from DoCreate was empty")
 
-	remote, err = adapter.DoRead(ctx, createdID)
+	remote, err = adapter.DoReadWithState(ctx, createdID, newState, nil)
 	require.NoError(t, err)
 	require.NotNil(t, remote)
 
@@ -1335,7 +1400,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	if remoteStateFromWaitCreate != nil {
 		// Re-read after the wait: the earlier remote can be stale for resources
 		// whose state settles while WaitAfterCreate blocks (e.g. job_runs).
-		remote, err = adapter.DoRead(ctx, createdID)
+		remote, err = adapter.DoReadWithState(ctx, createdID, newState, nil)
 		require.NoError(t, err)
 		require.Equal(t, remote, remoteStateFromWaitCreate)
 
@@ -1352,7 +1417,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			// Compare DoUpdate's result against a fresh DoRead: server-generated
 			// fields (e.g. etag) may change on any write, so DoUpdate's return
 			// value must match what DoRead returns right after.
-			remotePostUpdate, err := adapter.DoRead(ctx, createdID)
+			remotePostUpdate, err := adapter.DoReadWithState(ctx, createdID, newState, nil)
 			require.NoError(t, err)
 			remappedPostUpdate, err := adapter.RemapState(remotePostUpdate)
 			require.NoError(t, err)
@@ -1430,7 +1495,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 	// so delete/destroy stay idempotent (acceptance/bundle/invariant/{delete,destroy}_idempotent).
 	deleteLeavesDeleting := group == "apps"
 
-	remoteAfterDelete, err := adapter.DoRead(ctx, createdID)
+	remoteAfterDelete, err := adapter.DoReadWithState(ctx, createdID, newState, nil)
 	switch {
 	case deleteIsNoop:
 		require.NoError(t, err)

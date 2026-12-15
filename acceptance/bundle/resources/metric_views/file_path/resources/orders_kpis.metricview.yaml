@@ -1,0 +1,11 @@
+# The file is passed through as written, with variables resolved.
+version: ${var.version}
+# A reference to a view of the bundle orders the deploy.
+source: ${resources.views.recent_orders.id}
+comment: Order KPIs
+dimensions:
+  - name: Order Year
+    expr: YEAR(o_orderdate)
+measures:
+  - name: Order Count
+    expr: COUNT(1)

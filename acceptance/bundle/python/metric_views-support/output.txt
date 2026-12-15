@@ -1,0 +1,42 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_metric_view"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "metric_views": {
+      "my_metric_view_1": {
+        "catalog_name": "main",
+        "comment": "My metric view (updated)",
+        "name": "my_metric_view_1",
+        "schema_name": "default",
+        "spec": "version: \"1.1\"\nsource: main.default.orders\nmeasures:\n  - name: total\n    expr: COUNT(1)\n",
+        "warehouse_id": "abc123"
+      },
+      "my_metric_view_2": {
+        "catalog_name": "main",
+        "comment": "My metric view (2) (updated)",
+        "name": "my_metric_view_2",
+        "schema_name": "default",
+        "spec": "version: \"1.1\"\nsource: main.default.orders\nmeasures:\n  - name: total\n    expr: COUNT(1)\n",
+        "warehouse_id": "abc123"
+      },
+      "my_metric_view_3": {
+        "catalog_name": "main",
+        "comment": "My metric view (3) (updated)",
+        "name": "my_metric_view_3",
+        "schema_name": "default",
+        "spec": "version: \"1.1\"\nsource: main.default.orders\nmeasures:\n  - name: total\n    expr: COUNT(1)\n",
+        "warehouse_id": "abc123"
+      }
+    }
+  }
+}

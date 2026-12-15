@@ -1,0 +1,44 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json
+{
+  "experimental": {
+    "python": {
+      "mutators": [
+        "mutators:update_view"
+      ],
+      "resources": [
+        "resources:load_resources"
+      ]
+    }
+  },
+  "resources": {
+    "views": {
+      "my_view_1": {
+        "catalog_name": "main",
+        "columns": [
+          {
+            "comment": "The ID",
+            "name": "id"
+          }
+        ],
+        "comment": "My view (updated)",
+        "name": "my_view_1",
+        "query": "SELECT 1 AS id",
+        "schema_name": "default",
+        "warehouse_id": "abc123"
+      },
+      "my_view_2": {
+        "catalog_name": "main",
+        "comment": "My view (2) (updated)",
+        "name": "my_view_2",
+        "properties": {
+          "team": "sales"
+        },
+        "query": "SELECT 2 AS id",
+        "schema_binding": "BINDING",
+        "schema_name": "default",
+        "warehouse_id": "abc123"
+      }
+    }
+  }
+}

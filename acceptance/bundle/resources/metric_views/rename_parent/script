@@ -1,0 +1,24 @@
+trace $CLI bundle deploy
+print_statements > /dev/null
+
+title "The view follows its renamed schema without being recreated"
+# Also rewrites the view's schema_name.
+trace update_file.py databricks.yml "name: sales" "name: sales_v2"
+trace $CLI bundle plan -o json | jq '.plan | map_values({action})'
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "With a definition change too, the view is altered at the renamed schema"
+# Rewrites the name of the schema and the view's schema_name.
+trace update_file.py databricks.yml "sales_v2" "sales_v3"
+trace update_file.py databricks.yml "COUNT(1)" "COUNT(DISTINCT o_orderkey)"
+trace $CLI bundle plan -o json | jq '.plan | map_values({action})'
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+trace $CLI bundle destroy --auto-approve
+trace print_statements

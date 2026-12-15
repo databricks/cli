@@ -381,6 +381,20 @@ func mockBundle(mode config.Mode) *bundle.Bundle {
 						},
 					},
 				},
+				Views: map[string]*resources.View{
+					"view1": {
+						CatalogName: "main",
+						SchemaName:  "default",
+						Name:        "view1",
+					},
+				},
+				MetricViews: map[string]*resources.MetricView{
+					"metric_view1": {
+						CatalogName: "main",
+						SchemaName:  "default",
+						Name:        "metric_view1",
+					},
+				},
 				Snapshots: map[string]*resources.Snapshot{
 					"snapshot1": {
 						BundleID: "bundle1",
@@ -440,6 +454,10 @@ func TestProcessTargetModeDevelopment(t *testing.T) {
 
 	// Vector search index 1: name is the primary key, so it must not be prefixed.
 	assert.Equal(t, "main.default.vs_index1", b.Config.Resources.VectorSearchIndexes["vs_index1"].Name)
+
+	// Views: like other objects inside a schema, they are not prefixed.
+	assert.Equal(t, "view1", b.Config.Resources.Views["view1"].Name)
+	assert.Equal(t, "metric_view1", b.Config.Resources.MetricViews["metric_view1"].Name)
 
 	// Registered model 1
 	assert.Equal(t, "dev_lennart_registeredmodel1", b.Config.Resources.RegisteredModels["registeredmodel1"].Name)
@@ -576,6 +594,8 @@ func TestAppropriateResourcesAreRenamed(t *testing.T) {
 		reflect.TypeFor[*resources.Volume](),
 		reflect.TypeFor[*resources.VectorSearchEndpoint](),
 		reflect.TypeFor[*resources.VectorSearchIndex](),
+		reflect.TypeFor[*resources.View](),
+		reflect.TypeFor[*resources.MetricView](),
 	}
 
 	// Resources whose Name is server-generated or otherwise not a user-facing

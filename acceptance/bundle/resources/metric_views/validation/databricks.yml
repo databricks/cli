@@ -1,0 +1,32 @@
+bundle:
+  name: test-bundle
+
+variables:
+  token:
+    default: "0"
+    sensitive: true
+
+resources:
+  metric_views:
+    from_file:
+      catalog_name: main
+      schema_name: default
+      name: from_file
+      warehouse_id: abc123 # REMOVE_WAREHOUSE
+      file_path: spec.yaml
+      #ADD_SPEC#spec: {version: "1.1", source: t}
+    inline:
+      catalog_name: main
+      schema_name: default
+      #ADD_COMMENT#comment: Header comment
+      name: inline
+      warehouse_id: abc123 # REMOVE_WAREHOUSE
+      #ADD_PROPERTIES#properties: {team: sales, metric_view.from.name: x, comment: y, "": z}
+      spec:
+        # Unquoted, YAML reads this as a number, which is written back as 1.0.
+        version: 1.0
+        source: SELECT 1 AS amount
+        #ADD_FILTER#filter: amount > ${var.token}
+        measures:
+          - name: total
+            expr: SUM(amount)

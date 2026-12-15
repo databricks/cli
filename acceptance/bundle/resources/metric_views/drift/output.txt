@@ -1,0 +1,87 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created metric_views.orders
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Change the definition remotely
+
+>>> [CLI] bundle plan
+update metric_views.orders
+  + comment: "Orders" (remote: not set)
+  ~ spec:
+      = "version: \"1.1\"\nsource: … name: total\n    expr: SUM(o_totalprice)\n"
+      @ "version: '1.1'\nsource: … name: total\n    expr: COUNT(1)\n"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated metric_views.orders
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> execute_sql.py DESCRIBE TABLE EXTENDED `main`.`myschema`.`orders` AS JSON
+version: "1.1"
+source: samples.tpch.orders
+measures:
+  - name: total
+    expr: SUM(o_totalprice)
+comment: Orders
+
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Change the comment remotely
+
+>>> [CLI] bundle plan
+update metric_views.orders
+  + comment: "Orders" (remote: not set)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated metric_views.orders
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> execute_sql.py DESCRIBE TABLE EXTENDED `main`.`myschema`.`orders` AS JSON
+"Orders"
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Delete remotely and recreate
+
+>>> [CLI] bundle plan
+create metric_views.orders
+
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created metric_views.orders
+Files: 0 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

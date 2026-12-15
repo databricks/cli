@@ -1,0 +1,94 @@
+
+=== The definition is loaded from the file, with variables resolved and the comment moved to the header
+
+>>> [CLI] bundle validate -o json
+{
+  "catalog_name": "main",
+  "comment": "Order KPIs",
+  "name": "orders_kpis",
+  "schema_name": "${resources.schemas.sales.name}",
+  "spec": "# The file is passed through as written, with variables resolved.\nversion: 1.1\n# A reference to a view of the bundle orders the deploy.\nsource: ${resources.views.recent_orders.id}\ndimensions:\n  - name: Order Year\n    expr: YEAR(o_orderdate)\nmeasures:\n  - name: Order Count\n    expr: COUNT(1)\n",
+  "warehouse_id": "abc123"
+}
+
+=== The view that the definition references is created first
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created metric_views.orders_kpis
+Created schemas.sales
+Created views.recent_orders
+Files: 3 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+CREATE VIEW `main`.`sales`.`recent_orders` AS SELECT * FROM samples.tpch.orders
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales`.`recent_orders` AS JSON
+CREATE VIEW `main`.`sales`.`orders_kpis` COMMENT 'Order KPIs' WITH METRICS LANGUAGE YAML AS $$
+# The file is passed through as written, with variables resolved.
+version: 1.1
+# A reference to a view of the bundle orders the deploy.
+source: main.sales.recent_orders
+dimensions:
+  - name: Order Year
+    expr: YEAR(o_orderdate)
+measures:
+  - name: Order Count
+    expr: COUNT(1)
+$$
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== A change to the file updates the view
+
+>>> update_file.py resources/orders_kpis.metricview.yaml COUNT(1) COUNT(DISTINCT o_orderkey)
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated metric_views.orders_kpis
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales`.`recent_orders` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales`.`orders_kpis` AS JSON
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`sales`.`recent_orders` AS JSON
+ALTER VIEW `main`.`sales`.`orders_kpis` AS $$
+# The file is passed through as written, with variables resolved.
+version: 1.1
+# A reference to a view of the bundle orders the deploy.
+source: main.sales.recent_orders
+dimensions:
+  - name: Order Year
+    expr: YEAR(o_orderdate)
+measures:
+  - name: Order Count
+    expr: COUNT(DISTINCT o_orderkey)
+$$
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders_kpis
+  delete resources.schemas.sales
+  delete resources.views.recent_orders
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.sales
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.recent_orders
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders_kpis
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 3 deleted

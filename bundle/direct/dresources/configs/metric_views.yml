@@ -1,0 +1,13 @@
+# The ID is the full name. DoRead finds the view by it. A renamed catalog or
+# schema moves the view with it (see parent_id_fields); moving it to another
+# catalog or schema recreates it.
+parent_id_fields:
+  - field: catalog_name
+    reason: parent
+  - field: schema_name
+    reason: parent
+updatable_id_fields:
+  # ALTER VIEW ... RENAME TO renames the view within its schema and keeps its
+  # grants (see DoUpdateWithID).
+  - field: name
+    reason: id_changes

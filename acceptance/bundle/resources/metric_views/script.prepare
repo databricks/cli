@@ -1,0 +1,11 @@
+# print_statements prints the SQL statements run since the last call, without
+# the request fields that every statement shares (warehouse_id, wait_timeout).
+print_statements() {
+    print_requests.py //api/2.0/sql/statements | jq -r '.body.statement'
+}
+
+# print_grants projects a `grants get table` response to privilege_assignments
+# so unrelated backend fields do not affect golden output.
+print_grants() {
+    $CLI grants get table "$1" -o json | jq '{privilege_assignments}'
+}

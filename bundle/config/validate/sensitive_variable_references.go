@@ -52,16 +52,44 @@ func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle)
 		if !isSensitiveVariable(b, r.name) || IsSensitiveLocation(b, r.path) {
 			continue
 		}
-		diags = append(diags, diag.Diagnostic{
-			Severity: diag.Error,
-			Summary:  fmt.Sprintf("Sensitive variable %q is used in a non-sensitive field", r.name),
-			Detail: fmt.Sprintf(`The variable "%s" is sensitive, so its value must not appear in plain text.
-A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.`, r.name),
-			Locations: r.value.Locations(),
-			Paths:     dyn.ToStructPaths(r.path),
-		})
+		diags = append(diags, sensitiveReferenceDiagnostic(r))
 	}
 	return diags
+}
+
+// SensitiveVariableReferencesIn reports the references to sensitive variables in v, the
+// value at path p, that are not in a sensitive location. It checks a value that the config
+// did not hold when SensitiveVariableReferences ran, such as a view definition loaded from
+// its file_path, so it must run before variable resolution too.
+func SensitiveVariableReferencesIn(b *bundle.Bundle, p dyn.Path, v dyn.Value) diag.Diagnostics {
+	var diags diag.Diagnostics
+	_ = dyn.WalkReadOnly(v, func(rel dyn.Path, v dyn.Value) error {
+		ref, ok := dynvar.NewRef(v)
+		if !ok {
+			return nil
+		}
+		path := slices.Concat(p, rel)
+		for _, r := range ref.References() {
+			name, ok := dynvar.VariableName(r)
+			if !ok || !isSensitiveVariable(b, name) || IsSensitiveLocation(b, path) {
+				continue
+			}
+			diags = append(diags, sensitiveReferenceDiagnostic(variableReference{path: path, name: name, value: v}))
+		}
+		return nil
+	})
+	return diags
+}
+
+func sensitiveReferenceDiagnostic(r variableReference) diag.Diagnostic {
+	return diag.Diagnostic{
+		Severity: diag.Error,
+		Summary:  fmt.Sprintf("Sensitive variable %q is used in a non-sensitive field", r.name),
+		Detail: fmt.Sprintf(`The variable "%s" is sensitive, so its value must not appear in plain text.
+A variable is sensitive when it is marked with "sensitive: true" or used as the value of a sensitive resource field (such as resources.secrets.*.value). It can only be used in such a field or in the definition of another sensitive variable.`, r.name),
+		Locations: r.value.Locations(),
+		Paths:     dyn.ToStructPaths(r.path),
+	}
 }
 
 // variableReferences collects the unresolved variable references in the config.

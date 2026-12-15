@@ -1,0 +1,6 @@
+version: "1.1"
+source: SELECT 1 AS amount
+comment: Moved to the header
+dimensions:
+  - name: amount
+    expr: amount

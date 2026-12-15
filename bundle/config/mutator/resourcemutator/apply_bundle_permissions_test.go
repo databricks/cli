@@ -45,6 +45,8 @@ var unsupportedResources = []string{
 	"postgres_snapshot_schedules",
 	"postgres_synced_tables",
 	"vector_search_indexes",
+	"views",
+	"metric_views",
 	"job_runs",
 	"internal_immutable_snapshots",
 	"secrets",

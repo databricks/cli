@@ -42,6 +42,7 @@ All packages
    databricks.bundles.jobs
    databricks.bundles.materialization_sets
    databricks.bundles.mcp_services
+   databricks.bundles.metric_views
    databricks.bundles.model_provider_services
    databricks.bundles.model_services
    databricks.bundles.model_serving_endpoints
@@ -56,4 +57,5 @@ All packages
    databricks.bundles.synced_database_tables
    databricks.bundles.vector_search_endpoints
    databricks.bundles.vector_search_indexes
+   databricks.bundles.views
    databricks.bundles.volumes

@@ -1,0 +1,30 @@
+view='`main`.`myschema`.`recent_orders`'
+
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+title "Columns and table properties that the config does not declare are not drift"
+execute_sql.py "CREATE OR REPLACE VIEW $view (\`order_key\`) TBLPROPERTIES ('added' = 'remotely') AS SELECT o_orderkey FROM samples.tpch.orders"
+trace $CLI bundle plan
+
+title "Change the query remotely"
+execute_sql.py "CREATE OR REPLACE VIEW $view AS SELECT 1 AS o_orderkey"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" | jq '.[0][0] | fromjson | {comment, view_text}'
+trace $CLI bundle plan
+
+title "Change the comment remotely"
+execute_sql.py "COMMENT ON TABLE $view IS NULL"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace execute_sql.py "DESCRIBE TABLE EXTENDED $view AS JSON" | jq '.[0][0] | fromjson | .comment'
+trace $CLI bundle plan
+
+title "Delete remotely and recreate"
+execute_sql.py "DROP VIEW $view"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve

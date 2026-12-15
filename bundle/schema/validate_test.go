@@ -188,12 +188,18 @@ func TestSchemaValidateFailCases(t *testing.T) {
 		"invalid_reference_in_job.yml":           "config.Resources",
 		"invalid_reference_in_model.yml":         "config.Resources",
 		"invalid_unicode_variable_reference.yml": "config.Resources",
+		"metric_view_spec_and_file_path.yml":     "config.Resources",
+		"metric_view_spec_bool.yml":              "config.Resources",
+		"metric_view_spec_int.yml":               "config.Resources",
+		"metric_view_spec_sequence.yml":          "config.Resources",
 		"nfd_unicode_variable_reference.yml":     "config.Resources",
 		"readonly_job_field_git_snapshot.yml":    "config.Resources",
 		"readonly_job_field_job_source.yml":      "config.Resources",
 		"required_field_missing_in_job.yml":      "config.Resources",
 		"unknown_field_in_job.yml":               "config.Resources",
 		"unknown_field_in_model.yml":             "config.Resources",
+		"view_query_and_file_path.yml":           "config.Resources",
+		"view_schema_binding.yml":                "config.Resources",
 	}
 
 	files, err := filepath.Glob("../internal/schema/testdata/fail/*.yml")

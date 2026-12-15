@@ -140,6 +140,13 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 
 		validate.SingleNodeCluster(),
 
+		// Reads (dynamic): resources.views.*.{query,file_path}, resources.metric_views.*.{spec,file_path}
+		// Updates (dynamic): resources.views.*.query, resources.metric_views.*.spec (loads the file at file_path)
+		// Drops (dynamic): resources.{views,metric_views}.*.file_path
+		// Validates: exactly one of the definition and file_path is set; no sensitive variable in a definition file or in a key of an inline metric view mapping
+		// Runs before variable resolution so that references in a definition file are resolved too.
+		ConfigureViewDefinitions(),
+
 		// Record on_value_change expressions before variable resolution replaces them.
 		mutator.SnapshotJobRunValueTriggers(),
 
@@ -178,7 +185,7 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Updates (dynamic): resources.apps.*.resources (merges app resources with the same name)
 		MergeApps(),
 
-		// Reads (dynamic): resources.{catalogs,schemas,external_locations,volumes,registered_models,vector_search_indexes}.*.grants
+		// Reads (dynamic): resources.{catalogs,schemas,external_locations,volumes,registered_models,vector_search_indexes,views,metric_views}.*.grants
 		// Updates (dynamic): same paths — merges grant entries by principal and deduplicates privileges
 		MergeGrants(),
 
@@ -196,6 +203,11 @@ func applyNormalizeMutators(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.genie_spaces.*.file_path
 		// Updates (dynamic): resources.genie_spaces.*.serialized_space
 		ConfigureGenieSpaceSerializedSpace(),
+
+		// Reads (dynamic): resources.views.*.{query,schema_binding,columns}, resources.metric_views.*.{spec,comment}
+		// Updates (dynamic): resources.metric_views.*.{spec,comment} (an inline mapping becomes a YAML string; moves a top-level comment of the definition to comment)
+		// Validates the definitions once variables are resolved.
+		NormalizeViewDefinitions(),
 
 		// Reads (dynamic): resources.cluster_policies.*.definition
 		// Updates (dynamic): resources.cluster_policies.*.definition (inline YAML -> JSON string)

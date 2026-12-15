@@ -18,6 +18,8 @@ var grantResourceTypes = []string{
 	"volumes",
 	"registered_models",
 	"vector_search_indexes",
+	"views",
+	"metric_views",
 }
 
 type mergeGrants struct{}

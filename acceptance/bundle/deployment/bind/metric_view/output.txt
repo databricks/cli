@@ -1,0 +1,51 @@
+
+=== Create a metric view outside the bundle
+
+=== Bind it, after which the plan has no changes
+
+>>> [CLI] bundle deployment bind orders main.metric_views_[UNIQUE_NAME].orders --auto-approve
+Successfully bound metric_view with an id 'main.metric_views_[UNIQUE_NAME].orders'
+Run 'bundle deploy' to deploy changes to your workspace
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Update the bound view
+
+>>> update_file.py databricks.yml expr: SUM(amount) expr: COUNT(1)
+
+>>> [CLI] bundle plan -o json
+{
+  "action": "update",
+  "changes": {
+    "spec": "update"
+  }
+}
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated metric_views.orders
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> contains.py COUNT(1) !SUM(amount)
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Destroy drops the bound view
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.metric_views.orders
+
+This action will result in the deletion of the following metric views.
+Queries, dashboards, and Genie spaces that use them stop working:
+  delete resources.metric_views.orders
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> contains.py TABLE_OR_VIEW_NOT_FOUND

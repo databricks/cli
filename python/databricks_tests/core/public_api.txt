@@ -36,6 +36,7 @@ __all__ = [
     load_resources_from_package_module,
     materialization_set_mutator,
     mcp_service_mutator,
+    metric_view_mutator,
     mlflow_experiment_mutator,
     mlflow_model_mutator,
     model_provider_service_mutator,
@@ -52,6 +53,7 @@ __all__ = [
     variables,
     vector_search_endpoint_mutator,
     vector_search_index_mutator,
+    view_mutator,
     volume_mutator,
 ]
 
@@ -117,6 +119,7 @@ class Resources:
     def add_location(self, path: tuple[str, ...], location: Location) -> None
     def add_materialization_set(self, resource_name: str, materialization_set: MaterializationSetParam, *, location: Union[Location, None] = None) -> None
     def add_mcp_service(self, resource_name: str, mcp_service: McpServiceParam, *, location: Union[Location, None] = None) -> None
+    def add_metric_view(self, resource_name: str, metric_view: MetricViewParam, *, location: Union[Location, None] = None) -> None
     def add_mlflow_experiment(self, resource_name: str, mlflow_experiment: MlflowExperimentParam, *, location: Union[Location, None] = None) -> None
     def add_mlflow_model(self, resource_name: str, mlflow_model: MlflowModelParam, *, location: Union[Location, None] = None) -> None
     def add_model_provider_service(self, resource_name: str, model_provider_service: ModelProviderServiceParam, *, location: Union[Location, None] = None) -> None
@@ -134,6 +137,7 @@ class Resources:
     def add_synced_database_table(self, resource_name: str, synced_database_table: SyncedDatabaseTableParam, *, location: Union[Location, None] = None) -> None
     def add_vector_search_endpoint(self, resource_name: str, vector_search_endpoint: VectorSearchEndpointParam, *, location: Union[Location, None] = None) -> None
     def add_vector_search_index(self, resource_name: str, vector_search_index: VectorSearchIndexParam, *, location: Union[Location, None] = None) -> None
+    def add_view(self, resource_name: str, view: ViewParam, *, location: Union[Location, None] = None) -> None
     def add_volume(self, resource_name: str, volume: VolumeParam, *, location: Union[Location, None] = None) -> None
     @property alerts -> dict[str, Alert]
     @property apps -> dict[str, App]
@@ -156,6 +160,7 @@ class Resources:
     @property jobs -> dict[str, Job]
     @property materialization_sets -> dict[str, MaterializationSet]
     @property mcp_services -> dict[str, McpService]
+    @property metric_views -> dict[str, MetricView]
     @property model_provider_services -> dict[str, ModelProviderService]
     @property model_services -> dict[str, ModelService]
     @property model_serving_endpoints -> dict[str, ModelServingEndpoint]
@@ -170,6 +175,7 @@ class Resources:
     @property synced_database_tables -> dict[str, SyncedDatabaseTable]
     @property vector_search_endpoints -> dict[str, VectorSearchEndpoint]
     @property vector_search_indexes -> dict[str, VectorSearchIndex]
+    @property views -> dict[str, View]
     @property volumes -> dict[str, Volume]
 
 class Severity(Enum):
@@ -273,6 +279,10 @@ def materialization_set_mutator(function: Callable) -> ResourceMutator[Materiali
 @overload def mcp_service_mutator(function: Callable[[McpService], McpService]) -> ResourceMutator[McpService]
 def mcp_service_mutator(function: Callable) -> ResourceMutator[McpService]
 
+@overload def metric_view_mutator(function: Callable[[Bundle, MetricView], MetricView]) -> ResourceMutator[MetricView]
+@overload def metric_view_mutator(function: Callable[[MetricView], MetricView]) -> ResourceMutator[MetricView]
+def metric_view_mutator(function: Callable) -> ResourceMutator[MetricView]
+
 @overload def mlflow_experiment_mutator(function: Callable[[Bundle, MlflowExperiment], MlflowExperiment]) -> ResourceMutator[MlflowExperiment]
 @overload def mlflow_experiment_mutator(function: Callable[[MlflowExperiment], MlflowExperiment]) -> ResourceMutator[MlflowExperiment]
 def mlflow_experiment_mutator(function: Callable) -> ResourceMutator[MlflowExperiment]
@@ -335,6 +345,10 @@ def vector_search_endpoint_mutator(function: Callable) -> ResourceMutator[Vector
 @overload def vector_search_index_mutator(function: Callable[[VectorSearchIndex], VectorSearchIndex]) -> ResourceMutator[VectorSearchIndex]
 def vector_search_index_mutator(function: Callable) -> ResourceMutator[VectorSearchIndex]
 
+@overload def view_mutator(function: Callable[[Bundle, View], View]) -> ResourceMutator[View]
+@overload def view_mutator(function: Callable[[View], View]) -> ResourceMutator[View]
+def view_mutator(function: Callable) -> ResourceMutator[View]
+
 @overload def volume_mutator(function: Callable[[Bundle, Volume], Volume]) -> ResourceMutator[Volume]
 @overload def volume_mutator(function: Callable[[Volume], Volume]) -> ResourceMutator[Volume]
 def volume_mutator(function: Callable) -> ResourceMutator[Volume]
@@ -359,6 +373,7 @@ singular_name=job plural_name=jobs resource_type=Job
 singular_name=job_run plural_name=job_runs resource_type=JobRun
 singular_name=materialization_set plural_name=materialization_sets resource_type=MaterializationSet
 singular_name=mcp_service plural_name=mcp_services resource_type=McpService
+singular_name=metric_view plural_name=metric_views resource_type=MetricView
 singular_name=mlflow_experiment plural_name=experiments resource_type=MlflowExperiment
 singular_name=mlflow_model plural_name=models resource_type=MlflowModel
 singular_name=model_provider_service plural_name=model_provider_services resource_type=ModelProviderService
@@ -374,4 +389,5 @@ singular_name=sql_warehouse plural_name=sql_warehouses resource_type=SqlWarehous
 singular_name=synced_database_table plural_name=synced_database_tables resource_type=SyncedDatabaseTable
 singular_name=vector_search_endpoint plural_name=vector_search_endpoints resource_type=VectorSearchEndpoint
 singular_name=vector_search_index plural_name=vector_search_indexes resource_type=VectorSearchIndex
+singular_name=view plural_name=views resource_type=View
 singular_name=volume plural_name=volumes resource_type=Volume

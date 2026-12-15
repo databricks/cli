@@ -1,0 +1,232 @@
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Change the comment alone: COMMENT ON TABLE
+
+>>> update_file.py databricks.yml comment: Recent orders comment: Orders of the last week
+
+>>> [CLI] bundle plan
+update views.recent_orders
+  ~ comment: "Recent orders" → "Orders of the last week"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+COMMENT ON TABLE `main`.`myschema`.`recent_orders` IS 'Orders of the last week'
+
+=== Change the query alone: ALTER VIEW ... AS keeps the comment
+
+>>> update_file.py databricks.yml FROM samples.tpch.orders FROM samples.tpch.orders WHERE o_orderkey > 0
+
+>>> [CLI] bundle plan
+update views.recent_orders
+  ~ query:
+      - "… samples.tpch.orders"
+      + "… samples.tpch.orders WHERE o_orderkey > 0"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` AS SELECT o_orderkey FROM samples.tpch.orders WHERE o_orderkey > 0
+
+=== Remove the comment and change the query: ALTER VIEW ... AS keeps the comment, so it is cleared after it
+
+>>> update_file.py databricks.yml WHERE o_orderkey > 0 WHERE o_orderkey > 1
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` AS SELECT o_orderkey FROM samples.tpch.orders WHERE o_orderkey > 1
+COMMENT ON TABLE `main`.`myschema`.`recent_orders` IS NULL
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Change the query, add a comment, and set a table property: ALTER VIEW ... AS, COMMENT ON TABLE, and SET TBLPROPERTIES
+
+>>> update_file.py databricks.yml #ADD_COMMENT2# 
+
+>>> update_file.py databricks.yml #ADD_PROPERTIES# 
+
+>>> update_file.py databricks.yml WHERE o_orderkey > 1 WHERE o_orderkey > 2
+
+>>> [CLI] bundle plan
+update views.recent_orders
+  + comment: "Weekly orders"
+  + properties: {team: "sales"}
+  ~ query: "… WHERE o_orderkey > 1" → "… WHERE o_orderkey > 2"
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` AS SELECT o_orderkey FROM samples.tpch.orders WHERE o_orderkey > 2
+COMMENT ON TABLE `main`.`myschema`.`recent_orders` IS 'Weekly orders'
+ALTER VIEW `main`.`myschema`.`recent_orders` SET TBLPROPERTIES ('team' = 'sales')
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Declare the columns: CREATE OR REPLACE VIEW
+
+>>> update_file.py databricks.yml #ADD_COLUMNS# 
+
+>>> [CLI] bundle plan
+update views.recent_orders
+  + columns:
+      + [{comment: "The order", name: "order_key"}]
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+CREATE OR REPLACE VIEW `main`.`myschema`.`recent_orders` (`order_key` COMMENT 'The order') COMMENT 'Weekly orders' TBLPROPERTIES ('team' = 'sales') AS SELECT o_orderkey FROM samples.tpch.orders WHERE o_orderkey > 2
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Set the schema binding, in a spelling the backend normalizes
+
+>>> update_file.py databricks.yml #ADD_BINDING# 
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+CREATE OR REPLACE VIEW `main`.`myschema`.`recent_orders` (`order_key` COMMENT 'The order') COMMENT 'Weekly orders' WITH SCHEMA TYPE EVOLUTION TBLPROPERTIES ('team' = 'sales') AS SELECT o_orderkey FROM samples.tpch.orders WHERE o_orderkey > 2
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Add a table property to a view that declares columns: SET TBLPROPERTIES
+
+>>> update_file.py databricks.yml #ADD_TIER# 
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` SET TBLPROPERTIES ('tier' = 'gold')
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Set a table property outside the bundle: it is not drift
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Remove the column comment: CREATE OR REPLACE VIEW keeps the table property set outside the bundle
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+CREATE OR REPLACE VIEW `main`.`myschema`.`recent_orders` (`order_key`) COMMENT 'Weekly orders' WITH SCHEMA TYPE EVOLUTION TBLPROPERTIES ('added' = 'remotely', 'team' = 'sales', 'tier' = 'gold') AS SELECT o_orderkey FROM samples.tpch.orders WHERE o_orderkey > 2
+COMMENT ON COLUMN `main`.`myschema`.`recent_orders`.`order_key` IS NULL
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Remove a table property: UNSET TBLPROPERTIES IF EXISTS
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` UNSET TBLPROPERTIES IF EXISTS ('tier')
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Remove the table properties: the one set outside the bundle stays
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated views.recent_orders
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> print_statements
+SELECT table_type, created, created_by FROM system.information_schema.tables WHERE table_catalog = :catalog AND table_schema = :schema AND table_name = :name
+DESCRIBE TABLE EXTENDED `main`.`myschema`.`recent_orders` AS JSON
+ALTER VIEW `main`.`myschema`.`recent_orders` UNSET TBLPROPERTIES IF EXISTS ('team')
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+{
+  "added": "remotely"
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.views.recent_orders
+
+This action will result in the deletion of the following views.
+Queries, dashboards, and other views that use them stop working:
+  delete resources.views.recent_orders
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

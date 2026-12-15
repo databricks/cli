@@ -1,0 +1,17 @@
+title "The definition is loaded from the file, with variables resolved and the comment moved to the header"
+trace $CLI bundle validate -o json | jq '.resources.metric_views.orders_kpis'
+
+title "The view that the definition references is created first"
+trace $CLI bundle deploy
+trace print_statements
+
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "A change to the file updates the view"
+trace update_file.py resources/orders_kpis.metricview.yaml "COUNT(1)" "COUNT(DISTINCT o_orderkey)"
+trace $CLI bundle deploy
+trace print_statements
+
+trace $CLI bundle destroy --auto-approve
+print_statements > /dev/null

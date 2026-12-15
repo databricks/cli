@@ -1,0 +1,42 @@
+bundle:
+  name: test-bundle
+
+resources:
+  metric_views:
+    future:
+      catalog_name: main
+      schema_name: myschema
+      name: future
+      warehouse_id: abc123
+      # A version and fields that the CLI does not know about are passed through.
+      spec: |
+        version: 9.9
+        source: samples.tpch.orders
+        filter: o_orderstatus = 'F'
+        future_option:
+          enabled: true
+          threshold: 0.50
+        dimensions:
+          - name: status
+            expr: o_orderstatus
+            future_column_option: [a, b]
+        measures:
+          - name: total
+            expr: SUM(o_totalprice)
+    inline_mapping:
+      catalog_name: main
+      schema_name: myschema
+      name: inline_mapping
+      warehouse_id: abc123
+      # Created after the other view, so that the statements print in order.
+      lifecycle:
+        depends_on:
+          - resource: metric_views.future
+      # An inline mapping is written as YAML with its keys in order and its types kept.
+      spec:
+        version: 1.0
+        source: samples.tpch.orders
+        future_option: {enabled: true, ratio: 1.0, nothing: null}
+        measures:
+          - name: total
+            expr: COUNT(1)

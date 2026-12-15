@@ -1,0 +1,11 @@
+bundle:
+  name: metric_views
+
+resources:
+  metric_views:
+    spec_bool:
+      catalog_name: main
+      schema_name: default
+      name: spec_bool
+      warehouse_id: abc123
+      spec: true

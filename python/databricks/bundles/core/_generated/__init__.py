@@ -73,6 +73,10 @@ from databricks.bundles.core._generated.mcp_services import (
     _McpServiceResources,
     mcp_service_mutator,
 )
+from databricks.bundles.core._generated.metric_views import (
+    _MetricViewResources,
+    metric_view_mutator,
+)
 from databricks.bundles.core._generated.model_provider_services import (
     _ModelProviderServiceResources,
     model_provider_service_mutator,
@@ -123,6 +127,7 @@ from databricks.bundles.core._generated.vector_search_indexes import (
     _VectorSearchIndexResources,
     vector_search_index_mutator,
 )
+from databricks.bundles.core._generated.views import _ViewResources, view_mutator
 from databricks.bundles.core._generated.volumes import _VolumeResources, volume_mutator
 
 if TYPE_CHECKING:
@@ -150,6 +155,7 @@ __all__ = [
     "job_run_mutator",
     "materialization_set_mutator",
     "mcp_service_mutator",
+    "metric_view_mutator",
     "mlflow_experiment_mutator",
     "mlflow_model_mutator",
     "model_provider_service_mutator",
@@ -165,6 +171,7 @@ __all__ = [
     "synced_database_table_mutator",
     "vector_search_endpoint_mutator",
     "vector_search_index_mutator",
+    "view_mutator",
     "volume_mutator",
 ]
 
@@ -190,6 +197,7 @@ class _GeneratedResources(
     _JobResources,
     _MaterializationSetResources,
     _McpServiceResources,
+    _MetricViewResources,
     _ModelProviderServiceResources,
     _ModelServiceResources,
     _ModelServingEndpointResources,
@@ -204,6 +212,7 @@ class _GeneratedResources(
     _SyncedDatabaseTableResources,
     _VectorSearchEndpointResources,
     _VectorSearchIndexResources,
+    _ViewResources,
     _VolumeResources,
 ):
     pass
@@ -231,6 +240,7 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         jobs,
         materialization_sets,
         mcp_services,
+        metric_views,
         model_provider_services,
         model_services,
         model_serving_endpoints,
@@ -245,6 +255,7 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         synced_database_tables,
         vector_search_endpoints,
         vector_search_indexes,
+        views,
         volumes,
     )
 
@@ -269,6 +280,7 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         jobs._resource_type(),
         materialization_sets._resource_type(),
         mcp_services._resource_type(),
+        metric_views._resource_type(),
         model_provider_services._resource_type(),
         model_services._resource_type(),
         model_serving_endpoints._resource_type(),
@@ -283,5 +295,6 @@ def _all_resource_types() -> "tuple[_ResourceType, ...]":
         synced_database_tables._resource_type(),
         vector_search_endpoints._resource_type(),
         vector_search_indexes._resource_type(),
+        views._resource_type(),
         volumes._resource_type(),
     )

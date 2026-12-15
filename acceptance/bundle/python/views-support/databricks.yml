@@ -1,0 +1,23 @@
+bundle:
+  name: my_project
+
+sync: {paths: []} # don't need to copy files
+
+python:
+  resources:
+    - "resources:load_resources"
+  mutators:
+    - "mutators:update_view"
+
+resources:
+  views:
+    my_view_1:
+      catalog_name: "main"
+      schema_name: "default"
+      name: "my_view_1"
+      warehouse_id: abc123
+      comment: "My view"
+      columns:
+        - name: "id"
+          comment: "The ID"
+      query: "SELECT 1 AS id"

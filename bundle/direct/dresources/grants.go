@@ -21,6 +21,8 @@ var grantResourceToSecurableType = map[string]string{
 	"feature_specs":           "function",
 	"secrets":                 "secret",
 	"vector_search_indexes":   "table",
+	"views":                   "table",
+	"metric_views":            "table",
 	"model_services":          "model_service",
 	"mcp_services":            "mcp_service",
 	"model_provider_services": "model_provider_service",

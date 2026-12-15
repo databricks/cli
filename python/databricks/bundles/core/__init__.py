@@ -37,6 +37,7 @@ __all__ = [
     "load_resources_from_package_module",
     "materialization_set_mutator",
     "mcp_service_mutator",
+    "metric_view_mutator",
     "mlflow_experiment_mutator",
     "mlflow_model_mutator",
     "model_provider_service_mutator",
@@ -53,6 +54,7 @@ __all__ = [
     "variables",
     "vector_search_endpoint_mutator",
     "vector_search_index_mutator",
+    "view_mutator",
     "volume_mutator",
 ]
 
@@ -82,6 +84,7 @@ from databricks.bundles.core._generated import (
     job_run_mutator,
     materialization_set_mutator,
     mcp_service_mutator,
+    metric_view_mutator,
     mlflow_experiment_mutator,
     mlflow_model_mutator,
     model_provider_service_mutator,
@@ -97,6 +100,7 @@ from databricks.bundles.core._generated import (
     synced_database_table_mutator,
     vector_search_endpoint_mutator,
     vector_search_index_mutator,
+    view_mutator,
     volume_mutator,
 )
 from databricks.bundles.core._load import (

@@ -1,0 +1,105 @@
+trace $CLI bundle deploy
+print_statements > /dev/null
+
+title "Change a measure: the definition is replaced with ALTER VIEW"
+trace update_file.py databricks.yml "COUNT(1)" "COUNT(DISTINCT o_orderkey)"
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+
+title "Add a comment: COMMENT ON TABLE leaves the definition untouched"
+trace update_file.py databricks.yml "#ADD_COMMENT#" ""
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Change the comment and the definition: ALTER VIEW, then COMMENT ON TABLE"
+trace update_file.py databricks.yml "comment: Order KPIs" "comment: Order metrics"
+trace update_file.py databricks.yml "COUNT(DISTINCT o_orderkey)" "COUNT(1)"
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Remove the comment: it is cleared with COMMENT ON TABLE"
+grep -v REMOVE_COMMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Add a column comment"
+trace update_file.py databricks.yml "#ADD_COLUMN_COMMENT#" ""
+trace $CLI bundle deploy
+trace print_statements
+
+title "Remove the column comment: ALTER VIEW keeps it, so it is cleared with an empty comment in the ALTER VIEW body"
+grep -v REMOVE_COL_COMMENT databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+
+title "The column comment is gone, so there is no drift"
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Add table properties: SET TBLPROPERTIES leaves the definition untouched"
+trace update_file.py databricks.yml "#ADD_PROPERTIES#" ""
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Set a table property outside the bundle: it is not drift"
+execute_sql.py "ALTER VIEW \`main\`.\`myschema\`.\`orders_kpis\` SET TBLPROPERTIES ('added' = 'remotely')"
+print_statements > /dev/null
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Change a property and add a comment: COMMENT ON TABLE and SET TBLPROPERTIES, without ALTER VIEW ... AS"
+trace update_file.py databricks.yml "#ADD_COMMENT2#" ""
+trace update_file.py databricks.yml "tier: gold" "tier: silver"
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Change a property and the definition: ALTER VIEW ... AS, then SET TBLPROPERTIES"
+trace update_file.py databricks.yml "tier: silver" "tier: bronze"
+trace update_file.py databricks.yml "COUNT(1)" "COUNT(DISTINCT o_orderkey)"
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Remove a property: UNSET TBLPROPERTIES IF EXISTS"
+grep -v REMOVE_TIER databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle plan
+print_statements > /dev/null
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+
+title "Remove the table properties: the one set outside the bundle stays"
+grep -v REMOVE_PROPERTIES databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle deploy
+trace print_statements
+trace $CLI bundle plan
+print_statements > /dev/null
+execute_sql.py "DESCRIBE TABLE EXTENDED \`main\`.\`myschema\`.\`orders_kpis\` AS JSON" | jq -r '.[0][0] | fromjson | .table_properties | with_entries(select(.key | startswith("metric_view.") | not))'
+print_statements > /dev/null
+
+trace $CLI bundle destroy --auto-approve
+print_statements > /dev/null

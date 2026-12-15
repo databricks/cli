@@ -51,6 +51,10 @@ var runAsUnsupportedResources = []string{
 	"quality_monitors",
 	"data_quality_monitors",
 	"apps",
+	// The deployment identity owns the view, and queries read the view's
+	// sources with its owner's privileges, not those of run_as.
+	"views",
+	"metric_views",
 }
 
 func validateRunAs(b *bundle.Bundle) diag.Diagnostics {
@@ -124,6 +128,45 @@ func validateRunAs(b *bundle.Bundle) diag.Diagnostics {
 		))
 	}
 
+	return diags
+}
+
+// validateLegacyRunAsViews rejects views and metric views when the legacy
+// run_as identity differs from the deploying one. The legacy mode changes
+// pipeline owners only, so a view would still be owned by the deploying
+// identity and read its sources with that identity's privileges.
+func validateLegacyRunAsViews(b *bundle.Bundle) diag.Diagnostics {
+	runAs := b.Config.RunAs
+	if runAs == nil {
+		return nil
+	}
+	identity := runAs.ServicePrincipalName
+	if identity == "" {
+		identity = runAs.UserName
+	}
+	currentUser := b.Config.Workspace.CurrentUser.UserName
+	if identity == "" || identity == currentUser {
+		return nil
+	}
+	var diags diag.Diagnostics
+	for _, group := range []struct {
+		resourceType string
+		count        int
+	}{
+		{
+			resourceType: "views",
+			count:        len(b.Config.Resources.Views),
+		},
+		{
+			resourceType: "metric_views",
+			count:        len(b.Config.Resources.MetricViews),
+		},
+	} {
+		if group.count == 0 {
+			continue
+		}
+		diags = diags.Extend(reportRunAsNotSupported(group.resourceType, b.Config.GetLocation("resources."+group.resourceType), currentUser, identity))
+	}
 	return diags
 }
 
@@ -230,6 +273,9 @@ func (m *setRunAs) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if b.Config.Experimental != nil && config.IsExplicitlyEnabled(b.Config.Experimental.UseLegacyRunAs) {
 		if b.Config.Value().Get("run_as").Get("group_name").Kind() != dyn.KindInvalid {
 			return diag.Errorf("run_as.group_name is not supported with experimental.use_legacy_run_as; disable experimental.use_legacy_run_as to use a group identity")
+		}
+		if diags := validateLegacyRunAsViews(b); diags.HasError() {
+			return diags
 		}
 		setPipelineOwnersToRunAsIdentity(b)
 		setRunAsForJobs(b)

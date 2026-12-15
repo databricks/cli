@@ -1,0 +1,62 @@
+trace $CLI bundle validate -o json | jq '.resources.views | map_values(.query)'
+
+title "query and file_path are mutually exclusive"
+trace update_file.py databricks.yml "#ADD_QUERY#" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "      query: SELECT 1
+" ""
+
+title "One of query and file_path is required"
+trace update_file.py databricks.yml "      query: SELECT 1 AS id
+" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "      name: inline
+" "      name: inline
+      query: SELECT 1 AS id
+"
+
+title "The query file must exist"
+mv query.sql query.sql.orig
+trace musterr $CLI bundle validate
+mv query.sql.orig query.sql
+
+title "A query file must not use a sensitive variable"
+cp query.sql query.sql.orig
+echo 'WHERE id = ${var.token}' >> query.sql
+trace musterr $CLI bundle validate
+mv query.sql.orig query.sql
+
+title "A query must not be empty"
+cp query.sql query.sql.orig
+printf -- '-- nothing to see here\n;\n' > query.sql
+trace musterr $CLI bundle validate
+mv query.sql.orig query.sql
+
+title "The schema binding must be known"
+trace update_file.py databricks.yml "#ADD_BINDING#" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "schema_binding: loose" "#ADD_BINDING#schema_binding: loose"
+
+title "A column name must not be empty"
+trace update_file.py databricks.yml "#ADD_COLUMN#" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml 'columns: [{name: ""}]' '#ADD_COLUMN#columns: [{name: ""}]'
+
+title "Table properties cannot use keys that the backend sets or reserves"
+trace update_file.py databricks.yml "#ADD_PROPERTIES#" ""
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml 'properties: {team: sales, view.foo: x, Owner: y}' '#ADD_PROPERTIES#properties: {team: sales, view.foo: x, Owner: y}'
+
+title "A name part cannot contain a dot"
+trace update_file.py databricks.yml "name: inline" "name: in.line"
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "name: in.line" "name: inline"
+
+title "Two views cannot have the same name, compared case-insensitively"
+trace update_file.py databricks.yml "name: inline" "name: FROM_FILE"
+trace musterr $CLI bundle validate
+trace update_file.py databricks.yml "name: FROM_FILE" "name: inline"
+
+title "A warehouse_id is required"
+grep -v REMOVE_WAREHOUSE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle validate

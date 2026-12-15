@@ -39,13 +39,23 @@ func catalogNameRef(key string) string {
 	return fmt.Sprintf("${resources.catalogs.%s.name}", key)
 }
 
+// nameEqual compares Unity Catalog names exactly, as CaptureUCDependencies
+// does for most resources.
+func nameEqual(a, b string) bool {
+	return a == b
+}
+
 func findSchema(b *bundle.Bundle, catalogName, schemaName string) (string, *resources.Schema) {
+	return findSchemaBy(b, catalogName, schemaName, nameEqual)
+}
+
+func findSchemaBy(b *bundle.Bundle, catalogName, schemaName string, equal func(a, b string) bool) (string, *resources.Schema) {
 	if catalogName == "" || schemaName == "" {
 		return "", nil
 	}
 
 	for k, s := range b.Config.Resources.Schemas {
-		if s != nil && s.CatalogName == catalogName && s.Name == schemaName {
+		if s != nil && equal(s.CatalogName, catalogName) && equal(s.Name, schemaName) {
 			return k, s
 		}
 	}
@@ -53,12 +63,16 @@ func findSchema(b *bundle.Bundle, catalogName, schemaName string) (string, *reso
 }
 
 func findCatalog(b *bundle.Bundle, catalogName string) (string, *resources.Catalog) {
+	return findCatalogBy(b, catalogName, nameEqual)
+}
+
+func findCatalogBy(b *bundle.Bundle, catalogName string, equal func(a, b string) bool) (string, *resources.Catalog) {
 	if catalogName == "" {
 		return "", nil
 	}
 
 	for k, c := range b.Config.Resources.Catalogs {
-		if c != nil && c.Name == catalogName {
+		if c != nil && equal(c.Name, catalogName) {
 			return k, c
 		}
 	}
@@ -81,6 +95,28 @@ func resolveSchema(b *bundle.Bundle, catalogName, schemaName string) string {
 // a catalog defined in the bundle. Otherwise returns catalogName unchanged.
 func resolveCatalog(b *bundle.Bundle, catalogName string) string {
 	k, c := findCatalog(b, catalogName)
+	if c != nil {
+		return catalogNameRef(k)
+	}
+	return catalogName
+}
+
+// resolveViewSchema is resolveSchema for views and metric views, matching
+// names case-insensitively, as Unity Catalog does. ViewNames compares the full
+// names of views with the references that this produces, so two spellings of
+// a schema of the bundle must produce the same one.
+func resolveViewSchema(b *bundle.Bundle, catalogName, schemaName string) string {
+	k, s := findSchemaBy(b, catalogName, schemaName, strings.EqualFold)
+	if s != nil {
+		return schemaNameRef(k)
+	}
+	return schemaName
+}
+
+// resolveViewCatalog is resolveCatalog for views and metric views, matching
+// names case-insensitively (see resolveViewSchema).
+func resolveViewCatalog(b *bundle.Bundle, catalogName string) string {
+	k, c := findCatalogBy(b, catalogName, strings.EqualFold)
 	if c != nil {
 		return catalogNameRef(k)
 	}
@@ -233,6 +269,20 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		if resolved != qm.OutputSchemaName {
 			qm.OutputSchemaName = resolved
 		}
+	}
+	for _, v := range b.Config.Resources.Views {
+		if v == nil {
+			continue
+		}
+		v.SchemaName = resolveViewSchema(b, v.CatalogName, v.SchemaName)
+		v.CatalogName = resolveViewCatalog(b, v.CatalogName)
+	}
+	for _, mv := range b.Config.Resources.MetricViews {
+		if mv == nil {
+			continue
+		}
+		mv.SchemaName = resolveViewSchema(b, mv.CatalogName, mv.SchemaName)
+		mv.CatalogName = resolveViewCatalog(b, mv.CatalogName)
 	}
 	for _, idx := range b.Config.Resources.VectorSearchIndexes {
 		if idx == nil {
