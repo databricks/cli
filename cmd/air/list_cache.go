@@ -2,9 +2,11 @@ package aircmd
 
 import (
 	"context"
+	"strconv"
 	"time"
 
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
 
@@ -13,16 +15,22 @@ import (
 // MLflow we persist the finished row and skip those round-trips next time. The
 // TTL matches AICM's ~60-day retention, after which the run drops out of the
 // index anyway.
-const (
-	listCacheComponent = "air-list-runs-v4"
-	listCacheTTL       = 60 * 24 * time.Hour
-)
+const listCacheTTL = 60 * 24 * time.Hour
+
+// listCacheSpec scopes rows to the CLI release, as the per-release cache
+// directory did before. Rows are derived by this release's code
+// (cachedRunFromRow, toRow), and updateCachedRow rewrites them with a fresh
+// TTL, so sharing them across releases would keep a derivation fix from ever
+// reaching rows that are still listed. Bump the "v4" prefix when derivation
+// changes within a release.
+func listCacheSpec() cache.Spec {
+	return cache.Spec{Component: "air-list-runs", TTL: listCacheTTL, Version: "v4/" + build.GetInfo().GetSanitizedVersion()}
+}
 
 // listCacheKey fingerprints a cached run. Host isolates workspaces (a Jobs run
-// id is unique only within one), matching how libs/cache namespaces entries.
-type listCacheKey struct {
-	Host  string `json:"host"`
-	RunID int64  `json:"run_id"`
+// id is unique only within one).
+func listCacheKey(host string, runID int64) cache.CacheKey {
+	return cache.Key(host, strconv.FormatInt(runID, 10))
 }
 
 // cachedRuns is the persisted value for a run: one cachedRun per AI runtime
@@ -82,16 +90,16 @@ func cachedRunFromRow(r listRow, tasks []jobs.RunTask, fields filterFields, subm
 	}
 }
 
-// newListCache builds the cache for the index path. It fails open, so a nil
-// return (or any cache error) just means every run is hydrated from the API.
-func newListCache(ctx context.Context) *cache.Cache {
-	return cache.NewCache(ctx, listCacheComponent, listCacheTTL, nil)
+// newListCache opens the cache for the index path. It fails open, so any cache
+// error just means every run is hydrated from the API.
+func newListCache(ctx context.Context) *cache.Store {
+	return cache.Open(ctx)
 }
 
 // cachedEntries returns the cached entries of a run, one per AI runtime task.
 // An entry whose row lacks task runs is treated as a miss.
-func cachedEntries(ctx context.Context, c *cache.Cache, host string, runID int64) ([]taskEntry, bool) {
-	cached, ok := cache.Get[cachedRuns](ctx, c, listCacheKey{Host: host, RunID: runID})
+func cachedEntries(ctx context.Context, c *cache.Store, host string, runID int64) ([]taskEntry, bool) {
+	cached, ok := cache.Get[cachedRuns](ctx, c, listCacheSpec(), listCacheKey(host, runID))
 	if !ok || len(cached.Rows) == 0 {
 		return nil, false
 	}
@@ -110,26 +118,26 @@ func cachedEntries(ctx context.Context, c *cache.Cache, host string, runID int64
 
 // putEntries caches a terminal run's entries, all of them, so a later hit can
 // be re-filtered on every task.
-func putEntries(ctx context.Context, c *cache.Cache, host string, runID int64, entries []taskEntry, submitTimeMs int64) {
+func putEntries(ctx context.Context, c *cache.Store, host string, runID int64, entries []taskEntry, submitTimeMs int64) {
 	rows := make([]cachedRun, len(entries))
 	for i, e := range entries {
 		rows[i] = cachedRunFromRow(e.entry.row, e.entry.tasks, e.fields, submitTimeMs)
 	}
-	cache.Put(ctx, c, listCacheKey{Host: host, RunID: runID}, cachedRuns{Rows: rows})
+	cache.Put(ctx, c, listCacheSpec(), listCacheKey(host, runID), cachedRuns{Rows: rows})
 }
 
 // updateCachedRow replaces the display row of the run's task while preserving
 // cache metadata. A run or task that is not cached is left alone.
-func updateCachedRow(ctx context.Context, c *cache.Cache, host string, runID int64, taskKey string, row listRow) {
-	key := listCacheKey{Host: host, RunID: runID}
-	entry, ok := cache.Get[cachedRuns](ctx, c, key)
+func updateCachedRow(ctx context.Context, c *cache.Store, host string, runID int64, taskKey string, row listRow) {
+	key := listCacheKey(host, runID)
+	entry, ok := cache.Get[cachedRuns](ctx, c, listCacheSpec(), key)
 	if !ok {
 		return
 	}
 	for i, cached := range entry.Rows {
 		if cached.TaskKey == taskKey {
 			entry.Rows[i] = cachedRunFromRow(row, cached.Tasks, cached.Fields, cached.SubmitTimeMs)
-			cache.Put(ctx, c, key, entry)
+			cache.Put(ctx, c, listCacheSpec(), key, entry)
 			return
 		}
 	}

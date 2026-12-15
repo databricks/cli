@@ -24,7 +24,7 @@ const (
 	// builds, which never auto-install. Not a documented, user-facing setting.
 	versionEnv = "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION"
 
-	// cacheEnabledEnv mirrors libs/cache's env knob: with the cache turned
+	// cacheEnabledEnv mirrors libs/cache/v2's env knob: with the cache turned
 	// off, auto-install does nothing.
 	cacheEnabledEnv = "DATABRICKS_CACHE_ENABLED"
 

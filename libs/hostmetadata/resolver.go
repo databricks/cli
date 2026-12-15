@@ -14,7 +14,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/retry"
@@ -23,21 +23,17 @@ import (
 	"github.com/databricks/databricks-sdk-go/httpclient"
 )
 
-const (
-	positiveCacheComponent = "host-metadata"
-	negativeCacheComponent = "host-metadata-negative"
-	positiveCacheTTL       = 1 * time.Hour
-	negativeCacheTTL       = 60 * time.Second
+const negativeCacheTTL = 60 * time.Second
+
+var (
+	positiveSpec = cache.Spec{Component: "host-metadata", TTL: 1 * time.Hour}
+	negativeSpec = cache.Spec{Component: "host-metadata-negative", TTL: negativeCacheTTL}
 )
 
 // errNegativeHit is returned from the positive-cache compute callback when the
 // negative cache already has a sentinel for the host. It signals the outer
 // resolver to return (nil, nil) without running fetch or writing to positive.
 var errNegativeHit = errors.New("negative cache hit")
-
-type hostFingerprint struct {
-	Host string `json:"host"`
-}
 
 // negativeSentinel marks a host whose last fetch failed. Only presence matters;
 // the original error text is deliberately not persisted to disk.
@@ -59,20 +55,18 @@ func init() {
 func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver {
 	// The SDK factory signature (func(cfg *config.Config) HostMetadataResolver)
 	// gives us no caller ctx at construction, so Background is the only option
-	// here. cache.NewCache uses ctx only for a one-time env lookup and
-	// cleanup-walk logging; per-call ctx still flows through the returned
-	// resolver below.
+	// here. cache.Open uses ctx only for a one-time env lookup; per-call ctx
+	// still flows through the returned resolver below.
 	ctx := context.Background() //nolint:gocritic // forced by SDK factory signature; see comment above.
-	positive := cache.NewCache(ctx, positiveCacheComponent, positiveCacheTTL, nil)
-	negative := cache.NewCache(ctx, negativeCacheComponent, negativeCacheTTL, nil)
+	store := cache.Open(ctx)
 
 	return func(ctx context.Context, host string) (*config.HostMetadata, error) {
-		fp := hostFingerprint{Host: host}
+		key := cache.Key(host)
 
 		// Positive cache wraps the whole miss path so that the happy path (hit)
 		// is a single disk read — no synthetic probe, no negative-cache traffic.
-		meta, err := cache.GetOrCompute[*config.HostMetadata](ctx, positive, fp, func(ctx context.Context) (*config.HostMetadata, error) {
-			if sentinel, ok := cache.Get[*negativeSentinel](ctx, negative, fp); ok && sentinel != nil && sentinel.Error {
+		meta, err := cache.GetOrCompute(ctx, store, positiveSpec, key, func(ctx context.Context) (*config.HostMetadata, error) {
+			if sentinel, ok := cache.Get[*negativeSentinel](ctx, store, negativeSpec, key); ok && sentinel != nil && sentinel.Error {
 				log.Debugf(ctx, "[hostmetadata] negative cache hit for %s", host)
 				return nil, errNegativeHit
 			}
@@ -106,7 +100,7 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 			log.Warnf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
 		}
 		log.Debugf(ctx, "[hostmetadata] fetch error for %s: %v", host, err)
-		cache.Put(ctx, negative, fp, &negativeSentinel{Error: true})
+		cache.Put(ctx, store, negativeSpec, key, &negativeSentinel{Error: true})
 		return nil, nil
 	}
 }

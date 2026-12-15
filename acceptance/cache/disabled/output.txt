@@ -12,8 +12,8 @@
 }
 
 === Cache directory disk state after disabled runs
-dir_exists=true
-files_written=true
+dir_exists=false
+files_written=false
 
 === cache clear still succeeds while DATABRICKS_CACHE_ENABLED=false
 

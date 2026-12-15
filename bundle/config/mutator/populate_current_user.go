@@ -2,15 +2,19 @@ package mutator
 
 import (
 	"context"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/tags"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 )
+
+// currentUserSpec caches the current user per host and credential.
+var currentUserSpec = cache.Spec{Component: "user", TTL: 30 * time.Minute}
 
 type populateCurrentUser struct{}
 
@@ -30,7 +34,7 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	w := b.WorkspaceClient(ctx)
 
 	fingerprint := b.GetUserFingerprint(ctx)
-	me, err := cache.GetOrCompute(ctx, b.Cache, fingerprint, func(ctx context.Context) (*iam.User, error) {
+	me, err := cache.GetOrCompute(ctx, b.Cache, currentUserSpec, cache.Key(fingerprint.Host, fingerprint.AuthHeader), func(ctx context.Context) (*iam.User, error) {
 		return iamutil.GetCurrentUser(ctx, w)
 	})
 	if err != nil {

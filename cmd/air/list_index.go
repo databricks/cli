@@ -5,7 +5,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/cache/v2"
 	"github.com/databricks/databricks-sdk-go"
 )
 
@@ -21,7 +21,7 @@ type indexStrategy struct {
 	activeOnly  bool
 	filters     listFilters
 	limit       int
-	cache       *cache.Cache
+	cache       *cache.Store
 	host        string
 	workspaceID int64
 	preemption  *preemptionChecker

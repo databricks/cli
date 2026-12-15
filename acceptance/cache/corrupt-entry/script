@@ -19,8 +19,7 @@ $CLI bundle validate > LOG.validate-3 2>&1
 print_requests.py //api/2.0/preview/scim/v2/Me --get --sort
 
 title "Second run after corruption"
-# Today's GetOrCompute reads the corrupt entry as a hit, fails to unmarshal,
-# and recomputes without rewriting it, so every later run calls the API until
-# the entry expires.
+# The first run treats a corrupt entry as a miss and overwrites it with the
+# recomputed value, so this run is served from the cache.
 $CLI bundle validate > LOG.validate-4 2>&1
 print_requests.py //api/2.0/preview/scim/v2/Me --get --sort

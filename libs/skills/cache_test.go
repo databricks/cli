@@ -316,7 +316,7 @@ func TestCacheServesEmptyFile(t *testing.T) {
 
 func TestNewCacheWithoutCacheFolderStoresNothing(t *testing.T) {
 	// With no cache folder configured and no user cache dir, the cache is off
-	// rather than an error, as in libs/cache.
+	// rather than an error, as in libs/cache/v2.
 	t.Setenv("HOME", "")
 	t.Setenv("XDG_CACHE_HOME", "")
 	t.Setenv("LOCALAPPDATA", "")

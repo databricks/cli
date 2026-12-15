@@ -9,7 +9,3 @@ New = "[SHA256_HASH]"
 [[Repls]]
 Old = '[a-f0-9]{12}'
 New = "[CACHE_KEY]"
-
-[[Repls]]
-Old = 'failed to stat cache file: .*'
-New = "failed to stat cache file: (redacted)"
