@@ -257,9 +257,9 @@ func TestRejectedBatchRecordsEachUpdateOnItsOwn(t *testing.T) {
 	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
 
 	err := b.Err()
-	assert.ErrorContains(t, err, "recording operations for "+batchFoo+", "+batchBar+": ", "keeps the batch's own error")
+	assert.ErrorContains(t, err, "recording the batch: ", "keeps the batch's own error")
+	assert.NotContains(t, err.Error(), batchBar, "names only the resource that failed")
 	assert.ErrorContains(t, err, "recording operation for "+batchFoo+": ")
-	assert.NotContains(t, err.Error(), "recording operation for "+batchBar)
 	assert.Equal(t, recordingFailed, b.operations[batchFoo].state)
 	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
 	assert.Equal(t, int64(1), b.sequenceIDs[batchBar])
@@ -413,18 +413,31 @@ func TestRejectedSingleUpdateBatchIsNotResent(t *testing.T) {
 	assert.Empty(t, patches)
 }
 
-// A batch refused for its credentials is not resent per update: each resend would carry the
-// same credentials and fail the same way.
-func TestUnauthorizedBatchIsNotResent(t *testing.T) {
-	ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
-		return apiErrorResponse(http.StatusUnauthorized, "UNAUTHENTICATED", "invalid token")
-	}, nil)
+// A batch is resent per update only for a 4xx that some updates may not share.
+func TestIsRejectedLeavesOutErrorsEveryUpdateShares(t *testing.T) {
+	for status, want := range map[int]bool{400: true, 404: true, 409: true, 401: false, 403: false, 408: false, 429: false} {
+		assert.Equal(t, want, isRejected(t.Context(), &apierr.APIError{StatusCode: status}), status)
+	}
+}
 
-	err := b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar))
-
-	assert.ErrorContains(t, err, "recording operations for "+batchFoo+", "+batchBar+": invalid token")
-	_, patches := s.requests()
-	assert.Empty(t, patches)
+// A batch response that doesn't hold the updates sent, in order, may still mean the batch was
+// applied, so the update is read back rather than recorded with another update's sequence id.
+func TestMismatchedBatchResponseIsReadBack(t *testing.T) {
+	for name, response := range map[string]bundledeployments.BatchUpdateOperationsResponse{
+		"short":     {},
+		"reordered": {Operations: []bundledeployments.Operation{{Name: "deployments/1/versions/2/operations/jobs.bar", SequenceId: 7}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := testserver.New(t)
+			server.Handle("POST", fooBatchPath, func(testserver.Request) any { return response })
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				return bundledeployments.Operation{SequenceId: 1, Status: bundledeployments.OperationStatusOperationStatusSucceeded}
+			})
+			ctx, b := writerFor(t, server)
+			require.NoError(t, writePaths[0].writeFoo(t, ctx, b))
+			assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+		})
+	}
 }
 
 // Once one update of a resent batch failed for good, WaitErr reports it without waiting for the

@@ -371,7 +371,8 @@ func (b *OperationBuffer) entry(w queuedWrite) (batchEntry, error) {
 // request order. The service may still have applied the batch.
 var errBatchResponse = errors.New("the batch response does not match the updates sent")
 
-// write records one batch and returns the first update that could not be recorded. A batch that
+// write records one batch and returns the error of updates that failed together. Updates resent
+// one per request record their own errors, and write returns nil. A batch that
 // fails with a transient error is retried. After a failure that may have been applied, each update
 // is read back, and only those the service does not hold are sent again. The service applies a
 // batch all or none, so a batch it rejected is resent one update per request: one bad update then
@@ -428,8 +429,9 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 		b.writeEach(ctx, w, rest, nil)
 		return nil
 	case len(rest) > 1 && isRejected(ctx, err):
-		batchErr := recordingError(rest, err)
-		log.Debugf(ctx, "%v; recording each on its own", batchErr)
+		// Names no resources: most of them may record fine on their own.
+		batchErr := fmt.Errorf("recording the batch: %w", err)
+		log.Debugf(ctx, "Recording %s as one batch failed, recording each on its own: %v", batchKeys(rest), err)
 		b.writeEach(ctx, w, rest, batchErr)
 		return nil
 	}
@@ -592,13 +594,13 @@ func isBatchNotServed(err error) bool {
 }
 
 // isRejected reports whether the service refused a batch without applying it, so its updates can
-// be resent one by one: a 4xx other than one a resend per update would only multiply, such as
-// throttling, missing credentials or a transient status.
+// be resent one by one: a 4xx other than one every update would share, so that a resend per update
+// would only multiply it, such as throttling, credentials, permissions or a transient status.
 func isRejected(ctx context.Context, err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	shared := []int{http.StatusTooManyRequests, http.StatusUnauthorized, http.StatusForbidden}
 	return ok && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 &&
-		apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusUnauthorized &&
-		!retry.IsTransient(ctx, err)
+		!slices.Contains(shared, apiErr.StatusCode) && !retry.IsTransient(ctx, err)
 }
 
 // finish records the outcome of the upload for each update in batch.
