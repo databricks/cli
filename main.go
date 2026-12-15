@@ -31,7 +31,6 @@ func main() {
 	// another command group. It is wired here, not in a package init, for the
 	// same reason as DATABRICKS_CLI_PATH above.
 	autoinstall.Run = aitools.AutoInstall
-	autoinstall.InstallsFor = aitools.AutoInstallsFor
 	autoinstall.AskAtLogin = aitools.AskAtLogin
 
 	ctx := context.Background()
