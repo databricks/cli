@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"runtime"
 	"time"
 
 	"github.com/databricks/cli/libs/agent"
@@ -34,14 +33,8 @@ var (
 	newID = installer.NewID
 	// rootInUserHome is installer.RootInUserHome.
 	rootInUserHome = installer.RootInUserHome
-	// agentCLIsStoppable reports whether stopping an agent CLI stops its
-	// descendants too. On Windows it stops only the CLI (see
-	// process.WithProcessGroup): a descendant left running when the timeout of
-	// an agent command or a signal stopped the CLI could still be installing
-	// after the run released the lock. So auto-install there runs no agent
-	// CLI, even after a yes at login: its first install is the one without
-	// plugins.
-	agentCLIsStoppable = runtime.GOOS != "windows"
+	// agentCLIsStoppable is installer.AgentCLIsStoppable.
+	agentCLIsStoppable = installer.AgentCLIsStoppable
 )
 
 // notInstalledAfterYes tells the user that waited for the install after a

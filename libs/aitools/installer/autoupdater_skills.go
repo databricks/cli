@@ -15,13 +15,12 @@ import (
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// updateGlobal updates the skill files of the installed global tools of plan
-// as `databricks aitools update --scope=global` does, keeping user-modified
-// skills and refusing downgrades. It runs no agent CLI, so the recorded
-// plugins are not updated: the run has to fit the install timeout, and one
-// plugin update alone can take longer. The login question says so, and points
-// to `databricks aitools update`. The auto-install event reports the run.
-func (u *autoUpdater) updateGlobal(ctx context.Context, plan GlobalPlan) (autoResult, error) {
+// updateGlobalSkills updates the skill files of the installed global tools of
+// plan as `databricks aitools update --scope=global` does, keeping
+// user-modified skills and refusing downgrades: a refused update keeps the
+// installed tools. It runs no agent CLI, so it fits the install timeout (see
+// updateGlobal). The caller holds the run lock.
+func (u *autoUpdater) updateGlobalSkills(ctx context.Context, plan GlobalPlan) (autoResult, error) {
 	_, err := Updater{
 		Scopes:       []string{ScopeGlobal},
 		SkillsOnly:   true,
@@ -51,10 +50,11 @@ func (u *autoUpdater) updateGlobal(ctx context.Context, plan GlobalPlan) (autoRe
 	return result, nil
 }
 
-// changedAgents names the agents an update changed: those with skills when a
-// skill version changed. An agent with a plugin is not named: auto-install
-// updates no plugin (see Updater.SkillsOnly). The release is not compared: it
-// advances even when every outdated skill was kept.
+// changedAgents names the agents whose skill files an update changed: those
+// with skills when a skill version changed. An agent recorded with a plugin is
+// not named: it gets no skill files, and updatePlugins names the ones whose
+// plugin it updated. The release is not compared: it advances even when every
+// outdated skill was kept.
 func changedAgents(ctx context.Context, before, after *InstallState) []string {
 	if maps.Equal(before.Skills, after.Skills) {
 		return nil

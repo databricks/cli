@@ -64,7 +64,7 @@ func BackgroundInGroup(ctx context.Context, args []string, opts ...execOption) (
 		}
 	}()
 
-	out, err := Background(ctx, args, append(opts, WithProcessGroup(), withNewSession())...)
+	out, err := BackgroundInSession(ctx, args, opts...)
 	close(done)
 	signal.Stop(sigCh)
 	sig, ok := <-caught
@@ -79,6 +79,16 @@ func BackgroundInGroup(ctx context.Context, args []string, opts ...execOption) (
 		Raise(sig)
 	}
 	return out, err
+}
+
+// BackgroundInSession runs args as Background does, with the child leading a
+// new session and process group: canceling ctx stops the child and its
+// descendants, and the child has no controlling terminal, so neither Ctrl-C nor
+// the terminal closing reaches it. Unlike BackgroundInGroup it catches no
+// signal. It is for a caller that catches the signals itself and cancels ctx
+// on one, so that the caller decides when the process ends by it.
+func BackgroundInSession(ctx context.Context, args []string, opts ...execOption) (string, error) {
+	return Background(ctx, args, append(opts, WithProcessGroup(), withNewSession())...)
 }
 
 // withNewSession makes the child of WithProcessGroup, which it must follow, the

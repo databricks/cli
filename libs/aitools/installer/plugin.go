@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,13 @@ import (
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
 )
+
+// AgentCLIsStoppable is whether a timeout or a signal that stops an agent CLI
+// stops the processes it started too (see process.WithProcessGroup). On
+// Windows it stops only the CLI, and a process the CLI started could still be
+// installing after the run lock is released. So neither the auto-updater nor
+// the install after a "yes" at login runs an agent CLI there.
+const AgentCLIsStoppable = runtime.GOOS != "windows"
 
 const (
 	// pluginProbeTimeout bounds the `<agent> plugin --help` capability check.
@@ -80,6 +88,21 @@ func runAgentCmd(ctx context.Context, timeout time.Duration, argv []string) (str
 	// A timed-out agent CLI is stopped with its descendants: one left running
 	// would hold the output pipes open and block past the timeout.
 	out, err := process.BackgroundInGroup(cctx, argv)
+	if err != nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
+		return out, &agentCmdTimeoutError{timeout: timeout, err: err}
+	}
+	return out, err
+}
+
+// runAgentCmdInSession is runAgentCmd for the auto-updater, whose caller
+// catches Ctrl+C and cancels ctx. The agent CLI catches no signal (see
+// process.BackgroundInSession), so the run returns to that caller, which sends
+// the command's telemetry before the CLI ends by the signal. runAgentCmd would
+// end the CLI from inside the call.
+func runAgentCmdInSession(ctx context.Context, timeout time.Duration, argv []string) (string, error) {
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	out, err := process.BackgroundInSession(cctx, argv)
 	if err != nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
 		return out, &agentCmdTimeoutError{timeout: timeout, err: err}
 	}
@@ -431,6 +454,18 @@ func InstallPluginForAgent(ctx context.Context, agent *agents.Agent, nativeScope
 // local copy, and the caller decides whether the recorded version still holds
 // and whether to warn.
 func UpdatePluginForAgent(ctx context.Context, agent *agents.Agent, rec PluginRecord) (refreshErr, err error) {
+	return updatePluginForAgent(ctx, agent, rec, runAgentCmd)
+}
+
+// autoUpdatePlugin is UpdatePluginForAgent for the auto-updater: it runs the
+// agent CLI with runAgentCmdInSession.
+func autoUpdatePlugin(ctx context.Context, agent *agents.Agent, rec PluginRecord) (refreshErr, err error) {
+	return updatePluginForAgent(ctx, agent, rec, runAgentCmdInSession)
+}
+
+// updatePluginForAgent is UpdatePluginForAgent with run as the agent CLI
+// runner.
+func updatePluginForAgent(ctx context.Context, agent *agents.Agent, rec PluginRecord, run func(ctx context.Context, timeout time.Duration, argv []string) (string, error)) (refreshErr, err error) {
 	if agent.Plugin == nil {
 		return nil, &BlockedError{Agent: agent.Name, Reason: ReasonNoPlugin}
 	}
@@ -438,8 +473,10 @@ func UpdatePluginForAgent(ctx context.Context, agent *agents.Agent, rec PluginRe
 	if err != nil {
 		return nil, &BlockedError{Agent: agent.Name, Reason: ReasonCLINotOnPath, Detail: err.Error()}
 	}
-	refreshErr = refreshMarketplace(ctx, bin, pluginRefreshArgs(agent, rec))
-	if _, err := runAgentCmd(ctx, pluginCmdTimeout, prepend(bin, pluginUpdateArgs(agent, rec))); err != nil {
+	if args := pluginRefreshArgs(agent, rec); args != nil {
+		_, refreshErr = run(ctx, pluginCmdTimeout, prepend(bin, args))
+	}
+	if _, err := run(ctx, pluginCmdTimeout, prepend(bin, pluginUpdateArgs(agent, rec))); err != nil {
 		return nil, withRefreshError(newBlockedError(agent, ReasonInstallFailed, err), refreshErr)
 	}
 	return refreshErr, nil
