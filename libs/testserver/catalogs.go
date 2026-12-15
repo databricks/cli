@@ -133,9 +133,9 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		delete(s.Catalogs, name)
 		s.moveGrants("catalog", name, updateRequest.NewName)
 		s.moveCatalogChildren(name, updateRequest.NewName)
-		// A database catalog is the UC catalog of its name, so the fake moves it with the
-		// rename, which frees the name it had. Not checked against a real workspace: UC may
-		// instead reject a rename of a MANAGED_ONLINE_CATALOG.
+		// UC lets a user rename a database catalog's UC catalog, and the Database API looks
+		// a database catalog up as the UC catalog of its name, so the database catalog moves
+		// with the rename and frees the name it had.
 		if databaseCatalog, ok := s.DatabaseCatalogs[name]; ok {
 			delete(s.DatabaseCatalogs, name)
 			databaseCatalog.Name = updateRequest.NewName
