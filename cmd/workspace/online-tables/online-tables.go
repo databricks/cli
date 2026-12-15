@@ -40,7 +40,9 @@ Online tables provide lower latency and higher QPS access to data from Delta
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[catalog.OnlineTable](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 

@@ -54,8 +54,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	// Add methods
 	cmd.AddCommand(newAllClusterStatuses())
 	cmd.AddCommand(newClusterStatus())
-	cmd.AddCommand(newInstall())
-	cmd.AddCommand(newUninstall())
+	installCmd := newInstall()
+	root.RegisterGenerateSkeleton[compute.InstallLibraries](installCmd)
+	cmd.AddCommand(installCmd)
+	uninstallCmd := newUninstall()
+	root.RegisterGenerateSkeleton[compute.UninstallLibraries](uninstallCmd)
+	cmd.AddCommand(uninstallCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

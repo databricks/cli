@@ -49,7 +49,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newEnforceCompliance())
+	enforceComplianceCmd := newEnforceCompliance()
+	root.RegisterGenerateSkeleton[jobs.EnforcePolicyComplianceRequest](enforceComplianceCmd)
+	cmd.AddCommand(enforceComplianceCmd)
 	cmd.AddCommand(newGetCompliance())
 	cmd.AddCommand(newListCompliance())
 

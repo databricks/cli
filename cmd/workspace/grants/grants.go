@@ -49,7 +49,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetEffective())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListEffective())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[catalog.UpdatePermissions](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

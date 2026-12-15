@@ -208,7 +208,8 @@ func TestServiceTemplateRendersModularConstructors(t *testing.T) {
 	src := renderWidgets(t, map[string]bool{"widgets": true})
 
 	assert.Contains(t, src, `widgets "github.com/databricks/sdk-go/widgets/v1"`)
-	assert.Contains(t, src, "cmd.AddCommand(newCreate(ctx))\n")
+	assert.Contains(t, src, "createCmd := newCreate(ctx)\n")
+	assert.Contains(t, src, "cmd.AddCommand(createCmd)\n")
 	assert.Contains(t, src, "cmd.AddCommand(newList(ctx))\n")
 	assert.Contains(t, src, "cmd.AddCommand(newGet())\n")
 

@@ -45,16 +45,28 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateIndex())
-	cmd.AddCommand(newDeleteDataVectorIndex())
+	createIndexCmd := newCreateIndex()
+	root.RegisterGenerateSkeleton[vectorsearch.CreateVectorIndexRequest](createIndexCmd)
+	cmd.AddCommand(createIndexCmd)
+	deleteDataVectorIndexCmd := newDeleteDataVectorIndex()
+	root.RegisterGenerateSkeleton[vectorsearch.DeleteDataVectorIndexRequest](deleteDataVectorIndexCmd)
+	cmd.AddCommand(deleteDataVectorIndexCmd)
 	cmd.AddCommand(newDeleteIndex())
 	cmd.AddCommand(newGetIndex())
 	cmd.AddCommand(newListIndexes())
-	cmd.AddCommand(newQueryIndex())
-	cmd.AddCommand(newQueryNextPage())
-	cmd.AddCommand(newScanIndex())
+	queryIndexCmd := newQueryIndex()
+	root.RegisterGenerateSkeleton[vectorsearch.QueryVectorIndexRequest](queryIndexCmd)
+	cmd.AddCommand(queryIndexCmd)
+	queryNextPageCmd := newQueryNextPage()
+	root.RegisterGenerateSkeleton[vectorsearch.QueryVectorIndexNextPageRequest](queryNextPageCmd)
+	cmd.AddCommand(queryNextPageCmd)
+	scanIndexCmd := newScanIndex()
+	root.RegisterGenerateSkeleton[vectorsearch.ScanVectorIndexRequest](scanIndexCmd)
+	cmd.AddCommand(scanIndexCmd)
 	cmd.AddCommand(newSyncIndex())
-	cmd.AddCommand(newUpsertDataVectorIndex())
+	upsertDataVectorIndexCmd := newUpsertDataVectorIndex()
+	root.RegisterGenerateSkeleton[vectorsearch.UpsertDataVectorIndexRequest](upsertDataVectorIndexCmd)
+	cmd.AddCommand(upsertDataVectorIndexCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

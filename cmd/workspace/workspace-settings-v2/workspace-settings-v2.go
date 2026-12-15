@@ -38,7 +38,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	// Add methods
 	cmd.AddCommand(newGetPublicWorkspaceSetting())
 	cmd.AddCommand(newListWorkspaceSettingsMetadata())
-	cmd.AddCommand(newPatchPublicWorkspaceSetting())
+	patchPublicWorkspaceSettingCmd := newPatchPublicWorkspaceSetting()
+	root.RegisterGenerateSkeleton[settingsv2.Setting](patchPublicWorkspaceSettingCmd)
+	cmd.AddCommand(patchPublicWorkspaceSettingCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

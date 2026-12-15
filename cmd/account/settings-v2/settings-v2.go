@@ -40,8 +40,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetPublicAccountUserPreference())
 	cmd.AddCommand(newListAccountSettingsMetadata())
 	cmd.AddCommand(newListAccountUserPreferencesMetadata())
-	cmd.AddCommand(newPatchPublicAccountSetting())
-	cmd.AddCommand(newPatchPublicAccountUserPreference())
+	patchPublicAccountSettingCmd := newPatchPublicAccountSetting()
+	root.RegisterGenerateSkeleton[settingsv2.Setting](patchPublicAccountSettingCmd)
+	cmd.AddCommand(patchPublicAccountSettingCmd)
+	patchPublicAccountUserPreferenceCmd := newPatchPublicAccountUserPreference()
+	root.RegisterGenerateSkeleton[settingsv2.UserPreference](patchPublicAccountUserPreferenceCmd)
+	cmd.AddCommand(patchPublicAccountUserPreferenceCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

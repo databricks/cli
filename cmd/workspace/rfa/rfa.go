@@ -43,9 +43,13 @@ Request for Access enables users to request access for Unity Catalog
 	}
 
 	// Add methods
-	cmd.AddCommand(newBatchCreateAccessRequests())
+	batchCreateAccessRequestsCmd := newBatchCreateAccessRequests()
+	root.RegisterGenerateSkeleton[catalog.BatchCreateAccessRequestsRequest](batchCreateAccessRequestsCmd)
+	cmd.AddCommand(batchCreateAccessRequestsCmd)
 	cmd.AddCommand(newGetAccessRequestDestinations())
-	cmd.AddCommand(newUpdateAccessRequestDestinations())
+	updateAccessRequestDestinationsCmd := newUpdateAccessRequestDestinations()
+	root.RegisterGenerateSkeleton[catalog.AccessRequestDestinations](updateAccessRequestDestinationsCmd)
+	cmd.AddCommand(updateAccessRequestDestinationsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

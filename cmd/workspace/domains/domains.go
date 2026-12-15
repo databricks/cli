@@ -41,11 +41,15 @@ Manage domains for organizing and discovering data assets.`
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateDomain())
+	createDomainCmd := newCreateDomain()
+	root.RegisterGenerateSkeleton[domains.Domain](createDomainCmd)
+	cmd.AddCommand(createDomainCmd)
 	cmd.AddCommand(newDeleteDomain())
 	cmd.AddCommand(newGetDomain())
 	cmd.AddCommand(newListDomains())
-	cmd.AddCommand(newUpdateDomain())
+	updateDomainCmd := newUpdateDomain()
+	root.RegisterGenerateSkeleton[domains.Domain](updateDomainCmd)
+	cmd.AddCommand(updateDomainCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

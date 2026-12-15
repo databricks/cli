@@ -54,15 +54,25 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
-	cmd.AddCommand(newDelete())
-	cmd.AddCommand(newEdit())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[compute.CreateInstancePool](createCmd)
+	cmd.AddCommand(createCmd)
+	deleteCmd := newDelete()
+	root.RegisterGenerateSkeleton[compute.DeleteInstancePool](deleteCmd)
+	cmd.AddCommand(deleteCmd)
+	editCmd := newEdit()
+	root.RegisterGenerateSkeleton[compute.EditInstancePool](editCmd)
+	cmd.AddCommand(editCmd)
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdatePermissions())
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[compute.InstancePoolPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[compute.InstancePoolPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

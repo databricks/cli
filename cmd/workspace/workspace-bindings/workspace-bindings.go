@@ -56,8 +56,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	// Add methods
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetBindings())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdateBindings())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[catalog.UpdateWorkspaceBindings](updateCmd)
+	cmd.AddCommand(updateCmd)
+	updateBindingsCmd := newUpdateBindings()
+	root.RegisterGenerateSkeleton[catalog.UpdateWorkspaceBindingsParameters](updateBindingsCmd)
+	cmd.AddCommand(updateBindingsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

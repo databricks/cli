@@ -44,13 +44,21 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateCredential())
+	createCredentialCmd := newCreateCredential()
+	root.RegisterGenerateSkeleton[catalog.CreateCredentialRequest](createCredentialCmd)
+	cmd.AddCommand(createCredentialCmd)
 	cmd.AddCommand(newDeleteCredential())
-	cmd.AddCommand(newGenerateTemporaryServiceCredential())
+	generateTemporaryServiceCredentialCmd := newGenerateTemporaryServiceCredential()
+	root.RegisterGenerateSkeleton[catalog.GenerateTemporaryServiceCredentialRequest](generateTemporaryServiceCredentialCmd)
+	cmd.AddCommand(generateTemporaryServiceCredentialCmd)
 	cmd.AddCommand(newGetCredential())
 	cmd.AddCommand(newListCredentials())
-	cmd.AddCommand(newUpdateCredential())
-	cmd.AddCommand(newValidateCredential())
+	updateCredentialCmd := newUpdateCredential()
+	root.RegisterGenerateSkeleton[catalog.UpdateCredentialRequest](updateCredentialCmd)
+	cmd.AddCommand(updateCredentialCmd)
+	validateCredentialCmd := newValidateCredential()
+	root.RegisterGenerateSkeleton[catalog.ValidateCredentialRequest](validateCredentialCmd)
+	cmd.AddCommand(validateCredentialCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

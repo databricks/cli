@@ -46,11 +46,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateGenieAgent())
+	createGenieAgentCmd := newCreateGenieAgent()
+	root.RegisterGenerateSkeleton[genieagents.GenieAgent](createGenieAgentCmd)
+	cmd.AddCommand(createGenieAgentCmd)
 	cmd.AddCommand(newDeleteGenieAgent())
 	cmd.AddCommand(newGetGenieAgent())
 	cmd.AddCommand(newListGenieAgents())
-	cmd.AddCommand(newUpdateGenieAgent())
+	updateGenieAgentCmd := newUpdateGenieAgent()
+	root.RegisterGenerateSkeleton[genieagents.GenieAgent](updateGenieAgentCmd)
+	cmd.AddCommand(updateGenieAgentCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

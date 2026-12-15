@@ -47,16 +47,24 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateNetworkConnectivityConfiguration())
-	cmd.AddCommand(newCreatePrivateEndpointRule())
+	createNetworkConnectivityConfigurationCmd := newCreateNetworkConnectivityConfiguration()
+	root.RegisterGenerateSkeleton[settings.CreateNetworkConnectivityConfiguration](createNetworkConnectivityConfigurationCmd)
+	cmd.AddCommand(createNetworkConnectivityConfigurationCmd)
+	createPrivateEndpointRuleCmd := newCreatePrivateEndpointRule()
+	root.RegisterGenerateSkeleton[settings.CreatePrivateEndpointRule](createPrivateEndpointRuleCmd)
+	cmd.AddCommand(createPrivateEndpointRuleCmd)
 	cmd.AddCommand(newDeleteNetworkConnectivityConfiguration())
 	cmd.AddCommand(newDeletePrivateEndpointRule())
 	cmd.AddCommand(newGetNetworkConnectivityConfiguration())
 	cmd.AddCommand(newGetPrivateEndpointRule())
 	cmd.AddCommand(newListNetworkConnectivityConfigurations())
 	cmd.AddCommand(newListPrivateEndpointRules())
-	cmd.AddCommand(newUpdateNetworkConnectivityConfig())
-	cmd.AddCommand(newUpdatePrivateEndpointRule())
+	updateNetworkConnectivityConfigCmd := newUpdateNetworkConnectivityConfig()
+	root.RegisterGenerateSkeleton[settings.NetworkConnectivityConfiguration](updateNetworkConnectivityConfigCmd)
+	cmd.AddCommand(updateNetworkConnectivityConfigCmd)
+	updatePrivateEndpointRuleCmd := newUpdatePrivateEndpointRule()
+	root.RegisterGenerateSkeleton[settings.UpdatePrivateEndpointRule](updatePrivateEndpointRuleCmd)
+	cmd.AddCommand(updatePrivateEndpointRuleCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

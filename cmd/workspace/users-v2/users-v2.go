@@ -48,16 +48,26 @@ User identities recognized by Databricks and represented by email addresses.
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[iam.CreateUserRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newPatch())
-	cmd.AddCommand(newSetPermissions())
-	cmd.AddCommand(newUpdate())
-	cmd.AddCommand(newUpdatePermissions())
+	patchCmd := newPatch()
+	root.RegisterGenerateSkeleton[iam.PatchUserRequest](patchCmd)
+	cmd.AddCommand(patchCmd)
+	setPermissionsCmd := newSetPermissions()
+	root.RegisterGenerateSkeleton[iam.PasswordPermissionsRequest](setPermissionsCmd)
+	cmd.AddCommand(setPermissionsCmd)
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[iam.UpdateUserRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
+	updatePermissionsCmd := newUpdatePermissions()
+	root.RegisterGenerateSkeleton[iam.PasswordPermissionsRequest](updatePermissionsCmd)
+	cmd.AddCommand(updatePermissionsCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

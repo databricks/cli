@@ -51,7 +51,9 @@ The Statement Execution API v2 can be used to execute SQL statements on a SQL
 
 	// Add methods
 	cmd.AddCommand(newCancelStatement())
-	cmd.AddCommand(newExecuteStatement())
+	executeStatementCmd := newExecuteStatement()
+	root.RegisterGenerateSkeleton[statementexecutionv2.ExecuteStatementRequest](executeStatementCmd)
+	cmd.AddCommand(executeStatementCmd)
 	cmd.AddCommand(newGetResultData())
 	cmd.AddCommand(newGetStatementResult())
 

@@ -1,0 +1,31 @@
+
+=== Global logging flags still apply
+
+>>> [CLI] --debug --log-file LOG.skeleton --log-level error --log-format json vector-search-endpoints create-endpoint --generate-skeleton=required
+{
+  "endpoint_type": "",
+  "name": ""
+}
+
+>>> test -s LOG.skeleton
+
+=== Agent attribution does not prevent offline generation
+
+>>> [CLI] --skills-invoked=databricks-core,unknown vector-search-endpoints create-endpoint --generate-skeleton=required
+{
+  "endpoint_type": "",
+  "name": ""
+}
+
+=== The deprecated progress-format flag remains compatible
+
+>>> [CLI] --progress-format json vector-search-endpoints create-endpoint --generate-skeleton=required
+Flag --progress-format has been deprecated, this flag is no longer functional
+{
+  "endpoint_type": "",
+  "name": ""
+}
+
+=== No requests were made
+
+>>> test ! -s [OUTPUT_DIR]/out.requests.txt

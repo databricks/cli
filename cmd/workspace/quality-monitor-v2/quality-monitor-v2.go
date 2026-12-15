@@ -41,11 +41,15 @@ Deprecated: Please use the Data Quality Monitoring API instead (REST:
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateQualityMonitor())
+	createQualityMonitorCmd := newCreateQualityMonitor()
+	root.RegisterGenerateSkeleton[qualitymonitorv2.QualityMonitor](createQualityMonitorCmd)
+	cmd.AddCommand(createQualityMonitorCmd)
 	cmd.AddCommand(newDeleteQualityMonitor())
 	cmd.AddCommand(newGetQualityMonitor())
 	cmd.AddCommand(newListQualityMonitor())
-	cmd.AddCommand(newUpdateQualityMonitor())
+	updateQualityMonitorCmd := newUpdateQualityMonitor()
+	root.RegisterGenerateSkeleton[qualitymonitorv2.QualityMonitor](updateQualityMonitorCmd)
+	cmd.AddCommand(updateQualityMonitorCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

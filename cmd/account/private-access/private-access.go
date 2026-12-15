@@ -35,11 +35,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[provisioning.CreatePrivateAccessSettingsRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
-	cmd.AddCommand(newReplace())
+	replaceCmd := newReplace()
+	root.RegisterGenerateSkeleton[provisioning.PrivateAccessSettings](replaceCmd)
+	cmd.AddCommand(replaceCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

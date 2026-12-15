@@ -41,12 +41,16 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateComputePolicy())
+	createComputePolicyCmd := newCreateComputePolicy()
+	root.RegisterGenerateSkeleton[compute.ComputePolicy](createComputePolicyCmd)
+	cmd.AddCommand(createComputePolicyCmd)
 	cmd.AddCommand(newDeleteComputePolicy())
 	cmd.AddCommand(newGetComputePolicy())
 	cmd.AddCommand(newList())
 	cmd.AddCommand(newListComputePolicies())
-	cmd.AddCommand(newUpdateComputePolicy())
+	updateComputePolicyCmd := newUpdateComputePolicy()
+	root.RegisterGenerateSkeleton[compute.ComputePolicy](updateComputePolicyCmd)
+	cmd.AddCommand(updateComputePolicyCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

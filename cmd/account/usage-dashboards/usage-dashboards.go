@@ -37,7 +37,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreate())
+	createCmd := newCreate()
+	root.RegisterGenerateSkeleton[billing.CreateBillingUsageDashboardRequest](createCmd)
+	cmd.AddCommand(createCmd)
 	cmd.AddCommand(newGet())
 
 	// Apply optional overrides to this command.

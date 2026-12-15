@@ -46,8 +46,12 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCancelPendingClusterEnforcement())
-	cmd.AddCommand(newEnforceCompliance())
+	cancelPendingClusterEnforcementCmd := newCancelPendingClusterEnforcement()
+	root.RegisterGenerateSkeleton[compute.CancelPendingClusterEnforcementRequest](cancelPendingClusterEnforcementCmd)
+	cmd.AddCommand(cancelPendingClusterEnforcementCmd)
+	enforceComplianceCmd := newEnforceCompliance()
+	root.RegisterGenerateSkeleton[compute.EnforceClusterComplianceRequest](enforceComplianceCmd)
+	cmd.AddCommand(enforceComplianceCmd)
 	cmd.AddCommand(newGetCompliance())
 	cmd.AddCommand(newListCompliance())
 

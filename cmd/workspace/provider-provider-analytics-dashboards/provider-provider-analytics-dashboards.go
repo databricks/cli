@@ -38,7 +38,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newCreate())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newGetLatestVersion())
-	cmd.AddCommand(newUpdate())
+	updateCmd := newUpdate()
+	root.RegisterGenerateSkeleton[marketplace.UpdateProviderAnalyticsDashboardRequest](updateCmd)
+	cmd.AddCommand(updateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {

@@ -37,7 +37,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateEndpoint())
+	createEndpointCmd := newCreateEndpoint()
+	root.RegisterGenerateSkeleton[networking.Endpoint](createEndpointCmd)
+	cmd.AddCommand(createEndpointCmd)
 	cmd.AddCommand(newDeleteEndpoint())
 	cmd.AddCommand(newGetEndpoint())
 	cmd.AddCommand(newListEndpoints())

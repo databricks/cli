@@ -36,7 +36,9 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateRestrictedSharingGroup())
+	createRestrictedSharingGroupCmd := newCreateRestrictedSharingGroup()
+	root.RegisterGenerateSkeleton[iam.RestrictedSharingGroup](createRestrictedSharingGroupCmd)
+	cmd.AddCommand(createRestrictedSharingGroupCmd)
 	cmd.AddCommand(newDeleteRestrictedSharingGroup())
 	cmd.AddCommand(newGetRestrictedSharingGroup())
 	cmd.AddCommand(newListRestrictedSharingGroups())

@@ -41,11 +41,15 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	}
 
 	// Add methods
-	cmd.AddCommand(newCreateCustomTemplate())
+	createCustomTemplateCmd := newCreateCustomTemplate()
+	root.RegisterGenerateSkeleton[apps.CustomTemplate](createCustomTemplateCmd)
+	cmd.AddCommand(createCustomTemplateCmd)
 	cmd.AddCommand(newDeleteCustomTemplate())
 	cmd.AddCommand(newGetCustomTemplate())
 	cmd.AddCommand(newListCustomTemplates())
-	cmd.AddCommand(newUpdateCustomTemplate())
+	updateCustomTemplateCmd := newUpdateCustomTemplate()
+	root.RegisterGenerateSkeleton[apps.CustomTemplate](updateCustomTemplateCmd)
+	cmd.AddCommand(updateCustomTemplateCmd)
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
