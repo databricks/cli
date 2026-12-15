@@ -215,3 +215,55 @@ func TestWithLowercaseFeatureNamesCopiesTheSet(t *testing.T) {
 	assert.Equal(t, "main.myschema.other", sent.MaterializedFeatures[1].FeatureName)
 	assert.Equal(t, "main.MySchema.Feat", config.MaterializedFeatures[0].FeatureName)
 }
+
+func TestMaterializationSetExternalTriggerPresenceChanges(t *testing.T) {
+	path, err := structpath.ParsePath(
+		"materialized_features[member='feature_name=main.ns.feat|is_streaming_mode=false'].external_trigger")
+	require.NoError(t, err)
+
+	for _, test := range []struct {
+		name   string
+		old    any
+		new    any
+		remote any
+		action deployplan.ActionType
+		reason string
+	}{
+		{
+			name:   "select external trigger",
+			new:    ml.ExternalTrigger{},
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "replace external trigger",
+			old:    ml.ExternalTrigger{},
+			remote: ml.ExternalTrigger{},
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "restore a managed external trigger removed remotely",
+			old:    ml.ExternalTrigger{},
+			new:    ml.ExternalTrigger{},
+			action: deployplan.Recreate,
+			reason: "immutable",
+		},
+		{
+			name:   "leave an undeclared backend trigger alone",
+			remote: ml.ExternalTrigger{},
+			action: deployplan.Skip,
+			reason: deployplan.ReasonEmpty,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			change := &ChangeDesc{
+				Old: test.old, New: test.new, Remote: test.remote,
+				Action: deployplan.Skip, Reason: deployplan.ReasonEmpty,
+			}
+			require.NoError(t, (&ResourceMaterializationSet{}).OverrideChangeDesc(t.Context(), path, change, nil))
+			assert.Equal(t, test.action, change.Action)
+			assert.Equal(t, test.reason, change.Reason)
+		})
+	}
+}
