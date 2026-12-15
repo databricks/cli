@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
+	"golang.org/x/mod/semver"
 )
 
 const (
@@ -124,6 +125,9 @@ func (u *autoUpdater) run(ctx context.Context) (err error) {
 		return err
 	}
 	defer r.unlock()
+	// The event reports the latest release that the run's own lookup
+	// resolved (see releasesAfter).
+	ctx = skills.WithLatestReleaseMemo(ctx)
 	plan, due, err := r.check(ctx)
 	if !due {
 		return err
@@ -282,6 +286,10 @@ type autoRun struct {
 	unlock func()
 	// attempt is the number of the attempt that check records.
 	attempt int
+	// fromRelease, toRelease and latestRelease are the skills releases the
+	// event reports (see protos.AitoolsAutoInstallEvent), set by check and
+	// update.
+	fromRelease, toRelease, latestRelease string
 }
 
 // autoResult is what the update phase of a run did.
@@ -305,6 +313,9 @@ func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool, err err
 	if ctx.Err() != nil {
 		return GlobalPlan{}, false, errInterrupted
 	}
+	if planErr == nil {
+		r.fromRelease = releaseForTelemetry(plan.SkillsRelease)
+	}
 	started, err := startAttempt(ctx, r.version, r.attempt, r.id, r.now)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
@@ -319,6 +330,7 @@ func (r *autoRun) check(ctx context.Context) (plan GlobalPlan, due bool, err err
 	}
 	if plan.Skip != "" {
 		log.Debugf(ctx, "auto-install: nothing to do: %s", plan.SkipWhy)
+		r.toRelease, r.latestRelease = releasesAfter(ctx, plan.Dir, plan.Skip)
 		r.settle(ctx, plan.Skip)
 		return GlobalPlan{}, false, nil
 	}
@@ -337,6 +349,7 @@ func (r *autoRun) update(ctx context.Context, plan GlobalPlan) error {
 		}
 		return err
 	}
+	r.toRelease, r.latestRelease = releasesAfter(ctx, plan.Dir, result.outcome)
 	if result.unfinished {
 		r.settleUnfinished(ctx, result.outcome)
 	} else {
@@ -487,8 +500,41 @@ func (r *autoRun) report(ctx context.Context, outcome protos.AitoolsAutoInstallO
 			HoldoutArm:    r.arm,
 			Interactive:   r.interactive,
 			ErrorCategory: category,
+			FromRelease:   r.fromRelease,
+			ToRelease:     r.toRelease,
+			LatestRelease: r.latestRelease,
 		},
 	})
+}
+
+// releasesAfter returns the releases that the event of a run that did not
+// fail reports after it: the skills release that the install state in dir
+// records for INSTALLED and UP_TO_DATE, and the skills repo's latest release
+// when the run looked it up and resolved it. It makes no request of its own:
+// the latest release is the one the run's lookup left in the memo of ctx, so
+// a plan that changes nothing, a pin and a failed lookup report none.
+func releasesAfter(ctx context.Context, dir string, outcome protos.AitoolsAutoInstallOutcome) (toRelease, latestRelease string) {
+	if outcome == protos.AitoolsAutoInstallOutcomeInstalled || outcome == protos.AitoolsAutoInstallOutcomeUpToDate {
+		state, err := LoadState(dir)
+		if err != nil {
+			log.Debugf(ctx, "auto-install: could not read the install state: %v", err)
+		} else {
+			toRelease = releaseForTelemetry(RecordedSkillsRelease(state))
+		}
+	}
+	return toRelease, releaseForTelemetry(skills.LatestReleaseLookedUp(ctx))
+}
+
+// releaseForTelemetry returns ref as <major>.<minor>.<patch>, the form of the
+// release fields of the auto-install event, or "" when ref is no release of
+// that form: a branch or commit that DATABRICKS_SKILLS_REF names, a
+// prerelease, or a version with build metadata.
+func releaseForTelemetry(ref string) string {
+	v := "v" + strings.TrimPrefix(ref, "v")
+	if !semver.IsValid(v) || semver.Canonical(v) != v || semver.Prerelease(v) != "" {
+		return ""
+	}
+	return strings.TrimPrefix(v, "v")
 }
 
 func holdoutArm(inHoldout bool) protos.AitoolsHoldoutArm {

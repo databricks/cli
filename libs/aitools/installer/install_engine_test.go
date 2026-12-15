@@ -882,3 +882,38 @@ func TestPlanGlobalUpdatesInstallStateAnUnfinishedInstallDidNotWrite(t *testing.
 	// digest, is not known to be the unfinished install's own either.
 	require.NotNil(t, plan(consent.State{Installing: true}).Installed)
 }
+
+// The release a plan reads is the skills release, as install and update
+// compare it: a global installation with only plugins has none, and the
+// release its state records is the plugins'. The install state of a first
+// install that stopped partway has its release too.
+func TestPlanGlobalReadsTheSkillsRelease(t *testing.T) {
+	home := t.TempDir()
+	isolateAgents(t, "HOME", home, "USERPROFILE", home, "XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
+	plan := func(prior consent.State) GlobalPlan {
+		t.Helper()
+		p, err := PlanGlobal(t.Context(), Deps{}, prior, false)
+		require.NoError(t, err)
+		return p
+	}
+	dir, err := GlobalSkillsDir(t.Context())
+	require.NoError(t, err)
+
+	plugins := map[string]PluginRecord{agents.NameClaudeCode: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Scope: "user", Version: "0.9.0"}}
+	require.NoError(t, SaveState(dir, &InstallState{SchemaVersion: CurrentSchemaVersion, Release: "v0.9.0", Plugins: plugins}))
+	p := plan(consent.State{})
+	require.NotNil(t, p.Installed)
+	assert.Empty(t, p.SkillsRelease, "an installation with only plugins")
+
+	require.NoError(t, SaveState(dir, &InstallState{SchemaVersion: CurrentSchemaVersion, Release: "v0.2.6", Skills: map[string]string{"databricks-sql": "1.0.0"}}))
+	assert.Equal(t, "v0.2.6", plan(consent.State{}).SkillsRelease)
+
+	loaded, err := LoadState(dir)
+	require.NoError(t, err)
+	digest, err := installStateDigest(loaded)
+	require.NoError(t, err)
+	p = plan(consent.State{Installing: true, InstallStateDigest: digest})
+	assert.Nil(t, p.Installed, "the first install is finished, not updated")
+	assert.Equal(t, "v0.2.6", p.SkillsRelease)
+}

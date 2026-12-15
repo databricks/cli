@@ -1770,6 +1770,36 @@ func TestNoAgentsMessageKeepsTheRunsScopeAndMode(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Install one, then re-run 'databricks aitools install --scope=project --skills-only'. To set up an agent that was not detected, name it: databricks aitools install --scope=project --skills-only --agents=<name>")
 }
 
+// An agent found but not usable in this scope is better served by another
+// scope than by --path, so the message does not suggest --path.
+func TestNoAgentsMessageSkipsPathWhenAnAgentIsFound(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installer.InstallInvocation{Scope: installer.ScopeProject})
+	assert.Contains(t, stderr.String(), "Install one, then re-run")
+	assert.NotContains(t, stderr.String(), "--path")
+}
+
+// A --skills value that cannot be printed literally becomes a placeholder in
+// the --path command, which still leaves out --skills-only.
+func TestNoAgentsMessagePathCommandWithUnprintableSkills(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installer.InstallInvocation{Scope: installer.ScopeGlobal, SkillsOnly: true, Skills: "a\x01b", Experimental: true})
+	assert.Contains(t, stderr.String(), "To write the skill files to a directory instead, run: databricks aitools install --experimental --skills=<names> --path=<dir>\n")
+}
+
 // --skills-only detects agents by their config dir, so the message must not
 // blame PATH.
 func TestNoAgentsMessageMatchesTheDetection(t *testing.T) {

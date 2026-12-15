@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
@@ -1553,4 +1554,179 @@ func TestAutoInstallAfterACommandStopsWhenInterrupted(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, state.Attempts)
 	assert.Equal(t, autoInstallTestNow, state.LastAttempt)
+}
+
+// serveReleases serves the skills of every ref: the manifest that manifests
+// names for it, or autoInstallTestManifest, and the file of databricks-test.
+func serveReleases(t *testing.T, manifests map[string]string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ref, path, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+		switch path {
+		case "manifest.json":
+			manifest, ok := manifests[ref]
+			if !ok {
+				manifest = autoInstallTestManifest
+			}
+			_, _ = io.WriteString(w, manifest)
+		case "skills/databricks-test/SKILL.md":
+			_, _ = io.WriteString(w, "---\nname: databricks-test\n---\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// runAutoInstallEvents runs the hook as version and returns the auto-install
+// events it reported.
+func runAutoInstallEvents(t *testing.T, version string) []protos.AitoolsAutoInstallEvent {
+	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", version)
+	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
+	runAutoInstallHook(ctx)
+	return autoInstallEvents(ctx)
+}
+
+// releases returns the outcome and the releases of events.
+func releases(events []protos.AitoolsAutoInstallEvent) [][4]string {
+	var out [][4]string
+	for _, e := range events {
+		out = append(out, [4]string{string(e.Outcome), e.FromRelease, e.ToRelease, e.LatestRelease})
+	}
+	return out
+}
+
+// The event of a run that installs or updates the tools reports the release
+// the machine was on and the one it ended on, as <major>.<minor>.<patch>. A
+// release that DATABRICKS_SKILLS_REF names is no latest release.
+func TestAutoInstallReportsReleases(t *testing.T) {
+	setupAutoInstallHome(t, "")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", serveReleases(t, map[string]string{
+		"v0.2.0": strings.Replace(autoInstallTestManifest, `"version": "1.0.0"`, `"version": "0.9.0"`, 1),
+	}))
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.0")
+	assert.Equal(t, [][4]string{{"INSTALLED", "", "0.2.0", ""}}, releases(runAutoInstallEvents(t, "1.30.0")), "a first install")
+
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.3.0")
+	assert.Equal(t, [][4]string{{"INSTALLED", "0.2.0", "0.3.0", ""}}, releases(runAutoInstallEvents(t, "1.31.0")), "an update")
+	assert.Equal(t, [][4]string{{"UP_TO_DATE", "0.3.0", "0.3.0", ""}}, releases(runAutoInstallEvents(t, "1.32.0")), "up to date")
+}
+
+// A ref that is no release, such as a branch, is reported as no release.
+func TestAutoInstallReportsNoReleaseForABranch(t *testing.T) {
+	setupAutoInstallHome(t, "")
+	assert.Equal(t, [][4]string{{"INSTALLED", "", "", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+}
+
+// A run that tracks the latest release reports it without a second lookup,
+// and reports no latest release when the lookup failed: the release it
+// installed is then a fallback.
+func TestAutoInstallReportsTheLatestReleaseWithOneLookup(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		lookupErr  error
+		wantLatest string
+	}{
+		{name: "the lookup answers", wantLatest: "0.3.0"},
+		{name: "the lookup fails", lookupErr: errors.New("no route to the skills host")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupAutoInstallHome(t, "")
+			t.Setenv("DATABRICKS_SKILLS_REF", "")
+			t.Setenv("DATABRICKS_SKILLS_BASE_URL", serveReleases(t, nil))
+			compat := `{"0.0.0": {"appkit": "0.84.0", "skills": "0.0.1", "use_latest": true, "auto_install": true}}`
+			require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("DATABRICKS_CACHE_DIR"), "compat-manifest.json"), []byte(compat), 0o600))
+			prev := skills.LatestSkillsReleaseRefFn
+			t.Cleanup(func() { skills.LatestSkillsReleaseRefFn = prev })
+			lookups := 0
+			skills.LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
+				lookups++
+				if tc.lookupErr != nil {
+					return "", tc.lookupErr
+				}
+				return "v0.3.0", nil
+			}
+
+			events := runAutoInstallEvents(t, "1.30.0")
+			require.Len(t, events, 1)
+			assert.Equal(t, protos.AitoolsAutoInstallOutcomeInstalled, events[0].Outcome)
+			assert.NotEmpty(t, events[0].ToRelease)
+			assert.Equal(t, tc.wantLatest, events[0].LatestRelease)
+			assert.Equal(t, 1, lookups, "latest-release lookups")
+		})
+	}
+}
+
+// A run that a compatibility pin sends to a release reports no latest
+// release: it did not look the latest one up.
+func TestAutoInstallReportsNoLatestReleaseForACompatibilityPin(t *testing.T) {
+	setupAutoInstallHome(t, "")
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", serveReleases(t, nil))
+	compat := `{"0.0.0": {"appkit": "0.84.0", "skills": "0.3.0", "auto_install": true}}`
+	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("DATABRICKS_CACHE_DIR"), "compat-manifest.json"), []byte(compat), 0o600))
+	prev := skills.LatestSkillsReleaseRefFn
+	t.Cleanup(func() { skills.LatestSkillsReleaseRefFn = prev })
+	skills.LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
+		t.Error("a pinned run looked the latest release up")
+		return "", errors.New("unexpected lookup")
+	}
+
+	assert.Equal(t, [][4]string{{"INSTALLED", "", "0.3.0", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+}
+
+// trackLatestWithoutALookup makes the run track the latest release, and
+// fails the test when it looks that release up.
+func trackLatestWithoutALookup(t *testing.T) {
+	t.Helper()
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	compat := `{"0.0.0": {"appkit": "0.84.0", "skills": "0.0.1", "use_latest": true, "auto_install": true}}`
+	require.NoError(t, os.WriteFile(filepath.Join(os.Getenv("DATABRICKS_CACHE_DIR"), "compat-manifest.json"), []byte(compat), 0o600))
+	prev := skills.LatestSkillsReleaseRefFn
+	t.Cleanup(func() { skills.LatestSkillsReleaseRefFn = prev })
+	skills.LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
+		t.Error("a run that tried no install looked the latest release up")
+		return "", errors.New("unexpected lookup")
+	}
+}
+
+// A run that keeps skills without install state tries no install, so it
+// reports no latest release and makes no lookup for the event.
+func TestAutoInstallReportsNoLatestReleaseWhenItKeepsUntrackedSkills(t *testing.T) {
+	home := setupAutoInstallHome(t, "")
+	trackLatestWithoutALookup(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks", "aitools", "skills", "databricks-mine"), 0o755))
+
+	assert.Equal(t, [][4]string{{"KEPT", "", "", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+}
+
+// A run whose every agent already has the plugin tries no install either.
+func TestAutoInstallReportsNoLatestReleaseWhenEveryAgentHasThePlugin(t *testing.T) {
+	home := setupAutoInstallHome(t, "")
+	trackLatestWithoutALookup(t)
+	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	orig := pluginAlreadyInstalledFn
+	t.Cleanup(func() { pluginAlreadyInstalledFn = orig })
+	pluginAlreadyInstalledFn = func(context.Context, *agents.Agent, string) bool { return true }
+
+	assert.Equal(t, [][4]string{{"UP_TO_DATE", "", "", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+}
+
+// A failed update reports the release the machine was on, and no other.
+func TestAutoInstallReportsTheReleaseBeforeAFailedRun(t *testing.T) {
+	setupAutoInstallHome(t, "")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", serveReleases(t, nil))
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.0")
+	assert.Equal(t, [][4]string{{"INSTALLED", "", "0.2.0", ""}}, releases(runAutoInstallEvents(t, "1.30.0")))
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.3.0")
+	assert.Equal(t, [][4]string{{"FAILED", "0.2.0", "", ""}}, releases(runAutoInstallEvents(t, "1.31.0")))
 }

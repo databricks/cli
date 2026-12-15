@@ -33,6 +33,10 @@ type GlobalPlan struct {
 	// says why.
 	Skip    protos.AitoolsAutoInstallOutcome
 	SkipWhy string
+	// SkillsRelease is the skills release that the install state in Dir
+	// records before the run (see RecordedSkillsRelease), also for a first
+	// install that stopped partway; "" when there is none.
+	SkillsRelease string
 }
 
 // PlanGlobal plans what a run does with the global installation. A first
@@ -46,7 +50,7 @@ func PlanGlobal(ctx context.Context, deps Deps, prior consent.State, plugins boo
 	if err != nil {
 		return GlobalPlan{}, err
 	}
-	p := GlobalPlan{Dir: global.Dir}
+	p := GlobalPlan{Dir: global.Dir, SkillsRelease: global.SkillsRelease}
 	if global.Installed != nil {
 		p.Installed = global.Installed
 		return p, nil
@@ -205,6 +209,9 @@ type globalTools struct {
 	// Untracked is set when skills without install state are on disk that no
 	// unfinished first install left: the user put them there.
 	Untracked bool
+	// SkillsRelease is the skills release that the install state records (see
+	// RecordedSkillsRelease), also for a first install that stopped partway.
+	SkillsRelease string
 }
 
 // findGlobalTools reads the global installation. prior is the stored state,
@@ -222,7 +229,7 @@ func findGlobalTools(ctx context.Context, prior consent.State) (globalTools, err
 	if err != nil {
 		return globalTools{}, err
 	}
-	t := globalTools{Dir: dir, Unfinished: unfinished}
+	t := globalTools{Dir: dir, Unfinished: unfinished, SkillsRelease: RecordedSkillsRelease(existing)}
 	if existing != nil && !unfinished {
 		t.Installed = existing
 		return t, nil

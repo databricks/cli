@@ -169,3 +169,18 @@ func TestClosingNotice(t *testing.T) {
 	assert.Equal(t, "Databricks AI tools were not updated; a later command tries again.", closingNotice(update, true))
 	assert.Equal(t, "Databricks AI tools are up to date.", closingNotice(update, false))
 }
+
+func TestReleaseForTelemetry(t *testing.T) {
+	for _, tc := range []struct{ ref, want string }{
+		{"v0.3.0", "0.3.0"},
+		{"0.3.0", "0.3.0"},
+		{"", ""},
+		{"test-ref", ""},
+		{"main", ""},
+		{"v0.3", ""},
+		{"v1.0.0-rc1", ""},
+		{"v1.0.0+meta", ""},
+	} {
+		assert.Equal(t, tc.want, releaseForTelemetry(tc.ref), tc.ref)
+	}
+}
