@@ -45,6 +45,17 @@ var sigintIgnoredAtStart = signal.Ignored(syscall.SIGINT)
 // gateLookupStarted is what the helper prints when its gate lookup starts.
 const gateLookupStarted = "looking the gate up"
 
+// signalPhaseEnv makes the helper wait for the signal during the first checks
+// of the run, before it takes the lock, instead of during the gate lookup.
+const signalPhaseEnv = "AITOOLS_TEST_SIGNAL_PHASE"
+
+// checksStarted is what the helper prints when it waits during the first
+// checks, and runReturned what it prints once the run returned.
+const (
+	checksStarted = "checking the environment"
+	runReturned   = "the run returned"
+)
+
 func init() {
 	runTestHelper = runAutoInstallSignalHelperProcess
 }
@@ -79,12 +90,25 @@ func runAutoInstallSignalHelper() os.Signal {
 		<-ctx.Done()
 		return false, ctx.Err()
 	}
+	if os.Getenv(signalPhaseEnv) == "checks" {
+		// The first check of the run waits for the signal.
+		rootInUserHome = func(ctx context.Context) bool {
+			fmt.Fprintln(os.Stderr, checksStarted)
+			select {
+			case <-ctx.Done():
+			case <-time.After(10 * time.Second):
+			}
+			return false
+		}
+	}
 	// TestMain has no *testing.T, so t.Context() is unavailable here.
 	//nolint:gocritic
 	ctx := context.Background()
 	ctx = cmdio.InContext(ctx, cmdio.NewTestIO(os.Stdin, io.Discard, os.Stderr))
 	ctx = telemetry.WithNewLogger(ctx)
-	return runAutoInstallHook(ctx)
+	sig := runAutoInstallHook(ctx)
+	fmt.Fprintln(os.Stderr, runReturned)
+	return sig
 }
 
 // runLoginSignalHelper runs a login that asks the question through the root
@@ -180,15 +204,60 @@ func TestAskAtLoginEndsByTheSignal(t *testing.T) {
 	assert.Equal(t, []string{"consent AUTH_LOGIN_QUESTION UNANSWERED UNKNOWN"}, eventKinds(ws.received()))
 }
 
+// A signal during the first checks of the run stops it before it takes the
+// lock, looks the gate up or counts an attempt, and still ends the CLI by that
+// signal once the run returned.
+func TestAutoInstallStopsBeforeTheLockOnASignal(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
+		t.Run(sig.String(), func(t *testing.T) {
+			if (sig == syscall.SIGINT && sigintIgnoredAtStart) || !slices.Contains(process.InterruptSignals(), os.Signal(sig)) {
+				t.Skipf("%v was ignored when the test started", sig)
+			}
+			setupAutoInstallHome(t, "")
+			t.Setenv("TERM", "xterm")
+			helper := exec.Command(os.Args[0])
+			helper.Env = append(os.Environ(), autoInstallSignalHelperEnv+"=1", signalPhaseEnv+"=checks")
+			var stderr lockedBuffer
+			helper.Stderr = &stderr
+			require.NoError(t, helper.Start())
+
+			waitForOutput(t, &stderr, checksStarted)
+			require.NoError(t, helper.Process.Signal(sig))
+
+			waitErr := make(chan error, 1)
+			go func() { waitErr <- helper.Wait() }()
+			select {
+			case err := <-waitErr:
+				exitErr, ok := errors.AsType[*exec.ExitError](err)
+				require.True(t, ok, "the helper exited with %v; it printed:\n%s", err, stderr.String())
+				status := exitErr.Sys().(syscall.WaitStatus)
+				assert.True(t, status.Signaled(), "the helper must end by the signal, got %v", err)
+				assert.Equal(t, sig, status.Signal())
+			case <-time.After(10 * time.Second):
+				_ = helper.Process.Kill()
+				t.Fatal("the signal did not end the helper")
+			}
+			out := stderr.String()
+			assert.Contains(t, out, runReturned, "the run returns before the CLI ends by the signal")
+			assert.NotContains(t, out, gateLookupStarted)
+
+			state, err := consent.Load(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, consent.State{Consented: true, ID: "treatment-machine"}, state, "no attempt and no gate failure")
+		})
+	}
+}
+
 // A signal during the gate lookup ends the CLI by that signal, so that the
 // shell stops the script or loop that ran the command, and only after the
 // version is recorded: the next command does not look the gate up again.
 func TestAutoInstallEndsByTheSignal(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
 		t.Run(sig.String(), func(t *testing.T) {
-			// The helper inherits a SIGHUP ignored at start, as under nohup,
-			// and then rightly leaves it alone.
-			if !slices.Contains(process.InterruptSignals(), os.Signal(sig)) {
+			// The helper inherits a SIGINT or SIGHUP ignored at start (e.g.
+			// under nohup or a backgrounded runner), and then rightly leaves it
+			// alone.
+			if (sig == syscall.SIGINT && sigintIgnoredAtStart) || !slices.Contains(process.InterruptSignals(), os.Signal(sig)) {
 				t.Skipf("%v was ignored when the test started", sig)
 			}
 			setupAutoInstallHome(t, "")

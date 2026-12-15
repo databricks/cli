@@ -1676,13 +1676,7 @@ func TestAutoInstallAfterACommandStopsWhenInterrupted(t *testing.T) {
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	var caught []os.Signal
 	var interrupted atomic.Bool
-	calls := 0
 	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-		calls++
-		if calls == 1 {
-			// The gate lookup.
-			return ctx, func() os.Signal { return nil }
-		}
 		caught = sigs
 		ctx, cancel := context.WithCancel(ctx)
 		// Ctrl+C arrives while the second skill downloads.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
@@ -573,4 +574,26 @@ func TestInstallerRunFinishPreservesNarrowedAgentsAndSkills(t *testing.T) {
 	assert.False(t, s.Installing)
 	assert.Empty(t, s.InstallAgents)
 	assert.Empty(t, s.InstallSkills)
+}
+
+// A context deadline exceeded (e.g. auto-updater timeout) is not a signal: an
+// install that succeeded right as its deadline expired stays succeeded instead
+// of turning into COMMAND_INTERRUPTED and Unfinished=true.
+func TestInstallerRunDoesNotConvertDeadlineExceededToInterrupted(t *testing.T) {
+	ctx := installerTestContext(t)
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	timedOut, cancel := context.WithDeadline(ctx, time.Now().Add(-time.Second))
+	defer cancel()
+	require.ErrorIs(t, timedOut.Err(), context.DeadlineExceeded)
+
+	plan := GlobalPlan{Dir: dir, Plan: skillsPlan()}
+	res, err := plan.FirstInstaller(CallerAuthLogin, fakeSkillsInstall(func(context.Context) error {
+		return nil
+	})).Run(timedOut)
+	require.NoError(t, err)
+	assert.False(t, res.Unfinished)
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.False(t, s.Installing)
 }
