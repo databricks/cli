@@ -18,8 +18,9 @@ else
 fi
 
 # The classic SDK writes a nested query field as file_parent.file_parent_type
-# (makeQueryString in httpclient/request.go), so a request that names the parent so lists
-# its files.
+# (makeQueryString in httpclient/request.go), so a raw request that sets
+# file_parent.file_parent_type and file_parent.parent_id in the query lists the parent's
+# files.
 title "a list that names the parent in the query"
 MSYS_NO_PATHCONV=1 trace $CLI api get "/api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=$PROVIDER_ID" | file_info_ids
 

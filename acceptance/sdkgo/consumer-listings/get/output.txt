@@ -59,7 +59,7 @@
 === a draft
 
 >>> musterr [CLI] consumer-listings get [UUID][4]
-Error: Listing [UUID][4] has been removed by the provider. This operation cannot be performed.
+Error: Resource marketplace.Listing not found: [UUID][4]
 
 === without an ID, the command loads the names for a prompt, which needs a terminal
 

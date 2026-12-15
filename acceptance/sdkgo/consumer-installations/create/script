@@ -3,5 +3,6 @@ trace $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_tax
 title "A personalized listing"
 trace musterr $CLI consumer-installations create $FORECAST_LISTING_ID --catalog-name retail_forecasts
 
+# KD-20: the request body also holds the path parameter listing_id.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-consumer
+trace print_requests.py --get //marketplace-consumer &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

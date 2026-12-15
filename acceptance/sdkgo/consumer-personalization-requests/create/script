@@ -3,5 +3,10 @@ trace $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first
 title "A second request for the same listing"
 trace musterr $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
 
+title "A request whose --json leaves out the required consumer terms"
+trace $CLI consumer-personalization-requests create $FOOT_TRAFFIC_LISTING_ID --json '{"intended_use": "Store planning"}'
+
+# KD-20: the request body also holds the path parameter listing_id.
+# KD-33: the last request's body leaves out the required accepted_consumer_terms.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-consumer
+trace print_requests.py --get //marketplace-consumer &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
