@@ -1,0 +1,57 @@
+
+>>> [CLI] account workspace-assignment list 1234
+[
+  {
+    "permissions": [
+      "USER"
+    ],
+    "principal": {
+      "display_name": "Alice",
+      "principal_id": 5678,
+      "user_name": "alice@example.test"
+    }
+  },
+  {
+    "permissions": [
+      "ADMIN"
+    ],
+    "principal": {
+      "display_name": "admins",
+      "group_name": "admins",
+      "principal_id": 9012
+    }
+  },
+  {
+    "error": "principal is not in the account",
+    "principal": {
+      "principal_id": 3456,
+      "service_principal_name": "app-1"
+    }
+  }
+]
+
+>>> [CLI] account workspace-assignment list 1234 --limit 1
+[
+  {
+    "permissions": [
+      "USER"
+    ],
+    "principal": {
+      "display_name": "Alice",
+      "principal_id": 5678,
+      "user_name": "alice@example.test"
+    }
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/permissionassignments"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/accounts/abc-123/workspaces/1234/permissionassignments"
+}

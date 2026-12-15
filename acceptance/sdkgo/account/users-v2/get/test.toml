@@ -1,0 +1,14 @@
+[[Server]]
+Pattern = "GET /api/2.0/accounts/abc-123/scim/v2/Users/1234"
+Response.Body = '''
+{
+  "id": "1234",
+  "account_id": "abc-123",
+  "userName": "alice@example.test",
+  "displayName": "Alice Example",
+  "name": {"givenName": "Alice", "familyName": "Example"},
+  "emails": [{"value": "alice@example.test", "type": "work", "primary": true}],
+  "roles": [{"value": "account_admin"}],
+  "active": true
+}
+'''

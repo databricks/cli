@@ -1,0 +1,44 @@
+
+>>> [CLI] account private-network-gateways get-private-network-gateway accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1
+{
+  "aws_cloud_connection": {
+    "cross_account_role": {
+      "role_arn": "arn:aws:iam::123456789012:role/gateway"
+    },
+    "gateway_subnets": [
+      {
+        "subnet_id": "subnet-1"
+      }
+    ],
+    "security_group_ids": [
+      "sg-1"
+    ]
+  },
+  "bandwidth_tier_gigabits_per_second": 10,
+  "create_time": "1999-01-02T03:04:05Z",
+  "destinations": [
+    {
+      "destination_type": "DNS_NAME",
+      "value": "db.example.test"
+    }
+  ],
+  "display_name": "gateway",
+  "name": "accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1",
+  "private_dns_resolvers": [
+    {
+      "resolver_type": "IP_ADDRESS",
+      "value": "10.0.0.2"
+    }
+  ],
+  "state": "ESTABLISHED",
+  "traffic_mode": "SPECIFIC_DESTINATIONS",
+  "update_time": "1999-01-02T03:04:06.123Z"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "GET",
+  "path": "/api/networking/v1/accounts/abc-123/network-connectivity-configs/ncc-1/private-network-gateways/gw-1"
+}

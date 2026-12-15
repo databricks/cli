@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.1/accounts/abc-123/budget-policies"
+Response.Body = '''
+{
+  "policies": [
+    {"policy_id": "policy-1", "policy_name": "team-a", "binding_workspace_ids": [1234], "custom_tags": [{"key": "team", "value": "a"}]},
+    {"policy_id": "policy-2", "policy_name": "team-b"}
+  ]
+}
+'''
