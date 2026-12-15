@@ -11,7 +11,8 @@ import (
 )
 
 // grantsTestWorkspace returns a fake workspace with schema main.default and grants on
-// catalog main, on the schema and on table main.default.trips in it.
+// catalog main, on the schema and on tables main.default.trips and main.default.others in
+// it, so a test can check that a sibling's grants stay out.
 func grantsTestWorkspace(t *testing.T) *FakeWorkspace {
 	t.Helper()
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
