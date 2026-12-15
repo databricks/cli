@@ -1,0 +1,100 @@
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+=== first run: Cursor gets its skills, and no agent CLI runs
+
+>>> [CLI] jobs list
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> agent_cli_calls
+(no agent CLI ran)
+
+=== the next version: Codex CLI and GitHub Copilot update their plugin through their CLI, Claude Code's CLI does not run
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 [CLI] jobs list
+Updated Databricks AI tools for Codex CLI, GitHub Copilot. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> agent_cli_calls
+codex plugin marketplace upgrade databricks-agent-skills
+codex plugin add databricks@databricks-agent-skills
+copilot plugin update databricks@databricks-agent-skills
+
+>>> plugin_versions
+{"claude-code":"0.2.9","codex":"test-ref","copilot":"test-ref"}
+
+=== a day later on the same release: every plugin is current, so no agent CLI runs
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 [CLI] jobs list
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"UP_TO_DATE","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> agent_cli_calls
+(no agent CLI ran)
+
+=== a slow plugin update that fails: the progress line ends with what was updated, and the attempt fails
+
+>>> FAKE_PLUGIN_FAIL=copilot FAKE_PLUGIN_SLOW=copilot DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 [CLI] jobs list
+Updating Databricks AI tools for your coding agents...
+Updated Databricks AI tools for Codex CLI. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"FAILED","holdout_arm":"TREATMENT","interactive":false,"error_category":"PLUGIN_INSTALL_FAILED"}}
+
+>>> agent_cli_calls
+codex plugin marketplace upgrade databricks-agent-skills
+codex plugin add databricks@databricks-agent-skills
+copilot plugin update databricks@databricks-agent-skills
+
+>>> plugin_versions
+{"claude-code":"0.2.9","codex":"test-ref","copilot":"0.2.6"}
+
+>>> auto_install_state
+{
+  "last_version": "1.31.0",
+  "attempts": 1,
+  "last_attempt": "[LAST_ATTEMPT]",
+  "last_run": "[LAST_RUN]",
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+=== once the retry wait is over, the next run updates the plugin that failed
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 [CLI] jobs list
+Updated Databricks AI tools for GitHub Copilot. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> agent_cli_calls
+copilot plugin update databricks@databricks-agent-skills
+
+>>> plugin_versions
+{"claude-code":"0.2.9","codex":"test-ref","copilot":"test-ref"}
+
+>>> auto_install_state
+{
+  "last_version": "1.31.0",
+  "last_run": "[LAST_RUN]",
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+=== a plugin removed with Codex CLI is not added back
+
+>>> DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION=1.31.0 [CLI] jobs list
+Updated Databricks AI tools for GitHub Copilot. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> agent_cli_calls
+copilot plugin update databricks@databricks-agent-skills
+
+>>> plugin_versions
+{"claude-code":"0.2.9","codex":"0.2.6","copilot":"test-ref"}

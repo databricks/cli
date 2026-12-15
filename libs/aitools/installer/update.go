@@ -642,21 +642,7 @@ func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpd
 			failed = append(failed, PluginUpdate{Agent: agent.DisplayName, Err: err})
 			continue
 		}
-		// After a failed refresh the update ran from the local copy, so its
-		// version is unknown, unless the record already holds this release: the
-		// local copy can only have moved forward since the refresh that wrote it.
-		// Warn only when the version is cleared, as install does.
-		switch {
-		case version == "":
-			// The latest release could not be resolved, so the record keeps
-			// the version it holds rather than turn unknown, which would read
-			// as a change.
-		case refreshErr == nil || rec.Version == version:
-			rec.Version = version
-		default:
-			warnLocalMarketplaceCopy(ctx, agent, RecordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
-			rec.Version = ""
-		}
+		rec = pluginRecordAfterUpdate(ctx, agent, rec, version, refreshErr)
 		state.Plugins[name] = rec
 		updated = append(updated, PluginUpdate{Agent: agent.DisplayName, Version: rec.Version})
 	}
@@ -668,6 +654,27 @@ func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpd
 		}
 	}
 	return append(updated, failed...), nil
+}
+
+// pluginRecordAfterUpdate returns rec once the update of agent's plugin
+// succeeded, at version, the release that the update records.
+func pluginRecordAfterUpdate(ctx context.Context, agent *agents.Agent, rec PluginRecord, version string, refreshErr error) PluginRecord {
+	// After a failed refresh the update ran from the local copy, so its
+	// version is unknown, unless the record already holds this release: the
+	// local copy can only have moved forward since the refresh that wrote it.
+	// Warn only when the version is cleared, as install does.
+	switch {
+	case version == "":
+		// The latest release could not be resolved, so the record keeps
+		// the version it holds rather than turn unknown, which would read
+		// as a change.
+	case refreshErr == nil || rec.Version == version:
+		rec.Version = version
+	default:
+		warnLocalMarketplaceCopy(ctx, agent, RecordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
+		rec.Version = ""
+	}
+	return rec
 }
 
 // FormatUpdateResult returns a human-readable summary of the update result.
