@@ -72,3 +72,14 @@ acceptance TestAccept/bundle/resources/grants/feature_specs/DMS=
 acceptance TestAccept/bundle/resources/genie_agents/lifecycle/DMS=
 acceptance TestAccept/bundle/resources/genie_agents/detect-change/DMS=
 acceptance TestAccept/bundle/deployment/bind/feature_spec/DMS=/OUTPUT_MODE=plain  # go/cli/dashboard/error/4067, error/4068, same gap on bind/unbind history, added 2026-12-14
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job_apply_policy_default_values_for_each_task.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job_apply_policy_default_values_job_cluster.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job_apply_policy_default_values_task_cluster.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job_pydabs_10_tasks.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job_table_update_trigger.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job_with_depends_on.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=job_with_task.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=pipeline.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=pipeline_allow_duplicate_names.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
+acceptance TestAccept/bundle/invariant/continue_293/DMS=/INPUT_CONFIG=pipeline_apply_policy_default_values.yml.tmpl  # go/cli/dashboard/ticket/82, deployment_id update after upgrade, fix in #8834, added 2026-12-15
