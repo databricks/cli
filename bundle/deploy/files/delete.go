@@ -53,24 +53,35 @@ func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	return nil
 }
 
-// earlierRootDeleteLanded reads the lock back before the root delete is repeated. The root
-// directory holds the lock file, so a delete that landed removed our lock too: a missing lock
-// means it landed. Another run may have taken the lock since, and repeating the delete would
-// remove its files, so a lock that is not ours stops the repeat with an error.
+// earlierRootDeleteLanded reads the lock back before the root delete is repeated. Another run
+// may have taken the lock since, and repeating the delete would remove its files, so a lock that
+// is not ours stops the repeat with an error. The root directory holds the lock file, but a
+// recursive delete is not atomic: it can remove the lock and fail on another child, so a missing
+// lock is a landed delete only once the root is gone too.
 func earlierRootDeleteLanded(ctx context.Context, b *bundle.Bundle) (bool, error) {
 	if b.Locker == nil || !b.Locker.Active {
 		return false, nil
 	}
+	root := b.Config.Workspace.RootPath
 	state, err := b.Locker.GetActiveLockState(ctx)
 	if errors.Is(err, fs.ErrNotExist) {
-		log.Debugf(ctx, "The lock file is gone, so the earlier delete of %s landed", b.Config.Workspace.RootPath)
-		return true, nil
+		_, err := b.WorkspaceClient(ctx).Workspace.GetStatusByPath(ctx, root)
+		if apierr.IsMissing(err) {
+			log.Debugf(ctx, "The earlier delete of %s landed", root)
+			return true, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("not repeating the delete of %s: reading its status: %w", root, err)
+		}
+		// Nobody holds the lock, so the rest of the tree is still ours to delete.
+		log.Debugf(ctx, "The earlier delete of %s removed the lock but not the whole tree", root)
+		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("not repeating the delete of %s: reading the lock: %w", b.Config.Workspace.RootPath, err)
+		return false, fmt.Errorf("not repeating the delete of %s: reading the lock: %w", root, err)
 	}
 	if state.ID != b.Locker.State.ID {
-		return false, fmt.Errorf("not repeating the delete of %s: the deploy lock is now held by %s, acquired at %v", b.Config.Workspace.RootPath, state.User, state.AcquisitionTime)
+		return false, fmt.Errorf("not repeating the delete of %s: the deploy lock is now held by %s, acquired at %v", root, state.User, state.AcquisitionTime)
 	}
 	return false, nil
 }

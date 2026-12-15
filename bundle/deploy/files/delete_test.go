@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,4 +62,54 @@ func TestDeleteStopsWhenAnotherRunTookTheLock(t *testing.T) {
 	require.Error(t, diags.Error())
 	assert.Contains(t, diags.Error().Error(), "the deploy lock is now held by other@example.test")
 	assert.Equal(t, 1, rootDeletes)
+}
+
+// TestDeleteRepeatsWhenOnlyTheLockWasDeleted: a recursive delete is not atomic, so the first
+// attempt removes the lock and fails before the rest of the tree. The tree is still there and
+// nobody holds the lock, so the delete is repeated.
+func TestDeleteRepeatsWhenOnlyTheLockWasDeleted(t *testing.T) {
+	const root = "/Workspace/Users/u@example.test/.bundle/b/default"
+	statePath := path.Join(root, "state")
+	filesPath := path.Join(root, "files")
+	server := testserver.New(t)
+	rootDeletes := 0
+	server.Handle("POST", "/api/2.0/workspace/delete", func(req testserver.Request) any {
+		var body struct {
+			Path      string `json:"path"`
+			Recursive bool   `json:"recursive"`
+		}
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		if !body.Recursive {
+			return req.Workspace.WorkspaceDelete(body.Path, false)
+		}
+		rootDeletes++
+		if rootDeletes == 1 {
+			req.Workspace.WorkspaceDelete(path.Join(statePath, locker.LockFileName), false)
+			return testserver.Response{StatusCode: 500, Body: "internal error"}
+		}
+		return req.Workspace.WorkspaceDelete(body.Path, true)
+	})
+	testserver.AddDefaultHandlers(server)
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	require.NoError(t, w.Workspace.MkdirsByPath(ctx, filesPath))
+	l, err := locker.CreateLocker("u@example.test", statePath, w)
+	require.NoError(t, err)
+	require.NoError(t, l.Lock(ctx, false))
+	b := &bundle.Bundle{
+		BundleRootPath: t.TempDir(),
+		Config: config.Root{
+			Bundle:    config.Bundle{Target: "default"},
+			Workspace: config.Workspace{RootPath: root, StatePath: statePath},
+		},
+		Locker: l,
+	}
+	b.SetWorkpaceClient(w)
+
+	require.NoError(t, bundle.Apply(ctx, b, Delete()).Error())
+	assert.Equal(t, 2, rootDeletes)
+	_, err = w.Workspace.GetStatusByPath(ctx, filesPath)
+	assert.True(t, apierr.IsMissing(err), "%v", err)
 }
