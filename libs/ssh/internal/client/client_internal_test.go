@@ -1293,8 +1293,9 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 
 			opts := ClientOptions{ConnectionName: "my-conn", Folder: tt.folder}
-			err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
 			require.NoError(t, err)
+			assert.True(t, ran)
 
 			require.GreaterOrEqual(t, len(gotArgs), 3)
 			assert.Equal(t, "ssh", gotArgs[0])
@@ -1304,4 +1305,26 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A closed terminal hangs up both the CLI and ssh. When ssh then exits cleanly after the signal
+// canceled ctx, Wait reports ctx's error rather than an exit status, and the session still ran.
+func TestSpawnSSHClientRanWhenWaitReportsTheCanceledContext(t *testing.T) {
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(cmd *exec.Cmd) error {
+		// A real process that exits 0, in place of ssh, so the command gets a ProcessState.
+		cmd.Path = os.Args[0]
+		cmd.Args = []string{os.Args[0], "-test.run=^$"}
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
+		require.NoError(t, cmd.Run())
+		return context.Canceled
+	}
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+
+	ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", ClientOptions{ConnectionName: "my-conn", AdditionalArgs: []string{"true"}})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.True(t, ran)
 }

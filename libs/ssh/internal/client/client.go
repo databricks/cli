@@ -642,8 +642,8 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return runIDE(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	} else {
 		log.Infof(ctx, "Additional SSH arguments: %v", opts.AdditionalArgs)
-		err := spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
-		sessionStarted = sshRan(err)
+		ran, err := spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
+		sessionStarted = ran
 		return err
 	}
 }
@@ -1268,14 +1268,15 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 // spawnSSHClient builds instead of running a real ssh.
 var runSSHClient = (*exec.Cmd).Run
 
-func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
+// spawnSSHClient runs ssh and reports whether it ran, with its error.
+func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) (bool, error) {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
 	optsWithMetadata.ServerMetadata = FormatMetadata(userName, serverPort, clusterID)
 
 	proxyCommand, err := optsWithMetadata.ToProxyCommand()
 	if err != nil {
-		return fmt.Errorf("failed to generate ProxyCommand: %w", err)
+		return false, fmt.Errorf("failed to generate ProxyCommand: %w", err)
 	}
 
 	hostName := opts.SessionIdentifier()
@@ -1308,6 +1309,10 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
 	err = runSSHClient(sshCmd)
+	// A process that ran has a ProcessState even when Wait reports ctx's error instead of the exit
+	// status, which it does when ssh exits cleanly after a signal canceled ctx (a closed terminal
+	// hangs up both). The error alone would then read as ssh never having run.
+	ran := sshCmd.ProcessState != nil || sshRan(err)
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
@@ -1325,7 +1330,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 				"is installed (it provides /usr/sbin/sshd), then check the SSH server job run logs."))
 		}
 	}
-	return err
+	return ran, err
 }
 
 func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, serverPort int, clusterID string, opts ClientOptions) error {
@@ -2108,7 +2113,8 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }
 
-// sshRan reports whether ssh ran. Then its exit status is the session's, even 255: ssh also exits
+// sshRan reports whether ssh ran, judged from its error alone: for a run whose ProcessState can't
+// be seen, as with a test's fake. Then its exit status is the session's, even 255: ssh also exits
 // 255 when a session that ran drops, and that run may hold the user's work.
 // TODO (v.chen): a ProxyCommand failure also exits 255 with no session, so its caller keeps the
 // compute run up until its time limit; have the proxy report whether the tunnel opened.
