@@ -990,7 +990,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
-		return MapDelete(req.Workspace, req.Workspace.ExternalLocations, req.Vars["name"])
+		return req.Workspace.ExternalLocationsDelete(req.Vars["name"])
 	})
 
 	// Connections:

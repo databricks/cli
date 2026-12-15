@@ -265,12 +265,14 @@ func TestMetastoresDeleteOfTheWorkspaceMetastore(t *testing.T) {
 // TestUnityCatalogDeletesDropGrants deletes and recreates each securable that a grant names.
 func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 	tests := []struct {
+		name          string
 		securableType string
 		fullName      string
 		create        func(ctx context.Context, w *databricks.WorkspaceClient) error
 		remove        func(ctx context.Context, w *databricks.WorkspaceClient) error
 	}{
 		{
+			name:          "connection",
 			securableType: "connection",
 			fullName:      "conn",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -282,6 +284,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 			},
 		},
 		{
+			name:          "function",
 			securableType: "function",
 			fullName:      "main.default.f",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -293,6 +296,7 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 			},
 		},
 		{
+			name:          "table",
 			securableType: "table",
 			fullName:      "main.default.t",
 			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
@@ -303,9 +307,46 @@ func TestUnityCatalogDeletesDropGrants(t *testing.T) {
 				return w.Tables.Delete(ctx, catalog.DeleteTableRequest{FullName: "main.default.t"})
 			},
 		},
+		{
+			name:          "volume",
+			securableType: "volume",
+			fullName:      "main.default.v",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: "v", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
+				return err
+			},
+			remove: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.Volumes.Delete(ctx, catalog.DeleteVolumeRequest{Name: "main.default.v"})
+			},
+		},
+		{
+			// The grants API names a registered model as a function.
+			name:          "registered model",
+			securableType: "function",
+			fullName:      "main.default.m",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.RegisteredModels.Create(ctx, catalog.CreateRegisteredModelRequest{Name: "m", CatalogName: "main", SchemaName: "default"})
+				return err
+			},
+			remove: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.RegisteredModels.Delete(ctx, catalog.DeleteRegisteredModelRequest{FullName: "main.default.m"})
+			},
+		},
+		{
+			name:          "external location",
+			securableType: "external_location",
+			fullName:      "loc",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.ExternalLocations.Create(ctx, catalog.CreateExternalLocation{Name: "loc", Url: "s3://bucket/loc", CredentialName: "cred"})
+				return err
+			},
+			remove: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				return w.ExternalLocations.Delete(ctx, catalog.DeleteExternalLocationRequest{Name: "loc"})
+			},
+		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.securableType, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			w := newUCWorkspace(t)
 			ctx := t.Context()
 			require.NoError(t, tt.create(ctx, w))
@@ -413,6 +454,89 @@ func TestConnectionsRenameKeepsGrants(t *testing.T) {
 	grants, err = w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: "connection", FullName: "conn"})
 	require.NoError(t, err)
 	assert.Empty(t, grants)
+}
+
+// TestUnityCatalogRenamesMoveGrants renames each securable that a grant names.
+func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
+	tests := []struct {
+		name          string
+		securableType string
+		oldName       string
+		newName       string
+		create        func(ctx context.Context, w *databricks.WorkspaceClient) error
+		rename        func(ctx context.Context, w *databricks.WorkspaceClient) error
+	}{
+		{
+			name:          "volume",
+			securableType: "volume",
+			oldName:       "main.default.v",
+			newName:       "main.default.w",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: "v", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
+				return err
+			},
+			rename: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.v", NewName: "w"})
+				return err
+			},
+		},
+		{
+			// The grants API names a registered model as a function.
+			name:          "registered model",
+			securableType: "function",
+			oldName:       "main.default.m",
+			newName:       "main.default.n",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.RegisteredModels.Create(ctx, catalog.CreateRegisteredModelRequest{Name: "m", CatalogName: "main", SchemaName: "default"})
+				return err
+			},
+			rename: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.RegisteredModels.Update(ctx, catalog.UpdateRegisteredModelRequest{FullName: "main.default.m", NewName: "n"})
+				return err
+			},
+		},
+		{
+			name:          "registered model through name",
+			securableType: "function",
+			oldName:       "main.default.m",
+			newName:       "main.default.n",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.RegisteredModels.Create(ctx, catalog.CreateRegisteredModelRequest{Name: "m", CatalogName: "main", SchemaName: "default"})
+				return err
+			},
+			rename: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.RegisteredModels.Update(ctx, catalog.UpdateRegisteredModelRequest{FullName: "main.default.m", Name: "n"})
+				return err
+			},
+		},
+		{
+			name:          "external location",
+			securableType: "external_location",
+			oldName:       "loc",
+			newName:       "renamed",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.ExternalLocations.Create(ctx, catalog.CreateExternalLocation{Name: "loc", Url: "s3://bucket/loc", CredentialName: "cred"})
+				return err
+			},
+			rename: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "loc", NewName: "renamed"})
+				return err
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newUCWorkspace(t)
+			require.NoError(t, tt.create(t.Context(), w))
+			grantSelect(t, w, tt.securableType, tt.oldName)
+
+			require.NoError(t, tt.rename(t.Context(), w))
+			grants := securableGrants(t, w, tt.securableType, tt.newName)
+			require.Len(t, grants, 1)
+			assert.Equal(t, "a", grants[0].Principal)
+			assert.Empty(t, securableGrants(t, w, tt.securableType, tt.oldName))
+		})
+	}
 }
 
 func TestTablesExistsUpdateDelete(t *testing.T) {

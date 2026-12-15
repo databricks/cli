@@ -91,11 +91,12 @@ func (s *FakeWorkspace) VolumesDelete(key string) Response {
 	return Response{}
 }
 
-// removeVolume deletes the volume stored under key and the paths below its root. Dropping an
-// external volume keeps its data in cloud storage, which the fake doesn't model: registering the
-// location again starts empty here. The caller must hold the lock.
+// removeVolume deletes the volume stored under key, its grants and the paths below its root.
+// Dropping an external volume keeps its data in cloud storage, which the fake doesn't model:
+// registering the location again starts empty here. The caller must hold the lock.
 func (s *FakeWorkspace) removeVolume(key string) {
 	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
+	delete(s.Grants, grantsKey("volume", s.Volumes[key].FullName))
 	delete(s.Volumes, key)
 }
 
@@ -157,10 +158,12 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	if request.NewName != "" {
 		delete(s.Volumes, fullname)
 		oldRoot := volumeRootPath(existing)
+		oldFullName := existing.FullName
 		// UC lowercases the new name, as on create.
 		existing.Name = strings.ToLower(request.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
 		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
+		s.moveGrants("volume", oldFullName, existing.FullName)
 	}
 
 	existing.UpdatedAt = nowMilli()

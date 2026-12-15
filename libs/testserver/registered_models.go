@@ -107,6 +107,9 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 
 	existing.UpdatedAt = nowMilli()
 	existing = s.moveRegisteredModel(fullName, existing)
+	// The grants API names a model as a function. A rename through new_name or name moves
+	// them, and an update that keeps the name leaves them in place.
+	s.moveGrants("function", fullName, existing.FullName)
 	return Response{
 		Body: existing,
 	}
@@ -146,12 +149,15 @@ func (s *FakeWorkspace) RegisteredModelsGet(req Request, fullName string) Respon
 func (s *FakeWorkspace) RegisteredModelsDelete(fullName string) Response {
 	defer s.LockUnlock()()
 
-	if _, ok := s.RegisteredModels[modelKey(fullName)]; !ok {
+	model, ok := s.RegisteredModels[modelKey(fullName)]
+	if !ok {
 		return registeredModelNotFound(fullName)
 	}
 	delete(s.RegisteredModels, modelKey(fullName))
 	// The model's versions are deleted with it, so a model created later under the same name starts with none.
 	delete(s.RegisteredModelVersions, modelKey(fullName))
+	// So are its grants, which the grants API names as a function's.
+	delete(s.Grants, grantsKey("function", model.FullName))
 	return Response{}
 }
 
