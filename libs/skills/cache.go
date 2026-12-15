@@ -60,8 +60,8 @@ const releaseLayoutCache = "release"
 const pinnedDir = "skills-pinned"
 
 // NewCache returns the skills cache under the CLI's cache folder, beside the
-// other caches of this CLI version (see libs/cache). It is off unless
-// DATABRICKS_SKILLS_PREVIEW is set. DATABRICKS_CACHE_ENABLED=false turns it off,
+// other caches of this CLI version (see libs/cache). It is off when skills are
+// disabled. DATABRICKS_CACHE_ENABLED=false turns it off,
 // as it does for the other caches, and so does a cache folder that cannot be
 // found. A local folder (DATABRICKS_SKILLS_DIR) always turns it off, since its
 // files are not a release. A pinned source (a pinned ref or a custom base URL)

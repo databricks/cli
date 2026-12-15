@@ -148,12 +148,13 @@ func TestWriteGroupHintLeavesOutSkillNameTheInstallerRejects(t *testing.T) {
 		"  databricks skills read alpha\n", buf.String())
 }
 
-// With the preview unset, a non-empty bundled copy must not produce a footer,
+// With skills disabled, a non-empty bundled copy must not produce a footer,
 // even when hints are forced on.
-func TestHintsStayOffWithoutPreviewDespiteBundledCopy(t *testing.T) {
+func TestHintsStayOffWhenSkillsDisabledDespiteBundledCopy(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	t.Cleanup(SetBundledFSForTest(os.DirFS("testdata/release")))
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "")
+	ctx = env.Set(ctx, previewEnv, "0")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
 
 	assert.Nil(t, CommandSkills(ctx, "jobs"))
@@ -264,10 +265,11 @@ func TestCommandSkillsResolvesTheClosestMappedPath(t *testing.T) {
 	}
 }
 
-func TestCommandSkillsWithoutPreviewOrSource(t *testing.T) {
+func TestCommandSkillsWhenDisabledOrWithoutSource(t *testing.T) {
 	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_DIR", "testdata/release")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-	assert.Nil(t, CommandSkills(ctx, "jobs list"), "preview unset")
+	ctx = env.Set(ctx, previewEnv, "0")
+	assert.Nil(t, CommandSkills(ctx, "jobs list"), "skills disabled")
 
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
 	ctx = env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")

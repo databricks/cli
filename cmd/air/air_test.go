@@ -53,7 +53,9 @@ func TestNewGroupsSubcommands(t *testing.T) {
 }
 
 func TestHelpFooterOnlyOnAirCommand(t *testing.T) {
-	cmd := root.NewCommand(t.Context(), Spec)
+	ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_HINTS", "0")
+	cmd := root.NewCommand(ctx, Spec)
+	cmd.SetContext(ctx)
 	var airOut bytes.Buffer
 	cmd.SetOut(&airOut)
 	cmd.HelpFunc()(cmd, nil)
@@ -61,6 +63,7 @@ func TestHelpFooterOnlyOnAirCommand(t *testing.T) {
 	assert.Contains(t, airOut.String(), "databricks air run -h config")
 
 	list := findSubcommand(t, cmd, "list")
+	list.SetContext(ctx)
 	var listOut bytes.Buffer
 	list.SetOut(&listOut)
 	list.HelpFunc()(list, nil)
@@ -127,7 +130,9 @@ func TestRunHelpPointsToAgentSkill(t *testing.T) {
 	// This test does not isolate the host environment, so an exported switch would hide the skill line.
 	ctx := env.Set(t.Context(), "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", "")
 	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "")
+	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "0")
 	run := findSubcommand(t, root.NewCommand(ctx, Spec), "run")
+	run.SetContext(ctx)
 	var out bytes.Buffer
 	run.SetOut(&out)
 	run.HelpFunc()(run, nil)

@@ -20,7 +20,7 @@ func TestEnabled(t *testing.T) {
 		set   bool
 		want  bool
 	}{
-		{name: "unset", want: false},
+		{name: "unset", want: true},
 		{name: "true", set: true, value: "true", want: true},
 		{name: "one", set: true, value: "1", want: true},
 		{name: "false", set: true, value: "false", want: false},
@@ -118,7 +118,7 @@ func TestHintsEnabledOncePerRun(t *testing.T) {
 // stay off whatever the cache says, memo or not.
 func TestHintsEnabledOncePerRunPreviewOff(t *testing.T) {
 	testutil.CleanupEnvironment(t)
-	ctx := t.Context()
+	ctx := env.Set(t.Context(), previewEnv, "0")
 	writeCachedManifest(t, ctx, entryOn, time.Now())
 
 	assert.False(t, HintsEnabled(WithHintsMemo(ctx)))
@@ -136,9 +136,10 @@ func TestHintsEnabled(t *testing.T) {
 	}{
 		{name: "both unset", want: false},
 		{name: "preview off, hints on", preview: "false", hints: "true", hintsSet: true, want: false},
-		{name: "preview unset, hints on", hints: "true", hintsSet: true, want: false},
-		{name: "preview off, entry on", manifest: entryOn, want: false},
-		{name: "preview off, hints on, entry on", hints: "true", hintsSet: true, manifest: entryOn, want: false},
+		{name: "preview unset, hints on", hints: "true", hintsSet: true, want: true},
+		{name: "preview unset, entry on", manifest: entryOn, want: true},
+		{name: "preview off, entry on", preview: "false", manifest: entryOn, want: false},
+		{name: "preview off, hints on, entry on", preview: "false", hints: "true", hintsSet: true, manifest: entryOn, want: false},
 		{name: "preview on, hints unset", preview: "true", want: false},
 		{name: "preview on, hints false", preview: "true", hints: "false", hintsSet: true, want: false},
 		{name: "preview on, hints invalid", preview: "true", hints: "maybe", hintsSet: true, want: false},

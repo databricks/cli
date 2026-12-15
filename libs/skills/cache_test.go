@@ -207,8 +207,8 @@ func newCacheTestCtx(t *testing.T) context.Context {
 	return env.Set(ctx, "DATABRICKS_SKILLS_DIR", "")
 }
 
-func TestNewCacheOffWithoutPreview(t *testing.T) {
-	ctx := env.Set(newCacheTestCtx(t), "DATABRICKS_SKILLS_PREVIEW", "")
+func TestNewCacheOffWhenSkillsDisabled(t *testing.T) {
+	ctx := env.Set(newCacheTestCtx(t), previewEnv, "0")
 	assert.Nil(t, NewCache(ctx), "the feature is off, so nothing is cached")
 }
 

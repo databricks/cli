@@ -73,6 +73,7 @@ func TestQuickstartAgentFeaturesDisabledDropsAitoolsBlock(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	for _, value := range []string{"false", "1"} {
 		ctx := env.Set(cmdio.MockDiscard(t.Context()), skills.AgentFeaturesDisabledEnv, value)
+		ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "0")
 		cmd := &cobra.Command{}
 		buildCommand(ctx, cmd)
 		var out bytes.Buffer
@@ -116,7 +117,7 @@ func TestSkillFlagRegisteredOnlyWhenSkillsEnabled(t *testing.T) {
 		set   bool
 		want  bool
 	}{
-		{name: "unset", want: false},
+		{name: "unset", want: true},
 		{name: "false", set: true, value: "false", want: false},
 		{name: "true", set: true, value: "true", want: true},
 	}
@@ -147,7 +148,7 @@ func TestQuickstartVariantSelectedByEnv(t *testing.T) {
 		set        bool
 		wantSkills bool
 	}{
-		{name: "unset", wantSkills: false},
+		{name: "unset", wantSkills: true},
 		{name: "false", set: true, value: "false", wantSkills: false},
 		{name: "true", set: true, value: "true", wantSkills: true},
 	}

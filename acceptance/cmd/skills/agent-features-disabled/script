@@ -15,4 +15,4 @@ trace env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES $CLI fs --help | contains.py 
 # The agent text drops its aitools block too, so it names no aitools install. It keeps the shared text and the plain blocks.
 trace DATABRICKS_CLI_DISABLE_AGENT_FEATURES=1 CLAUDECODE=1 $CLI quickstart | contains.py "# Databricks Quickstart" "!aitools install" "!install the matching skill" "!databricks skills" "look for a matching command" "## When you get stuck" > LOG.quickstart
 # With the variable unset and the skills preview off, the agent text names the aitools install, so the check above can fail.
-trace env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES -u DATABRICKS_SKILLS_PREVIEW $CLI quickstart | contains.py "databricks aitools install" > LOG.quickstart-unset
+trace env -u DATABRICKS_CLI_DISABLE_AGENT_FEATURES DATABRICKS_SKILLS_PREVIEW=0 $CLI quickstart | contains.py "databricks aitools install" > LOG.quickstart-unset
