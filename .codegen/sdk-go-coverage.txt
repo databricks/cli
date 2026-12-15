@@ -885,11 +885,11 @@ model-registry update-model-version: modular
 model-registry update-model: modular
 model-registry update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/registered-models/{}
 model-registry update-webhook: modular
-model-versions delete: classic-only: positional argument version: request field version has type int in the classic SDK and int64 in sdk-go
+model-versions delete: modular
 model-versions get-by-alias: modular
-model-versions get: classic-only: positional argument version: request field version has type int in the classic SDK and int64 in sdk-go
-model-versions list: classic-only: request field max_results has type int in the classic SDK and int64 in sdk-go
-model-versions update: classic-only: request field run_workspace_id has type int in the classic SDK and int64 in sdk-go
+model-versions get: modular
+model-versions list: modular
+model-versions update: classic-only: path parameter version is version_arg in sdk-go, whose --json also takes a field version, which the classic --json drops
 notification-destinations create: modular
 notification-destinations delete: modular
 notification-destinations get: modular
@@ -1085,10 +1085,10 @@ recipients update: classic-only: path parameter name is name_arg in sdk-go, whos
 redash-config get-config: classic-only: no sdk-go method for GET /api/2.0/redash-v2/config
 registered-models create: modular
 registered-models delete-alias: modular
-registered-models delete: classic-only: the RegisteredModelInfoNameToFullNameMap prompt's list method: request field max_results has type int in the classic SDK and int64 in sdk-go
-registered-models get: classic-only: the RegisteredModelInfoNameToFullNameMap prompt's list method: request field max_results has type int in the classic SDK and int64 in sdk-go
-registered-models list: classic-only: request field max_results has type int in the classic SDK and int64 in sdk-go
-registered-models set-alias: classic-only: positional argument version_num: request field version_num has type int in the classic SDK and int64 in sdk-go
+registered-models delete: modular
+registered-models get: modular
+registered-models list: modular
+registered-models set-alias: modular
 registered-models update: classic-only: path parameter full_name is full_name_arg in sdk-go, whose --json also takes a field full_name, which the classic --json drops
 repos create: classic-only: the override hook in overrides.go has no modular counterpart
 repos delete: classic-only: the override hook in overrides.go has no modular counterpart
@@ -1336,14 +1336,14 @@ volumes read: modular
 volumes update: classic-only: path parameter name is full_name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
 warehouses create-default-warehouse-override: modular
 warehouses create: classic-only: the command waits for a state, which the modular path doesn't do yet
-warehouses delete-default-warehouse-override: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
-warehouses delete: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
+warehouses delete-default-warehouse-override: modular
+warehouses delete: modular
 warehouses edit: classic-only: the command waits for a state, which the modular path doesn't do yet
-warehouses get-default-warehouse-override: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
+warehouses get-default-warehouse-override: modular
 warehouses get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}/permissionLevels
 warehouses get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}
 warehouses get-workspace-warehouse-config: modular
-warehouses get: classic-only: the EndpointInfoNameToIdMap prompt's list method: request field run_as_user_id has type int in the classic SDK and int64 in sdk-go
+warehouses get: modular
 warehouses list-default-warehouse-overrides: modular
 warehouses list: classic-only: the override hook in overrides.go has no modular counterpart
 warehouses set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/warehouses/{}
