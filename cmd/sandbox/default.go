@@ -39,10 +39,7 @@ Example:
 			if err != nil {
 				return err
 			}
-			api, err := newSandboxAPI(w)
-			if err != nil {
-				return err
-			}
+			api := newSandboxAPI(w)
 			entry, err := api.get(ctx, sandboxID)
 			if err != nil {
 				if errors.Is(err, apierr.ErrNotFound) {
