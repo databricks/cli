@@ -20,6 +20,16 @@
   "path": "/api/2.0/custom-llms/[UUID]",
   "body": {
     "custom_llm": {
+      "instructions": "Answer in one word."
+    },
+    "id": "[UUID]"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
       "instructions": "Answer in two sentences."
     },
     "id": "[UUID]",

@@ -12,6 +12,11 @@
   "optimization_state": "CREATED"
 }
 
+=== An update without update_mask
+
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer in one word."}}
+Error: update_mask is required
+
 === update_mask that names a field twice
 
 >>> [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer in two sentences."}, "update_mask": "instructions,instructions"}

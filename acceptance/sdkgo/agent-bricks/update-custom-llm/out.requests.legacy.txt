@@ -19,6 +19,17 @@
   "path": "/api/2.0/custom-llms/[UUID]",
   "body": {
     "custom_llm": {
+      "instructions": "Answer in one word.",
+      "name": ""
+    },
+    "update_mask": ""
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
       "instructions": "Answer in two sentences.",
       "name": ""
     },
