@@ -741,23 +741,23 @@ ip-access-lists update: classic-only: path parameter ip_access_list_id is list_i
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs create: modular
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs get-permission-levels: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs get-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs delete-run: modular
+jobs delete: modular
+jobs export-run: modular
+jobs get-permission-levels: modular
+jobs get-permissions: modular
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs get: modular
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs reset: modular
 jobs run-now: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs set-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs set-permissions: modular
 jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs update-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs update-permissions: modular
+jobs update: modular
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -1092,12 +1092,12 @@ registered-models set-alias: classic-only: path parameter full_name is full_name
 registered-models update: classic-only: path parameter full_name is full_name_arg in sdk-go
 repos create: classic-only: the override hook in overrides.go has no modular counterpart
 repos delete: classic-only: the override hook in overrides.go has no modular counterpart
-repos get-permission-levels: classic-only: the RepoInfoPathToIdMap prompt's name and id aren't string fields of sdk-go's repos/v1.RepoInfo
-repos get-permissions: classic-only: the RepoInfoPathToIdMap prompt's name and id aren't string fields of sdk-go's repos/v1.RepoInfo
+repos get-permission-levels: modular
+repos get-permissions: modular
 repos get: classic-only: the override hook in overrides.go has no modular counterpart
 repos list: classic-only: the override hook in overrides.go has no modular counterpart
-repos set-permissions: classic-only: the RepoInfoPathToIdMap prompt's name and id aren't string fields of sdk-go's repos/v1.RepoInfo
-repos update-permissions: classic-only: the RepoInfoPathToIdMap prompt's name and id aren't string fields of sdk-go's repos/v1.RepoInfo
+repos set-permissions: modular
+repos update-permissions: modular
 repos update: classic-only: the override hook in overrides.go has no modular counterpart
 resource-quotas get-quota: modular
 resource-quotas list-quotas: modular
@@ -1352,14 +1352,14 @@ warehouses start: classic-only: cli.json gives no failure states or poll binding
 warehouses stop: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go
 warehouses update-permissions: modular
-workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace delete: modular
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
 workspace get-permission-levels: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-status: modular
 workspace import: classic-only: the override hook in overrides.go has no modular counterpart
 workspace list: classic-only: the override hook in overrides.go has no modular counterpart
-workspace mkdirs: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace mkdirs: modular
 workspace set-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace update-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace-bindings get-bindings: classic-only: path parameter securable_name is securable_full_name in sdk-go
