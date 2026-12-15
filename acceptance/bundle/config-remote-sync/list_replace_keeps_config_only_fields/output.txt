@@ -1,0 +1,164 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Created jobs.my_job
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Remove the first trigger in the UI
+
+=== Sync removes the first trigger and keeps the others' conditions as the file writes them
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.jobs.my_job": {
+      "triggers": "replace"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -18,8 +18,4 @@
+         - table_update:
+             table_names:
+-              - main.default.first
+-            condition: ${var.condition}
+-        - table_update:
+-            table_names:
+               - main.default.second
+             condition: ALL_UPDATED
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+=== Add a trigger in the UI
+
+=== Sync adds it without the condition the Jobs API does not return
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.jobs.my_job": {
+      "triggers": "replace"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -24,2 +24,5 @@
+               - main.default.third
+             condition: ${var.condition}
++        - table_update:
++            table_names:
++              - main.default.fourth
+
+=== Deploy and plan again
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+=== Add a trigger before an existing one in the UI
+
+=== Sync adds it before that trigger and keeps the others' conditions
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "success",
+  "skippedChanges": null,
+  "changes": {
+    "resources.jobs.my_job": {
+      "triggers": "replace"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -22,4 +22,7 @@
+         - table_update:
+             table_names:
++              - main.default.fifth
++        - table_update:
++            table_names:
+               - main.default.third
+             condition: ${var.condition}
+
+>>> cat databricks.yml
+bundle:
+  name: test-bundle-[UNIQUE_NAME]
+
+variables:
+  condition:
+    default: ALL_UPDATED
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+      # The Jobs API does not return table_update.condition, so replacing the list would drop
+      # it from every trigger: config-remote-sync edits the triggers one by one instead.
+      triggers:
+        - table_update:
+            table_names:
+              - main.default.second
+            condition: ALL_UPDATED
+        - table_update:
+            table_names:
+              - main.default.fifth
+        - table_update:
+            table_names:
+              - main.default.third
+            condition: ${var.condition}
+        - table_update:
+            table_names:
+              - main.default.fourth
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated jobs.my_job
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+=== Remove a trigger and change another one's table in the UI
+
+=== A trigger has no name, so which one was removed cannot be told and the list is left whole
+
+>>> jq {status, skippedChanges, changes: (.changes | map_values(map_values(.operation)))} tmp.json
+{
+  "status": "partial",
+  "skippedChanges": [
+    {
+      "resourceKey": "resources.jobs.my_job",
+      "reason": "config_only_fields"
+    }
+  ],
+  "changes": {
+    "resources.jobs.my_job": {
+      "triggers": "skip"
+    }
+  }
+}
+
+>>> diff.py databricks.yml.backup databricks.yml
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.my_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted

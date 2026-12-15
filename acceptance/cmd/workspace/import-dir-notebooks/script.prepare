@@ -1,0 +1,11 @@
+# export_info_fields: get-status with return_export_info=true, projected to the object type and the
+# format a notebook was imported in.
+export_info_fields() {
+    jq -c '{object_type, repos_export_format}'
+}
+
+# list_self_fields PATH: workspace list -o json of a file, projected to whether the one entry is the
+# file itself, its type, and whether modified_at is set (after 1970).
+list_self_fields() {
+    jq -c --arg p "$1" '.[] | {is_requested_path: (.path == $p), object_type, modified_after_1970: (.modified_at > 0)}'
+}

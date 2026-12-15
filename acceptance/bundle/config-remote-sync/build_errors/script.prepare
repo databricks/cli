@@ -1,5 +1,5 @@
-# sync_result keeps the status and changes of the JSON output; the files it lists are
-# what the diff below shows.
+# sync_result keeps the status, skipped changes and changes of the JSON output; the files it
+# lists are what the diff below shows.
 sync_result() {
-    jq '{status, changes}'
+    jq '{status, skippedChanges, changes}'
 }

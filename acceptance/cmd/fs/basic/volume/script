@@ -9,6 +9,14 @@ $CLI volumes create main default "${VOLUME_NAME}" MANAGED > LOG.volume
 
 fs_basic dbfs:/Volumes/main/default/${VOLUME_NAME}
 
+title "rm --recursive of parents that an upload created implicitly"
+# A Files API upload creates missing parents without fs mkdir. On GCS-backed Volumes
+# these parents have no object of their own and vanish with their last file.
+MSYS_NO_PATHCONV=1 $CLI api put "/api/2.0/fs/files/Volumes/main/default/${VOLUME_NAME}/deep/x/y/file.txt" --json '"content"' > LOG.put
+trace $CLI fs ls dbfs:/Volumes/main/default/${VOLUME_NAME}/deep/x/y
+trace $CLI fs rm dbfs:/Volumes/main/default/${VOLUME_NAME}/deep --recursive
+musterr trace $CLI fs ls dbfs:/Volumes/main/default/${VOLUME_NAME}/deep
+
 title "cleanup"
 trace $CLI volumes delete "main.default.${VOLUME_NAME}"
 trap - EXIT

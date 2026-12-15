@@ -49,7 +49,7 @@ func TestDiff(t *testing.T) {
 	// New files are put
 	files, err := fileSet.Files()
 	assert.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Len(t, change.put, 2)
@@ -64,7 +64,7 @@ func TestDiff(t *testing.T) {
 	assert.NoError(t, err)
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 
 	assert.Empty(t, change.delete)
@@ -79,7 +79,7 @@ func TestDiff(t *testing.T) {
 	assert.NoError(t, err)
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Len(t, change.delete, 1)
 	assert.Empty(t, change.put)
@@ -115,7 +115,7 @@ func TestSymlinkDiff(t *testing.T) {
 
 	files, err := fileSet.Files()
 	assert.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Len(t, change.put, 1)
 }
@@ -143,7 +143,7 @@ func TestFolderDiff(t *testing.T) {
 
 	files, err := fileSet.Files()
 	assert.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Empty(t, change.rmdir)
@@ -155,7 +155,7 @@ func TestFolderDiff(t *testing.T) {
 	f1.Remove(t)
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Len(t, change.delete, 1)
 	assert.Len(t, change.rmdir, 1)
@@ -187,7 +187,7 @@ func TestPythonNotebookDiff(t *testing.T) {
 	files, err := fileSet.Files()
 	assert.NoError(t, err)
 	foo.Overwrite(t, "# Databricks notebook source\nprint(\"abc\")")
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Len(t, change.put, 1)
@@ -201,7 +201,7 @@ func TestPythonNotebookDiff(t *testing.T) {
 	foo.Overwrite(t, "print(\"abc\")")
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Len(t, change.delete, 1)
 	assert.Len(t, change.put, 1)
@@ -215,7 +215,7 @@ func TestPythonNotebookDiff(t *testing.T) {
 	foo.Overwrite(t, "# Databricks notebook source\nprint(\"def\")")
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Len(t, change.delete, 1)
 	assert.Len(t, change.put, 1)
@@ -230,7 +230,7 @@ func TestPythonNotebookDiff(t *testing.T) {
 	assert.NoError(t, err)
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Len(t, change.delete, 1)
 	assert.Empty(t, change.put)
@@ -264,7 +264,7 @@ func TestBrokenJupyterNotebookDiff(t *testing.T) {
 	foo.Overwrite(t, validNotebook)
 	files, err := fileSet.Files()
 	require.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Equal(t, []string{"foo.ipynb"}, change.put)
@@ -274,7 +274,7 @@ func TestBrokenJupyterNotebookDiff(t *testing.T) {
 	foo.Overwrite(t, brokenNotebook)
 	files, err = fileSet.Files()
 	require.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Empty(t, change.put)
@@ -285,7 +285,7 @@ func TestBrokenJupyterNotebookDiff(t *testing.T) {
 	foo.Overwrite(t, validNotebook)
 	files, err = fileSet.Files()
 	require.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Equal(t, []string{"foo.ipynb"}, change.put)
@@ -296,7 +296,7 @@ func TestBrokenJupyterNotebookDiff(t *testing.T) {
 	bar.Overwrite(t, brokenNotebook)
 	files, err = fileSet.Files()
 	require.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Empty(t, change.put)
@@ -306,7 +306,7 @@ func TestBrokenJupyterNotebookDiff(t *testing.T) {
 	files, err = fileSet.Files()
 	require.NoError(t, err)
 	foo.Remove(t)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"foo"}, change.delete)
 	assert.Empty(t, change.put)
@@ -336,7 +336,7 @@ func TestBrokenNotebookRepairedWithOlderMtime(t *testing.T) {
 	syncDiff := func() diff {
 		files, err := fileSet.Files()
 		require.NoError(t, err)
-		change, err := state.diff(ctx, files)
+		change, err := state.diff(ctx, files, nil)
 		require.NoError(t, err)
 		return change
 	}
@@ -383,7 +383,7 @@ func TestUnreadableNotebookRepairedAsScript(t *testing.T) {
 	require.NoError(t, os.Chtimes(path, uploaded, uploaded))
 	files, err := fileSet.Files()
 	require.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"foo.py"}, change.put)
 	assert.Equal(t, map[string]string{"foo.py": "foo"}, state.LocalToRemoteNames)
@@ -392,7 +392,7 @@ func TestUnreadableNotebookRepairedAsScript(t *testing.T) {
 	require.NoError(t, os.Chmod(path, 0))
 	files, err = fileSet.Files()
 	require.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.True(t, change.IsEmpty())
 	assert.Equal(t, map[string]string{"foo.py": "foo"}, state.LocalToRemoteNames)
@@ -404,7 +404,7 @@ func TestUnreadableNotebookRepairedAsScript(t *testing.T) {
 	require.NoError(t, os.Chtimes(path, uploaded, uploaded))
 	files, err = fileSet.Files()
 	require.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"foo"}, change.delete)
 	assert.Equal(t, []string{"foo.py"}, change.put)
@@ -432,7 +432,7 @@ func TestErrorWhenIdenticalRemoteName(t *testing.T) {
 	defer vanillaFoo.Close(t)
 	files, err := fileSet.Files()
 	assert.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Len(t, change.put, 2)
@@ -443,7 +443,7 @@ func TestErrorWhenIdenticalRemoteName(t *testing.T) {
 	pythonFoo.Overwrite(t, "# Databricks notebook source\nprint(\"def\")")
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.ErrorContains(t, err, "both foo and foo.py point to the same remote file location foo. Please remove one of them from your local project")
 }
 
@@ -468,7 +468,7 @@ func TestNoErrorRenameWithIdenticalRemoteName(t *testing.T) {
 	pythonFoo.Overwrite(t, "# Databricks notebook source\n")
 	files, err := fileSet.Files()
 	assert.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, change.delete)
 	assert.Len(t, change.put, 1)
@@ -480,7 +480,7 @@ func TestNoErrorRenameWithIdenticalRemoteName(t *testing.T) {
 	sqlFoo.Overwrite(t, "-- Databricks notebook source\n")
 	files, err = fileSet.Files()
 	assert.NoError(t, err)
-	change, err = state.diff(ctx, files)
+	change, err = state.diff(ctx, files, nil)
 	assert.NoError(t, err)
 	assert.Len(t, change.delete, 1)
 	assert.Len(t, change.put, 1)
@@ -594,15 +594,15 @@ func TestDiffKeepsProtectedPaths(t *testing.T) {
 			LocalToRemoteNames: map[string]string{"state/deploy.lock": "state/deploy.lock", "deploy.lock.py": "deploy.lock"},
 			RemoteToLocalNames: map[string]string{"state/deploy.lock": "state/deploy.lock", "deploy.lock": "deploy.lock.py"},
 		},
-		protected: []string{"state/deploy.lock", "deploy.lock"},
 	}
+	protected := []string{"state/deploy.lock", "deploy.lock"}
 
 	other := testfile.CreateFile(t, filepath.Join(projectDir, "hello.txt"))
 	defer other.Close(t)
 
 	files, err := fileSet.Files()
 	require.NoError(t, err)
-	change, err := state.diff(ctx, files)
+	change, err := state.diff(ctx, files, protected)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"hello.txt"}, change.put)
 	assert.Empty(t, change.delete)
@@ -623,15 +623,15 @@ func TestDiffDoesNotUploadUnreadableNotebookToProtectedPath(t *testing.T) {
 			LocalToRemoteNames: map[string]string{"deploy.lock.ipynb": "deploy.lock"},
 			RemoteToLocalNames: map[string]string{"deploy.lock": "deploy.lock.ipynb"},
 		},
-		protected: []string{"deploy.lock"},
 	}
+	protected := []string{"deploy.lock"}
 	nb := testfile.CreateFile(t, filepath.Join(projectDir, "deploy.lock.ipynb"))
 	nb.Overwrite(t, "{not json")
 	defer nb.Close(t)
 
 	files, err := fileSet.Files()
 	require.NoError(t, err)
-	change, err := state.diff(ctx, withoutProtected(files, state.protected))
+	change, err := state.diff(ctx, withoutProtected(files, protected), protected)
 	require.NoError(t, err)
 	assert.Empty(t, change.put)
 	assert.Empty(t, change.delete)

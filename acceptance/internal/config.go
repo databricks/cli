@@ -58,7 +58,8 @@ type TestConfig struct {
 	CloudSlow *bool
 
 	// Whether to run this test when Litebox serves DMS and the workspace API.
-	// If absent, it follows Cloud: Litebox runs the tests that run against a real workspace.
+	// If absent, it follows Cloud: Litebox runs the tests that run against a real workspace,
+	// except IsServicePrincipal ones, since Litebox has one fixed user identity.
 	Litebox *bool
 
 	// If set, current user will be set to a service principal-like UUID instead of email (default is false)

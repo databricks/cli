@@ -12,9 +12,11 @@ A test can *additionally* opt into running against a real workspace by setting `
 - `Cloud` is inherited from parent `test.toml` files, so a whole subtree can be opted in at once. The root `acceptance/test.toml` defaults it to `Cloud = false`, i.e. local only.
 - Each test's effective settings are visible in its generated `out.test.toml`.
 
-The cloud run is keyed off `CLOUD_ENV`; see `getSkipReason` in `acceptance/acceptance_test.go` for the exact gating. What skips a test *locally* is a different set of settings entirely: `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found; an unset `Litebox` then follows `Cloud`, so Litebox runs the tests that also run on a real workspace), and `DATABRICKS_TEST_SELECT_CHANGED` (used by cloud PR runs to cover only the tests the branch touches).
+The cloud run is keyed off `CLOUD_ENV`; see `getSkipReason` in `acceptance/acceptance_test.go` for the exact gating. What skips a test *locally* is a different set of settings entirely: `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found; an unset `Litebox` then follows `Cloud` and skips `IsServicePrincipal = true` tests, so Litebox runs the tests that also run on a real workspace), and `DATABRICKS_TEST_SELECT_CHANGED` (used by cloud PR runs to cover only the tests the branch touches).
 
 To run tests against a real workspace: `deco env run -i -n aws-prod-ucws -- <go test command>` (requires the `deco` tool and access to a test env).
+
+On a pull request, the cloud run covers only the tests the branch changed or names (next section). When that leaves it nothing to run, it is not started and the `Integration Tests` check passes right away. `tools/testmask` decides: the run starts if the branch changes a test enabled for cloud or an invariant config, names tests, or changes what the run itself goes through (`.github/workflows/push.yml`, `Taskfile.yml`, `tools/testrunner`, Go code under `acceptance/` outside the tests).
 
 ### Running named tests on a PR
 
@@ -62,6 +64,18 @@ The complete set of shell helpers (the above plus `withdir`, `git-repo-init`, `u
 Any file starting with "LOG" will be logged to test log (visible with go test -v).
 
 See [selftest](./selftest) for more examples.
+
+## Terminal (PTY) tests
+
+Use `ptytest` when the output depends on what is on screen: prompts, pickers, consent cards, Ctrl-C and Esc, or a program that behaves differently on a terminal. Use a plain `$CLI ...` line when stdout is enough.
+
+- How to write and change these tests, design, principles and flags: [internal/ptytest/README.md](./internal/ptytest/README.md). Tape grammar: [libs/termemu/tape/doc.go](../libs/termemu/tape/doc.go).
+
+Harness behavior:
+
+- Replacements apply to the output after the run, as for every test. ptytest prints the screen as the program drew it, so a `wait` matches the raw value and the golden shows its placeholder. Distinct values are numbered in order of first appearance across `output.txt`. A machine-specific value that crosses a row break is not replaced, so give the terminal enough columns with `Env.PTYTEST_SIZE` in `test.toml` or `--size`.
+- A test that needs a terminal sets `GOOS.windows = false` in `test.toml`, which `getSkipReason` honors on Windows. `-forcerun` bypasses it.
+- Under `-inprocess`, a script that runs `ptytest` is skipped with a reason (`inprocessSkipReason` in `acceptance/acceptance_test.go`). The in-process CLI has no terminal, and `$CLI` is `callserver.py` in that mode, a stand-in rather than the binary. `-forcerun` runs it anyway.
 
 ## Benchmarks
 

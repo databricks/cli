@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"net/http"
@@ -32,8 +33,10 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testdiff"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 	"golang.org/x/sync/errgroup"
@@ -41,6 +44,7 @@ import (
 
 var (
 	KeepTmp          bool
+	Replay           bool
 	NoRepl           bool
 	VerboseTest      bool = os.Getenv("VERBOSE_TEST") != ""
 	Tail             bool
@@ -49,6 +53,7 @@ var (
 	LogConfig        bool
 	UseVersion       string
 	CLIPath          string
+	WheelPath        string
 	WorkspaceTmpDir  bool
 	WorkspaceTmpRoot string
 	OnlyOutTestToml  bool
@@ -74,6 +79,7 @@ var benchmarkMode = os.Getenv("BENCHMARK_PARAMS") != ""
 func init() {
 	flag.BoolVar(&InprocessMode, "inprocess", false, "Run CLI in the same process as test (for debugging)")
 	flag.BoolVar(&KeepTmp, "keeptmp", false, "Do not delete TMP directory after run")
+	flag.BoolVar(&Replay, "replay", false, "Write an animated replay of each ptytest run under acceptance/build/ptytest")
 	flag.BoolVar(&NoRepl, "norepl", false, "Do not apply any replacements (for debugging)")
 	flag.BoolVar(&Tail, "tail", false, "Log output of script in real time. Use with -v to see the logs: -tail -v")
 	flag.BoolVar(&Forcerun, "forcerun", false, "Force running the specified tests, ignore all reasons to skip")
@@ -81,6 +87,7 @@ func init() {
 	flag.BoolVar(&LogConfig, "logconfig", false, "Log merged for each test case")
 	flag.StringVar(&UseVersion, "useversion", "", "Download previously released version of CLI and use it to run the tests")
 	flag.StringVar(&CLIPath, "clipath", "", "Use the CLI binary at this path instead of building from source (e.g. a CLI built from main for regression comparison)")
+	flag.StringVar(&WheelPath, "wheelpath", "", "Use the databricks-bundles wheel at this path instead of building it from python/ (e.g. a wheel built from main for regression comparison)")
 
 	// DABs in the workspace runs on the workspace file system. This flags does the same for acceptance tests
 	// to simulate an identical environment.
@@ -165,17 +172,13 @@ func TestInprocessMode(t *testing.T) {
 		t.Skip("Already tested by TestAccept")
 	}
 	if os.Getenv("CLOUD_ENV") != "" {
-		t.Skip("No need to run this as integration test.")
+		t.Skip("No need to run this as a cloud test.")
 	}
 	if os.Getenv(selection.EnvVar) != "" {
 		// The two selftests below only run if this branch changed them, so the
 		// assertions on the returned count do not hold under test selection.
 		t.Skip("Disabled via " + selection.EnvVar)
 	}
-
-	// Uncomment to load  ~/.databricks/debug-env.json to debug integration tests
-	// testutil.LoadDebugEnvIfRunFromIDE(t, "workspace")
-	// Run the "deco env flip workspace" command to configure a workspace.
 
 	// Keep this to a single cheap test: it only needs to catch in-process mode
 	// rotting, and every testAccept call redoes the whole setup. This used to run
@@ -239,7 +242,7 @@ func requirePrerequisites(t *testing.T) bool {
 
 // selectedTests, when non-empty, limits the run to those test directories.
 // skipToolBuilds skips building the tools that the selected tests do not use
-// (the databricks-bundles wheel, yamlfmt) and the agent CLI stand-ins. Tests
+// (the databricks-bundles wheel, yamlfmt, ptytest) and the agent CLI stand-ins. Tests
 // under acceptance/cmd/aitools then stop at script.prepare, so it must stay
 // false for a full run.
 func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipToolBuilds bool) int {
@@ -356,9 +359,13 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 			fakeAgentDir, err = buildFakeAgentCLIs(buildDir)
 			return err
 		})
+		// ptytest drives the programs of the terminal tests (see acceptance/README.md).
+		setup.Go(func() error {
+			return buildPtytest(buildDir)
+		})
 	}
 
-	vendoredPyPackages, err := filepath.Abs("../libs/vendored_py_packages")
+	vendoredPyPackages, err := filepath.Abs(filepath.Join("..", vendoredPyPackagesDir))
 	require.NoError(t, err)
 	t.Setenv("VENDORED_PY_PACKAGES", vendoredPyPackages)
 	repls.SetPath(vendoredPyPackages, "[VENDORED_PY_PACKAGES]")
@@ -367,8 +374,14 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 	t.Setenv("UV_FIND_LINKS", vendoredPyPackages)
 	t.Setenv("UV_OFFLINE", "true")
 
+	// A prebuilt wheel (e.g. built from main) replaces the one built from python/ on this
+	// branch, as -clipath does for the CLI.
 	wheelPath := ""
-	if !skipToolBuilds {
+	if WheelPath != "" {
+		// Scripts read the path in the temporary directory of their test.
+		wheelPath, err = filepath.Abs(WheelPath)
+		require.NoError(t, err)
+	} else if !skipToolBuilds {
 		wheelPath = buildDatabricksBundlesWheel(t, buildDir)
 	}
 	if wheelPath != "" {
@@ -464,6 +477,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		// Make helper scripts available
 		filepath.Join(cwd, "bin"),
 
+		// Make ptytest available. The directory is absent when the tools were not built, which PATH ignores.
+		filepath.Join(buildDir, "ptytest"),
+
 		// Make <ROOT>/tools/ available (e.g. yamlfmt)
 		filepath.Join(cwd, "..", "tools"),
 
@@ -543,7 +559,6 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		repls.Repls = append(repls.Repls, testdiff.Replacement{Old: regexp.MustCompile(" runtime/" + regexp.QuoteMeta(v)), New: ""})
 	}
 
-	// Matches defaultSparkVersion in ../integration/bundle/helpers_test.go
 	t.Setenv("DEFAULT_SPARK_VERSION", "13.3.x-snapshot-scala2.12")
 
 	nodeTypeID := getNodeTypeID(cloudEnv)
@@ -666,6 +681,9 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 			}
 
 			skipReason := getSkipReason(&config, configPath, namedTests.Exact(dir), liteboxConfigured)
+			if skipReason == "" && inprocessMode && !Forcerun {
+				skipReason = inprocessSkipReason(dir)
+			}
 			if skipReason != "" {
 				skippedDirs += 1
 				t.Skip(skipReason)
@@ -714,18 +732,30 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 				}
 				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL)
 			} else {
-				// The variants that will run, so a plain variant is left out on Litebox only when
-				// its DMS=true sibling really runs in its place.
+				// Under selection.EnvVar, an invariant dir re-enabled by a
+				// specific config change runs only its matching variants.
+				variantSelected := func(envset []string) bool {
+					return !selectChanged || isSelectedVariant(changedTests, namedTests, dir, envset)
+				}
+				// variantSkipReason holds every per-variant gate, so that the variants the loop
+				// below runs and the ones the Litebox check counts as running are the same set.
+				variantSkipReason := func(envset []string) string {
+					if !variantSelected(envset) {
+						return "Not selected by " + selection.EnvVar
+					}
+					if reason := subset.skipReason(dir, envset); reason != "" {
+						return reason
+					}
+					return envFilterSkipReason(buildTestEnv(config.Env, envset), envFilters)
+				}
+				// A plain variant is left out on Litebox only when its DMS=true sibling really
+				// runs in its place.
 				runnable := slices.DeleteFunc(slices.Clone(expanded), func(envset []string) bool {
-					return (selectChanged && !isSelectedVariant(changedTests, namedTests, dir, envset)) ||
-						subset.skipReason(dir, envset) != "" ||
-						!selection.MatchesFilters(buildTestEnv(config.Env, envset), envFilters)
+					return variantSkipReason(envset) != ""
 				})
 				matched := false
 				for ind, envset := range expanded {
-					// Under selection.EnvVar, an invariant dir re-enabled by a
-					// specific config change runs only its matching variants.
-					if selectChanged && !isSelectedVariant(changedTests, namedTests, dir, envset) {
+					if !variantSelected(envset) {
 						continue
 					}
 					matched = true
@@ -734,10 +764,12 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 						if runParallel {
 							t.Parallel()
 						}
-						if reason := subset.skipReason(dir, envset); reason != "" {
+						if reason := variantSkipReason(envset); reason != "" {
 							t.Skip(reason)
 						}
-						if liteboxConfigured && !Forcerun && hasDMSSibling(runnable, envset) {
+						// A -run that names a variant keeps it, as -forcerun does, since -run
+						// filters out the DMS=true sibling that runnable still lists.
+						if liteboxConfigured && !Forcerun && !hasRunFilter() && hasDMSSibling(runnable, envset) {
 							t.Skip("Disabled on Litebox, which runs the DMS=true variant of this test instead")
 						}
 						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL)
@@ -852,6 +884,9 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 		if config.Litebox != nil && !*config.Litebox {
 			return "Disabled via Litebox setting in " + configPath
 		}
+		if config.Litebox == nil && isTruePtr(config.IsServicePrincipal) {
+			return "Disabled on Litebox, which has one fixed user identity, via IsServicePrincipal setting in " + configPath
+		}
 		// Litebox serves every test from one shared workspace, so it runs only the tests that are
 		// already written to run in a real one, unless a test opts in or out itself.
 		if config.Litebox == nil && !isTruePtr(config.Cloud) {
@@ -866,6 +901,8 @@ func getSkipReason(config *internal.TestConfig, configPath string, named, litebo
 			return fmt.Sprintf("Disabled via CloudEnvs.%s setting in %s (CLOUD_ENV=%s)", cloudEnvBase, configPath, cloudEnv)
 		}
 
+		// tools/testmask/cloud.go repeats this check on the test.toml files, to skip the PR
+		// cloud run when it would run none of the tests it selects. Keep the two in sync.
 		if !isTruePtr(config.Cloud) {
 			return fmt.Sprintf("Disabled via Cloud setting in %s (CLOUD_ENV=%s)", configPath, cloudEnv)
 		}
@@ -1047,9 +1084,15 @@ func runTest(t *testing.T,
 	args := []string{"bash", "-euo", "pipefail", EntryPointScript}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 
-	cfg, user, workspaceID := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv)
+	cfg, user, workspaceID, hosts := internal.PrepareServerAndClient(t, config, LogRequests, outputDir, testEnv)
 	testdiff.PrepareReplacementsUser(t, &repls, user)
 	testdiff.PrepareReplacementsWorkspaceConfig(t, &repls, cfg)
+	// The test server's other hosts, e.g. [STORAGE_URL] and [STORAGE_HOST].
+	for _, name := range slices.Sorted(maps.Keys(hosts)) {
+		hostURL := hosts[name]
+		repls.Set(hostURL, "["+strings.ToUpper(name)+"_URL]")
+		repls.Set(strings.TrimPrefix(hostURL, "http://"), "["+strings.ToUpper(name)+"_HOST]")
+	}
 	repls.Set(workspaceID, "[WORKSPACE_ID]")
 
 	cmd.Env = auth.ProcessEnv(cfg)
@@ -1071,6 +1114,10 @@ func runTest(t *testing.T,
 
 	replsPath := filepath.Join(t.TempDir(), ReplsEnvVar)
 	cmd.Env = append(cmd.Env, ReplsEnvVar+"="+replsPath)
+
+	if Replay {
+		cmd.Env = append(cmd.Env, "ACC_REPLAY_DIR="+replayDirOf(t, dir, variant))
+	}
 
 	// populate CLOUD_ENV_BASE
 	envBase := getCloudEnvBase(cloudEnv)
@@ -1135,6 +1182,13 @@ func runTest(t *testing.T,
 	cmd.Env = append(cmd.Env, "COMMAND_TIMER_DISABLE=1")
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull)
 	cmd.Env = append(cmd.Env, "GIT_CONFIG_SYSTEM="+os.DevNull)
+
+	if !isRunningOnCloud {
+		// The testserver answers at once, so the CLI's 15s pause between retries (libs/retry) only
+		// slows tests down. On cloud the real pause gives a failing backend time to recover. A
+		// test's Env, applied below, can still set its own.
+		cmd.Env = append(cmd.Env, retry.IntervalMsVariable+"=100")
+	}
 
 	for _, kv := range testEnv {
 		key, value, _ := strings.Cut(kv, "=")
@@ -1283,10 +1337,17 @@ func truncateLines(s string, maxLines int) string {
 // share a key are alternatives, so INPUT_CONFIG=a together with INPUT_CONFIG=b runs both
 // variants rather than neither (see selection.MatchesFilters).
 func checkEnvFilters(t *testing.T, testEnv, envFilters []string) {
-	if !selection.MatchesFilters(testEnv, envFilters) {
-		t.Skipf("Skipping because test environment (%s) does not match filters (%s)",
-			strings.Join(testEnv, " "), strings.Join(envFilters, " "))
+	if reason := envFilterSkipReason(testEnv, envFilters); reason != "" {
+		t.Skip(reason)
 	}
+}
+
+func envFilterSkipReason(testEnv, envFilters []string) string {
+	if selection.MatchesFilters(testEnv, envFilters) {
+		return ""
+	}
+	return fmt.Sprintf("Skipping because test environment (%s) does not match filters (%s)",
+		strings.Join(testEnv, " "), strings.Join(envFilters, " "))
 }
 
 // envAliases are short EnvMatrix keys, expanded here into the variable the CLI reads. Every
@@ -1597,6 +1658,25 @@ func buildSelectionCmd(t *testing.T, buildDir string) string {
 	return execPath
 }
 
+// inprocessSkipReason returns why the test in dir cannot run under -inprocess, or
+// "" when it can. A script that runs the CLI through ptytest needs a terminal for
+// the CLI, which the in-process CLI does not have, so its prompts never appear.
+func inprocessSkipReason(dir string) string {
+	script, err := os.ReadFile(filepath.Join(dir, "script"))
+	if err != nil || !usesTerminal(string(script)) {
+		return ""
+	}
+	return "Disabled under -inprocess: the script runs the CLI on a terminal through ptytest, which needs the built binary"
+}
+
+// usesTerminal reports whether a script runs the CLI, $CLI, through ptytest, the
+// harness's terminal driver. A script that runs other programs through ptytest,
+// as the ptytest selftest does, does not need the CLI on a terminal and still runs.
+// See TestUsesTerminal for why a substring match is enough.
+func usesTerminal(script string) bool {
+	return strings.Contains(script, "ptytest") && strings.Contains(script, "$CLI")
+}
+
 // buildFakeAgentCLIs builds the stand-in for the claude, codex, gemini and copilot CLIs once, and copies it under each
 // name, since a PATH lookup finds a binary by name. It returns the directory that holds them. It takes no *testing.T,
 // so that it can run in the errgroup of the builds.
@@ -1632,6 +1712,27 @@ func buildFakeAgentCLIs(buildDir string) (string, error) {
 		}
 	}
 	return dir, nil
+}
+
+// buildPtytest builds ptytest into buildDir/ptytest. It takes no *testing.T so it can
+// run in the errgroup of the builds. It builds on every platform: on Windows the
+// binary fails at start, which is a clearer error than a missing binary.
+func buildPtytest(buildDir string) error {
+	dir := filepath.Join(buildDir, "ptytest")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	args := []string{"go", "build", "-o", filepath.Join(dir, "ptytest"+exeSuffix)}
+	if runtime.GOOS == "windows" {
+		// See BuildCLI: VCS stamping fails on Windows.
+		args = append(args, "-buildvcs=false")
+	}
+	// The package path goes last: go build reads anything after it as another package.
+	args = append(args, "./internal/ptytest")
+	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+		return fmt.Errorf("building ptytest failed: %w\n%s", err, out)
+	}
+	return nil
 }
 
 // readGOFIPS140 returns the GOFIPS140 version the Taskfile pins for `task`
@@ -2267,4 +2368,40 @@ func shouldSkip(filter pathFilter, relPath string) bool {
 		}
 	}
 	return false
+}
+
+// Under -inprocess the CLI runs in the test binary, whose standard streams are not
+// a terminal, so a script that drives it through ptytest cannot pass there. The
+// check is a substring match on the script, so it can over-skip a script that names
+// both in a comment; the skip then gives its reason. It does not read script.prepare.
+func TestUsesTerminal(t *testing.T) {
+	assert.True(t, usesTerminal("trace ptytest --wait-timeout 20s -- $CLI auth login <<'TAPE'\n"))
+	assert.False(t, usesTerminal("trace ptytest -- sh -c 'echo ready; exec cat' <<'TAPE'\n"))
+	assert.False(t, usesTerminal("trace $CLI auth login --host $DATABRICKS_HOST\n"))
+}
+
+// replayDirOf returns the directory ptytest writes its replays of the test's
+// terminal runs to, for a person to watch (not compared), and clears the replays
+// directly in it, so the files are this run's. Nested tests have their own
+// directories below it, so only files are removed. A variant's directory is the
+// test's with "~N" appended; no test directory has a "~" in its name, so it cannot
+// collide with a sibling test's.
+func replayDirOf(t *testing.T, dir string, variant int) string {
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+	replayDir := filepath.Join(getBuildDirRoot(cwd), "ptytest", dir)
+	if variant != 0 {
+		replayDir += "~" + strconv.Itoa(variant)
+	}
+	entries, err := os.ReadDir(replayDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return replayDir
+	}
+	require.NoError(t, err)
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), "replay.svg") {
+			require.NoError(t, os.Remove(filepath.Join(replayDir, e.Name())))
+		}
+	}
+	return replayDir
 }

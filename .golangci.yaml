@@ -185,7 +185,6 @@ linters:
         - name: context-as-argument
           exclude:
             - TEST
-            - "**/integration/**"
             - "**/internal/testcli/**"
             - "**/internal/testutil/**"
             - "**/libs/testdiff/**"
@@ -208,13 +207,6 @@ linters:
         - fieldalignment
         - shadow
       enable-all: true
-      settings:
-        printf:
-          funcs:
-            - (github.com/databricks/cli/internal/testutil.TestingT).Infof
-            - (github.com/databricks/cli/internal/testutil.TestingT).Errorf
-            - (github.com/databricks/cli/internal/testutil.TestingT).Fatalf
-            - (github.com/databricks/cli/internal/testutil.TestingT).Skipf
     staticcheck:
       checks:
         - all

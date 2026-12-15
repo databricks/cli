@@ -6,6 +6,7 @@
 }
 
 >>> [CLI] bundle deploy
+Bundle "project_environment" path: /Workspace/Users/[USERNAME]/.bundle/project_environment/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/project_environment/default/files...
 Created jobs.notebook
 Files: 5 uploaded, 0 deleted

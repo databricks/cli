@@ -2,6 +2,7 @@
 === Deploy the immutable snapshot
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-immutable-redeploy-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-redeploy-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Files: 0 uploaded, 0 deleted
@@ -21,6 +22,7 @@ Destroy: 1 deleted
 === Deploy again moves to a new snapshot instead of the one left behind
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-immutable-redeploy-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-redeploy-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Files: 0 uploaded, 0 deleted
@@ -47,6 +49,7 @@ All files and directories at the following location will be deleted: /Workspace/
 Destroy: 1 deleted
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-immutable-redeploy-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-immutable-redeploy-[UNIQUE_NAME]/default
 Created internal_immutable_snapshots.immutable
 Created jobs.my_job
 Files: 0 uploaded, 0 deleted

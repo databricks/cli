@@ -1,0 +1,27 @@
+# Shared by the typed-ahead tapes. Cloud = false and RunsOnDbr = false are inherited from acceptance/test.toml and
+# auto-install/test.toml.
+# ptytest runs the CLI on a pseudo-terminal, which Windows does not have yet.
+GOOS.windows = false
+
+# The token exchange is delayed so the consent card follows the profile prompt by about a second. The early "y" must
+# land in that gap, before the card is drawn; without the delay the gap is about 100 ms.
+# The body is the one libs/testserver/fake_oidc.go's OidcToken returns. A [[Server]] stub cannot call that handler to
+# add the delay, so the body is copied here and must be kept in step with it.
+[[Server]]
+Pattern = "POST /oidc/v1/token"
+Delay = "1s"
+Response.Headers = { "Content-Type" = ["application/json"] }
+Response.Body = '''
+{
+  "access_token": "oauth-token",
+  "expires_in": "3600",
+  "scope": "all-apis",
+  "token_type": "Bearer"
+}
+'''
+
+# The profile name is the host's first dotted part, "http://127", which the harness does not replace: it replaces the
+# full URL only. The loopback host is stable here because these tests run against 127.0.0.1, not on DBR.
+[[Repls]]
+Old = 'http://127\b'
+New = '[LOOPBACK_PROFILE]'

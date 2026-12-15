@@ -1,4 +1,3 @@
 Cloud = true
-Litebox = false
 RunsOnDbr = true
 EnvMatrix.DMS = ["", "true"]

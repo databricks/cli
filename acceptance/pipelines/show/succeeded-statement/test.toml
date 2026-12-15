@@ -1,0 +1,16 @@
+# That the real API returns the rows of a successful synchronous statement inline
+# is a backend fact: run on every cloud. Locally the stub returns what the real
+# warehouse does.
+Cloud = true
+RecordRequests = true
+
+[[Server]]
+Pattern = "POST /api/2.0/sql/statements"
+Response.Body = '''
+{
+  "statement_id": "s1",
+  "status": {"state": "SUCCEEDED"},
+  "manifest": {"schema": {"columns": [{"name": "catalog_name"}]}, "total_chunk_count": 1},
+  "result": {"data_array": [["system"]]}
+}
+'''

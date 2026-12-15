@@ -9,3 +9,10 @@ resources:
         - task_key: main
           notebook_task:
             notebook_path: /Workspace/Users/tester@databricks.com/notebook
+    bar:
+      name: other job
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/Users/tester@databricks.com/notebook

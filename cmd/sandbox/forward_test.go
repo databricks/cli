@@ -18,7 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -333,7 +335,10 @@ func startTLSForward(t *testing.T, upstream *httptest.Server) *httptest.Server {
 	// Skip the well-known config fetch: it would fail certificate verification
 	// against the test server, and the SDK may retry it for minutes.
 	noMetadata := func(context.Context, string) (*config.HostMetadata, error) { return nil, nil }
-	transport, err := newForwardTransport(&config.Config{Host: upstream.URL, AuthType: "pat", Token: "test-token", HostMetadataResolver: noMetadata})
+	cfg := &config.Config{Host: upstream.URL, AuthType: "pat", Token: "test-token", HostMetadataResolver: noMetadata}
+	// As for the root workspace client, which wraps the transport even when it sets none.
+	httptransport.RetryReads(cfg)
+	transport, err := newForwardTransport(cfg)
 	require.NoError(t, err)
 	tlsConfig := transport.(*http.Transport).TLSClientConfig
 	tlsConfig.RootCAs = x509.NewCertPool()
@@ -498,4 +503,23 @@ func testTarget() forwardTarget {
 		authenticate: fakeAuth,
 		transport:    http.DefaultTransport,
 	}
+}
+
+// The CLI wraps the config's transport to rewrite 404s on retried API DELETEs; the forward
+// proxies app traffic, whose responses must reach the browser unchanged.
+func TestNewForwardTransportSkipsRetriedDeleteWrapper(t *testing.T) {
+	testutil.CleanupEnvironment(t)
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	cfg := &config.Config{
+		Host:          server.URL,
+		Token:         "token",
+		HTTPTransport: httptransport.RetriedDelete(nil, func() bool { return false }),
+	}
+	// The order MustWorkspaceClient wraps them in.
+	httptransport.RetryReads(cfg)
+
+	transport, err := newForwardTransport(cfg)
+	require.NoError(t, err)
+	assert.IsType(t, &http.Transport{}, transport)
 }

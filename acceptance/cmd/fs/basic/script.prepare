@@ -4,6 +4,12 @@ ls_fields() {
   jq -s -c 'if length != 1 or (.[0] | type) != "array" then error("not a single JSON array") elif (.[0] | length) == 0 then [] else .[0][] | {name, is_directory, size} end'
 }
 
+# fs ls -o json file entries, one per line, projected to the name and whether last_modified is set:
+# a missing time shows as year 1970 (epoch) or 0001 (zero time).
+ls_file_times() {
+  jq -c '.[] | select(.is_directory | not) | {name, modified_after_1970: (.last_modified[0:4] | tonumber > 1970)}'
+}
+
 # Runs a command and prints its stdout and its stderr separately. Keeps the stdout in $STREAMS_STDOUT
 # for byte comparisons, and returns the command's exit code. LOG.* files stay out of the output diff.
 STREAMS_STDOUT=LOG.streams.stdout
@@ -45,6 +51,7 @@ fs_basic() {
   trace $CLI fs ls $root/a
   trace $CLI fs ls $root -o json | ls_fields
   trace $CLI fs ls $root -o json --absolute | ls_fields
+  trace $CLI fs ls $root -o json | ls_file_times
   musterr trace $CLI fs ls $root/a/hello.txt -o json
   musterr trace $CLI fs ls $root/nonexistent -o json
 

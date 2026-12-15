@@ -21,9 +21,11 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/execv"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -103,14 +105,8 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
 		// global install state is read, as for the calling-agent User-Agent.
-		deferred := agents.MaybeHint(ctx, cmd, func(ctx context.Context, agentName string) bool {
-			return installer.PluginRecorded(ctx, installer.ScopeGlobal, agentName)
-		})
-		// A hint withheld for auto-install prints once the command has ended.
-		// Commands run without execute have no slot, and then it is dropped.
-		if slot, ok := ctx.Value(deferredHintKey{}).(*func()); ok {
-			*slot = deferred
-		}
+		slot, _ := ctx.Value(deferredHintKey{}).(*func(failed bool))
+		startAgentHint(ctx, cmd, slot)
 		return nil
 	}
 
@@ -118,7 +114,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// Wait for any active Bubble Tea programs to finish and restore terminal state
 		cmdio.Wait(cmd.Context())
 
-		// On the first run of a new CLI version, install Databricks AI tools.
+		// Install or update Databricks AI tools when a daily or new-version check is due.
 		// Cobra runs post-run hooks only when the command succeeded.
 		if autoinstall.Run != nil {
 			sig := autoinstall.Run(cmd)
@@ -147,13 +143,19 @@ func setJsonFlagStdin(cmd *cobra.Command) {
 	})
 }
 
+// globalPluginRecorded reports whether the global CLI install state records a
+// Databricks plugin install for agentName.
+func globalPluginRecorded(ctx context.Context, agentName string) bool {
+	return installer.PluginRecorded(ctx, installer.ScopeGlobal, agentName)
+}
+
 // caughtSignalKey is the context key of the *os.Signal that execute puts in
 // the context. It holds the signal that stopped auto-install, if one did.
 type caughtSignalKey struct{}
 
-// deferredHintKey is the context key of the *func() that execute puts in the
-// context. It holds the agent hint withheld for auto-install, if one was (see
-// agents.MaybeHint).
+// deferredHintKey is the context key of the *func(failed bool) that execute puts
+// in the context. It holds an install hint withheld until the command ends
+// (see startAgentHint and agents.MaybeHint).
 type deferredHintKey struct{}
 
 // raise is process.Raise; tests replace it.
@@ -170,6 +172,9 @@ func flagErrorFunc(c *cobra.Command, err error) error {
 // [cobra.Command.SetArgs], nil args mean no arguments rather than the process
 // arguments.
 func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error) {
+	// The command the args select, for a panic, which unwinds past the command
+	// ExecuteContextC returns. Nil when the args select none.
+	var active *cobra.Command
 	defer func() {
 		r := recover()
 
@@ -184,7 +189,8 @@ func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error)
 		// Set the error so that the CLI exits with a non-zero exit code.
 		err = fmt.Errorf("panic: %v", r)
 
-		fmt.Fprintf(cmd.ErrOrStderr(), `The Databricks CLI unexpectedly had a fatal error.
+		stderr := cmd.ErrOrStderr()
+		fmt.Fprintf(stderr, `The Databricks CLI unexpectedly had a fatal error.
 Please report this issue to Databricks in the form of a GitHub issue at:
 https://github.com/databricks/cli
 
@@ -194,7 +200,18 @@ Panic Payload: %v
 
 Stack Trace:
 %s`, version, r, string(trace))
+
+		// A supported coding agent also gets the pointer to `databricks feedback`,
+		// after the diagnostic, so that the cache read cannot delay or hide it.
+		if agents.ClaimFeedbackNotice(ctx, active) {
+			fmt.Fprintln(stderr, agents.FeedbackNoticeText)
+		}
 	}()
+
+	// Resolved first, so a panic in the setup below still knows the command.
+	if found, _, findErr := cmd.Find(args); findErr == nil {
+		active = found
+	}
 
 	// Configure a telemetry logger and store it in the context.
 	ctx = telemetry.WithNewLogger(ctx)
@@ -219,8 +236,17 @@ Stack Trace:
 	ctx = context.WithValue(ctx, logFileKey{}, &logFile)
 	var caught os.Signal
 	ctx = context.WithValue(ctx, caughtSignalKey{}, &caught)
-	var deferredHint func()
+	var deferredHint func(failed bool)
 	ctx = context.WithValue(ctx, deferredHintKey{}, &deferredHint)
+	// A command that hands the process to another program through execv never
+	// returns here, so its hint prints before the hand-off instead.
+	ctx = execv.WithBeforeHandOff(ctx, func() {
+		if deferredHint != nil {
+			hint := deferredHint
+			deferredHint = nil
+			hint(false)
+		}
+	})
 	// One skills hints value per run; see skills.WithHintsMemo.
 	ctx = skills.WithHintsMemo(ctx)
 	// slog.SetDefault also redirects the standard log package, so both are restored.
@@ -242,7 +268,11 @@ Stack Trace:
 
 	// Run the command
 	cmd, err = cmd.ExecuteContextC(ctx)
+	// The error as the command returned it, before the enrichment below.
+	failure := suggestsFeedback(err)
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
+		err = sdkgo.UnwrapTransportError(err)
+		err = sdkgo.DescribeAPIError(err)
 		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
 			cfg := cmdctx.ConfigUsed(cmd.Context())
@@ -257,10 +287,18 @@ Stack Trace:
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
 	}
 
+	// A coding agent that hits a CLI defect or a server error gets the pointer to `databricks
+	// feedback` after the diagnostic. It drops the skills hint that is still deferred;
+	// a hint printed before the command ran stays.
+	if failure && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
+		fmt.Fprintln(cmd.ErrOrStderr(), agents.FeedbackNoticeText)
+		deferredHint = nil
+	}
+
 	// After auto-install, which runs only when the command succeeded, and
 	// before the telemetry upload, which sends its hint-shown event.
 	if deferredHint != nil {
-		deferredHint()
+		deferredHint(err != nil)
 	}
 
 	exitCode := ExitStatus(err)
@@ -326,4 +364,29 @@ func ReportUnknownSubcommand(cmd *cobra.Command, args []string) error {
 		}
 	}
 	return cmd.Help()
+}
+
+// helpFallbackExempt reports whether help for c gets no coding-agent fallback
+// line. The exempt list comes from the install hint (see agents.HelpFallbackExempt);
+// help.go reaches it through here, as the agents package is imported only here.
+func helpFallbackExempt(c *cobra.Command) bool {
+	return agents.HelpFallbackExempt(c)
+}
+
+// skillsHelp renders the smart skills hint of the help of c for a coding agent
+// (see agents.SkillsHelp). help.go reaches it through here, as the agents package
+// is imported only here.
+func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
+	return agents.SkillsHelp(c.Context(), c)
+}
+
+// startAgentHint decides the agent hint of cmd (see agents.MaybeHint). Given a
+// slot (see deferredHintKey), it stores the hint to print once the command has
+// ended. Without one, it prints the hint now, unless it is withheld for auto-install.
+func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed bool)) {
+	deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
+	// A hint withheld for auto-install is dropped when there is no slot.
+	if slot != nil {
+		*slot = deferred
+	}
 }

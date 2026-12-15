@@ -29,8 +29,8 @@ gcp)
     ;;
 esac
 
-# Same job shape as the integration tests this replaces: a Python task on a new
-# cluster (never run), so tags are validated for a job that would start a cluster.
+# A Python task on a new cluster (never run), so tags are validated for a job
+# that would start a cluster.
 job_json() {
     jq -cn --arg n "$UNIQUE_NAME" --arg k "$1" --arg v "$2" --arg node "$NODE_TYPE_ID" '{
         name: $n,

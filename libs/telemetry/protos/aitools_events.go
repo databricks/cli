@@ -16,10 +16,6 @@ const (
 	// AitoolsHintKindAgentInstallText is the stderr line asking a non-Claude
 	// coding agent to run `databricks aitools install` for itself.
 	AitoolsHintKindAgentInstallText AitoolsHintKind = "AGENT_INSTALL_TEXT"
-	// AitoolsHintKindSkillsListText is the stderr line asking the agent to run
-	// `databricks skills list`, shown in place of the install text (of either
-	// kind) when skill hints are on.
-	AitoolsHintKindSkillsListText AitoolsHintKind = "SKILLS_LIST_TEXT"
 	// AitoolsHintKindAppsInitTip is the non-interactive tip printed by
 	// `databricks apps init`.
 	AitoolsHintKindAppsInitTip AitoolsHintKind = "APPS_INIT_TIP"
@@ -165,9 +161,8 @@ type AitoolsCommandEvent struct {
 	Scope AitoolsInstallScope `json:"scope,omitempty"`
 }
 
-// AitoolsAutoInstallOutcome mirrors AitoolsAutoInstallOutcome.Type: how the
-// automatic installation of Databricks AI tools on the first run of a new CLI
-// version ended.
+// AitoolsAutoInstallOutcome mirrors AitoolsAutoInstallOutcome.Type: how an
+// automatic installation or update check for Databricks AI tools ended.
 type AitoolsAutoInstallOutcome string
 
 const (
@@ -207,7 +202,7 @@ const (
 	// The attempt failed or timed out; a later run of the same version
 	// retries.
 	AitoolsAutoInstallOutcomeFailed AitoolsAutoInstallOutcome = "FAILED"
-	// The attempt failed and was the last one this CLI version gets.
+	// The attempt failed and exhausted the retry budget for this daily cycle.
 	AitoolsAutoInstallOutcomeRetriesExhausted AitoolsAutoInstallOutcome = "RETRIES_EXHAUSTED"
 )
 
@@ -223,14 +218,16 @@ const (
 	AitoolsHoldoutArmTreatment AitoolsHoldoutArm = "TREATMENT"
 )
 
-// AitoolsAutoInstallEvent is emitted when the CLI decides about installing
-// Databricks AI tools on the first run of a new version: once per version and
-// machine, plus once per retry after a failed attempt. A version whose outcome
-// is settled emits nothing, and so does a run that the remote gate turns off;
-// the CI and opt-out checks come before the gate, so they are emitted either
-// way. A run on a machine whose user has not agreed to auto-install emits
-// nothing and leaves the version to a later run. An install with no tools
-// installed yet also emits an AitoolsInstallEvent with Trigger AUTO_FIRST_RUN.
+// AitoolsAutoInstallEvent is emitted when the CLI decides about installing or
+// updating Databricks AI tools: at most once per day (or on the first run of a
+// new CLI version), plus once per retry after a failed attempt. Terminal skips
+// for CI and opt-out are settled once per CLI version rather than repeated
+// daily. A settled cycle within the daily cooldown emits nothing, and so does
+// a run that the remote gate turns off; the CI and opt-out checks come before
+// the gate, so they are emitted either way. A run on a machine whose user has
+// not agreed to auto-install emits nothing and leaves the version to a later
+// run. An install with no tools installed yet also emits an
+// AitoolsInstallEvent with Trigger AUTO_FIRST_RUN.
 type AitoolsAutoInstallEvent struct {
 	Outcome    AitoolsAutoInstallOutcome `json:"outcome"`
 	HoldoutArm AitoolsHoldoutArm         `json:"holdout_arm"`
@@ -241,6 +238,24 @@ type AitoolsAutoInstallEvent struct {
 
 	// Set for FAILED and RETRIES_EXHAUSTED.
 	ErrorCategory AitoolsErrorCategory `json:"error_category,omitempty"`
+
+	// Skills release that the install state of the global installation
+	// records before the run, as <major>.<minor>.<patch>. Unset for a first
+	// install, for an installation with only plugins, and when the recorded
+	// release is not of that form.
+	FromRelease string `json:"from_release,omitempty"`
+	// Skills release that the install state records after the run, in the
+	// same form. Set for INSTALLED and UP_TO_DATE. It is the recorded
+	// release, not the content: an update that keeps the skills whose files
+	// the user modified records the new release with those skills still at
+	// their older versions.
+	ToRelease string `json:"to_release,omitempty"`
+	// The skills repo's latest release, in the same form, as the install
+	// looked it up while tracking latest (use_latest in the compatibility
+	// manifest). Unset when the run tried no install (a plan that changes
+	// nothing), when a compatibility pin or DATABRICKS_SKILLS_REF chose the
+	// release, when the lookup failed, and for FAILED and RETRIES_EXHAUSTED.
+	LatestRelease string `json:"latest_release,omitempty"`
 }
 
 // AitoolsConsentOccasion mirrors AitoolsConsentOccasion.Type: where the CLI

@@ -36,7 +36,7 @@ func (t *Tree) Add(specs ...CommandSpec) {
 		// Cobra only lists a command in help and completion if it is
 		// runnable or has subcommands; a placeholder has no subcommands.
 		placeholder.RunE = func(cmd *cobra.Command, args []string) error {
-			return fmt.Errorf("internal error: %s was not built before running", cmd.CommandPath())
+			return &InvariantError{Err: fmt.Errorf("internal error: %s was not built before running", cmd.CommandPath())}
 		}
 		t.cmd.AddCommand(placeholder)
 		t.pending[placeholder] = spec

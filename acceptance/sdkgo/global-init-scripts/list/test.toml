@@ -1,0 +1,10 @@
+[[Server]]
+Pattern = "GET /api/2.0/global-init-scripts"
+Response.Body = '''
+{
+  "scripts": [
+    {"script_id": "ABCDEF0123456789", "name": "first", "enabled": true, "position": 0, "created_at": 1700000000000, "created_by": "someone@example.test", "updated_at": 1700000000000, "updated_by": "someone@example.test"},
+    {"script_id": "0123456789ABCDEF", "name": "second", "enabled": false, "position": 1}
+  ]
+}
+'''

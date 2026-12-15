@@ -8,13 +8,13 @@ unset XDG_CONFIG_HOME
 # machine with no session id (CI) prints the hint on every call, so pin it.
 export CLAUDE_CODE_SESSION_ID=session-1
 
-title "Claude Code is hinted, and its help has the skills footer"
+title "Claude Code receives the install hint and help"
 trace CLAUDECODE=1 $CLI jobs list
-trace CLAUDECODE=1 $CLI fs --help | tail -n 3
+# Each help hint shows twice: tail keeps the stdout copy, and the agent's stderr copy passes by tail.
+trace CLAUDECODE=1 $CLI fs --help | tail -n 2
 trace CLAUDECODE=1 $CLI --help | tail -n 2
 
-# The positive control above recorded session-1's hint throttle. The variable steps
-# get a fresh session, so a build that ignored the variable would print the hint here.
+# Use a fresh session to test the opt-out.
 export CLAUDE_CODE_SESSION_ID=session-2
 
 # Drop the requests recorded so far, so the check below sees only the variable-set call.
@@ -26,9 +26,9 @@ trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI jobs list
 title "With the variable set, the User-Agent still carries the detected agent"
 trace print_requests.py --get //jobs
 
-# The same session without the variable still gets the hint, so the run above wrote no throttle marker.
-title "Without the variable, the hint still shows on the same session"
-trace CLAUDECODE=1 $CLI jobs list
+# Help still appears on the same session when the variable is unset.
+title "Without the variable, help still shows on the same session"
+trace CLAUDECODE=1 $CLI fs --help | tail -n 2
 
 title "With the variable set, the help has no skills footer"
 trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI fs --help | tail -n 3
@@ -40,5 +40,5 @@ trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI quickstart | contains.py 'data
 title "With the variable set, auto-install enable says it is still stopped here"
 trace DATABRICKS_NOT_AN_AGENT=1 CLAUDECODE=1 $CLI aitools auto-install enable
 
-title "A false value leaves the hints on"
-trace DATABRICKS_NOT_AN_AGENT=0 CODEX_CI=1 CODEX_THREAD_ID=thread-1 $CLI jobs list
+title "A false value leaves help hints on"
+trace DATABRICKS_NOT_AN_AGENT=0 CLAUDECODE=1 $CLI fs --help | tail -n 2

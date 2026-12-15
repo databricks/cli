@@ -1,0 +1,30 @@
+
+>>> [CLI] bundle plan
+create apps.myapp
+create secret_scopes.appsecrets
+create secret_scopes.appsecrets.permissions
+
+Plan: 3 to add, 0 to change, 0 to delete, 0 unchanged
+
+>>> [CLI] bundle deploy -qq
+app service principal: [APP_SP_CLIENT_ID]
+
+>>> print_requests.py //secrets/acls/put
+{
+  "method": "POST",
+  "path": "/api/2.0/secrets/acls/put",
+  "body": {
+    "permission": "READ",
+    "principal": "${resources.apps.myapp.service_principal_client_id}",
+    "scope": "appsecrets"
+  }
+}
+
+>>> [CLI] secrets list-acls appsecrets
+{"permission":"MANAGE","principal":"[USERNAME]"}
+{"permission":"READ","principal":"${resources.apps.myapp.service_principal_client_id}"}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+>>> [CLI] bundle destroy --auto-approve -qq
