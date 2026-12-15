@@ -277,10 +277,10 @@ ai-gateway create-model-provider-service: modular
 ai-gateway create-model-service: modular
 ai-gateway create-skill: modular
 ai-gateway delete-mcp-service-user-mapped-credential: modular
-ai-gateway delete-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway delete-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway delete-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
-ai-gateway delete-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+ai-gateway delete-mcp-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64 and leaves out an empty value
+ai-gateway delete-model-provider-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64 and leaves out an empty value
+ai-gateway delete-model-service: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64 and leaves out an empty value
+ai-gateway delete-skill: classic-only: request field etag is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64 and leaves out an empty value
 ai-gateway finalize-skill: modular
 ai-gateway get-mcp-service-user-mapped-credential: modular
 ai-gateway get-mcp-service: modular
@@ -703,11 +703,11 @@ git-credentials delete: classic-only: path parameter credential_id is id in sdk-
 git-credentials get: classic-only: path parameter credential_id is id in sdk-go
 git-credentials list: modular
 git-credentials update: classic-only: path parameter credential_id is id in sdk-go
-global-init-scripts create: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+global-init-scripts create: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64 and leaves out an empty value
 global-init-scripts delete: modular
 global-init-scripts get: classic-only: response field script isn't in sdk-go's globalinitscripts/v2.GlobalInitScriptDetails
 global-init-scripts list: modular
-global-init-scripts update: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64
+global-init-scripts update: classic-only: positional argument script: request field script is a string in the classic SDK, which sends the text as given, and bytes in sdk-go, which sends them as canonical base64 and leaves out an empty value
 grants get-effective: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants get: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants list-effective: modular

@@ -743,10 +743,14 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		// The server takes text that sdk-go can't send as given, such as an etag that isn't
 		// standard base64, and sdk-go leaves out an empty value, such as "script": "",
 		// which the classic command sends. Planning the field needs a decode that takes
-		// what the server takes, and an answer for an empty value.
+		// what the server takes, and an answer for an empty value (DECO-30661). Only a
+		// flag or a positional argument stays classic-only: walk compares only messages
+		// and enums, so a bytes field that only --json sets doesn't keep its command
+		// classic-only, and --json decodes it with encoding/json.
 		return classicOnlyf("request field %s is a string in the classic SDK, "+
 			"which sends the text as given, and bytes in sdk-go, "+
-			"which sends them as canonical base64", fp.Field.Name)
+			"which sends them as canonical base64 and leaves out an empty value",
+			fp.Field.Name)
 	}
 	sdkGo := goType(fp.Climod)
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeTimestamp {
