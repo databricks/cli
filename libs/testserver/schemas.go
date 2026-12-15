@@ -36,13 +36,7 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.FullName = schema.CatalogName + "." + schema.Name
 
 	if _, exists := s.Schemas[schema.FullName]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "SCHEMA_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Schema '%s' already exists", schema.Name),
-			},
-		}
+		return ucAlreadyExists("SCHEMA_ALREADY_EXISTS", "Schema", schema.Name)
 	}
 	schema.ForceSendFields = []string{"BrowseOnly"}
 	schema.CatalogType = "MANAGED_CATALOG"
