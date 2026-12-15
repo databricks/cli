@@ -1,0 +1,1 @@
+* `databricks auth login` now installs Databricks AI tools itself after a yes to its question instead of waiting for the automatic run after the command, and the next command finishes an install that failed there instead of retrying it five minutes later. ([#8962](https://github.com/databricks/cli/pull/8962))

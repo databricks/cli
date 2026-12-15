@@ -57,7 +57,7 @@ var installNoticeDelay = 2 * time.Second
 // machine pays it at most once a day (or on a new version) while the gate is
 // off, and a machine that cannot reach the manifest waits this long after its
 // command finished, so it is kept short. A failed lookup waits CheckInterval
-// before trying again (see autoInstall). Tests raise it.
+// before trying again (see AutoInstall). Tests raise it.
 var gateTimeout = time.Second
 
 // gateOn is autoinstall.GateOn; tests replace it.
@@ -118,30 +118,31 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 // the command and never writes to stdout. On stderr it prints one line on what
 // it did; why it skipped or failed goes only to the debug log.
 //
-// After a yes at login (see AskAtLogin) the run installs as `databricks
-// aitools install --scope=global` does: with the plugins and without a time
-// limit. It shows a progress line on stderr while it runs, then one line per
-// agent on what it got (see reportAfterYes). A run that installs nothing then
-// says so on stderr. Every other run stays within installTimeout and runs no
-// agent CLI, also a later run that finishes that install when it did not
-// finish: it leaves the agents that install was to give a plugin for a later
-// `databricks aitools install` (see planTools). On Windows no run installs
-// the plugins (see agentCLIsStoppable).
+// Every run stays within installTimeout and runs no agent CLI, also a run
+// that finishes the install after a yes at login (see AskAtLogin) when it did
+// not finish: it leaves the agents that install was to give a plugin for a
+// later `databricks aitools install` (see planTools).
 //
 // It returns the signal that stopped it, if one did: Ctrl+C, a request to
 // terminate or the terminal closing during the gate lookup or during the
 // install. It records what it must first: the install records the skills it
-// finished. It also returns the Ctrl+C that ended the question of the command
-// (see AskAtLogin), and then does nothing else. The root command then ends the CLI by the
-// signal, so that the shell stops the script, loop or command list that ran
-// the command, as it would have without auto-install.
+// finished. It also returns the signal that ended the question of the command
+// or the install after a yes there (see AskAtLogin), and then does nothing else.
+// The root command then ends the CLI by the signal, so that the shell stops the
+// script, loop or command list that ran the command, as it would have without
+// auto-install. After a yes at login it does nothing either: the login made
+// that install.
 func AutoInstall(cmd *cobra.Command) os.Signal {
 	ctx := cmd.Context()
 	if skills.AgentFeaturesDisabled(ctx) {
 		return nil
 	}
-	if sig := loginAnswerOf(ctx).sig; sig != nil {
+	if sig := loginAnswerOf(ctx).Signal; sig != nil {
 		return sig
+	}
+	if loginAnswerOf(ctx).agreed() {
+		log.Debugf(ctx, "auto-install: skipped: the login installed after a yes")
+		return nil
 	}
 	// A run that does not notice agents (DATABRICKS_NOT_AN_AGENT) installs nothing and asks nothing, so an eval
 	// baseline keeps its machine as it is.
@@ -153,7 +154,7 @@ func AutoInstall(cmd *cobra.Command) os.Signal {
 			log.Debugf(ctx, "auto-install: panic: %v", r)
 		}
 	}()
-	return autoInstall(ctx, skipsAutoInstall(cmd))
+	return autoInstallOnce(ctx, skipsAutoInstall(cmd))
 }
 
 // skipsAutoInstall reports whether cmd never triggers auto-install: the
@@ -189,34 +190,12 @@ func autoInstallInputs(ctx context.Context, skippedCommand bool) autoinstall.Inp
 		CI:             agents.InCI(ctx),
 		// A "no" earlier in this execution counts even if storing it failed.
 		EnvOptOut: consent.EnvOptedOut(ctx) || consent.Declined(ctx),
-		AgreedNow: loginAnswerOf(ctx).agreed(),
 		Now:       now(),
 	}
 }
 
-func autoInstall(ctx context.Context, skippedCommand bool) os.Signal {
-	agreed := loginAnswerOf(ctx).agreed()
-	if agreed {
-		// Sets what follows the answer apart from the question.
-		cmdio.LogString(ctx, "")
-	}
-	sig, installed := autoInstallOnce(ctx, skippedCommand)
-	// After a yes at login the user waits for the answer to take effect, so
-	// a run that installs nothing says so, whatever stopped it, unless a
-	// signal did.
-	if sig == nil && !installed && agreed {
-		cmdio.LogString(ctx, notInstalledAfterYes)
-	}
-	return sig
-}
-
-// notInstalledAfterYes is printed when the run after a yes at login installed
-// nothing.
-const notInstalledAfterYes = "  Databricks AI tools were not installed. To install them, run: databricks aitools install"
-
-// autoInstallOnce is one run of autoInstall. It also reports whether the run
-// installed or updated the tools.
-func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool) {
+// autoInstallOnce is one run of AutoInstall.
+func autoInstallOnce(ctx context.Context, skippedCommand bool) os.Signal {
 	in := autoInstallInputs(ctx, skippedCommand)
 	version := in.Version
 	// What never auto-installs skips before the state is read, and without a
@@ -227,19 +206,19 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		if reason == autoinstall.ReasonRootInUserHome {
 			log.Debugf(ctx, "auto-install: skipped: %s", reason)
 		}
-		return nil, false
+		return nil
 	}
 	var err error
 	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
-		return nil, false
+		return nil
 	}
 	consentExistingInstall(ctx, &in)
 	reason := autoinstall.Decide(in)
 	if !reason.Due() {
 		log.Debugf(ctx, "auto-install: skipped: %s", reason)
-		return nil, false
+		return nil
 	}
 	// A machine with no coding agent skips before the lock and the gate
 	// lookup: the gate changes nothing for it, and such machines (containers,
@@ -247,24 +226,24 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 	// keeps no state, so they would wait for the lookup on every run. The
 	// version is not settled, so an agent set up later is still found.
 	if reason == autoinstall.ReasonGateOff {
-		tools, err := planTools(quietContext(ctx), installDeps(), in.State, in.AgreedNow)
+		tools, err := planTools(quietContext(ctx), installDeps(), in.State, false)
 		if err == nil && tools.skip == protos.AitoolsAutoInstallOutcomeSkippedNoAgents {
 			log.Debugf(ctx, "auto-install: skipped: %s", tools.skipWhy)
-			return nil, false
+			return nil
 		}
 	}
 
 	unlock, ok := consent.TryLock(ctx)
 	if !ok {
 		log.Debugf(ctx, "auto-install: skipped: another CLI process is running it")
-		return nil, false
+		return nil
 	}
 	defer unlock()
 	// Another process may have finished a run since the state was read.
 	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
-		return nil, false
+		return nil
 	}
 	// Planning before the lock took time; the run is decided from here.
 	in.Now = now()
@@ -275,7 +254,7 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		id, err = consent.EnsureID(ctx, autoinstall.NewID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
-			return nil, false
+			return nil
 		}
 	}
 	in.Bucket = autoinstall.Bucket(id)
@@ -302,13 +281,13 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 			// The gate is unknown. A machine that cannot reach the manifest
 			// (no route to GitHub) would wait for the lookup after every
 			// command, so no other attempt runs until CheckInterval passes (or
-			// a newer CLI runs, or the user says yes at login).
+			// a newer CLI runs).
 			// The feature may be off, so nothing is reported.
 			log.Debugf(ctx, "auto-install: could not resolve the gate, waiting before retrying: %v", err)
 			if err := autoinstall.RecordGateFailure(ctx, version, id, in.Now); err != nil {
 				log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 			}
-			return sig, false
+			return sig
 		}
 		reason = autoinstall.Decide(in)
 	}
@@ -317,14 +296,13 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		id:          id,
 		arm:         holdoutArm(in.Bucket),
 		interactive: cmdio.HasTerminal(ctx) && useragent.AgentProvider() == "",
-		afterYes:    in.AgreedNow,
 		now:         in.Now,
 	}
 	if !reason.Due() {
 		// Another process settled the version or recorded a failed attempt
 		// while this one waited.
 		log.Debugf(ctx, "auto-install: skipped: %s", reason)
-		return nil, false
+		return nil
 	}
 	if reason == autoinstall.ReasonGateOff {
 		// The feature is not launched, so the skip is not reported.
@@ -332,26 +310,25 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		if err := autoinstall.Record(ctx, version, 0, id, in.Now); err != nil {
 			log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 		}
-		return nil, false
+		return nil
 	}
 	if outcome, ok := skipOutcomes[reason]; ok {
 		run.settle(ctx, outcome)
-		return nil, false
+		return nil
 	}
 	return run.attempt(ctx, in.State)
 }
 
 // attempt installs or updates the tools and reports the outcome. prior is the
 // state the run was decided on. It returns the signal that stopped the
-// install, if one did, and whether it installed or updated the
-// tools for some agent.
-func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Signal, bool) {
+// install, if one did.
+func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) os.Signal {
 	attempt := autoinstall.NextAttempt(prior, r.version, r.now)
 	// The event reports the latest release that the install's own lookup
 	// resolved (see releasesAfter).
 	ctx = skills.WithLatestReleaseMemo(ctx)
 	qctx := quietContext(ctx)
-	tools, err := planTools(qctx, installDeps(), prior, r.afterYes)
+	tools, err := planTools(qctx, installDeps(), prior, false)
 	if err == nil {
 		r.fromRelease = releaseForTelemetry(tools.fromRelease)
 	}
@@ -361,12 +338,12 @@ func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Si
 	started, recErr := autoinstall.StartAttempt(ctx, r.version, attempt, r.id, r.now)
 	if recErr != nil {
 		log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", recErr)
-		return nil, false
+		return nil
 	}
 	if !started {
 		// The user opted out after this run read the state.
 		r.settle(ctx, protos.AitoolsAutoInstallOutcomeSkippedOptOut)
-		return nil, false
+		return nil
 	}
 	if err == nil && tools.fresh() {
 		// Skills an unfinished install leaves have no install state; the
@@ -376,52 +353,10 @@ func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Si
 	var result installResult
 	var sig os.Signal
 	if err == nil {
-		if r.afterYes {
-			// The install after a yes at login: an agent CLI runs, which takes
-			// longer than installTimeout, so the install has no time limit.
-			// The user watches it, so a progress line shows from the start;
-			// what each agent got is reported after it (see reportAfterYes).
-			// Only this run plans plugins (see planTools).
-			//
-			// Ctrl+C, a request to terminate or the terminal closing stops the
-			// install. The attempt is counted, so a later run retries it, and
-			// the signal is returned for the CLI to end by.
-			sigCtx, stop := notifyInterrupt(qctx, process.InterruptSignals()...)
-			sp := cmdio.NewSpinner(ctx)
-			// The spinner hides the cursor until it is closed. A signal that
-			// arrives while an agent CLI runs is raised again once the CLI
-			// stops (see process.BackgroundInGroup), which ends this process
-			// before the install returns, so the spinner is closed as soon as
-			// the signal arrives. Close may be called more than once.
-			context.AfterFunc(sigCtx, sp.Close)
-			defer sp.Close()
-			sp.Update(tools.installingNotice())
-			result, err = tools.install(sigCtx)
-			sp.Close()
-			sig = stop()
-			if sig != nil && err == nil {
-				// The install reports a plugin install the signal stopped as
-				// that agent's failure, and the agents that got their tools
-				// before it as installed. The install did not finish all the
-				// same, so the version is not settled.
-				err = withCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
-			}
-		} else {
-			result, sig, err = installAfterCommand(ctx, qctx, tools)
-		}
+		result, sig, err = installAfterCommand(ctx, qctx, tools)
 		if tools.fresh() && (err != nil || result.unfinished) {
 			saveInstallStateDigest(ctx, tools.globalDir)
 		}
-	}
-	// A yes is asked only before a first install (see askAtLogin). When
-	// another process installed since, this run updates that installation
-	// and reports it as after any other command. A failure that is no
-	// agent's own, such as the plugins not being recorded, leaves the
-	// install unfinished even when every agent got its tools.
-	reported := r.afterYes && tools.fresh() && sig == nil && len(result.outcomes) > 0
-	anyInstalled := false
-	if reported {
-		anyInstalled = reportAfterYes(ctx, tools, result.outcomes, installer.TopLevelFailure(err) == nil)
 	}
 	if _, refused := errors.AsType[*installer.RefusedError](err); refused {
 		// The installed skills are newer than the release this CLI would
@@ -452,7 +387,7 @@ func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Si
 		if result.noticeShown {
 			cmdio.LogString(ctx, tools.closingNotice(true))
 		}
-		return sig, anyInstalled
+		return sig
 	default:
 		r.toRelease, r.latestRelease = releasesAfter(qctx, tools, result.outcome)
 		if result.unfinished {
@@ -460,21 +395,18 @@ func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Si
 		} else {
 			r.settle(ctx, result.outcome)
 		}
-		if reported {
-			return sig, anyInstalled
-		}
 		if result.outcome == protos.AitoolsAutoInstallOutcomeInstalled && len(result.agents) > 0 {
 			verb := "Installed"
 			if result.updated {
 				verb = "Updated"
 			}
 			cmdio.LogString(ctx, fmt.Sprintf("%s Databricks AI tools for %s. %s", verb, strings.Join(result.agents, ", "), autoInstallNoticeCommands))
-			return sig, true
+			return sig
 		}
 		if result.noticeShown {
 			cmdio.LogString(ctx, tools.closingNotice(false))
 		}
-		return sig, false
+		return sig
 	}
 }
 
@@ -679,9 +611,6 @@ type autoInstallRun struct {
 	// interactive is set when a person may be at the terminal: there is one,
 	// and no coding agent is detected.
 	interactive bool
-	// afterYes is set when the user agreed at the question at login in this
-	// process and waits for the install.
-	afterYes bool
 	// now is the time the run was decided at.
 	now time.Time
 	// fromRelease, toRelease and latestRelease are the skills releases the
@@ -801,7 +730,7 @@ func (t toolsPlan) fresh() bool {
 // rewrote that state since (see consent.State.InstallStateDigest): update
 // reinstalls only the skills whose version changed, so it would never give the
 // skills to an agent that did not get them. A later run finishes it without
-// plugins, as every run but the one after a yes does. When it was the install after a yes, the
+// plugins, as every run does. When it was the install after a yes, the
 // agents that install planned to give their plugin are left out (see
 // consent.State.PluginAgents): they keep that choice, and get no skill
 // files in place of the plugin. Planning reads only local state; prior is the
@@ -917,82 +846,6 @@ func (t toolsPlan) newItems() []installer.AgentPlanItem {
 	return items
 }
 
-// reportAfterYes prints what each agent the install after a yes at login was
-// for got, in the order the question named them, and then the next step.
-// outcomes are those of that install; finished is unset when it failed with
-// an error that is no agent's own, after which the next step is to finish the
-// install even when every agent got its tools. Why an agent got nothing goes
-// to the debug log: the reasons can span lines of an agent CLI's output, and
-// the `databricks aitools install` of the next step shows them. It reports
-// whether some agent got its tools; when none did, the caller says so.
-func reportAfterYes(ctx context.Context, tools toolsPlan, outcomes []installer.AgentOutcome, finished bool) bool {
-	// The install state has the plugin version and the skills installed.
-	state, err := installer.LoadState(tools.globalDir)
-	if err != nil {
-		// Without the install state the install cannot be updated or
-		// removed, so it is not finished.
-		log.Debugf(ctx, "auto-install: could not read the install state: %v", err)
-		finished = false
-	}
-	type row struct {
-		name, detail string
-		ok           bool
-	}
-	var rows []row
-	width := 0
-	installed, failed := false, false
-	for _, it := range tools.newItems() {
-		r := row{name: it.Agent.DisplayName, detail: "not installed"}
-		for _, o := range outcomes {
-			if o.Agent != it.Agent || o.Delivery != it.Delivery {
-				continue
-			}
-			r.ok = o.Status == installer.OutcomeInstalled
-			if r.ok {
-				r.detail = installedDetail(state, it)
-			} else {
-				log.Debugf(ctx, "auto-install: %s: %s: %s", it.Agent.Name, o.Status, o.Message)
-			}
-		}
-		installed = installed || r.ok
-		failed = failed || !r.ok
-		width = max(width, len(r.name))
-		rows = append(rows, r)
-	}
-	for _, r := range rows {
-		mark := cmdio.Green(ctx, "✓")
-		if !r.ok {
-			mark = cmdio.Red(ctx, "✗")
-		}
-		cmdio.LogString(ctx, fmt.Sprintf("  %s %-*s  %s", mark, width, r.name, r.detail))
-	}
-	switch {
-	case installed && (failed || !finished):
-		cmdio.LogString(ctx, "  To finish the install, run: databricks aitools install")
-	case installed:
-		cmdio.LogString(ctx, "  Remove anytime: databricks aitools uninstall")
-	}
-	return installed
-}
-
-// installedDetail says what it installed for an agent: the plugin and its
-// version, or the number of skills. state is the install state after the
-// install, nil when there is none.
-func installedDetail(state *installer.InstallState, it installer.AgentPlanItem) string {
-	if it.Delivery == installer.DeliveryPlugin {
-		version := ""
-		if state != nil {
-			version = state.Plugins[it.Agent.Name].Version
-		}
-		return "databricks plugin " + installer.VersionToken(version)
-	}
-	n := 0
-	if state != nil {
-		n = len(state.Skills)
-	}
-	return fmt.Sprintf("%d %s", n, plural(n, "skill"))
-}
-
 // agentCLIsStoppable reports whether stopping an agent CLI stops its
 // descendants too. On Windows it stops only the CLI (see
 // process.WithProcessGroup): a descendant left running when the timeout of
@@ -1033,10 +886,11 @@ func (t toolsPlan) install(ctx context.Context) (installResult, error) {
 	// On Unix a signal caught while an agent CLI runs ends the CLI before
 	// executePlan returns (see process.BackgroundInGroup), so the caller never
 	// saves the digest of the install state the skills wrote. It is saved
-	// before the first agent CLI runs instead. The CLI then also ends before
-	// it reports the install and the auto-install outcome: those events of
-	// the attempt are lost. The attempt is counted already (see attempt), and
-	// the run that finishes the install reports its own outcome.
+	// before the first agent CLI runs instead. Only the install after a yes at
+	// login runs agent CLIs (see planTools). The CLI then also ends before it
+	// reports the install: that event is lost. The install is recorded in
+	// progress already (see installForLogin), and the run that finishes it
+	// reports its own outcome.
 	beforePlugins := func() { saveInstallStateDigest(ctx, t.globalDir) }
 	// The install is always quiet: after a command the user ran for something
 	// else it stays out of that command's output, and after a yes at login
