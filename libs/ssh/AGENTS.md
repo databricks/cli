@@ -39,8 +39,9 @@ unzip -p ./dist/databricks_cli_linux_amd64.zip databricks | strings | grep <a-st
 workspace already has the binary and a recorded sha256 that matches the
 archive. Two overlapping launches of different builds with the same version can
 still leave one build's hash beside the other's binary, so a skipped upload is
-not proof the workspace has your build: delete `databricks.sha256` in the
-workspace's `databricks_cli_<version>_linux_<arch>` folder and launch again.
+not proof the workspace has your build: delete `databricks.sha256` in
+`/Workspace/Users/<you>/.databricks/ssh-tunnel/<version>/databricks_cli_linux_<arch>/`
+and launch again.
 And `connect` reuses a server that is already running for the same version,
 which still runs the previous binary. Connect with a fresh `--name` on
 serverless, or a fresh cluster on dedicated.
