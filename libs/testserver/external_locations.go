@@ -27,8 +27,7 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 		}
 	}
 
-	// UC lowercases external location names.
-	createRequest.Name = strings.ToLower(createRequest.Name)
+	createRequest.Name = externalLocationKey(createRequest.Name)
 
 	if _, exists := s.ExternalLocations[createRequest.Name]; exists {
 		return externalLocationAlreadyExists(createRequest.Name)
@@ -95,8 +94,7 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	applyUpdatedFields(&existing, updateRequest, fields)
 
 	if updateRequest.NewName != "" {
-		// UC lowercases the new name, as on create.
-		newName := strings.ToLower(updateRequest.NewName)
+		newName := externalLocationKey(updateRequest.NewName)
 		// A rename to the location's own name, in any case, takes no other location's name.
 		if _, taken := s.ExternalLocations[newName]; taken && newName != name {
 			return externalLocationAlreadyExists(newName)
@@ -117,9 +115,8 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	}
 }
 
-// externalLocationKey is the key that a name in a request finds an external location under. A
-// location is stored under its name, which UC builds lowercased, so it finds one under any case
-// of its name.
+// externalLocationKey is the name UC builds for an external location, which the fake stores it
+// under. UC lowercases every external location name, so it finds one under any case of its name.
 func externalLocationKey(name string) string {
 	return strings.ToLower(name)
 }

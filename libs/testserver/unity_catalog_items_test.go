@@ -474,10 +474,13 @@ func TestExternalLocationsRejectATakenName(t *testing.T) {
 	assert.Equal(t, "s3://bucket/other", got.Url)
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
 
-	// Nor is one to its own name in another case. The fake then stores the location under
-	// the new casing, where UC keeps it lowercased, so the test reads back only its grants.
-	_, err = w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "OTHER"})
+	// Nor is one to its own name in another case, which keeps the name lowercased.
+	renamed, err = w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "OTHER"})
 	require.NoError(t, err)
+	assert.Equal(t, "other", renamed.Name)
+	got, err = w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: "other"})
+	require.NoError(t, err)
+	assert.Equal(t, "s3://bucket/other", got.Url)
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
 }
 
