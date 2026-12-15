@@ -50,6 +50,8 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Verify no_change (no changes)
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -92,6 +94,8 @@ resources:
       is_protected: true
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 update postgres_branches.dev_branch
   ~ is_protected: false → true
 
@@ -130,6 +134,8 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 >>> update_file.py databricks.yml is_protected: true is_protected: false
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 update postgres_branches.dev_branch
   ~ is_protected: true → false
 

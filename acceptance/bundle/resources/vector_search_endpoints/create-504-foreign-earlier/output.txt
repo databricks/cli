@@ -9,6 +9,8 @@ Files: 0 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Destroy, then the same with an endpoint created 90 seconds before the request, outside the window deploy accepts: deploy refuses it
@@ -34,6 +36,7 @@ API message: Fault injected by test.
 Files: 0 uploaded, 0 deleted
 
 >>> [CLI] bundle plan
+update internal_files.bundle
 create vector_search_endpoints.my_endpoint
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged

@@ -1,5 +1,7 @@
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 update postgres_endpoints.my_endpoint
   - suspend_timeout_duration: "300s"
 

@@ -49,6 +49,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === Verify no changes
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -95,6 +97,8 @@ resources:
       suspend_timeout_duration: 300s
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 update postgres_endpoints.my_endpoint
   ~ autoscaling_limit_max_cu: 8 → 4
 
@@ -130,6 +134,8 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 >>> update_file.py databricks.yml autoscaling_limit_max_cu: 4 autoscaling_limit_max_cu: 8
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 update postgres_endpoints.my_endpoint
   ~ autoscaling_limit_max_cu: 4 → 8
 

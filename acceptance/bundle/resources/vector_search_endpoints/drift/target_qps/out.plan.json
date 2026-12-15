@@ -1,7 +1,7 @@
 {
   "plan": {
     "resources.internal_files.bundle": {
-      "action": "skip",
+      "action": "update",
       "changes": {
         "content_hash": {
           "action": "skip",

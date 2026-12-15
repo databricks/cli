@@ -34,6 +34,8 @@ GET /api/2.0/postgres/projects/test-pg-proj
 GET /api/2.0/postgres/projects/test-pg-proj/branches/production
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Destroy deletes the project the bundle did not create

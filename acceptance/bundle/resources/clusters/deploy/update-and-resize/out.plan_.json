@@ -203,7 +203,7 @@
       "changes": {
         "content_hash": {
           "action": "update",
-          "old": "[CONTENT_HASH][4]",
+          "old": "[CONTENT_HASH][1]",
           "new": "[CONTENT_HASH][3]",
           "remote": ""
         }
@@ -292,7 +292,7 @@
       "new_state": {
         "value": {
           "remote_path": "/Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files",
-          "content_hash": "[CONTENT_HASH][5]"
+          "content_hash": "[CONTENT_HASH][4]"
         }
       },
       "remote_state": {
@@ -301,8 +301,8 @@
       "changes": {
         "content_hash": {
           "action": "update",
-          "old": "[CONTENT_HASH][6]",
-          "new": "[CONTENT_HASH][5]",
+          "old": "[CONTENT_HASH][3]",
+          "new": "[CONTENT_HASH][4]",
           "remote": ""
         }
       }

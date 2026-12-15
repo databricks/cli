@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle plan -q
+update internal_files.bundle
 update postgres_projects.my_project
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged

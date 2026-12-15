@@ -17,6 +17,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === Plan after unbind: the bundle wants to (re-)create the role
 
 >>> [CLI] bundle plan
+update internal_files.bundle
 create postgres_roles.my_role
 
 Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged

@@ -1,3 +1,5 @@
+update internal_files.bundle
+
 recreate postgres_branches.main
   ~ branch_id: (forces recreate)
       - "old-branch-[UNIQUE_NAME]"

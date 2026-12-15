@@ -36,6 +36,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
@@ -74,6 +76,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

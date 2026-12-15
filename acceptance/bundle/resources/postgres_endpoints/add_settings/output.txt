@@ -13,6 +13,8 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === Add a settings block and re-deploy
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 update postgres_endpoints.my_endpoint
   + settings:
       + {pg_settings: {statement_timeout: "8000"}}
@@ -30,6 +32,8 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 === Plan again: the addition must leave no drift behind
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

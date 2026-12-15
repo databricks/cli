@@ -111,6 +111,8 @@ resources:
       postgres_role: app_role_v2
 
 >>> [CLI] bundle plan
+update internal_files.bundle
+
 recreate postgres_roles.my_role
   ~ postgres_role: "app_role_v1" → "app_role_v2" (forces recreate)
 

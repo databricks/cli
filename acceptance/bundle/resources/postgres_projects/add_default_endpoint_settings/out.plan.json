@@ -5,7 +5,13 @@
   "serial": 1,
   "plan": {
     "resources.internal_files.bundle": {
-      "action": "skip",
+      "action": "update",
+      "new_state": {
+        "value": {
+          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files",
+          "content_hash": "[CONTENT_HASH]"
+        }
+      },
       "changes": {
         "content_hash": {
           "action": "skip",

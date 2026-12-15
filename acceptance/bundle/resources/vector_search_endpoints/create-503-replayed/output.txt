@@ -25,6 +25,7 @@ POST /api/2.0/vector-search/endpoints
 }
 
 >>> [CLI] bundle plan
+update internal_files.bundle
 create vector_search_endpoints.my_endpoint
 
 Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
