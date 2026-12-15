@@ -18,4 +18,6 @@
   "object_type": "cluster-policy"
 }
 
+=== set-permissions with the path's fields in --json
+
 === Recorded requests

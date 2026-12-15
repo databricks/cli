@@ -10,3 +10,15 @@
     ]
   }
 }
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/cluster-policies/[UUID]",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      }
+    ]
+  }
+}

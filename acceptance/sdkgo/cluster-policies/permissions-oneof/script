@@ -1,6 +1,6 @@
 ID=$($CLI cluster-policies create --name two-principals --definition '{}' | jq -r .policy_id)
 
-# KD-4: an access control entry of --json that sets two principals, members of a oneof.
+# KD-25: an access control entry of --json that sets two principals.
 title "set-permissions with an entry for a user and a group"
 trace_fails_on_modular $CLI cluster-policies set-permissions $ID --json '{"access_control_list": [{"user_name": "someone@example.test", "group_name": "users", "permission_level": "CAN_USE"}]}' &> out.set-permissions.$DATABRICKS_CLI_GO_SDK.txt
 

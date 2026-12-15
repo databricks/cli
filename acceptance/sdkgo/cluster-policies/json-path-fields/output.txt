@@ -1,4 +1,0 @@
-
-=== set-permissions with the path's fields in --json
-
-=== Recorded requests
