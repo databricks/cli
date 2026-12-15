@@ -98,10 +98,7 @@ Examples:
 				profile = w.Config.Host
 			}
 
-			api, err := newSandboxAPI(w)
-			if err != nil {
-				return err
-			}
+			api := newSandboxAPI(w)
 			var arg string
 			if len(args) > 0 {
 				arg = args[0]
