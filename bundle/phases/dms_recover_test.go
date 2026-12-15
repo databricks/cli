@@ -28,7 +28,7 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 		PreviousVersionId: "1",
 		VersionType:       bundledeployments.VersionTypeVersionTypeDeploy,
 		CliVersion:        "0.300.0",
-		AutoDeployAttempt: "webhook-triggers/t/attempts/b",
+		Source:            autoDeploySource("webhook-triggers/t/attempts/b"),
 		Operations: []bundledeployments.StagedOperation{
 			{ResourceKey: "jobs.foo", ActionType: bundledeployments.OperationActionTypeOperationActionTypeCreate},
 			{ResourceKey: "jobs.bar", ActionType: bundledeployments.OperationActionTypeOperationActionTypeUpdate},
@@ -44,7 +44,7 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 		PreviousVersionId: "1",
 		VersionType:       sent.VersionType,
 		CliVersion:        "0.300.0",
-		AutoDeployAttempt: sent.AutoDeployAttempt,
+		Source:            sent.Source,
 		CreateTime:        createdAfter,
 	}
 	// Each negative case differs from ours in one field, so it fails only the check it names.
@@ -93,7 +93,7 @@ func TestRecoverCreatedVersionAdoptsOnlyTheVersionItSent(t *testing.T) {
 		},
 		{
 			name:       "another auto-deploy attempt",
-			found:      oursWith(func(v *bundledeployments.Version) { v.AutoDeployAttempt = "webhook-triggers/t/attempts/a" }),
+			found:      oursWith(func(v *bundledeployments.Version) { v.Source = autoDeploySource("webhook-triggers/t/attempts/a") }),
 			operations: sentOperations,
 		},
 		{

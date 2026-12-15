@@ -316,7 +316,7 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			PreviousVersionId: previousVersionID,
 			GitInfo:           gitInfo,
 			Operations:        staged,
-			AutoDeployAttempt: attempt,
+			Source:            autoDeploySource(attempt),
 		},
 	}
 	// A transient server or transport error (a 504, a response cut short) leaves open whether
@@ -384,7 +384,7 @@ func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, d
 		version.PreviousVersionId != sent.PreviousVersionId ||
 		version.VersionType != sent.VersionType ||
 		version.CliVersion != sent.CliVersion ||
-		version.AutoDeployAttempt != sent.AutoDeployAttempt {
+		sourceAttempt(version.Source) != sourceAttempt(sent.Source) {
 		return nil
 	}
 	if version.CreateTime.AsTime().Before(firstAttempt) {
@@ -502,4 +502,23 @@ func deploymentModeToSDK(mode config.Mode) bundledeployments.DeploymentMode {
 	default:
 		return ""
 	}
+}
+
+// autoDeploySource marks a version as run by the auto-deploy attempt, or returns nil for other runs,
+// which the CLI does not classify. The service rejects an attempt under any other kind.
+func autoDeploySource(attempt string) *bundledeployments.VersionSource {
+	if attempt == "" {
+		return nil
+	}
+	return &bundledeployments.VersionSource{
+		Kind:              bundledeployments.VersionSourceKindVersionSourceKindAutoDeploy,
+		AutoDeployAttempt: attempt,
+	}
+}
+
+func sourceAttempt(source *bundledeployments.VersionSource) string {
+	if source == nil {
+		return ""
+	}
+	return source.AutoDeployAttempt
 }
