@@ -160,6 +160,10 @@ const (
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
 
+	// FlagIntPtr sets an int64 pointer field that cli_v1 holds in an int through
+	// flags.IntPtrVar.
+	FlagIntPtr
+
 	// FlagTimestamp is a string flag that the command parses into a timestamp field, as
 	// the legacy command parses it.
 	FlagTimestamp
@@ -498,8 +502,8 @@ func (p *modularPlanner) planFlag(
 				"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
 		}
 		// The legacy constructor parses such a flag only after the positional
-		// arguments, so without them it drops the flag, which the modular one mustn't
-		// copy.
+		// arguments, so a command without them drops it. Such a command stays
+		// classic-only rather than having the modular constructor drop it too.
 		if !hasPosArgs {
 			return flag, classicOnlyf("flag --%s is a timestamp, which a command "+
 				"without positional arguments drops", f.Name)
@@ -526,12 +530,21 @@ func (p *modularPlanner) planFlag(
 		if mf.Pointer {
 			flag.Kind = FlagPtr
 		}
+		if flag.GoType != classicGoType(e) {
+			// pflag's Int64Var would name the flag's type int64, unlike the classic flag.
+			if !mf.Pointer {
+				return flag, classicOnlyf("flag --%s is an int that sets an int64 value "+
+					"field, which the modular path doesn't do yet", f.Name)
+			}
+			flag.Kind = FlagIntPtr
+		}
 	}
 	return flag, ""
 }
 
-// planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field:
-// a flag of pflag, flags.PtrVar and fmt.Sscan then parse it as the classic command does.
+// planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field,
+// or is the int64 of an int: a flag of pflag, flags.PtrVar, flags.IntPtrVar and fmt.Sscan
+// then parse it as the classic command does.
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
@@ -554,7 +567,9 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 			"which sends the text as given, and a timestamp in sdk-go, "+
 			"which sends it in UTC with 0, 3, 6 or 9 fractional digits", fp.Field.Name)
 	}
-	if classic == "" || classic != sdkGo {
+	// The CLI is built only for 64-bit platforms, where an int holds each int64.
+	intToInt64 := classic == "int" && sdkGo == "int64"
+	if classic == "" || (classic != sdkGo && !intToInt64) {
 		if classic == "" {
 			classic = "non-scalar"
 		}

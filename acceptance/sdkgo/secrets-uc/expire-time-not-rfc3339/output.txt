@@ -5,6 +5,8 @@
 
 === create with an expire time with an offset of 24 hours
 
+=== create with an expire time with an offset of 60 minutes
+
 === create from --json with an expire time with a comma before its fractional seconds
 
 === Recorded requests
