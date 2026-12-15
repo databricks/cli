@@ -465,7 +465,17 @@ func TestExternalLocationsRejectATakenName(t *testing.T) {
 		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "external_location", name))
 	}
 
-	// A rename to the external location's own name, in any case, is no collision.
+	// A rename to the external location's own name is no collision.
+	renamed, err := w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "other"})
+	require.NoError(t, err)
+	assert.Equal(t, "other", renamed.Name)
+	got, err := w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: "other"})
+	require.NoError(t, err)
+	assert.Equal(t, "s3://bucket/other", got.Url)
+	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
+
+	// Nor is one to its own name in another case. The fake then stores the location under
+	// the new casing, where UC keeps it lowercased, so the test reads back only its grants.
 	_, err = w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "OTHER"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
@@ -509,39 +519,23 @@ func TestGrantsFollowTheirCatalog(t *testing.T) {
 	require.NoError(t, err)
 	grantSelect(t, w, "catalog", "mycatalog")
 	grantSelect(t, w, "schema", "mycatalog.s")
+	// An external location has no parent, even when its name starts with the catalog's.
+	grantSelect(t, w, "external_location", "mycatalog.loc")
+	grantSelect(t, w, "external_location", "renamed.loc")
 
 	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "mycatalog", NewName: "renamed"})
 	require.NoError(t, err)
 	assert.Len(t, securableGrants(t, w, "catalog", "renamed"), 1)
 	assert.Len(t, securableGrants(t, w, "schema", "renamed.s"), 1)
 	assert.Empty(t, securableGrants(t, w, "catalog", "mycatalog"))
+	assert.Len(t, securableGrants(t, w, "external_location", "mycatalog.loc"), 1)
 
 	require.NoError(t, w.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{Name: "renamed", Force: true}))
 	_, err = w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "renamed"})
 	require.NoError(t, err)
 	assert.Empty(t, securableGrants(t, w, "catalog", "renamed"))
 	assert.Empty(t, securableGrants(t, w, "schema", "renamed.s"))
-}
-
-func TestConnectionsRenameKeepsGrants(t *testing.T) {
-	w := newUCWorkspace(t)
-	ctx := t.Context()
-	_, err := w.Connections.Create(ctx, catalog.CreateConnection{Name: "conn", ConnectionType: catalog.ConnectionTypePostgresql})
-	require.NoError(t, err)
-	_, err = w.Grants.Update(ctx, catalog.UpdatePermissions{SecurableType: "connection", FullName: "conn", Changes: []catalog.PermissionsChange{
-		{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeUseConnection}},
-	}})
-	require.NoError(t, err)
-
-	_, err = w.Connections.Update(ctx, catalog.UpdateConnection{Name: "conn", NewName: "renamed"})
-	require.NoError(t, err)
-	grants, err := w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: "connection", FullName: "renamed"})
-	require.NoError(t, err)
-	require.Len(t, grants, 1)
-	assert.Equal(t, "a", grants[0].Principal)
-	grants, err = w.Grants.ListAll(ctx, catalog.ListPrivilegeAssignmentsRequest{SecurableType: "connection", FullName: "conn"})
-	require.NoError(t, err)
-	assert.Empty(t, grants)
+	assert.Len(t, securableGrants(t, w, "external_location", "renamed.loc"), 1)
 }
 
 // TestUnityCatalogRenamesMoveGrants renames each securable that a grant names.
@@ -554,6 +548,20 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 		create        func(ctx context.Context, w *databricks.WorkspaceClient) error
 		rename        func(ctx context.Context, w *databricks.WorkspaceClient) error
 	}{
+		{
+			name:          "connection",
+			securableType: "connection",
+			oldName:       "conn",
+			newName:       "renamed",
+			create: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Connections.Create(ctx, catalog.CreateConnection{Name: "conn", ConnectionType: catalog.ConnectionTypePostgresql})
+				return err
+			},
+			rename: func(ctx context.Context, w *databricks.WorkspaceClient) error {
+				_, err := w.Connections.Update(ctx, catalog.UpdateConnection{Name: "conn", NewName: "renamed"})
+				return err
+			},
+		},
 		{
 			name:          "volume",
 			securableType: "volume",
@@ -616,7 +624,11 @@ func TestUnityCatalogRenamesMoveGrants(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newUCWorkspace(t)
 			require.NoError(t, tt.create(t.Context(), w))
-			grantSelect(t, w, tt.securableType, tt.oldName)
+			// ALL_PRIVILEGES applies to every securable type, unlike SELECT.
+			_, err := w.Grants.Update(t.Context(), catalog.UpdatePermissions{SecurableType: tt.securableType, FullName: tt.oldName, Changes: []catalog.PermissionsChange{
+				{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeAllPrivileges}},
+			}})
+			require.NoError(t, err)
 
 			require.NoError(t, tt.rename(t.Context(), w))
 			grants := securableGrants(t, w, tt.securableType, tt.newName)

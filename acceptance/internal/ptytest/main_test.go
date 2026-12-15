@@ -87,6 +87,20 @@ func TestCanonicalEnvDropsReplayDir(t *testing.T) {
 	assert.Equal(t, []string{"HOME=/home/u"}, canonicalEnv([]string{replayDirEnv + "=/tmp/replay", "HOME=/home/u"}))
 }
 
+// PTYTEST_SIZE is the harness's default for ptytest, not the program's.
+func TestCanonicalEnvDropsSize(t *testing.T) {
+	assert.Equal(t, []string{"HOME=/home/u"}, canonicalEnv([]string{sizeEnv + "=60x20", "HOME=/home/u"}))
+}
+
+// A bad PTYTEST_SIZE names the variable, since no flag was given.
+func TestRunErrorNamesSizeEnv(t *testing.T) {
+	t.Setenv(sizeEnv, "wide")
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--", "sh"}, strings.NewReader(""), &stdout, &stderr)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr.String(), sizeEnv+` "wide": want COLSxROWS`)
+}
+
 // The binary pins what termenv reads for color. FORCE_COLOR is not one of them:
 // termenv never reads it, and the harness removes it from its own environment.
 func TestCanonicalEnvKeepsForceColor(t *testing.T) {
