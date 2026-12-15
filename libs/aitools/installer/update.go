@@ -258,9 +258,9 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 
 	// Pruning every recorded skill would leave a state that reads as a
-	// pure-plugin install, which update does not reconcile (see runUpdate in
-	// cmd/aitools), so a skipped skill could not be added later. The skills
-	// are kept until the skipped ones are in.
+	// pure-plugin install, which update does not reconcile (see Updater.Run),
+	// so a skipped skill could not be added later. The skills are kept until
+	// the skipped ones are in.
 	if len(result.SkippedHandPlaced) > 0 && len(result.Removed) > 0 && len(result.Removed) == len(state.Skills) {
 		for _, rem := range result.Removed {
 			log.Warnf(ctx, "Warning: keeping %q, which is not in manifest %s, until the skipped skills are installed.", rem.Name, latestTag)
