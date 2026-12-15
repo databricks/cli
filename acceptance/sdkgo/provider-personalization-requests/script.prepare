@@ -1,0 +1,4 @@
+# The personalized listings that the marketplace of every workspace lists
+# (libs/testserver/marketplace_consumer.go), which consumers request.
+FORECAST_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02
+FOOT_TRAFFIC_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c04

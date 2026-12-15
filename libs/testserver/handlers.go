@@ -1334,10 +1334,8 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.MarketplaceAnalyticsDashboardUpdate(req.Vars["id"])
 	})
 
-	// Marketplace personalization requests, which consumers create and providers answer:
-	server.Handle("POST", "/api/2.1/marketplace-consumer/listings/{listing_id}/personalization-requests", func(req Request) any {
-		return req.Workspace.MarketplacePersonalizationRequestCreate(req, req.Vars["listing_id"])
-	})
+	// Marketplace personalization requests, which consumers create (see the consumer routes
+	// below) and providers answer:
 	server.Handle("GET", "/api/2.0/marketplace-provider/personalization-requests", func(req Request) any {
 		return req.Workspace.MarketplacePersonalizationRequestList(req)
 	})
