@@ -37,8 +37,7 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 
 	// The catalog name is unique in the metastore, whichever API created the catalog.
 	_, dbExists := s.DatabaseCatalogs[databaseCatalog.Name]
-	_, ucExists := s.Catalogs[databaseCatalog.Name]
-	if dbExists || ucExists {
+	if dbExists || s.catalogExists(databaseCatalog.Name, "") {
 		return Response{
 			StatusCode: 400,
 			Body: map[string]string{
