@@ -21,4 +21,4 @@ trace $CLI secrets create-scope --scope-backend-type AZURE_KEYVAULT --json '{
 # A stray closing brace ends the top-level value early; what follows it must not be dropped.
 trace $CLI secrets create-scope --json '{"scope": "stray-brace"}} {"scope_backend_type": "AZURE_KEYVAULT"}'
 
-trace $CLI secrets list-scopes -o json
+trace $CLI secrets list-scopes -o json | jq -c 'sort_by(.name)[]'
