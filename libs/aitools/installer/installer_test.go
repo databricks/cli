@@ -2433,6 +2433,18 @@ func TestInstallAfterAppsInitYesTopLevelFailureIncludesRecoveryStep(t *testing.T
 	assert.Contains(t, err.Error(), "install --scope=global --skills-only")
 }
 
+// The skills install of apps init fails at once while another process holds
+// the run lock, naming the command that installs the skills alone.
+func TestInstallAfterAppsInitYesFailsWhileTheRunLockIsHeld(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	unlock, ok := consent.TryLock(ctx)
+	require.True(t, ok)
+	t.Cleanup(unlock)
+
+	err := InstallAfterAppsInitYes(ctx)
+	assert.EqualError(t, err, "another Databricks AI tools installation or update is already running; to install the skills when it finishes, run: databricks aitools install --scope=global --skills-only")
+}
+
 // The install stores the consent that the "yes" gives, and records itself in
 // the execution of apps init, so the auto-updater does nothing after the
 // command; the next command runs it.

@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// lockFileName is the lock of a run, held while it installs.
+	// lockFileName is the lock of a run, held while it installs or updates.
 	lockFileName = "auto-install.lock"
 
 	// stateLockFileName is the lock of the state file, held while it is read
@@ -37,11 +37,11 @@ func TryLock(ctx context.Context) (unlock func(), ok bool) {
 	return unlock, true
 }
 
-// Lock takes the lock TryLock takes, without waiting, so that a command that
-// removes what a run installs (a global uninstall) never runs while a run
-// installs. It fails when a run holds it. Where the lock cannot be taken at
-// all (a filesystem without locks), no run can take it either, so Lock
-// returns an unlock that does nothing.
+// Lock takes the lock TryLock takes, without waiting, so that commands that
+// install, update, or remove the global tools never run concurrently with an
+// automatic run or with each other. It fails when another process holds it.
+// Where the lock cannot be taken at all (a filesystem without locks), no run
+// can take it either, so Lock returns an unlock that does nothing.
 func Lock(ctx context.Context) (unlock func(), err error) {
 	unlock, err = lock(ctx, lockFileName, 0)
 	if err != nil && !errors.Is(err, errLockHeld) {
