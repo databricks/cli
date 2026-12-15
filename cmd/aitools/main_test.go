@@ -39,12 +39,3 @@ func embeddedSkillsRelease(context.Context) (string, error) {
 	}
 	return "v" + v, nil
 }
-
-// useRealSkillsReleaseLookup restores the latest-release lookup that TestMain
-// replaces, for a test of the lookup against its own server.
-func useRealSkillsReleaseLookup(t *testing.T) {
-	t.Helper()
-	prev := skills.LatestSkillsReleaseRefFn
-	t.Cleanup(func() { skills.LatestSkillsReleaseRefFn = prev })
-	skills.LatestSkillsReleaseRefFn = skills.FetchLatestSkillsReleaseRef
-}
