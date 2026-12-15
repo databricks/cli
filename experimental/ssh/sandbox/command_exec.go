@@ -235,42 +235,55 @@ func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string,
 	if err != nil {
 		return execCLIError(fmt.Errorf("start command: %w", err))
 	}
-	result := execResult{CommandID: commandID}
-	commandStdout, commandStderr := stdout, stderr
-	var capturedStdout, capturedStderr strings.Builder
-	if options.json {
-		commandStdout, commandStderr = &capturedStdout, &capturedStderr
+	if options.detach {
+		if _, err := followCommand(output, true, io.Discard, io.Discard); err != nil {
+			terminateCommand(ctx, client, commandID)
+			return execCLIError(err)
+		}
+		if options.json {
+			return execCLIError(writeExecJSON(stdout, execResult{CommandID: commandID}))
+		}
+		_, err := fmt.Fprintln(stdout, commandID)
+		return execCLIError(err)
 	}
-	exitCode, err := followCommand(output, options.detach, commandStdout, commandStderr)
+	exitCode, err := copyCommandOutput(output, commandID, options.json, stdout, stderr)
 	if err != nil {
 		// An interrupt or a lost output stream must not leave the command running.
 		terminateCommand(ctx, client, commandID)
 		return execCLIError(err)
 	}
-	if options.detach {
-		if options.json {
-			return execCLIError(writeExecJSON(stdout, result))
-		}
-		_, err := fmt.Fprintln(stdout, commandID)
-		return execCLIError(err)
-	}
-	if options.json {
-		result.Status = string(sdk.ExecuteCommandStatusExecuteCommandStatusCompleted)
-		result.ExitCode = &exitCode
-		result.Stdout, result.Stderr = capturedStdout.String(), capturedStderr.String()
-		if err := writeExecJSON(stdout, result); err != nil {
-			return execCLIError(err)
-		}
-	}
 	return remoteExitStatus(exitCode)
+}
+
+// copyCommandOutput follows output until the command exits and returns its exit
+// status. It writes the output to stdout and stderr as it arrives or, with
+// asJSON, prints one execResult to stdout once the command exits.
+func copyCommandOutput(output commandOutput, commandID string, asJSON bool, stdout, stderr io.Writer) (int, error) {
+	if !asJSON {
+		return followCommand(output, false, stdout, stderr)
+	}
+	var capturedStdout, capturedStderr strings.Builder
+	exitCode, err := followCommand(output, false, &capturedStdout, &capturedStderr)
+	if err != nil {
+		return 0, err
+	}
+	result := execResult{
+		CommandID: commandID,
+		Status:    string(sdk.ExecuteCommandStatusExecuteCommandStatusCompleted),
+		ExitCode:  &exitCode,
+		Stdout:    capturedStdout.String(),
+		Stderr:    capturedStderr.String(),
+	}
+	return exitCode, writeExecJSON(stdout, result)
+}
+
+type commandOutput interface {
+	Recv() (*sandboxexec.ExecuteCommandResponse, error)
 }
 
 // followCommand copies the command's output until it exits and returns its exit
 // status. With detach it returns once the command has started.
-func followCommand(output interface {
-	Recv() (*sandboxexec.ExecuteCommandResponse, error)
-}, detach bool, stdout, stderr io.Writer,
-) (int, error) {
+func followCommand(output commandOutput, detach bool, stdout, stderr io.Writer) (int, error) {
 	for {
 		response, err := output.Recv()
 		if errors.Is(err, io.EOF) {
