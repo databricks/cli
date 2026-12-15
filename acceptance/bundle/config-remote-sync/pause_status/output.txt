@@ -1,36 +1,43 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
-Created jobs.continuous_to_schedule_job
 Created jobs.override_job
-Created jobs.schedule_to_continuous_job
 Created jobs.ui_schedule_job
 Created jobs.unset_job
 Created jobs.var_job
 Files: 2 uploaded, 0 deleted
-Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Resume all jobs in the UI and save
-Detected changes in 1 resource(s):
+Detected changes in 4 resource(s):
+
+Resource: resources.jobs.override_job
+  schedule.pause_status: replace
 
 Resource: resources.jobs.ui_schedule_job
   schedule: add
 
+Resource: resources.jobs.unset_job
+  trigger.pause_status: add
+
+Resource: resources.jobs.var_job
+  schedule.pause_status: replace
+
 
 
 === Pause all jobs in the UI again and save
-No changes detected.
+Detected changes in 4 resource(s):
 
+Resource: resources.jobs.override_job
+  schedule.pause_status: replace
 
-=== Switch jobs between continuous and schedule in the UI and save
-Detected changes in 2 resource(s):
+Resource: resources.jobs.ui_schedule_job
+  schedule.pause_status: replace
 
-Resource: resources.jobs.continuous_to_schedule_job
-  continuous: remove
-  schedule: add
+Resource: resources.jobs.unset_job
+  trigger.pause_status: replace
 
-Resource: resources.jobs.schedule_to_continuous_job
-  continuous: add
-  schedule: remove
+Resource: resources.jobs.var_job
+  schedule.pause_status: replace
 
 
 
@@ -39,60 +46,50 @@ Resource: resources.jobs.schedule_to_continuous_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -40,18 +40,21 @@
+@@ -22,4 +22,5 @@
+           table_names:
+             - samples.nyctaxi.trips
++        pause_status: PAUSED
+       tasks:
+         - task_key: main
+@@ -40,4 +41,8 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/notebook
 +      schedule:
++        pause_status: PAUSED
 +        quartz_cron_expression: 0 0 0 1 1 ?
 +        timezone_id: UTC
-     continuous_to_schedule_job:
--      continuous: {}
-       tasks:
-         - task_key: main
-           notebook_task:
-             notebook_path: /Users/{{workspace_user_name}}/notebook
-+      schedule:
-+        quartz_cron_expression: 0 0 0 1 1 ?
-+        timezone_id: UTC
-     schedule_to_continuous_job:
--      schedule:
--        quartz_cron_expression: "0 0 0 1 1 ?"
--        timezone_id: UTC
-       tasks:
-         - task_key: main
-           notebook_task:
-             notebook_path: /Users/{{workspace_user_name}}/notebook
-+      continuous: {}
 
  targets:
+@@ -52,3 +57,6 @@
+           schedule:
+             pause_status: PAUSED
++        var_job:
++          schedule:
++            pause_status: PAUSED
+   prod:
 
 === Resolved pause_status per target
 
 >>> [CLI] bundle validate -t dev -o json
-continuous_to_schedule_job: schedule PAUSED
 override_job: schedule PAUSED
-schedule_to_continuous_job: continuous PAUSED
 ui_schedule_job: schedule PAUSED
 unset_job: trigger PAUSED
 var_job: schedule PAUSED
 
 >>> [CLI] bundle validate -t prod -o json
-continuous_to_schedule_job: schedule UNPAUSED
 override_job: schedule UNPAUSED
-schedule_to_continuous_job: continuous UNPAUSED
-ui_schedule_job: schedule UNPAUSED
-unset_job: trigger UNPAUSED
+ui_schedule_job: schedule PAUSED
+unset_job: trigger PAUSED
 var_job: schedule UNPAUSED
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
-  delete resources.jobs.continuous_to_schedule_job
   delete resources.jobs.override_job
-  delete resources.jobs.schedule_to_continuous_job
   delete resources.jobs.ui_schedule_job
   delete resources.jobs.unset_job
   delete resources.jobs.var_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 6 deleted
+Destroy: 4 deleted

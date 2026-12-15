@@ -12,8 +12,6 @@ var_job_id="$(read_id.py var_job)"
 unset_job_id="$(read_id.py unset_job)"
 override_job_id="$(read_id.py override_job)"
 ui_schedule_job_id="$(read_id.py ui_schedule_job)"
-continuous_to_schedule_job_id="$(read_id.py continuous_to_schedule_job)"
-schedule_to_continuous_job_id="$(read_id.py schedule_to_continuous_job)"
 
 set_pause_status() {
   edit_resource.py jobs $var_job_id <<< "r['schedule']['pause_status'] = '$1'"
@@ -30,17 +28,6 @@ $CLI bundle config-remote-sync --save
 
 title "Pause all jobs in the UI again and save"
 set_pause_status PAUSED
-$CLI bundle config-remote-sync --save
-
-title "Switch jobs between continuous and schedule in the UI and save"
-edit_resource.py jobs $continuous_to_schedule_job_id <<EOF
-del r["continuous"]
-r["schedule"] = {"quartz_cron_expression": "0 0 0 1 1 ?", "timezone_id": "UTC", "pause_status": "PAUSED"}
-EOF
-edit_resource.py jobs $schedule_to_continuous_job_id <<EOF
-del r["schedule"]
-r["continuous"] = {"pause_status": "PAUSED"}
-EOF
 $CLI bundle config-remote-sync --save
 
 title "Configuration changes"

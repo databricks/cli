@@ -180,6 +180,7 @@ Examples:
 				stats.SkippedChangesCount = int64(skipped)
 				stats.CollectSkippedResources(policySkipped)
 
+				configsync.RouteVariablePauseStatus(b.Config.Bundle.Target, fieldChanges, preResolved, unselected)
 				if err := configsync.RestoreVariableReferences(ctx, b, fieldChanges, preResolved, unselected, &stats.Restore); err != nil {
 					log.Warnf(ctx, "variable restoration skipped: %v", err)
 				}
