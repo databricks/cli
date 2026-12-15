@@ -1,0 +1,1 @@
+* Add `databricks sandbox exec` to run a command in a sandbox and exit with its status, with `--sync` for the unary API and `--detach` to leave the command running. ([#8977](https://github.com/databricks/cli/pull/8977))
