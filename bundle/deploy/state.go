@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"time"
 	"uuid"
@@ -176,6 +177,23 @@ func loadState(r io.Reader) (*DeploymentState, error) {
 	}
 
 	return &s, nil
+}
+
+// LocalStateSavedAt returns when the local deployment.json was last written, which the deploy
+// does once it synced the files, and false when there is none.
+func LocalStateSavedAt(ctx context.Context, b *bundle.Bundle) (time.Time, bool, error) {
+	path, err := getPathToStateFile(ctx, b)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return info.ModTime(), true, nil
 }
 
 func getPathToStateFile(ctx context.Context, b *bundle.Bundle) (string, error) {

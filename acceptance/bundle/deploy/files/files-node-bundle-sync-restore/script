@@ -16,3 +16,9 @@ title "The deploy uploads the restored file"
 trace $CLI bundle deploy
 MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/lib.py
 trace $CLI bundle plan
+
+title "An edit that bundle sync already uploaded: the deploy finds nothing left to upload, and runs no full sync"
+trace update_file.py lib.py '"a"' '"c"'
+$CLI bundle sync &> LOG.sync2
+trace $CLI bundle deploy
+trace $CLI bundle plan

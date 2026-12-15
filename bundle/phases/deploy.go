@@ -32,6 +32,7 @@ import (
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/structs/structvar"
 	"github.com/databricks/cli/libs/sync"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -137,14 +138,34 @@ func withFilesSync(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan,
 	cmdio.LogProgress(ctx, fmt.Sprintf("Uploading bundle files to %s...", opts.RemotePath))
 	ctx = dresources.WithFilesSyncOptions(ctx, *opts)
 	// The root permissions skipped a file_path that was missing before the sync created it, so
-	// they are set right after the create, before the resources that run its files. Under the root
+	// they are set right after the sync, before the resources that run its files. Under the root
 	// path it takes the root's permissions instead. No other node runs meanwhile: they all wait
 	// for the files node.
 	ws := b.Config.Workspace
 	if len(b.Config.Permissions) > 0 && !strings.HasPrefix(ws.FilePath, strings.TrimSuffix(ws.RootPath, "/")+"/") {
-		ctx = dresources.WithFilesCreatedHook(ctx, func(ctx context.Context) error {
-			return permissions.ApplyWorkspaceRootPermissions().Apply(ctx, b).Error()
-		})
+		_, err := b.WorkspaceClient(ctx).Workspace.GetStatusByPath(ctx, ws.FilePath)
+		if err != nil && !apierr.IsMissing(err) {
+			return nil, err
+		}
+		if apierr.IsMissing(err) {
+			ctx = dresources.WithFilesSyncedHook(ctx, func(ctx context.Context) error {
+				return permissions.ApplyWorkspaceRootPermissions().Apply(ctx, b).Error()
+			})
+		}
+	}
+	// A sync saves its snapshot only when it uploaded or deleted something, and the deploy writes
+	// deployment.json once it synced, so a snapshot saved after deployment.json comes from a sync
+	// outside a deploy, such as "bundle sync".
+	snapshotAt, hasSnapshot, err := sync.SnapshotSavedAt(*opts)
+	if err != nil {
+		return nil, err
+	}
+	stateAt, hasState, err := deploy.LocalStateSavedAt(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	if hasSnapshot && hasState && snapshotAt.After(stateAt) {
+		ctx = dresources.WithFilesSyncedSinceDeploy(ctx)
 	}
 	return dresources.WithFilesSyncResult(ctx, result), nil
 }
@@ -172,19 +193,19 @@ func syncCurrentFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployp
 	if inPlan && planned.RemotePath != node.RemotePath {
 		return fmt.Errorf("the plan syncs the bundle's files to %s, but workspace.file_path is now %s; run \"bundle plan\" again and deploy the new plan", planned.RemotePath, node.RemotePath)
 	}
-	// "bundle plan" left planFile out of its hash (see files.PlanSync).
+	// "bundle plan" left planFile out of its hash (see files.PlanSync), so the state records the
+	// hash without it too. The next "bundle plan" that writes the same file then matches the state,
+	// while the sync still uploads the plan file like any other.
 	withoutPlan, err := files.ContentHashWithoutPlan(ctx, b, planFile)
 	if err != nil {
 		return err
 	}
+	node.ContentHash = withoutPlan
 	switch {
 	case !inPlan:
 		logdiag.LogDiag(ctx, diag.Warningf("the plan has no entry for the bundle's files, as a plan made by an earlier CLI version or while the bundle didn't copy them; deploying the current files")[0])
 	case planned.ContentHash == node.ContentHash:
 		return nil
-	case planned.ContentHash == withoutPlan:
-		// Only the plan file is new to the files: sync it too, so the state records the files
-		// as they are in the workspace.
 	default:
 		logdiag.LogDiag(ctx, diag.Warningf("the bundle's files changed since the plan was made; deploying the current files")[0])
 	}
@@ -223,11 +244,12 @@ func syncPendingFilesInPlan(ctx context.Context, b *bundle.Bundle, plan *deployp
 	if !ok || entry.Action != deployplan.Skip || !hasFilesNode(b) {
 		return nil
 	}
-	opts, err := files.GetSyncOptionsWithoutPlan(ctx, b, planFile)
+	opts, err := files.GetSyncOptions(ctx, b)
 	if err != nil {
 		return err
 	}
-	pending, err := sync.HasPendingChanges(ctx, *opts)
+	// The plan "bundle plan" writes changes as it is written; the deploy that reads it syncs it.
+	pending, err := sync.HasPendingChanges(ctx, *opts, files.PlanFilePath(b, planFile))
 	if err != nil || !pending {
 		return err
 	}

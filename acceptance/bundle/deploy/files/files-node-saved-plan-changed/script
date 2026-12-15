@@ -8,6 +8,12 @@ trace $CLI bundle deploy --plan plan.json
 trace print_requests.py --summary --sort //files-node/default/files
 MSYS_NO_PATHCONV=1 trace $CLI workspace export /Workspace/Users/$CURRENT_USER_NAME/.bundle/files-node/default/files/lib.py
 
+title "The next plan saved in the bundle root, with no edits, matches the deployed files"
+trace $CLI bundle plan -o json > plan.json
+trace plan_filter.py resources.internal_files.bundle < plan.json | gron.py | grep '^json.action'
+trace $CLI bundle deploy --plan plan.json
+trace print_requests.py --summary --sort //files-node/default/files
+
 title "A saved plan that skips the files node syncs the file edited after it"
 # .databricks is never synced, so this plan leaves the files unchanged.
 trace $CLI bundle plan -o json > .databricks/plan.json

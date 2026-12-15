@@ -1,13 +1,27 @@
 package sync
 
-import "context"
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"slices"
+	"time"
+)
 
 // HasPendingChanges reports whether an incremental sync with opts would upload or delete
 // anything, going by the local sync snapshot: a file added, removed, or modified since the last
-// sync, or a missing snapshot. It syncs nothing and makes no workspace call. This catches what
-// a content hash of the files can't: the remote side moving away from them, as after a
-// "bundle sync" of other edits or a sync that failed partway.
-func HasPendingChanges(ctx context.Context, opts SyncOptions) (bool, error) {
+// sync. It syncs nothing and makes no workspace call. This catches what a content hash of the
+// files can't: the remote side moving away from them, as after a "bundle sync" of other edits or
+// a sync that failed partway.
+//
+// A snapshot that is missing, or that was rebuilt from the deployment state (as on a fresh
+// checkout, which has no record of when each file was uploaded), shows no such evidence, so it
+// counts as having nothing pending.
+//
+// A change to the file at the slash-separated path ignore, relative to the sync root, doesn't
+// count. Leaving that file out of opts instead would read as its deletion.
+func HasPendingChanges(ctx context.Context, opts SyncOptions, ignore string) (bool, error) {
 	protected, err := normalizeProtectedPaths(opts.ProtectedPaths)
 	if err != nil {
 		return false, err
@@ -24,9 +38,54 @@ func HasPendingChanges(ctx context.Context, opts SyncOptions) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if snapshot.New || mtimesReset(snapshot.SnapshotState) {
+		return false, nil
+	}
+	ignoredRemote, ignoredBefore := snapshot.LocalToRemoteNames[ignore]
 	change, err := snapshot.diff(ctx, files, protected)
 	if err != nil {
 		return false, err
 	}
+	if ignore != "" {
+		// Puts name local files, deletes their remote names.
+		change.put = slices.DeleteFunc(change.put, func(local string) bool { return local == ignore })
+		change.delete = slices.DeleteFunc(change.delete, func(remote string) bool {
+			return ignoredBefore && remote == ignoredRemote
+		})
+	}
 	return !change.IsEmpty(), nil
+}
+
+// mtimesReset reports whether every recorded modification time is the one
+// ResetLastModifiedTimes sets.
+func mtimesReset(state *SnapshotState) bool {
+	if len(state.LastModifiedTimes) == 0 {
+		return false
+	}
+	for _, mtime := range state.LastModifiedTimes {
+		if !mtime.Equal(time.Unix(0, 0)) {
+			return false
+		}
+	}
+	return true
+}
+
+// SnapshotSavedAt returns when the local sync snapshot for opts was last saved, which a sync
+// does whenever it uploaded or deleted something, and false when there is none.
+func SnapshotSavedAt(opts SyncOptions) (time.Time, bool, error) {
+	if err := resolveSnapshotHost(&opts); err != nil {
+		return time.Time{}, false, err
+	}
+	path, err := SnapshotPath(&opts)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return info.ModTime(), true, nil
 }

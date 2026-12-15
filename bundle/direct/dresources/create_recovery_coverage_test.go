@@ -53,6 +53,7 @@ var createRecoveryOptOut = map[string]string{
 	"synced_database_tables": "the read response has no create time; the Unity Catalog table it registers would have to be read for one",
 
 	"internal_immutable_snapshots": "the snapshot is an immutable upload, and it is not known whether a second upload to the same path is accepted",
+	"internal_files":               "the sync already retries each request; repeating the whole sync would multiply those retries, and the next deploy syncs what a failed one left out",
 
 	// Candidates: these could recover, each with a change of its own.
 	"job_runs":             "candidate: DoCreate mints the run-now idempotency token per request; repeating the request with the same token would return the run it started",

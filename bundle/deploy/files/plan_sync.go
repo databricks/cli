@@ -83,21 +83,15 @@ func ContentHashWithoutPlan(ctx context.Context, b *bundle.Bundle, planFile os.F
 	return sync.HashFiles(ctx, opts.LocalRoot, withoutPlanFile(b, b.Files, planFile))
 }
 
-// GetSyncOptionsWithoutPlan is GetSyncOptions with planFile excluded, when it is one of the
-// synced files, for "bundle plan" to tell whether files other than its own output still need a sync.
-func GetSyncOptionsWithoutPlan(ctx context.Context, b *bundle.Bundle, planFile os.FileInfo) (*sync.SyncOptions, error) {
-	opts, err := GetSyncOptions(ctx, b)
-	if err != nil {
-		return nil, err
-	}
+// PlanFilePath returns the slash-separated path of planFile relative to the sync root, when it
+// is one of the files PlanSync registered, and "" otherwise.
+func PlanFilePath(b *bundle.Bundle, planFile os.FileInfo) string {
 	for _, f := range b.Files {
 		if isPlanFile(b, f, planFile) {
-			// A leading slash anchors the gitignore-style pattern at the sync root.
-			opts.Exclude = append(slices.Clone(opts.Exclude), "/"+f.Relative)
-			break
+			return f.Relative
 		}
 	}
-	return opts, nil
+	return ""
 }
 
 func withoutPlanFile(b *bundle.Bundle, files []fileset.File, planFile os.FileInfo) []fileset.File {

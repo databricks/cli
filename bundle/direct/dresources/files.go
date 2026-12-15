@@ -65,13 +65,35 @@ type FilesSyncResult struct {
 	Err error
 }
 
-type filesCreatedHookType struct{}
+type filesSyncedHookType struct{}
 
-// WithFilesCreatedHook has [ResourceFiles] run hook once a create synced the files, before the
-// nodes that wait for it run, such as to set the permissions of a directory the sync created.
-func WithFilesCreatedHook(ctx context.Context, hook func(context.Context) error) context.Context {
-	return context.WithValue(ctx, filesCreatedHookType{}, hook)
+// WithFilesSyncedHook has [ResourceFiles] run hook once a create or update synced the files,
+// before the nodes that wait for it run, such as to set the permissions of a directory the sync
+// created.
+func WithFilesSyncedHook(ctx context.Context, hook func(context.Context) error) context.Context {
+	return context.WithValue(ctx, filesSyncedHookType{}, hook)
 }
+
+type filesSyncedSinceDeployType struct{}
+
+// WithFilesSyncedSinceDeploy tells [ResourceFiles] that a sync outside the deploy, such as
+// "bundle sync", uploaded files since the last deploy. An update whose incremental sync then
+// finds nothing to do takes the workspace to match, and skips the full sync it would run for a
+// file rewritten with its old modification time.
+func WithFilesSyncedSinceDeploy(ctx context.Context) context.Context {
+	return context.WithValue(ctx, filesSyncedSinceDeployType{}, true)
+}
+
+// syncError is a sync that failed after the sync's own per-file retries. It hides the error's
+// type, so the engine's create and update wrappers don't repeat the whole sync on a transient
+// error, while errors.Is still sees through it, as for fs.ErrPermission.
+type syncError struct {
+	err error
+}
+
+func (e *syncError) Error() string { return e.err.Error() }
+
+func (e *syncError) Is(target error) bool { return errors.Is(e.err, target) }
 
 // WithFilesSyncResult has [ResourceFiles] store the result of its sync in result. It stays zero
 // when the plan skips the node.
@@ -114,22 +136,27 @@ func (r *ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, er
 // DoCreate syncs from the local sync snapshot while the remote directory exists, as when a
 // deployment that uploaded with files.Upload first gets this node, so files removed locally are
 // still removed remotely. Without the directory, the snapshot's files are gone too, so it uploads
-// every file. It is retry safe: repeating the sync uploads what the failed one left out.
+// every file. A failed sync is not repeated: the sync already retried each file, and the next
+// deploy syncs what this one left out.
 func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string, *FilesRemote, error) {
 	_, err := r.client.Workspace.GetStatusByPath(ctx, state.RemotePath)
 	if err != nil && !apierr.IsMissing(err) {
 		return "", nil, retrySafe(err)
 	}
-	_, err = r.sync(ctx, state.RemotePath, apierr.IsMissing(err))
-	if err != nil {
-		return "", nil, retrySafe(err)
+	if _, err := r.sync(ctx, state.RemotePath, apierr.IsMissing(err)); err != nil {
+		return "", nil, err
 	}
-	if hook, ok := ctx.Value(filesCreatedHookType{}).(func(context.Context) error); ok {
-		if err := hook(ctx); err != nil {
-			return "", nil, err
-		}
+	if err := runSyncedHook(ctx); err != nil {
+		return "", nil, err
 	}
 	return state.RemotePath, nil, nil
+}
+
+func runSyncedHook(ctx context.Context) error {
+	if hook, ok := ctx.Value(filesSyncedHookType{}).(func(context.Context) error); ok {
+		return hook(ctx)
+	}
+	return nil
 }
 
 // DoUpdate runs only for a ContentHash change, since a RemotePath change recreates the resource.
@@ -137,14 +164,20 @@ func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string
 // The incremental sync uploads a file only when its modification time moved, while the hash covers
 // its bytes. When the hash changed but the incremental sync found nothing to do, as for a file
 // rewritten with its old modification time, a full sync uploads every file, so the hash the state
-// records matches the workspace.
+// records matches the workspace. That is skipped when a sync outside the deploy uploaded files
+// since it (see WithFilesSyncedSinceDeploy), which is why the incremental sync then found nothing.
 func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, _ *PlanEntry) (*FilesRemote, error) {
 	counts, err := r.sync(ctx, id, false)
-	if err != nil || counts.Uploaded > 0 || counts.Deleted > 0 {
+	if err != nil {
 		return nil, err
 	}
-	_, err = r.sync(ctx, id, true)
-	return nil, err
+	_, syncedSinceDeploy := ctx.Value(filesSyncedSinceDeployType{}).(bool)
+	if counts.Uploaded == 0 && counts.Deleted == 0 && !syncedSinceDeploy {
+		if _, err := r.sync(ctx, id, true); err != nil {
+			return nil, err
+		}
+	}
+	return nil, runSyncedHook(ctx)
 }
 
 // DoDelete is omitted: removing the node only drops its state, and leaves the files in place.
@@ -189,5 +222,8 @@ func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) 
 			*result = FilesSyncResult{Synced: true, Counts: counts, Err: nil}
 		}
 	}
-	return counts, err
+	if err != nil {
+		return counts, &syncError{err: err}
+	}
+	return counts, nil
 }
