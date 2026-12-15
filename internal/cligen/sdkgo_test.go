@@ -472,8 +472,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			change: func(p *modularPlanner, _ *ServiceJSON) {
 				widgetField(p, "Widget", "name").Enum = "widgets/v1.Kind"
 			},
-			want: "name path name stops at name in sdk-go's widgets/v1.Widget: " +
-				"not a string",
+			want: "name path name stops at name in sdk-go's widgets/v1.Widget: an enum",
 		},
 		{
 			name: "a message for a name",
@@ -553,6 +552,15 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			},
 			want: "name path settings.name stops at name in sdk-go's " +
 				"widgets/v1.WidgetSettings: not a string",
+		},
+		{
+			name: "a nested name that is an enum",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				widgetField(p, "WidgetSettings", "name").Enum = "widgets/v1.Kind"
+			},
+			want: "name path settings.name stops at name in sdk-go's " +
+				"widgets/v1.WidgetSettings: an enum",
 		},
 		{
 			name: "a name in a field that isn't a message",

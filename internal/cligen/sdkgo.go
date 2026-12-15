@@ -660,7 +660,8 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 
 // stringPath returns the fields that the JSON names of path name from a message of
 // schema down. Unless each but the last is a message field and the last a string field,
-// it returns the path, the step it stops at and why instead.
+// it returns the path, the step it stops at and why instead. The path isn't empty, since
+// CommandsBlock.Resolve refuses a named_id_map with an empty name or id path.
 func (p *modularPlanner) stringPath(schema string, path []string) (FieldPath, string) {
 	var fields FieldPath
 	for i, name := range path {
@@ -687,7 +688,9 @@ func promptStepProblem(f *sdkgo.Field, last bool) string {
 		return "a oneof member"
 	case f.Type == sdkgo.JSONTypeArray:
 		return "a list"
-	case last && (f.Type != sdkgo.JSONTypeString || f.Enum != ""):
+	case f.Enum != "":
+		return "an enum"
+	case last && f.Type != sdkgo.JSONTypeString:
 		return "not a string"
 	case !last && (f.Type != sdkgo.JSONTypeObject || f.Ref == ""):
 		return "not a message"
