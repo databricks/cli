@@ -5,7 +5,7 @@
     "active": true,
     "applicationId": "[UUID][0]",
     "displayName": "alpha",
-    "id": "[SCIM_ID][0]",
+    "id": "[ALPHA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
     ]
@@ -13,7 +13,7 @@
   {
     "applicationId": "[UUID][1]",
     "displayName": "beta",
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
     ]
@@ -24,11 +24,11 @@
 [
   {
     "displayName": "alpha",
-    "id": "[SCIM_ID][0]"
+    "id": "[ALPHA_ID]"
   },
   {
     "displayName": "beta",
-    "id": "[SCIM_ID][1]"
+    "id": "[BETA_ID]"
   }
 ]
 
@@ -37,7 +37,7 @@
   {
     "applicationId": "[UUID][1]",
     "displayName": "beta",
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
     ]
@@ -50,7 +50,7 @@
     "active": true,
     "applicationId": "[UUID][0]",
     "displayName": "alpha",
-    "id": "[SCIM_ID][0]",
+    "id": "[ALPHA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
     ]
@@ -62,7 +62,7 @@
   {
     "applicationId": "[UUID][1]",
     "displayName": "beta",
-    "id": "[SCIM_ID][1]"
+    "id": "[BETA_ID]"
   }
 ]
 

@@ -2,7 +2,7 @@
 >>> print_requests.py //scim/v2/Users
 {
   "method": "PATCH",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "body": {
     "Operations": [
       {
@@ -24,7 +24,7 @@
         "path": "entitlements[value eq \"allow-cluster-create\"]"
       }
     ],
-    "id": "[SCIM_ID]",
+    "id": "[SETUP_USER_ID]",
     "schemas": [
       "urn:ietf:params:scim:api:messages:2.0:PatchOp"
     ]
@@ -32,7 +32,7 @@
 }
 {
   "method": "PATCH",
-  "path": "/api/2.0/preview/scim/v2/Users/[SCIM_ID]",
+  "path": "/api/2.0/preview/scim/v2/Users/[SETUP_USER_ID]",
   "body": {
     "Operations": [
       {
@@ -42,7 +42,7 @@
         }
       }
     ],
-    "id": "[SCIM_ID]"
+    "id": "[SETUP_USER_ID]"
   }
 }
 {

@@ -4,21 +4,21 @@
   {
     "displayName": "alpha",
     "externalId": "ext-alpha",
-    "id": "[SCIM_ID][0]",
+    "id": "[ALPHA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]
   },
   {
     "displayName": "beta",
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]
   },
   {
     "displayName": "gamma",
-    "id": "[SCIM_ID][2]",
+    "id": "[GAMMA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]
@@ -30,21 +30,21 @@
   {
     "displayName": "alpha",
     "externalId": "ext-alpha",
-    "id": "[SCIM_ID][0]",
+    "id": "[ALPHA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]
   },
   {
     "displayName": "beta",
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]
   },
   {
     "displayName": "gamma",
-    "id": "[SCIM_ID][2]",
+    "id": "[GAMMA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]
@@ -55,7 +55,7 @@
 [
   {
     "displayName": "beta",
-    "id": "[SCIM_ID][1]",
+    "id": "[BETA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]
@@ -66,11 +66,11 @@
 [
   {
     "displayName": "alpha",
-    "id": "[SCIM_ID][0]"
+    "id": "[ALPHA_ID]"
   },
   {
     "displayName": "beta",
-    "id": "[SCIM_ID][1]"
+    "id": "[BETA_ID]"
   }
 ]
 
@@ -78,15 +78,15 @@
 [
   {
     "displayName": "gamma",
-    "id": "[SCIM_ID][2]"
+    "id": "[GAMMA_ID]"
   },
   {
     "displayName": "beta",
-    "id": "[SCIM_ID][1]"
+    "id": "[BETA_ID]"
   },
   {
     "displayName": "alpha",
-    "id": "[SCIM_ID][0]"
+    "id": "[ALPHA_ID]"
   }
 ]
 

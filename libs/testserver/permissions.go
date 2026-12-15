@@ -348,44 +348,7 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	for _, acl := range update.request.AccessControlList {
 		upsertACL(&existingPermissions, aclResponse(acl))
 	}
-
-	// Apply cloud environment fixups - better match cloud env
-	if requestObjectType == "jobs" {
-		existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, iam.AccessControlResponse{
-			AllPermissions: []iam.Permission{
-				{
-					Inherited:           true,
-					InheritedFromObject: []string{"/jobs/"},
-					PermissionLevel:     "CAN_MANAGE",
-				},
-			},
-			GroupName: "admins",
-		})
-	}
-
-	// Add default ACLs for alertsv2 to match cloud environment
-	if requestObjectType == "alertsv2" {
-		existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, iam.AccessControlResponse{
-			AllPermissions: []iam.Permission{
-				{
-					Inherited:           true,
-					InheritedFromObject: []string{"/directories/4454031293888593"},
-					PermissionLevel:     "CAN_MANAGE",
-				},
-			},
-			UserName:    "shreyas.goenka@databricks.com",
-			DisplayName: "shreyas.goenka@databricks.com",
-		}, iam.AccessControlResponse{
-			AllPermissions: []iam.Permission{
-				{
-					Inherited:           true,
-					InheritedFromObject: []string{"/directories/"},
-					PermissionLevel:     "CAN_MANAGE",
-				},
-			},
-			GroupName: "admins",
-		})
-	}
+	existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, defaultPermissions(requestObjectType)...)
 
 	if errResponse := s.checkOwners(update, existingPermissions, req.Token, 1); errResponse != nil {
 		return *errResponse
@@ -396,6 +359,50 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	return Response{
 		Body: s.permissionsResponse(update, existingPermissions),
 	}
+}
+
+// defaultPermissions returns the entries that an object of the request type has besides
+// the ones that a PUT sets, which PUT appends and which a PATCH of an object whose
+// permissions were never set starts from.
+func defaultPermissions(requestObjectType string) []iam.AccessControlResponse {
+	switch requestObjectType {
+	// Apply cloud environment fixups - better match cloud env
+	case "jobs":
+		return []iam.AccessControlResponse{{
+			AllPermissions: []iam.Permission{
+				{
+					Inherited:           true,
+					InheritedFromObject: []string{"/jobs/"},
+					PermissionLevel:     "CAN_MANAGE",
+				},
+			},
+			GroupName: "admins",
+		}}
+
+	// Add default ACLs for alertsv2 to match cloud environment
+	case "alertsv2":
+		return []iam.AccessControlResponse{{
+			AllPermissions: []iam.Permission{
+				{
+					Inherited:           true,
+					InheritedFromObject: []string{"/directories/4454031293888593"},
+					PermissionLevel:     "CAN_MANAGE",
+				},
+			},
+			UserName:    "shreyas.goenka@databricks.com",
+			DisplayName: "shreyas.goenka@databricks.com",
+		}, {
+			AllPermissions: []iam.Permission{
+				{
+					Inherited:           true,
+					InheritedFromObject: []string{"/directories/"},
+					PermissionLevel:     "CAN_MANAGE",
+				},
+			},
+			GroupName: "admins",
+		}}
+	}
+	return nil
 }
 
 // permissionsResponse is the response of a PUT or a PATCH that stored the given
@@ -481,6 +488,9 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 		minOwners = 1
 	}
 	permissions.AccessControlList = slices.Clone(permissions.AccessControlList)
+	if _, stored := s.Permissions[update.objectKey()]; !stored {
+		permissions.AccessControlList = append(permissions.AccessControlList, defaultPermissions(update.requestObjectType)...)
+	}
 	for _, acl := range update.request.AccessControlList {
 		upsertACL(&permissions, withInheritedPermissions(permissions, aclResponse(acl)))
 	}

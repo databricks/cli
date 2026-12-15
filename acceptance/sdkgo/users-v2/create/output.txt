@@ -6,7 +6,7 @@
   "active": true,
   "displayName": "Flags",
   "externalId": "ext-1",
-  "id": "[SCIM_ID][0]",
+  "id": "[FLAGS_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:User"
   ],
@@ -29,7 +29,7 @@
       "value": "allow-cluster-create"
     }
   ],
-  "id": "[SCIM_ID][1]",
+  "id": "[JSON_ID]",
   "name": {
     "familyName": "User",
     "givenName": "Json"
@@ -44,7 +44,7 @@
 
 >>> [CLI] users-v2 create --user-name inactive@example.com --active=false
 {
-  "id": "[SCIM_ID][2]",
+  "id": "[INACTIVE_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:User"
   ],
@@ -57,7 +57,7 @@
 {
   "active": false,
   "displayName": "from-flag",
-  "id": "[SCIM_ID][3]",
+  "id": "[FROM_JSON_ID]",
   "schemas": [
     "urn:ietf:params:scim:schemas:core:2.0:User"
   ],

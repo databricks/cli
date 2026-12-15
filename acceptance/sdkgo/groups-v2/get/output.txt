@@ -1,9 +1,9 @@
 
->>> [CLI] groups-v2 get [SCIM_ID]
+>>> [CLI] groups-v2 get [GROUP_ID]
 {
   "displayName": "setup",
   "externalId": "ext-1",
-  "id": "[SCIM_ID]",
+  "id": "[GROUP_ID]",
   "members": [
     {
       "display": "member",
@@ -25,7 +25,7 @@ Error: Group with id 1234 not found.
 >>> print_requests.py --get //scim/v2/Groups
 {
   "method": "GET",
-  "path": "/api/2.0/preview/scim/v2/Groups/[SCIM_ID]"
+  "path": "/api/2.0/preview/scim/v2/Groups/[GROUP_ID]"
 }
 {
   "method": "GET",

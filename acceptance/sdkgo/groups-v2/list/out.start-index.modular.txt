@@ -3,7 +3,7 @@
 [
   {
     "displayName": "gamma",
-    "id": "[SCIM_ID]",
+    "id": "[GAMMA_ID]",
     "schemas": [
       "urn:ietf:params:scim:schemas:core:2.0:Group"
     ]

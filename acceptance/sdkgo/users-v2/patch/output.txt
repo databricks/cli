@@ -1,7 +1,7 @@
 
->>> [CLI] users-v2 patch [SCIM_ID] --json {"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "databricks-sql-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}
+>>> [CLI] users-v2 patch [SETUP_USER_ID] --json {"schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"], "Operations": [{"op": "replace", "path": "active", "value": false}, {"op": "add", "path": "entitlements", "value": [{"value": "databricks-sql-access"}]}, {"op": "remove", "path": "entitlements[value eq \"allow-cluster-create\"]"}]}
 
->>> [CLI] users-v2 patch [SCIM_ID] --json {"Operations": [{"op": "replace", "value": {"displayName": "Patched"}}]}
+>>> [CLI] users-v2 patch [SETUP_USER_ID] --json {"Operations": [{"op": "replace", "value": {"displayName": "Patched"}}]}
 
 === a user that doesn't exist
 
