@@ -1,0 +1,79 @@
+
+=== Help
+
+>>> [CLI] sandbox commands --help
+Inspect commands run in a Sandbox environment, such as those started
+with databricks sandbox exec.
+
+Usage:
+  databricks sandbox commands [flags]
+  databricks sandbox commands [command]
+
+Available Commands:
+  attach      Follow the output of a command in a Sandbox environment
+  list        List the commands in a Sandbox environment
+
+Flags:
+  -h, --help[=true|false]   help for commands
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+Use "databricks sandbox commands [command] --help" for more information about a command.
+
+>>> [CLI] sandbox commands list --help
+List the running and finished commands in your default or a named sandbox,
+newest first. The sandbox keeps finished commands only for a short time.
+
+Examples:
+  databricks sandbox commands list
+  databricks sandbox commands list happy-panda-1234 -o json
+
+Usage:
+  databricks sandbox commands list [sandbox-id] [flags]
+
+Flags:
+  -h, --help[=true|false]   help for list
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+>>> [CLI] sandbox commands attach --help
+Replay a command's output from the beginning, then follow it until the
+command exits, and exit with its status. Use the command ID that
+databricks sandbox exec --detach or databricks sandbox commands list prints.
+
+The sandbox keeps a bounded amount of output per command, and keeps a
+finished command's output only for a short time. Interrupting the CLI stops
+following the command but leaves it running. Failures of the CLI itself exit
+with status 255. With -o json the CLI prints one object with the command ID,
+status, exit code and captured output once the command exits.
+
+Examples:
+  databricks sandbox commands attach [UUID]
+  databricks sandbox commands attach happy-panda-1234 [UUID]
+
+Usage:
+  databricks sandbox commands attach [sandbox-id] <command-id> [flags]
+
+Flags:
+  -h, --help[=true|false]   help for attach
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== attach needs a command ID and exits 255 on usage errors
+
+>>> [CLI] sandbox commands attach
+Error: accepts between 1 and 2 arg(s), received 0
+
+Exit code: 255
