@@ -140,9 +140,12 @@ func transientModelRequest(ctx context.Context, err error) bool {
 }
 
 // sdkRepeats reports whether err is a failed round trip that the SDK repeats for
-// its whole retry timeout: the connection was reset or timed out. The SDK matches
-// the error text (urlErrorTransientErrorMessages in httpclient/errors.go); the
-// checks here match the same errors by type.
+// its whole retry timeout and that IsClosedConnection matches too: a read that
+// was reset or timed out. The SDK matches the error text
+// (urlErrorTransientErrorMessages in httpclient/errors.go), which also lists
+// failures that aren't a closed connection; the checks here match these two by
+// type. On Windows a reset has another error number and text, which neither
+// matches, so the SDK doesn't repeat it and this code does.
 func sdkRepeats(err error) bool {
 	if _, ok := errors.AsType[*url.Error](err); !ok {
 		return false
