@@ -628,7 +628,7 @@ func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []p
 	// The question offered the first install that the machine had then.
 	offer, err := installer.PlanGlobal(quietContext(ctx), installDeps(), prior, agentCLIsStoppable)
 	require.NoError(t, err)
-	sig := installAfterYes(ctx, offer, prior)
+	sig := installAfterYes(ctx, offer)
 	if sig == nil {
 		cmd := &cobra.Command{Use: "login"}
 		cmd.SetContext(ctx)
@@ -716,7 +716,7 @@ func TestAutoInstallAfterAYesInstallsWhatTheQuestionOffered(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: installer.CurrentSchemaVersion, Release: "v0.1.0", Skills: map[string]string{"databricks-test": "0.1.0"}}))
 
-	sig := installAfterYes(ctx, offer, prior)
+	sig := installAfterYes(ctx, offer)
 
 	assert.Nil(t, sig)
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
