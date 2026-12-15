@@ -17,7 +17,7 @@ looks correct, but the server runs the wrong binary. Before connecting:
 
 ```sh
 go build -o ./cli . && ./cli version
-git rev-parse --short HEAD   # the 0.0.0-dev+<sha> suffix must match this
+git rev-parse --short HEAD   # the <next release>-dev+<sha> suffix must match this
 ```
 
 If the version suffix doesn't match `HEAD`, you are running old code — stop and
@@ -26,8 +26,9 @@ rebuild from the right directory.
 **RULE: For `--releases-dir`, build with `./task snapshot-release`, not `./task build`.**
 `./task build` produces only `./cli`; it does not populate `./dist`. The tunnel's
 `--releases-dir` loader expects `dist/databricks_cli_linux_{amd64,arm64}.zip`
-(see `getLocalRelease` in `internal/client/releases.go`). With a stale or empty
-`./dist`, the upload finds nothing new and the cluster reuses an older binary.
+(see `getLocalRelease` in `internal/client/releases.go`). With a stale `./dist`,
+the upload finds nothing new and the cluster reuses an older binary; with an
+empty one, the launch fails.
 Confirm the archive carries your change before uploading, e.g.:
 
 ```sh
@@ -41,7 +42,8 @@ archive. Two overlapping launches of different builds with the same version can
 still leave one build's hash beside the other's binary, so a skipped upload is
 not proof the workspace has your build: delete `databricks.sha256` in
 `/Workspace/Users/<you>/.databricks/ssh-tunnel/<version>/databricks_cli_linux_<arch>/`
-and launch again.
+for the compute's architecture (each has its own; if unsure, both `amd64` and
+`arm64`) and launch again.
 And `connect` reuses a server that is already running for the same version,
 which still runs the previous binary. Connect with a fresh `--name` on
 serverless, or a fresh cluster on dedicated.
