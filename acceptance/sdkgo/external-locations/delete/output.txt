@@ -1,0 +1,13 @@
+
+>>> [CLI] external-locations delete myloc --force
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/external-locations
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/external-locations/myloc",
+  "q": {
+    "force": "true"
+  }
+}

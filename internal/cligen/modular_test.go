@@ -77,17 +77,29 @@ func TestFieldLiteralWritesEveryField(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
-func TestStringPointer(t *testing.T) {
-	assert.Equal(t, "item.Name", stringPointer("item", str("Name")))
+func TestValuePointer(t *testing.T) {
+	assert.Equal(t, "item.Name", valuePointer("item", str("Name")))
 	value := &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeString}
-	assert.Equal(t, "&item.Name", stringPointer("item", value))
+	assert.Equal(t, "&item.Name", valuePointer("item", value))
 }
 
-// testServiceWithLegacyGet is testService whose name prompt reads a nested name, which
-// leaves the get command without a modular plan.
+func TestReadValue(t *testing.T) {
+	settings := &sdkgo.Field{Go: "Settings", Pointer: true, Type: sdkgo.JSONTypeObject}
+	summary := &sdkgo.Field{Go: "Summary", Type: sdkgo.JSONTypeObject}
+	assert.Equal(t, ModularValueJSON{Value: "item.Name"},
+		readValue("item", FieldPath{str("Name")}))
+	assert.Equal(t,
+		ModularValueJSON{Nils: []string{"item.Settings"}, Value: "item.Settings.Name"},
+		readValue("item", FieldPath{settings, str("Name")}))
+	assert.Equal(t, ModularValueJSON{Value: "item.Summary.Name"},
+		readValue("item", FieldPath{summary, str("Name")}))
+}
+
+// testServiceWithLegacyGet is testService whose name prompt reads a field that sdk-go's
+// widget lacks, which leaves the get command without a modular plan.
 func testServiceWithLegacyGet(methods ...*MethodJSON) *ServiceJSON {
 	s := testService(methods...)
-	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+	s.List.NamedIDFields.NamePath = []string{"title"}
 	return s
 }
 
@@ -133,8 +145,8 @@ func TestPlanModularGroups(t *testing.T) {
 		Item:     "widgets.Widget",
 	}, list.Modular.List)
 
-	// The get command's name prompt reads a nested name, so it stays legacy, and still
-	// gets its modular override hooks.
+	// The get command's name prompt reads a field that sdk-go lacks, so it stays legacy,
+	// and still gets its modular override hooks.
 	assert.Nil(t, get.Modular)
 	assert.Equal(t, "widgets.GetWidgetRequest", get.ModularRequest)
 
@@ -266,6 +278,34 @@ func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {
 		funcSource(t, modular, "func newGet() *cobra.Command"))
 }
 
+// TestServiceTemplateParsesATimestampFlag checks that the modular constructor parses a
+// timestamp flag into sdk-go's types.Time as the legacy constructor parses it into the
+// classic SDK's.
+func TestServiceTemplateParsesATimestampFlag(t *testing.T) {
+	s := testServiceWithLegacyGet(createWidget(), listWidgets(), getWidget())
+	src := renderService(t, s, testPlanner(), map[string]bool{"widgets": true})
+	assert.Contains(t, src, "\ttypes \"github.com/databricks/sdk-go/core/types\"\n")
+	legacy := funcSource(t, src, "func newCreateLegacy() *cobra.Command")
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+
+	flag := "\tvar expireTimeParam string\n" +
+		"\tcmd.Flags().StringVar(&expireTimeParam, \"expire-time\", expireTimeParam, ``)\n"
+	assert.Contains(t, legacy, flag)
+	assert.Contains(t, modular, flag)
+
+	parse := "\t\tif expireTimeParam != \"\" {\n" +
+		"\t\t\texpireTimeBytes := []byte(fmt.Sprintf(\"\\\"%s\\\"\", expireTimeParam))\n" +
+		"\t\t\tvar expireTimeField TYPE\n" +
+		"\t\t\terr = json.Unmarshal(expireTimeBytes, &expireTimeField)\n" +
+		"\t\t\tif err != nil {\n" +
+		"\t\t\t\treturn fmt.Errorf(\"invalid EXPIRE_TIME: %s\", expireTimeParam)\n" +
+		"\t\t\t}\n" +
+		"\t\t\tcreateReq.ExpireTime = &expireTimeField\n" +
+		"\t\t}\n"
+	assert.Contains(t, legacy, strings.Replace(parse, "TYPE", "sdktime.Time", 1))
+	assert.Contains(t, modular, strings.Replace(parse, "TYPE", "types.Time", 1))
+}
+
 // TestServiceTemplateHidesThePaginationFlags checks that the modular constructor of a
 // list command hides its pagination flags, with the help of its legacy constructor.
 func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
@@ -322,6 +362,70 @@ func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
 	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
 	assert.Contains(t, modular, "\t\tif createReq.Spec == nil {\n"+
 		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
+}
+
+// TestServiceTemplateReadsANestedPromptField checks that the name prompt of a modular
+// command reads a name from a message of each item, which a response can leave out.
+func TestServiceTemplateReadsANestedPromptField(t *testing.T) {
+	p := testPlanner()
+	s := testService(listWidgets(), getWidget())
+	nestWidgetName(p, s)
+	get := funcSource(t, renderService(t, s, p, map[string]bool{"widgets": true}),
+		"func newGetModular() *cobra.Command")
+
+	assert.Contains(t, get, "\t\t\tname := func(item *widgets.Widget) *string {\n"+
+		"\t\t\t\tif item.Settings == nil {\n"+
+		"\t\t\t\t\treturn nil\n"+
+		"\t\t\t\t}\n"+
+		"\t\t\t\treturn item.Settings.Name\n"+
+		"\t\t\t}\n")
+	assert.Contains(t, get,
+		"\t\t\tid := func(item *widgets.Widget) *string { return item.Id }\n")
+	assert.Contains(t, get,
+		"\t\t\tnames, err := sdkgo.NameToIDMap(ctx, list, name, id, \"Settings.Name\")\n")
+}
+
+// TestServiceTemplateReadsAnInt64PromptID checks that the name prompt of a modular
+// command reads an int64 id as an *int64, whose text sdkgo.NameToIDMap writes.
+func TestServiceTemplateReadsAnInt64PromptID(t *testing.T) {
+	p := testPlanner()
+	int64WidgetID(p)
+	s := testService(listWidgets(), getWidget())
+	get := funcSource(t, renderService(t, s, p, map[string]bool{"widgets": true}),
+		"func newGetModular() *cobra.Command")
+
+	assert.Contains(t, get,
+		"\t\t\tname := func(item *widgets.Widget) *string { return item.Name }\n")
+	assert.Contains(t, get,
+		"\t\t\tid := func(item *widgets.Widget) *int64 { return item.Id }\n")
+	assert.Contains(t, get,
+		"\t\t\tnames, err := sdkgo.NameToIDMap(ctx, list, name, id, \"Name\")\n")
+}
+
+// TestServiceTemplateSetsAnInt64FieldFromAnInt checks that the modular constructor sets an
+// int64 field that cli_v1 holds in an int from a flag of the classic flag's type, and from
+// a positional argument.
+func TestServiceTemplateSetsAnInt64FieldFromAnInt(t *testing.T) {
+	p := testPlanner()
+	int64Size(p)
+	groups := map[string]bool{"widgets": true}
+
+	src := renderService(t, testService(createWidgetWithoutTimestamp()), p, groups)
+	create := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, create,
+		"\t"+`flags.IntPtrVar(cmd.Flags(), &createReq.Size, "size", `+"``)\n")
+
+	m := createWidgetWithoutTimestamp()
+	positionalSize(m)
+	src = renderService(t, testService(m), p, groups)
+	create = funcSource(t, src, "func newCreateModular() *cobra.Command")
+	for _, line := range []string{
+		"var sizeArg int64",
+		"_, err = fmt.Sscan(args[1], &sizeArg)",
+		"createReq.Size = &sizeArg",
+	} {
+		assert.Contains(t, create, "\t"+line+"\n")
+	}
 }
 
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {

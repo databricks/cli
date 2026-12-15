@@ -184,3 +184,18 @@ func PureReferenceToPath(s string) (dyn.Path, bool) {
 
 	return p, true
 }
+
+// VariableName returns the bundle variable that a reference like "var.foo" or
+// "variables.foo.value" points to.
+func VariableName(ref string) (string, bool) {
+	p, err := dyn.NewPathFromString(ref)
+	if err != nil || len(p) < 2 {
+		return "", false
+	}
+	switch p[0].Key() {
+	case "var", "variables":
+		return p[1].Key(), true
+	default:
+		return "", false
+	}
+}

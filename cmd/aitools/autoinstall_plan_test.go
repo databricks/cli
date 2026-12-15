@@ -534,3 +534,25 @@ func TestUpdateToolsUpdatesNoPlugin(t *testing.T) {
 	_, err = updateTools(ctx, dir, before)
 	assert.ErrorAs(t, err, new(*installer.RefusedError))
 }
+
+// The release planning reads is the skills release, as install and update
+// compare it: a global installation with only plugins has none, and the
+// release its state records is the plugins'.
+func TestPlanToolsReadsTheSkillsRelease(t *testing.T) {
+	autoInstallHome(t)
+	dir, err := installer.GlobalSkillsDir(t.Context())
+	require.NoError(t, err)
+	plugins := map[string]installer.PluginRecord{agents.NameClaudeCode: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Scope: "user", Version: "0.9.0"}}
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: installer.CurrentSchemaVersion, Release: "v0.9.0", Plugins: plugins}))
+
+	tools, err := planTools(t.Context(), autoinstall.State{}, false)
+	require.NoError(t, err)
+	require.NotNil(t, tools.existing)
+	assert.Empty(t, tools.fromRelease, "an installation with only plugins")
+
+	skills := map[string]string{"databricks-sql": "1.0.0"}
+	require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: installer.CurrentSchemaVersion, Release: "v0.2.6", Skills: skills}))
+	tools, err = planTools(t.Context(), autoinstall.State{}, false)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.6", tools.fromRelease)
+}

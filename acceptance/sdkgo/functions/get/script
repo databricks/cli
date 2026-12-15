@@ -1,0 +1,4 @@
+trace $CLI functions get main.default.add_one --include-browse
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/functions
