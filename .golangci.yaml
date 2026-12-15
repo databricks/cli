@@ -207,12 +207,6 @@ linters:
         - fieldalignment
         - shadow
       enable-all: true
-      settings:
-        printf:
-          funcs:
-            - (github.com/databricks/cli/internal/testutil.TestingT).Errorf
-            - (github.com/databricks/cli/internal/testutil.TestingT).Fatalf
-            - (github.com/databricks/cli/internal/testutil.TestingT).Skipf
     staticcheck:
       checks:
         - all
