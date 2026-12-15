@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/databricks/cli/libs/clusterpolicy"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 )
@@ -128,41 +127,34 @@ func (s *FakeWorkspace) enforceJobPolicies(settings *jobs.JobSettings) []jobs.En
 	return changes
 }
 
-// enforceClusterPolicy sets each attribute of spec that a "fixed" element of its policy's
-// current definition names to the element's value, whether spec left it out or set another
-// one, and returns a change for each in the order of their paths, with no previous value for
-// one that spec left out. The API reports each value as a string for a person to read. A
-// fixed-size cluster gets the fixed autoscale bounds and keeps its num_workers, as the API's
-// handling of it hasn't been observed. A path that names no JSON key of the spec isn't
-// enforced: a wildcard, an array index such as init_scripts.0, or a log-delivery alias such
-// as cluster_log_conf.path.
+// enforceClusterPolicy sets each attribute of spec that clusterPolicyViolations reports to
+// the value of its policy's "fixed" element, so a cluster that complies has no changes, and
+// returns a change for each in the order of their paths. The API reports each value as a
+// string for a person to read. A fixed-size cluster gets the fixed autoscale bounds it left
+// out, with no previous value, and keeps its num_workers, as the API's handling of it hasn't
+// been observed. Any other fixed attribute that spec leaves out isn't a violation, so it
+// stays out.
 func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange {
-	definition, ok := s.currentPolicyDefinition(spec.PolicyId)
-	if !ok {
+	violations := s.clusterPolicyViolations(spec)
+	if len(violations) == 0 {
 		return nil
 	}
+	definition, _ := s.currentPolicyDefinition(spec.PolicyId)
 	before := clusterSpecDocument(spec)
 
 	var changes []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange
 	patch := map[string]any{}
-	for _, path := range slices.Sorted(maps.Keys(definition)) {
-		element := definition[path]
+	for _, path := range slices.Sorted(maps.Keys(violations)) {
+		value := definition[path].Value
 		keys := policyAttributeKeys(path)
-		if element.Type != "fixed" || element.Value == nil {
-			continue
-		}
-		previous, hadPrevious := lookup(before, keys)
-		if hadPrevious && clusterpolicy.ValueEquals(element.Value, previous) {
-			continue
-		}
-		if !addPolicyPatch(patch, keys, element.Value) {
+		if !addPolicyPatch(patch, keys, value) {
 			continue
 		}
 		change := jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange{
 			Field:    path,
-			NewValue: fmt.Sprint(element.Value),
+			NewValue: fmt.Sprint(value),
 		}
-		if hadPrevious {
+		if previous, ok := lookup(before, keys); ok {
 			change.PreviousValue = fmt.Sprint(previous)
 		}
 		changes = append(changes, change)
