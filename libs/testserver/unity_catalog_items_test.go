@@ -481,6 +481,96 @@ func TestExternalLocationsRejectATakenName(t *testing.T) {
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
 }
 
+func TestCatalogsRejectATakenName(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	principals := map[string]string{"taken": "a", "other": "b"}
+	schemaIDs := map[string]string{}
+	for name, principal := range principals {
+		_, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: name, Comment: name})
+		require.NoError(t, err)
+		schema, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: "s", CatalogName: name})
+		require.NoError(t, err)
+		schemaIDs[name] = schema.SchemaId
+		grantSelectTo(t, w, "catalog", name, principal)
+		grantSelectTo(t, w, "schema", name+".s", principal)
+	}
+
+	// UC lowercases the new name before it looks for a catalog that holds it.
+	_, err := w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "other", NewName: "Taken"})
+	requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'taken' already exists")
+
+	// Both catalogs, their schemas and their grants are as they were.
+	for name, principal := range principals {
+		got, err := w.Catalogs.Get(ctx, catalog.GetCatalogRequest{Name: name})
+		require.NoError(t, err)
+		assert.Equal(t, name, got.Comment)
+		schema, err := w.Schemas.Get(ctx, catalog.GetSchemaRequest{FullName: name + ".s"})
+		require.NoError(t, err)
+		assert.Equal(t, schemaIDs[name], schema.SchemaId)
+		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "catalog", name))
+		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "schema", name+".s"))
+	}
+
+	// A rename to the catalog's own name is no collision.
+	renamed, err := w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "other", NewName: "other"})
+	require.NoError(t, err)
+	assert.Equal(t, "other", renamed.Name)
+	assert.Equal(t, "other", renamed.Comment)
+	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "catalog", "other"))
+
+	// Nor is one to its own name in another case. The fake then stores the catalog under the
+	// new casing, where UC keeps it lowercased, so the test reads back only its grants.
+	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "other", NewName: "OTHER"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "catalog", "other"))
+}
+
+func TestSchemasRejectATakenName(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	principals := map[string]string{"taken": "a", "other": "b"}
+	tableIDs := map[string]string{}
+	for name, principal := range principals {
+		_, err := w.Schemas.Create(ctx, catalog.CreateSchema{Name: name, CatalogName: "main", Comment: name})
+		require.NoError(t, err)
+		table, err := w.Tables.Create(ctx, catalog.CreateTableRequest{Name: "t", CatalogName: "main", SchemaName: name, TableType: catalog.TableTypeExternal})
+		require.NoError(t, err)
+		tableIDs[name] = table.TableId
+		grantSelectTo(t, w, "schema", "main."+name, principal)
+		grantSelectTo(t, w, "table", "main."+name+".t", principal)
+	}
+
+	// UC lowercases the new name before it looks for a schema that holds it.
+	_, err := w.Schemas.Update(ctx, catalog.UpdateSchema{FullName: "main.other", NewName: "Taken"})
+	requireAlreadyExists(t, err, "SCHEMA_ALREADY_EXISTS", "Schema 'taken' already exists")
+
+	// Both schemas, their tables and their grants are as they were.
+	for name, principal := range principals {
+		got, err := w.Schemas.Get(ctx, catalog.GetSchemaRequest{FullName: "main." + name})
+		require.NoError(t, err)
+		assert.Equal(t, name, got.Comment)
+		table, err := w.Tables.Get(ctx, catalog.GetTableRequest{FullName: "main." + name + ".t"})
+		require.NoError(t, err)
+		assert.Equal(t, tableIDs[name], table.TableId)
+		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "schema", "main."+name))
+		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "table", "main."+name+".t"))
+	}
+
+	// UC matches the catalog in any case too.
+	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "cased", CatalogName: "MAIN"})
+	require.NoError(t, err)
+	_, err = w.Schemas.Update(ctx, catalog.UpdateSchema{FullName: "main.other", NewName: "cased"})
+	requireAlreadyExists(t, err, "SCHEMA_ALREADY_EXISTS", "Schema 'cased' already exists")
+
+	// A rename to the schema's own name, in any case, is no collision.
+	renamed, err := w.Schemas.Update(ctx, catalog.UpdateSchema{FullName: "main.other", NewName: "OTHER"})
+	require.NoError(t, err)
+	assert.Equal(t, "other", renamed.Name)
+	assert.Equal(t, "other", renamed.Comment)
+	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "schema", "main.other"))
+}
+
 func TestGrantsFollowTheirSchema(t *testing.T) {
 	w := newUCWorkspace(t)
 	ctx := t.Context()

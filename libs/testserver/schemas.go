@@ -115,11 +115,21 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 	applyUpdatedFields(&existing, schemaUpdate, fields)
 
 	if schemaUpdate.NewName != "" {
+		// UC normalizes schema names to lowercase.
+		newName := strings.ToLower(schemaUpdate.NewName)
+		newFullName := existing.CatalogName + "." + newName
+		// A rename to the schema's own name, in any case, takes no other schema's name. UC
+		// matches the catalog in any case, and names the schema by its new name, lowercased
+		// (checked on AWS).
+		for key, schema := range s.Schemas {
+			if key != name && schema.Name == newName && strings.EqualFold(schema.CatalogName, existing.CatalogName) {
+				return ucAlreadyExists("SCHEMA_ALREADY_EXISTS", "Schema", newName)
+			}
+		}
 		delete(s.Schemas, name)
 		oldName := existing.Name
-		// UC normalizes schema names to lowercase.
-		existing.Name = strings.ToLower(schemaUpdate.NewName)
-		existing.FullName = existing.CatalogName + "." + existing.Name
+		existing.Name = newName
+		existing.FullName = newFullName
 		s.moveGrants("schema", existing.CatalogName+"."+oldName, existing.FullName)
 		s.moveSchemaChildren(existing.CatalogName, oldName, existing.Name)
 	}
