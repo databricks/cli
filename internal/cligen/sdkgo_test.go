@@ -373,11 +373,11 @@ func TestPlanStartsAnOffsetListAtTheFirstPage(t *testing.T) {
 	require.Empty(t, reason)
 	assert.Equal(t, &want, plan.List)
 
-	// The classic prompt lists names through the same List, so it starts there too.
-	plan, reason = p.plan(s, get)
-	require.Empty(t, reason)
-	require.NotNil(t, plan.Prompt)
-	assert.Equal(t, want, plan.Prompt.List)
+	// The classic prompt lists names through the same List, from its first page, which
+	// the modular prompt doesn't set, so the command stays on the classic SDK.
+	_, reason = p.plan(s, get)
+	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's list pages by offset, "+
+		"which the modular prompt doesn't start at the first page yet"), reason)
 }
 
 func TestPlanListsNamesForThePrompt(t *testing.T) {

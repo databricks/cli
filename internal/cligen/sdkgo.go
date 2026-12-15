@@ -662,6 +662,10 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if list == nil {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
+	if list.StartIndex != "" {
+		return nil, classicOnlyf("the %s prompt's list pages by offset, "+
+			"which the modular prompt doesn't start at the first page yet", mapName)
+	}
 	name := p.field(list.Item, fields.NamePath[0])
 	id := p.field(list.Item, fields.IDPath[0])
 	if !isPromptString(name) || !isPromptString(id) {
