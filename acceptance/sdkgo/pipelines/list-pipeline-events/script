@@ -1,10 +1,14 @@
-# The update gives the pipeline its create_update event to list.
+# The two updates give the pipeline two create_update events to list.
 PIPELINE_ID=$($CLI pipelines create --json '{"name": "events"}' | jq -r .pipeline_id)
-$CLI pipelines start-update $PIPELINE_ID > LOG.start-update
+$CLI pipelines start-update $PIPELINE_ID > LOG.first-update
+$CLI pipelines start-update $PIPELINE_ID > LOG.second-update
 rm -f "$OUT_REQUESTS"
 
-title "the query flags"
-trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='INFO'" --max-results 5
+title "a filter that matches no event"
+trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='ERROR'" --max-results 5
+
+title "the query flags go in the request for each page"
+trace $CLI pipelines list-pipeline-events $PIPELINE_ID --filter "level='INFO'" --max-results 1
 
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines list-pipeline-events 00000000-0000-0000-0000-000000000000
