@@ -1,1 +1,1 @@
-* Fix `bundle deploy` failing with `EXTERNAL_LOCATION_ALREADY_EXISTS` when an external location's create request timed out but still created the location.
+* Fix `bundle deploy` failing with `EXTERNAL_LOCATION_ALREADY_EXISTS` when an external location's create request timed out but still created the location. ([#8903](https://github.com/databricks/cli/pull/8903))
