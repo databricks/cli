@@ -25,3 +25,9 @@ trace $CLI bundle plan -o json | plan_filter.py resources.internal_files.bundle 
 title "The deploy uploads only the edited file"
 trace $CLI bundle deploy
 trace print_requests.py --summary --sort //files-node/default/files
+
+title "Without the local sync snapshot, as on a clean checkout, the deploy uploads every file again"
+trace rm -rf .databricks/bundle/default/sync-snapshots
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files-node/default/files

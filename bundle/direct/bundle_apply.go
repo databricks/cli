@@ -197,7 +197,7 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 		// TODO: Note, we only really need remote state if there are remote references.
 		//       The graph includes edges for both local and remote references. The local references are
 		//       already resolved and should not play a role here.
-		// The files node's edges only order the resources after it (see makeGraph): nothing refers to it.
+		// The files node's edges only order the resources after it (see orderAfterFiles): nothing refers to it.
 		needRemoteState := len(g.Adj[resourceKey]) > 0 && resourceKey != deployplan.FilesKey
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)

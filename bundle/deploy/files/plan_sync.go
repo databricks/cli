@@ -2,9 +2,11 @@ package files
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/resources"
@@ -64,30 +66,20 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 // create or update syncs the bundle's files to workspace.file_path, so plan and deploy show
 // and apply the sync like any resource.
 //
-// planFile is the plan "bundle plan" writes, if it is a file, which the content hash leaves out:
-// "bundle plan -o json > plan.json" in the bundle's directory writes the plan into the files it
-// plans, empty while it hashes them. The deploy passes nil, so the hash it records covers every
-// file it syncs.
+// The content hash leaves out saved plans in the bundle's directory, as written by
+// "bundle plan -o json > plan.json": every plan rewrites them, so they would make every plan
+// differ from the deployed one. It leaves out each .json file that holds a plan, and planFile,
+// the file "bundle plan" writes its own output to, which is still empty while it hashes. They are
+// still synced and recorded like any other file.
 func PlanSync(planFile os.FileInfo) bundle.Mutator {
 	return &planSync{planFile: planFile}
-}
-
-// ContentHashWithoutPlan is the content hash of the files PlanSync registered, leaving out
-// planFile, as "bundle plan" did when it wrote it. A deploy of that plan compares it with the
-// plan's hash.
-func ContentHashWithoutPlan(ctx context.Context, b *bundle.Bundle, planFile os.FileInfo) (string, error) {
-	opts, err := GetSyncOptions(ctx, b)
-	if err != nil {
-		return "", err
-	}
-	return sync.HashFiles(ctx, opts.LocalRoot, withoutPlanFile(b, b.Files, planFile))
 }
 
 // PlanFilePath returns the slash-separated path of planFile relative to the sync root, when it
 // is one of the files PlanSync registered, and "" otherwise.
 func PlanFilePath(b *bundle.Bundle, planFile os.FileInfo) string {
 	for _, f := range b.Files {
-		if isPlanFile(b, f, planFile) {
+		if isFile(b, f, planFile) {
 			return f.Relative
 		}
 	}
@@ -96,11 +88,12 @@ func PlanFilePath(b *bundle.Bundle, planFile os.FileInfo) string {
 
 func withoutPlanFile(b *bundle.Bundle, files []fileset.File, planFile os.FileInfo) []fileset.File {
 	return slices.DeleteFunc(slices.Clone(files), func(f fileset.File) bool {
-		return isPlanFile(b, f, planFile)
+		return isFile(b, f, planFile) || holdsPlan(b, f)
 	})
 }
 
-func isPlanFile(b *bundle.Bundle, f fileset.File, planFile os.FileInfo) bool {
+// isFile reports whether f is the file planFile describes.
+func isFile(b *bundle.Bundle, f fileset.File, planFile os.FileInfo) bool {
 	if planFile == nil || !planFile.Mode().IsRegular() {
 		return false
 	}
@@ -110,4 +103,24 @@ func isPlanFile(b *bundle.Bundle, f fileset.File, planFile os.FileInfo) bool {
 	}
 	info, err := os.Stat(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
 	return err == nil && os.SameFile(info, planFile)
+}
+
+// planPrefix starts every plan "bundle plan -o json" writes (see deployplan.Plan), once its
+// whitespace is removed.
+const planPrefix = `{"plan_version":`
+
+// holdsPlan reports whether f is a .json file that starts like a plan, reading only its start.
+func holdsPlan(b *bundle.Bundle, f fileset.File) bool {
+	if !strings.HasSuffix(f.Relative, ".json") {
+		return false
+	}
+	r, err := os.Open(filepath.Join(b.SyncRootPath, filepath.FromSlash(f.Relative)))
+	if err != nil {
+		return false
+	}
+	defer r.Close()
+	head := make([]byte, 64)
+	n, _ := io.ReadFull(r, head)
+	compact := strings.Join(strings.Fields(string(head[:n])), "")
+	return strings.HasPrefix(compact, planPrefix)
 }

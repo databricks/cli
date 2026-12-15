@@ -517,7 +517,7 @@ func (p *Plan) FilterToSelected(_ context.Context, selected []string) error {
 	}
 
 	// Selected resources run the synced files without depending on the node in the plan, since
-	// the deploy orders it before every resource (see makeGraph in bundle/direct).
+	// the deploy orders it before every resource (see orderAfterFiles in bundle/direct).
 	p.enqueueReachable(reachable, &queue, FilesKey)
 
 	for key := range p.Plan {

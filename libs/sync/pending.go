@@ -16,8 +16,9 @@ import (
 // a sync that failed partway.
 //
 // A snapshot that is missing, or that was rebuilt from the deployment state (as on a fresh
-// checkout, which has no record of when each file was uploaded), shows no such evidence, so it
-// counts as having nothing pending.
+// checkout), has no record of what the workspace holds, so it counts as pending: the sync then
+// uploads every file, as a deploy did before the files node, which restores files edited or
+// deleted in the workspace.
 //
 // A change to the file at the slash-separated path ignore, relative to the sync root, doesn't
 // count. Leaving that file out of opts instead would read as its deletion.
@@ -39,7 +40,7 @@ func HasPendingChanges(ctx context.Context, opts SyncOptions, ignore string) (bo
 		return false, err
 	}
 	if snapshot.New || mtimesReset(snapshot.SnapshotState) {
-		return false, nil
+		return true, nil
 	}
 	ignoredRemote, ignoredBefore := snapshot.LocalToRemoteNames[ignore]
 	change, err := snapshot.diff(ctx, files, protected)

@@ -14,6 +14,10 @@ trace plan_filter.py resources.internal_files.bundle < plan.json | gron.py | gre
 trace $CLI bundle deploy --plan plan.json
 trace print_requests.py --summary --sort //files-node/default/files
 
+title "A plain deploy after it, with no edits, uploads nothing"
+trace $CLI bundle deploy
+trace print_requests.py --summary --sort //files-node/default/files
+
 title "A saved plan that skips the files node syncs the file edited after it"
 # .databricks is never synced, so this plan leaves the files unchanged.
 trace $CLI bundle plan -o json > .databricks/plan.json
