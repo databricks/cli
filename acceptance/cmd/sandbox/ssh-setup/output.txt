@@ -50,7 +50,7 @@ Rerun with your existing SSH alias in place of <alias>:
 >>> musterr [CLI] sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --releases-dir ./releases
 Error: SSH host alias "my-sandbox" already exists; choose another --name or pass --overwrite
 
->>> eval "$CLI" sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --overwrite --releases-dir [TEST_TMP_DIR]/releases
+>>> python3 run_migration.py
 Created SSH configuration at [TEST_TMP_DIR]/.databricks/ssh-tunnel-configs/my-sandbox. Connect with 'ssh my-sandbox' or 'scp ./file my-sandbox:/tmp/file'.
 
 >>> cat [TEST_TMP_DIR]/.databricks/ssh-tunnel-configs/my-sandbox

@@ -23,6 +23,5 @@ trace cat "$host_config"
 
 trace musterr $CLI sandbox ssh sandboxes/test --proxy --profile sandbox-test --releases-dir "$TEST_TMP_DIR/releases" --ssh-identity "$legacy_identity" 2>&1 | tee LOG.migration
 trace musterr $CLI sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --releases-dir ./releases
-migration=$(sed -n 's/^  databricks //p' LOG.migration | sed "s/'<alias>'/my-sandbox/; s/\"<alias>\"/my-sandbox/")
-trace eval '"$CLI" '"$migration"
+trace python3 run_migration.py
 trace cat "$host_config"
