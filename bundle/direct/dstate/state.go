@@ -51,6 +51,11 @@ const FeatureDeploymentHistory = "deployment_history"
 // Resource state stays in resources.json; recording errors only warn.
 const FeatureDeploymentHistoryShadow = "deployment_history_shadow"
 
+// FeatureInternalFiles marks a state that holds the bundle's files node
+// (resources.internal_files.bundle). A CLI that has no adapter for the node would fail to plan it,
+// so the marker has it refuse the state with an upgrade message instead.
+const FeatureInternalFiles = "internal_files"
+
 // featuresDocURL explains the state-features mechanism in the error shown when this CLI refuses a
 // state that depends on a feature it does not recognize.
 const featuresDocURL = "https://docs.databricks.com/aws/en/dev-tools/bundles/state-features#state-features"
@@ -61,6 +66,7 @@ const featuresDocURL = "https://docs.databricks.com/aws/en/dev-tools/bundles/sta
 var recognizedFeatures = map[string]struct{}{
 	FeatureDeploymentHistory:       {},
 	FeatureDeploymentHistoryShadow: {},
+	FeatureInternalFiles:           {},
 }
 
 // assertNoUnsupportedFeatures refuses a state that depends on a feature this CLI does not recognize.
@@ -95,6 +101,10 @@ type DeploymentState struct {
 
 	// persistedFeatures tracks disk markers separately from configuration changes in Data.
 	persistedFeatures map[string]struct{}
+
+	// filesNode is set when the deploy registers the bundle's files node, which the write it opens
+	// may save (see FeatureInternalFiles).
+	filesNode bool
 
 	// mode controls where resource state is read and written, whether DMS
 	// history is recorded, and whether DMS errors fail the deployment.
@@ -524,6 +534,14 @@ func (db *DeploymentState) SetHistoryMarker(on bool) {
 		db.Data.Features = make(map[string]struct{})
 	}
 	db.Data.Features[FeatureDeploymentHistoryShadow] = struct{}{}
+}
+
+// SetFilesNodeMarker records that the deploy registered the bundle's files node, so the write it
+// opens marks the state with FeatureInternalFiles. Call it before UpgradeToWrite.
+func (db *DeploymentState) SetFilesNodeMarker(on bool) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.filesNode = on
 }
 
 // GetOrInitLineage returns the deployment lineage, generating and storing a new
@@ -1004,6 +1022,16 @@ func (db *DeploymentState) setupWal() error {
 		walHead.Features = map[string]struct{}{}
 	default:
 		// Other modes preserve the existing markers.
+	}
+	// The marker follows the node: a state that already holds it keeps it through writes that
+	// don't touch the node, such as bind.
+	if _, inState := db.Data.State[deployplan.FilesKey]; inState || db.filesNode {
+		if walHead.Features == nil {
+			walHead.Features = make(map[string]struct{})
+		}
+		walHead.Features[FeatureInternalFiles] = struct{}{}
+	} else {
+		delete(walHead.Features, FeatureInternalFiles)
 	}
 	if err := appendJSONLine(db.walFile, walHead); err != nil {
 		// Remove the WAL created just above: O_EXCL means it is ours, and

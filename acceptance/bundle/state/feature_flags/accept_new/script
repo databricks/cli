@@ -11,5 +11,11 @@ trace cmp "$STATE_FILE" .databricks/bundle/default/resources.json
 
 trace $CLI bundle deploy
 trace jq '.state_version' .databricks/bundle/default/resources.json
-# Deployment upgrades the version and preserves the input's feature flags.
-diff <(jq -S '.features' "$STATE_FILE") <(jq -S '.features // {}' .databricks/bundle/default/resources.json)
+# Deployment upgrades the version and preserves the input's feature flags. It adds internal_files
+# where it saved the files node, which a state the service holds doesn't get.
+diff <(jq -S '.features' "$STATE_FILE") <(jq -S '.features // {} | del(.internal_files)' .databricks/bundle/default/resources.json)
+if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = "true" ]; then
+    jq -e '.features | has("internal_files") | not' .databricks/bundle/default/resources.json > /dev/null
+else
+    jq -e '.features | has("internal_files")' .databricks/bundle/default/resources.json > /dev/null
+fi

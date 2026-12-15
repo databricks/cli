@@ -10,10 +10,14 @@ $CLI bundle deploy &> LOG.deploy_new
 contains.py '!panic' '!internal error' < LOG.deploy_new > /dev/null
 print_state.py | gron.py | grep serialized_dashboard
 
-# A CLI older than the files node can't plan a state that holds it, so drop it the way the
-# state looked before that node existed; this test is about the dashboard's hashed field.
+title "A CLI older than the files node refuses the state with an upgrade message"
+musterr $CLI_1_16_1 bundle plan &> LOG.plan_old_files
+contains.py 'requires features this CLI does not support: internal_files' '!getting adapter' < LOG.plan_old_files
+
+# Drop the node and its marker, the way the state looked before the node existed; the rest of
+# this test is about the dashboard's hashed field.
 STATE=.databricks/bundle/default/resources.json
-jq 'del(.state["resources.internal_files.bundle"])' "$STATE" > tmp.json
+jq 'del(.state["resources.internal_files.bundle"]) | del(.features.internal_files)' "$STATE" > tmp.json
 mv tmp.json "$STATE"
 
 # The old CLI reads the hash as literal content; so hash != config content is a local change -> update

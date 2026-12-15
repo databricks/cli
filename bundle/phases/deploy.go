@@ -274,6 +274,23 @@ func plannedFiles(b *bundle.Bundle, plan *deployplan.Plan) (dresources.FilesStat
 	return state, true, nil
 }
 
+// foldersToCreate returns the folders a deploy with the files node creates before the apply:
+// state_path, and root_path unless state_path is under it, since Mkdirs creates the parents. The
+// deploy lock writes into state_path with its parents, so with the lock both exist already when
+// state_path is under root_path.
+func foldersToCreate(b *bundle.Bundle) []string {
+	ws := b.Config.Workspace
+	stateUnderRoot := strings.HasPrefix(ws.StatePath, strings.TrimSuffix(ws.RootPath, "/")+"/")
+	switch {
+	case stateUnderRoot && b.Config.Bundle.Deployment.Lock.IsEnabled():
+		return nil
+	case stateUnderRoot:
+		return []string{ws.StatePath}
+	default:
+		return []string{ws.RootPath, ws.StatePath}
+	}
+}
+
 // hasFilesNode reports whether files.PlanSync registered the node, so the apply syncs the files.
 func hasFilesNode(b *bundle.Bundle) bool {
 	_, ok := b.Config.Resources.Files[resources.FilesResourceKey]
@@ -407,6 +424,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		if logdiag.HasError(ctx) {
 			return
 		}
+		b.DeploymentBundle.StateDB.SetFilesNodeMarker(hasFilesNode(b))
 		// Without the node (source-linked deployments, which copy no files, and deployments
 		// whose state the service holds), the files are uploaded before the plan, as before the
 		// node existed. files.Upload logs the source-linked notice itself.
@@ -459,8 +477,8 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	} else {
 		// The deployment history and the root permissions below need the folders that the push
 		// of deployment.json, and the upload of the files under the root, created before the
-		// apply. Mkdirs succeeds on an existing folder.
-		for _, dir := range []string{b.Config.Workspace.RootPath, b.Config.Workspace.StatePath} {
+		// apply.
+		for _, dir := range foldersToCreate(b) {
 			if err := b.WorkspaceClient(ctx).Workspace.MkdirsByPath(ctx, dir); err != nil {
 				logdiag.LogError(ctx, err)
 				return
