@@ -113,13 +113,13 @@ type DeploymentState struct {
 	versionCompleted bool
 
 	// DeploymentID is the recorded deployment's id. OpenDeploymentHistory sets it from the service.
-	// Open leaves it empty: in shadow mode prepareDeploymentHistoryShadow sets it, and on a first
+	// Open clears it: in shadow mode prepareDeploymentHistoryShadow sets it, and on a first
 	// deploy createOrUpdateDeployment sets the id of the deployment it just created.
 	DeploymentID string
 
 	// VersionID is the service-owned counter for recorded deployments. A copy is stored in
 	// resources.json as Serial to ensure outdated resource state is not read.
-	// OpenDeploymentHistory takes the authoritative value from the service. Open leaves it zero, and
+	// OpenDeploymentHistory takes the authoritative value from the service. Open clears it to zero, and
 	// in shadow mode prepareDeploymentHistoryShadow sets it. InitializeOperationBuffer then advances
 	// it to the version being recorded.
 	VersionID int
@@ -169,8 +169,8 @@ type WALEntry struct {
 // InitializeOperationBuffer opens the operation buffer that records each subsequent state write with
 // DMS under deploymentID and versionID, so what the service holds mirrors the WAL. It is called only
 // when the deployment records history, and once the version exists (after approval) - which is why
-// it is not an open option. It also advances VersionID to the version being recorded, so
-// CompleteVersion later has it.
+// it is not an open option. It also records deploymentID, which on a first deploy is the id just
+// created, and advances VersionID to the version being recorded, so CompleteVersion later has both.
 func (db *DeploymentState) InitializeOperationBuffer(ctx context.Context, deploymentID string, versionID, operationCount int) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -549,7 +549,7 @@ type WithRecovery bool
 // rejects modes that conflict with those markers. A leftover WAL is recovered only when
 // withRecovery is set.
 //
-// Open leaves DeploymentID empty and VersionID zero. Shadow mode records history only after a
+// Open clears DeploymentID and VersionID, even ids an earlier open on the receiver set. Shadow mode records history only after a
 // version exists and InitializeOperationBuffer is called with its ids.
 //
 // WritingDeploymentHistoryOnly needs the recorded deployment's ids, so it is opened with
