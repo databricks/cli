@@ -7,9 +7,45 @@ import (
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestStripWorkspaceIDNone(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		workspaceID string
+		want        string
+		stripped    bool
+	}{
+		{
+			name:        "none sentinel",
+			workspaceID: profile.WorkspaceIDNone,
+			stripped:    true,
+		},
+		{
+			name:        "workspace ID",
+			workspaceID: "1234567890",
+			want:        "1234567890",
+		},
+		{
+			name: "unset",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &config.Config{WorkspaceID: tc.workspaceID}
+			assert.Equal(t, tc.stripped, auth.StripWorkspaceIDNone(cfg))
+			assert.Equal(t, tc.want, cfg.WorkspaceID)
+		})
+	}
+}
+
+func TestWorkspaceIDNoneEnv(t *testing.T) {
+	name, value := auth.WorkspaceIDNoneEnv()
+	assert.Equal(t, "DATABRICKS_WORKSPACE_ID", name)
+	assert.Equal(t, profile.WorkspaceIDNone, value)
+}
 
 func TestResolveWorkspaceID_FastPathReturnsConfiguredValue(t *testing.T) {
 	// Pointing at a /Me handler that would return a different ID lets us
