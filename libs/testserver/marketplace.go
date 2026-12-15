@@ -663,6 +663,10 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestUpdate(req Request, lis
 	if request.Share != nil && request.Status != marketplace.PersonalizationRequestStatusFulfilled {
 		return marketplaceInvalid(fmt.Sprintf("Share id: %s is only permitted if fulfilling", request.Share.Name))
 	}
+	listing, _ := findMarketplaceListing(listingID)
+	if request.Share == nil && request.Status == marketplace.PersonalizationRequestStatusFulfilled && len(listing.content) > 0 {
+		return marketplaceInvalid("Share is required when fulfilling share-based listings")
+	}
 	personalizationRequest.Status = request.Status
 	personalizationRequest.StatusMessage = request.Reason
 	if request.Share != nil {

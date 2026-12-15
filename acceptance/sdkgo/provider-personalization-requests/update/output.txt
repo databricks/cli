@@ -27,6 +27,14 @@
   }
 }
 
+=== the consumer can install the listing once its request is fulfilled
+
+>>> [CLI] consumer-installations create [UUID][0] --catalog-name retail_forecasts
+{
+  "listing_id": "[UUID][0]",
+  "status": "INSTALLED"
+}
+
 >>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] DENIED --reason Contract ended
 {
   "request": {

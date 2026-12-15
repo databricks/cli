@@ -1,2 +1,7 @@
 
+=== a list that names the parent in the query
+
+>>> [CLI] api get /api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=[UUID]
+["[FILE_ID]"]
+
 === Recorded requests
