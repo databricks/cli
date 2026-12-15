@@ -31,13 +31,13 @@ func (s *Server) sqlExecuteStatement(req Request) any {
 	if err := json.Unmarshal(req.Body, &r); err != nil {
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("invalid execute statement request: %s", err)}
 	}
-	return s.sqlSubmit(r, r.WarehouseId)
+	return s.sqlSubmit(req, r, r.WarehouseId)
 }
 
 // sqlSubmit submits the statement of r to the warehouse with the given ID, the one that
 // the Statement Execution API v2 then finds the statement on.
-func (s *Server) sqlSubmit(r sql.ExecuteStatementRequest, warehouseID string) *sql.StatementResponse {
-	resp := s.sqlHandler.Submit(r.Statement, r.WaitTimeout, r.Parameters)
+func (s *Server) sqlSubmit(req Request, r sql.ExecuteStatementRequest, warehouseID string) *sql.StatementResponse {
+	resp := s.sqlHandler.Submit(withSQLCaller(req), r.Statement, r.WaitTimeout, r.Parameters)
 	s.mu.Lock()
 	s.sqlStatementWarehouses[resp.StatementId] = warehouseID
 	s.mu.Unlock()
@@ -86,7 +86,7 @@ func (s *Server) sqlExecuteStatementOnWarehouse(req Request) any {
 	if err := json.Unmarshal(req.Body, &r); err != nil {
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("invalid execute statement request: %s", err)}
 	}
-	return s.sqlSubmit(r, warehouseID)
+	return s.sqlSubmit(req, r, warehouseID)
 }
 
 // sqlOnStatementWarehouse serves a route of the Statement Execution API v2 under

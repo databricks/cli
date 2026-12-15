@@ -267,6 +267,9 @@ type FakeWorkspace struct {
 	sandboxFiles     map[string]*fakeSandboxFs
 	deletedSandboxes map[string]bool
 
+	// views holds the views that the SQL fake creates (see statements_views.go).
+	views *viewStore
+
 	// snapshots records immutable-snapshot content paths. Breaking the glass on a
 	// recorded path flips it dirty for good, as in the real API.
 	snapshots map[string]*snapshotRecord
@@ -658,6 +661,7 @@ func MapDelete[K comparable, V any](w *FakeWorkspace, collection map[K]V, key K)
 func NewFakeWorkspace(url, token string) *FakeWorkspace {
 	eventualConsistency := strings.HasPrefix(token, EventualConsistencyTokenPrefix)
 	return &FakeWorkspace{
+		views:               newViewStore(),
 		url:                 url,
 		isServicePrincipal:  strings.HasPrefix(token, ServicePrincipalTokenPrefix),
 		eventualConsistency: eventualConsistency,

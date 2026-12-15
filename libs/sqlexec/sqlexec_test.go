@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	mocksql "github.com/databricks/databricks-sdk-go/experimental/mocks/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/stretchr/testify/assert"
@@ -171,6 +174,26 @@ func TestSubmitIsAsyncAndForwardsParameters(t *testing.T) {
 	assert.Equal(t, sql.StatementStatePending, s.State)
 }
 
+func TestExecuteForwardsCatalogAndSchema(t *testing.T) {
+	c, api := testClient(t)
+	api.EXPECT().ExecuteStatement(mock.Anything, mock.MatchedBy(func(req sql.ExecuteStatementRequest) bool {
+		return req.Catalog == "main" && req.Schema == "sales"
+	})).Return(succeededResp(nil, nil), nil).Once()
+
+	_, err := c.Execute(t.Context(), "SELECT * FROM orders", WithCatalog("main"), WithSchema("sales"))
+	require.NoError(t, err)
+}
+
+func TestExecuteLeavesCatalogAndSchemaUnsetByDefault(t *testing.T) {
+	c, api := testClient(t)
+	api.EXPECT().ExecuteStatement(mock.Anything, mock.MatchedBy(func(req sql.ExecuteStatementRequest) bool {
+		return req.Catalog == "" && req.Schema == ""
+	})).Return(succeededResp(nil, nil), nil).Once()
+
+	_, err := c.Execute(t.Context(), "SELECT 1")
+	require.NoError(t, err)
+}
+
 func TestPollImmediateTerminalDoesNotCallAPI(t *testing.T) {
 	c, _ := testClient(t)
 	// No GetStatement expectation: a terminal statement must not be polled.
@@ -304,11 +327,12 @@ func TestCancelWrapsError(t *testing.T) {
 
 func TestStatementErr(t *testing.T) {
 	tests := []struct {
-		name     string
-		resp     *sql.StatementResponse
-		wantErr  bool
-		wantCode sql.ServiceErrorCode
-		wantMsg  string
+		name         string
+		resp         *sql.StatementResponse
+		wantErr      bool
+		wantCode     sql.ServiceErrorCode
+		wantSQLState string
+		wantMsg      string
 	}{
 		{name: "succeeded", resp: statusResp(sql.StatementStateSucceeded)},
 		{name: "pending", resp: statusResp(sql.StatementStatePending)},
@@ -316,12 +340,14 @@ func TestStatementErr(t *testing.T) {
 		{
 			name: "failed with service error",
 			resp: &sql.StatementResponse{Status: &sql.StatementStatus{
-				State: sql.StatementStateFailed,
-				Error: &sql.ServiceError{ErrorCode: sql.ServiceErrorCodeBadRequest, Message: "bad"},
+				State:    sql.StatementStateFailed,
+				SqlState: "42P01",
+				Error:    &sql.ServiceError{ErrorCode: sql.ServiceErrorCodeBadRequest, Message: "bad"},
 			}},
-			wantErr:  true,
-			wantCode: sql.ServiceErrorCodeBadRequest,
-			wantMsg:  "bad",
+			wantErr:      true,
+			wantCode:     sql.ServiceErrorCodeBadRequest,
+			wantSQLState: "42P01",
+			wantMsg:      "bad",
 		},
 		{
 			name:    "canceled without error object",
@@ -348,6 +374,7 @@ func TestStatementErr(t *testing.T) {
 			var se *StatementError
 			require.ErrorAs(t, err, &se)
 			assert.Equal(t, tt.wantCode, se.Code)
+			assert.Equal(t, tt.wantSQLState, se.SQLState)
 			assert.Equal(t, tt.wantMsg, se.Message)
 		})
 	}
@@ -365,4 +392,156 @@ func TestStatementColumns(t *testing.T) {
 	assert.Equal(t, []string{"a", "b"}, newStatement(succeededResp([]string{"a", "b"}, nil)).Columns())
 	// No manifest (e.g. a DDL response): no columns.
 	assert.Nil(t, newStatement(statusResp(sql.StatementStateSucceeded)).Columns())
+}
+
+// apiErrorResponse returns a Statement Execution API error response.
+func apiErrorResponse(statusCode int, errorCode, message string) testserver.Response {
+	return testserver.Response{
+		StatusCode: statusCode,
+		Body: map[string]string{
+			"error_code": errorCode,
+			"message":    message,
+		},
+	}
+}
+
+// multiChunkResponse returns a SUCCEEDED statement whose manifest reports a
+// second result chunk, so Results fetches it.
+func multiChunkResponse(testserver.Request) any {
+	return sql.StatementResponse{
+		StatementId: "stmt-1",
+		Status:      &sql.StatementStatus{State: sql.StatementStateSucceeded},
+		Manifest: &sql.ResultManifest{
+			Schema:          &sql.ResultSchema{Columns: []sql.ColumnInfo{{Name: "a"}}},
+			TotalChunkCount: 2,
+		},
+		Result: &sql.ResultData{DataArray: [][]string{{"1"}}},
+	}
+}
+
+// pendingResponse returns a PENDING statement, so Execute polls it.
+func pendingResponse(testserver.Request) any {
+	return sql.StatementResponse{
+		StatementId: "stmt-1",
+		Status:      &sql.StatementStatus{State: sql.StatementStatePending},
+	}
+}
+
+// TestNotFoundIsNotMissing runs the client over HTTP, so the SDK decodes the
+// responses into API errors the way it does against a real workspace.
+func TestNotFoundIsNotMissing(t *testing.T) {
+	notFound := func(message string) testserver.HandlerFunc {
+		return func(testserver.Request) any {
+			return apiErrorResponse(404, "RESOURCE_DOES_NOT_EXIST", message)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		execute testserver.HandlerFunc
+		get     testserver.HandlerFunc
+		chunk   testserver.HandlerFunc
+		cancel  testserver.HandlerFunc
+		run     func(context.Context, *Client) error
+		wantErr string
+	}{
+		{
+			name:    "execute on missing warehouse",
+			execute: notFound("No warehouse found"),
+			run: func(ctx context.Context, c *Client) error {
+				_, err := c.Execute(ctx, "SELECT 1")
+				return err
+			},
+			wantErr: `SQL warehouse "wh-404" not found: No warehouse found`,
+		},
+		{
+			name:    "submit on missing warehouse",
+			execute: notFound("No warehouse found"),
+			run: func(ctx context.Context, c *Client) error {
+				_, err := c.Submit(ctx, "SELECT 1")
+				return err
+			},
+			wantErr: `SQL warehouse "wh-404" not found: No warehouse found`,
+		},
+		{
+			name:    "poll on expired statement",
+			execute: pendingResponse,
+			get:     notFound("Statement expired"),
+			run: func(ctx context.Context, c *Client) error {
+				_, err := c.Execute(ctx, "SELECT 1")
+				return err
+			},
+			wantErr: `SQL statement "stmt-1" expired or not found: Statement expired`,
+		},
+		{
+			name: "get on expired statement",
+			get:  notFound("Statement expired"),
+			run: func(ctx context.Context, c *Client) error {
+				_, err := c.Get(ctx, "stmt-1")
+				return err
+			},
+			wantErr: `SQL statement "stmt-1" expired or not found: Statement expired`,
+		},
+		{
+			name:    "result chunk of expired statement",
+			execute: multiChunkResponse,
+			chunk:   notFound("Statement expired"),
+			run: func(ctx context.Context, c *Client) error {
+				_, err := c.Execute(ctx, "SELECT 1")
+				return err
+			},
+			wantErr: `SQL statement "stmt-1" expired or not found: Statement expired`,
+		},
+		{
+			name:   "cancel on expired statement",
+			cancel: notFound("Statement expired"),
+			run: func(ctx context.Context, c *Client) error {
+				return c.Cancel(ctx, "stmt-1")
+			},
+			wantErr: `SQL statement "stmt-1" expired or not found: Statement expired`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			if tc.execute != nil {
+				server.Handle("POST", "/api/2.0/sql/statements", tc.execute)
+			}
+			if tc.get != nil {
+				server.Handle("GET", "/api/2.0/sql/statements/{statement_id}", tc.get)
+			}
+			if tc.chunk != nil {
+				server.Handle("GET", "/api/2.0/sql/statements/{statement_id}/result/chunks/{chunk_index}", tc.chunk)
+			}
+			if tc.cancel != nil {
+				server.Handle("POST", "/api/2.0/sql/statements/{statement_id}/cancel", tc.cancel)
+			}
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{
+				Host:  server.URL,
+				Token: "token",
+			})
+			require.NoError(t, err)
+			c := New(w.StatementExecution, "wh-404", WithPollInterval(time.Millisecond, time.Millisecond))
+
+			err = tc.run(t.Context(), c)
+			require.EqualError(t, err, tc.wantErr)
+			assert.False(t, apierr.IsMissing(err))
+			_, ok := errors.AsType[*apierr.APIError](err)
+			assert.False(t, ok)
+		})
+	}
+}
+
+func TestOtherAPIErrorsStayWrapped(t *testing.T) {
+	server := testserver.New(t)
+	server.Handle("POST", "/api/2.0/sql/statements", func(testserver.Request) any {
+		return apiErrorResponse(403, "PERMISSION_DENIED", "no access to warehouse")
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{
+		Host:  server.URL,
+		Token: "token",
+	})
+	require.NoError(t, err)
+
+	_, err = New(w.StatementExecution, "wh-1").Execute(t.Context(), "SELECT 1")
+	require.ErrorIs(t, err, apierr.ErrPermissionDenied)
+	assert.ErrorContains(t, err, "execute statement: no access to warehouse")
 }
