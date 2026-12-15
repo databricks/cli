@@ -272,10 +272,10 @@ ai-functions create-batch: modular
 ai-functions get-batch: modular
 ai-functions list-batches: modular
 ai-gateway create-mcp-service-user-mapped-credential: modular
-ai-gateway create-mcp-service: classic-only: --json field etag is bytes in sdk-go, which doesn't send an empty one that its server takes
-ai-gateway create-model-provider-service: classic-only: --json field etag is bytes in sdk-go, which doesn't send an empty one that its server takes
-ai-gateway create-model-service: classic-only: --json field etag is bytes in sdk-go, which doesn't send an empty one that its server takes
-ai-gateway create-skill: classic-only: --json field etag is bytes in sdk-go, which doesn't send an empty one that its server takes
+ai-gateway create-mcp-service: modular
+ai-gateway create-model-provider-service: modular
+ai-gateway create-model-service: modular
+ai-gateway create-skill: modular
 ai-gateway delete-mcp-service-user-mapped-credential: modular
 ai-gateway delete-mcp-service: modular
 ai-gateway delete-model-provider-service: modular

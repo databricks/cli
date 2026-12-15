@@ -1,0 +1,22 @@
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default line-break --json {"etag": "ZWNo\nbyBoaQ=="}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "ZWNo\nbyBoaQ==",
+  "metastore_id": "[UUID][0]",
+  "name": "mcp-services/main.default.line-break",
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default short-group --json {"etag": "ZWNob"}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "ZWNob",
+  "metastore_id": "[UUID][1]",
+  "name": "mcp-services/main.default.short-group",
+  "updated_by": "[USERNAME]"
+}

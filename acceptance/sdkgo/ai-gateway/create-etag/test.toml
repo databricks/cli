@@ -1,0 +1,4 @@
+# The test server doesn't model skills.
+[[Server]]
+Pattern = "POST /api/2.1/unity-catalog/skills"
+Response.Body = '{"name": "skills/main.default.empty"}'

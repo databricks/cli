@@ -1,0 +1,88 @@
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "unpadded",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "ZWNobyBoaQ"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "short-padding",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "ZWNobyBoaQ="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "long-padding",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "ZWNobyBoaQ==="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "url-safe",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "ZWNobyB-Pn4_"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "text",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "etag-1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "nonzero-bits",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "ZWNobyBoaR=="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "line-break",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "ZWNo\nbyBoaQ=="
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/mcp-services",
+  "q": {
+    "mcp_service_id": "short-group",
+    "parent": "schemas/main.default"
+  },
+  "body": {
+    "etag": "ZWNob"
+  }
+}

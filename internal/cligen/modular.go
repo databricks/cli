@@ -42,10 +42,9 @@ type ModularJSON struct {
 	BodySetup  string
 	JSONTarget string
 
-	Flags         []ModularFlagJSON
-	Args          []ModularFieldJSON
-	Required      []ModularFieldJSON
-	RequiredBytes []ModularFieldJSON
+	Flags    []ModularFlagJSON
+	Args     []ModularFieldJSON
+	Required []ModularFieldJSON
 
 	// List is how a paginated command iterates over its items, and Prompt how its name
 	// prompt lists names.
@@ -220,9 +219,6 @@ func newModularJSON(
 	}
 	for _, r := range plan.Required {
 		mod.Required = append(mod.Required, field(r))
-	}
-	for _, r := range plan.RequiredBytes {
-		mod.RequiredBytes = append(mod.RequiredBytes, field(r))
 	}
 	if plan.List != nil {
 		mod.List = listJSON(cm, *plan.List, imports)

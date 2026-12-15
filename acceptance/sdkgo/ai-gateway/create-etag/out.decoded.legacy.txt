@@ -1,0 +1,66 @@
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default unpadded --json {"etag": "ZWNobyBoaQ"}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "ZWNobyBoaQ",
+  "metastore_id": "[UUID][0]",
+  "name": "mcp-services/main.default.unpadded",
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default short-padding --json {"etag": "ZWNobyBoaQ="}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "ZWNobyBoaQ=",
+  "metastore_id": "[UUID][1]",
+  "name": "mcp-services/main.default.short-padding",
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default long-padding --json {"etag": "ZWNobyBoaQ==="}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "ZWNobyBoaQ===",
+  "metastore_id": "[UUID][2]",
+  "name": "mcp-services/main.default.long-padding",
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default url-safe --json {"etag": "ZWNobyB-Pn4_"}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "ZWNobyB-Pn4_",
+  "metastore_id": "[UUID][3]",
+  "name": "mcp-services/main.default.url-safe",
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default text --json {"etag": "etag-1"}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "etag-1",
+  "metastore_id": "[UUID][4]",
+  "name": "mcp-services/main.default.text",
+  "updated_by": "[USERNAME]"
+}
+
+>>> [CLI] ai-gateway create-mcp-service schemas/main.default nonzero-bits --json {"etag": "ZWNobyBoaR=="}
+{
+  "create_time": "[TIMESTAMP]",
+  "created_by": "[USERNAME]",
+  "effective_owner": "[USERNAME]",
+  "etag": "ZWNobyBoaR==",
+  "metastore_id": "[UUID][5]",
+  "name": "mcp-services/main.default.nonzero-bits",
+  "updated_by": "[USERNAME]"
+}

@@ -30,7 +30,7 @@
   "path": "/api/2.0/apps/myapp/thumbnail",
   "body": {
     "app_thumbnail": {
-      "thumbnail": ""
+      "thumbnail": " \n"
     }
   }
 }

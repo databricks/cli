@@ -335,8 +335,8 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 
 // TestServiceTemplateDecodesBase64IntoBytes checks that the modular constructor decodes
 // the base64 text of a flag and of a positional argument into sdk-go's bytes fields with
-// each field's decoder and refuses an empty required one, and that the legacy
-// constructor sets the classic fields to the text.
+// each field's decoder and sends an empty required one, and that the legacy constructor
+// sets the classic fields to the text.
 func TestServiceTemplateDecodesBase64IntoBytes(t *testing.T) {
 	p := testPlanner()
 	m := createWidgetWithoutTimestamp()
@@ -351,8 +351,8 @@ func TestServiceTemplateDecodesBase64IntoBytes(t *testing.T) {
 		"createReq.Script, err = flags.DecodeJacksonBase64(args[1])",
 		`return fmt.Errorf("invalid SCRIPT: %w", err)`,
 		// After the argument and --json, which can leave out the script.
-		"if len(createReq.Script) == 0 {",
-		`return errors.New("invalid script: must not be empty")`,
+		"if createReq.Script == nil {",
+		"\tcreateReq.Script = []byte{}",
 	} {
 		assert.Contains(t, modular, "\t"+line+"\n")
 	}
