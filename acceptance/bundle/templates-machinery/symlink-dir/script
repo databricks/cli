@@ -1,0 +1,17 @@
+# The symlinks are made here rather than committed: CopyDir in acceptance_test.go copies the test
+# directory through links, so a committed file link would arrive as plain content and a directory link
+# would fail the copy. Both point at shared/, outside template/, the way sibling templates share files.
+title "A symlink to a file is rendered as a regular file"
+ln -s ../shared/sub/common.txt template/linked_file.txt
+trace $CLI bundle init . --output-dir out
+find.py '^out'
+cat out/linked_file.txt
+rm -r out
+
+title "A symlink to a directory fails"
+ln -s ../shared/sub template/linked_dir
+musterr trace $CLI bundle init . --output-dir out
+find.py '^out'
+echo "out/linked_dir size: $(wc -c < out/linked_dir | tr -d ' ')"
+
+rm -r out template/linked_file.txt template/linked_dir

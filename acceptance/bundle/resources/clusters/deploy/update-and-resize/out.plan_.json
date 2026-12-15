@@ -26,7 +26,7 @@
   "serial": 1,
   "plan": {
     "resources.clusters.test_cluster": {
-      "action": "resize",
+      "action": "update",
       "new_state": {
         "value": {
           "autotermination_minutes": 60,
@@ -50,14 +50,14 @@
         "enable_elastic_disk": false,
         "instance_pool_id": "[TEST_INSTANCE_POOL_ID]",
         "lifecycle": {
-          "started": true
+          "started": false
         },
         "num_workers": 2,
         "spark_conf": {
           "spark.executor.memory": "2g"
         },
         "spark_version": "13.3.x-snapshot-scala2.12",
-        "state": "RUNNING"
+        "state": "TERMINATED"
       },
       "changes": {
         "aws_attributes": {
@@ -77,12 +77,11 @@
           "action": "skip",
           "reason": "backend_default",
           "remote": {
-            "started": true
+            "started": false
           }
         },
         "num_workers": {
-          "action": "resize",
-          "reason": "custom",
+          "action": "update",
           "old": 2,
           "new": 3,
           "remote": 2

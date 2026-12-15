@@ -101,7 +101,7 @@ resources:
 			statePath := filepath.Join(test.TempDir(), "state.json")
 			const resourceKey = "resources.jobs.bound"
 
-			result, err := deployment.Bind(ctx, nil, configRoot, statePath, resourceKey, "123")
+			result, err := deployment.Bind(ctx, nil, configRoot, statePath, resourceKey, "123", nil)
 			require.NoError(test, err)
 			test.Cleanup(result.Cancel)
 			assert.Equal(test, testCase.wantAction, result.Action)

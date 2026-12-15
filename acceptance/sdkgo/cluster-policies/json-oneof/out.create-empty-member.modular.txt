@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies create --json {"name": "empty-member", "libraries": [{"jar": "x", "whl": ""}]}
+Error: CreatePolicyRequest.Libraries: element 0: Library.Lib: multiple oneof members set

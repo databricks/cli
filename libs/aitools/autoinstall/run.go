@@ -62,13 +62,19 @@ func GateOn(ctx context.Context, version string) (bool, error) {
 }
 
 // NextAttempt returns the number of the attempt a run for version makes after
-// prior: 1 for a version the state has not failed for, or only failed to look
-// the gate up for.
-func NextAttempt(prior State, version string) int {
-	if prior.LastVersion == version && !prior.gateLookupFailed(version) {
-		return prior.Attempts + 1
+// prior: 1 for a version the state has not failed for, after retries were
+// exhausted or a gate lookup failed, or once CheckInterval has passed since
+// the last attempt.
+func NextAttempt(prior State, version string, now time.Time) int {
+	if prior.LastVersion != version || prior.Attempts >= MaxAttempts {
+		return 1
 	}
-	return 1
+	// Check forward elapsed time directly rather than waited so a clock
+	// stepped back still advances the attempt count instead of looping at 1.
+	if at := prior.lastActivity(); !at.IsZero() && now.Sub(at) >= CheckInterval {
+		return 1
+	}
+	return prior.Attempts + 1
 }
 
 // NewID returns a random machine identifier for State.ID.
@@ -85,10 +91,10 @@ func Bucket(id string) int {
 }
 
 // Record stores the outcome of a run for version: attempts is 0 when the
-// version is settled, or the number of failed attempts so far. now is when the
-// last of them started, or zero when no install started. It re-reads the state
-// and changes only the fields a run owns, so an opt-out stored while the run
-// was installing is kept.
+// cycle is settled (storing now in LastRun), or the number of failed attempts
+// so far (storing now in LastAttempt). It re-reads the state and changes only
+// the fields a run owns, so an opt-out stored while the run was installing is
+// kept.
 func Record(ctx context.Context, version string, attempts int, id string, now time.Time) error {
 	return updateState(ctx, func(s *State) { record(s, version, attempts, id, now) })
 }
@@ -117,6 +123,7 @@ func record(s *State, version string, attempts int, id string, now time.Time) {
 		s.PluginAgents = nil
 		s.InstallStateDigest = ""
 		s.LastAttempt = time.Time{}
+		s.LastRun = now.UTC()
 	} else {
 		s.LastAttempt = now.UTC()
 	}
@@ -125,14 +132,24 @@ func record(s *State, version string, attempts int, id string, now time.Time) {
 	}
 }
 
-// RecordUnfinished settles version as Record does with attempts 0, but keeps
-// State.Installing, State.PluginAgents and State.InstallStateDigest: the
+// RecordGateFailure records a failed gate lookup for version at now. It uses
+// up the day's retry budget without setting LastAttempt, so an explicit "yes"
+// at login still retries immediately while other runs wait CheckInterval.
+func RecordGateFailure(ctx context.Context, version, id string, now time.Time) error {
+	return updateState(ctx, func(s *State) {
+		record(s, version, MaxAttempts, id, time.Time{})
+		s.LastRun = now.UTC()
+	})
+}
+
+// RecordUnfinished settles version at now as Record does with attempts 0, but
+// keeps State.Installing, State.PluginAgents and State.InstallStateDigest: the
 // first install was refused the skills, so an agent did not get its tools, and
-// a later version finishes the install.
-func RecordUnfinished(ctx context.Context, version, id string) error {
+// a later run finishes the install.
+func RecordUnfinished(ctx context.Context, version, id string, now time.Time) error {
 	return updateState(ctx, func(s *State) {
 		installing, pluginAgents, digest := s.Installing, s.PluginAgents, s.InstallStateDigest
-		record(s, version, 0, id, time.Time{})
+		record(s, version, 0, id, now)
 		s.Installing, s.PluginAgents, s.InstallStateDigest = installing, pluginAgents, digest
 	})
 }

@@ -1,12 +1,14 @@
 package configsync
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -130,4 +132,33 @@ Resource: resources.jobs.d
 
 
 `, out.String())
+}
+
+// The workspace UI branches on the payload, never on the exit code: a YAML edit that fails is
+// reported there, and only text mode fails the command. The category is the one the command
+// sets for an ApplyChangesToYAML error, wrapped as the command wraps it.
+func TestWriteResultReportsAFailedYAMLEditInThePayload(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("databricks.yml", []byte("tasks:\n  - a\n"), 0o644))
+	_, applyErr := ApplyChangesToYAML(t.Context(), nil, []FieldChange{{
+		FilePath:  "databricks.yml",
+		WritePath: "tasks[2]",
+		Change:    &ConfigChangeDesc{Operation: OperationAdd, Value: "b"},
+	}})
+	require.Error(t, applyErr)
+	err := fmt.Errorf("failed to generate YAML files: %w", applyErr)
+	stats := &Stats{ErrorCategory: protos.BundleConfigRemoteSyncErrorCategoryYamlApplyFailed}
+
+	var out strings.Builder
+	require.NoError(t, WriteResult(&out, true, stats, nil, nil, nil, err))
+	assert.JSONEq(t, `{
+		"status": "failed",
+		"error": "failed to generate YAML files: failed to apply change to file databricks.yml for a field tasks[2]: failed to apply change: op add tasks[2]: add index key out of bounds (idx 2, len 1)",
+		"errorCode": "YAML_APPLY_FAILED",
+		"files": null,
+		"changes": {}
+	}`, out.String())
+
+	out.Reset()
+	assert.ErrorIs(t, WriteResult(&out, false, stats, nil, nil, nil, err), err)
 }
