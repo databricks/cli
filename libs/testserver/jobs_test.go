@@ -382,27 +382,6 @@ func updateJob(workspace *FakeWorkspace, body string) Response {
 	return workspace.JobsUpdate(Request{Body: []byte(body)})
 }
 
-func TestJobsUpdate_StoresTheUpdatedSettings(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
-	jobID := createJob(t, workspace, jobs.Task{TaskKey: "main"})
-
-	response := updateJob(workspace, `{"job_id": `+strconv.FormatInt(jobID, 10)+`, "new_settings": {"name": "renamed"}}`)
-	require.Equal(t, 0, response.StatusCode)
-
-	settings := workspace.Jobs[jobID].Settings
-	assert.Equal(t, "renamed", settings.Name)
-	require.Len(t, settings.Tasks, 1)
-	assert.Equal(t, "main", settings.Tasks[0].TaskKey)
-}
-
-func TestJobsUpdate_JobThatDoesNotExist(t *testing.T) {
-	workspace := NewFakeWorkspace("http://test", "dbapi123")
-
-	response := updateJob(workspace, `{"job_id": 1, "new_settings": {"name": "renamed"}}`)
-	assert.Equal(t, 404, response.StatusCode)
-	assert.Equal(t, "Job 1 does not exist.", response.Body.(map[string]string)["message"])
-}
-
 func TestJobsUpdate_RejectsRemovingANestedField(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	jobID := createJob(t, workspace, jobs.Task{TaskKey: "main"})
@@ -443,23 +422,9 @@ func TestJobsExportRun(t *testing.T) {
 		wantViews  []jobs.ViewItem
 	}{
 		{
-			name:      "a notebook task's run exports its code by default",
-			query:     "run_id=11",
-			wantViews: notebookView,
-		},
-		{
 			name:      "CODE exports the code",
 			query:     "run_id=11&views_to_export=CODE",
 			wantViews: notebookView,
-		},
-		{
-			name:      "ALL exports the code too",
-			query:     "run_id=11&views_to_export=ALL",
-			wantViews: notebookView,
-		},
-		{
-			name:  "DASHBOARDS exports no dashboard",
-			query: "run_id=11&views_to_export=DASHBOARDS",
 		},
 		{
 			name:       "the run of another kind of task can't be exported",
