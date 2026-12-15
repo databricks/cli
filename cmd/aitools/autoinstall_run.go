@@ -188,8 +188,8 @@ func autoInstallInputs(ctx context.Context, skippedCommand bool) autoinstall.Inp
 		Version:        autoinstall.Version(ctx),
 		RootInUserHome: rootInUserHome(ctx),
 		CI:             agents.InCI(ctx),
-		// A "no" earlier in this process counts even if storing it failed.
-		EnvOptOut: consent.EnvOptedOut(ctx) || consent.Declined(),
+		// A "no" earlier in this execution counts even if storing it failed.
+		EnvOptOut: consent.EnvOptedOut(ctx) || consent.Declined(ctx),
 		AgreedNow: loginAnswerOf(ctx).agreed(),
 		Now:       now(),
 	}

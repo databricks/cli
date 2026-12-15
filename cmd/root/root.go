@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -273,6 +274,9 @@ Stack Trace:
 	})
 	// One skills hints value per run; see skills.WithHintsMemo.
 	ctx = skills.WithHintsMemo(ctx)
+	// A "no" to Databricks AI tools during the run, which the run honors at
+	// once. See consent.WithDeclineRecord.
+	ctx = consent.WithDeclineRecord(ctx)
 	var prevLogger *slog.Logger
 	var prevLogWriter io.Writer
 	var prevLogFlags int
