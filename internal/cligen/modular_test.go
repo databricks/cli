@@ -308,6 +308,34 @@ func TestServiceTemplateKeepsTheLegacyConstructor(t *testing.T) {
 		funcSource(t, modular, "func newGet() *cobra.Command"))
 }
 
+// TestServiceTemplateParsesATimestampFlag checks that the modular constructor parses a
+// timestamp flag into sdk-go's types.Time as the legacy constructor parses it into the
+// classic SDK's.
+func TestServiceTemplateParsesATimestampFlag(t *testing.T) {
+	s := testServiceWithLegacyGet(createWidget(), listWidgets(), getWidget())
+	src := renderService(t, s, testPlanner(), map[string]bool{"widgets": true})
+	assert.Contains(t, src, "\ttypes \"github.com/databricks/sdk-go/core/types\"\n")
+	legacy := funcSource(t, src, "func newCreateLegacy() *cobra.Command")
+	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
+
+	flag := "\tvar expireTimeParam string\n" +
+		"\tcmd.Flags().StringVar(&expireTimeParam, \"expire-time\", expireTimeParam, ``)\n"
+	assert.Contains(t, legacy, flag)
+	assert.Contains(t, modular, flag)
+
+	parse := "\t\tif expireTimeParam != \"\" {\n" +
+		"\t\t\texpireTimeBytes := []byte(fmt.Sprintf(\"\\\"%s\\\"\", expireTimeParam))\n" +
+		"\t\t\tvar expireTimeField TYPE\n" +
+		"\t\t\terr = json.Unmarshal(expireTimeBytes, &expireTimeField)\n" +
+		"\t\t\tif err != nil {\n" +
+		"\t\t\t\treturn fmt.Errorf(\"invalid EXPIRE_TIME: %s\", expireTimeParam)\n" +
+		"\t\t\t}\n" +
+		"\t\t\tcreateReq.ExpireTime = &expireTimeField\n" +
+		"\t\t}\n"
+	assert.Contains(t, legacy, strings.Replace(parse, "TYPE", "sdktime.Time", 1))
+	assert.Contains(t, modular, strings.Replace(parse, "TYPE", "types.Time", 1))
+}
+
 // TestServiceTemplateHidesThePaginationFlags checks that the modular constructor of a
 // list command hides its pagination flags, with the help of its legacy constructor.
 func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
