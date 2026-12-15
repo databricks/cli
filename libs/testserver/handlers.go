@@ -971,10 +971,10 @@ func AddDefaultHandlers(server *Server) {
 		return MapDelete(req.Workspace, req.Workspace.OnlineTables, req.Vars["name"])
 	})
 
-	// External Locations:
+	// External Locations: looked up case-insensitively, see externalLocationKey.
 
 	server.Handle("GET", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.ExternalLocations, req.Vars["name"])
+		return MapGet(req.Workspace, req.Workspace.ExternalLocations, externalLocationKey(req.Vars["name"]))
 	})
 
 	server.Handle("POST", "/api/2.1/unity-catalog/external-locations", func(req Request) any {
@@ -986,11 +986,11 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("PATCH", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
-		return req.Workspace.ExternalLocationsUpdate(req, req.Vars["name"])
+		return req.Workspace.ExternalLocationsUpdate(req, externalLocationKey(req.Vars["name"]))
 	})
 
 	server.Handle("DELETE", "/api/2.1/unity-catalog/external-locations/{name}", func(req Request) any {
-		return req.Workspace.ExternalLocationsDelete(req.Vars["name"])
+		return req.Workspace.ExternalLocationsDelete(externalLocationKey(req.Vars["name"]))
 	})
 
 	// Connections:

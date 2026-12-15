@@ -27,7 +27,10 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 		}
 	}
 
-	if s.externalLocationExists(createRequest.Name) {
+	// UC lowercases external location names.
+	createRequest.Name = strings.ToLower(createRequest.Name)
+
+	if _, exists := s.ExternalLocations[externalLocationKey(createRequest.Name)]; exists {
 		return externalLocationAlreadyExists(createRequest.Name)
 	}
 
@@ -49,7 +52,7 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 	}
 	locationInfo.UpdatedAt = locationInfo.CreatedAt
 
-	s.ExternalLocations[createRequest.Name] = locationInfo
+	s.ExternalLocations[externalLocationKey(createRequest.Name)] = locationInfo
 	return Response{
 		Body: locationInfo,
 	}
@@ -92,43 +95,38 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	applyUpdatedFields(&existing, updateRequest, fields)
 
 	if updateRequest.NewName != "" {
+		// UC lowercases the new name, as on create.
+		newName := strings.ToLower(updateRequest.NewName)
 		// A rename to the location's own name, in any case, takes no other location's name.
-		if !strings.EqualFold(updateRequest.NewName, name) && s.externalLocationExists(updateRequest.NewName) {
-			return externalLocationAlreadyExists(updateRequest.NewName)
+		if _, taken := s.ExternalLocations[externalLocationKey(newName)]; taken && externalLocationKey(newName) != name {
+			return externalLocationAlreadyExists(newName)
 		}
-		existing.Name = updateRequest.NewName
+		existing.Name = newName
 
 		// Delete the old entry and create with new name
 		delete(s.ExternalLocations, name)
-		s.moveGrants("external_location", name, updateRequest.NewName)
-		name = updateRequest.NewName
+		s.moveGrants("external_location", name, newName)
 	}
 
 	existing.UpdatedAt = nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 
-	s.ExternalLocations[name] = existing
+	s.ExternalLocations[externalLocationKey(existing.Name)] = existing
 	return Response{
 		Body: existing,
 	}
 }
 
-// externalLocationExists reports whether an external location holds name in any case, since UC
-// lowercases the names that the fake keeps as given. The caller must hold the lock.
-func (s *FakeWorkspace) externalLocationExists(name string) bool {
-	for key := range s.ExternalLocations {
-		if strings.EqualFold(key, name) {
-			return true
-		}
-	}
-	return false
+// externalLocationKey is the key an external location is stored under. UC builds every external
+// location name lowercased, so it finds one under any case of its name.
+func externalLocationKey(name string) string {
+	return strings.ToLower(name)
 }
 
 // externalLocationAlreadyExists is UC's answer to a create or rename onto a taken name. Unlike
-// most UC items, an external location has an error code of its own for it, and UC names it
-// lowercased, as it stores it.
+// most UC items, an external location has an error code of its own for it.
 func externalLocationAlreadyExists(name string) Response {
-	return ucAlreadyExists("EXTERNAL_LOCATION_ALREADY_EXISTS", "External Location", strings.ToLower(name))
+	return ucAlreadyExists("EXTERNAL_LOCATION_ALREADY_EXISTS", "External Location", name)
 }
 
 func (s *FakeWorkspace) ExternalLocationsDelete(name string) Response {

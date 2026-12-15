@@ -471,6 +471,42 @@ func TestExternalLocationsRejectATakenName(t *testing.T) {
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
 }
 
+// UC stores an external location's name lowercased, also on a rename, and finds it under any
+// case of its name.
+func TestExternalLocationsFoundUnderAnyCase(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	created, err := w.ExternalLocations.Create(ctx, catalog.CreateExternalLocation{Name: "MyLoc", Url: "s3://bucket/loc", CredentialName: "cred"})
+	require.NoError(t, err)
+	assert.Equal(t, "myloc", created.Name)
+	grantSelect(t, w, "external_location", "MyLoc")
+
+	got, err := w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: "MYLOC"})
+	require.NoError(t, err)
+	assert.Equal(t, "myloc", got.Name)
+	assert.Equal(t, "s3://bucket/loc", got.Url)
+	listed, err := w.ExternalLocations.ListAll(ctx, catalog.ListExternalLocationsRequest{})
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "myloc", listed[0].Name)
+
+	renamed, err := w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "MYLOC", NewName: "NewLoc", Comment: "renamed"})
+	require.NoError(t, err)
+	assert.Equal(t, "newloc", renamed.Name)
+	_, err = w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: "myloc"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
+	got, err = w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: "NEWLOC"})
+	require.NoError(t, err)
+	assert.Equal(t, "newloc", got.Name)
+	assert.Equal(t, "renamed", got.Comment)
+	assert.Equal(t, []string{"a"}, grantPrincipals(t, w, "external_location", "NewLoc"))
+
+	require.NoError(t, w.ExternalLocations.Delete(ctx, catalog.DeleteExternalLocationRequest{Name: "NewLoc"}))
+	_, err = w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: "newloc"})
+	assert.ErrorIs(t, err, apierr.ErrNotFound)
+	assert.Empty(t, grantPrincipals(t, w, "external_location", "newloc"))
+}
+
 func TestGrantsFollowTheirSchema(t *testing.T) {
 	w := newUCWorkspace(t)
 	ctx := t.Context()
