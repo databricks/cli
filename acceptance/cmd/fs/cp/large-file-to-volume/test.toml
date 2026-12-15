@@ -1,7 +1,8 @@
 # The CI guard that fs cp's default upload to a Volume, multipart for a large
-# file, works against a real workspace. It records no requests, so its output is
-# the same there and locally.
+# file, and its default download to a local path, in parallel ranges, work
+# against a real workspace. It records no requests, so its output is the same
+# there and locally.
 Cloud = true
-Ignore = ["big.bin"]
+Ignore = ["big.bin", "local.bin"]
 # The progress lines fs cp prints for an upload to a Volume depend on timing.
 SuppressLines.upload_progress = '^Uploaded [0-9.]+ [KMG]?i?B / '
