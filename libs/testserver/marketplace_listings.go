@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -16,7 +17,8 @@ import (
 // provider ID and the share that a listing names are not checked.
 
 // validateListing returns the 400 of a listing that lacks a field the API requires. The
-// messages of the listing handlers are the fake's own, not checked against the real API.
+// messages of the listing handlers' 400s are the fake's own, not checked against the real
+// API.
 func validateListing(listing marketplace.Listing) *Response {
 	summary := listing.Summary
 	var message string
@@ -84,7 +86,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingGet(id string) Response {
 	defer s.LockUnlock()()
 	listing, ok := s.MarketplaceListings[id]
 	if !ok {
-		return resourceNotFound[marketplace.Listing](id)
+		return marketplaceNotFound(fmt.Sprintf("Listing id %s is not found", id))
 	}
 	return Response{Body: marketplace.GetListingResponse{Listing: &listing}}
 }
@@ -113,7 +115,8 @@ func (s *FakeWorkspace) MarketplaceProviderListingUpdate(req Request, id string)
 	defer s.LockUnlock()()
 	stored, ok := s.MarketplaceListings[id]
 	if !ok {
-		return resourceNotFound[marketplace.Listing](id)
+		// The API's update words its not-found unlike its get and delete.
+		return marketplaceNotFound(fmt.Sprintf("Listing %s is not found.", id))
 	}
 	if listing.Summary.ListingType != stored.Summary.ListingType {
 		return marketplaceInvalid("Listing type cannot be changed after the listing is created")
@@ -129,7 +132,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingUpdate(req Request, id string)
 func (s *FakeWorkspace) MarketplaceProviderListingDelete(id string) Response {
 	defer s.LockUnlock()()
 	if _, ok := s.MarketplaceListings[id]; !ok {
-		return resourceNotFound[marketplace.Listing](id)
+		return marketplaceNotFound(fmt.Sprintf("Listing id %s is not found", id))
 	}
 	delete(s.MarketplaceListings, id)
 	return Response{}
@@ -235,7 +238,8 @@ func (s *FakeWorkspace) MarketplaceConsumerListingGet(id string) Response {
 	defer s.LockUnlock()()
 	listing, ok := s.findConsumerListing(id)
 	if !ok {
-		return resourceNotFound[marketplace.Listing](id)
+		// The API says so of a listing that never existed or isn't published too.
+		return marketplaceNotFound(fmt.Sprintf("Listing %s has been removed by the provider. This operation cannot be performed.", id))
 	}
 	return Response{Body: marketplace.GetListingResponse{Listing: &listing}}
 }
