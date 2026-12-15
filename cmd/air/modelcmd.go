@@ -66,7 +66,8 @@ func withCode(code string, retryable bool, err error) error {
 }
 
 // notifyStop returns a context canceled on the first signal that asks the CLI to
-// stop, as notifyInterrupt does for Ctrl-C alone. The others are SIGTERM, which a
+// stop: notifyInterrupt with the CLI's own list, which leaves the terminal closing
+// out for a command run under nohup. Besides Ctrl-C these are SIGTERM, which a
 // canceled CI job, `timeout` and a container that shuts down send, and the
 // terminal closing. Unhandled, they kill the command before it prints anything,
 // which in JSON mode leaves no error and no command to continue with.
@@ -75,7 +76,7 @@ func withCode(code string, retryable bool, err error) error {
 // status of a failed command, not the status of a process the signal killed. A
 // reader of the JSON gets one answer for every way the wait is stopped.
 func notifyStop(parent context.Context) (context.Context, context.CancelFunc) {
-	return notifySignals(parent, process.InterruptSignals()...)
+	return notifyInterrupt(parent, process.InterruptSignals()...)
 }
 
 // stoppedWaiting returns why a model command stopped waiting, or nil if it didn't.

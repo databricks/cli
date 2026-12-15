@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1654,7 +1655,7 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			t.Cleanup(func() { runSSHClient = orig })
 			runSSHClient = func(cmd *exec.Cmd) error {
 				gotArgs = cmd.Args
-				return nil
+				return runInPlaceOfSSH(t, cmd)
 			}
 
 			ctx := cmdio.MockDiscard(t.Context())
@@ -1665,8 +1666,9 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 
 			opts := ClientOptions{ConnectionName: "my-conn", Folder: tt.folder}
-			err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
+			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", opts)
 			require.NoError(t, err)
+			assert.True(t, ran)
 
 			require.GreaterOrEqual(t, len(gotArgs), 3)
 			assert.Equal(t, "ssh", gotArgs[0])
@@ -1676,4 +1678,118 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A closed terminal hangs up both the CLI and ssh. When ssh then exits cleanly after the signal
+// canceled ctx, Wait reports ctx's error rather than an exit status, and the session still ran.
+// runInPlaceOfSSH runs a real process that exits 0 in place of ssh, so cmd gets a ProcessState.
+func runInPlaceOfSSH(t *testing.T, cmd *exec.Cmd) error {
+	cmd.Path = os.Args[0]
+	cmd.Args = []string{os.Args[0], "-test.run=^$"}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
+	require.NoError(t, cmd.Run())
+	return nil
+}
+
+// ssh that never started, for example not on PATH, ran no session.
+func TestSpawnSSHClientDidNotRunWhenSSHNeverStarted(t *testing.T) {
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(*exec.Cmd) error { return &exec.Error{Name: "ssh", Err: exec.ErrNotFound} }
+	m := mocks.NewMockWorkspaceClient(t)
+
+	ran, err := spawnSSHClient(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", ClientOptions{ConnectionName: "my-conn", AdditionalArgs: []string{"true"}})
+
+	require.ErrorIs(t, err, exec.ErrNotFound)
+	assert.False(t, ran)
+}
+
+func TestSpawnSSHClientRanWhenWaitReportsTheCanceledContext(t *testing.T) {
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(cmd *exec.Cmd) error {
+		require.NoError(t, runInPlaceOfSSH(t, cmd))
+		return context.Canceled
+	}
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+
+	ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", ClientOptions{ConnectionName: "my-conn", AdditionalArgs: []string{"true"}})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.True(t, ran)
+}
+
+// For a server a caller started, ssh counts as a session only once its ProxyCommand opened the
+// tunnel: a ProxyCommand that never connected exits 255 like a session that dropped.
+func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		opened bool
+	}{
+		{
+			name:   "tunnel opened",
+			opened: true,
+		},
+		{
+			name:   "tunnel never opened",
+			opened: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			orig := runSSHClient
+			t.Cleanup(func() { runSSHClient = orig })
+			runSSHClient = func(cmd *exec.Cmd) error {
+				var marker string
+				for _, kv := range cmd.Env {
+					if v, ok := strings.CutPrefix(kv, tunnelOpenedFileEnvVar+"="); ok {
+						marker = v
+					}
+				}
+				require.NotEmpty(t, marker, "ssh's environment names the tunnel-opened file for its ProxyCommand")
+				if tc.opened {
+					require.NoError(t, os.WriteFile(marker, nil, 0o600))
+				}
+				// An exit error, as ssh reports a connection-level failure.
+				return &exec.ExitError{}
+			}
+			ctx := cmdio.MockDiscard(t.Context())
+			m := mocks.NewMockWorkspaceClient(t)
+			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) error { return nil }}
+
+			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "root", "key", "known_hosts", 2222, "air-ssh-1", opts)
+
+			require.Error(t, err)
+			assert.Equal(t, tc.opened, ran)
+		})
+	}
+}
+
+func TestTunnelOpenedWriter(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opened")
+	var out bytes.Buffer
+	w := &tunnelOpenedWriter{w: &out, path: path}
+
+	// Nothing from the server yet: a websocket that opened onto no sshd sends nothing.
+	_, err := w.Write(nil)
+	require.NoError(t, err)
+	assert.NoFileExists(t, path)
+
+	n, err := w.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 21, n)
+	assert.FileExists(t, path)
+	assert.Equal(t, "SSH-2.0-OpenSSH_9.6\r\n", out.String())
+}
+
+// A session whose start can't be recorded doesn't run, so no live session is ever counted as
+// never connected.
+func TestTunnelOpenedWriterPassesNothingWhenItCantRecord(t *testing.T) {
+	var out bytes.Buffer
+	w := &tunnelOpenedWriter{w: &out, path: filepath.Join(t.TempDir(), "missing-dir", "opened")}
+
+	_, err := w.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n"))
+
+	require.ErrorContains(t, err, "failed to record that the tunnel opened")
+	assert.Empty(t, out.String())
 }

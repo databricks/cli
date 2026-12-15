@@ -7,9 +7,12 @@ $CLI volumes create main default "${VOLUME}" MANAGED > LOG.volume
 # index), so the parts differ and cmp catches a part sent in the wrong place or
 # twice. Bytes 0x80 to 0xbb are not valid UTF-8, so the recorded part bodies
 # print as their size.
-for i in $(seq 0 59); do
-	head -c $((1024 * 1024)) /dev/zero | tr '\0' "$(printf '\\%03o' $((128 + i)))"
-done > big.bin
+python3 - <<'PYTHON' > big.bin
+import sys
+
+for i in range(60):
+    sys.stdout.buffer.write(bytes([128 + i]) * (1024 * 1024))
+PYTHON
 print_requests.py --get > LOG.setup-requests
 
 title "A large file is uploaded in parts"

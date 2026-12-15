@@ -17,11 +17,18 @@ import (
 
 // The server a caller starts here runs this CLI's own `ssh server`, so it uses the secret scope
 // `ssh connect` uses. The caller decides the order of the steps and what to clean up.
-// TODO (v.chen): each attach needs a new name and leaves a secret scope, key pair, known_hosts
-// file and ~/.ssh/config host per name; decide who removes them, and when, without breaking an
-// IDE's reconnects.
+// Each session leaves a secret scope, key pair, known_hosts file and SSH config host under its
+// name. A later launch in the same workspace removes them, through CleanupEndedSessions, once the
+// run recorded in the scope has ended.
 
 const scopeCleanupTimeout = 30 * time.Second
+
+// ErrArgsWithIDE refuses ssh arguments for an IDE session.
+var ErrArgsWithIDE = errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh")
+
+// DefaultShutdownDelay is how long `ssh connect`'s server waits after its last client disconnects
+// before it shuts down. An `air ssh` session with no time limit of its own asks for the same.
+const DefaultShutdownDelay = defaultShutdownDelay
 
 // AttachOptions is a connection to an SSH server the caller starts.
 type AttachOptions struct {
@@ -123,7 +130,7 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		return client.ClientOptions{}, errors.New("attaching to an SSH server needs a Check")
 	}
 	if a.IDE != "" && len(a.AdditionalArgs) > 0 {
-		return client.ClientOptions{}, errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh")
+		return client.ClientOptions{}, ErrArgsWithIDE
 	}
 	opts := client.ClientOptions{
 		Profile:               profile,

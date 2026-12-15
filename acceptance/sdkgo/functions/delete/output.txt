@@ -1,0 +1,13 @@
+
+>>> [CLI] functions delete main.default.add_one --force
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/functions
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/functions/main.default.add_one",
+  "q": {
+    "force": "true"
+  }
+}
