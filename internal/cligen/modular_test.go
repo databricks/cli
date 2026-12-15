@@ -343,6 +343,32 @@ func TestServiceTemplateSetsAFieldMask(t *testing.T) {
 		"\t\t\terr = sdkgo.SetFieldMask(&updateReq.UpdateMask, \"\")\n")
 }
 
+// TestServiceTemplateSetsAnInt64FieldFromAnInt checks that the modular constructor sets an
+// int64 field that cli_v1 holds in an int from a flag of the classic flag's type, and from
+// a positional argument.
+func TestServiceTemplateSetsAnInt64FieldFromAnInt(t *testing.T) {
+	p := testPlanner()
+	int64Size(p)
+	groups := map[string]bool{"widgets": true}
+
+	src := renderService(t, testService(createWidgetWithoutTimestamp()), p, groups)
+	create := funcSource(t, src, "func newCreateModular() *cobra.Command")
+	assert.Contains(t, create,
+		"\t"+`flags.IntPtrVar(cmd.Flags(), &createReq.Size, "size", `+"``)\n")
+
+	m := createWidgetWithoutTimestamp()
+	positionalSize(m)
+	src = renderService(t, testService(m), p, groups)
+	create = funcSource(t, src, "func newCreateModular() *cobra.Command")
+	for _, line := range []string{
+		"var sizeArg int64",
+		"_, err = fmt.Sscan(args[1], &sizeArg)",
+		"createReq.Size = &sizeArg",
+	} {
+		assert.Contains(t, create, "\t"+line+"\n")
+	}
+}
+
 func TestRenderMappingNamesWhatClimodLacks(t *testing.T) {
 	const gadgetKey, gone = "widgets/v1.Gadget", "widgets/v1.Gone"
 	testCases := []struct {

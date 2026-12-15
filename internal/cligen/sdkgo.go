@@ -157,6 +157,10 @@ const (
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
 
+	// FlagIntPtr sets an int64 pointer field that cli_v1 holds in an int through
+	// flags.IntPtrVar.
+	FlagIntPtr
+
 	// FlagFieldMask sets a field mask from the comma-separated paths of a string flag,
 	// through sdkgo.SetFieldMask.
 	FlagFieldMask
@@ -515,22 +519,30 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if reason := p.planScalar(&flag.FieldPlan); reason != "" {
 			return flag, reason
 		}
-		switch {
-		case mf.Type == sdkgo.JSONTypeFieldMask:
+		if mf.Type == sdkgo.JSONTypeFieldMask {
 			flag.Kind = FlagFieldMask
-		case mf.Pointer:
+			return flag, ""
+		}
+		flag.Kind = FlagValue
+		if mf.Pointer {
 			flag.Kind = FlagPtr
-		default:
-			flag.Kind = FlagValue
+		}
+		if flag.GoType != classicGoType(e) {
+			// pflag's Int64Var would name the flag's type int64, unlike the classic flag.
+			if !mf.Pointer {
+				return flag, classicOnlyf("flag --%s is an int that sets an int64 value "+
+					"field, which the modular path doesn't do yet", f.Name)
+			}
+			flag.Kind = FlagIntPtr
 		}
 	}
 	return flag, ""
 }
 
-// planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field:
-// a flag of pflag, flags.PtrVar and fmt.Sscan then parse it as the classic command does.
-// It also plans an sdk-go field mask that cli_v1 holds as a field mask or a string with
-// planFieldMask.
+// planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field,
+// or is the int64 of an int: a flag of pflag, flags.PtrVar, flags.IntPtrVar and fmt.Sscan
+// then parse it as the classic command does. It also plans an sdk-go field mask that
+// cli_v1 holds as a field mask or a string with planFieldMask.
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
@@ -554,7 +566,9 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		return p.planFieldMask(fp)
 	}
 	sdkGo := goType(fp.Climod)
-	if classic == "" || classic != sdkGo {
+	// The CLI is built only for 64-bit platforms, where an int holds each int64.
+	intToInt64 := classic == "int" && sdkGo == "int64"
+	if classic == "" || (classic != sdkGo && !intToInt64) {
 		if classic == "" {
 			classic = "non-scalar"
 		}
