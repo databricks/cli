@@ -57,6 +57,19 @@ func TestCommandsListFollowsPagesAndPrintsTable(t *testing.T) {
 		"c1          finished  3          /bin/sh -c exit 3\n", stdout)
 }
 
+func TestCommandsListShowsMissingExitCode(t *testing.T) {
+	// The API omits exit_code for a command that failed to start; an explicit 0 is a real exit status.
+	server, _ := listCommandsServer(t, map[string]string{
+		"": `{"commands":[{"command_id":"c2","cmd":"/no/such/binary","finished":true},{"command_id":"c1","cmd":"true","finished":true,"exit_code":0}]}`,
+	})
+	stdout, err := runCommandsList(t, server)
+	require.NoError(t, err)
+	assert.Equal(t, ""+
+		"COMMAND ID  STATUS    EXIT CODE  COMMAND\n"+
+		"c2          finished  -          /no/such/binary\n"+
+		"c1          finished  0          true\n", stdout)
+}
+
 func TestCommandsListJSON(t *testing.T) {
 	server, _ := listCommandsServer(t, map[string]string{
 		"": `{"commands":[{"command_id":"c1","cmd":"true","finished":true}]}`,

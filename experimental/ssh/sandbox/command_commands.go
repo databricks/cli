@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -107,11 +108,21 @@ func writeCommandsTable(w io.Writer, commands []sdk.Command) error {
 	for _, command := range commands {
 		status, exitCode := "running", ""
 		if command.Finished {
-			status, exitCode = "finished", strconv.Itoa(command.ExitCode)
+			status, exitCode = "finished", commandExitCode(command)
 		}
 		fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", command.CommandId, status, exitCode, strings.Join(append([]string{command.Cmd}, command.Args...), " "))
 	}
 	return table.Flush()
+}
+
+// commandExitCode is "-" for a command that failed to start or was killed by a
+// signal: the API omits its exit code, and the SDK records an explicit 0 in
+// ForceSendFields.
+func commandExitCode(command sdk.Command) string {
+	if command.ExitCode == 0 && !slices.Contains(command.ForceSendFields, "ExitCode") {
+		return "-"
+	}
+	return strconv.Itoa(command.ExitCode)
 }
 
 func newCommandsAttachCommand(deps CommandDependencies, authenticate func(*cobra.Command, []string) error) *cobra.Command {
