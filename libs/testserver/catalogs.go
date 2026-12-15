@@ -133,6 +133,13 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		delete(s.Catalogs, name)
 		s.moveGrants("catalog", name, updateRequest.NewName)
 		s.moveCatalogChildren(name, updateRequest.NewName)
+		// A database catalog is the UC catalog of its name, so it moves with the rename and
+		// frees the name it had.
+		if databaseCatalog, ok := s.DatabaseCatalogs[name]; ok {
+			delete(s.DatabaseCatalogs, name)
+			databaseCatalog.Name = updateRequest.NewName
+			s.DatabaseCatalogs[updateRequest.NewName] = databaseCatalog
+		}
 		name = updateRequest.NewName
 	}
 

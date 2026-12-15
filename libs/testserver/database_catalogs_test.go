@@ -144,23 +144,26 @@ func TestCatalogsUpdateRejectsARenameOntoADatabaseCatalogNameInAnyCase(t *testin
 	assert.Equal(t, created.Uid, got.Uid)
 }
 
-func TestCatalogsUpdateRenamesADatabaseCatalogsCatalogToItsOwnNameInAnyCase(t *testing.T) {
+func TestCatalogsUpdateMovesTheDatabaseCatalogOfARenamedCatalog(t *testing.T) {
 	w := newDatabaseWorkspace(t)
 	ctx := t.Context()
 	created, err := createDatabaseCatalog(t, w, "own")
 	require.NoError(t, err)
 
-	renamed, err := w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "own", NewName: "OWN"})
-	require.NoError(t, err)
-	assert.Equal(t, "OWN", renamed.Name)
+	// A rename to the catalog's own name in another case, one away and one back to the name
+	// it left all succeed, since the database catalog moves with its UC catalog.
+	from := "own"
+	for _, to := range []string{"OWN", "other", "own"} {
+		renamed, err := w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: from, NewName: to})
+		require.NoError(t, err)
+		assert.Equal(t, to, renamed.Name)
 
-	// The fake now keeps the UC catalog under OWN and its database catalog under own, and a
-	// rename back is still one to the catalog's own name.
-	renamed, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "OWN", NewName: "own"})
-	require.NoError(t, err)
-	assert.Equal(t, "own", renamed.Name)
-
-	got, err := getDatabaseCatalog(t, w, "own")
-	require.NoError(t, err)
-	assert.Equal(t, created.Uid, got.Uid)
+		got, err := getDatabaseCatalog(t, w, to)
+		require.NoError(t, err)
+		assert.Equal(t, created.Uid, got.Uid)
+		assert.Equal(t, to, got.Name)
+		_, err = getDatabaseCatalog(t, w, from)
+		assert.ErrorIs(t, err, apierr.ErrNotFound)
+		from = to
+	}
 }
