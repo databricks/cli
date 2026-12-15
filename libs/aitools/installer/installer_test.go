@@ -23,10 +23,14 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/agents"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dbr"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
+	"github.com/databricks/cli/libs/telemetry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1687,12 +1691,6 @@ func TestCorruptStateRecoveryNeedsFullInstall(t *testing.T) {
 	assert.Len(t, state.Skills, 2)
 }
 
-func TestInstallAllSkillsSignaturePreserved(t *testing.T) {
-	// Compile-time check that InstallAllSkills satisfies func(context.Context) error.
-	callback := func(fn func(context.Context) error) { _ = fn }
-	callback(InstallAllSkills)
-}
-
 // --- Project scope tests ---
 
 func testProjectAgent(tmpHome string) *agents.Agent {
@@ -2295,7 +2293,7 @@ func TestInstallSkillsForAgentsWithNoSkillToInstall(t *testing.T) {
 
 // apps init installs skills as an optional step, so a release with no skill
 // this CLI can install is nothing to do for it, not a failure.
-func TestInstallAllSkillsWithNoSkillToInstall(t *testing.T) {
+func TestInstallAfterAppsInitYesWithNoSkillToInstall(t *testing.T) {
 	tmp := setupTestHome(t)
 	clearAgentDirOverrides(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
@@ -2311,14 +2309,14 @@ func TestInstallAllSkillsWithNoSkillToInstall(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
 
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	require.NoError(t, InstallAllSkills(ctx))
+	require.NoError(t, InstallAfterAppsInitYes(ctx))
 	assert.Contains(t, stderr.String(), NoSkillsResolvedMessage)
 }
 
 // apps init prints each agent that did not get the skills with a step to fix
 // it, after the summary of the agents that got them, instead of a warning that
 // names neither.
-func TestInstallAllSkillsReportsAgentThatGotNoSkills(t *testing.T) {
+func TestInstallAfterAppsInitYesReportsAgentThatGotNoSkills(t *testing.T) {
 	tmp := setupTestHome(t)
 	clearAgentDirOverrides(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
@@ -2337,14 +2335,141 @@ func TestInstallAllSkillsReportsAgentThatGotNoSkills(t *testing.T) {
 	setupFetchMock(t)
 
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	require.NoError(t, InstallAllSkills(ctx))
+	require.NoError(t, InstallAfterAppsInitYes(ctx))
 
 	assert.FileExists(t, filepath.Join(tmp, ".claude", "skills", "databricks-sql", "SKILL.md"))
 	out := stderr.String()
 	assert.Contains(t, out, "Installed 1 skill in ")
 	assert.Contains(t, out, "Skipped Cursor: could not install 1 skill: ")
-	assert.Contains(t, out, "  Fix the error above, then run 'databricks aitools install --scope=global --agents=cursor --skills-only'.")
+	// The step is the one `databricks aitools install` prints (not the old
+	// generic "Fix the error above"), and it re-runs the install for that agent.
+	assert.NotContains(t, out, "Fix the error above")
+	assert.Contains(t, out, "install --scope=global --agents=cursor --skills-only")
 	assert.Less(t, strings.Index(out, "Installed 1 skill in "), strings.Index(out, "Skipped Cursor: "))
+}
+
+// An agent that already has the databricks plugin keeps it and gets no skill
+// files next to it, which would show every skill twice; the other agents get
+// the skills, and the user is not told to remove the working plugin.
+func TestInstallAfterAppsInitYesSkipsAnAgentWithThePlugin(t *testing.T) {
+	tmp := setupTestHome(t)
+	clearAgentDirOverrides(t)
+	fakeBinsOnPath(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".cursor"), 0o755))
+	writeClaudeManifestRecord(t, tmp, "user", "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/test-ref/manifest.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"version": "2", "skills": {"databricks-sql": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_REF", "test-ref")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+	setupFetchMock(t)
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	require.NoError(t, InstallAfterAppsInitYes(ctx))
+
+	assert.NoDirExists(t, filepath.Join(tmp, ".claude", "skills"))
+	assert.FileExists(t, filepath.Join(tmp, ".cursor", "skills", "databricks-sql", "SKILL.md"))
+	out := stderr.String()
+	assert.Contains(t, out, "Installing Databricks skills for Cursor...")
+	assert.Contains(t, out, "Skipped Claude Code: already has the databricks plugin; skill files next to it would show every skill twice")
+	assert.NotContains(t, out, "remove the plugin first")
+}
+
+// A stale plugin record (removed via the agent's own CLI) is dropped when
+// apps init installs skill files for that agent.
+func TestInstallAfterAppsInitYesDropsStalePluginRecord(t *testing.T) {
+	tmp := setupTestHome(t)
+	clearAgentDirOverrides(t)
+	fakeBinsOnPath(t)
+	require.NoError(t, RecordPluginInstalls(t.Context(), ScopeGlobal, map[string]PluginRecord{
+		agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks"},
+	}, "test-ref"))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude", "plugins"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(tmp, ".claude", "plugins", "installed_plugins.json"), []byte(`{"plugins":{}}`), 0o600))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/test-ref/manifest.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"version": "2", "skills": {"databricks-sql": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_REF", "test-ref")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+	setupFetchMock(t)
+
+	ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
+	require.NoError(t, InstallAfterAppsInitYes(ctx))
+
+	assert.FileExists(t, filepath.Join(tmp, ".claude", "skills", "databricks-sql", "SKILL.md"))
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	state, err := LoadState(dir)
+	require.NoError(t, err)
+	assert.NotContains(t, state.Plugins, agents.NameClaudeCode)
+}
+
+// A top-level failure (such as manifest fetch) returns the recovery step.
+func TestInstallAfterAppsInitYesTopLevelFailureIncludesRecoveryStep(t *testing.T) {
+	tmp := setupTestHome(t)
+	clearAgentDirOverrides(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".cursor"), 0o755))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_REF", "test-ref")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+
+	ctx, _ := cmdio.NewTestContextWithStderr(t.Context())
+	err := InstallAfterAppsInitYes(ctx)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "install --scope=global --skills-only")
+}
+
+// The install records itself in the execution of apps init, so the
+// auto-updater does nothing after the command; the next command runs it.
+func TestInstallAfterAppsInitYesRecordsTheInstall(t *testing.T) {
+	testutil.SetAgentEnv(t)
+	tmp := setupTestHome(t)
+	clearAgentDirOverrides(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".cursor"), 0o755))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/test-ref/manifest.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"version": "2", "skills": {"databricks-sql": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_REF", "test-ref")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+	setupFetchMock(t)
+	ctx := env.Set(t.Context(), "DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0")
+	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
+	ctx = telemetry.WithNewLogger(cmdio.MockDiscard(ctx))
+	// The question of apps init stores the "yes".
+	_, err := consent.Set(ctx, consent.Given)
+	require.NoError(t, err)
+	execution := WithInstallRecord(ctx)
+
+	require.NoError(t, InstallAfterAppsInitYes(execution))
+	require.FileExists(t, filepath.Join(tmp, ".cursor", "skills", "databricks-sql", "SKILL.md"))
+
+	lookups := 0
+	u := AutoUpdater{GateOn: func(context.Context, string) (bool, error) {
+		lookups++
+		return false, nil
+	}}
+	assert.Nil(t, u.Run(execution))
+	assert.Equal(t, 0, lookups, "the run after apps init looked the gate up")
+	assert.Nil(t, u.Run(WithInstallRecord(ctx)))
+	assert.Equal(t, 1, lookups, "the run after the next command did not look the gate up")
 }
 
 // TestLegacyTargetedInstallBlockedWithMCPOnlyState checks that MCP records in the state file do not
