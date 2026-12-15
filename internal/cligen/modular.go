@@ -100,7 +100,7 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type or a qualified enum type.
+	// type, a qualified enum type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
 }
@@ -111,8 +111,8 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind is "ptr", "value", "enum" or "int-ptr", as FlagKind, and ArgType is the FlagSet
-	// method of a value flag.
+	// Kind is "ptr", "value", "enum", "int-ptr" or "timestamp", as FlagKind, and ArgType
+	// is the FlagSet method of a value flag.
 	Kind    string
 	ArgType string
 
@@ -261,6 +261,9 @@ func newModularJSON(
 			flag.Kind = "enum"
 		case FlagIntPtr:
 			flag.Kind = "int-ptr"
+		case FlagTimestamp:
+			flag.Kind = "timestamp"
+			flag.GoType = imports.qualify(f.GoType)
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}
