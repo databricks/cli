@@ -296,7 +296,7 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 		MaturityLevel: pipelines.MaturityLevelStable,
 		Message:       fmt.Sprintf("Update %s started by %s.", updateId, cause),
 		Origin:        &pipelines.Origin{PipelineId: pipelineId, UpdateId: updateId},
-		Timestamp:     time.UnixMilli(nowMilli()).UTC().Format("2006-01-02T15:04:05.000Z"),
+		Timestamp:     time.UnixMilli(req.nowMilli()).UTC().Format("2006-01-02T15:04:05.000Z"),
 	})
 
 	return Response{
@@ -371,6 +371,16 @@ func (s *FakeWorkspace) PipelineEvents(req Request, pipelineId string) Response 
 	return Response{Body: body}
 }
 
+// pipelineEventFilterRegexps holds the patterns of parsePipelineEventFilter: a term, the AND
+// between terms, and a quoted value of an in list.
+var pipelineEventFilterRegexps = sync.OnceValue(func() struct{ term, and, quoted *regexp.Regexp } {
+	return struct{ term, and, quoted *regexp.Regexp }{
+		term:   regexp.MustCompile(`^(update_id|level|event_type|timestamp)\s*(=|>=|<=|>|<|in)\s*(?:'([^']*)'|\(\s*('[^']*'(?:\s*,\s*'[^']*')*)\s*\))$`),
+		and:    regexp.MustCompile(`\s+AND\s+`),
+		quoted: regexp.MustCompile(`'([^']*)'`),
+	}
+})
+
 // parsePipelineEventFilter parses the terms of the events API's filter that the CLI sends,
 // joined by AND: update_id, level or event_type compared with = to a value or with in to a
 // list of values, and timestamp compared to a value. It rejects other terms instead of
@@ -380,10 +390,10 @@ func parsePipelineEventFilter(filter string) (func(event pipelines.PipelineEvent
 	if filter == "" {
 		return func(pipelines.PipelineEvent) bool { return true }, nil
 	}
-	term := regexp.MustCompile(`^(update_id|level|event_type|timestamp)\s*(=|>=|<=|>|<|in)\s*(?:'([^']*)'|\(\s*('[^']*'(?:\s*,\s*'[^']*')*)\s*\))$`)
+	re := pipelineEventFilterRegexps()
 	var checks []func(event pipelines.PipelineEvent) bool
-	for _, text := range regexp.MustCompile(`\s+AND\s+`).Split(filter, -1) {
-		m := term.FindStringSubmatch(text)
+	for _, text := range re.and.Split(filter, -1) {
+		m := re.term.FindStringSubmatch(text)
 		isList := m != nil && m[4] != ""
 		if m == nil || isList != (m[2] == "in") || (m[1] != "timestamp" && m[2] != "=" && m[2] != "in") {
 			return nil, fmt.Errorf("unsupported filter: %s", filter)
@@ -391,7 +401,7 @@ func parsePipelineEventFilter(filter string) (func(event pipelines.PipelineEvent
 		field, op, values := m[1], m[2], []string{m[3]}
 		if isList {
 			values = nil
-			for _, quoted := range regexp.MustCompile(`'([^']*)'`).FindAllStringSubmatch(m[4], -1) {
+			for _, quoted := range re.quoted.FindAllStringSubmatch(m[4], -1) {
 				values = append(values, quoted[1])
 			}
 		}
