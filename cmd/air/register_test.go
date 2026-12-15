@@ -93,6 +93,94 @@ func TestRegisterCommandText(t *testing.T) {
 	assert.NotContains(t, out, "Warning")
 }
 
+// An empty folder is refused before anything is registered: the server would accept
+// it and fail only when it copies the weights.
+func TestRegisterRefusesAnEmptySourceFolder(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = emptyListing
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, "model_source /Volumes/main/models/weights/qwen3_8b is empty: copy the checkpoint's files into it, then register", got.Error.Message)
+	assert.Empty(t, fake.requests())
+
+	// A folder the flag gave is named by the flag.
+	buf.Reset()
+	err = runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "model-source", "/Volumes/main/models/weights/other")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "--model-source /Volumes/main/models/weights/other is empty: copy the checkpoint's files into it, then register", got.Error.Message)
+	assert.Empty(t, fake.requests())
+}
+
+// A folder the caller may not list is left to the server, which reads it itself.
+func TestRegisterLeavesAFolderItCannotListToTheServer(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = forbiddenResponse
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+	assert.Len(t, fake.requests(), 1)
+	assert.Equal(t, 1, fake.listings())
+}
+
+// A registration continued with its key may have copied its weights already, and a
+// new key can't be told from one that is continued, so with a key this only warns.
+func TestRegisterWarnsAboutAnEmptySourceFolderWhenGivenAKey(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = emptyListing
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1"))
+	assert.Contains(t, buf.String(), "Warning: model_source /Volumes/main/models/weights/qwen3_8b is empty. Unless this registration has copied its weights already, it fails when it copies them.")
+	assert.Len(t, fake.requests(), 1)
+}
+
+// A folder that doesn't exist isn't an empty one: the CLI registers anyway.
+func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = notFoundResponse
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+	assert.NotContains(t, buf.String(), "is empty")
+	assert.Len(t, fake.requests(), 1)
+	assert.Equal(t, 1, fake.listings())
+}
+
+// A listing that outlasts --timeout ends the command before it registers anything,
+// so there is nothing to continue.
+func TestRegisterStopsBeforeRegisteringWhenTheListingOutlastsTheTimeout(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = hangingResponse
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "timeout", "300ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Equal(t, "air models register timed out before it registered anything", got.Error.Message)
+	assert.Empty(t, fake.requests())
+	assert.Equal(t, 1, fake.listings())
+}
+
+// The dry run needs no workspace, so it doesn't look at the folder.
+func TestRegisterDryRunDoesNotListTheFolder(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = emptyListing
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "dry-run", "true"))
+	assert.Zero(t, fake.listings())
+	assert.Empty(t, fake.requests())
+}
+
 func TestRegisterDedicatedFromFlags(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)
 
