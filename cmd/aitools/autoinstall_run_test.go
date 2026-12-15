@@ -1335,7 +1335,7 @@ func TestUninstallFailsWhileAnAutoInstallRuns(t *testing.T) {
 	// The run holds the auto-install lock while it looks the gate up.
 	gateOn = func(context.Context, string) (bool, error) {
 		err := uninstall()
-		assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running; run this command again when it finishes")
+		assert.ErrorContains(t, err, installer.ErrRunLocked.Error())
 		assert.Zero(t, removals)
 		return true, nil
 	}

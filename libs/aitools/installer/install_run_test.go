@@ -111,6 +111,59 @@ func TestInstallerRunStoresTheConsent(t *testing.T) {
 	}
 }
 
+// A global install fails at once while another process holds the run lock.
+// It still stores the consent, and logs the install event of the failure.
+func TestInstallerRunFailsAtOnceWhileTheRunLockIsHeld(t *testing.T) {
+	ctx := installerTestContext(t)
+	unlock, ok := consent.TryLock(ctx)
+	require.True(t, ok)
+	t.Cleanup(unlock)
+
+	_, err := Installer{
+		Plan:    skillsPlan(),
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Caller:  CallerInstallCommand,
+		Quiet:   true,
+		Deps: fakeSkillsInstall(func(context.Context) error {
+			t.Error("installed while another process holds the run lock")
+			return nil
+		}),
+	}.Run(ctx)
+
+	assert.ErrorIs(t, err, ErrRunLocked)
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, consent.Given, s.Consent())
+	var installEvents int
+	for _, e := range telemetry.BufferedEvents(ctx) {
+		if e.AitoolsInstallEvent != nil {
+			installEvents++
+			assert.Equal(t, protos.AitoolsErrorCategoryUncategorized, e.AitoolsInstallEvent.ErrorCategory)
+		}
+	}
+	assert.Equal(t, 1, installEvents)
+
+	// CallerAuthLogin logs no install event when the run lock is held.
+	loginCtx := installerTestContext(t)
+	loginUnlock, ok := consent.TryLock(loginCtx)
+	require.True(t, ok)
+	t.Cleanup(loginUnlock)
+	_, err = Installer{
+		Plan:    skillsPlan(),
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Caller:  CallerAuthLogin,
+		Quiet:   true,
+		Deps: fakeSkillsInstall(func(context.Context) error {
+			t.Error("login installed while another process holds the run lock")
+			return nil
+		}),
+	}.Run(loginCtx)
+	assert.ErrorIs(t, err, ErrRunLocked)
+	for _, e := range telemetry.BufferedEvents(loginCtx) {
+		assert.Nil(t, e.AitoolsInstallEvent)
+	}
+}
+
 // Run rejects an install without its caller, and a scope it does not know.
 func TestInstallerRunNeedsACallerAndAScope(t *testing.T) {
 	ctx := installerTestContext(t)
@@ -278,20 +331,27 @@ func TestInstallerRunLogsTheEventsOfItsCaller(t *testing.T) {
 	}
 }
 
-// A global install records in its execution that it ran; a project install
-// does not.
+// A global install records in its execution that it ran, also when the run
+// lock stops it; a project install does not.
 func TestInstallerRunRecordsAGlobalInstallInItsExecution(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		scope string
-		want  bool
+		name   string
+		scope  string
+		locked bool
+		want   bool
 	}{
 		{name: "global install", scope: ScopeGlobal, want: true},
+		{name: "global install stopped by the run lock", scope: ScopeGlobal, locked: true, want: true},
 		{name: "project install", scope: ScopeProject, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := installerTestContext(t)
 			t.Chdir(t.TempDir())
+			if tc.locked {
+				unlock, ok := consent.TryLock(ctx)
+				require.True(t, ok)
+				t.Cleanup(unlock)
+			}
 			_, _ = Installer{
 				Caller:  CallerInstallCommand,
 				Plan:    skillsPlan(),

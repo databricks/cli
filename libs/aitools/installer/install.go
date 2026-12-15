@@ -23,10 +23,10 @@ var errInterrupted = errors.New("interrupted")
 // `auth login` or `apps init`, and the repair of the auto-updater.
 //
 // A global install stores the user's consent to keep the tools up to date when
-// it starts, also when it then fails (an earlier opt-out stays), and, on a
-// machine without a global installation, records the install as in progress
-// until every planned agent got its tools, so that the auto-updater finishes
-// an install that failed or stopped partway.
+// it starts, also when it then fails (an earlier opt-out stays), holds the run
+// lock, and, on a machine without a global installation, records the install as
+// in progress until every planned agent got its tools, so that the auto-updater
+// finishes an install that failed or stopped partway.
 type Installer struct {
 	// Caller is what asks for the install; it must be set. It decides the
 	// consent event and the install event that the install logs.
@@ -59,8 +59,9 @@ type Result struct {
 }
 
 // Run installs the tools of the plan. A global install records in the
-// execution of ctx that it ran (see WithInstallRecord), and stores the consent
-// of its Caller before it installs anything. A failure of an agent that the
+// execution of ctx that it ran (see WithInstallRecord), stores the consent of
+// its Caller before it installs anything, and fails at once with ErrRunLocked
+// while another process holds the run lock. A failure of an agent that the
 // user named, or a run that set up no agent, is an *AgentErrors.
 func (i Installer) Run(ctx context.Context) (Result, error) {
 	occasion, ok := i.Caller.consentOccasion()
@@ -74,13 +75,21 @@ func (i Installer) Run(ctx context.Context) (Result, error) {
 	default:
 		return Result{}, fmt.Errorf("install scope %q is neither %s nor %s", i.Options.Scope, ScopeGlobal, ScopeProject)
 	}
-	RecordGlobalInstall(ctx)
+	recordGlobalInstall(ctx)
 	// For `aitools install`, a plan with nothing to install (empty or only
 	// skips) does not consent to installing later. A user who explicitly
 	// answered "yes" to a question always stores the consent.
 	if i.Caller != CallerInstallCommand || planHasInstalls(i.Plan) {
 		storeConsent(ctx, occasion)
 	}
+	unlock, err := LockRun(ctx)
+	if err != nil {
+		if i.Caller == CallerInstallCommand {
+			i.logEvent(ctx, nil, err)
+		}
+		return Result{}, err
+	}
+	defer unlock()
 	return i.install(ctx)
 }
 
@@ -92,16 +101,23 @@ func planHasInstalls(plan []AgentPlanItem) bool {
 	})
 }
 
-// StoreConsent stores the consent of a global install for caller, as Run does
-// when the install starts. The login calls it after a "yes" when it cannot
-// take the lock of auto-install, and so installs nothing.
-func StoreConsent(ctx context.Context, caller Caller) {
-	if occasion, ok := caller.consentOccasion(); ok {
-		storeConsent(ctx, occasion)
+// ErrRunLocked is the error of a command that would install, update or remove
+// the global tools while another process holds the run lock.
+var ErrRunLocked = errors.New("another Databricks AI tools installation or update is already running; run this command again when it finishes")
+
+// LockRun takes the run lock for a command that installs, updates or removes
+// the global tools, so that concurrent automatic or explicit commands never
+// mutate the same files at once. It fails at once, rather than waiting, with
+// ErrRunLocked while another process holds the lock.
+func LockRun(ctx context.Context) (unlock func(), err error) {
+	unlock, err = consent.Lock(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRunLocked, err)
 	}
+	return unlock, nil
 }
 
-// install runs the plan.
+// install runs the plan. A global install must hold the run lock.
 func (i Installer) install(ctx context.Context) (Result, error) {
 	i.Deps = i.Deps.withDefaults()
 	if i.Source == nil {

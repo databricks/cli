@@ -275,10 +275,10 @@ func InstallRecovery(ctx context.Context, inv InstallInvocation, err error) stri
 		}
 		return filesystemRecovery(inv, err)
 	default:
-		// A refusal is UNCATEGORIZED and its message names the fix. Checked
-		// here, not before the switch, so a failure joined to a refusal still
-		// gets the step for its own category.
-		if _, ok := errors.AsType[*RefusedError](err); ok {
+		// A refusal or a held run lock is UNCATEGORIZED and its message names
+		// the fix. Checked here, not before the switch, so a failure joined to
+		// a refusal still gets the step for its own category.
+		if _, ok := errors.AsType[*RefusedError](err); ok || errors.Is(err, ErrRunLocked) {
 			return ""
 		}
 		return genericRecovery(inv)

@@ -182,11 +182,6 @@ func loginOffer(ctx context.Context) (installer.GlobalPlan, bool) {
 // and the returned signal ends the CLI once the root command uploaded the
 // telemetry.
 func installAfterYes(ctx context.Context, offer installer.GlobalPlan) os.Signal {
-	// The auto-updater does nothing after the install after a yes, also when
-	// it installs nothing: the login made the install. The install records
-	// itself too (see installer.Installer.Run), but only once it has the lock
-	// of auto-install.
-	installer.RecordGlobalInstall(ctx)
 	// One lookup of the latest release serves the install.
 	ctx = skills.WithLatestReleaseMemo(ctx)
 	// Sets what follows the answer apart from the question.
@@ -204,21 +199,13 @@ func installAfterYes(ctx context.Context, offer installer.GlobalPlan) os.Signal 
 	return sig
 }
 
-// installForLogin makes the first install of offer while holding the
-// auto-install lock; when another CLI process holds it, nothing is installed.
-// The install records itself in progress while it runs (see
-// installer.GlobalPlan.FirstInstaller). It reports whether an agent got its
-// tools. sigCtx is canceled by Ctrl+C; the spinner and the per-agent table
-// print on ctx.
+// installForLogin makes the first install of offer and reports whether an
+// agent got its tools. The install stores the consent, records itself in the
+// execution so that the auto-updater does nothing after the login, and takes
+// the run lock: another CLI process holding it means nothing is installed
+// (see installer.Installer.Run). sigCtx is canceled by Ctrl+C; the spinner and
+// the per-agent table print on ctx.
 func installForLogin(sigCtx, ctx context.Context, offer installer.GlobalPlan) bool {
-	unlock, ok := consent.TryLock(ctx)
-	if !ok {
-		// The "yes" is the consent also when nothing is installed.
-		installer.StoreConsent(ctx, installer.CallerAuthLogin)
-		log.Debugf(ctx, "auto-install: not installed: another CLI process is running auto-install")
-		return false
-	}
-	defer unlock()
 	run := offer.FirstInstaller(installer.CallerAuthLogin, installDeps())
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
@@ -233,8 +220,8 @@ func installForLogin(sigCtx, ctx context.Context, offer installer.GlobalPlan) bo
 	res, err := run.Run(quietContext(sigCtx))
 	sp.Close()
 	stopClose()
-	// Ctrl+C stopped the install, or it installed nothing, also when it could
-	// not record itself in progress.
+	// Ctrl+C stopped the install, another process held the lock, or nothing was
+	// installed.
 	if sigCtx.Err() != nil || len(res.Outcomes) == 0 {
 		log.Debugf(ctx, "auto-install: not installed: %v", err)
 		return false
