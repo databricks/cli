@@ -456,9 +456,9 @@ consumer-installations list-listing-installations: modular
 consumer-installations list: modular
 consumer-installations update: modular
 consumer-listings batch-get: modular
-consumer-listings get: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
+consumer-listings get: modular
 consumer-listings list: modular
-consumer-listings search: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
+consumer-listings search: modular
 consumer-personalization-requests create: modular
 consumer-personalization-requests get: modular
 consumer-personalization-requests list: modular
@@ -741,11 +741,11 @@ ip-access-lists update: classic-only: path parameter ip_access_list_id is list_i
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: the command waits for a state, which the modular path doesn't do yet
 jobs create: classic-only: request field git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
-jobs get-permission-levels: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
-jobs get-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
+jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs get-permission-levels: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs get-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
 jobs get-run-output: classic-only: response field metadata.git_source.git_provider is an enum in the classic SDK and string in sdk-go
 jobs get-run: classic-only: response field git_source.git_provider is an enum in the classic SDK and string in sdk-go
 jobs get: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
@@ -754,9 +754,9 @@ jobs list: classic-only: the override hook in overrides.go has no modular counte
 jobs repair-run: classic-only: the command waits for a state, which the modular path doesn't do yet
 jobs reset: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
 jobs run-now: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs set-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
+jobs set-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
 jobs submit: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs update-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt reads settings.name from a nested message, which the modular path doesn't do yet
+jobs update-permissions: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
 jobs update: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
@@ -1014,8 +1014,8 @@ provider-files delete: modular
 provider-files get: modular
 provider-files list: modular
 provider-listings create: modular
-provider-listings delete: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
-provider-listings get: classic-only: the ListingSummaryNameToIdMap prompt reads summary.name from a nested message, which the modular path doesn't do yet
+provider-listings delete: modular
+provider-listings get: modular
 provider-listings list: modular
 provider-listings update: modular
 provider-personalization-requests list: modular

@@ -390,26 +390,93 @@ func TestPlanListsNamesForThePrompt(t *testing.T) {
 		ListPlan{ItemsField: "Widgets", Item: "widgets/v1.Widget"},
 		plan.Prompt.List,
 	)
-	assert.Equal(t, "Name", plan.Prompt.Name.Go)
-	assert.Equal(t, "Id", plan.Prompt.ID.Go)
+	assert.Equal(t, FieldPath{str("Name")}, plan.Prompt.Name)
+	assert.Equal(t, FieldPath{str("Id")}, plan.Prompt.ID)
 }
 
-func TestPlanNeedsTopLevelPromptFields(t *testing.T) {
+// nestWidgetName puts the name of sdk-go's widget in a settings message, as a job has
+// it, and has the name prompt of s read it there.
+func nestWidgetName(p *modularPlanner, s *ServiceJSON) {
+	p.climod.Schemas["widgets/v1.Widget"].Fields["settings"] = &sdkgo.Field{
+		Go:      "Settings",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeObject,
+		Ref:     "widgets/v1.WidgetSettings",
+	}
+	p.climod.Schemas["widgets/v1.WidgetSettings"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"name": str("Name")},
+	}
+	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+}
+
+func TestPlanReadsANestedPromptField(t *testing.T) {
+	p := testPlanner()
 	get := getWidget()
 	s := testService(listWidgets(), get)
-	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
-	_, reason := testPlanner().plan(s, get)
-	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt reads settings.name "+
-		"from a nested message, which the modular path doesn't do yet"), reason)
+	nestWidgetName(p, s)
+
+	plan, reason := p.plan(s, get)
+	require.Empty(t, reason)
+	require.NotNil(t, plan.Prompt)
+	assert.Equal(t, "Settings.Name", plan.Prompt.Name.GoPath())
+	assert.Equal(t, "Id", plan.Prompt.ID.GoPath())
 }
 
 func TestPlanNeedsStringPromptFields(t *testing.T) {
-	p := testPlanner()
-	p.climod.Schemas["widgets/v1.Widget"].Fields["id"].Type = sdkgo.JSONTypeInteger
-	get := getWidget()
-	_, reason := p.plan(testService(listWidgets(), get), get)
-	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's name and id "+
-		"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
+	settings := func(p *modularPlanner) *sdkgo.Field {
+		return p.climod.Schemas["widgets/v1.Widget"].Fields["settings"]
+	}
+	testCases := []struct {
+		name   string
+		change func(*modularPlanner, *ServiceJSON)
+	}{
+		{
+			name: "an id that isn't a string",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				p.climod.Schemas["widgets/v1.Widget"].Fields["id"].Type = sdkgo.JSONTypeInteger
+			},
+		},
+		{
+			name: "a name in a message that sdk-go lacks",
+			change: func(_ *modularPlanner, s *ServiceJSON) {
+				s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+			},
+		},
+		{
+			name: "a name in a list of messages",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				settings(p).Type = sdkgo.JSONTypeArray
+				settings(p).Items = sdkgo.JSONTypeObject
+			},
+		},
+		{
+			name: "a name in a member of a oneof",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				settings(p).Go = "Config.Settings"
+				settings(p).OneofVariant = "Widget_Config_Settings"
+			},
+		},
+		{
+			name: "a message for a name",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				s.List.NamedIDFields.NamePath = []string{"settings"}
+			},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			get := getWidget()
+			s := testService(listWidgets(), get)
+			tc.change(p, s)
+			_, reason := p.plan(s, get)
+			assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's name and id "+
+				"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
+		})
+	}
 }
 
 func TestResolveNeedsBothPromptPaths(t *testing.T) {
