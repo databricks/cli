@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -270,6 +271,11 @@ func TestIsUncertainCreateError(t *testing.T) {
 			want: true,
 		},
 		{"stream reset", fmt.Errorf("response body: %w", errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer")), true},
+		{
+			name: "stream reset before any response",
+			err:  &url.Error{Op: "Post", URL: "https://example.test/api/2.0/x", Err: errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer")},
+			want: true,
+		},
 		{"499 with mapped code", &apierr.APIError{StatusCode: 499, ErrorCode: "UNKNOWN"}, true},
 		{"API error quoting a stream error", &apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE", Message: "upstream: stream error: stream ID 1; PROTOCOL_ERROR"}, false},
 		{"400", &apierr.APIError{StatusCode: 400, ErrorCode: "INVALID_PARAMETER_VALUE"}, false},
