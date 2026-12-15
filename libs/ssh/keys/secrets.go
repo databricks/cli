@@ -171,5 +171,17 @@ const scopeCreateTimeout = time.Minute
 
 // scopeName is the session's scope. The server derives the same name from its owner and session.
 func scopeName(userName, sessionID string) string {
-	return fmt.Sprintf("%s-%s-ssh-tunnel-keys", userName, sessionID)
+	return userName + "-" + sessionID + scopeNameSuffix
+}
+
+const scopeNameSuffix = "-ssh-tunnel-keys"
+
+// SessionOfScopeName returns the session whose scope, for userName, is name: the inverse of the
+// name CreateNewKeysSecretScope gives a session's scope.
+func SessionOfScopeName(name, userName string) (string, bool) {
+	session, ok := strings.CutPrefix(name, userName+"-")
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(session, scopeNameSuffix)
 }

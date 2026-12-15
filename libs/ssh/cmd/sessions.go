@@ -97,11 +97,7 @@ func sessionEnded(ctx context.Context, w *databricks.WorkspaceClient, scope stri
 
 // sessionOfScope returns the session whose scope is name, if it is userName's and named prefix*.
 func sessionOfScope(name, userName, prefix string) (string, bool) {
-	session, ok := strings.CutPrefix(name, userName+"-")
-	if !ok {
-		return "", false
-	}
-	session, ok = strings.CutSuffix(session, "-ssh-tunnel-keys")
+	session, ok := keys.SessionOfScopeName(name, userName)
 	if !ok || !strings.HasPrefix(session, prefix) {
 		return "", false
 	}

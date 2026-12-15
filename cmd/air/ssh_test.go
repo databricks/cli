@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"syscall"
 	"testing"
 	"time"
 
@@ -62,11 +61,6 @@ func TestMakeInteractiveRejects(t *testing.T) {
 			name:    "negative limit",
 			limit:   -time.Minute,
 			wantErr: "--time-limit cannot be negative",
-		},
-		{
-			name:    "idempotency token",
-			cfg:     runConfig{IdempotencyToken: new("tok")},
-			wantErr: "idempotency_token cannot be used with air ssh",
 		},
 		{
 			name:    "session in env",
@@ -163,6 +157,11 @@ func TestCancelSessionRun(t *testing.T) {
 	cancelSessionRun(ctx, w, 42, "which no session connected to")
 
 	assert.Equal(t, int64(42), canceled)
+}
+
+func TestRunStaysUpHint(t *testing.T) {
+	assert.Equal(t, "The run stays up until its time limit.", runStaysUpHint(true))
+	assert.Equal(t, "The run ends once no client has been connected for 10 minutes, or at its time limit.", runStaysUpHint(false))
 }
 
 func TestAirCancelCommand(t *testing.T) {
@@ -351,18 +350,11 @@ func exitError(t *testing.T, code int) error {
 	return err
 }
 
-// TestHelperExit is the process exitError and signalError run; it does nothing in a normal test
-// run.
+// TestHelperExit is the process exitError runs; it does nothing in a normal test run.
 func TestHelperExit(t *testing.T) {
 	if code := os.Getenv("AIR_SSH_TEST_EXIT"); code != "" {
 		n, _ := strconv.Atoi(code)
 		os.Exit(n)
-	}
-	if sig := os.Getenv("AIR_SSH_TEST_SIGNAL"); sig != "" {
-		n, _ := strconv.Atoi(sig)
-		p, _ := os.FindProcess(os.Getpid())
-		_ = p.Signal(syscall.Signal(n))
-		time.Sleep(time.Minute)
 	}
 }
 

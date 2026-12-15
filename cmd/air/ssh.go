@@ -95,6 +95,9 @@ type SSHServer struct {
 	AutoApprove bool
 	// Don't check or update the IDE's settings, as `ssh connect --skip-settings-check`.
 	SkipSettingsCheck bool
+	// The user set --time-limit, so the run stays up until then rather than ending once its
+	// server has had no client for the idle delay.
+	TimeLimitSet bool
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -225,7 +228,7 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		}
 		// Before the config check, which reaches the workspace: this one needs no answer from it.
 		if ide != "" && len(args) > 0 {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("ssh arguments cannot be used with an IDE session: only a terminal session passes them to ssh"))
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, sshcmd.ErrArgsWithIDE)
 		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
 		if err != nil {
@@ -251,6 +254,8 @@ A run that stays up ends at its time limit; cancel it sooner with:
 			ReleasesDir:       releasesDir,
 			AutoApprove:       autoApprove,
 			SkipSettingsCheck: skipSettings,
+			// Zero leaves the limit to the server and sends the idle delay, as when unset.
+			TimeLimitSet: timeLimit > 0,
 		}
 		// From here a Ctrl-C, a closed terminal or a kill must not just end the process: the scope
 		// and, after submit, the run have to be cleaned up. The root command installs no handler,
@@ -387,9 +392,18 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	// --time-limit, when its server has had no client for the idle delay. Only worth saying while
 	// the run is still up.
 	if runStillUp(ctx, w, runID) {
-		cmdio.LogString(ctx, "The run stays up until its time limit, or until no client has been connected for its idle delay. To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
+		cmdio.LogString(ctx, runStaysUpHint(server.TimeLimitSet)+" To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
 	}
 	return err
+}
+
+// runStaysUpHint says how long a run outlives its session: until its time limit, or, with no
+// --time-limit, until its server has had no client for ssh connect's idle delay.
+func runStaysUpHint(timeLimitSet bool) string {
+	if timeLimitSet {
+		return "The run stays up until its time limit."
+	}
+	return fmt.Sprintf("The run ends once no client has been connected for %d minutes, or at its time limit.", int(sshcmd.DefaultShutdownDelay.Minutes()))
 }
 
 // prepareSSHServer readies what the server needs before its run starts: the checks first, so a
