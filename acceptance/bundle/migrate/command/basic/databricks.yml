@@ -45,3 +45,7 @@ targets:
         test_schema:
           catalog_name: mycat
           name: myschema
+      # dev's volume holds myvol in the same workspace, and UC rejects a second one by that name.
+      volumes:
+        test_volume:
+          name: myvol_prod

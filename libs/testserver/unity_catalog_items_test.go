@@ -377,10 +377,98 @@ func securableGrants(t *testing.T, w *databricks.WorkspaceClient, securableType,
 
 // grantSelect grants a principal SELECT on a securable.
 func grantSelect(t *testing.T, w *databricks.WorkspaceClient, securableType, fullName string) {
+	grantSelectTo(t, w, securableType, fullName, "a")
+}
+
+// grantSelectTo grants principal SELECT on a securable.
+func grantSelectTo(t *testing.T, w *databricks.WorkspaceClient, securableType, fullName, principal string) {
 	_, err := w.Grants.Update(t.Context(), catalog.UpdatePermissions{SecurableType: securableType, FullName: fullName, Changes: []catalog.PermissionsChange{
-		{Principal: "a", Add: []catalog.Privilege{catalog.PrivilegeSelect}},
+		{Principal: principal, Add: []catalog.Privilege{catalog.PrivilegeSelect}},
 	}})
 	require.NoError(t, err)
+}
+
+// grantPrincipals lists the principals that hold grants on a securable.
+func grantPrincipals(t *testing.T, w *databricks.WorkspaceClient, securableType, fullName string) []string {
+	var principals []string
+	for _, grant := range securableGrants(t, w, securableType, fullName) {
+		principals = append(principals, grant.Principal)
+	}
+	return principals
+}
+
+// requireAlreadyExists checks that UC rejected a create or rename onto a taken name.
+func requireAlreadyExists(t *testing.T, err error, wantCode, wantMessage string) {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	require.True(t, ok, "want an API error, got %v", err)
+	assert.Equal(t, 400, apiErr.StatusCode)
+	assert.Equal(t, wantCode, apiErr.ErrorCode)
+	assert.Equal(t, wantMessage, apiErr.Message)
+}
+
+func TestVolumesRejectATakenName(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	created := map[string]*catalog.VolumeInfo{}
+	for _, name := range []string{"taken", "other"} {
+		volume, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: name, CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged, Comment: name})
+		require.NoError(t, err)
+		created[name] = volume
+	}
+	grantSelectTo(t, w, "volume", "main.default.taken", "a")
+	grantSelectTo(t, w, "volume", "main.default.other", "b")
+
+	// UC lowercases the name before it looks for a volume that holds it.
+	_, err := w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: "TAKEN", CatalogName: "main", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
+	requireAlreadyExists(t, err, "RESOURCE_ALREADY_EXISTS", "Volume 'main.default.taken' already exists")
+	_, err = w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.other", NewName: "Taken"})
+	requireAlreadyExists(t, err, "RESOURCE_ALREADY_EXISTS", "Volume 'taken' already exists")
+
+	// Both volumes and their grants are as they were.
+	for name, principal := range map[string]string{"taken": "a", "other": "b"} {
+		got, err := w.Volumes.Read(ctx, catalog.ReadVolumeRequest{Name: "main.default." + name})
+		require.NoError(t, err)
+		assert.Equal(t, created[name].VolumeId, got.VolumeId)
+		assert.Equal(t, name, got.Comment)
+		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "volume", "main.default."+name))
+	}
+
+	// A rename to the volume's own name, in any case, is no collision.
+	renamed, err := w.Volumes.Update(ctx, catalog.UpdateVolumeRequestContent{Name: "main.default.other", NewName: "OTHER"})
+	require.NoError(t, err)
+	assert.Equal(t, "other", renamed.Name)
+	assert.Equal(t, created["other"].VolumeId, renamed.VolumeId)
+	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "volume", "main.default.other"))
+}
+
+func TestExternalLocationsRejectATakenName(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	for _, name := range []string{"taken", "other"} {
+		_, err := w.ExternalLocations.Create(ctx, catalog.CreateExternalLocation{Name: name, Url: "s3://bucket/" + name, CredentialName: "cred"})
+		require.NoError(t, err)
+	}
+	grantSelectTo(t, w, "external_location", "taken", "a")
+	grantSelectTo(t, w, "external_location", "other", "b")
+
+	// UC lowercases the name before it looks for a location that holds it.
+	_, err := w.ExternalLocations.Create(ctx, catalog.CreateExternalLocation{Name: "TAKEN", Url: "s3://bucket/second", CredentialName: "cred"})
+	requireAlreadyExists(t, err, "EXTERNAL_LOCATION_ALREADY_EXISTS", "External Location 'taken' already exists")
+	_, err = w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "Taken"})
+	requireAlreadyExists(t, err, "EXTERNAL_LOCATION_ALREADY_EXISTS", "External Location 'taken' already exists")
+
+	// Both external locations and their grants are as they were.
+	for name, principal := range map[string]string{"taken": "a", "other": "b"} {
+		got, err := w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: name})
+		require.NoError(t, err)
+		assert.Equal(t, "s3://bucket/"+name, got.Url)
+		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "external_location", name))
+	}
+
+	// A rename to the external location's own name, in any case, is no collision.
+	_, err = w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "OTHER"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
 }
 
 func TestGrantsFollowTheirSchema(t *testing.T) {

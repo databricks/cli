@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 )
@@ -24,6 +25,10 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 			Body:       "CreateExternalLocation Missing required field: url",
 			StatusCode: http.StatusBadRequest,
 		}
+	}
+
+	if s.externalLocationExists(createRequest.Name) {
+		return externalLocationAlreadyExists(createRequest.Name)
 	}
 
 	locationInfo := catalog.ExternalLocationInfo{
@@ -87,6 +92,10 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	applyUpdatedFields(&existing, updateRequest, fields)
 
 	if updateRequest.NewName != "" {
+		// A rename to the location's own name, in any case, takes no other location's name.
+		if !strings.EqualFold(updateRequest.NewName, name) && s.externalLocationExists(updateRequest.NewName) {
+			return externalLocationAlreadyExists(updateRequest.NewName)
+		}
 		existing.Name = updateRequest.NewName
 
 		// Delete the old entry and create with new name
@@ -101,6 +110,30 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	s.ExternalLocations[name] = existing
 	return Response{
 		Body: existing,
+	}
+}
+
+// externalLocationExists reports whether an external location holds name in any case, since UC
+// lowercases the names that the fake keeps as given. The caller must hold the lock.
+func (s *FakeWorkspace) externalLocationExists(name string) bool {
+	for key := range s.ExternalLocations {
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// externalLocationAlreadyExists is UC's answer to a create or rename onto a taken name. Unlike
+// most UC items, an external location has an error code of its own for it, and UC names it
+// lowercased, as it stores it.
+func externalLocationAlreadyExists(name string) Response {
+	return Response{
+		StatusCode: http.StatusBadRequest,
+		Body: map[string]string{
+			"error_code": "EXTERNAL_LOCATION_ALREADY_EXISTS",
+			"message":    fmt.Sprintf("External Location '%s' already exists", strings.ToLower(name)),
+		},
 	}
 }
 

@@ -35,6 +35,12 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 		}
 	}
 
+	defer s.LockUnlock()()
+
+	if _, exists := s.Volumes[volumeKey(volume.FullName)]; exists {
+		return volumeAlreadyExists(volume.FullName)
+	}
+
 	volume.VolumeId = nextUUID()
 
 	if volume.StorageLocation != "" {
@@ -48,8 +54,6 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	volume.UpdatedAt = volume.CreatedAt
 	volume.CreatedBy = s.CurrentUser().UserName
 	volume.Owner = s.CurrentUser().UserName
-
-	defer s.LockUnlock()()
 
 	s.Volumes[volumeKey(volume.FullName)] = volume
 
@@ -129,6 +133,18 @@ func volumeKey(fullName string) string {
 	return strings.ToLower(fullName)
 }
 
+// volumeAlreadyExists is UC's answer to a create or rename onto a taken name. It names the
+// volume by its full name on a create and by its new name on a rename (checked on AWS).
+func volumeAlreadyExists(name string) Response {
+	return Response{
+		StatusCode: http.StatusBadRequest,
+		Body: map[string]string{
+			"error_code": "RESOURCE_ALREADY_EXISTS",
+			"message":    fmt.Sprintf("Volume '%s' already exists", name),
+		},
+	}
+}
+
 func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	defer s.LockUnlock()()
 
@@ -156,12 +172,18 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 	applyUpdatedFields(&existing, request, fields)
 
 	if request.NewName != "" {
+		// UC lowercases the new name, as on create.
+		newName := strings.ToLower(request.NewName)
+		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + newName
+		// A rename to the volume's own name, in any case, takes no other volume's name.
+		if _, taken := s.Volumes[volumeKey(newFullName)]; taken && volumeKey(newFullName) != fullname {
+			return volumeAlreadyExists(newName)
+		}
 		delete(s.Volumes, fullname)
 		oldRoot := volumeRootPath(existing)
 		oldFullName := existing.FullName
-		// UC lowercases the new name, as on create.
-		existing.Name = strings.ToLower(request.NewName)
-		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
+		existing.Name = newName
+		existing.FullName = newFullName
 		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
 		s.moveGrants("volume", oldFullName, existing.FullName)
 	}
