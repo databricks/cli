@@ -37,6 +37,9 @@ const (
 	fetchTimeout = 2 * time.Second
 )
 
+// InstallDocsURL points to the Databricks CLI installation and upgrade guide.
+const InstallDocsURL = "https://docs.databricks.com/dev-tools/cli/install.html"
+
 // Upgrade commands per install method, matching the documented install flows:
 // https://docs.databricks.com/dev-tools/cli/install.html
 const (

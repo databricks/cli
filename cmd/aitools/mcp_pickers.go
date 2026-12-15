@@ -14,6 +14,7 @@ import (
 	"charm.land/huh/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/aitools/agents"
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
@@ -379,7 +380,7 @@ func defaultPromptMCPAgents(_ context.Context, scope string, choices []agentChoi
 		return nil, promptError(err)
 	}
 	if len(selected) == 0 {
-		return nil, errNoAgentsSelected
+		return nil, installer.ErrNoAgentsSelected
 	}
 	result := make([]*agents.Agent, 0, len(selected))
 	for _, name := range selected {

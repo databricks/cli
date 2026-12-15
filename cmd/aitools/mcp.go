@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/aitools/mcp/agentconfig"
 	"github.com/databricks/cli/libs/auth"
@@ -56,14 +57,14 @@ func withAgentsHint(err error, agent string) error {
 // failureWithCause is failure for a message that does not repeat its cause. cause is kept for errors.Is and errors.As
 // but is not printed.
 func failureWithCause(category protos.AitoolsErrorCategory, cause error, format string, args ...any) error {
-	return withCategory(&displayError{msg: fmt.Sprintf(format, args...), err: cause}, category)
+	return withCategory(&installer.DisplayError{Msg: fmt.Sprintf(format, args...), Err: cause}, category)
 }
 
 // errorCategory classifies an error by its typed errors only, never by its text. Failures without a
 // category of their own fall through to the install classification, as in the other aitools commands.
 func errorCategory(err error) protos.AitoolsErrorCategory {
-	if ce, ok := errors.AsType[*categorizedError](err); ok {
-		return ce.category
+	if cat, ok := installer.TaggedErrorCategory(err); ok {
+		return cat
 	}
 	// An uncategorized binding failure falls through, so that its cause (a filesystem or network error) is classified.
 	if be, ok := errors.AsType[*mcp.BindError](err); ok && be.Category != mcp.BindUncategorized {
@@ -75,7 +76,7 @@ func errorCategory(err error) protos.AitoolsErrorCategory {
 	case errors.Is(err, agentconfig.ErrNotOwned):
 		return protos.AitoolsErrorCategoryMCPNameConflict
 	}
-	return classifyInstallError(err)
+	return installer.ErrorCategory(err)
 }
 
 // resolveProfile picks the profile a non-interactive command binds to: the
