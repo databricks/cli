@@ -42,25 +42,28 @@ var requestObjectTypeToObjectType = map[string]string{
 }
 
 // permissionsObjectType returns the object type of a permissions request's object, or ""
-// for an unknown request type. The ID of an authorization object, tokens or passwords, is
-// its type.
+// for an unknown one. The ID of an authorization object, tokens or passwords, is its type;
+// without an ID, the caller's check for a missing ID answers.
 func permissionsObjectType(requestObjectType, objectId string) string {
-	if requestObjectType == "authorization" {
-		return objectId
+	if requestObjectType == "authorization" && objectId != "" {
+		if objectId == "tokens" || objectId == "passwords" {
+			return objectId
+		}
+		return ""
 	}
 	return requestObjectTypeToObjectType[requestObjectType]
 }
 
 // permissionLevelsByObjectType lists the permission levels of each object type that
-// GetPermissionLevels models.
+// GetPermissionLevels models, in the order that a real workspace lists them.
 var permissionLevelsByObjectType = map[string][]iam.PermissionLevel{
-	"cluster":        {"CAN_ATTACH_TO", "CAN_RESTART", "CAN_MANAGE"},
+	"cluster":        {"CAN_MANAGE", "CAN_RESTART", "CAN_ATTACH_TO", "CAN_VIEW"},
 	"cluster-policy": {"CAN_USE"},
 	"instance-pool":  {"CAN_ATTACH_TO", "CAN_MANAGE"},
-	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "IS_OWNER", "CAN_MANAGE"},
+	"job":            {"CAN_VIEW", "CAN_MANAGE_RUN", "CAN_MANAGE", "IS_OWNER"},
 	"passwords":      {"CAN_USE"},
 	"pipelines":      {"CAN_VIEW", "CAN_RUN", "CAN_MANAGE", "IS_OWNER"},
-	"tokens":         {"CAN_USE"},
+	"tokens":         {"CAN_MANAGE", "CAN_USE"},
 }
 
 // aclPrincipalKey returns a unique key identifying the principal in an ACL entry.
