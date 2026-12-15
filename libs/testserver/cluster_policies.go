@@ -234,7 +234,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
 			continue
 		}
-		segments := strings.Split(path, ".")
+		segments := policyAttributeKeys(path)
 		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
@@ -260,7 +260,7 @@ func fixedValueMismatches(definition clusterpolicy.Definition, doc map[string]an
 		if element.Type != "fixed" || element.Value == nil {
 			continue
 		}
-		segments := strings.Split(path, ".")
+		segments := policyAttributeKeys(path)
 		existing, ok := lookup(doc, segments)
 		if !ok || clusterpolicy.ValueEquals(element.Value, existing) {
 			continue
@@ -307,6 +307,22 @@ func missingFixedAutoscale(definition clusterpolicy.Definition, doc map[string]a
 // fixedValueMissing is the backend's message for an attribute that a "fixed" element requires.
 func fixedValueMissing(path string) string {
 	return fmt.Sprintf("Validation failed for %s, the value must be present", path)
+}
+
+// policyMapAttributes are the cluster attributes whose keys a policy path names after them,
+// as in spark_conf.spark.sql.shuffle.partitions, and which can hold dots themselves.
+var policyMapAttributes = []string{"custom_tags", "spark_conf", "spark_env_vars"}
+
+// policyAttributeKeys splits a policy attribute path into the JSON keys of the cluster spec
+// it names, keeping the key of a map attribute whole.
+// https://docs.databricks.com/aws/en/admin/clusters/policy-definition
+func policyAttributeKeys(path string) []string {
+	for _, attribute := range policyMapAttributes {
+		if key, ok := strings.CutPrefix(path, attribute+"."); ok {
+			return []string{attribute, key}
+		}
+	}
+	return strings.Split(path, ".")
 }
 
 // lookup returns the value at the given key path in doc.

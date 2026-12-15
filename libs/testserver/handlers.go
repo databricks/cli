@@ -623,6 +623,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsListPolicyCompliance(req)
 	})
 
+	server.Handle("POST", "/api/2.0/policies/jobs/enforce-compliance", func(req Request) any {
+		return req.Workspace.JobsEnforcePolicyCompliance(req)
+	})
+
 	server.Handle("POST", "/api/2.2/jobs/runs/delete", func(req Request) any {
 		return req.Workspace.JobsDeleteRun(req)
 	})

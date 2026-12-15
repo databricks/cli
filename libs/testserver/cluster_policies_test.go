@@ -151,6 +151,14 @@ func TestFixedValueMismatches(t *testing.T) {
 			},
 		},
 		{
+			name:       "a Spark conf whose key holds dots",
+			definition: `{"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": "7"}}`,
+			doc:        map[string]any{"spark_conf": map[string]any{"spark.sql.shuffle.partitions": "200"}},
+			want: map[string]string{
+				"spark_conf.spark.sql.shuffle.partitions": `Validation failed for spark_conf, spark.sql.shuffle.partitions must be 7 (is "200")`,
+			},
+		},
+		{
 			name:       "an attribute the spec leaves out, such as a family's policy_family",
 			definition: policyFamilyDefinition("job-cluster"),
 			doc:        map[string]any{"spark_version": "15.4.x-scala2.12"},
