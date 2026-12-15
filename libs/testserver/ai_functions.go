@@ -99,8 +99,10 @@ func AiDecide(req Request) Response {
 		case "noul":
 			answers[id] = map[string]any{"type": "noul", "probability": 0}
 		case "choice":
+			// The criteria of a choice are an object; jsonNames also takes an array.
+			var descriptions map[string]string
 			options, err := jsonNames(question.Criteria)
-			if err != nil || len(options) == 0 {
+			if json.Unmarshal(question.Criteria, &descriptions) != nil || err != nil || len(options) == 0 {
 				return aiFunctionsInvalidRequest("question " + id + ": criteria of a choice must map options to descriptions")
 			}
 			probabilities := map[string]float64{}

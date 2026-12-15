@@ -175,8 +175,8 @@ func (s *FakeWorkspace) ComputeMigrationAct(req Request, id, action string) Resp
 	return Response{Body: migration}
 }
 
-// ComputeMigrationDelete deletes a migration, which hides it from every method but a create
-// that repeats its request_id and frees its asset, and returns it.
+// ComputeMigrationDelete deletes a migration and returns it. The deleted migration frees its
+// asset and is hidden from every method except a create that repeats its request_id.
 func (s *FakeWorkspace) ComputeMigrationDelete(req Request, id string) Response {
 	defer s.LockUnlock()()
 
