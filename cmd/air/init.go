@@ -13,20 +13,19 @@ import (
 func newInitCommand() *cobra.Command {
 	var configFile, outputDir, templateDir, tag, branch string
 	cmd := &cobra.Command{
-		Use:   "init [TEMPLATE_PATH]",
+		Use:   "init [TEMPLATE_URL]",
 		Short: "Initialize an AI Runtime project from a template",
 		Long: `Initialize an AI Runtime project. By default, use the built-in air-basic
 quickstart template to write README.md, main.py, and workload.yaml to a
 python-quickstart directory. No template download or input prompts are required.
 
-TEMPLATE_PATH can be air-basic, a local template directory, or a Git repository
-URL containing a Databricks template. Use --template-dir for a template in a
-subdirectory of a Git repository. Custom template inputs can be supplied with
---config-file.
+TEMPLATE_URL is a Git repository URL containing a Databricks template. Use
+--template-dir for a template in a subdirectory of a Git repository. Template
+inputs can be supplied with --config-file.
 
 Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.`,
 		Example: `  databricks air init
-  databricks air init air-basic --output-dir projects  # creates projects/python-quickstart
+  databricks air init --output-dir projects  # creates projects/python-quickstart
   databricks air init https://github.com/my/repository --template-dir my-template --config-file input.json`,
 		Args:    root.MaximumNArgs(1),
 		PreRunE: root.MustWorkspaceClient,
@@ -41,7 +40,10 @@ Explore more examples at https://github.com/databricks-solutions/ai-runtime-cook
 			return errors.New("only one of --tag or --branch can be specified")
 		}
 		templatePath := string(template.AirBasic)
-		if len(args) > 0 && args[0] != "" {
+		if len(args) > 0 {
+			if !template.IsGitRepoUrl(args[0]) {
+				return errors.New("argument must be a Git repository URL; omit it to use the built-in quickstart")
+			}
 			templatePath = args[0]
 		}
 		if templatePath == string(template.AirBasic) && configFile != "" {

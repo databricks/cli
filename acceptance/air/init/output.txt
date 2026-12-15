@@ -1,4 +1,21 @@
 
+=== non-Git template arguments are rejected without writing files
+
+>>> [CLI] air init air-basic --output-dir rejected-basic
+Error: argument must be a Git repository URL; omit it to use the built-in quickstart
+
+>>> ls -A .
+
+>>> [CLI] air init ../custom --output-dir rejected-local
+Error: argument must be a Git repository URL; omit it to use the built-in quickstart
+
+>>> ls -A .
+
+>>> [CLI] air init  --output-dir rejected-empty
+Error: argument must be a Git repository URL; omit it to use the built-in quickstart
+
+>>> ls -A .
+
 === built-in quickstart in the current directory
 
 >>> [CLI] air init
@@ -44,7 +61,7 @@ Dry run: configuration for "python-quickstart" (workload.yaml) passed static and
 
 === output directory and JSON result
 
->>> [CLI] air init air-basic --output-dir configured -o json
+>>> [CLI] air init --output-dir configured -o json
 Welcome to the AI Runtime CLI quickstart!
 Created python-quickstart.
 
@@ -101,17 +118,17 @@ workload.yaml
 >>> cat collision/workload.yaml/python-quickstart/workload.yaml
 existing content
 
-=== invalid custom template input is rejected
+=== invalid Git template input is rejected
 
->>> [CLI] air init ../custom --config-file ../invalid.json --output-dir invalid
+>>> [CLI] air init https://example.test/air-template --template-dir nested --config-file ../invalid.json --output-dir invalid
 Error: failed to load config from file ../invalid.json: incorrect type for property name: expected type string, but value is 123
 
-=== local template with config file
+=== Git template with config file
 
->>> [CLI] air init ../custom --config-file ../config.json --output-dir local
+>>> [CLI] air init https://example.test/air-template --template-dir nested --config-file ../config.json --output-dir configured-git
 ✨ Successfully initialized template
 
->>> cat local/example.txt
+>>> cat configured-git/example.txt
 configured_value
 {"template_name":"custom"}
 
@@ -138,6 +155,12 @@ custom_value
 Error: --config-file cannot be used with air-basic: it has no template inputs
 
 >>> [CLI] air init --branch main
+Error: --template-dir, --tag, and --branch require a Git repository URL
+
+>>> [CLI] air init --tag v1
+Error: --template-dir, --tag, and --branch require a Git repository URL
+
+>>> [CLI] air init --template-dir nested
 Error: --template-dir, --tag, and --branch require a Git repository URL
 
 >>> [CLI] air init https://example.test/air-template --tag v1 --branch main
