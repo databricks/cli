@@ -479,7 +479,16 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 				f.Go = "Label.Name"
 				f.OneofVariant = "Widget_Label_Name"
 			},
-			want: "name field name in sdk-go's widgets/v1.Widget is a oneof member",
+			want: "name field name in sdk-go's widgets/v1.Widget is a member of a oneof",
+		},
+		{
+			name: "a name that is a map",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				f := widgetField(p, "Widget", "name")
+				f.Type = sdkgo.JSONTypeMap
+				f.Items = sdkgo.JSONTypeString
+			},
+			want: "name field name in sdk-go's widgets/v1.Widget is a map",
 		},
 		{
 			name: "a name that is an enum",
@@ -487,6 +496,13 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 				widgetField(p, "Widget", "name").Enum = "widgets/v1.Kind"
 			},
 			want: "name field name in sdk-go's widgets/v1.Widget is an enum",
+		},
+		{
+			name: "a name that is a Struct",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				widgetField(p, "Widget", "name").Type = sdkgo.JSONTypeObject
+			},
+			want: "name field name in sdk-go's widgets/v1.Widget is a Struct",
 		},
 		{
 			name: "a message for a name",
@@ -545,7 +561,27 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 				f.OneofVariant = "Widget_Config_Settings"
 			},
 			want: "name path settings.name stops at settings in sdk-go's " +
-				"widgets/v1.Widget, which is a oneof member",
+				"widgets/v1.Widget, which is a member of a oneof",
+		},
+		{
+			name: "a name in a map",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				f := widgetField(p, "Widget", "settings")
+				f.Type = sdkgo.JSONTypeMap
+				f.Items = sdkgo.JSONTypeObject
+			},
+			want: "name path settings.name stops at settings in sdk-go's " +
+				"widgets/v1.Widget, which is a map",
+		},
+		{
+			name: "a name in a Struct",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				widgetField(p, "Widget", "settings").Ref = ""
+			},
+			want: "name path settings.name stops at settings in sdk-go's " +
+				"widgets/v1.Widget, which is a Struct",
 		},
 		{
 			name: "a nested name that is a member of a oneof",
@@ -556,7 +592,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 				f.OneofVariant = "WidgetSettings_Label_Name"
 			},
 			want: "name path settings.name stops at name in sdk-go's " +
-				"widgets/v1.WidgetSettings, which is a oneof member",
+				"widgets/v1.WidgetSettings, which is a member of a oneof",
 		},
 		{
 			name: "a nested name that isn't a string",
@@ -566,6 +602,17 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			},
 			want: "name path settings.name stops at name in sdk-go's " +
 				"widgets/v1.WidgetSettings, which is int, not a string",
+		},
+		{
+			name: "a nested name that is a map",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				f := widgetField(p, "WidgetSettings", "name")
+				f.Type = sdkgo.JSONTypeMap
+				f.Items = sdkgo.JSONTypeString
+			},
+			want: "name path settings.name stops at name in sdk-go's " +
+				"widgets/v1.WidgetSettings, which is a map",
 		},
 		{
 			name: "a nested name that is an enum",

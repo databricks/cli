@@ -897,16 +897,20 @@ func promptStepProblem(f *sdkgo.Field, last bool) string {
 	// A oneof member's Go path goes through its oneof field, so no Go selector reaches
 	// it.
 	case f.OneofVariant != "" || strings.Contains(f.Go, "."):
-		return "is a oneof member"
+		return "is a member of a oneof"
 	case f.Type == sdkgo.JSONTypeArray:
 		return "is a list"
+	case f.Type == sdkgo.JSONTypeMap:
+		return "is a map"
 	case f.Enum != "":
 		return "is an enum"
-	case last && f.Type == sdkgo.JSONTypeObject && f.Ref != "":
+	case f.Type == sdkgo.JSONTypeObject && f.Ref == "":
+		return "is a Struct"
+	case last && f.Type == sdkgo.JSONTypeObject:
 		return "is a message, not a string"
 	case last && f.Type != sdkgo.JSONTypeString:
 		return "is " + describe(f) + ", not a string"
-	case !last && (f.Type != sdkgo.JSONTypeObject || f.Ref == ""):
+	case !last && f.Type != sdkgo.JSONTypeObject:
 		return "is " + describe(f) + ", not a message"
 	}
 	return ""
