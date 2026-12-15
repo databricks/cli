@@ -140,8 +140,8 @@ func TestAppDoCreate_RetriesWhenGetReturnsNotFound(t *testing.T) {
 func TestAppDoCreate_RecoversWhileAppIsDeleting(t *testing.T) {
 	server := testserver.New(t)
 
-	// The old app is DELETING until the fifth create request.
-	const deletedAtCreate = 5
+	// The old app is DELETING until the third create request.
+	const deletedAtCreate = 3
 	createCallCount := 0
 
 	server.Handle("POST", "/api/2.0/apps", func(req testserver.Request) any {
