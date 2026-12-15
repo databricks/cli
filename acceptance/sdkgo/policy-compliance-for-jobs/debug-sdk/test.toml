@@ -1,15 +1,7 @@
 # The case shows the name of the SDK, which the replacement of the matrix variable would hide.
 EnvRepl.DATABRICKS_CLI_GO_SDK = false
 
-# The testserver doesn't model these routes.
-[[Server]]
-Pattern = "GET /api/2.0/policies/jobs/get-compliance"
-Response.Body = '{"is_compliant": true}'
-
-[[Server]]
-Pattern = "GET /api/2.0/policies/jobs/list-compliance"
-Response.Body = '{"jobs": []}'
-
+# The testserver doesn't model this route.
 [[Server]]
 Pattern = "POST /api/2.0/policies/jobs/enforce-compliance"
 Response.Body = '{}'

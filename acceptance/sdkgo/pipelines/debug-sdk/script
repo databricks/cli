@@ -2,7 +2,7 @@ ID=$($CLI pipelines create --json '{"name": "debug-sdk"}' | jq -r .pipeline_id)
 DELETE_ID=$($CLI pipelines create --json '{"name": "debug-sdk-delete"}' | jq -r .pipeline_id)
 
 # sdk_line prints the name of a pipelines command and the line of its --debug log that
-# names its SDK.
+# names its SDK, which the case keeps per SDK in out.log.<sdk>.txt.
 sdk_line() {
     printf '%s: ' "$1"
     $CLI pipelines "$@" --debug 2>&1 | grep -o 'Using the .* Go SDK for pipelines commands'
@@ -19,7 +19,7 @@ title "the SDK that --debug logs"
 } &> out.log.$DATABRICKS_CLI_GO_SDK.txt
 
 title "the legacy SDK when DATABRICKS_CLI_GO_SDK is unset"
-env -u DATABRICKS_CLI_GO_SDK $CLI pipelines list-pipelines --debug 2>&1 | grep -o 'Using the .* Go SDK for pipelines commands'
+env -u DATABRICKS_CLI_GO_SDK $CLI pipelines list-pipelines --debug 2>&1 | contains.py 'Using the legacy Go SDK for pipelines commands' &> LOG.unset
 
 title "a command without a modular constructor logs no SDK"
 $CLI pipelines get $ID --debug 2>&1 | contains.py '!Go SDK for' &> LOG.get
