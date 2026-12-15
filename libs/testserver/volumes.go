@@ -136,13 +136,7 @@ func volumeKey(fullName string) string {
 // volumeAlreadyExists is UC's answer to a create or rename onto a taken name. It names the
 // volume by its full name on a create and by its new name on a rename (checked on AWS).
 func volumeAlreadyExists(name string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "RESOURCE_ALREADY_EXISTS",
-			"message":    fmt.Sprintf("Volume '%s' already exists", name),
-		},
-	}
+	return ucAlreadyExists("RESOURCE_ALREADY_EXISTS", "Volume", name)
 }
 
 func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {

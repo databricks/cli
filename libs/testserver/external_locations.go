@@ -128,13 +128,7 @@ func (s *FakeWorkspace) externalLocationExists(name string) bool {
 // most UC items, an external location has an error code of its own for it, and UC names it
 // lowercased, as it stores it.
 func externalLocationAlreadyExists(name string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "EXTERNAL_LOCATION_ALREADY_EXISTS",
-			"message":    fmt.Sprintf("External Location '%s' already exists", strings.ToLower(name)),
-		},
-	}
+	return ucAlreadyExists("EXTERNAL_LOCATION_ALREADY_EXISTS", "External Location", strings.ToLower(name))
 }
 
 func (s *FakeWorkspace) ExternalLocationsDelete(name string) Response {

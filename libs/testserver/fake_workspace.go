@@ -596,6 +596,18 @@ func ucDoesNotExist(errorCode, securable, name string) Response {
 	}
 }
 
+// ucAlreadyExists is UC's 400 for a create or rename onto a taken name, such as
+// RESOURCE_ALREADY_EXISTS with "Volume 'main.default.v' already exists".
+func ucAlreadyExists(errorCode, securable, name string) Response {
+	return Response{
+		StatusCode: http.StatusBadRequest,
+		Body: map[string]string{
+			"error_code": errorCode,
+			"message":    fmt.Sprintf("%s '%s' already exists", securable, name),
+		},
+	}
+}
+
 func MapList[K comparable, T any](w *FakeWorkspace, collection map[K]T, responseFieldName string) Response {
 	defer w.LockUnlock()()
 
