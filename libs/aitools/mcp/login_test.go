@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/databricks/cli/libs/env"
@@ -147,6 +148,29 @@ func loginTestClient(t *testing.T, s *loginTestServer) *databricks.WorkspaceClie
 	return w
 }
 
+// loginTestClientInProcess returns a client that calls s in process, for a test on synctest's fake clock. A request to an
+// httptest server waits on the network, which synctest does not count as blocked, so the fake clock would never advance.
+func loginTestClientInProcess(t *testing.T, s *loginTestServer) *databricks.WorkspaceClient {
+	t.Helper()
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: "https://login.test", Token: "test-token", HTTPTransport: handlerTransport{s}})
+	require.NoError(t, err)
+	return w
+}
+
+// handlerTransport answers each request with its handler, in process.
+type handlerTransport struct {
+	handler http.Handler
+}
+
+func (h handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, r)
+	resp := rec.Result()
+	// The SDK reads the request back from the response, as net/http sets it.
+	resp.Request = r
+	return resp, nil
+}
+
 func TestSignInPollsUntilActive(t *testing.T) {
 	s := &loginTestServer{states: []string{"", "PROVISIONING", "ACTIVE"}}
 	w := loginTestClient(t, s)
@@ -267,44 +291,52 @@ func requireSignInTimeout(t *testing.T, err error) *SignInTimeoutError {
 }
 
 // TestSignInTimeoutReportsLastFailedCheck checks that a timeout after failed polls reports the last of them, so that the
-// user can see why the sign-in did not complete.
+// user can see why the sign-in did not complete. It runs on synctest's fake clock, so that polls complete before the
+// timeout however slow the machine is.
 func TestSignInTimeoutReportsLastFailedCheck(t *testing.T) {
-	s := &loginTestServer{states: []string{""}, fail: func(get int) int {
-		if get > 1 {
-			return http.StatusInternalServerError
-		}
-		return 0
-	}}
-	w := loginTestClient(t, s)
+	synctest.Test(t, func(t *testing.T) {
+		s := &loginTestServer{states: []string{""}, fail: func(get int) int {
+			if get > 1 {
+				return http.StatusInternalServerError
+			}
+			return 0
+		}}
+		w := loginTestClientInProcess(t, s)
 
-	_, _, err := SignIn(browserOpens(t.Context()), w, loginTestSignInURL(w), loginTestService, io.Discard, SignInOptions{
-		Open:    noopOpen,
-		Poll:    time.Millisecond,
-		Timeout: 50 * time.Millisecond,
+		// The timeout falls between polls: at 5s, after the polls at 2s and 4s.
+		_, _, err := SignIn(browserOpens(t.Context()), w, loginTestSignInURL(w), loginTestService, io.Discard, SignInOptions{
+			Open:    noopOpen,
+			Poll:    2 * time.Second,
+			Timeout: 5 * time.Second,
+		})
+		timeout := requireSignInTimeout(t, err)
+		apiErr, ok := errors.AsType[*apierr.APIError](timeout.LastCheck)
+		require.True(t, ok, "got %v", timeout.LastCheck)
+		assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 	})
-	timeout := requireSignInTimeout(t, err)
-	apiErr, ok := errors.AsType[*apierr.APIError](timeout.LastCheck)
-	require.True(t, ok, "got %v", timeout.LastCheck)
-	assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
 }
 
 // TestSignInTimeoutDoesNotReportAFailedCheckThatWasRecovered checks that a poll which reads the credential after a failed
 // one clears the failure, so that a later timeout does not report a check that no longer applies.
+// It runs on synctest's fake clock, so that the poll after the failed one completes before the timeout.
 func TestSignInTimeoutDoesNotReportAFailedCheckThatWasRecovered(t *testing.T) {
-	s := &loginTestServer{states: []string{"", "PROVISIONING"}, fail: func(get int) int {
-		if get == 2 {
-			return http.StatusInternalServerError
-		}
-		return 0
-	}}
-	w := loginTestClient(t, s)
+	synctest.Test(t, func(t *testing.T) {
+		s := &loginTestServer{states: []string{"", "PROVISIONING"}, fail: func(get int) int {
+			if get == 2 {
+				return http.StatusInternalServerError
+			}
+			return 0
+		}}
+		w := loginTestClientInProcess(t, s)
 
-	_, _, err := SignIn(browserOpens(t.Context()), w, loginTestSignInURL(w), loginTestService, io.Discard, SignInOptions{
-		Open:    noopOpen,
-		Poll:    time.Millisecond,
-		Timeout: 50 * time.Millisecond,
+		// The timeout falls between polls: at 5s, after the polls at 2s and 4s.
+		_, _, err := SignIn(browserOpens(t.Context()), w, loginTestSignInURL(w), loginTestService, io.Discard, SignInOptions{
+			Open:    noopOpen,
+			Poll:    2 * time.Second,
+			Timeout: 5 * time.Second,
+		})
+		assert.NoError(t, requireSignInTimeout(t, err).LastCheck)
 	})
-	assert.NoError(t, requireSignInTimeout(t, err).LastCheck)
 }
 
 // TestSignInKeepsPollingThroughServerErrors checks that a poll which fails with a server error does not end the sign-in:
