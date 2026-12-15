@@ -1,0 +1,38 @@
+create_git_jobs
+rm -f "$OUT_REQUESTS"
+
+title "without the argument, the name prompt lists the jobs but can't ask outside a terminal"
+trace musterr $CLI jobs update
+
+title "update a job, with its ID as the argument and no settings"
+trace $CLI jobs update $JOB_ID
+
+title "--json replaces top-level fields and adds a task, keeping the job's other task"
+trace $CLI jobs update --json '{"job_id": '$JOB_ID', "new_settings": {"name": "renamed", "tags": {"team": "a"}, "tasks": [{"task_key": "second", "notebook_task": {"notebook_path": "notebooks/second"}}]}}'
+
+title "the job is updated"
+trace $CLI jobs get $JOB_ID | job_fields
+
+title "--json removes a top-level field and a task by its key"
+trace $CLI jobs update --json '{"job_id": '$JOB_ID', "fields_to_remove": ["tags", "tasks/main"]}'
+
+title "the job is updated"
+trace $CLI jobs get $JOB_ID | job_fields
+
+title "--json with a quoted integer"
+trace $CLI jobs update --json '{"job_id": "'$OTHER_JOB_ID'", "new_settings": {"max_concurrent_runs": 2}}'
+
+title "an unknown field in --json warns"
+trace $CLI jobs update --json '{"job_id": '$OTHER_JOB_ID', "not_a_field": true}'
+
+title "the other job is updated"
+trace $CLI jobs get $OTHER_JOB_ID | job_fields
+
+title "a job that doesn't exist"
+trace musterr $CLI jobs update 1
+
+title "a job ID that isn't an integer"
+trace musterr $CLI jobs update abc
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/list //jobs/update

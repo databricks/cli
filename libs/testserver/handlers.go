@@ -583,6 +583,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsReset(req)
 	})
 
+	server.Handle("POST", "/api/2.2/jobs/update", func(req Request) any {
+		return req.Workspace.JobsUpdate(req)
+	})
+
 	server.Handle("GET", "/api/2.0/jobs/get", func(req Request) any {
 		return req.Workspace.JobsGet(req)
 	})
@@ -629,6 +633,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(req Request) any {
 		return req.Workspace.JobsGetRunOutput(req)
+	})
+
+	server.Handle("GET", "/api/2.2/jobs/runs/export", func(req Request) any {
+		return req.Workspace.JobsExportRun(req)
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req Request) any {

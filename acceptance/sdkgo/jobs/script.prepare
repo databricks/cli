@@ -2,3 +2,24 @@
 run_fields() {
     jq '.state | {life_cycle_state, result_state} | with_entries(select(.value != null))'
 }
+
+# job_fields projects a job to the settings that the update tests change.
+job_fields() {
+    jq '.settings | {name, max_concurrent_runs, tags, tasks: [.tasks[].task_key]} | with_entries(select(.value != null))'
+}
+
+# create_git_jobs creates two jobs whose git sources name the provider as gitHub, the value
+# of the classic SDK's enum, and as github, which the API takes too, so the jobs list that a
+# name prompt reads carries both. It sets and masks JOB_ID and OTHER_JOB_ID.
+create_git_jobs() {
+    JOB_ID=$(create_git_job first gitHub)
+    OTHER_JOB_ID=$(create_git_job second github)
+    add_repl "$JOB_ID" JOB_ID
+    add_repl "$OTHER_JOB_ID" OTHER_JOB_ID
+}
+
+# create_git_job creates a job named $1 with one notebook task, whose git source names the
+# provider $2, and prints its ID.
+create_git_job() {
+    $CLI jobs create --json '{"name": "'"$1"'", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "'"$2"'", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}' | jq -r .job_id
+}

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -262,6 +263,141 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 		Settings:        &request.NewSettings,
 	}
 	return Response{Body: ""}
+}
+
+// JobsUpdate updates a job's settings partially, as the Jobs API documents: each top-level
+// field of new_settings replaces the job's, except tasks and job_clusters, whose entries
+// replace the job's entry of the same task_key or job_cluster_key and are added otherwise.
+// fields_to_remove then drops top-level fields, and tasks/<task_key> and
+// job_clusters/<job_cluster_key> entries, the only nested fields it can remove.
+func (s *FakeWorkspace) JobsUpdate(req Request) Response {
+	var request struct {
+		JobId          int64                      `json:"job_id"`
+		NewSettings    map[string]json.RawMessage `json:"new_settings"`
+		FieldsToRemove []string                   `json:"fields_to_remove"`
+	}
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+	for _, field := range request.FieldsToRemove {
+		name, key, nested := strings.Cut(field, "/")
+		if nested && ((name != "tasks" && name != "job_clusters") || strings.Contains(key, "/")) {
+			return Response{
+				StatusCode: 400,
+				Body: map[string]string{
+					"error_code": "INVALID_PARAMETER_VALUE",
+					"message":    fmt.Sprintf("Removing nested field %s is not supported.", field),
+				},
+			}
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	job, ok := s.Jobs[request.JobId]
+	if !ok {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("Job %d does not exist.", request.JobId)},
+		}
+	}
+
+	settings, err := updateJobSettings(*job.Settings, request.NewSettings, request.FieldsToRemove)
+	if err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
+		}
+	}
+	if response := validateJobGitSource(settings.GitSource); response != nil {
+		return *response
+	}
+	if response := validateSparkPythonTasks(settings.Tasks); response != nil {
+		return *response
+	}
+	if response := validateJobRunAsAndTrigger(settings); response != nil {
+		return *response
+	}
+	if msg := s.applyJobClusterPolicies(&settings); msg != "" {
+		return Response{
+			StatusCode: 400,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    msg,
+			},
+		}
+	}
+	jobFixUps(&settings)
+
+	job.Settings = &settings
+	s.Jobs[request.JobId] = job
+	return Response{}
+}
+
+// updateJobSettings applies a jobs/update request to a copy of current, as JobsUpdate
+// describes.
+func updateJobSettings(current jobs.JobSettings, newSettings map[string]json.RawMessage, fieldsToRemove []string) (jobs.JobSettings, error) {
+	// The copy keeps the merge from writing into the stored job's slices.
+	var merged, entries jobs.JobSettings
+	if err := jsonConvert(current, &merged); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	if err := jsonConvert(newSettings, &entries); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	merged.Tasks = mergeByKey(merged.Tasks, entries.Tasks, func(task jobs.Task) string {
+		return task.TaskKey
+	})
+	merged.JobClusters = mergeByKey(merged.JobClusters, entries.JobClusters, func(cluster jobs.JobCluster) string {
+		return cluster.JobClusterKey
+	})
+	for _, field := range fieldsToRemove {
+		if key, ok := strings.CutPrefix(field, "tasks/"); ok {
+			merged.Tasks = slices.DeleteFunc(merged.Tasks, func(task jobs.Task) bool {
+				return task.TaskKey == key
+			})
+		} else if key, ok := strings.CutPrefix(field, "job_clusters/"); ok {
+			merged.JobClusters = slices.DeleteFunc(merged.JobClusters, func(cluster jobs.JobCluster) bool {
+				return cluster.JobClusterKey == key
+			})
+		}
+	}
+
+	// Each other top-level field that new_settings names replaces the job's whole.
+	var fields map[string]json.RawMessage
+	if err := jsonConvert(merged, &fields); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	for name, value := range newSettings {
+		if name != "tasks" && name != "job_clusters" {
+			fields[name] = value
+		}
+	}
+	for _, name := range fieldsToRemove {
+		delete(fields, name)
+	}
+	var settings jobs.JobSettings
+	if err := jsonConvert(fields, &settings); err != nil {
+		return jobs.JobSettings{}, err
+	}
+	return settings, nil
+}
+
+// mergeByKey replaces each entry of current whose key an update shares with that update,
+// and appends the other updates.
+func mergeByKey[T any](current, updates []T, key func(T) string) []T {
+	for _, update := range updates {
+		i := slices.IndexFunc(current, func(entry T) bool { return key(entry) == key(update) })
+		if i < 0 {
+			current = append(current, update)
+		} else {
+			current[i] = update
+		}
+	}
+	return current
 }
 
 func jobFixUps(jobSettings *jobs.JobSettings) {
@@ -560,6 +696,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 				},
 			}
 			tasks = append(tasks, taskRun)
+			s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
 
 			var logs string
 			var notebookResult *string
@@ -715,8 +852,10 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 	// waitForJobToStart polls the V2 per-task status.
 	var tasks []jobs.RunTask
 	for _, t := range request.Tasks {
+		taskRunId := nextID()
+		s.recordTaskRunNotebook(taskRunId, t.NotebookTask)
 		tasks = append(tasks, jobs.RunTask{
-			RunId:   nextID(),
+			RunId:   taskRunId,
 			TaskKey: t.TaskKey,
 			State: &jobs.RunState{
 				LifeCycleState: jobs.RunLifeCycleStateRunning,
@@ -1284,6 +1423,67 @@ func (s *FakeWorkspace) JobsGetRunOutput(req Request) Response {
 	}
 
 	return Response{Body: jobs.RunOutput{}}
+}
+
+// JobsExportRun exports the task run of a notebook task as one NOTEBOOK view named after
+// the notebook, for views_to_export CODE, the default, and ALL. It exports no content,
+// since the fake renders no notebook HTML, and no DASHBOARD view, since it keeps no
+// notebook dashboards. A job's run is not a task run, so it is not found, and the run of
+// another kind of task is rejected, since the Jobs API exports only notebook task runs.
+func (s *FakeWorkspace) JobsExportRun(req Request) Response {
+	query := req.URL.Query()
+	runId := query.Get("run_id")
+	runIdInt, err := strconv.ParseInt(runId, 10, 64)
+	if err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("Failed to parse run id: %s: %v", err, runId),
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	if !s.isTaskRun(runIdInt) {
+		return Response{StatusCode: 404}
+	}
+	notebookPath, ok := s.JobTaskRunNotebooks[runIdInt]
+	if !ok {
+		return Response{
+			StatusCode: 400,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "Only notebook task runs can be exported.",
+			},
+		}
+	}
+	var output jobs.ExportRunOutput
+	if jobs.ViewsToExport(query.Get("views_to_export")) != jobs.ViewsToExportDashboards {
+		output.Views = []jobs.ViewItem{{
+			Name: path.Base(notebookPath),
+			Type: jobs.ViewTypeNotebook,
+		}}
+	}
+	return Response{Body: output}
+}
+
+// isTaskRun reports whether runId is the run of a task of a stored run. Callers must hold
+// the workspace lock.
+func (s *FakeWorkspace) isTaskRun(runId int64) bool {
+	for _, run := range s.JobRuns {
+		if slices.ContainsFunc(run.Tasks, func(taskRun jobs.RunTask) bool { return taskRun.RunId == runId }) {
+			return true
+		}
+	}
+	return false
+}
+
+// recordTaskRunNotebook records the notebook that a task run of a notebook task runs in
+// JobTaskRunNotebooks, so a later change to its job doesn't change what the run exports.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) recordTaskRunNotebook(taskRunId int64, notebookTask *jobs.NotebookTask) {
+	if notebookTask != nil {
+		s.JobTaskRunNotebooks[taskRunId] = notebookTask.NotebookPath
+	}
 }
 
 func setSourceIfNotSet(job jobs.Job) jobs.Job {

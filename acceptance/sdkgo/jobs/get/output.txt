@@ -1,0 +1,112 @@
+
+=== without the argument, the name prompt lists the jobs but can't ask outside a terminal
+
+>>> musterr [CLI] jobs get
+Error: expected to have The canonical identifier of the job to retrieve information about
+
+=== get a job, with its ID as the argument
+
+>>> [CLI] jobs get [JOB_ID]
+{
+  "created_time": [UNIX_TIME_MILLIS][0],
+  "creator_user_name": "[USERNAME]",
+  "job_id": [JOB_ID],
+  "run_as_user_name": "[USERNAME]",
+  "settings": {
+    "email_notifications": {},
+    "git_source": {
+      "git_branch": "main",
+      "git_provider": "gitHub",
+      "git_url": "https://github.com/databricks/cli"
+    },
+    "name": "first",
+    "tasks": [
+      {
+        "email_notifications": {},
+        "notebook_task": {
+          "notebook_path": "notebooks/main",
+          "source": "GIT"
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "main",
+        "timeout_seconds": 0
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}
+
+=== with flags
+
+>>> [CLI] jobs get [OTHER_JOB_ID] --include-trigger-state --page-token 0
+{
+  "created_time": [UNIX_TIME_MILLIS][1],
+  "creator_user_name": "[USERNAME]",
+  "job_id": [OTHER_JOB_ID],
+  "run_as_user_name": "[USERNAME]",
+  "settings": {
+    "email_notifications": {},
+    "git_source": {
+      "git_branch": "main",
+      "git_provider": "github",
+      "git_url": "https://github.com/databricks/cli"
+    },
+    "name": "second",
+    "tasks": [
+      {
+        "email_notifications": {},
+        "notebook_task": {
+          "notebook_path": "notebooks/main",
+          "source": "GIT"
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "main",
+        "timeout_seconds": 0
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] jobs get 1
+Error: Job 1 does not exist.
+
+=== a job ID that isn't an integer
+
+>>> musterr [CLI] jobs get abc
+Error: invalid JOB_ID: abc
+
+=== Recorded requests
+
+>>> print_requests.py --get //jobs/list //jobs/get
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/list"
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/get",
+  "q": {
+    "job_id": "[JOB_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/get",
+  "q": {
+    "include_trigger_state": "true",
+    "job_id": "[OTHER_JOB_ID]",
+    "page_token": "0"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/get",
+  "q": {
+    "job_id": "1"
+  }
+}
