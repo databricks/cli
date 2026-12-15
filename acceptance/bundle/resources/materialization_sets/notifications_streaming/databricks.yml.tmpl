@@ -65,11 +65,11 @@ resources:
             table_name_prefix: saw_$UNIQUE_NAME
           streaming_mode:
             mode: STREAMING_MODE_TYPE_RTM
-          notifications:
-            on_failure:
-              email_addresses:
-                - oncall@example.com # STREAMING_NOTIFICATION
-            on_duration_warning:
-              threshold: 3600s
-              email_addresses:
-                - oncall@example.com # STREAMING_NOTIFICATION
+          notifications: # STREAMING_BLOCK
+            on_failure: # STREAMING_FIELD
+              email_addresses: # STREAMING_FIELD
+                - oncall@example.com # STREAMING_NOTIFICATION STREAMING_FIELD
+            on_duration_warning: # STREAMING_FIELD
+              threshold: 3600s # STREAMING_FIELD
+              email_addresses: # STREAMING_FIELD
+                - oncall@example.com # STREAMING_NOTIFICATION STREAMING_FIELD

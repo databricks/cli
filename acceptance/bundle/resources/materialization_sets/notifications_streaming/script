@@ -49,4 +49,31 @@ trace musterr $CLI feature-engineering create-materialization-set --json @out.re
 trace musterr $CLI feature-engineering update-materialization-set "$(read_id.py set1)" '*' --json @out.request.json 2>&1 | contains.py 'All batch materialized features in one request must specify the same notifications.'
 
 update_file.py databricks.yml 'streaming@example.com # STREAMING_NOTIFICATION' 'oncall@example.com # STREAMING_NOTIFICATION'
+
+title "Duplicate destination IDs are rejected before planning"
+DESTINATION_ID=7bf8787c-c06e-4817-9023-30561c01a158
+update_file.py databricks.yml '            on_failure: # STREAMING_FIELD' "            on_failure: # STREAMING_FIELD
+              destination_ids: [$DESTINATION_ID, $DESTINATION_ID] # STREAMING_FIELD"
+trace musterr $CLI bundle plan -o json
+
+title "The API rejects duplicate destination IDs on create and update"
+$CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | jq --arg id "$DESTINATION_ID" '{
+    materialized_features: [.materialized_features[] | {feature_name, online_store_config, streaming_mode, notifications}]
+} | .materialized_features |= map(
+    if .streaming_mode != null then .notifications.on_failure.destination_ids = [$id, $id] else . end
+)' > out.request.json
+trace musterr $CLI feature-engineering create-materialization-set --json @out.request.json 2>&1 | contains.py "Duplicate entries in notifications.on_failure.destination_ids: $DESTINATION_ID."
+trace musterr $CLI feature-engineering update-materialization-set "$(read_id.py set1)" '*' --json @out.request.json 2>&1 | contains.py "Duplicate entries in notifications.on_failure.destination_ids: $DESTINATION_ID."
+
+title "Empty streaming notifications are accepted alongside batch recipients"
+grep -v 'STREAMING_FIELD' databricks.yml > out.config.yml
+mv out.config.yml databricks.yml
+update_file.py databricks.yml 'notifications: # STREAMING_BLOCK' 'notifications: {} # STREAMING_BLOCK'
+trace $CLI bundle validate
+trace $CLI bundle plan -o json > out.plan.json
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
+$CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | jq '
+    .materialized_features |= map(if .streaming_mode != null then .notifications = {} else . end)
+' > out.request.json
+trace $CLI feature-engineering update-materialization-set "$(read_id.py set1)" '*' --json @out.request.json > LOG.empty-update
 rm -f out.plan.json out.request.json

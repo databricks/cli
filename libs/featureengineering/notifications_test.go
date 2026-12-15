@@ -61,6 +61,119 @@ func TestEmptyNotificationsMatchAbsentNotifications(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestStreamingEmptyNotificationsMatchAbsent(t *testing.T) {
+	const featureName = "main.ns.feature"
+	batch := ml.MaterializedFeature{
+		FeatureName: featureName,
+		Notifications: &ml.MaterializationNotifications{
+			OnFailure: &ml.MaterializationFailureNotification{EmailAddresses: []string{"oncall@example.com"}},
+		},
+	}
+	for _, test := range []struct {
+		name          string
+		notifications *ml.MaterializationNotifications
+	}{
+		{
+			name: "absent",
+		},
+		{
+			name:          "empty block",
+			notifications: &ml.MaterializationNotifications{},
+		},
+		{
+			name: "empty recipient lists",
+			notifications: &ml.MaterializationNotifications{
+				OnSuccess: &ml.MaterializationSuccessNotification{EmailAddresses: []string{}},
+				OnFailure: &ml.MaterializationFailureNotification{DestinationIds: []string{}},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := ValidateMaterializationSetNotifications([]ml.MaterializedFeature{
+				batch,
+				{FeatureName: featureName, StreamingMode: &ml.StreamingMode{}, Notifications: test.notifications},
+			})
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestEmptyStreamingNotificationsStillRequireBatch(t *testing.T) {
+	const featureName = "main.ns.feature"
+	_, err := ValidateMaterializationSetNotifications([]ml.MaterializedFeature{{
+		FeatureName: featureName, StreamingMode: &ml.StreamingMode{}, Notifications: &ml.MaterializationNotifications{},
+	}})
+	assert.EqualError(t, err, "Notifications are not supported for streaming materialization of feature '"+featureName+"'.")
+}
+
+func TestDurationWarningThresholdIsNotEmpty(t *testing.T) {
+	actual := normalizeNotifications(&ml.MaterializationNotifications{
+		OnDurationWarning: &ml.MaterializationDurationWarningNotification{Threshold: *duration.New(time.Hour)},
+	})
+	assert.NotEqual(t, normalizedNotifications{}, actual)
+}
+
+func TestDuplicateNotificationDestinations(t *testing.T) {
+	const featureName = "main.ns.feature"
+	const destination = "7bf8787c-c06e-4817-9023-30561c01a158"
+	for _, test := range []struct {
+		name          string
+		field         string
+		notifications *ml.MaterializationNotifications
+	}{
+		{
+			name:  "success",
+			field: "on_success",
+			notifications: &ml.MaterializationNotifications{
+				OnSuccess: &ml.MaterializationSuccessNotification{DestinationIds: []string{destination, destination}},
+			},
+		},
+		{
+			name:  "failure",
+			field: "on_failure",
+			notifications: &ml.MaterializationNotifications{
+				OnFailure: &ml.MaterializationFailureNotification{DestinationIds: []string{destination, destination}},
+			},
+		},
+		{
+			name:  "duration warning",
+			field: "on_duration_warning",
+			notifications: &ml.MaterializationNotifications{
+				OnDurationWarning: &ml.MaterializationDurationWarningNotification{
+					DestinationIds: []string{destination, destination},
+					Threshold:      *duration.New(time.Hour),
+				},
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			batch := ml.MaterializedFeature{FeatureName: featureName}
+			for _, streaming := range []bool{false, true} {
+				member := ml.MaterializedFeature{FeatureName: featureName, Notifications: test.notifications}
+				if streaming {
+					member.StreamingMode = &ml.StreamingMode{}
+				}
+				i, err := ValidateMaterializationSetNotifications([]ml.MaterializedFeature{batch, member})
+				assert.Equal(t, 1, i)
+				assert.EqualError(t, err, "Duplicate entries in notifications."+test.field+".destination_ids: "+destination+".")
+			}
+		})
+	}
+}
+
+func TestNotificationDestinationsMayRepeatAcrossTriggersAndMembers(t *testing.T) {
+	const destination = "7bf8787c-c06e-4817-9023-30561c01a158"
+	notifications := &ml.MaterializationNotifications{
+		OnSuccess: &ml.MaterializationSuccessNotification{DestinationIds: []string{destination}},
+		OnFailure: &ml.MaterializationFailureNotification{DestinationIds: []string{destination}},
+	}
+	_, err := ValidateMaterializationSetNotifications([]ml.MaterializedFeature{
+		{FeatureName: "main.ns.first", Notifications: notifications},
+		{FeatureName: "main.ns.second", Notifications: notifications},
+	})
+	require.NoError(t, err)
+}
+
 func TestNotificationSettingsMustAgree(t *testing.T) {
 	const featureName = "main.ns.feature"
 	const email = "oncall@example.com"

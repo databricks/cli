@@ -3,6 +3,7 @@ package featureengineering
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -26,15 +27,18 @@ func ValidateMaterializationSetNotifications(members []ml.MaterializedFeature) (
 			!batchFeatures[notificationFeatureName(member.FeatureName)] {
 			return i, fmt.Errorf("Notifications are not supported for streaming materialization of feature '%s'.", member.FeatureName) //nolint:staticcheck // ST1005: match the service's error message
 		}
+		if err := validateDuplicateDestinationIDs(member.Notifications); err != nil {
+			return i, err
+		}
 	}
 
 	var expected normalizedNotifications
 	haveExpected := false
 	for i, member := range members {
-		if member.StreamingMode != nil && member.Notifications == nil {
+		actual := normalizeNotifications(member.Notifications)
+		if member.StreamingMode != nil && reflect.DeepEqual(actual, normalizedNotifications{}) {
 			continue
 		}
-		actual := normalizeNotifications(member.Notifications)
 		if haveExpected && !reflect.DeepEqual(expected, actual) {
 			return i, errors.New("All batch materialized features in one request must specify the same notifications.") //nolint:staticcheck // ST1005: match the service's error message
 		}
@@ -51,6 +55,41 @@ func notificationFeatureName(name string) string {
 	return strings.ToLower(name)
 }
 
+func validateDuplicateDestinationIDs(value *ml.MaterializationNotifications) error {
+	if value == nil {
+		return nil
+	}
+	if trigger := value.OnSuccess; trigger != nil {
+		if err := duplicateDestinationIDs("on_success", trigger.DestinationIds); err != nil {
+			return err
+		}
+	}
+	if trigger := value.OnFailure; trigger != nil {
+		if err := duplicateDestinationIDs("on_failure", trigger.DestinationIds); err != nil {
+			return err
+		}
+	}
+	if trigger := value.OnDurationWarning; trigger != nil {
+		return duplicateDestinationIDs("on_duration_warning", trigger.DestinationIds)
+	}
+	return nil
+}
+
+func duplicateDestinationIDs(trigger string, destinations []string) error {
+	seen := map[string]bool{}
+	duplicates := map[string]bool{}
+	for _, destination := range destinations {
+		if seen[destination] {
+			duplicates[destination] = true
+		}
+		seen[destination] = true
+	}
+	if len(duplicates) == 0 {
+		return nil
+	}
+	return fmt.Errorf("Duplicate entries in notifications.%s.destination_ids: %s.", trigger, strings.Join(slices.Sorted(maps.Keys(duplicates)), ", ")) //nolint:staticcheck // ST1005: match the service's error message
+}
+
 type notificationRecipients struct {
 	emails       []string
 	destinations []string
@@ -59,6 +98,7 @@ type notificationRecipients struct {
 type normalizedNotifications struct {
 	success, failure, durationWarning notificationRecipients
 	threshold                         time.Duration
+	thresholdSet                      bool
 }
 
 func normalizeRecipients(emails, destinations []string) notificationRecipients {
@@ -83,6 +123,8 @@ func normalizeNotifications(value *ml.MaterializationNotifications) normalizedNo
 	if trigger := value.OnDurationWarning; trigger != nil {
 		result.durationWarning = normalizeRecipients(trigger.EmailAddresses, trigger.DestinationIds)
 		result.threshold = trigger.Threshold.AsDuration()
+		// The SDK always sends a threshold for a duration warning.
+		result.thresholdSet = true
 	}
 	return result
 }
