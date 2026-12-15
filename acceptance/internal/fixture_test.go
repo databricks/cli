@@ -15,7 +15,7 @@ import (
 )
 
 func newTestFixtures(t *testing.T, registry map[string]Fixture, env []string) *Fixtures {
-	f := NewFixtures(t.Context(), registry, t.TempDir(), t.TempDir(), env)
+	f := NewFixtures(registry, t.TempDir(), t.TempDir(), env)
 	t.Cleanup(func() { f.Close() })
 	return f
 }
@@ -36,7 +36,7 @@ func TestFixturesRunOncePerVaryValue(t *testing.T) {
 
 	outs := map[string]string{}
 	for _, env := range [][]string{{"V=a"}, {"V=b"}, {"V=a"}, {}} {
-		inst, err := f.Start("counted", env)
+		inst, err := f.Start(t.Context(), "counted", env)
 		require.NoError(t, err)
 		exports, err := inst.Wait(t.Context())
 		require.NoError(t, err)
@@ -59,7 +59,7 @@ func TestFixturesFailureOutputOnce(t *testing.T) {
 	}}
 	f := newTestFixtures(t, registry, os.Environ())
 
-	inst, err := f.Start("broken", []string{})
+	inst, err := f.Start(t.Context(), "broken", []string{})
 	require.NoError(t, err)
 	_, err1 := inst.Wait(t.Context())
 	_, err2 := inst.Wait(t.Context())
@@ -80,7 +80,7 @@ func TestFixturesPanic(t *testing.T) {
 	}}
 	f := newTestFixtures(t, registry, nil)
 
-	inst, err := f.Start("buggy", []string{})
+	inst, err := f.Start(t.Context(), "buggy", []string{})
 	require.NoError(t, err)
 	_, err = inst.Wait(t.Context())
 	assert.ErrorContains(t, err, "fixture buggy failed: panic: fixture bug")
@@ -88,7 +88,7 @@ func TestFixturesPanic(t *testing.T) {
 
 func TestFixturesUnknown(t *testing.T) {
 	f := newTestFixtures(t, map[string]Fixture{}, nil)
-	_, err := f.Start("missing", []string{})
+	_, err := f.Start(t.Context(), "missing", []string{})
 	assert.ErrorContains(t, err, `unknown fixture "missing"`)
 }
 
@@ -101,10 +101,10 @@ func TestFixturesBuildDirWithSameName(t *testing.T) {
 	buildDir := t.TempDir()
 	// A file with the fixture's name, as the harness before fixtures left it.
 	require.NoError(t, os.WriteFile(filepath.Join(buildDir, "selection"), []byte("binary"), 0o755))
-	f := NewFixtures(t.Context(), registry, t.TempDir(), buildDir, nil)
+	f := NewFixtures(registry, t.TempDir(), buildDir, nil)
 	defer f.Close()
 
-	inst, err := f.Start("selection", []string{})
+	inst, err := f.Start(t.Context(), "selection", []string{})
 	require.NoError(t, err)
 	_, err = inst.Wait(t.Context())
 	require.NoError(t, err)

@@ -386,7 +386,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// A fixture starts when the first test that needs it does, and runs in the background.
 	// Close runs after all the parallel tests. Created before the test server sandboxes
 	// HOME, see NewFixtures.
-	fixtures := internal.NewFixtures(t.Context(), allfixtures.All, cwd, buildDir, os.Environ())
+	fixtures := internal.NewFixtures(allfixtures.All, cwd, buildDir, os.Environ())
 	t.Cleanup(func() {
 		for _, line := range fixtures.Close() {
 			t.Log(line)
@@ -534,6 +534,25 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 		close(phase1Gate)
 	}
 
+	// The fixtures of acceptance/test.toml, such as the CLI, are needed by nearly every test.
+	// Waiting for them here makes a failure, such as a CLI that doesn't compile, fail the run
+	// once with its output, instead of every test with the output in a random one.
+	runCtx := t.Context()
+	if !OnlyOutTestToml && len(testDirs) > 0 {
+		rootConfig, _ := internal.LoadConfig(t, ".")
+		var instances []*internal.FixtureInstance
+		for _, name := range enabledFixtures(rootConfig) {
+			inst, err := fixtures.Start(runCtx, name, nil)
+			require.NoError(t, err)
+			instances = append(instances, inst)
+		}
+		for _, inst := range instances {
+			if _, err := inst.Wait(runCtx); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
 	for _, dir := range testDirs {
 		totalDirs += 1
 
@@ -609,7 +628,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 				if reason := subset.skipReason(dir, nil); reason != "" {
 					t.Skip(reason)
 				}
-				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL, fixtures)
+				runTest(t, dir, 0, coverDir, repls.Clone(), config, nil, envFilters, sandboxProxyURL, runCtx, fixtures)
 			} else {
 				matched := false
 				for ind, envset := range expanded {
@@ -627,7 +646,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 						if reason := subset.skipReason(dir, envset); reason != "" {
 							t.Skip(reason)
 						}
-						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL, fixtures)
+						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL, runCtx, fixtures)
 					})
 				}
 				if selectChanged && !matched {
@@ -819,6 +838,7 @@ func runTest(t *testing.T,
 	customEnv []string,
 	envFilters []string,
 	sharedProxyURL string,
+	runCtx context.Context,
 	fixtures *internal.Fixtures,
 ) {
 	// Check env filters early, before creating any resources like directories on the file system.
@@ -841,7 +861,7 @@ func runTest(t *testing.T,
 	// All are started before waiting for any, so that they run at the same time.
 	var instances []*internal.FixtureInstance
 	for _, name := range enabledFixtures(config) {
-		inst, err := fixtures.Start(name, testEnv)
+		inst, err := fixtures.Start(runCtx, name, testEnv)
 		require.NoError(t, err)
 		instances = append(instances, inst)
 	}
@@ -1053,14 +1073,19 @@ func runTest(t *testing.T,
 		cmd.Env = append(cmd.Env, retry.IntervalMsVariable+"=100")
 	}
 
-	// Before the test's Env, so that the test can override an export or refer to it.
+	// Before the test's Env, so that the test can override an export or refer to it. Set in
+	// place: a test's Env sees only the first value of a variable, as in Env.PATH = "/x:$PATH".
 	var fixturePath []string
 	for _, exports := range fixtureExports {
-		cmd.Env = append(cmd.Env, exports.Env...)
+		for _, kv := range exports.Env {
+			key, value, _ := strings.Cut(kv, "=")
+			cmd.Env = setEnvVar(cmd.Env, key, value)
+		}
 		fixturePath = append(fixturePath, exports.Path...)
 	}
 	if len(fixturePath) > 0 {
-		cmd.Env = append(cmd.Env, "PATH="+strings.Join(append(fixturePath, os.Getenv("PATH")), string(os.PathListSeparator)))
+		harnessPath, _ := getEnvVar(cmd.Env, "PATH")
+		cmd.Env = setEnvVar(cmd.Env, "PATH", strings.Join(append(fixturePath, harnessPath), string(os.PathListSeparator)))
 	}
 
 	for _, kv := range testEnv {
@@ -1260,6 +1285,37 @@ func hasKey(env []string, key string) bool {
 		}
 	}
 	return false
+}
+
+// envVarIndex returns the index of the first entry for key in env, or -1. Names are
+// case-insensitive on Windows, where PATH is usually spelled Path.
+func envVarIndex(env []string, key string) int {
+	for i, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		if name == key || (runtime.GOOS == "windows" && strings.EqualFold(name, key)) {
+			return i
+		}
+	}
+	return -1
+}
+
+// getEnvVar returns the value of the first entry for key in env.
+func getEnvVar(env []string, key string) (string, bool) {
+	i := envVarIndex(env, key)
+	if i < 0 {
+		return "", false
+	}
+	_, value, _ := strings.Cut(env[i], "=")
+	return value, true
+}
+
+// setEnvVar sets key to value in env, replacing the first entry for key, or adding one.
+func setEnvVar(env []string, key, value string) []string {
+	if i := envVarIndex(env, key); i >= 0 {
+		env[i] = key + "=" + value
+		return env
+	}
+	return append(env, key+"="+value)
 }
 
 func addEnvVar(t *testing.T, env []string, repls *testdiff.ReplacementsContext, key, value string, envRepl map[string]bool, defaultRepl bool) []string {

@@ -36,7 +36,7 @@ Each principle gives its rule, its bound, a check that would falsify it, and the
 
 Any change behind `cmdio.IsPromptSupported`, `cmdio.IsPagerSupported`, `cmdio.SupportsColor`, or a bubbletea or huh program needs a terminal test. That covers pickers, prompts, spinners, pagers, Ctrl-C handling and resize. An acceptance test with piped stdout takes the non-interactive path and never runs that code.
 
-Place the test beside the feature it covers, in the acceptance directory that owns the command. A test is a quoted heredoc, so the tape reaches ptytest unexpanded:
+Place the test beside the feature it covers, in the acceptance directory that owns the command, and set `Fixtures.ptytest = true` in its `test.toml` (or a parent's), which builds ptytest and puts it on `PATH`. A test is a quoted heredoc, so the tape reaches ptytest unexpanded:
 
 ```bash
 # The scope labels hold full paths, so the terminal is wider than the default to

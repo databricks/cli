@@ -158,12 +158,11 @@ type Fixtures struct {
 	buildDir string
 	env      []string
 
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	wg sync.WaitGroup
 
 	mu        sync.Mutex
 	instances map[string]*FixtureInstance
+	cancels   []context.CancelFunc
 }
 
 // FixtureInstance is one run of a fixture, for one combination of its Vary values.
@@ -182,15 +181,12 @@ type FixtureInstance struct {
 // The fixtures run with env, not with the environment of the process at the time they
 // start: by then the harness has pointed HOME at a sandbox, which has no Go or uv cache,
 // and the in-process CLI changes the process environment while it runs a command.
-func NewFixtures(ctx context.Context, registry map[string]Fixture, testRoot, buildDir string, env []string) *Fixtures {
-	ctx, cancel := context.WithCancel(ctx)
+func NewFixtures(registry map[string]Fixture, testRoot, buildDir string, env []string) *Fixtures {
 	return &Fixtures{
 		registry:  registry,
 		testRoot:  testRoot,
 		buildDir:  buildDir,
 		env:       env,
-		ctx:       ctx,
-		cancel:    cancel,
 		instances: map[string]*FixtureInstance{},
 	}
 }
@@ -198,7 +194,11 @@ func NewFixtures(ctx context.Context, registry map[string]Fixture, testRoot, bui
 // Close cancels the fixtures still running, which no test waits for any more (a test timed
 // out), and waits for them to exit. It returns a summary line per fixture run.
 func (f *Fixtures) Close() []string {
-	f.cancel()
+	f.mu.Lock()
+	for _, cancel := range f.cancels {
+		cancel()
+	}
+	f.mu.Unlock()
 	f.wg.Wait()
 
 	f.mu.Lock()
@@ -216,8 +216,9 @@ func (f *Fixtures) Close() []string {
 }
 
 // Start starts the fixture name for a test whose environment is testEnv (KEY=VALUE pairs
-// from its Env and EnvMatrix), unless that instance was already started.
-func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error) {
+// from its Env and EnvMatrix), unless that instance was already started. ctx is the context
+// of the whole run, not of the test: the fixture keeps running for the tests that start later.
+func (f *Fixtures) Start(ctx context.Context, name string, testEnv []string) (*FixtureInstance, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -251,11 +252,13 @@ func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error
 	}
 	inst := &FixtureInstance{name: key, done: make(chan struct{})}
 	f.instances[key] = inst
+	ctx, cancel := context.WithCancel(ctx)
+	f.cancels = append(f.cancels, cancel)
 	f.wg.Go(func() {
 		defer close(inst.done)
 		start := time.Now()
 		fx := &FixtureContext{TestRoot: f.testRoot, CacheDir: cacheDir, Env: append(slices.Clone(f.env), varyEnv...)}
-		inst.exports, inst.output, inst.err = runFixture(f.ctx, fixture, fx)
+		inst.exports, inst.output, inst.err = runFixture(ctx, fixture, fx)
 		inst.elapsed = time.Since(start)
 	})
 	return inst, nil

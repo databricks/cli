@@ -36,5 +36,13 @@ func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExpo
 	if err := os.Rename(wheels[0], path); err != nil {
 		return internal.FixtureExports{}, err
 	}
+	// Wheels of earlier versions stay behind after a version change; the tests get the
+	// exact path, so this only keeps the cache from growing.
+	old, _ := filepath.Glob(filepath.Join(fx.CacheDir, "databricks_bundles-*.whl"))
+	for _, p := range old {
+		if p != path {
+			_ = os.Remove(p)
+		}
+	}
 	return internal.FixtureExports{Env: []string{"DATABRICKS_BUNDLES_WHEEL=" + path}}, nil
 }
