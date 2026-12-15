@@ -7,8 +7,9 @@ Use Python with [Declarative Automation Bundles](https://docs.databricks.com/aws
 
 Start with [Bundle configuration in Python](https://docs.databricks.com/aws/en/dev-tools/bundles/python).
 
-See the [Python API reference and guides](https://databricks.github.io/cli/python/)
-for resource examples and bundle customization.
+See the [Python API reference](https://databricks.github.io/cli/python/).
+The redesigned reference and guides are published separately as a
+[documentation preview](https://databricks.github.io/cli/python-preview/).
 
 ## Getting started
 

@@ -1,10 +1,7 @@
 name: release-pydabs-docs
 
-# Rebuild the PyDABs Python reference docs after every release and publish the
-# HTML to the `gh-pages` branch (served at https://databricks.github.io/cli/python/).
-# The docs are NOT kept on main — `gh-pages` is their published home, and until
-# now it was refreshed by hand. The generated `.rst` pages live on main; this
-# workflow just runs the Sphinx build and copies the output onto `gh-pages`.
+# Publish the redesigned PyDABs docs to /cli/python-preview/ after every release.
+# Keep the existing /cli/python/ site unchanged until an explicit cutover.
 
 on:
   push:
@@ -74,18 +71,17 @@ jobs:
       - name: Build the PyDABs docs
         run: go tool -modfile=tools/task/go.mod task pydabs-docs
 
-      # gh-pages holds the Sphinx output under python/; replace it wholesale so a
-      # dropped resource loses its page. Only python/ is touched — the top-level
-      # .nojekyll, index.html, and experimental/ are left as-is.
+      # Replace only the preview so deleted pages do not linger. Preserve python/
+      # and every other published path on gh-pages.
       - name: Copy built docs into the gh-pages worktree
         run: |
-          rm -rf "$RUNNER_TEMP/ghpages/python"
-          mkdir -p "$RUNNER_TEMP/ghpages/python"
-          cp -R python/docs/_output/. "$RUNNER_TEMP/ghpages/python/"
+          rm -rf "$RUNNER_TEMP/ghpages/python-preview"
+          mkdir -p "$RUNNER_TEMP/ghpages/python-preview"
+          cp -R python/docs/_output/. "$RUNNER_TEMP/ghpages/python-preview/"
 
       - name: Stage regenerated docs on gh-pages
         working-directory: ${{ runner.temp }}/ghpages
-        run: git add -A python
+        run: git add -A python-preview
 
       - name: Commit and push to gh-pages
         working-directory: ${{ runner.temp }}/ghpages
@@ -98,5 +94,5 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update PyDABs reference docs for ${TAG}"
+          git commit -m "Update PyDABs documentation preview for ${TAG}"
           git push origin HEAD:gh-pages

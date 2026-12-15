@@ -41,6 +41,21 @@ class references are checked by the normal nitpicky HTML build.
 The shared `conf.py` enables nitpicky reference checks for both local and hosted
 builds, not only the task command line.
 
+## GitHub Pages publishing
+
+The existing documentation remains at `https://databricks.github.io/cli/python/`.
+The redesigned site is published separately at
+`https://databricks.github.io/cli/python-preview/` by `release-pydabs-docs.yml`.
+The workflow builds `main` on release tags or an authorized manual dispatch, and
+updates only `gh-pages/python-preview/`. It leaves `gh-pages/python/` and all
+other published paths unchanged. The preview URL becomes available after the
+first successful publication and GitHub Pages deployment following this change.
+Merging the PR alone does not publish the preview.
+
+Keep the current site at `/cli/python/` until an explicit cutover is approved.
+A future cutover must establish redirects and a rollback window before replacing
+that site or changing its published entry points.
+
 ## Read the Docs deployment
 
 `.readthedocs.yaml` at the repository root uses the
@@ -78,13 +93,11 @@ committing YAML does not create a hosted project or webhook:
 4. Check the home page, both guides, resource reference, search, nested-page
    assets and keyboard/mobile navigation at the actual RTD URL. Compare
    against the CI artifact from the same commit before changing public links.
-5. Only after approval and successful hosted validation, point the package README
-   and other published entry points at the RTD hostname. Keep the existing
-   GitHub Pages publisher and old resource URLs available until a separate
-   migration establishes redirects and a rollback window.
+5. Only after approval and successful hosted validation, point the preview's
+   published entry points at the RTD hostname. Keep both GitHub Pages sites
+   available until a separate migration establishes redirects and a rollback
+   window. Activating RTD does not authorize replacing `/cli/python/`.
 
-Until activation, `release-pydabs-docs.yml` remains the production publisher at
-`https://databricks.github.io/cli/python/`. It builds `main` on release tags or an
-authorized manual dispatch. This change does not trigger a live publication or
-disable that workflow. If RTD activation or cutover fails, keep the existing
-entry point and publisher; the site is not tied to a particular hostname.
+Read the Docs activation is optional for the GitHub Pages preview. If activation
+fails, the existing documentation and the separately published Pages preview
+remain available at their respective URLs.
