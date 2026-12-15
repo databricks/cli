@@ -58,12 +58,12 @@ Error: command cannot be used with air ssh: the run starts no command, and you r
 === a session needs a config file or a run ID
 
 >>> [CLI] air ssh
-Error: pass -f FILE to start a session, or --run RUN_ID to reconnect to one, but not both
+Error: pass either -f FILE to start a session or --run RUN_ID to reconnect to one
 
 === --run rejects a flag that shapes a new run, and an ID that is no run
 
 >>> [CLI] air ssh --run 42 -f valid.yaml
-Error: pass -f FILE to start a session, or --run RUN_ID to reconnect to one, but not both
+Error: pass either -f FILE to start a session or --run RUN_ID to reconnect to one
 
 >>> [CLI] air ssh --run 0
 Warning: air ssh is experimental and may change or be removed without notice.

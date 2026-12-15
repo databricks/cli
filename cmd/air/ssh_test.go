@@ -746,7 +746,6 @@ func TestSSHSubmitErrorExplainsInteractiveSessionsOff(t *testing.T) {
 	})
 }
 
-
 // stagedRunDir is where the launcher stages a run's files: command.sh, and for an air ssh run
 // env_vars.json beside it.
 const stagedRunDir = "/Workspace/Users/me@example.com/.air/cli_launch/exp/run_1"
@@ -940,6 +939,7 @@ func TestReconnectRunAttachesWithTheRunsSession(t *testing.T) {
 	assert.EqualError(t, err, "no session")
 	assert.Equal(t, "air-ssh-0123456789abcdef", got.Session)
 	assert.Equal(t, "0.290.0", got.Version)
+	assert.True(t, got.Reconnect)
 	assert.Equal(t, "vscode", got.IDE)
 	// A failed reconnect leaves the run up for the next one.
 	assert.Empty(t, canceled)
@@ -992,6 +992,40 @@ func TestReconnectRunGivesTheCommandsWhenItCannotReconnect(t *testing.T) {
 		"Stop the session: databricks air cancel 42 -p staging\n"+
 		"Then start a new one, which gets a new key pair: databricks air ssh -f FILE -p staging")
 	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
+}
+
+// A refused reconnect to a run that is over removes this machine's copy of the session's files,
+// and runs the cleanup that deletes the session's scope.
+func TestReconnectRunToARunThatIsOverCleansUp(t *testing.T) {
+	ended := sshRunOf("me@example.com", jobs.RunLifeCycleStateTerminated)
+	ended.State.ResultState = jobs.RunResultStateCanceled
+	w := reconnectServer(t, ended, stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), nil)
+	var deleted []string
+	cleanedUp := false
+	tunnel := SSHTunnel{
+		DeleteLocal:  func(_ context.Context, session string) { deleted = append(deleted, session) },
+		CleanupEnded: func(context.Context, *databricks.WorkspaceClient, time.Duration) { cleanedUp = true },
+	}
+
+	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{Timeout: time.Hour})
+
+	assert.ErrorContains(t, err, "cannot reconnect: run 42 ended (CANCELED)")
+	assert.Equal(t, []string{"air-ssh-0123456789abcdef"}, deleted)
+	assert.True(t, cleanedUp)
+}
+
+// A Ctrl-C while the run is being read reports the interrupt, as the later steps do.
+func TestReconnectRunInterruptedWhileReadingTheRun(t *testing.T) {
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), nil, nil)
+	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+	cancel()
+
+	err := reconnectRun(ctx, w, SSHTunnel{}, 42, SSHServer{})
+
+	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
 }
 
 func TestReconnectRunPrintsNoHintsWhenItNeverConnected(t *testing.T) {

@@ -184,9 +184,12 @@ type ClientOptions struct {
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
 	// The CLI version the external server runs, which names its metadata folder. Empty means this
-	// CLI's version. A reconnect's server runs the version that submitted it, so it sets this, and
-	// setting it marks the attach as a reconnect in telemetry (see isReconnectAttach).
+	// CLI's version. A reconnect's server runs the version that submitted it, so it sets this.
 	ServerVersion string
+	// The external server was started by an earlier session, which stored the key pair the server
+	// authorized: Run reads that scope and pair and creates neither, and telemetry counts the
+	// attach as a reconnect. A first session leaves it unset and adopts the scope it just created.
+	Reconnect bool
 	// In proxy mode, the time until which startup steps that fail because the network is
 	// unreachable are retried. Zero disables the retries. Not part of the ProxyCommand.
 	StartupDeadline time.Time
@@ -572,10 +575,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var serverPort int
 	var clusterID string
 
-	version := build.GetInfo().Version
-	if opts.ServerVersion != "" {
-		version = opts.ServerVersion
-	}
+	version := serverVersion(opts)
 
 	if opts.ServerMetadata == "" {
 		// An external server's caller uploaded the binaries before it started the server.
@@ -2061,17 +2061,25 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 }
 
 // isReconnectAttach reports whether Run attaches to a server a session already started, rather
-// than starting the first one. A proxy reconnect passes the server's metadata; an air ssh --run
-// reconnect passes the CLI version its run's server runs, which a first session never sets.
+// than starting the first one: a proxy reconnect passes the server's metadata, and an air ssh
+// --run reconnect sets Reconnect.
 func isReconnectAttach(opts ClientOptions) bool {
-	return opts.ServerMetadata != "" || opts.ServerVersion != ""
+	return opts.ServerMetadata != "" || opts.Reconnect
 }
 
 // reattachesExternalServer reports whether Run reconnects to a server a caller's earlier session
-// started, as `air ssh --run` does. A first session sets no ServerVersion: its caller just created
-// the scope and key, which Run adopts as `ssh connect` does.
+// started, as `air ssh --run` does, and so reads that session's scope and key pair.
 func reattachesExternalServer(opts ClientOptions) bool {
-	return opts.ExternalServerCheck != nil && opts.ServerVersion != ""
+	return opts.ExternalServerCheck != nil && opts.Reconnect
+}
+
+// serverVersion is the CLI version whose folder holds the server's metadata: the one the external
+// server runs, which for a reconnect can differ from this CLI's.
+func serverVersion(opts ClientOptions) string {
+	if opts.ServerVersion != "" {
+		return opts.ServerVersion
+	}
+	return build.GetInfo().Version
 }
 
 // connectOutcome is the observed result of a connection attempt, collected by Run for telemetry.

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
@@ -1062,8 +1063,14 @@ func TestIsReconnectAttach(t *testing.T) {
 		},
 		{
 			name: "air ssh --run reconnect",
-			opts: ClientOptions{ServerVersion: "1.31.0"},
+			opts: ClientOptions{Reconnect: true, ServerVersion: "1.31.0"},
 			want: true,
+		},
+		{
+			// The version only names the metadata folder; a first session that sets it is still a
+			// first session.
+			name: "first session with an explicit server version",
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }, ServerVersion: "1.31.0"},
 		},
 		{
 			name: "proxy reconnect with metadata",
@@ -1828,4 +1835,11 @@ func TestTunnelOpenedWriterPassesNothingWhenItCantRecord(t *testing.T) {
 
 	require.ErrorContains(t, err, "failed to record that the tunnel opened")
 	assert.Empty(t, out.String())
+}
+
+// A reconnect looks up the server's metadata under the version its server runs, which can differ
+// from this CLI's when the session was started by another CLI version.
+func TestServerVersion(t *testing.T) {
+	assert.Equal(t, "0.290.0", serverVersion(ClientOptions{ServerVersion: "0.290.0"}))
+	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
 }

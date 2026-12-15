@@ -49,6 +49,8 @@ type AttachOptions struct {
 	// The CLI version a server already running under ConnectionName runs. Empty means this CLI's
 	// version. See client.ClientOptions.
 	ServerVersion string
+	// The server was started by an earlier session: see client.ClientOptions.Reconnect.
+	Reconnect bool
 }
 
 // CheckAttach runs `ssh connect`'s pre-compute checks, so a session that can't work fails early.
@@ -154,6 +156,7 @@ func attachOptions(profile string, a AttachOptions) (client.ClientOptions, error
 		ExternalServerCheck:   a.Check,
 		ExternalServerTimeout: a.Timeout,
 		ServerVersion:         a.ServerVersion,
+		Reconnect:             a.Reconnect,
 		ShutdownDelay:         defaultShutdownDelay,
 		MaxClients:            defaultMaxClients,
 		HandoverTimeout:       defaultHandoverTimeout,

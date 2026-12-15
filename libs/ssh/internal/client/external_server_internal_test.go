@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -154,6 +155,7 @@ func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
 		SSHKeysDir:            keysDir,
 		// A reconnect: its server already runs, with the keys its session stored.
 		ServerVersion: "0.290.0",
+		Reconnect:     true,
 	}
 
 	err := Run(ctx, m.WorkspaceClient, opts)
