@@ -33,6 +33,8 @@ func applyRecord(s *consent.State, version string, attempts int, id string, now 
 	if attempts == 0 {
 		s.Installing = false
 		s.PluginAgents = nil
+		s.InstallAgents = nil
+		s.InstallSkills = nil
 		s.InstallStateDigest = ""
 		s.LastAttempt = time.Time{}
 		s.LastRun = now.UTC()
@@ -63,13 +65,14 @@ func applyGateFailure(s *consent.State, version, id string, now time.Time) {
 }
 
 // applyUnfinished settles version at now as applyRecord does with attempts 0,
-// but keeps State.Installing, State.PluginAgents and State.InstallStateDigest:
-// the first install was refused the skills, so an agent did not get its
-// tools, and a later run finishes the install.
+// but keeps State.Installing, State.PluginAgents, State.InstallAgents,
+// State.InstallSkills, and State.InstallStateDigest: the first install was
+// refused the skills, so an agent did not get its tools, and a later run
+// finishes the install.
 func applyUnfinished(s *consent.State, version, id string, now time.Time) {
-	installing, pluginAgents, digest := s.Installing, s.PluginAgents, s.InstallStateDigest
+	installing, pluginAgents, installAgents, installSkills, digest := s.Installing, s.PluginAgents, s.InstallAgents, s.InstallSkills, s.InstallStateDigest
 	applyRecord(s, version, 0, id, now)
-	s.Installing, s.PluginAgents, s.InstallStateDigest = installing, pluginAgents, digest
+	s.Installing, s.PluginAgents, s.InstallAgents, s.InstallSkills, s.InstallStateDigest = installing, pluginAgents, installAgents, installSkills, digest
 }
 
 // settleState stores the settled cycle of a run for version (see

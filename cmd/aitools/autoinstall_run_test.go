@@ -675,8 +675,8 @@ func TestAutoInstallAfterAYesInstallsThePlugin(t *testing.T) {
 }
 
 // A global `databricks aitools install` stores the consent when it starts, so
-// one that fails is consent too: when it installed nothing, the next command
-// installs the tools.
+// one that fails is consent too, and records the install in progress: the
+// next command installs the tools.
 func TestAutoInstallInstallsAfterAFailedInstallCommand(t *testing.T) {
 	home := setupAutoInstallHome(t, `{"id": "treatment-machine"}`)
 	skillsURL := os.Getenv("DATABRICKS_SKILLS_BASE_URL")
@@ -689,7 +689,7 @@ func TestAutoInstallInstallsAfterAFailedInstallCommand(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
 	state, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, consent.State{Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{Consented: true, Installing: true, ID: "treatment-machine"}, state)
 
 	t.Setenv("DATABRICKS_SKILLS_BASE_URL", skillsURL)
 	outcomes, state := runAutoInstallAt(t, time.Second)
@@ -697,6 +697,80 @@ func TestAutoInstallInstallsAfterAFailedInstallCommand(t *testing.T) {
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(time.Second), Consented: true, ID: "treatment-machine"}, state)
+}
+
+// A global `databricks aitools install` that stopped partway, because the
+// skills of Cursor, which it named, could not be written, stays in progress:
+// the next command finishes it, and Cursor gets the skill.
+func TestAutoInstallFinishesAnInstallCommandThatFailedPartway(t *testing.T) {
+	home := setupAutoInstallHome(t, `{"id": "treatment-machine"}`)
+	// OpenCode's directories differ by platform (APPDATA on Windows).
+	opencode := agents.ByName(agents.NameOpenCode)
+	openCodeDir, err := opencode.ConfigDir(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(openCodeDir, 0o755))
+	openCodeSkills, err := opencode.SkillsDir(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".cursor", "skills"), nil, 0o644))
+
+	ctx, err := runInstall(t, cmdio.MockDiscard(t.Context()), "--scope=global", "--skills-only", "--agents=cursor,opencode")
+
+	require.Error(t, err)
+	assert.FileExists(t, filepath.Join(openCodeSkills, "databricks-test", "SKILL.md"))
+	state, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.True(t, state.Installing, "the install is in progress")
+	assert.NotEmpty(t, state.InstallStateDigest, "the install state it saved is its own")
+
+	require.NoError(t, os.Remove(filepath.Join(home, ".cursor", "skills")))
+	outcomes, state := runAutoInstallAt(t, time.Second)
+
+	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(time.Second), Consented: true, ID: "treatment-machine"}, state)
+}
+
+// What Ctrl+C leaves of a global install, `databricks aitools install` or the
+// skills install of `databricks apps init`, is the record of an install in
+// progress: the next command finishes it.
+func TestAutoInstallFinishesAGlobalInstallKilledPartway(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		install func(ctx context.Context) error
+	}{
+		{name: "aitools install", install: func(ctx context.Context) error {
+			_, err := runInstall(t, ctx, "--scope=global", "--skills-only")
+			return err
+		}},
+		{name: "apps init", install: installer.InstallAfterAppsInitYes},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := setupAutoInstallHome(t, `{"id": "treatment-machine"}`)
+			src := serveTwoSkills(t)
+			ctx, cancel := context.WithCancel(telemetry.WithNewLogger(cmdio.MockDiscard(t.Context())))
+			defer cancel()
+			// What is on disk while databricks-b downloads is what Ctrl+C
+			// leaves: it ends the CLI.
+			var killed consent.State
+			src.onStall = func() {
+				var err error
+				killed, err = consent.Load(ctx)
+				assert.NoError(t, err)
+				cancel()
+			}
+
+			_ = tc.install(ctx)
+			require.True(t, killed.Installing, "the install is in progress while it runs")
+			require.NoError(t, consent.UpdateState(t.Context(), func(s *consent.State) { *s = killed }))
+
+			src.stalled.Store(false)
+			outcomes, _ := runAutoInstallAt(t, time.Second)
+
+			assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+			assert.Equal(t, map[string]string{"databricks-a": "1.0.0", "databricks-b": "1.0.0"}, recordedSkills(t, home))
+			assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-b", "SKILL.md"))
+		})
+	}
 }
 
 // The install after a yes at login is no run of auto-install: one that failed

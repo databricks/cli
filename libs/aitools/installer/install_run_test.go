@@ -127,9 +127,9 @@ func TestInstallerRunNeedsACallerAndAScope(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// A first install is recorded as in progress while it runs, and until every
-// planned agent got its tools, so that the auto-updater finishes one that
-// failed.
+// A global install on a machine without a global installation is recorded as
+// in progress while it runs, and until every planned agent got its tools, so
+// that the auto-updater finishes one that failed.
 func TestInstallerRunRecordsAFirstInstall(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
@@ -143,15 +143,19 @@ func TestInstallerRunRecordsAFirstInstall(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := installerTestContext(t)
-			dir, err := GlobalSkillsDir(ctx)
-			require.NoError(t, err)
 			var during consent.State
-			res, err := GlobalPlan{Dir: dir, Plan: skillsPlan()}.FirstInstaller(CallerAuthLogin, fakeSkillsInstall(func(ctx context.Context) error {
-				var err error
-				during, err = consent.Load(ctx)
-				require.NoError(t, err)
-				return tc.installErr
-			})).Run(ctx)
+			res, err := Installer{
+				Plan:    skillsPlan(),
+				Options: InstallOptions{Scope: ScopeGlobal},
+				Caller:  CallerAppsInit,
+				Quiet:   true,
+				Deps: fakeSkillsInstall(func(ctx context.Context) error {
+					var err error
+					during, err = consent.Load(ctx)
+					require.NoError(t, err)
+					return tc.installErr
+				}),
+			}.Run(ctx)
 			assert.Equal(t, tc.installErr != nil, err != nil, "Run() = %v", err)
 
 			assert.True(t, during.Installing, "recorded as in progress while it runs")
@@ -163,40 +167,52 @@ func TestInstallerRunRecordsAFirstInstall(t *testing.T) {
 	}
 }
 
-// A first install that cannot record itself in progress installs nothing and
-// logs no install event: a later run could not tell the skills it left from
-// the user's own.
-func TestInstallerRunInstallsNothingWhenAFirstInstallCannotBeRecorded(t *testing.T) {
+// A first install whose record cannot be written still installs: it runs
+// unrecorded, and logs its install event.
+func TestInstallerRunInstallsUnrecordedWhenTheStateCannotBeWritten(t *testing.T) {
 	ctx := installerTestContext(t)
 	home, err := env.UserHomeDir(ctx)
 	require.NoError(t, err)
-	// A directory where the lock of the state belongs: no state can be written.
+	// A directory where the lock of the state belongs: no state can be read
+	// or written.
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".databricks", "aitools", "auto-install.json.lock"), 0o755))
-	dir, err := GlobalSkillsDir(ctx)
-	require.NoError(t, err)
-
-	res, err := GlobalPlan{Dir: dir, Plan: skillsPlan()}.FirstInstaller(CallerAuthLogin, fakeSkillsInstall(func(context.Context) error {
-		t.Error("installed without recording the install")
-		return nil
-	})).Run(ctx)
-
-	assert.Error(t, err)
-	assert.Empty(t, res.Outcomes)
-	// No install event is logged; the login question still logs its consent event.
-	for _, ev := range telemetry.BufferedEvents(ctx) {
-		assert.Nil(t, ev.AitoolsInstallEvent)
-	}
-}
-
-// An install that GlobalPlan.FirstInstaller did not make records no first
-// install.
-func TestInstallerRunRecordsNoFirstInstallOfTheInstallCommand(t *testing.T) {
-	ctx := installerTestContext(t)
+	installed := false
 
 	res, err := Installer{
 		Plan:    skillsPlan(),
 		Options: InstallOptions{Scope: ScopeGlobal},
-		Caller:  CallerInstallCommand,
+		Caller:  CallerAuthLogin,
+		Quiet:   true,
+		Deps: fakeSkillsInstall(func(context.Context) error {
+			installed = true
+			return nil
+		}),
+	}.Run(ctx)
+
+	require.NoError(t, err)
+	assert.True(t, installed)
+	assert.False(t, res.Unfinished)
+	var installEvents int
+	for _, e := range telemetry.BufferedEvents(ctx) {
+		if e.AitoolsInstallEvent != nil {
+			installEvents++
+		}
+	}
+	assert.Equal(t, 1, installEvents)
+}
+
+// A global install on a machine with a global installation records no first
+// install.
+func TestInstallerRunRecordsNoFirstInstallOverAnInstallation(t *testing.T) {
+	ctx := installerTestContext(t)
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, SaveState(dir, &InstallState{SchemaVersion: CurrentSchemaVersion, Skills: map[string]string{"databricks-sql": "0.1.0"}}))
+
+	res, err := Installer{
+		Plan:    skillsPlan(),
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Caller:  CallerAppsInit,
 		Quiet:   true,
 		Deps:    fakeSkillsInstall(func(context.Context) error { return errors.New("disk full") }),
 	}.Run(ctx)
@@ -388,4 +404,113 @@ func TestInstallerRunSkipsConsentForSkipOnlyInstallCommandPlan(t *testing.T) {
 	for _, ev := range telemetry.BufferedEvents(ctx) {
 		assert.Nil(t, ev.AitoolsConsentEvent)
 	}
+}
+
+// A refusal when another agent only kept a plugin it already had (OutcomeKept)
+// and nothing was newly installed or saved clears Installing, so a later CLI
+// version does not mistake user-placed skills for an unfinished install.
+func TestInstallerRunRefusalWithOnlyKeptPluginClearsInstalling(t *testing.T) {
+	ctx := installerTestContext(t)
+	claude := agents.ByName(agents.NameClaudeCode)
+	cursor := agents.ByName(agents.NameCursor)
+	plan := []AgentPlanItem{
+		{
+			Agent:             claude,
+			Delivery:          DeliverySkip,
+			Reason:            "already has the databricks plugin",
+			SkipErrorCategory: protos.AitoolsErrorCategoryUncategorized,
+			PluginRemoval:     "remove plugin",
+		},
+		{
+			Agent:    cursor,
+			Delivery: DeliverySkills,
+		},
+	}
+	res, err := Installer{
+		Caller:  CallerAuthLogin,
+		Plan:    plan,
+		Options: InstallOptions{Scope: ScopeGlobal, KeepHandPlacedSkills: true},
+		Quiet:   true,
+		Deps: fakeSkillsInstall(func(context.Context) error {
+			return &RefusedError{Err: errors.New("hand-placed skill")}
+		}),
+	}.Run(ctx)
+	require.Error(t, err)
+	assert.False(t, res.Unfinished)
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.False(t, s.Installing)
+}
+
+// Finishing a narrowed partial global install (--agents and/or --skills) stays
+// within the agents and skills that the original command requested instead of
+// widening to every detected agent and every skill.
+func TestInstallerRunFinishPreservesNarrowedAgentsAndSkills(t *testing.T) {
+	ctx := installerTestContext(t)
+	home, err := env.UserHomeDir(ctx)
+	require.NoError(t, err)
+	// Three detected agents on disk; the user asked only for cursor and opencode.
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".gemini", "antigravity"), 0o755))
+	opencode := agents.ByName(agents.NameOpenCode)
+	ocDir, err := opencode.ConfigDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(ocDir, 0o755))
+
+	cursor := agents.ByName(agents.NameCursor)
+	plan := []AgentPlanItem{
+		{Agent: cursor, Delivery: DeliverySkills, Explicit: true},
+		{Agent: opencode, Delivery: DeliverySkills, Explicit: true},
+	}
+	res, err := Installer{
+		Caller:  CallerInstallCommand,
+		Plan:    plan,
+		Options: InstallOptions{Scope: ScopeGlobal, SpecificSkills: []string{"databricks-a"}},
+		Rerun:   InstallInvocation{Scope: ScopeGlobal, Agents: "cursor,opencode"},
+		Quiet:   true,
+		Deps: fakeSkillsInstall(func(context.Context) error {
+			return errors.New("network failure")
+		}),
+	}.Run(ctx)
+	require.Error(t, err)
+	assert.True(t, res.Unfinished)
+
+	s, err := consent.Load(ctx)
+	require.NoError(t, err)
+	assert.True(t, s.Installing)
+	assert.Equal(t, []string{agents.NameCursor, agents.NameOpenCode}, s.InstallAgents)
+	assert.Equal(t, []string{"databricks-a"}, s.InstallSkills)
+
+	// PlanGlobal finishing the install plans ONLY cursor and opencode (not
+	// Antigravity) and preserves SpecificSkills.
+	gp, err := PlanGlobal(ctx, Deps{}, s, false)
+	require.NoError(t, err)
+	var plannedNames []string
+	for _, it := range gp.Plan {
+		plannedNames = append(plannedNames, it.Agent.Name)
+	}
+	assert.Equal(t, []string{agents.NameCursor, agents.NameOpenCode}, plannedNames)
+	assert.Equal(t, []string{"databricks-a"}, gp.SpecificSkills)
+
+	var gotSkills []string
+	_, err = gp.FirstInstaller(callerAutoUpdater, Deps{
+		InstallSkills: func(_ context.Context, _ ManifestSource, targetAgents []*agents.Agent, opts InstallOptions) error {
+			var gotAgents []string
+			for _, a := range targetAgents {
+				gotAgents = append(gotAgents, a.Name)
+			}
+			assert.Equal(t, []string{agents.NameCursor, agents.NameOpenCode}, gotAgents)
+			gotSkills = opts.SpecificSkills
+			return nil
+		},
+	}).install(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"databricks-a"}, gotSkills)
+
+	// Once finished, all in-progress fields are cleared.
+	s, err = consent.Load(ctx)
+	require.NoError(t, err)
+	assert.False(t, s.Installing)
+	assert.Empty(t, s.InstallAgents)
+	assert.Empty(t, s.InstallSkills)
 }
