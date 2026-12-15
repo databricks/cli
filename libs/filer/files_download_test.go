@@ -415,7 +415,7 @@ func TestDownloadRetrier(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := &downloadRetrier{ctx: t.Context(), untouched: func() bool { return true }}
+			r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return true }}
 			n := 0
 			for ; n < 10; n++ {
 				if _, ok := r.IsRetriable(tc.err); !ok {
@@ -427,14 +427,14 @@ func TestDownloadRetrier(t *testing.T) {
 	}
 
 	t.Run("not once the destination changed", func(t *testing.T) {
-		r := &downloadRetrier{ctx: t.Context(), untouched: func() bool { return false }}
+		r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return false }}
 		_, ok := r.IsRetriable(transport)
 		assert.False(t, ok)
 	})
 	t.Run("not once the download is canceled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		r := &downloadRetrier{ctx: ctx, untouched: func() bool { return true }}
+		r := &downloadRetrier{canceled: func() bool { return ctx.Err() != nil }, untouched: func() bool { return true }}
 		_, ok := r.IsRetriable(transport)
 		assert.False(t, ok)
 	})

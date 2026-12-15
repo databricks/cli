@@ -75,13 +75,18 @@ const downloadMaxRetries = 2
 // download. This is the only retry loop outside the engine.
 func (w *FilesClient) retryBeforeFirstByte(ctx context.Context, untouched func() bool, fn func() error) error {
 	return ops.Execute(ctx, func(context.Context) error { return fn() }, ops.WithRetrier(func() ops.Retrier {
-		return &downloadRetrier{ctx: ctx, backoff: w.retryBackoff, untouched: untouched}
+		return &downloadRetrier{
+			canceled:  func() bool { return ctx.Err() != nil },
+			backoff:   w.retryBackoff,
+			untouched: untouched,
+		}
 	}))
 }
 
 type downloadRetrier struct {
-	// ctx is the download's, so that a canceled download isn't retried.
-	ctx       context.Context
+	// canceled reports whether the download's context ended, so that a canceled
+	// download isn't retried.
+	canceled  func() bool
 	backoff   ops.BackoffPolicy
 	untouched func() bool
 	retries   int
@@ -90,7 +95,7 @@ type downloadRetrier struct {
 func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
 	limit := downloadMaxRetries
 	switch status := httpStatus(err); {
-	case r.ctx.Err() != nil:
+	case r.canceled():
 		return 0, false
 	case status == http.StatusInternalServerError:
 		limit = filesMaxServerErrorRetries
