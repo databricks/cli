@@ -248,11 +248,13 @@ type PlanEntry struct {
 	// and together with DeployDurations distinguishes failed attempts from operations
 	// the graph never reached (e.g. a config error before the graph ran).
 	Attempted bool `json:"-"`
-	// Deleted marks a completed Delete as a countable deletion: the delete call succeeded,
-	// possibly after an engine-visible retry, and its (possibly capped) wait finished; or the
-	// post-graph read found a parent-managed resource missing. A first-call missing result
-	// completes the delete without setting it. SDK-internal retries are opaque, so this is
-	// not strict causal attribution.
+	// Deleted marks a completed Delete as a countable deletion. Delete sets it once its
+	// (possibly capped) wait finished, if the delete call succeeded (a retry may have found
+	// the resource missing), or if it failed after more than one engine-visible attempt and
+	// a read then confirmed the resource gone. The post-graph read also sets it when a
+	// parent-managed resource is missing. A first-call missing result, or a confirmed-gone
+	// read after a single attempt, completes the delete without setting it. SDK-internal
+	// retries are opaque, so this is not strict causal attribution.
 	Deleted bool `json:"-"`
 	// RecreateDeleted records completion of a recreate's backend delete step, even if
 	// creating the replacement subsequently fails.
