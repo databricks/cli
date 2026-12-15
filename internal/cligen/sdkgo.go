@@ -419,7 +419,7 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		flag, reason := p.planFlag(fp, f)
+		flag, reason := p.planFlag(fp, f, m.HasRequiredPositionalArguments)
 		if reason != "" {
 			return nil, reason
 		}
@@ -477,8 +477,11 @@ func (p *modularPlanner) planCall(
 	return plan, ""
 }
 
-// planFlag returns how flag f sets its field fp.
-func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicOnly) {
+// planFlag returns how flag f sets its field fp. hasPosArgs reports whether the command
+// has required positional arguments.
+func (p *modularPlanner) planFlag(
+	fp FieldPlan, f FieldFlag, hasPosArgs bool,
+) (FlagPlan, classicOnly) {
 	flag := FlagPlan{FieldPlan: fp, Name: f.Name, Hidden: f.Hidden, Usage: f.Usage}
 	e := fp.Field.Entity
 	mf := fp.Climod
@@ -493,6 +496,13 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if !e.IsTimestamp {
 			return flag, classicOnlyf(
 				"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
+		}
+		// The legacy constructor parses such a flag only after the positional
+		// arguments, so without them it drops the flag, which the modular one mustn't
+		// copy.
+		if !hasPosArgs {
+			return flag, classicOnlyf("flag --%s is a timestamp, which a command "+
+				"without positional arguments drops", f.Name)
 		}
 		// The classic SDK's protojson and sdk-go's types.Time send a timestamp in the
 		// same text: UTC, with 0, 3, 6 or 9 fractional digits. sdk-go refuses a few

@@ -727,6 +727,15 @@ func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
 				"is a timestamp, which the modular path doesn't parse yet",
 		},
 		{
+			name: "a timestamp flag on a command without positional arguments",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.RequiredPositionalArguments = nil
+				m.HasRequiredPositionalArguments = false
+			},
+			classic: "flag --expire-time is a timestamp, " +
+				"which a command without positional arguments drops",
+		},
+		{
 			name: "a duration flag",
 			change: func(p *modularPlanner, m *MethodJSON) {
 				fieldNamed(m, "expire_time").Entity = &EntityJSON{IsDuration: true}
