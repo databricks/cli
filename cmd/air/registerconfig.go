@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -135,6 +136,11 @@ func validateVolumeDirectory(field, v string) error {
 	// files to copy. The server is only asked on a real run, so a dry run would pass it.
 	if !volumeDirectoryRe().MatchString(v) {
 		return fmt.Errorf("%s must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got %q", field, v)
+	}
+	// A ".." further down can climb back out of the volume, to the schema or the
+	// catalog, so the path is taken only as written.
+	if slices.ContainsFunc(strings.Split(v, "/"), func(part string) bool { return part == "." || part == ".." }) {
+		return fmt.Errorf("%s can't have a \".\" or \"..\" part, got %q", field, v)
 	}
 	return nil
 }

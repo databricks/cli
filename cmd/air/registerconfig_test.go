@@ -172,8 +172,13 @@ func TestValidateVolumeDirectoryNeedsAVolume(t *testing.T) {
 	} {
 		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf("model_source must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got %q", v))
 	}
-	// A volume itself is a directory, with or without a trailing slash.
-	for _, v := range []string{"/Volumes/main/models/weights", "/Volumes/main/models/weights/", "/Volumes/main/models/weights/qwen3_8b"} {
+	// Dots after the volume can lead back out of it.
+	for _, v := range []string{"/Volumes/main/models/weights/..", "/Volumes/main/models/weights/../..", "/Volumes/main/models/weights/./qwen3_8b", "/Volumes/main/models/weights/qwen3_8b/../../other"} {
+		assert.EqualError(t, validateVolumeDirectory("model_source", v), fmt.Sprintf(`model_source can't have a "." or ".." part, got %q`, v))
+	}
+	// A name may hold dots, and a volume itself is a directory, with or without a
+	// trailing slash.
+	for _, v := range []string{"/Volumes/main/models/weights", "/Volumes/main/models/weights/", "/Volumes/main/models/weights/qwen3_8b", "/Volumes/main/models/weights/qwen3.5/v1.0"} {
 		assert.NoError(t, validateVolumeDirectory("model_source", v))
 	}
 }
