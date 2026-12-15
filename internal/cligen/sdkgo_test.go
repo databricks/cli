@@ -713,6 +713,13 @@ func TestPlanReasons(t *testing.T) {
 			classic: "no sdk-go method for POST /api/2.0/gadgets/{}",
 		},
 		{
+			name: "an unexported sdk-go method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.CreateWidget"].Method = "createWidget"
+			},
+			classic: "sdk-go's method createWidget is unexported",
+		},
+		{
 			name:    "a wait that sdk-go's method doesn't have",
 			change:  func(_ *modularPlanner, m *MethodJSON) { m.Wait = &WaitJSON{} },
 			classic: "the command waits for a state, which sdk-go's method doesn't",
@@ -1000,8 +1007,7 @@ func TestCoverageLines(t *testing.T) {
 	s.Methods = append(s.Methods, missing)
 	got := coverage([]*ServiceJSON{s}, testPlanner())
 	assert.Equal(t, []string{
-		"widgets create: classic-only: flag --expire-time is a timestamp, " +
-			"which the modular path doesn't parse yet",
+		"widgets create: modular",
 		"widgets delete: classic-only: no sdk-go method for DELETE /api/2.0/widgets/{}",
 		"widgets list: modular",
 	}, got)
@@ -1039,8 +1045,7 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 	assert.Empty(t, reason)
 }
 
-// createWidgetWithoutTimestamp is createWidget without its timestamp flag, which keeps
-// a command classic-only.
+// createWidgetWithoutTimestamp is createWidget without its timestamp field.
 func createWidgetWithoutTimestamp() *MethodJSON {
 	m := createWidget()
 	m.AllFields = slices.DeleteFunc(m.AllFields, func(f *FieldJSON) bool {
@@ -1049,21 +1054,100 @@ func createWidgetWithoutTimestamp() *MethodJSON {
 	return m
 }
 
+func TestPlanParsesATimestampFlag(t *testing.T) {
+	plan, reason := testPlanner().plan(testService(), createWidget())
+	require.Empty(t, reason)
+	i := slices.IndexFunc(plan.Flags, func(f FlagPlan) bool { return f.Name == "expire-time" })
+	require.GreaterOrEqual(t, i, 0)
+	flag := plan.Flags[i]
+	assert.Equal(t, FlagTimestamp, flag.Kind)
+	assert.Equal(t, sdkGoTime, flag.GoType)
+	assert.Equal(t, "ExpireTime", flag.Climod.Go)
+}
+
 func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
-	_, reason := testPlanner().plan(testService(), createWidget())
-	assert.Equal(t, classicOnly(
-		"flag --expire-time is a timestamp, which the modular path doesn't parse yet"), reason)
-
-	m := createWidget()
-	expireTime := fieldNamed(m, "expire_time")
-	expireTime.Required = true
-	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, expireTime)
-	_, reason = testPlanner().plan(testService(), m)
-	assert.Equal(t, classicOnly("positional argument expire_time: request field "+
-		"expire_time is a timestamp, which the modular path doesn't parse yet"), reason)
-
-	_, reason = testPlanner().plan(testService(), createWidgetWithoutTimestamp())
-	assert.Empty(t, reason)
+	testCases := []struct {
+		name    string
+		change  func(*modularPlanner, *MethodJSON)
+		classic classicOnly
+	}{
+		{
+			name: "a timestamp in a positional argument",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				expireTime := fieldNamed(m, "expire_time")
+				expireTime.Required = true
+				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, expireTime)
+			},
+			classic: "positional argument expire_time: request field expire_time " +
+				"is a timestamp, which the modular path doesn't parse yet",
+		},
+		{
+			name: "a timestamp flag on a command without positional arguments",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.RequiredPositionalArguments = nil
+				m.HasRequiredPositionalArguments = false
+			},
+			classic: "flag --expire-time is a timestamp, " +
+				"which a command without positional arguments drops",
+		},
+		{
+			name: "a duration flag",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "expire_time").Entity = &EntityJSON{IsDuration: true}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].Type = sdkgo.JSONTypeDuration
+			},
+			classic: "flag --expire-time is a duration, which the modular path doesn't parse yet",
+		},
+		{
+			name: "a field mask flag",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "expire_time").Entity = &EntityJSON{IsFieldMask: true}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].Type = sdkgo.JSONTypeFieldMask
+			},
+			classic: "flag --expire-time is a field_mask, " +
+				"which the modular path doesn't parse yet",
+		},
+		{
+			name: "a timestamp flag that sdk-go holds as a string",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].Type = sdkgo.JSONTypeString
+			},
+			classic: "request field expire_time has type timestamp in the classic SDK " +
+				"and string in sdk-go",
+		},
+		{
+			name: "a timestamp flag on a member of a oneof",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].OneofVariant = "CreateWidgetRequest_Expiry_ExpireTime"
+			},
+			classic: "flag --expire-time sets a member of a oneof",
+		},
+		{
+			// The classic SDK sends the flag's text as given, and sdk-go would send the
+			// instant that it parses from the text in its own form.
+			name: "a string flag that sdk-go holds as a timestamp",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "expire_time").Entity = &EntityJSON{IsString: true}
+			},
+			classic: "request field expire_time is a string in the classic SDK, " +
+				"which sends the text as given, and a timestamp in sdk-go, " +
+				"which sends it in UTC with 0, 3, 6 or 9 fractional digits",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidget()
+			tc.change(p, m)
+			plan, reason := p.plan(testService(), m)
+			assert.Nil(t, plan)
+			assert.Equal(t, tc.classic, reason)
+		})
+	}
 }
 
 func TestPlanChecksThePromptsListMethod(t *testing.T) {
