@@ -347,9 +347,8 @@ short list if there are several.
 6. Decide which threads stay open. A thread is open while its point still
    holds at TARGET and nobody has answered it. A reply with a reason the
    maintainers accepted answers it, and so does a commit that fixes it, with
-   or without a reply. A thread whose line the PR no longer touches is not
-   open. Bot threads count like any other, so an open bot thread that is
-   minor is dropped, not repeated.
+   or without a reply. Bot threads count like any other, so an open bot
+   thread that is minor is dropped, not repeated.
 
 ## 5. Output
 
