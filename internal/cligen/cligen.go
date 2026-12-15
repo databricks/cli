@@ -85,6 +85,7 @@ func Generate(jsonPath, climodPath, targetDir string) ([]string, error) {
 		return nil, err
 	}
 	planner := newModularPlanner(climodDoc, doc.Schemas, hooks)
+	planner.setPromptIDTypes(batch)
 	serviceTmpl := parseTemplate("service", "templates/service.go.tmpl")
 	mappings, err := planModularGroups(batch, planner, modularGroups, serviceTmpl)
 	if err != nil {

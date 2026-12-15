@@ -138,7 +138,12 @@ func newDelete() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				args = append(args, id)
+				// The argument holds the picked name, while cmdio.Select returns its id.
+				for name, v := range names {
+					if fmt.Sprint(v) == id {
+						args = append(args, name)
+					}
+				}
 			}
 			if len(args) != 1 {
 				return errors.New("expected to have the absolute path of the notebook or directory")
@@ -228,7 +233,12 @@ func newExport() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			args = append(args, id)
+			// The argument holds the picked name, while cmdio.Select returns its id.
+			for name, v := range names {
+				if fmt.Sprint(v) == id {
+					args = append(args, name)
+				}
+			}
 		}
 		if len(args) != 1 {
 			return errors.New("expected to have the absolute path of the object or directory")
@@ -695,7 +705,12 @@ func newMkdirs() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				args = append(args, id)
+				// The argument holds the picked name, while cmdio.Select returns its id.
+				for name, v := range names {
+					if fmt.Sprint(v) == id {
+						args = append(args, name)
+					}
+				}
 			}
 			if len(args) != 1 {
 				return errors.New("expected to have the absolute path of the directory")

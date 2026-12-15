@@ -232,6 +232,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 
 	{{- $hasPosArgs := .HasRequiredPositionalArguments -}}
 	{{- $hasIdPrompt := $.HasNamePrompt . -}}
+	{{- $promptFillsName := $.PromptFillsName . -}}
 	{{- $wait := and .Wait (and (not .IsCrudRead) (not (eq .SnakeName "get_run"))) -}}
 	{{- $hasRequiredArgs :=  and (not $hasIdPrompt) $hasPosArgs -}}
 	{{- $hasSingleRequiredRequestBodyFieldWithPrompt := and (and $hasIdPrompt $request) (eq 1 (len $request.RequiredRequestBodyFields))  -}}
@@ -287,7 +288,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 					if err != nil {
 						return err
 					}
-					args = append(args, id)
+					{{- template "prompt-fill" (dict "Selected" "id" "FillsName" $promptFillsName)}}
 				}
 				if len(args) != 1 {
 					return errors.New("{{template "prompt-args-error" $request}}")
@@ -418,6 +419,7 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	"Request" $request
 	"HasPosArgs" $hasPosArgs
 	"HasIdPrompt" $hasIdPrompt
+	"PromptFillsName" $promptFillsName
 	"HasSingleRequiredRequestBodyFieldWithPrompt" $hasSingleRequiredRequestBodyFieldWithPrompt)}}
 {{- end }}
 
@@ -576,6 +578,21 @@ func new{{.PascalName}}{{if .Modular}}Legacy{{end}}() *cobra.Command {
 	expected to have {{range .RequiredFields}}{{.Summary | trimSuffix "." | lower}}{{end -}}
 {{- end -}}
 
+{{- /* prompt-fill appends to args what the name prompt fills its argument with: the id
+       that the variable .Selected holds, or, when .FillsName, the name that has it. */ -}}
+{{- define "prompt-fill" -}}
+	{{- if .FillsName }}
+	// The argument holds the picked name, while cmdio.Select returns its id.
+	for name, v := range names {
+		if fmt.Sprint(v) == {{.Selected}} {
+			args = append(args, name)
+		}
+	}
+	{{- else }}
+	args = append(args, {{.Selected}})
+	{{- end }}
+{{- end -}}
+
 {{- /* limit-check validates --limit and caps the results of the list command of method
        . at it. */ -}}
 {{- define "limit-check" -}}
@@ -687,7 +704,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				args = append(args, selected)
+				{{- template "prompt-fill" (dict "Selected" "selected" "FillsName" $.PromptFillsName)}}
 			}
 			if len(args) != 1 {
 				return errors.New("{{template "prompt-args-error" $request}}")

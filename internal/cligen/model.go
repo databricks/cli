@@ -79,6 +79,11 @@ type ServiceListRefJSON struct {
 	NamedIDFields        *NamedIDFieldsJSON `json:"named_id_fields,omitempty"`
 	IsLegacyEmptyRequest bool               `json:"is_legacy_empty_request,omitempty"`
 	Request              *PascalRef         `json:"request,omitempty"`
+
+	// IDGoType is the Go type of the name prompt's id, such as "int64", set by Generate
+	// from sdk-go's list item, since cli.json's schemas give no field types. It is ""
+	// when the modular planner can't read the id.
+	IDGoType string `json:"-"`
 }
 
 // ServiceJSON is the render context for service.go.tmpl.

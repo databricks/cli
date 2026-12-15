@@ -905,6 +905,20 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
+// setPromptIDTypes sets the IDGoType of the name prompt of each service of batch whose
+// prompt p can plan, for both SDKs' constructors, since sdk-go holds the id in the type
+// that the classic SDK's map holds.
+func (p *modularPlanner) setPromptIDTypes(batch *CommandsBlock) {
+	for _, s := range batch.Services {
+		if s.List == nil || s.List.NamedIdMap == nil {
+			continue
+		}
+		if prompt, reason := p.planPrompt(s); reason == "" {
+			s.List.IDGoType = goType(prompt.ID[len(prompt.ID)-1])
+		}
+	}
+}
+
 // promptPath returns the fields that the JSON names of path name from a message of
 // schema down, or nil unless each field but the last is a message field and leaf
 // accepts the last.

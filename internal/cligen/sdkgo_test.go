@@ -465,6 +465,20 @@ func TestPlanTakesAnInt64PromptID(t *testing.T) {
 	assert.Equal(t, FieldPath{widgetField(p, "id")}, plan.Prompt.ID)
 }
 
+func TestSetPromptIDTypes(t *testing.T) {
+	p := testPlanner()
+	int64WidgetID(p)
+	s := testService(listWidgets(), getWidget())
+	// The prompt's list method isn't in cli.json, so the planner can't read the id.
+	withoutList := testService(getWidget())
+	noPrompt := &ServiceJSON{Name: "Gadgets"}
+
+	p.setPromptIDTypes(&CommandsBlock{Services: []*ServiceJSON{s, withoutList, noPrompt}})
+	assert.Equal(t, "int64", s.List.IDGoType)
+	assert.Empty(t, withoutList.List.IDGoType)
+	assert.Nil(t, noPrompt.List)
+}
+
 func TestPlanNeedsPromptFieldsItCanRead(t *testing.T) {
 	const (
 		nameReason = "the WidgetNameToIdMap prompt's name isn't a string field " +

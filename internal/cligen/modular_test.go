@@ -390,6 +390,42 @@ func TestServiceTemplateReadsAnInt64PromptID(t *testing.T) {
 		"\t\t\tnames, err := sdkgo.NameToIDMap(ctx, list, name, id, \"Name\")\n")
 }
 
+// getWidgetByName returns the get command of a widget by its name, as workspace delete
+// takes the path of an object, and has sdk-go's GetWidget take the name too.
+func getWidgetByName(p *modularPlanner) *MethodJSON {
+	m := getWidget()
+	m.Path = "/api/2.0/widgets/{name}"
+	byName(nil, m)
+	get := p.climod.Methods["widgets/v1.GetWidget"]
+	get.PathParams = []string{"name"}
+	p.climod.Schemas[get.Request].Fields = map[string]*sdkgo.Field{"name": str("Name")}
+	return m
+}
+
+// TestServiceTemplateFillsAPromptWithTheName checks that both constructors of a command
+// whose argument is the name of an item with an int64 id fill it with the picked name,
+// not with the id that cmdio.Select returns.
+func TestServiceTemplateFillsAPromptWithTheName(t *testing.T) {
+	p := testPlanner()
+	int64WidgetID(p)
+	s := testService(listWidgets(), getWidgetByName(p))
+	p.setPromptIDTypes(&CommandsBlock{Services: []*ServiceJSON{s}})
+	src := renderService(t, s, p, map[string]bool{"widgets": true})
+
+	for decl, selected := range map[string]string{
+		"func newGetLegacy() *cobra.Command":  "id",
+		"func newGetModular() *cobra.Command": "selected",
+	} {
+		get := funcSource(t, src, decl)
+		assert.Contains(t, get, "\t\t\tfor name, v := range names {\n"+
+			"\t\t\t\tif fmt.Sprint(v) == "+selected+" {\n"+
+			"\t\t\t\t\targs = append(args, name)\n"+
+			"\t\t\t\t}\n"+
+			"\t\t\t}\n", decl)
+		assert.NotContains(t, get, "args = append(args, "+selected+")", decl)
+	}
+}
+
 // TestServiceTemplateSetsAnInt64FieldFromAnInt checks that the modular constructor sets an
 // int64 field that cli_v1 holds in an int from a flag of the classic flag's type, and from
 // a positional argument.

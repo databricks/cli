@@ -130,6 +130,76 @@ func TestHasNamePrompt(t *testing.T) {
 	}
 }
 
+// byName makes the argument of command m the item's name, as the argument of workspace
+// delete is the path of an object.
+func byName(_ *ServiceJSON, m *MethodJSON) {
+	m.RequiredPositionalArguments[0].Name = "name"
+}
+
+func TestPromptFillsName(t *testing.T) {
+	testCases := []struct {
+		name     string
+		idGoType string
+		change   func(*ServiceJSON, *MethodJSON)
+		want     bool
+	}{
+		{
+			name:     "a string argument named as the name field, with an int64 id",
+			idGoType: "int64",
+			change:   byName,
+			want:     true,
+		},
+		{
+			name:     "an argument named as the id field",
+			idGoType: "int64",
+		},
+		{
+			name:     "a string id, as the full_name of a function",
+			idGoType: "string",
+			change:   byName,
+		},
+		{
+			name:   "an id that the planner can't read",
+			change: byName,
+		},
+		{
+			name:     "a name in a message of the item",
+			idGoType: "int64",
+			change: func(s *ServiceJSON, m *MethodJSON) {
+				byName(s, m)
+				s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+			},
+		},
+		{
+			name:     "an int64 argument",
+			idGoType: "int64",
+			change: func(s *ServiceJSON, m *MethodJSON) {
+				byName(s, m)
+				m.RequiredPositionalArguments[0].Entity = &EntityJSON{IsInt64: true}
+			},
+		},
+		{
+			name:     "a command without a name prompt",
+			idGoType: "int64",
+			change: func(s *ServiceJSON, m *MethodJSON) {
+				byName(s, m)
+				m.IsCrudCreate = true
+			},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := getWidget()
+			s := testService(listWidgets(), m)
+			s.List.IDGoType = tc.idGoType
+			if tc.change != nil {
+				tc.change(s, m)
+			}
+			assert.Equal(t, tc.want, s.PromptFillsName(m))
+		})
+	}
+}
+
 // flagSummary is the part of a FieldFlag that a test compares, with the field's name.
 type flagSummary struct {
 	field  string

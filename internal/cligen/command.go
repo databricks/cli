@@ -3,9 +3,9 @@ package main
 import "slices"
 
 // This file holds the choices that service.go.tmpl makes about each command: whether it
-// has one, whether it takes --json, which request fields its flags set and whether it
-// prompts for a name. The template and the sdk-go join (sdkgo.go) both call these, so
-// the join plans the command that the template renders.
+// has one, whether it takes --json, which request fields its flags set, whether it
+// prompts for a name and what the prompt fills in. The template and the sdk-go join
+// (sdkgo.go) both call these, so the join plans the command that the template renders.
 
 // HasCommand reports whether service.go.tmpl generates a command for m.
 func (m *MethodJSON) HasCommand() bool {
@@ -34,6 +34,20 @@ func (s *ServiceJSON) HasNamePrompt(m *MethodJSON) bool {
 		len(m.RequiredPositionalArguments) == 1 && len(request.RequiredFields) == 1
 	namedIDMap := s.List != nil && s.List.NamedIdMap != nil && m.PascalName() != "List"
 	return !noPrompt && singleArg && namedIDMap
+}
+
+// PromptFillsName reports whether the name prompt of command m of s fills m's argument
+// with the picked name instead of its id. It does when the argument is a string named
+// as the item's own name field while the id is an int64, as the path of a workspace
+// object is beside its object_id. Any other argument takes the id, since the names alone
+// can't tell: the name argument of functions get takes the full_name id.
+func (s *ServiceJSON) PromptFillsName(m *MethodJSON) bool {
+	if !s.HasNamePrompt(m) {
+		return false
+	}
+	arg := m.RequiredPositionalArguments[0]
+	return s.List.IDGoType == "int64" && arg.Entity.IsString &&
+		slices.Equal(s.List.NamedIDFields.NamePath, []string{arg.Name})
 }
 
 // FieldFlag is what service.go.tmpl renders for an optional request field among a
