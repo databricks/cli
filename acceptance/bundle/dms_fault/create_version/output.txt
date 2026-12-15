@@ -121,8 +121,9 @@
   Warn: retrying after 500 Internal Server Error from POST /api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions
   Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
   Updated jobs.foo
+  Updated pipelines.bar
   Files: 2 uploaded, 0 deleted
-  Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+  Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> bundle destroy --auto-approve
   The following resources will be deleted:

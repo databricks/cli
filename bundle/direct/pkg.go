@@ -67,6 +67,12 @@ type DeploymentBundle struct {
 	// recreate returned without WaitAfterCreate completing, because
 	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT skipped or cut it short.
 	CreatedNotWaited sync.Map
+
+	// HistoryAutoEnrolled is set when this command records deployment history only because the
+	// workspace is enrolled by default, not because the bundle or the environment asked for it.
+	// The plan then sets deployment.deployment_id on a job or pipeline that lacks it only along
+	// with another change to that resource.
+	HistoryAutoEnrolled bool
 }
 
 // SetRemoteState updates the remote state with type validation and marks as fresh.

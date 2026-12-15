@@ -103,8 +103,9 @@
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-get_version-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=11
   Updated jobs.foo
+  Updated pipelines.bar
   Files: 2 uploaded, 0 deleted
-  Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+  Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> bundle destroy --auto-approve
   The following resources will be deleted:

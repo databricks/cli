@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -409,6 +410,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 			if decision.Records {
 				stateMode = dstate.WritingDeploymentHistoryShadow
+				b.DeploymentBundle.HistoryAutoEnrolled = decision.Auto
 			}
 			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
@@ -424,6 +426,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			dmsDeployment, err = prepareDeploymentHistoryShadow(ctx, b)
 			if err != nil {
 				log.Warnf(ctx, "Could not read deployment history: %s", err)
+				keepRecordedDeploymentID(ctx, b)
 			}
 		}
 
@@ -768,6 +771,35 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
 	}
 	return deployment, nil
+}
+
+// keepRecordedDeploymentID stamps the deployment_id the saved state recorded onto every job and
+// pipeline, for a deploy that could not read deployment history. Without it the deploy would clear
+// the id, and the next deploy would not put it back: setting an id the remote lacks is skipped
+// until the resource changes for another reason. A bundle's jobs and pipelines share one id, so
+// one found on any of them also covers a resource the state has not recorded yet (just bound or
+// added); when they disagree, nothing is stamped.
+func keepRecordedDeploymentID(ctx context.Context, b *bundle.Bundle) {
+	ids := map[string]struct{}{}
+	for key, entry := range b.DeploymentBundle.StateDB.Data.State {
+		if !strings.HasPrefix(key, "resources.jobs.") && !strings.HasPrefix(key, "resources.pipelines.") {
+			continue
+		}
+		var saved struct {
+			Deployment struct {
+				DeploymentID string `json:"deployment_id"`
+			} `json:"deployment"`
+		}
+		if json.Unmarshal(entry.State, &saved) == nil && saved.Deployment.DeploymentID != "" {
+			ids[saved.Deployment.DeploymentID] = struct{}{}
+		}
+	}
+	if len(ids) != 1 {
+		return
+	}
+	for id := range ids {
+		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
+	}
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly

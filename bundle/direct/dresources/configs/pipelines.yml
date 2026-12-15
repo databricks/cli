@@ -20,7 +20,7 @@ recreate_on_changes:
 
 # See jobs above: version_id is set on every deploy, so it is ignored as a
 # local/remote change. deployment_id is left out so a change to it still shows;
-# setting it on a pipeline whose remote has none is skipped in OverrideChangeDesc.
+# for an auto-enrolled deployment, attaching it on its own is skipped (see jobs.yml).
 ignore_remote_changes:
   - field: deployment.version_id
     reason: auto
