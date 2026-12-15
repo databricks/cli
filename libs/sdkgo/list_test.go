@@ -96,6 +96,38 @@ func TestNameToIDMap(t *testing.T) {
 	assert.Contains(t, userAgent, "sdk-feature/name-to-id")
 }
 
+// job stands in for an item of sdk-go whose id is an int64, as a job's job_id is.
+type job struct {
+	ID   *int64
+	Name *string
+}
+
+func jobName(j *job) *string { return j.Name }
+
+func jobID(j *job) *int64 { return j.ID }
+
+// TestNameToIDMapWritesAnInt64ID checks that an int64 id reads as the text that
+// cmdio.Select shows for the int64 of a classic map, the zero of a missing one included.
+func TestNameToIDMapWritesAnInt64ID(t *testing.T) {
+	jobs := []job{
+		{ID: new(int64(123)), Name: new("a")},
+		{ID: new(int64(-4)), Name: new("b")},
+		{ID: new(int64(9007199254740993)), Name: new("c")},
+		{Name: new("d")},
+	}
+	list := func(context.Context) iter.Seq2[*job, error] {
+		return Page(&jobs, nil, func(j *[]job) []job { return *j })
+	}
+	got, err := NameToIDMap(t.Context(), list, jobName, jobID, "Settings.Name")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"a": "123",
+		"b": "-4",
+		"c": "9007199254740993",
+		"d": "0",
+	}, got)
+}
+
 func TestNameToIDMapFailsOnADuplicateName(t *testing.T) {
 	var userAgent string
 	list := listOf(&userAgent,

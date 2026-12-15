@@ -1,0 +1,5 @@
+trace $CLI catalogs list --include-browse
+trace $CLI catalogs list -o json
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/catalogs

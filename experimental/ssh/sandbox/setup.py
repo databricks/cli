@@ -39,8 +39,11 @@ base = home / ".databricks" / "sandbox-ssh"
 base.mkdir(mode=0o700, exist_ok=True)
 base.chmod(0o700)
 key = request["public_key"].strip()
-if len(key.split()) != 2 or not key.startswith("ssh-ed25519 "):
-    raise ValueError("Expected one Ed25519 public key")
+if len(key.split()) != 2 or not key.startswith("ecdsa-sha2-nistp384 "):
+    raise ValueError("Expected one ECDSA P-384 public key")
+subprocess.run(
+    ["ssh-keygen", "-l", "-f", "-"], input=key + "\n", universal_newlines=True, stdout=subprocess.PIPE, check=True
+)
 key_dir = base / hashlib.sha256(key.encode()).hexdigest()
 key_dir.mkdir(mode=0o700, exist_ok=True)
 key_dir.chmod(0o700)
@@ -53,9 +56,9 @@ atomic_write(authorized, 'expiry-time="' + expiry + '" ' + key + "\n")
 # Serialize generation so simultaneous connections share the same server identity.
 with open(base / "host-key.lock", "a") as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
-    host_key = base / "host_ed25519"
+    host_key = base / "host_ecdsa_p384"
     if not host_key.exists():
-        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(host_key)], check=True)
+        subprocess.run(["ssh-keygen", "-q", "-t", "ecdsa", "-b", "384", "-N", "", "-f", str(host_key)], check=True)
     host_public = subprocess.check_output(["ssh-keygen", "-y", "-f", str(host_key)], universal_newlines=True).strip()
 # The server inherits this lock across exec; a crashed client cannot make an
 # active session eligible for deletion, even after a day.

@@ -1,0 +1,41 @@
+
+>>> [CLI] schemas list main --include-browse
+Full Name     Owner                Comment
+main.default  someone@example.com  Default schema
+                                   
+
+>>> [CLI] schemas list main -o json
+[
+  {
+    "catalog_name": "main",
+    "comment": "Default schema",
+    "full_name": "main.default",
+    "name": "default",
+    "owner": "someone@example.com"
+  },
+  {
+    "catalog_name": "main",
+    "name": "bare"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/schemas
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "q": {
+    "catalog_name": "main",
+    "include_browse": "true",
+    "max_results": "0"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/schemas",
+  "q": {
+    "catalog_name": "main",
+    "max_results": "0"
+  }
+}
