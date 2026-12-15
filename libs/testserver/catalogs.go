@@ -72,6 +72,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		IsolationMode: catalog.CatalogIsolationModeOpen,
 	}
 	catalogInfo.UpdatedAt = catalogInfo.CreatedAt
+	catalogInfo.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(catalogInfo)
 	if catalogInfo.Properties == nil && createRequest.Name == catalogNameManagedDefaults {
 		// Mirror UC: managed system defaults are populated when the user sets none.
 		catalogInfo.Properties = map[string]string{
@@ -89,6 +90,15 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 	return Response{
 		Body: catalogInfo,
 	}
+}
+
+// catalogPredictiveOptimization is the flag of c: its own setting when it sets one, which
+// UC reports without inherited_from fields, and the metastore's otherwise.
+func catalogPredictiveOptimization(c catalog.CatalogInfo) *catalog.EffectivePredictiveOptimizationFlag {
+	if setsPredictiveOptimization(c.EnablePredictiveOptimization) {
+		return &catalog.EffectivePredictiveOptimizationFlag{Value: c.EnablePredictiveOptimization}
+	}
+	return metastorePredictiveOptimization()
 }
 
 func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
@@ -128,6 +138,16 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 	existing.UpdatedAt = nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
+	existing.EffectivePredictiveOptimizationFlag = catalogPredictiveOptimization(existing)
+
+	// A schema that inherits predictive optimization follows its catalog's setting and name.
+	for key, schema := range s.Schemas {
+		if schema.CatalogName != name {
+			continue
+		}
+		schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, existing)
+		s.Schemas[key] = schema
+	}
 
 	s.Catalogs[name] = existing
 	return Response{

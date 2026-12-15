@@ -124,8 +124,8 @@ func TestCatalogsUpdate_AppliesUpdatableFields(t *testing.T) {
 	require.Equal(t, 0, workspace.CatalogsCreate(Request{Body: []byte(createCatalogRequest)}).StatusCode)
 
 	// UpdateCatalog also accepts enable_predictive_optimization, which DABs
-	// deliberately leaves unset (see dresources.ResourceCatalog.DoUpdate), so the
-	// fake does not model it.
+	// deliberately leaves unset (see dresources.ResourceCatalog.DoUpdate), so
+	// TestCatalogsUpdate_SetsEffectivePredictiveOptimization covers it.
 	response := workspace.CatalogsUpdate(Request{Body: []byte(`{
 		"comment": "updated",
 		"custom_max_retention_hours": 72,
@@ -146,4 +146,35 @@ func TestCatalogsUpdate_AppliesUpdatableFields(t *testing.T) {
 	assert.Equal(t, "key-2", info.ManagedEncryptionSettings.CustomerManagedKeyId)
 	assert.Equal(t, map[string]string{"opt": "3"}, info.Options)
 	assert.Equal(t, map[string]string{"prop": "4"}, info.Properties)
+}
+
+func TestCatalogsUpdate_SetsEffectivePredictiveOptimization(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	created := workspace.CatalogsCreate(Request{Body: []byte(`{"name": "c"}`)})
+	require.Equal(t, 0, created.StatusCode)
+	info, ok := created.Body.(catalog.CatalogInfo)
+	require.True(t, ok)
+	assert.Equal(t, metastorePredictiveOptimization(), info.EffectivePredictiveOptimizationFlag)
+
+	steps := []struct {
+		setting catalog.EnablePredictiveOptimization
+		want    *catalog.EffectivePredictiveOptimizationFlag
+	}{
+		{
+			setting: catalog.EnablePredictiveOptimizationDisable,
+			want:    &catalog.EffectivePredictiveOptimizationFlag{Value: catalog.EnablePredictiveOptimizationDisable},
+		},
+		{
+			setting: catalog.EnablePredictiveOptimizationInherit,
+			want:    metastorePredictiveOptimization(),
+		},
+	}
+	for _, step := range steps {
+		response := workspace.CatalogsUpdate(Request{Body: []byte(`{"enable_predictive_optimization": "` + string(step.setting) + `"}`)}, "c")
+		require.Equal(t, 0, response.StatusCode, step.setting)
+		info, ok := response.Body.(catalog.CatalogInfo)
+		require.True(t, ok)
+		assert.Equal(t, step.want, info.EffectivePredictiveOptimizationFlag, step.setting)
+		assert.Equal(t, step.want, workspace.Catalogs["c"].EffectivePredictiveOptimizationFlag, step.setting)
+	}
 }

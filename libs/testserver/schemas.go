@@ -50,14 +50,8 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	schema.UpdatedAt = schema.CreatedAt
 	schema.CreatedBy = s.CurrentUser().UserName
 	schema.UpdatedBy = s.CurrentUser().UserName
-	schema.EffectivePredictiveOptimizationFlag = &catalog.EffectivePredictiveOptimizationFlag{
-		InheritedFromName: testMetastoreName,
-		InheritedFromType: catalog.EffectivePredictiveOptimizationFlagInheritedFromType("METASTORE"),
-		// Mirror the real test metastore, which inherits ENABLE, so a single
-		// golden stays valid for both local and cloud runs.
-		Value: catalog.EnablePredictiveOptimizationEnable,
-	}
 	schema.EnablePredictiveOptimization = catalog.EnablePredictiveOptimizationInherit
+	schema.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(schema, s.Catalogs[schema.CatalogName])
 	schema.MetastoreId = TestMetastore.MetastoreId
 	schema.Owner = s.CurrentUser().UserName
 	schema.SchemaId = nextUUID()
@@ -79,6 +73,41 @@ func (s *FakeWorkspace) SchemasCreate(req Request) Response {
 	return Response{
 		Body: schema,
 	}
+}
+
+// setsPredictiveOptimization reports whether a securable's own setting overrides the one
+// it would inherit.
+func setsPredictiveOptimization(setting catalog.EnablePredictiveOptimization) bool {
+	return setting == catalog.EnablePredictiveOptimizationEnable || setting == catalog.EnablePredictiveOptimizationDisable
+}
+
+// metastorePredictiveOptimization is the flag of a securable that inherits predictive
+// optimization from the metastore.
+func metastorePredictiveOptimization() *catalog.EffectivePredictiveOptimizationFlag {
+	return &catalog.EffectivePredictiveOptimizationFlag{
+		InheritedFromName: testMetastoreName,
+		InheritedFromType: catalog.EffectivePredictiveOptimizationFlagInheritedFromType("METASTORE"),
+		// Mirror the real test metastore, which inherits ENABLE, so a single
+		// golden stays valid for both local and cloud runs.
+		Value: catalog.EnablePredictiveOptimizationEnable,
+	}
+}
+
+// schemaPredictiveOptimization is the flag of schema, whose catalog is parent: its own
+// setting when it sets one, which UC reports without inherited_from fields, then the
+// catalog's setting, and the metastore's otherwise.
+func schemaPredictiveOptimization(schema catalog.SchemaInfo, parent catalog.CatalogInfo) *catalog.EffectivePredictiveOptimizationFlag {
+	if setsPredictiveOptimization(schema.EnablePredictiveOptimization) {
+		return &catalog.EffectivePredictiveOptimizationFlag{Value: schema.EnablePredictiveOptimization}
+	}
+	if setsPredictiveOptimization(parent.EnablePredictiveOptimization) {
+		return &catalog.EffectivePredictiveOptimizationFlag{
+			InheritedFromName: parent.Name,
+			InheritedFromType: catalog.EffectivePredictiveOptimizationFlagInheritedFromTypeCatalog,
+			Value:             parent.EnablePredictiveOptimization,
+		}
+	}
+	return metastorePredictiveOptimization()
 }
 
 func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
@@ -118,6 +147,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 
 	existing.UpdatedAt = nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
+	existing.EffectivePredictiveOptimizationFlag = schemaPredictiveOptimization(existing, s.Catalogs[existing.CatalogName])
 
 	s.Schemas[existing.FullName] = existing
 

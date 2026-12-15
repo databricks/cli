@@ -889,6 +889,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GrantsGet(req, req.Vars["securable_type"], req.Vars["full_name"])
 	})
 
+	server.Handle("GET", "/api/2.1/unity-catalog/effective-privilege-assignments/{securable_type}/{full_name}", func(req Request) any {
+		return req.Workspace.GrantsListEffective(req, req.Vars["securable_type"], req.Vars["full_name"])
+	})
+
 	// Catalogs:
 
 	server.Handle("GET", "/api/2.1/unity-catalog/catalogs/{name}", func(req Request) any {

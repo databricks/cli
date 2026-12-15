@@ -1,0 +1,14 @@
+title "create a table, with its arguments"
+trace $CLI tables create mytable main default EXTERNAL DELTA s3://bucket/tables/mytable
+
+title "--json"
+trace $CLI tables create --json '{"name": "mytable", "catalog_name": "main", "schema_name": "default", "table_type": "EXTERNAL", "data_source_format": "DELTA", "storage_location": "s3://bucket/tables/mytable", "columns": [{"name": "id", "type_name": "INT", "type_text": "int", "position": 0}], "properties": {"k": "v"}}'
+
+title "an unknown field in --json warns"
+trace $CLI tables create --json '{"name": "mytable", "catalog_name": "main", "schema_name": "default", "table_type": "EXTERNAL", "data_source_format": "DELTA", "storage_location": "s3://bucket/tables/mytable", "not_a_field": true}'
+
+title "arguments next to --json"
+trace musterr $CLI tables create mytable main default EXTERNAL DELTA s3://bucket/tables/mytable --json '{"name": "mytable"}'
+
+title "Recorded requests"
+trace print_requests.py //unity-catalog/tables

@@ -3,8 +3,10 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
@@ -150,4 +152,85 @@ func (s *FakeWorkspace) GrantsGet(_ Request, securableType, fullName string) Res
 	assignments := s.Grants[key]
 
 	return Response{Body: catalog.GetPermissionsResponse{PrivilegeAssignments: assignments}}
+}
+
+// GrantsListEffective mirrors UC, where a securable's effective privileges are the ones
+// granted on it and the ones it inherits from the schema and catalog it sits in, each
+// inherited one naming the securable that grants it. UC answers 404 for a catalog or
+// schema that doesn't exist.
+func (s *FakeWorkspace) GrantsListEffective(req Request, securableType, fullName string) Response {
+	switch strings.ToUpper(securableType) {
+	case "CATALOG":
+		if response := MapGetUC(s, s.Catalogs, fullName, "Catalog"); response.StatusCode != 0 {
+			return response
+		}
+	case "SCHEMA":
+		if response := MapGetUC(s, s.Schemas, fullName, "Schema"); response.StatusCode != 0 {
+			return response
+		}
+	}
+
+	// UC rejects a page too short to be sure to hold a whole assignment.
+	if pageSize, err := strconv.Atoi(req.URL.Query().Get("page_size")); err == nil && (pageSize < 0 || pageSize > 0 && pageSize < 150) {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "page_size must be 0 or at least 150",
+			},
+		}
+	}
+
+	defer s.LockUnlock()()
+
+	principal := req.URL.Query().Get("principal")
+	privileges := make(map[string][]catalog.EffectivePrivilege)
+	addPrivileges := func(key string, inherited catalog.EffectivePrivilege) {
+		for _, assignment := range s.Grants[key] {
+			if principal != "" && assignment.Principal != principal {
+				continue
+			}
+			for _, privilege := range assignment.Privileges {
+				effective := inherited
+				effective.Privilege = privilege
+				privileges[assignment.Principal] = append(privileges[assignment.Principal], effective)
+			}
+		}
+	}
+
+	addPrivileges(grantsKey(securableType, fullName), catalog.EffectivePrivilege{})
+	// UC names have no dots, so a full name of two or three parts names the catalog, and
+	// of three parts the schema, that the securable sits in.
+	parts := strings.Split(fullName, ".")
+	inheritFrom := func(parentType catalog.SecurableType, parentName string) {
+		addPrivileges(grantsKey(string(parentType), parentName), catalog.EffectivePrivilege{
+			InheritedFromType: parentType,
+			InheritedFromName: parentName,
+		})
+	}
+	if len(parts) == 3 {
+		inheritFrom(catalog.SecurableTypeSchema, parts[0]+"."+parts[1])
+	}
+	if len(parts) >= 2 {
+		inheritFrom(catalog.SecurableTypeCatalog, parts[0])
+	}
+
+	// Sorted so that pages are stable, since GrantsUpdate stores assignments in map order.
+	principals := slices.Sorted(maps.Keys(privileges))
+	assignments := make([]catalog.EffectivePrivilegeAssignment, 0, len(principals))
+	for _, name := range principals {
+		assignments = append(assignments, catalog.EffectivePrivilegeAssignment{
+			Principal:  name,
+			Privileges: privileges[name],
+		})
+	}
+
+	page, nextPageToken, invalid := pageByOffset(req, assignments, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: catalog.ListEffectivePrivilegeAssignmentsResponse{
+		EffectivePrivilegeAssignments: page,
+		NextPageToken:                 nextPageToken,
+	}}
 }
