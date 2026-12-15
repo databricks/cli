@@ -21,10 +21,7 @@ writes() {
 }
 
 title "Initial deployment"
-# The resources are created in parallel, so their lines come in any order.
-deploy 2>&1 | sort_lines.py
-read_id.py params_ref > /dev/null
-read_id.py my_job > /dev/null
+deploy
 rm -f "$OUT_REQUESTS"
 
 title "Updating other leaves creator_user_name the same; the pipeline's name changes for real"

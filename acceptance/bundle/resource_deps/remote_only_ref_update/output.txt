@@ -1,6 +1,7 @@
 
 === Initial deployment
 Bundle "remote-only-ref-update" path: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update/default/files...
 Created job_runs.params_ref
 Created jobs.changed_ref
 Created jobs.my_job
@@ -10,7 +11,6 @@ Created pipelines.recreate_to_update
 Created schemas.referent
 Files: 2 uploaded, 0 deleted
 Resources: 7 created, 0 changed, 0 deleted, 0 unchanged
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update/default/files...
 
 === Updating other leaves creator_user_name the same; the pipeline's name changes for real
 
