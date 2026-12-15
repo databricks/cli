@@ -6,7 +6,31 @@ import (
 
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/config"
 )
+
+// StripWorkspaceIDNone clears the CLI-only "none" sentinel, which means no workspace, so the
+// classic SDK's generated methods, which send any non-empty WorkspaceID, omit
+// X-Databricks-Workspace-Id. It reports whether it cleared the sentinel. It must run after
+// NewWorkspaceClient: host metadata resolution there back-fills an empty workspace_id, and
+// "none" is what prevents that. Authenticate reads WorkspaceID only through CLICredentials,
+// whose ToOAuthArgument already drops "none".
+func StripWorkspaceIDNone(cfg *config.Config) bool {
+	if cfg.WorkspaceID != profile.WorkspaceIDNone {
+		return false
+	}
+	cfg.WorkspaceID = ""
+	return true
+}
+
+// WorkspaceIDNoneEnv returns the environment variable that sets workspace_id to the "none"
+// sentinel, and its value. A child process's SDK back-fills an unset workspace_id from host
+// metadata, so an environment built for it from a config that StripWorkspaceIDNone cleared
+// sets this variable again.
+func WorkspaceIDNoneEnv() (string, string) {
+	name, _ := GetEnvFor("workspace_id")
+	return name, profile.WorkspaceIDNone
+}
 
 // ResolveWorkspaceID returns the workspace ID as a string, preferring the
 // value already configured on the client and falling back to a /Me probe.

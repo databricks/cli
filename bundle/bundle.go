@@ -207,6 +207,10 @@ type Bundle struct {
 	// Returns the workspace client, initializing it on first call.
 	getClient func() (*databricks.WorkspaceClient, error)
 
+	// workspaceIDNone reports whether the client's resolved workspace_id was the CLI-only "none"
+	// sentinel, which its config no longer holds. getClient sets it.
+	workspaceIDNone bool
+
 	// Files that are synced to the workspace.file_path
 	Files []fileset.File
 
@@ -342,8 +346,10 @@ func TryLoad(ctx context.Context) *Bundle {
 }
 
 func (b *Bundle) initClientOnce(ctx context.Context) {
+	b.workspaceIDNone = false
 	b.getClient = sync.OnceValues(func() (*databricks.WorkspaceClient, error) {
-		w, err := b.Config.Workspace.Client(ctx)
+		w, workspaceIDNone, err := b.Config.Workspace.ClientAndWorkspaceIDNone(ctx)
+		b.workspaceIDNone = workspaceIDNone
 		if err != nil {
 			return nil, fmt.Errorf("cannot resolve bundle auth configuration: %w", err)
 		}
@@ -370,6 +376,7 @@ func (b *Bundle) WorkspaceClient(ctx context.Context) *databricks.WorkspaceClien
 // SetWorkpaceClient sets the workspace client for this bundle.
 // This is used to inject a mock client for testing.
 func (b *Bundle) SetWorkpaceClient(w *databricks.WorkspaceClient) {
+	b.workspaceIDNone = false
 	b.getClient = func() (*databricks.WorkspaceClient, error) {
 		return w, nil
 	}
@@ -496,7 +503,19 @@ func (b *Bundle) AuthEnv(ctx context.Context) (map[string]string, error) {
 		return nil, err
 	}
 
-	return auth.Env(w.Config), nil
+	out := auth.Env(w.Config)
+	if b.WorkspaceIDNone() {
+		name, value := auth.WorkspaceIDNoneEnv()
+		out[name] = value
+	}
+	return out, nil
+}
+
+// WorkspaceIDNone reports whether the workspace client's resolved workspace_id was the CLI-only
+// "none" sentinel, which its config no longer holds. Environments built for child processes
+// from the client's config then add auth.WorkspaceIDNoneEnv.
+func (b *Bundle) WorkspaceIDNone() bool {
+	return b.workspaceIDNone
 }
 
 // StateFilenameDirect returns (relative remote path, relative local path) for direct engine resource state

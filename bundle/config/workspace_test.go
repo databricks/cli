@@ -10,8 +10,11 @@ import (
 	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -227,6 +230,87 @@ func TestWorkspaceClientHostAndProfileOverridesAuthEnv(t *testing.T) {
 	assert.Equal(t, "tst", client.Config.Profile)
 	assert.Equal(t, "https://tst.cloud.databricks.test", client.Config.Host)
 	assert.Equal(t, "tst-token", client.Config.Token)
+}
+
+func TestWorkspaceClientClearsWorkspaceIDNone(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		workspaceID     string
+		wantID          string
+		workspaceIDNone bool
+	}{
+		{
+			name:            "none sentinel",
+			workspaceID:     profile.WorkspaceIDNone,
+			workspaceIDNone: true,
+		},
+		{
+			name:        "workspace ID",
+			workspaceID: "1234567890",
+			wantID:      "1234567890",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupWorkspaceTest(t)
+
+			err := databrickscfg.SaveToProfile(t.Context(), &config.Config{
+				Profile:     "tst",
+				Host:        "https://tst.cloud.databricks.test",
+				Token:       "tst-token",
+				WorkspaceID: tc.workspaceID,
+			})
+			require.NoError(t, err)
+
+			w := Workspace{Profile: "tst"}
+			client, err := w.Client(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantID, client.Config.WorkspaceID)
+
+			client, workspaceIDNone, err := w.ClientAndWorkspaceIDNone(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantID, client.Config.WorkspaceID)
+			assert.Equal(t, tc.workspaceIDNone, workspaceIDNone)
+		})
+	}
+}
+
+func TestWorkspaceClientLeavesOutTheNoneWorkspaceIDHeader(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		workspaceID string
+		want        []string
+	}{
+		{
+			name:        "none sentinel",
+			workspaceID: profile.WorkspaceIDNone,
+		},
+		{
+			name:        "workspace ID",
+			workspaceID: "1234567890",
+			want:        []string{"1234567890"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			var header []string
+			server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req testserver.Request) any {
+				header = req.Headers.Values("X-Databricks-Workspace-Id")
+				return map[string]any{"enrollments": map[string]bool{}}
+			})
+
+			// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+			setupWorkspaceTest(t)
+			t.Setenv("DATABRICKS_TOKEN", "token")
+
+			w := Workspace{Host: server.URL, WorkspaceID: tc.workspaceID}
+			client, err := w.Client(t.Context())
+			require.NoError(t, err)
+			// A generated SDK method sends any non-empty WorkspaceID as this header.
+			_, err = client.BundleDeployments.CheckEnrollments(t.Context(), bundledeployments.CheckEnrollmentsRequest{Features: []string{"f"}})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, header)
+		})
+	}
 }
 
 func TestWorkspaceConfigHTTPTimeout(t *testing.T) {

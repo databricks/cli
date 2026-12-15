@@ -279,6 +279,10 @@ Example usage:
 
 func scriptEnv(cmd *cobra.Command, b *bundle.Bundle) []string {
 	out := auth.ProcessEnv(cmdctx.ConfigUsed(cmd.Context()))
+	if b.WorkspaceIDNone() {
+		name, value := auth.WorkspaceIDNoneEnv()
+		out = append(out, name+"="+value)
+	}
 
 	// If user has specified a target, pass it to the child command.
 	//

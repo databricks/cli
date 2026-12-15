@@ -1,0 +1,6 @@
+
+>>> [CLI] bundle run print_workspace_id
+workspace_id=none
+
+>>> [CLI] bundle run -- sh -c echo "workspace_id=$DATABRICKS_WORKSPACE_ID"
+workspace_id=none
