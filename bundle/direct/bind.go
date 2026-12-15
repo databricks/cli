@@ -186,9 +186,16 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			}
 		}
 
+		// The state comes from the config, but bind deploys nothing.
+		state, err := adapter.StateWithoutApply(sv.Value)
+		if err != nil {
+			os.Remove(tmpStatePath)
+			return nil, fmt.Errorf("preparing state: %w", err)
+		}
+
 		// Compact hashed_fields fields so the persisted state stays small. Not needed for
 		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
-		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
+		compacted, err := dresources.CompactState(adapter.ResourceConfig(), state)
 		if err != nil {
 			os.Remove(tmpStatePath)
 			return nil, fmt.Errorf("compacting state: %w", err)

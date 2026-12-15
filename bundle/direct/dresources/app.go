@@ -568,6 +568,18 @@ func (*ResourceApp) StateBeforeWait(state *AppState) *AppState {
 	return &s
 }
 
+// StateWithoutApply leaves the thumbnail out of the state bind and migrate record. The API can't
+// return the image, so the plan can't tell whether the app already has the one from the config,
+// and only a deploy that uploads it may record it. The next deploy then uploads it.
+func (*ResourceApp) StateWithoutApply(state *AppState) *AppState {
+	if state.Thumbnail == "" {
+		return state
+	}
+	s := *state
+	s.Thumbnail = ""
+	return &s
+}
+
 // waitForApp waits for the app to reach the target state. The target state is either ACTIVE or STOPPED.
 // Apps with no_compute set to true will reach the STOPPED state, otherwise they will reach the ACTIVE state.
 // We can't use the default waiter from SDK because it only waits on ACTIVE state but we need also STOPPED state.

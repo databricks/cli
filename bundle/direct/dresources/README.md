@@ -55,6 +55,10 @@ For resources whose create or update is asynchronous (the resource is not immedi
 
 If `WaitAfterCreate` does work that the state describes, rather than only waiting for the resource to become ready, also implement `StateBeforeWait`. Create records the state right after DoCreate, so the new resource stays tracked if the wait fails; `StateBeforeWait` returns that state without the fields only the wait makes true, and Create records the full state once `WaitAfterCreate` succeeds. A wait that fails, is interrupted or is cut short by the max wait then leaves those fields unrecorded, and the next plan applies them again. Example: `ResourceApp.StateBeforeWait` leaves out `source_code_digest`, because the app deployment it describes is made in `WaitAfterCreate`.
 
+## State recorded without a deploy: StateWithoutApply
+
+Bind and migrate record a resource without deploying it: they build its state from the config. For a field the API never returns (absent from `RemoteType`), the plan only compares that state with the config, so the field counts as applied even if the CLI never sent it. If such a field has an effect on the remote that a deploy must make, implement `StateWithoutApply` to leave it out of that state; the next deploy then applies it. Client-side fields with no remote effect (`cascade_on_destroy`) stay in. Example: `ResourceApp.StateWithoutApply` leaves out `thumbnail`, so the deploy after bind or migrate uploads the image.
+
 ## Slice ordering: KeyedSlices
 
 If the API may return a slice's elements in a different order between calls (e.g., `depends_on` in job tasks, `privileges` in grants), implement `KeyedSlices` to compare elements by a natural key rather than by index. Without this, every deploy after any reordering shows phantom diffs.
