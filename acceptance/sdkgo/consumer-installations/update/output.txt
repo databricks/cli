@@ -12,4 +12,19 @@
   }
 }
 
+=== An update whose --json leaves out the required installation
+
+>>> [CLI] consumer-installations update [UUID][0] [UUID][1] --json {"rotate_token": true}
+{
+  "installation": {
+    "catalog_name": "nyc_taxi_trips",
+    "id": "[UUID][1]",
+    "installed_on": [UNIX_TIME_MILLIS],
+    "listing_id": "[UUID][0]",
+    "listing_name": "NYC Taxi Trips",
+    "share_name": "nyc_taxi_trips",
+    "status": "INSTALLED"
+  }
+}
+
 === Recorded requests

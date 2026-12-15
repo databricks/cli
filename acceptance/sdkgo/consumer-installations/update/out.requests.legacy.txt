@@ -10,3 +10,11 @@
     "rotate_token": true
   }
 }
+{
+  "method": "PUT",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations/[UUID][1]",
+  "body": {
+    "installation": {},
+    "rotate_token": true
+  }
+}

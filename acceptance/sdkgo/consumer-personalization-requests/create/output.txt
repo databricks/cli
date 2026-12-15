@@ -9,4 +9,11 @@
 >>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json {"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}
 Error: A personalization request for listing [UUID][0] already exists.
 
+=== A request whose --json leaves out the required consumer terms
+
+>>> [CLI] consumer-personalization-requests create [UUID][2] --json {"intended_use": "Store planning"}
+{
+  "id": "[UUID][3]"
+}
+
 === Recorded requests
