@@ -1,0 +1,1 @@
+* Add `github.com/databricks/sdk-go/uc/artifactallowlists` v0.7.0 and `github.com/databricks/sdk-go/uc/credentials` v0.10.0, used by `artifact-allowlists get` and `update` and the `generate-temporary-*-credentials` commands with `DATABRICKS_CLI_GO_SDK=modular`. ([#8837](https://github.com/databricks/cli/pull/8837))
