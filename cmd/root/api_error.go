@@ -21,10 +21,9 @@ func (e *describedError) Unwrap() error { return e.err }
 // The SDK then leaves the message empty and the CLI would print a bare "Error: ",
 // which says nothing about which request failed or how.
 //
-// Only an error that would print as nothing at all is described; wrappers that add
-// their own text already say something about the failure. A command that wraps API
-// errors in text ending in ": %w" calls this on the error before it wraps it. A nil
-// error stays nil.
+// Only an error whose own text is empty is described. The root command sees only
+// the final text, so a command that wraps API errors in its own text calls this on
+// the error before wrapping it. A nil error stays nil.
 func DescribeEmptyAPIError(err error) error {
 	if err == nil || strings.TrimSpace(err.Error()) != "" {
 		return err

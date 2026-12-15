@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,6 +58,9 @@ const versionMissing = "missing"
 // modelMissing is a version listing for a model that doesn't exist.
 const modelMissing = "missing"
 
+// modelMissingNoMessage is modelMissing answered without a message.
+const modelMissingNoMessage = "missing, no message"
+
 func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if method, path, ok := strings.Cut(f.timesOut, " "); ok && r.Method == method && strings.Contains(r.URL.Path, path) {
 		w.WriteHeader(http.StatusGatewayTimeout)
@@ -73,6 +77,10 @@ func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case modelMissing:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Routine or Model 'main.models.qwen' does not exist."}`))
+			return
+		case modelMissingNoMessage:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": ""}`))
 			return
 		case "":
 			versions = modelVersionsJSON
@@ -496,6 +504,32 @@ func TestServeDescribesAFailureWithoutAMessage(t *testing.T) {
 			assert.Contains(t, err.Error(), tt.wantErr)
 		})
 	}
+
+	// The JSON error has the same description, under the server's code.
+	t.Run("in JSON", func(t *testing.T) {
+		srv, fake := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
+		fake.timesOut = "GET /versions"
+
+		var buf bytes.Buffer
+		err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig)
+		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+		var got errorEnvelope
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.Equal(t, "DEADLINE_EXCEEDED", got.Error.Code)
+		assert.True(t, got.Error.Retryable)
+		assert.Equal(t, "listing the versions of main.models.qwen: "+failed+"GET /api/2.1/unity-catalog/models/main.models.qwen/versions", got.Error.Message)
+	})
+
+	// A model that doesn't exist, answered without a message, still gets its hint.
+	t.Run("a missing model", func(t *testing.T) {
+		srv, fake := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
+		fake.versions = modelMissingNoMessage
+
+		var buf bytes.Buffer
+		err := runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig)
+		require.ErrorIs(t, err, apierr.ErrNotFound)
+		assert.Contains(t, err.Error(), "listing the versions of main.models.qwen: API request failed with 404 Not Found (RESOURCE_DOES_NOT_EXIST) from GET /api/2.1/unity-catalog/models/main.models.qwen/versions\nCheck the model name.")
+	})
 }
 
 func TestWaitingNotice(t *testing.T) {
