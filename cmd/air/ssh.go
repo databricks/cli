@@ -488,15 +488,18 @@ func checkReconnectFlags(cmd *cobra.Command, runID int64, startupTimeout time.Du
 func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, runID int64, server SSHServer) error {
 	session, version, timeLimitSet, err := reconnectTarget(ctx, w, runID)
 	if err != nil {
+		// An ended run names its session: this machine's copy of the session's files serves
+		// nothing now, and the cleanup also deletes the session's scope. Before the interrupt
+		// check, so a Ctrl-C doesn't leave them behind; both detach from ctx's cancellation.
+		if session != "" {
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
+			tunnel.DeleteLocal(cleanupCtx, session)
+			tunnel.CleanupEnded(cleanupCtx, w, server.Timeout)
+			cancel()
+		}
 		if ctx.Err() != nil {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
-		}
-		// An ended or terminating run names its session: this machine's copy of the session's
-		// files serves nothing now, and the cleanup also deletes the session's scope.
-		if session != "" {
-			tunnel.DeleteLocal(ctx, session)
-			tunnel.CleanupEnded(ctx, w, server.Timeout)
 		}
 		return err
 	}
@@ -597,14 +600,16 @@ func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID i
 	if !strings.EqualFold(run.CreatorUserName, me.UserName) {
 		return "", "", false, fmt.Errorf("run %d was started by %s, not by you", runID, run.CreatorUserName)
 	}
-	// An ended or terminating run is refused, but its session is still named, so the caller can
-	// remove what is left of it.
+	// An ended run is refused, but its session is still named, so the caller can remove what is
+	// left of it.
 	if err := runEndedError(run); err != nil {
 		return sessionOfOverRun(ctx, w, run), "", false, fmt.Errorf("cannot reconnect: %w", err)
 	}
 	// A terminating run is on its way out: its server stops with it, so it is refused as ended.
 	if runTerminating(run) {
-		return sessionOfOverRun(ctx, w, run), "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
+		// Its session isn't named: a terminating run's server still serves clients until it ends,
+		// such as an IDE window on this machine, whose files must stay until then.
+		return "", "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
 	}
 	// A run that is still starting has a first session waiting on it, which cancels the run if it
 	// doesn't connect. Joining it from here could see that session take the run away. This narrows
@@ -794,8 +799,9 @@ func runStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64)
 }
 
 // runUpOrOver reads the run once and reports whether it is known to be up, and whether it is known
-// to be over: gone, ended or terminating. A failed read is neither. It reads on its own bounded
-// context, since a session ended by Ctrl-C leaves ctx canceled.
+// to be over: gone or ended. A terminating run is neither: its server still serves clients until
+// it ends. A failed read is neither. It reads on its own bounded context, since a session ended by
+// Ctrl-C leaves ctx canceled.
 func runUpOrOver(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (up, over bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
@@ -806,8 +812,8 @@ func runUpOrOver(ctx context.Context, w *databricks.WorkspaceClient, runID int64
 	if err != nil {
 		return false, false
 	}
-	over = runEndedError(run) != nil || runTerminating(run)
-	return !over, over
+	over = runEndedError(run) != nil
+	return !over && !runTerminating(run), over
 }
 
 // runTerminating reports whether the run is shutting down. It is not yet terminal, so
