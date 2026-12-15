@@ -59,9 +59,10 @@ class KnownFailuresConfig:
 
     def matches(self, package_name, test_name):
         for rule in self.rules:
-            if rule.matches(package_name, test_name):
-                return rule.original_line
-        return ""
+            match = rule.matches(package_name, test_name)
+            if match:
+                return match
+        return None
 
 
 class KnownFailuresRule:
@@ -73,6 +74,14 @@ class KnownFailuresRule:
         self.original_line = original_line
 
     def matches(self, package_name, test_name):
+        """Return (original_line, ancestor_only) for a match, None otherwise.
+
+        ancestor_only marks an ancestor match: test_name is a parent of the
+        rule's test (e.g. TestAccept for a rule listing TestAccept/Deploy).
+        The caller may only remap such a test's FAIL: the parent's failure is
+        expected when the known-failing subtest fails, but its PASS or SKIP
+        means the subtest never ran, so nothing recovered.
+        """
         # Check package pattern
         if self.package_prefix:
             package_match = self._matches_path_prefix(package_name, self.package_pattern)
@@ -80,15 +89,26 @@ class KnownFailuresRule:
             package_match = package_name == self.package_pattern
 
         if not package_match:
-            return False
+            return None
 
-        # Check test pattern - this matches the Go logic
+        # Direct match: the test itself, or a descendant of a prefix rule.
+        # This is what the Go testrunner's matchSegments does.
         if self.test_prefix:
-            return self._matches_path_prefix(test_name, self.test_pattern) or self._matches_path_prefix(
-                self.test_pattern, test_name
-            )
+            direct = self._matches_path_prefix(test_name, self.test_pattern)
         else:
-            return test_name == self.test_pattern or self._matches_path_prefix(self.test_pattern, test_name)
+            direct = test_name == self.test_pattern
+        if direct:
+            return self.original_line, False
+
+        # Ancestor match: the mirror direction. The Go testrunner does not do
+        # this in its pattern matching; it allows a failing parent through a
+        # separate failed-subtest check instead, and never inspects passing or
+        # skipped tests. The report needs it so a parent's FAIL is not
+        # counted as unexpected.
+        if self._matches_path_prefix(self.test_pattern, test_name):
+            return self.original_line, True
+
+        return None
 
     def _matches_path_prefix(self, s, pattern):
         """
@@ -401,16 +421,44 @@ def mark_known_failures(results, known_failures_config):
     True
     >>> mark_known_failures({("pkg", "TestA"): PASS}, cfg) == {("pkg", "TestA"): RECOVERED}
     True
+
+    An ancestor-only match is a parent of the rule's test. Only its FAIL is a
+    known failure (a failing subtest fails the parent); its PASS or SKIP means
+    the known-failing subtest never ran, so nothing recovered and no known
+    skip:
+
+    >>> cfg = parse_known_failures("pkg TestA/sub")
+    >>> mark_known_failures({("pkg", "TestA"): PASS}, cfg) == {("pkg", "TestA"): PASS}
+    True
+    >>> mark_known_failures({("pkg", "TestA"): FAIL}, cfg) == {("pkg", "TestA"): KNOWN_FAILURE}
+    True
+    >>> mark_known_failures({("pkg", "TestA"): SKIP}, cfg) == {("pkg", "TestA"): SKIP}
+    True
+
+    A prefix rule keeps treating its descendants as direct matches:
+
+    >>> cfg = parse_known_failures("pkg TestA/")
+    >>> mark_known_failures({("pkg", "TestA/sub"): PASS}, cfg) == {("pkg", "TestA/sub"): RECOVERED}
+    True
+    >>> mark_known_failures({("pkg", "TestA/sub"): FAIL}, cfg) == {("pkg", "TestA/sub"): KNOWN_FAILURE}
+    True
     """
     marked_results = {}
     for test_key, action in results.items():
         package_name, testname = test_key
-        if known_failures_config and known_failures_config.matches(package_name, testname):
-            action = {
-                FAIL: KNOWN_FAILURE,
-                PASS: RECOVERED,
-                SKIP: KNOWN_SKIP,
-            }.get(action, action)
+        if known_failures_config:
+            match = known_failures_config.matches(package_name, testname)
+        else:
+            match = None
+        if match:
+            _line, ancestor_only = match
+            # A known-failing test's parent is only interesting when it
+            # actually failed; its pass or skip says nothing about the child.
+            action = (
+                {FAIL: KNOWN_FAILURE}
+                if ancestor_only
+                else {FAIL: KNOWN_FAILURE, PASS: RECOVERED, SKIP: KNOWN_SKIP}
+            ).get(action, action)
         marked_results[test_key] = action
     return marked_results
 
