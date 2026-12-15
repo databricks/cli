@@ -1,0 +1,13 @@
+# The catalog's four listings, then the two published listings that the test created.
+trace $CLI consumer-listings list
+trace $CLI consumer-listings list --is-free
+trace $CLI consumer-listings list --is-private-exchange
+trace $CLI consumer-listings list --is-staff-pick
+# Four listings per page, so the second request carries the page token.
+trace $CLI consumer-listings list --page-size 4
+
+title "a page token that the API didn't issue"
+trace musterr $CLI consumer-listings list --page-token not-a-token
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

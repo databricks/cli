@@ -1,0 +1,14 @@
+# The provider profile that owns the listings. The fake keeps no provider profiles or
+# shares, so it takes any ID and share name (libs/testserver/marketplace_listings.go).
+PROVIDER_ID=3f6a1c2e-7b5d-4e8f-9a01-b2c3d4e5f601
+
+# listing_json prints the --json of a public listing of a table, with the name, the status
+# and the listing type, STANDARD unless given.
+listing_json() {
+    echo '{"listing": {"summary": {"name": "'"$1"'", "provider_id": "'$PROVIDER_ID'", "listingType": "'"${3:-STANDARD}"'", "status": "'$2'", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}}'
+}
+
+# listing_ids projects a list of listings to their IDs.
+listing_ids() {
+    jq -c '[.[].id]'
+}
