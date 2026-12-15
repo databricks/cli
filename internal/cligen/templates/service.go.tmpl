@@ -739,8 +739,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $mod.Required }}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
-		{{- /* sdk-go sends a bytes field that isn't nil as "", the classic zero value. Its
-		       decoder returns nil for empty text, such as an empty positional argument. */}}
+		{{- /* sdk-go sends a bytes field that isn't nil as "", the classic zero value. A
+		       decoder such as DecodeJacksonBase64 returns nil for empty text, such as an
+		       empty positional argument, so the field can still be nil here. */}}
 		{{- range $mod.Required }}
 		if {{.Target}} == nil {
 			{{- if eq .GoType "[]byte" }}
