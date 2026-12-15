@@ -174,5 +174,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"cluster-policies list",
 		"cluster-policies set-permissions",
 		"cluster-policies update-permissions",
+		"policy-families get",
+		"policy-families list",
 	}, built)
 }
