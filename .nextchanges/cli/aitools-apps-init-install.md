@@ -1,0 +1,1 @@
+* The skills install after a "yes" at `databricks apps init` now skips an agent that already has the databricks plugin, instead of writing skill files next to it, and prints the same recovery steps as `databricks aitools install` on failure. ([#8965](https://github.com/databricks/cli/pull/8965))

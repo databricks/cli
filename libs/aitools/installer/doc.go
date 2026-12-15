@@ -6,9 +6,9 @@
 // and Options.Scope; Updater requires Scopes), run with its Run method:
 //
 //   - Installer installs. `databricks aitools install`, the install after a
-//     "yes" at `auth login`, and the first install of AutoUpdater use it. A
-//     global install of `databricks aitools install` that set an agent up
-//     stores the consent to keep the tools up to date.
+//     "yes" at `auth login` or `apps init`, and the first install of
+//     AutoUpdater use it. A global install of `databricks aitools install`
+//     that set an agent up stores the consent to keep the tools up to date.
 //   - Updater updates. `databricks aitools update` and AutoUpdater use it.
 //   - AutoUpdater runs after a command, at most once a day, once the user
 //     agreed to it: it makes the first install of the global tools, finishes
