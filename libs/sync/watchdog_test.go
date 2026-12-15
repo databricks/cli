@@ -32,7 +32,7 @@ func TestApplyPutDryRunSkipsLocalRead(t *testing.T) {
 }
 
 // recordingNotifier keeps every event regardless of ctx, unlike ChannelNotifier,
-// which may drop events once ctx is cancelled.
+// which may drop events once ctx is canceled.
 type recordingNotifier struct {
 	events []Event
 }
@@ -68,7 +68,7 @@ func TestApplyRmdirFailedDeleteIsNotReported(t *testing.T) {
 	assert.Empty(t, notifier.events)
 }
 
-func TestApplyRmdirCancelledDoesNotWarn(t *testing.T) {
+func TestApplyRmdirCanceledDoesNotWarn(t *testing.T) {
 	notifier := &recordingNotifier{}
 	s := newRmdirTestSync(notifier)
 	var warnings bytes.Buffer
@@ -128,7 +128,7 @@ func newRunOnceTestSync(t *testing.T, localDir string) *Sync {
 	return s
 }
 
-func TestRunOnceCancelledDoesNotSaveSnapshot(t *testing.T) {
+func TestRunOnceCanceledDoesNotSaveSnapshot(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		cancelPath  string
@@ -187,7 +187,7 @@ func TestRunOnceCancelledDoesNotSaveSnapshot(t *testing.T) {
 	}
 }
 
-func TestRunOnceCancelledAfterLastStepSavesSnapshot(t *testing.T) {
+func TestRunOnceCanceledAfterLastStepSavesSnapshot(t *testing.T) {
 	// The cancel lands during the run's last step, after every file delete
 	// succeeded: the run skipped nothing the snapshot tracks, so it must save
 	// the snapshot, or the next run deletes the file again.

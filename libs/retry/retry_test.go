@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
+	"syscall"
 	"testing"
 	"time"
 
@@ -33,8 +35,8 @@ func TestIsTransient(t *testing.T) {
 	assert.True(t, IsTransient(ctx, inactivity))
 	assert.True(t, IsTransient(ctx, fmt.Errorf("failed to upload: %w", inactivity)))
 	assert.True(t, IsTransientRead(ctx, inactivity))
-	cancelled := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/workspace-files/import-file/a", Err: context.Canceled}
-	assert.False(t, IsTransient(ctx, cancelled))
+	canceled := &url.Error{Op: "Post", URL: "https://example.test/api/2.0/workspace-files/import-file/a", Err: context.Canceled}
+	assert.False(t, IsTransient(ctx, canceled))
 
 	// The HTTP/2 health check closed a dead connection, which ends the request before the
 	// inactivity timeout would.
@@ -60,15 +62,18 @@ func TestIsTransientRead(t *testing.T) {
 	// Transport errors the SDK already retries for its full RetryTimeout must not be retried again.
 	connRefused := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/workspace/get-status", Err: errors.New("dial tcp 10.0.0.1:443: connect: connection refused")}
 	assert.False(t, IsTransientRead(ctx, connRefused))
-	// A cancelled request is a *url.Error too, but not REFUSED_STREAM, so it fails fast rather than logging a retry.
-	cancelled := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/workspace/get-status", Err: context.Canceled}
-	assert.False(t, IsTransientRead(ctx, cancelled))
+	// A canceled request is a *url.Error too, but not REFUSED_STREAM, so it fails fast rather than logging a retry.
+	canceled := &url.Error{Op: "Get", URL: "https://example.test/api/2.0/workspace/get-status", Err: context.Canceled}
+	assert.False(t, IsTransientRead(ctx, canceled))
 	// Not transient: retried by the SDK, client errors, and plain non-url errors.
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusServiceUnavailable}))
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusNotFound}))
 	assert.False(t, IsTransientRead(ctx, &apierr.APIError{StatusCode: http.StatusForbidden}))
 	assert.False(t, IsTransientRead(ctx, errors.New("boom")))
 }
+
+// errTransient is a 504 the SDK does not retry.
+var errTransient = &apierr.APIError{StatusCode: http.StatusGatewayTimeout, Message: "TEMPORARILY_UNAVAILABLE"}
 
 // testContext shortens the pause between attempts.
 func testContext(t *testing.T) context.Context {
@@ -85,7 +90,7 @@ func TestInterval(t *testing.T) {
 func TestWithRetriesUntilSuccess(t *testing.T) {
 	ctx := testContext(t)
 	calls := 0
-	got, err := With(ctx, func(context.Context, error) bool { return true }, func() (int, error) {
+	got, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
 		if calls <= MaxRetries {
 			return 0, errors.New("fail")
@@ -100,7 +105,7 @@ func TestWithRetriesUntilSuccess(t *testing.T) {
 func TestWithGivesUp(t *testing.T) {
 	ctx := testContext(t)
 	calls := 0
-	_, err := With(ctx, func(context.Context, error) bool { return true }, func() (int, error) {
+	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
 		return 0, errors.New("fail")
 	})
@@ -111,7 +116,7 @@ func TestWithGivesUp(t *testing.T) {
 func TestWithDoesNotRetryWhenCheckFails(t *testing.T) {
 	ctx := testContext(t)
 	calls := 0
-	_, err := With(ctx, func(context.Context, error) bool { return false }, func() (int, error) {
+	_, err := With(ctx, func(context.Context, error) bool { return false }, func(context.Context) (int, error) {
 		calls++
 		return 0, errors.New("fail")
 	})
@@ -122,7 +127,7 @@ func TestWithDoesNotRetryWhenCheckFails(t *testing.T) {
 func TestWithStopsOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(env.Set(t.Context(), IntervalMsVariable, "3600000"))
 	calls := 0
-	_, err := With(ctx, func(context.Context, error) bool { return true }, func() (int, error) {
+	_, err := With(ctx, func(context.Context, error) bool { return true }, func(context.Context) (int, error) {
 		calls++
 		cancel()
 		return 0, errors.New("fail")
@@ -157,4 +162,78 @@ func TestDeleteMissingOnFirstAttemptIsError(t *testing.T) {
 	})
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	assert.Equal(t, 1, calls)
+}
+
+// isNotExist reports a missing file, as the retrying filer does.
+func isNotExist(err error) bool {
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func TestIntervalOverridesGivenPause(t *testing.T) {
+	ctx := t.Context()
+	assert.Equal(t, time.Second, Interval(ctx, time.Second))
+	assert.Equal(t, 100*time.Millisecond, Interval(env.Set(ctx, IntervalMsVariable, "100"), time.Second))
+}
+
+func TestWithMarksTheContextItGivesFn(t *testing.T) {
+	ctx := t.Context()
+	assert.False(t, RetriedByCaller(ctx))
+	_, err := With(ctx, func(context.Context, error) bool { return false }, func(ctx context.Context) (int, error) {
+		assert.True(t, RetriedByCaller(ctx))
+		return 0, nil
+	})
+	require.NoError(t, err)
+}
+
+func TestIsTransientReadCoversACutOffBody(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{
+			name: "unexpected EOF",
+			err:  io.ErrUnexpectedEOF,
+			want: true,
+		},
+		{
+			name: "HTTP/2 stream reset",
+			err:  errors.New("stream error: stream ID 5; INTERNAL_ERROR; received from peer"),
+			want: true,
+		},
+		{
+			name: "connection dropped by the HTTP/2 health check",
+			err:  errors.New("http2: client connection lost"),
+			want: true,
+		},
+		{
+			name: "TCP reset",
+			err:  &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET},
+			want: true,
+		},
+		{
+			name: "canceled by the caller",
+			err:  &net.OpError{Op: "read", Net: "tcp", Err: context.Canceled},
+		},
+		{
+			name: "reset before the body, already retried by the SDK",
+			err:  &url.Error{Op: "Get", URL: "https://x", Err: &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}},
+		},
+		{
+			name: "failed write",
+			err:  &net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The SDK wraps the error from reading the body this way (common/response.go).
+			err := fmt.Errorf("response body: %w", tc.err)
+			assert.Equal(t, tc.want, IsTransientRead(t.Context(), err))
+			assert.False(t, IsTransient(t.Context(), err))
+		})
+	}
+}
+
+func TestIsTransientReadOfNoError(t *testing.T) {
+	// Callers classify the result of every attempt, successful ones included.
+	assert.False(t, IsTransientRead(t.Context(), nil))
 }

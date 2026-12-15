@@ -9,8 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"testing"
 
-	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -23,7 +23,7 @@ import (
 type ProxyServer struct {
 	*httptest.Server
 
-	t testutil.TestingT
+	t testing.TB
 
 	apiClient        *httpclient.ApiClient
 	RequestCallback  func(request *testserver.Request)
@@ -32,7 +32,7 @@ type ProxyServer struct {
 
 // New creates a reverse proxy server that sits in front of the upstream
 // workspace. This is useful for recording API requests and responses in
-// integration tests.
+// acceptance tests.
 //
 // Note: We cannot directly proxy the request from a localhost URL to a real
 // workspace as is. This is because auth resolution in the Databricks SDK relies
@@ -44,7 +44,7 @@ type ProxyServer struct {
 //
 // An upstream with no fields set resolves a real workspace and its auth from the
 // environment; an explicit host and token point at a testserver instead.
-func New(t testutil.TestingT, upstream *config.Config) *ProxyServer {
+func New(t testing.TB, upstream *config.Config) *ProxyServer {
 	s := &ProxyServer{
 		t: t,
 	}
@@ -144,7 +144,7 @@ func (s *ProxyServer) proxyToUpstream(w http.ResponseWriter, r *http.Request) {
 
 	// API errors from the SDK are of type [apierr.APIError]. Forward the raw
 	// response bytes verbatim — including any error details — so callers see
-	// exactly what the workspace returned. Re-marshalling from the parsed
+	// exactly what the workspace returned. Re-marshaling from the parsed
 	// APIError would drop fields the SDK doesn't surface (e.g. metadata in
 	// details[]) and silently break callers that inspect them.
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {

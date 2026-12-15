@@ -5,17 +5,27 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/httptransport"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -362,6 +372,866 @@ func TestStreamBricklensWaitsForLateTerminalRecords(t *testing.T) {
 	assert.Contains(t, buf.String(), `"line":"late"`)
 	assert.Contains(t, buf.String(), `"line":"fourth"`)
 	assert.NotContains(t, buf.String(), `"line":"first"`)
+}
+
+// summaryRecords is a log page whose last lines are the entry script's
+// execution summary.
+const summaryRecords = `{"log_records":[
+	{"record_id":"user","time_unix_nano":20000000000,"body":"training done"},
+	{"record_id":"time","time_unix_nano":21000000000,"body":"Time in container: 9.0s"},
+	{"record_id":"result","time_unix_nano":21000000001,"body":"Completed at Thu Nov 19 06:43:15 UTC 2026"},
+	{"record_id":"rule","time_unix_nano":21000000002,"body":"================================"}
+]}`
+
+// summaryStreamServer serves runs/get from runJSON(n) for the n-th call
+// (1-based) and the n-th log request from logPages, repeating the last page;
+// *logRequests counts log requests.
+func summaryStreamServer(t *testing.T, runJSON func(call int) string, logPages []string, logRequests *int) *httptest.Server {
+	t.Helper()
+	runCalls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			*logRequests++
+			_, _ = w.Write([]byte(logPages[min(*logRequests, len(logPages))-1]))
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			runCalls++
+			_, _ = w.Write([]byte(runJSON(runCalls)))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// terminalAfter returns runs/get bodies that stay RUNNING for the first
+// runningCalls calls and are TERMINATED with SUCCESS afterwards.
+func terminalAfter(runningCalls int) func(int) string {
+	return func(call int) string {
+		if call <= runningCalls {
+			return `{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":2,"attempt_number":0}]}`
+		}
+		return `{"run_id":1,"start_time":10000,"end_time":30000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[{"run_id":2,"attempt_number":0}]}`
+	}
+}
+
+func streamSummaryTest(t *testing.T, srv *httptest.Server) (bool, string) {
+	t.Helper()
+	return streamSummaryTestWithFloor(t, srv, 0)
+}
+
+// streamSummaryTestWithFloor runs the stream with a 1 ms poll interval and
+// the given summary settle floor.
+func streamSummaryTestWithFloor(t *testing.T, srv *httptest.Server, floor time.Duration) (bool, string) {
+	t.Helper()
+	ok, out, _ := streamSummaryTestWithDebugLog(t, srv, floor)
+	return ok, out
+}
+
+// streamSummaryTestWithDebugLog also returns what the stream logged at debug
+// level.
+func streamSummaryTestWithDebugLog(t *testing.T, srv *httptest.Server, floor time.Duration) (bool, string, string) {
+	t.Helper()
+	originalInterval, originalFloor := bricklensPollInterval, bricklensSummarySettleFloor
+	bricklensPollInterval, bricklensSummarySettleFloor = time.Millisecond, floor
+	t.Cleanup(func() { bricklensPollInterval, bricklensSummarySettleFloor = originalInterval, originalFloor })
+
+	var stdout, stderr, debugLog bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	ctx = log.NewContext(ctx, slog.New(slog.NewTextHandler(&debugLog, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	ok, err := streamBricklensLogs(ctx, newTestWorkspaceClient(t, srv.URL), &stdout,
+		logRequest{runID: 1, node: 0, attempt: -1, tailLines: -1},
+		logRunStatus{lifeCycleState: "RUNNING", startTimeMs: 10_000})
+	require.NoError(t, err)
+	return ok, stdout.String(), debugLog.String()
+}
+
+func TestStreamBricklensExitsOnFirstTerminalPollAfterSettledSummary(t *testing.T) {
+	var logRequests int
+	// The summary arrives on the first poll and bricklensTerminalEmptyPolls
+	// RUNNING polls return nothing new before the run turns terminal.
+	srv := summaryStreamServer(t, terminalAfter(bricklensTerminalEmptyPolls), []string{summaryRecords}, &logRequests)
+
+	ok, out, debugLog := streamSummaryTestWithDebugLog(t, srv, 0)
+
+	assert.True(t, ok)
+	assert.Equal(t, "training done\nTime in container: 9.0s\nCompleted at Thu Nov 19 06:43:15 UTC 2026\n================================\n", out)
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls+1, logRequests)
+	assert.Contains(t, debugLog, "stream for run 1 complete at terminal poll 1: settled execution summary")
+}
+
+func TestStreamBricklensTakesOutcomeFromJobsWhenSummarySaysCompleted(t *testing.T) {
+	var logRequests int
+	// Same timing as the settled-summary case, and the summary says
+	// "Completed at", but Jobs reports the run FAILED: the early exit must
+	// report the Jobs result, not the summary's.
+	runJSON := func(call int) string {
+		if call <= bricklensTerminalEmptyPolls {
+			return `{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":2,"attempt_number":0}]}`
+		}
+		return `{"run_id":1,"start_time":10000,"end_time":30000,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"},"tasks":[{"run_id":2,"attempt_number":0}]}`
+	}
+	srv := summaryStreamServer(t, runJSON, []string{summaryRecords}, &logRequests)
+
+	ok, out := streamSummaryTest(t, srv)
+
+	assert.False(t, ok)
+	assert.Contains(t, out, "Completed at Thu Nov 19 06:43:15 UTC 2026")
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls+1, logRequests)
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenSummaryIsYoungerThanTheFloor(t *testing.T) {
+	var logRequests int
+	// Same stream as the settled-summary case, but the terminal poll comes
+	// sooner after the summary than the floor allows.
+	srv := summaryStreamServer(t, terminalAfter(bricklensTerminalEmptyPolls), []string{summaryRecords}, &logRequests)
+
+	ok, _ := streamSummaryTestWithFloor(t, srv, time.Hour)
+
+	assert.True(t, ok)
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls+bricklensTerminalEmptyPolls, logRequests)
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenFirstTerminalPollIsYoungerThanTheFloor(t *testing.T) {
+	var logRequests int
+	srv := summaryStreamServer(t, terminalAfter(bricklensTerminalEmptyPolls), []string{summaryRecords}, &logRequests)
+	// Each log request advances the clock by 1.4 s: the summary is printed at
+	// 1.4 s and the first terminal poll (the fifth) starts at 5.6 s, 4.2 s after
+	// it. The next terminal poll is past the 5 s floor, but only the first one
+	// may apply the rule, so the stream waits for the terminal empty polls.
+	base := time.Now()
+	originalNow := bricklensNow
+	bricklensNow = func() time.Time { return base.Add(time.Duration(logRequests) * 1400 * time.Millisecond) }
+	t.Cleanup(func() { bricklensNow = originalNow })
+
+	ok, _ := streamSummaryTestWithFloor(t, srv, 5*time.Second)
+
+	assert.True(t, ok)
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls+bricklensTerminalEmptyPolls, logRequests)
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenRunEndsRightAfterSummary(t *testing.T) {
+	var logRequests int
+	srv := summaryStreamServer(t, terminalAfter(0), []string{summaryRecords}, &logRequests)
+
+	ok, _, debugLog := streamSummaryTestWithDebugLog(t, srv, 0)
+
+	assert.True(t, ok)
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls, logRequests)
+	assert.Contains(t, debugLog, "stream for run 1 complete at terminal poll 3: 3 empty terminal polls")
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenQuietPollsPrecedeSummary(t *testing.T) {
+	var logRequests int
+	// Three empty polls come before the summary, and only one after it before
+	// the run turns terminal. The polls before the summary must not count
+	// toward the quiet polls after it.
+	empty := `{"log_records":[]}`
+	pages := []string{
+		`{"log_records":[{"record_id":"start","time_unix_nano":15000000000,"body":"starting"}]}`,
+		empty, empty, empty,
+		summaryRecords,
+	}
+	srv := summaryStreamServer(t, terminalAfter(len(pages)-1), pages, &logRequests)
+
+	ok, _ := streamSummaryTest(t, srv)
+
+	assert.True(t, ok)
+	assert.Equal(t, len(pages)+bricklensTerminalEmptyPolls, logRequests)
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenOutputFollowsSummary(t *testing.T) {
+	var logRequests int
+	afterSummary := `{"log_records":[{"record_id":"bg","time_unix_nano":22000000000,"body":"background process line"}]}`
+	runningPolls := bricklensTerminalEmptyPolls + 1
+	srv := summaryStreamServer(t, terminalAfter(runningPolls), []string{summaryRecords, afterSummary}, &logRequests)
+
+	ok, out := streamSummaryTest(t, srv)
+
+	assert.True(t, ok)
+	assert.Contains(t, out, "background process line")
+	assert.Equal(t, 1+runningPolls+bricklensTerminalEmptyPolls, logRequests)
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenSummaryIsFromEarlierAttempt(t *testing.T) {
+	var logRequests int
+	// Attempt 0 prints its summary; attempt 1 starts and the run turns terminal
+	// without attempt 1 having printed anything.
+	runJSON := func(call int) string {
+		if call <= bricklensTerminalEmptyPolls {
+			return `{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":2,"attempt_number":0},{"run_id":3,"attempt_number":1}]}`
+		}
+		return `{"run_id":1,"start_time":10000,"end_time":30000,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"},"tasks":[{"run_id":2,"attempt_number":0},{"run_id":3,"attempt_number":1}]}`
+	}
+	srv := summaryStreamServer(t, runJSON, []string{summaryRecords, `{"log_records":[]}`}, &logRequests)
+
+	ok, _ := streamSummaryTest(t, srv)
+
+	assert.False(t, ok)
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls+bricklensTerminalEmptyPolls, logRequests)
+}
+
+// requeuedRun returns runs/get bodies that list attempt 0 as attempt0 and a
+// RUNNING attempt 1 from the first call, and turn TERMINATED with SUCCESS
+// after runningCalls calls.
+func requeuedRun(attempt0 string, runningCalls int) func(int) string {
+	return func(call int) string {
+		state := `{"life_cycle_state":"RUNNING"}`
+		attempt1 := `{"life_cycle_state":"RUNNING"}`
+		if call > runningCalls {
+			state = `{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}`
+			attempt1 = state
+		}
+		return `{"run_id":1,"start_time":10000,"state":` + state + `,"tasks":[` +
+			`{"run_id":2,"attempt_number":0,"state":` + attempt0 + `},` +
+			`{"run_id":3,"attempt_number":1,"state":` + attempt1 + `}]}`
+	}
+}
+
+// requeuedStreamPages is a stream where attempt 0's summary first becomes
+// readable on the poll that also first lists attempt 1, and attempt 1 prints
+// nothing readable before the run ends.
+var requeuedStreamPages = []string{
+	`{"log_records":[{"record_id":"start","time_unix_nano":15000000000,"body":"starting"}]}`,
+	summaryRecords,
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenEarlierAttemptSummaryArrivesWithRetry(t *testing.T) {
+	var logRequests int
+	srv := summaryStreamServer(t,
+		requeuedRun(`{"life_cycle_state":"TERMINATED","result_state":"FAILED"}`, bricklensTerminalEmptyPolls),
+		requeuedStreamPages, &logRequests)
+
+	ok, out := streamSummaryTest(t, srv)
+
+	assert.True(t, ok)
+	assert.Contains(t, out, "Completed at")
+	// Summary on poll 2, two quiet RUNNING polls, then three terminal polls.
+	assert.Equal(t, 2+(bricklensTerminalEmptyPolls-1)+bricklensTerminalEmptyPolls, logRequests)
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenEarlierAttemptSummaryArrivesWithPreemption(t *testing.T) {
+	var logRequests int
+	// A preempted attempt is requeued as a new attempt and also prints its
+	// summary on SIGTERM.
+	srv := summaryStreamServer(t,
+		requeuedRun(`{"life_cycle_state":"TERMINATED","result_state":"PREEMPTED"}`, bricklensTerminalEmptyPolls),
+		requeuedStreamPages, &logRequests)
+
+	ok, out := streamSummaryTest(t, srv)
+
+	assert.True(t, ok)
+	assert.Contains(t, out, "Completed at")
+	assert.Equal(t, 2+(bricklensTerminalEmptyPolls-1)+bricklensTerminalEmptyPolls, logRequests)
+}
+
+func TestStreamBricklensKeepsTerminalPollsWhenEarlierAttemptSummaryArrivesAfterRetry(t *testing.T) {
+	var logRequests int
+	// Attempt 1 is first listed on poll 2, and attempt 0's summary is indexed
+	// late and first emitted on poll 3. Three quiet RUNNING polls follow, so
+	// the summary looks settled at the first terminal poll, but it is not
+	// attempt 1's.
+	pages := []string{
+		`{"log_records":[{"record_id":"start","time_unix_nano":15000000000,"body":"starting"}]}`,
+		`{"log_records":[]}`,
+		summaryRecords,
+	}
+	runningPolls := len(pages) + bricklensTerminalEmptyPolls
+	srv := summaryStreamServer(t,
+		requeuedRun(`{"life_cycle_state":"TERMINATED","result_state":"FAILED"}`, runningPolls-1),
+		pages, &logRequests)
+
+	ok, out := streamSummaryTest(t, srv)
+
+	assert.True(t, ok)
+	assert.Contains(t, out, "Completed at")
+	assert.Equal(t, runningPolls+bricklensTerminalEmptyPolls, logRequests)
+}
+
+// waitingLineStream is what one stream wrote: stdout, stderr, both in the
+// order written, the debug log, and the log request count at each write of
+// the waiting line (the poll that printed it).
+type waitingLineStream struct {
+	ok        bool
+	stdout    string
+	stderr    string
+	combined  string
+	debugLog  string
+	linePolls []int
+}
+
+// pollRecorder notes the log request count each time the waiting line is
+// written.
+type pollRecorder struct {
+	logRequests *int
+	polls       []int
+}
+
+func (r *pollRecorder) Write(p []byte) (int, error) {
+	if r.logRequests != nil && bytes.Contains(p, []byte(waitingForFinalStatus)) {
+		r.polls = append(r.polls, *r.logRequests)
+	}
+	return len(p), nil
+}
+
+// streamWaitingLineTest follows run 1 with a 1 ms poll interval and no
+// summary settle floor, writing stdout and stderr to separate buffers.
+func streamWaitingLineTest(t *testing.T, srv *httptest.Server, jsonOutput bool) waitingLineStream {
+	t.Helper()
+	return streamWaitingLineTestWith(t, srv, logRequest{jsonOutput: jsonOutput}, nil)
+}
+
+// streamWaitingLineTestWith is streamWaitingLineTest with the caller's
+// request fields (run, node, attempt and tail are set here) and, when
+// logRequests is set, the poll of each waiting line.
+func streamWaitingLineTestWith(t *testing.T, srv *httptest.Server, req logRequest, logRequests *int) waitingLineStream {
+	t.Helper()
+	originalInterval, originalFloor := bricklensPollInterval, bricklensSummarySettleFloor
+	bricklensPollInterval, bricklensSummarySettleFloor = time.Millisecond, 0
+	t.Cleanup(func() { bricklensPollInterval, bricklensSummarySettleFloor = originalInterval, originalFloor })
+
+	var stdout, stderr, combined, debugLog bytes.Buffer
+	polls := &pollRecorder{logRequests: logRequests}
+	outW, errW := io.MultiWriter(&stdout, &combined), io.MultiWriter(&stderr, &combined, polls)
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, outW, errW, cmdio.TestOptions{}))
+	ctx = log.NewContext(ctx, slog.New(slog.NewTextHandler(&debugLog, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	req.runID, req.node, req.attempt, req.tailLines = 1, 0, -1, -1
+	ok, err := streamBricklensLogs(ctx, newTestWorkspaceClient(t, srv.URL), outW, req,
+		logRunStatus{lifeCycleState: "RUNNING", startTimeMs: 10_000})
+	require.NoError(t, err)
+	return waitingLineStream{ok: ok, stdout: stdout.String(), stderr: stderr.String(), combined: combined.String(), debugLog: debugLog.String(), linePolls: polls.polls}
+}
+
+const emptyLogPage = `{"log_records":[]}`
+
+// attempt1SummaryRecords is attempt 1's execution summary, written after
+// attempt 0's task ended at 25 s.
+const attempt1SummaryRecords = `{"log_records":[
+	{"record_id":"a1-user","time_unix_nano":40000000000,"body":"training done again"},
+	{"record_id":"a1-time","time_unix_nano":41000000000,"body":"Time in container: 9.0s"},
+	{"record_id":"a1-result","time_unix_nano":41000000001,"body":"Completed at Thu Nov 19 06:45:15 UTC 2026"},
+	{"record_id":"a1-rule","time_unix_nano":41000000002,"body":"================================"}
+]}`
+
+func TestStreamBricklensPrintsWaitingLineOnceAfterSummary(t *testing.T) {
+	// The summary arrives on poll 1; poll n reads runs/get call n-1, so the
+	// first quietRunningPolls quiet polls are RUNNING and the next is terminal.
+	tests := []struct {
+		name              string
+		quietRunningPolls int
+		wantLine          bool
+	}{
+		{
+			name:              "one quiet poll",
+			quietRunningPolls: 1,
+		},
+		{
+			name:              "two quiet polls",
+			quietRunningPolls: 2,
+		},
+		{
+			name:              "three quiet polls",
+			quietRunningPolls: bricklensTerminalEmptyPolls,
+			wantLine:          true,
+		},
+		{
+			name:              "more quiet polls add nothing",
+			quietRunningPolls: 6,
+			wantLine:          true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			srv := summaryStreamServer(t, terminalAfter(tt.quietRunningPolls), []string{summaryRecords, emptyLogPage}, &logRequests)
+
+			got := streamWaitingLineTestWith(t, srv, logRequest{}, &logRequests)
+
+			assert.True(t, got.ok)
+			assert.Contains(t, got.stdout, "================================")
+			if !tt.wantLine {
+				assert.Empty(t, got.stderr)
+				return
+			}
+			assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+			assert.Equal(t, []int{1 + bricklensTerminalEmptyPolls}, got.linePolls, "printed at the third quiet poll")
+			assert.True(t, strings.HasSuffix(got.combined, "================================\n"+waitingForFinalStatus+"\n"),
+				"the line follows the summary's closing rule: %q", got.combined)
+			assert.NotContains(t, got.stderr, "succeeded")
+		})
+	}
+}
+
+func TestStreamBricklensPrintsWaitingLineOncePerAttemptAcrossRetry(t *testing.T) {
+	var logRequests int
+	// Poll n reads runs/get call n-1 (the first poll uses the status passed in)
+	// and log page n.
+	attempt0Running := `{"run_id":2,"attempt_number":0,"state":{"life_cycle_state":"RUNNING"}}`
+	attempt0Waiting := `{"run_id":2,"attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"WAITING_FOR_RETRY"}}`
+	attempt0Failed := `{"run_id":2,"attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"}}`
+	attempt1 := `{"run_id":3,"attempt_number":1,"state":{"life_cycle_state":"RUNNING"}}`
+	runJSON := func(call int) string {
+		running := `{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[`
+		switch {
+		case call <= 3:
+			return running + attempt0Running + `]}`
+		case call == 4:
+			return running + attempt0Waiting + `]}`
+		case call <= 11:
+			return running + attempt0Failed + `,` + attempt1 + `]}`
+		default:
+			return `{"run_id":1,"start_time":10000,"end_time":50000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[` +
+				attempt0Failed + `,{"run_id":3,"attempt_number":1,"end_time":50000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}}]}`
+		}
+	}
+	pages := []string{
+		summaryRecords, // poll 1: attempt 0's summary
+		emptyLogPage,   // polls 2-3: quiet, attempt 0 running
+		emptyLogPage,
+		emptyLogPage, // poll 4: third quiet poll, attempt 0 running: line for attempt 0
+		emptyLogPage, // poll 5: attempt 0 waiting for retry
+		emptyLogPage, // polls 6-7: attempt 1 listed, no records
+		emptyLogPage,
+		attempt1SummaryRecords, // poll 8: attempt 1's summary
+		emptyLogPage,           // polls 9-11: quiet: line for attempt 1 at poll 11
+	}
+	srv := summaryStreamServer(t, runJSON, pages, &logRequests)
+
+	got := streamWaitingLineTestWith(t, srv, logRequest{}, &logRequests)
+
+	assert.True(t, got.ok)
+	assert.Equal(t, 2, strings.Count(got.stderr, waitingForFinalStatus), got.stderr)
+	assert.Equal(t, []int{4, 11}, got.linePolls)
+	first := strings.Index(got.combined, waitingForFinalStatus)
+	second := strings.LastIndex(got.combined, waitingForFinalStatus)
+	attempt1Output := strings.Index(got.combined, "training done again")
+	require.NotEqual(t, -1, attempt1Output)
+	assert.Less(t, first, attempt1Output, "attempt 0's line comes before attempt 1's output")
+	assert.Greater(t, second, strings.LastIndex(got.combined, "================================"), "attempt 1's line follows its summary")
+}
+
+// failureSummaryRecords is attempt 0's execution summary for a failed script.
+const failureSummaryRecords = `{"log_records":[
+	{"record_id":"user","time_unix_nano":20000000000,"body":"training failed"},
+	{"record_id":"time","time_unix_nano":21000000000,"body":"Time in container: 9.0s"},
+	{"record_id":"result","time_unix_nano":21000000001,"body":"ERROR: Script failed with exit code 3 after 9s"},
+	{"record_id":"rule","time_unix_nano":21000000002,"body":"================================"}
+]}`
+
+func TestStreamBricklensWaitingLineAfterFailureSummary(t *testing.T) {
+	// Attempt 0's failure summary arrives on poll 1, then its task still shows
+	// RUNNING for four quiet polls before the run turns terminal. While Jobs may
+	// retry the attempt, the next thing is a new attempt, not the final status.
+	tests := []struct {
+		name       string
+		maxRetries *int
+		wantLine   bool
+	}{
+		{
+			name: "max_retries unknown",
+		},
+		{
+			name:       "retries left",
+			maxRetries: new(1),
+		},
+		{
+			name:       "no retries left",
+			maxRetries: new(0),
+			wantLine:   true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			srv := summaryStreamServer(t, terminalAfter(4), []string{failureSummaryRecords, emptyLogPage}, &logRequests)
+
+			got := streamWaitingLineTestWith(t, srv, logRequest{maxRetries: tt.maxRetries}, &logRequests)
+
+			assert.Contains(t, got.stdout, "ERROR: Script failed with exit code 3")
+			if !tt.wantLine {
+				assert.Empty(t, got.stderr)
+				return
+			}
+			assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+			assert.Equal(t, []int{1 + bricklensTerminalEmptyPolls}, got.linePolls)
+		})
+	}
+}
+
+// reversedLogPage returns page's records newest first, as the tail request
+// returns them.
+func reversedLogPage(t *testing.T, page string) string {
+	t.Helper()
+	var resp struct {
+		LogRecords []json.RawMessage `json:"log_records"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(page), &resp))
+	slices.Reverse(resp.LogRecords)
+	out, err := json.Marshal(resp)
+	require.NoError(t, err)
+	return string(out)
+}
+
+func TestStreamBricklensWaitingLineAfterSummaryInAttachTail(t *testing.T) {
+	// Attaching to a running attempt (air logs --follow) prints the initial
+	// tail first. When that tail ends in the attempt's summary, the summary
+	// counts as if a poll had emitted it. Log request 1 is the tail and 2 the
+	// baseline page; polls 2-4 are quiet and RUNNING, and the run turns
+	// terminal after that. max_retries is unknown, as for air logs --follow.
+	tests := []struct {
+		name     string
+		summary  string
+		wantLine bool
+	}{
+		{
+			name:     "success summary",
+			summary:  summaryRecords,
+			wantLine: true,
+		},
+		{
+			name:    "failure summary that may be retried",
+			summary: failureSummaryRecords,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			srv := summaryStreamServer(t, terminalAfter(4), []string{reversedLogPage(t, tt.summary), emptyLogPage}, &logRequests)
+
+			got := streamWaitingLineTestWith(t, srv, logRequest{boundInitialLogs: true}, &logRequests)
+
+			assert.True(t, got.ok)
+			assert.True(t, strings.HasSuffix(got.stdout, "================================\n"), "the tail ends in the summary: %q", got.stdout)
+			if !tt.wantLine {
+				assert.Empty(t, got.stderr)
+				return
+			}
+			assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+			assert.Equal(t, []int{2 + bricklensTerminalEmptyPolls}, got.linePolls, "printed at the third quiet poll after the tail")
+		})
+	}
+}
+
+func TestStreamBricklensPrintsNoWaitingLineWhileWaitingForRetry(t *testing.T) {
+	var logRequests int
+	// Poll n reads runs/get call n-1. Attempt 0's task is WAITING_FOR_RETRY
+	// for four quiet polls after its summary, then attempt 1 runs.
+	attempt0Waiting := `{"run_id":2,"attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"WAITING_FOR_RETRY"}}`
+	attempt0Failed := `{"run_id":2,"attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"}}`
+	attempt1 := `{"run_id":3,"attempt_number":1,"state":{"life_cycle_state":"RUNNING"}}`
+	runJSON := func(call int) string {
+		running := `{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[`
+		switch {
+		case call <= 4:
+			return running + attempt0Waiting + `]}`
+		case call <= 11:
+			return running + attempt0Failed + `,` + attempt1 + `]}`
+		default:
+			return `{"run_id":1,"start_time":10000,"end_time":50000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[` +
+				attempt0Failed + `,{"run_id":3,"attempt_number":1,"end_time":50000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}}]}`
+		}
+	}
+	pages := []string{
+		summaryRecords, // poll 1: attempt 0's summary
+		emptyLogPage,   // polls 2-5: quiet, attempt 0 waiting for retry: no line
+		emptyLogPage,
+		emptyLogPage,
+		emptyLogPage,
+		emptyLogPage, // polls 6-7: attempt 1 listed, no records
+		emptyLogPage,
+		attempt1SummaryRecords, // poll 8: attempt 1's summary
+		emptyLogPage,           // polls 9-11: quiet: line for attempt 1 at poll 11
+	}
+	srv := summaryStreamServer(t, runJSON, pages, &logRequests)
+
+	got := streamWaitingLineTestWith(t, srv, logRequest{}, &logRequests)
+
+	assert.True(t, got.ok)
+	assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+	assert.Equal(t, []int{11}, got.linePolls)
+	assert.Greater(t, strings.Index(got.combined, waitingForFinalStatus), strings.Index(got.combined, "training done again"),
+		"the only line follows attempt 1's output")
+}
+
+func TestStreamBricklensPrintsNoWaitingLineWhilePreemptionRequeuePending(t *testing.T) {
+	t.Run("requeue pending while following", func(t *testing.T) {
+		var logRequests int
+		// runs/get also serves the preemption check, so the status follows the
+		// log request count: poll n reads it after n-1 log requests. Attempt 0
+		// waits with an internal error and no preemption decision for four
+		// quiet polls, then attempt 1 is listed.
+		attempt0Waiting := `{"run_id":10,"task_key":"train","attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"WAITING_FOR_RETRY"},"status":{"termination_details":{"code":"INTERNAL_ERROR","message":"detail"}}}`
+		attempt0Ended := `{"run_id":10,"task_key":"train","attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"INTERNAL_ERROR","result_state":"FAILED"},"status":{"termination_details":{"code":"INTERNAL_ERROR","message":"detail"}}}`
+		attempt1 := `{"run_id":11,"task_key":"train","attempt_number":1,"state":{"life_cycle_state":"RUNNING"}}`
+		runJSON := func() string {
+			running := `{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[`
+			switch {
+			case logRequests <= 4:
+				return running + attempt0Waiting + `]}`
+			case logRequests <= 10:
+				return running + attempt0Ended + `,` + attempt1 + `]}`
+			default:
+				return `{"run_id":1,"start_time":10000,"end_time":50000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[` +
+					attempt0Ended + `,{"run_id":11,"task_key":"train","attempt_number":1,"end_time":50000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}}]}`
+			}
+		}
+		pages := []string{
+			summaryRecords, // poll 1: attempt 0's summary
+			emptyLogPage,   // polls 2-5: quiet, requeue pending: no line
+			emptyLogPage,
+			emptyLogPage,
+			emptyLogPage,
+			emptyLogPage, // polls 6-7: attempt 1 listed, no records
+			emptyLogPage,
+			attempt1SummaryRecords, // poll 8: attempt 1's summary
+			emptyLogPage,           // polls 9-11: quiet: line for attempt 1 at poll 11
+		}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/logs"):
+				logRequests++
+				_, _ = w.Write([]byte(pages[min(logRequests, len(pages))-1]))
+			case r.URL.Path == "/api/2.2/jobs/runs/get":
+				_, _ = w.Write([]byte(runJSON()))
+			default:
+				_, _ = w.Write([]byte(`{}`))
+			}
+		}))
+		t.Cleanup(srv.Close)
+
+		req := logRequest{preemptionTracker: newLogPreemptionTracker(newTestWorkspaceClient(t, srv.URL))}
+		got := streamWaitingLineTestWith(t, srv, req, &logRequests)
+
+		assert.True(t, got.ok)
+		assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+		assert.Equal(t, []int{11}, got.linePolls)
+	})
+	t.Run("pending requeue alone suppresses the line", func(t *testing.T) {
+		var stdout, stderr bytes.Buffer
+		ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+		st := &bricklensStreamer{
+			ctx:                    ctx,
+			status:                 logRunStatus{lifeCycleState: "RUNNING", latestTaskLifeCycleState: "RUNNING", preemptionPending: true},
+			quietPollsAfterSummary: bricklensTerminalEmptyPolls,
+			waitingLineAttempt:     -1,
+		}
+		st.summary.ended = true
+
+		st.maybeLogWaitingForFinalStatus()
+		assert.Empty(t, stderr.String())
+
+		st.status.preemptionPending = false
+		st.maybeLogWaitingForFinalStatus()
+		assert.Equal(t, waitingForFinalStatus+"\n", stderr.String())
+		assert.Empty(t, stdout.String())
+	})
+}
+
+func TestStreamBricklensPrintsNoWaitingLineForUnattributedSummary(t *testing.T) {
+	tests := []struct {
+		name     string
+		attempt0 string
+		summary  string
+	}{
+		{
+			name:     "summary written before the earlier attempt ended, indexed late",
+			attempt0: `{"run_id":2,"attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"}}`,
+			summary:  summaryRecords,
+		},
+		{
+			name:     "earlier attempt has no end time",
+			attempt0: `{"run_id":2,"attempt_number":0,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"}}`,
+			summary:  attempt1SummaryRecords,
+		},
+		{
+			name:     "summary records have no timestamp",
+			attempt0: `{"run_id":2,"attempt_number":0,"end_time":25000,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"}}`,
+			summary: `{"log_records":[
+				{"record_id":"time","body":"Time in container: 9.0s"},
+				{"record_id":"result","body":"Completed at Thu Nov 19 06:43:15 UTC 2026"},
+				{"record_id":"rule","body":"================================"}
+			]}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			// Attempt 1 is listed from the first status refresh; the summary is
+			// first emitted on poll 2 and four quiet RUNNING polls follow.
+			runJSON := func(call int) string {
+				state := `{"life_cycle_state":"RUNNING"}`
+				if call > 5 {
+					state = `{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}`
+				}
+				return `{"run_id":1,"start_time":10000,"state":` + state + `,"tasks":[` + tt.attempt0 +
+					`,{"run_id":3,"attempt_number":1,"state":` + state + `}]}`
+			}
+			pages := []string{
+				`{"log_records":[{"record_id":"start","time_unix_nano":15000000000,"body":"starting"}]}`,
+				tt.summary,
+				emptyLogPage,
+			}
+			srv := summaryStreamServer(t, runJSON, pages, &logRequests)
+
+			got := streamWaitingLineTest(t, srv, false)
+
+			assert.True(t, got.ok)
+			assert.Contains(t, got.stdout, "================================")
+			assert.NotContains(t, got.stderr, waitingForFinalStatus)
+		})
+	}
+}
+
+const backgroundLinePage = `{"log_records":[{"record_id":"bg","time_unix_nano":22000000000,"body":"background process line"}]}`
+
+func TestStreamBricklensPrintsNoWaitingLineWhenOutputDoesNotEndWithSummary(t *testing.T) {
+	tests := []struct {
+		name  string
+		pages []string
+	}{
+		{
+			name:  "no summary",
+			pages: []string{`{"log_records":[{"record_id":"start","time_unix_nano":15000000000,"body":"starting"}]}`, emptyLogPage},
+		},
+		{
+			name:  "output follows the summary",
+			pages: []string{summaryRecords, backgroundLinePage, emptyLogPage},
+		},
+		{
+			name:  "output on the second quiet poll",
+			pages: []string{summaryRecords, emptyLogPage, backgroundLinePage, emptyLogPage},
+		},
+		{
+			name:  "output on the third quiet poll",
+			pages: []string{summaryRecords, emptyLogPage, emptyLogPage, backgroundLinePage, emptyLogPage},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			srv := summaryStreamServer(t, terminalAfter(8), tt.pages, &logRequests)
+
+			got := streamWaitingLineTest(t, srv, false)
+
+			assert.True(t, got.ok)
+			assert.Empty(t, got.stderr)
+		})
+	}
+}
+
+func TestStreamBricklensPrintsNoWaitingLineWhenTerminalAtFirstQuietPoll(t *testing.T) {
+	start := `{"log_records":[{"record_id":"start","time_unix_nano":15000000000,"body":"starting"}]}`
+	tests := []struct {
+		name         string
+		runningCalls int
+		pages        []string
+	}{
+		{
+			name:  "summary on the first poll",
+			pages: []string{summaryRecords, emptyLogPage},
+		},
+		{
+			name:         "terminal at the second quiet poll",
+			runningCalls: 1,
+			pages:        []string{summaryRecords, emptyLogPage},
+		},
+		{
+			name:         "terminal at the third quiet poll",
+			runningCalls: 2,
+			pages:        []string{summaryRecords, emptyLogPage},
+		},
+		{
+			// The poll that emits the summary is not quiet itself, so the
+			// count starts at the next one.
+			name:         "summary on a later poll, terminal at the third quiet poll",
+			runningCalls: 3,
+			pages:        []string{start, summaryRecords, emptyLogPage},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logRequests int
+			srv := summaryStreamServer(t, terminalAfter(tt.runningCalls), tt.pages, &logRequests)
+
+			got := streamWaitingLineTest(t, srv, false)
+
+			assert.True(t, got.ok)
+			assert.Contains(t, got.stdout, "================================")
+			assert.Empty(t, got.stderr)
+		})
+	}
+}
+
+func TestStreamBricklensPrintsNoWaitingLineWithJSONOutput(t *testing.T) {
+	var logRequests int
+	srv := summaryStreamServer(t, terminalAfter(4), []string{summaryRecords, emptyLogPage}, &logRequests)
+
+	got := streamWaitingLineTest(t, srv, true)
+
+	assert.True(t, got.ok)
+	assert.Empty(t, got.stderr)
+	assert.NotContains(t, got.stdout, waitingForFinalStatus)
+}
+
+// The waiting line goes to stderr only: stdout, the -o json events and the
+// settled-summary exit are what they were before it.
+func TestStreamBricklensWaitingLineLeavesStdoutAndStreamEndUnchanged(t *testing.T) {
+	var logRequests int
+	srv := summaryStreamServer(t, terminalAfter(bricklensTerminalEmptyPolls), []string{summaryRecords, emptyLogPage}, &logRequests)
+
+	got := streamWaitingLineTest(t, srv, false)
+
+	assert.Equal(t, "training done\nTime in container: 9.0s\nCompleted at Thu Nov 19 06:43:15 UTC 2026\n================================\n", got.stdout)
+	assert.Equal(t, waitingForFinalStatus+"\n", got.stderr)
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls+1, logRequests)
+	assert.Contains(t, got.debugLog, "stream for run 1 complete at terminal poll 1: settled execution summary")
+
+	logRequests = 0
+	srv = summaryStreamServer(t, terminalAfter(bricklensTerminalEmptyPolls), []string{summaryRecords, emptyLogPage}, &logRequests)
+
+	got = streamWaitingLineTest(t, srv, true)
+
+	ts := regexp.MustCompile(`"ts":"[^"]*"`)
+	assert.Equal(t, `{"type":"LOG","ts":"TS","node":0,"line":"training done"}
+{"type":"LOG","ts":"TS","node":0,"line":"Time in container: 9.0s"}
+{"type":"LOG","ts":"TS","node":0,"line":"Completed at Thu Nov 19 06:43:15 UTC 2026"}
+{"type":"LOG","ts":"TS","node":0,"line":"================================"}
+`, ts.ReplaceAllString(got.stdout, `"ts":"TS"`))
+	assert.Empty(t, got.stderr)
+	assert.Equal(t, 1+bricklensTerminalEmptyPolls+1, logRequests)
+}
+
+func TestSummaryTrackerEndsOnSuccessSummary(t *testing.T) {
+	var s summaryTracker
+	for _, line := range []string{"Execution Summary", "Time in container: 1.2s", "Completed at Thu Nov 19 06:43:15 UTC 2026", "================================"} {
+		s.observe(line)
+	}
+	assert.True(t, s.ended)
+}
+
+func TestSummaryTrackerEndsOnFailureSummary(t *testing.T) {
+	var s summaryTracker
+	for _, line := range []string{"Time in container: 1.2s", "ERROR: Script failed with exit code 3 after 1s", "================================"} {
+		s.observe(line)
+	}
+	assert.True(t, s.ended)
+}
+
+func TestSummaryTrackerResetsWhenALineFollowsTheSummary(t *testing.T) {
+	var s summaryTracker
+	for _, line := range []string{"Time in container: 1.2s", "Completed at Thu Nov 19 06:43:15 UTC 2026", "================================", "more output"} {
+		s.observe(line)
+	}
+	assert.False(t, s.ended)
+}
+
+func TestSummaryTrackerIgnoresRuleWithoutResultLine(t *testing.T) {
+	var s summaryTracker
+	for _, line := range []string{"Execution Summary", "================================", "Environment setup: 0.4s", "================================"} {
+		s.observe(line)
+	}
+	assert.False(t, s.ended)
 }
 
 func TestDisplayState(t *testing.T) {
@@ -792,11 +1662,17 @@ func TestRequestPageRetriesThenFallsBack(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	w := newTestWorkspaceClient(t, srv.URL)
-	apiClient, err := client.New(w.Config)
+	// The root command installs RetryReads on every workspace client; build this
+	// one the same way so a retry under requestPage's own would show in calls.
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	cfg := &config.Config{Host: srv.URL, Token: "token"}
+	httptransport.RetryReads(cfg)
+	w, err := databricks.NewWorkspaceClient((*databricks.Config)(cfg))
+	require.NoError(t, err)
+	apiClient, err := newBricklensClient(w)
 	require.NoError(t, err)
 	st := &bricklensStreamer{
-		ctx:       t.Context(),
+		ctx:       ctx,
 		w:         w,
 		apiClient: apiClient,
 		req:       logRequest{runID: 1, node: 0, attempt: -1},
@@ -1013,7 +1889,7 @@ func TestSleepOrCancel(t *testing.T) {
 	// Returns nil once the duration elapses.
 	require.NoError(t, sleepOrCancel(t.Context(), time.Millisecond))
 
-	// Returns the context error promptly when cancelled.
+	// Returns the context error promptly when canceled.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.ErrorIs(t, sleepOrCancel(ctx, time.Hour), context.Canceled)

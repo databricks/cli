@@ -13,8 +13,10 @@ class PipelinePermissionLevel(Enum):
     IS_OWNER = "IS_OWNER"
     CAN_RUN = "CAN_RUN"
     CAN_VIEW = "CAN_VIEW"
+    CAN_EDIT = "CAN_EDIT"
 
 
 PipelinePermissionLevelParam = (
-    Literal["CAN_MANAGE", "IS_OWNER", "CAN_RUN", "CAN_VIEW"] | PipelinePermissionLevel
+    Literal["CAN_MANAGE", "IS_OWNER", "CAN_RUN", "CAN_VIEW", "CAN_EDIT"]
+    | PipelinePermissionLevel
 )

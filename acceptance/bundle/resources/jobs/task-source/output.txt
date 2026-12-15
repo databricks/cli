@@ -4,6 +4,7 @@ Warning: invalid value "github" for enum field. Valid values are [awsCodeCommit 
   at resources.jobs.git_job.git_source.git_provider
   in databricks.yml:8:19
 
+Bundle "task-source" path: /Workspace/Users/[USERNAME]/.bundle/task-source/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/task-source/default/files...
 Created jobs.git_job
 Created jobs.workspace_job
@@ -14,7 +15,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> jq -s .[] | select(.path=="/api/2.2/jobs/create") | select(.body.name=="workspace_job") | .body | del(.deployment.deployment_id, .deployment.version_id) [OUTPUT_DIR]/out.requests.txt
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update jobs.git_job
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged

@@ -31,7 +31,7 @@ const (
 // workspace object. It is created by the deploy pipeline and is not intended
 // to be declared in user-authored databricks.yml files.
 //
-// JSON tags are present because the direct-deploy engine serialises the in-memory
+// JSON tags are present because the direct-deploy engine serializes the in-memory
 // state to a JSON plan file (resources.internal_immutable_snapshots.*).
 //
 // RemoteRoot, RelativePath and FullPath are all workspace (remote) paths and are

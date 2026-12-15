@@ -77,7 +77,9 @@ func (d *fakeDbfs) mkdirs(p string) *Response {
 			break
 		}
 		if _, isFile := d.files[dir]; isFile {
-			resp := dbfsError(400, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("A file or directory already exists at the input path %s.", dir))
+			// The real mkdirs message (recorded on AWS) names the file by its storage URL
+			// (s3a://<bucket>/...), which the fake doesn't have. Create under a file reuses it.
+			resp := dbfsError(400, "RESOURCE_ALREADY_EXISTS", "Path is a file: dbfs:"+dir)
 			return &resp
 		}
 		if _, isDir := d.dirs[dir]; isDir {
@@ -281,7 +283,8 @@ func (s *FakeWorkspace) DbfsDelete(req Request) Response {
 		}
 	}
 	if len(children) > 0 && !request.Recursive {
-		return dbfsError(400, "IO_ERROR", "Directory is not empty. Use recursive delete or remove contents first.")
+		// The real API used to answer IO_ERROR; it now sends BAD_REQUEST with this message.
+		return dbfsError(400, "BAD_REQUEST", "Directory is not empty. Use recursive delete or remove contents first.")
 	}
 	for _, child := range children {
 		delete(d.files, child)

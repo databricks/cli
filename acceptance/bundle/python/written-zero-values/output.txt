@@ -1,0 +1,22 @@
+
+>>> uv run [UV_ARGS] -q [CLI] bundle validate --output json --log-file LOG.debug --log-level debug
+{
+  "queue": {
+    "enabled": false
+  },
+  "parameters": [
+    {
+      "default": "",
+      "name": "p"
+    }
+  ],
+  "health": {
+    "rules": [
+      {
+        "metric": "RUN_DURATION_SECONDS",
+        "op": "GREATER_THAN",
+        "value": 0
+      }
+    ]
+  }
+}

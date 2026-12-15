@@ -1,0 +1,19 @@
+
+>>> [CLI] bundle deploy
+Bundle "config-remote-sync-selector" path: /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-selector/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/config-remote-sync-selector/default/files...
+Created jobs.bar
+Created jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle config-remote-sync --select-ids jobs:[FOO_ID]
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.foo
+  name: replace
+
+
+
+>>> print_telemetry_events .bundle_config_remote_sync_event | select(. != null) | {changes_total, replace_count, resource_changes, files_changed_count, selected_resource_ids}
+{"changes_total":1,"replace_count":1,"resource_changes":[{"resource_type":"jobs","changes_count":1,"replace_count":1}],"files_changed_count":1,"selected_resource_ids":{"resource_job_ids":["[FOO_ID]"]}}

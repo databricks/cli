@@ -1,0 +1,14 @@
+size 40x4 cursor 29,1 visible=true alt=false
+row 00 |red bold256 faint ital ul               |
+row 01 |rgbbg strike-rev curly bright           |
+row 02 |                                        |
+row 03 |                                        |
+style row 00 cols 0-2 fg=ansi:1
+style row 00 cols 4-10 fg=idx:196 bold
+style row 00 cols 12-16 faint
+style row 00 cols 18-21 italic
+style row 00 cols 23-24 underline=1
+style row 01 cols 0-4 bg=rgb:0a141e
+style row 01 cols 6-15 reverse strike
+style row 01 cols 17-21 underline=3
+style row 01 cols 23-28 fg=ansi:10 bg=ansi:11

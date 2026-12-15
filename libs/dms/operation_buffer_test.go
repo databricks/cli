@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -12,14 +13,22 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// acceptance/bundle/dms covers deployment history end to end. Unit tests control queue timing
-// and batch composition, which depend on scheduling during a deployment.
+// What the service ends up holding - the version a deploy claims, the operations it stages, the
+// completion it reports - is asserted end to end by acceptance/bundle/dms. What is left here is
+// what a deploy cannot reach: the queue's coalescing, batch composition and the size limit, which
+// depend on scheduling during a deployment, and a failed write's read-back, retry and resend,
+// whose edge cases a deploy cannot reach - the queue is driven directly, so nothing waits on a
+// request.
 
 // queued builds a buffer whose queue nothing drains, so a test drives record and take itself.
 func queued() *OperationBuffer {
@@ -104,41 +113,101 @@ func TestBatchLeavesARepeatedResourceForTheNextBatch(t *testing.T) {
 const (
 	batchFoo = "resources.jobs.foo"
 	batchBar = "resources.jobs.bar"
+	batchBaz = "resources.jobs.baz"
 )
 
-// statefulBuffer returns a buffer for dep-1 version 1, whose staged creates of batchFoo and
-// batchBar live on a stateful DMS test server, and the deployment that server holds.
-func statefulBuffer(t *testing.T) (context.Context, *OperationBuffer, *testserver.DmsDeployment) {
+// writeHook answers the call-th (counting from 1) write request of its kind. apply hands the
+// request to the stateful handler, which applies it.
+type writeHook func(call int, req testserver.Request, apply func() testserver.Response) any
+
+// statefulServer is a stateful DMS test server holding dep-1 version 1, with staged creates of
+// batchFoo, batchBar and batchBaz.
+type statefulServer struct {
+	deployment *testserver.DmsDeployment
+
+	mu sync.Mutex
+	// batches holds the operation keys of each batch request, and patches the key of each
+	// per-operation request.
+	batches [][]string
+	patches []string
+}
+
+// requests returns the keys of the batch and per-operation requests served so far.
+func (s *statefulServer) requests() ([][]string, []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.batches, s.patches
+}
+
+// statefulBuffer returns a buffer for dep-1 version 1 on a stateful DMS test server, and that
+// server. batch and patch, when not nil, answer the write requests in place of the stateful
+// handlers.
+func statefulBuffer(t *testing.T, batch, patch writeHook) (context.Context, *OperationBuffer, *statefulServer) {
 	server := testserver.New(t)
 	workspace := testserver.NewFakeWorkspace(server.URL, "token")
-	deployment := &testserver.DmsDeployment{
+	s := &statefulServer{deployment: &testserver.DmsDeployment{
 		Resources:  make(map[string]bundledeployments.Resource),
 		Operations: make(map[string]*bundledeployments.Operation),
-	}
-	for _, key := range []string{batchFoo, batchBar} {
+	}}
+	for _, key := range []string{batchFoo, batchBar, batchBaz} {
 		name := OperationName("dep-1", 1, key)
-		deployment.Operations[name] = &bundledeployments.Operation{
+		s.deployment.Operations[name] = &bundledeployments.Operation{
 			Name:        name,
 			ResourceKey: strings.TrimPrefix(key, StatePrefix),
 			ActionType:  bundledeployments.OperationActionTypeOperationActionTypeCreate,
 			Status:      StatusPending,
 		}
 	}
-	workspace.DmsDeployments["dep-1"] = deployment
+	workspace.DmsDeployments["dep-1"] = s.deployment
 	server.Handle("POST", "/api/2.0/bundle/deployments/dep-1/versions/1/operations:batchUpdate", func(req testserver.Request) any {
-		return workspace.BatchUpdateOperations(req, "dep-1", "1")
+		var body struct {
+			Requests []struct {
+				Operation struct {
+					Name string `json:"name"`
+				} `json:"operation"`
+			} `json:"requests"`
+		}
+		require.NoError(t, json.Unmarshal(req.Body, &body))
+		var keys []string
+		for _, r := range body.Requests {
+			keys = append(keys, strings.TrimPrefix(r.Operation.Name, VersionName("dep-1", 1)+"/operations/"))
+		}
+		s.mu.Lock()
+		s.batches = append(s.batches, keys)
+		call := len(s.batches)
+		s.mu.Unlock()
+		apply := func() testserver.Response { return workspace.BatchUpdateOperations(req, "dep-1", "1") }
+		if batch == nil {
+			return apply()
+		}
+		return batch(call, req, apply)
 	})
 	server.Handle("PATCH", "/api/2.0/bundle/deployments/dep-1/versions/1/operations/{resource_key}", func(req testserver.Request) any {
-		return workspace.UpdateOperation(req, "dep-1", "1", req.Vars["resource_key"])
+		s.mu.Lock()
+		s.patches = append(s.patches, req.Vars["resource_key"])
+		call := len(s.patches)
+		s.mu.Unlock()
+		apply := func() testserver.Response {
+			return workspace.UpdateOperation(req, "dep-1", "1", req.Vars["resource_key"])
+		}
+		if patch == nil {
+			return apply()
+		}
+		return patch(call, req, apply)
+	})
+	server.Handle("GET", "/api/2.0/bundle/deployments/dep-1/versions/1/operations/{resource_key}", func(req testserver.Request) any {
+		return workspace.GetOperation("dep-1", "1", req.Vars["resource_key"])
 	})
 	ctx := cmdctx.SetWorkspaceClient(t.Context(), enrollmentsClient(t, server))
+	ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
 	b := queued()
 	b.deploymentID = "dep-1"
 	b.versionNum = 1
 	b.sequenceIDs = make(map[string]int64)
+	b.failedKeys = make(map[string]bool)
 	b.heartbeat = startVersionHeartbeat(ctx, b.deploymentID, b.versionNum)
 	t.Cleanup(b.heartbeat.Stop)
-	return ctx, b, deployment
+	return ctx, b, s
 }
 
 // queuedBatch records a write for each key and collects them into one batch.
@@ -155,28 +224,181 @@ func queuedBatch(t *testing.T, ctx context.Context, b *OperationBuffer, keys ...
 }
 
 func TestBatchTracksSequenceIDsPerResource(t *testing.T) {
-	ctx, b, _ := statefulBuffer(t)
+	ctx, b, s := statefulBuffer(t, nil, nil)
 
 	for _, keys := range [][]string{{batchFoo}, {batchFoo, batchBar}, {batchBar, batchFoo}} {
 		require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, keys...)))
 	}
 	assert.Equal(t, map[string]int64{batchFoo: 3, batchBar: 2}, b.sequenceIDs)
+	// A fallback per update would earn the same ids, so check that the batches did the work.
+	batches, patches := s.requests()
+	assert.Len(t, batches, 3)
+	assert.Empty(t, patches)
 }
 
 func TestRejectedBatchRecordsEachUpdateOnItsOwn(t *testing.T) {
-	ctx, b, deployment := statefulBuffer(t)
+	ctx, b, s := statefulBuffer(t, nil, nil)
 	// foo's last write was applied but reported as failed, so the buffer still holds the
 	// sequence id staging left and the service rejects any batch that carries foo.
-	deployment.Operations[OperationName("dep-1", 1, batchFoo)].SequenceId = 1
+	s.deployment.Operations[OperationName("dep-1", 1, batchFoo)].SequenceId = 1
 
-	err := b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar))
+	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
 
-	assert.ErrorContains(t, err, "recording operation for "+batchFoo)
-	assert.NotContains(t, err.Error(), batchBar)
+	err := b.Err()
+	assert.ErrorContains(t, err, "recording operations for "+batchFoo+", "+batchBar+": ", "keeps the batch's own error")
+	assert.ErrorContains(t, err, "recording operation for "+batchFoo+": ")
+	assert.NotContains(t, err.Error(), "recording operation for "+batchBar)
 	assert.Equal(t, recordingFailed, b.operations[batchFoo].state)
 	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
 	assert.Equal(t, int64(1), b.sequenceIDs[batchBar])
-	assert.Contains(t, deployment.Resources, strings.TrimPrefix(batchBar, StatePrefix))
+	assert.Equal(t, map[string]bool{batchFoo: true}, b.failedKeys)
+	assert.Contains(t, s.deployment.Resources, strings.TrimPrefix(batchBar, StatePrefix))
+}
+
+func TestBatchRetriesATransientFailure(t *testing.T) {
+	ctx, b, s := statefulBuffer(t, func(call int, _ testserver.Request, apply func() testserver.Response) any {
+		if call == 1 {
+			return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+		}
+		return apply()
+	}, nil)
+
+	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+
+	assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
+	assert.Equal(t, recordingSucceeded, b.operations[batchFoo].state)
+	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
+	batches, patches := s.requests()
+	assert.Equal(t, [][]string{{"jobs.foo", "jobs.bar"}, {"jobs.foo", "jobs.bar"}}, batches)
+	assert.Empty(t, patches)
+}
+
+// A batch the service applied but whose response was lost is read back and kept, so neither a
+// resend at the sequence ids it consumed nor that resend's outdated rejection reaches the user.
+func TestBatchRecoversAnAppliedBatchWhoseResponseWasLost(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lost testserver.Response
+	}{
+		{
+			name: "5xx after the apply",
+			lost: apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom"),
+		},
+		{
+			// The SDK resent the batch after a reset connection, and the service had applied it.
+			name: "outdated on the resend",
+			lost: apiErrorResponse(http.StatusConflict, "ABORTED", "sequence_id is outdated"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, b, s := statefulBuffer(t, func(call int, _ testserver.Request, apply func() testserver.Response) any {
+				resp := apply()
+				if call == 1 {
+					// A zero status is a 200.
+					assert.Zero(t, resp.StatusCode, "the batch must apply")
+					return tc.lost
+				}
+				return resp
+			}, nil)
+
+			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+			require.NoError(t, b.Err())
+			assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
+			assert.Empty(t, b.failedKeys)
+
+			// The next write for foo echoes the recovered sequence id, so the service takes it.
+			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo)))
+			assert.Equal(t, int64(2), b.sequenceIDs[batchFoo])
+			batches, patches := s.requests()
+			assert.Len(t, batches, 2)
+			assert.Empty(t, patches)
+		})
+	}
+}
+
+// The read-back decides per update: those the service holds are kept, and only the others are
+// sent again. An update that still fails is reported with its own error.
+func TestPartiallyAppliedBatchResendsOnlyTheUpdatesTheServiceLacks(t *testing.T) {
+	invalid := apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad")
+	ctx, b, s := statefulBuffer(t, func(call int, _ testserver.Request, apply func() testserver.Response) any {
+		if call == 1 {
+			return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+		}
+		// baz is invalid, so the retry of bar and baz is rejected whole.
+		return invalid
+	}, func(_ int, req testserver.Request, apply func() testserver.Response) any {
+		if req.Vars["resource_key"] == "jobs.baz" {
+			return invalid
+		}
+		return apply()
+	})
+	// foo's update reached the service before the batch failed.
+	foo := s.deployment.Operations[OperationName("dep-1", 1, batchFoo)]
+	foo.SequenceId = 1
+	foo.Status = bundledeployments.OperationStatusOperationStatusSucceeded
+
+	require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar, batchBaz)))
+
+	batches, patches := s.requests()
+	assert.Equal(t, [][]string{{"jobs.foo", "jobs.bar", "jobs.baz"}, {"jobs.bar", "jobs.baz"}}, batches)
+	assert.Equal(t, []string{"jobs.bar", "jobs.baz"}, patches)
+	assert.Equal(t, recordingSucceeded, b.operations[batchFoo].state)
+	assert.Equal(t, recordingSucceeded, b.operations[batchBar].state)
+	assert.Equal(t, recordingFailed, b.operations[batchBaz].state)
+	assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
+	assert.Equal(t, map[string]bool{batchBaz: true}, b.failedKeys)
+	assert.ErrorContains(t, b.Err(), "recording operation for "+batchBaz+": bad")
+	assert.NotContains(t, b.Err().Error(), "recording operation for "+batchBar)
+}
+
+// Where the batch endpoint is not served, the first batch falls back to one request per update,
+// and later batches go straight there.
+func TestBatchEndpointNotServedSendsEachUpdateOnItsOwn(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		resp testserver.Response
+	}{
+		{
+			name: "no API found",
+			resp: apiErrorResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND", "No API found for 'POST /2.0/bundle/deployments/dep-1/versions/1/operations:batchUpdate'"),
+		},
+		{
+			name: "not implemented",
+			resp: apiErrorResponse(http.StatusNotImplemented, "NOT_IMPLEMENTED", "not implemented"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+				return tc.resp
+			}, nil)
+
+			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo)))
+
+			require.NoError(t, b.Err())
+			assert.True(t, b.batchNotServed)
+			assert.Equal(t, map[string]int64{batchFoo: 2, batchBar: 1}, b.sequenceIDs)
+			batches, patches := s.requests()
+			assert.Len(t, batches, 1, "one batch request, not retried")
+			assert.Equal(t, []string{"jobs.foo", "jobs.bar", "jobs.foo"}, patches)
+		})
+	}
+}
+
+// A rejected batch of one update is not resent: the resend would carry the same update at the same
+// sequence id.
+func TestRejectedSingleUpdateBatchIsNotResent(t *testing.T) {
+	ctx, b, s := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+		return apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad")
+	}, nil)
+
+	err := b.write(ctx, queuedBatch(t, ctx, b, batchFoo))
+
+	assert.EqualError(t, err, "recording operation for "+batchFoo+": bad")
+	assert.Equal(t, recordingFailed, b.operations[batchFoo].state)
+	assert.Equal(t, map[string]bool{batchFoo: true}, b.failedKeys)
+	_, patches := s.requests()
+	assert.Empty(t, patches)
 }
 
 func TestBatchStaysUnderTheSizeCap(t *testing.T) {
@@ -317,4 +539,370 @@ func TestBestEffortBufferKeepsRecordingAfterError(t *testing.T) {
 	assert.ErrorContains(t, b.Err(), "exceeds")
 	assert.Len(t, b.queue, 1)
 	assert.Contains(t, b.pending, "resources.jobs.bar")
+}
+
+func apiErrorResponse(status int, code, message string) testserver.Response {
+	return testserver.Response{
+		StatusCode: status,
+		Headers:    map[string][]string{"Content-Type": {"application/json"}},
+		Body:       map[string]string{"error_code": code, "message": message},
+	}
+}
+
+// writerFor builds a buffer whose writes for resources.jobs.foo go to server, and the context
+// they run in.
+func writerFor(t *testing.T, server *testserver.Server) (context.Context, *OperationBuffer) {
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+	require.NoError(t, err)
+	ctx := cmdctx.SetWorkspaceClient(t.Context(), w)
+
+	b := queued()
+	b.deploymentID = "1"
+	b.versionNum = 2
+	b.heartbeat = startHeartbeat(ctx, func(context.Context) error { return nil })
+	t.Cleanup(b.heartbeat.Stop)
+	b.sequenceIDs = map[string]int64{}
+	b.failedKeys = map[string]bool{}
+	return ctx, b
+}
+
+const (
+	fooOperationPath = "/api/2.0/bundle/deployments/1/versions/2/operations/jobs.foo"
+	fooBatchPath     = "/api/2.0/bundle/deployments/1/versions/2/operations:batchUpdate"
+	fooOperationName = "deployments/1/versions/2/operations/jobs.foo"
+)
+
+// writePath is one way a write for resources.jobs.foo reaches the service: a batch request, or
+// the per-operation request a batch falls back to. Both retry and read back the same way.
+type writePath struct {
+	name   string
+	batch  bool
+	method string
+	path   string
+}
+
+var writePaths = []writePath{
+	{
+		name:   "batch",
+		batch:  true,
+		method: "POST",
+		path:   fooBatchPath,
+	},
+	{
+		name:   "per operation",
+		method: "PATCH",
+		path:   fooOperationPath,
+	},
+}
+
+// ok is the path's response to a write of foo the service applied as operation.
+func (p writePath) ok(operation bundledeployments.Operation) any {
+	if !p.batch {
+		return operation
+	}
+	operation.Name = fooOperationName
+	return bundledeployments.BatchUpdateOperationsResponse{Operations: []bundledeployments.Operation{operation}}
+}
+
+// writeFoo sends a write of foo through the path and returns the error it records.
+func (p writePath) writeFoo(t *testing.T, ctx context.Context, b *OperationBuffer) error {
+	t.Helper()
+	e, err := b.entry(queuedWrite{key: "resources.jobs.foo", entry: &bufferedUpdate{update: stateUpdate(t, "foo")}})
+	require.NoError(t, err)
+	if p.batch {
+		return errors.Join(b.write(ctx, []batchEntry{e}), b.Err())
+	}
+	return b.writeOne(ctx, cmdctx.WorkspaceClient(ctx), e)
+}
+
+// A write rejected as outdated is taken as applied when the operation is one past the sequence
+// id it sent and holds the status sent, unless an earlier write for the resource failed: that
+// write may have been applied after all, and the operation would then hold it instead of this one.
+func TestWriteRecoversAnAppliedUpdateUnlessAnEarlierWriteFailed(t *testing.T) {
+	for _, p := range writePaths {
+		for _, tc := range []struct {
+			name          string
+			earlierFailed bool
+			held          bundledeployments.Operation
+			wantErr       bool
+		}{
+			{
+				name: "no earlier failure",
+				held: bundledeployments.Operation{
+					SequenceId: 1,
+					Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+				},
+			},
+			{
+				name:          "earlier write failed",
+				earlierFailed: true,
+				held: bundledeployments.Operation{
+					SequenceId: 1,
+					Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+				},
+				wantErr: true,
+			},
+			{
+				name: "sequence id not one past the one sent",
+				held: bundledeployments.Operation{
+					SequenceId: 2,
+					Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+				},
+				wantErr: true,
+			},
+			{
+				name: "status not the one sent",
+				held: bundledeployments.Operation{
+					SequenceId: 1,
+					Status:     StatusPending,
+				},
+				wantErr: true,
+			},
+		} {
+			t.Run(p.name+"/"+tc.name, func(t *testing.T) {
+				server := testserver.New(t)
+				server.Handle(p.method, p.path, func(testserver.Request) any {
+					return apiErrorResponse(http.StatusConflict, "ABORTED", "sequence_id is outdated")
+				})
+				server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+					return tc.held
+				})
+				ctx, b := writerFor(t, server)
+				b.failedKeys = map[string]bool{"resources.jobs.foo": tc.earlierFailed}
+
+				err := p.writeFoo(t, ctx, b)
+				if tc.wantErr {
+					assert.ErrorIs(t, err, apierr.ErrAborted)
+					assert.True(t, b.failedKeys["resources.jobs.foo"])
+				} else {
+					require.NoError(t, err)
+					assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+				}
+			})
+		}
+	}
+}
+
+// The read-back runs only after an error that may hide an applied update, and retries a transient
+// failure: after an outdated rejection, no further write attempt would read again.
+func TestWriteReadsBackOnlyAfterAnErrorThatMayHideAnAppliedUpdate(t *testing.T) {
+	for _, p := range writePaths {
+		for _, tc := range []struct {
+			name         string
+			write        testserver.Response
+			getFailsOnce bool
+			wantGets     int
+			wantErr      bool
+		}{
+			{
+				name:         "outdated, read back after a 5xx",
+				write:        apiErrorResponse(http.StatusConflict, "ABORTED", "sequence_id is outdated"),
+				getFailsOnce: true,
+				wantGets:     2,
+			},
+			{
+				name:     "transient",
+				write:    apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom"),
+				wantGets: 1,
+			},
+			{
+				name:    "invalid",
+				write:   apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad"),
+				wantErr: true,
+			},
+			{
+				name:    "not found",
+				write:   apiErrorResponse(http.StatusNotFound, "NOT_FOUND", "no such operation"),
+				wantErr: true,
+			},
+		} {
+			t.Run(p.name+"/"+tc.name, func(t *testing.T) {
+				server := testserver.New(t)
+				server.Handle(p.method, p.path, func(testserver.Request) any {
+					return tc.write
+				})
+				gets := 0
+				server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+					gets++
+					if tc.getFailsOnce && gets == 1 {
+						return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+					}
+					return bundledeployments.Operation{
+						SequenceId: 1,
+						Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+					}
+				})
+				ctx, b := writerFor(t, server)
+				ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+
+				err := p.writeFoo(t, ctx, b)
+				assert.Equal(t, tc.wantGets, gets)
+				if tc.wantErr {
+					assert.Error(t, err)
+				} else {
+					require.NoError(t, err)
+					assert.Equal(t, int64(1), b.sequenceIDs["resources.jobs.foo"])
+				}
+			})
+		}
+	}
+}
+
+// Once a write ran out of attempts on a transient error, later writes make one attempt, and
+// their read-back makes one too, so an outage does not stall each queued write.
+func TestWriteAfterGivingUpMakesOneAttemptAndOneReadBack(t *testing.T) {
+	for _, p := range writePaths {
+		t.Run(p.name, func(t *testing.T) {
+			server := testserver.New(t)
+			writes := 0
+			server.Handle(p.method, p.path, func(testserver.Request) any {
+				writes++
+				return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+			})
+			gets := 0
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				gets++
+				return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+			})
+			ctx, b := writerFor(t, server)
+			ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+			b.gaveUp = true
+
+			err := p.writeFoo(t, ctx, b)
+			assert.Error(t, err)
+			assert.Equal(t, 1, writes)
+			assert.Equal(t, 1, gets)
+		})
+	}
+}
+
+// In best-effort mode a failed write is not retried: the pause between attempts outlasts Drain's
+// budget, so the write would report Drain's deadline instead of the API error. The pause is not
+// shortened here; a retry would run into the context's deadline.
+func TestBestEffortWriteReportsTheAPIErrorWithoutRetrying(t *testing.T) {
+	for _, p := range writePaths {
+		t.Run(p.name, func(t *testing.T) {
+			server := testserver.New(t)
+			writes := 0
+			server.Handle(p.method, p.path, func(testserver.Request) any {
+				writes++
+				return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+			})
+			gets := 0
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				gets++
+				return bundledeployments.Operation{Status: StatusPending}
+			})
+			ctx, b := writerFor(t, server)
+			b.bestEffort = true
+			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+
+			err := p.writeFoo(t, ctx, b)
+			apiErr, ok := errors.AsType[*apierr.APIError](err)
+			require.True(t, ok, "want an API error, got %v", err)
+			assert.Equal(t, http.StatusInternalServerError, apiErr.StatusCode)
+			assert.Equal(t, 1, writes)
+			assert.Equal(t, 1, gets)
+		})
+	}
+}
+
+// While a failed batch waits for its retry, WaitErr waits too, so the apply does not change a
+// resource whose record may be lost; it then reports how the write ended.
+func TestWaitErrWaitsForTheReadBackOfAFailedWrite(t *testing.T) {
+	server := testserver.New(t)
+	readBack := make(chan struct{})
+	release := make(chan struct{})
+	gets := 0
+	server.Handle("POST", fooBatchPath, func(testserver.Request) any {
+		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	})
+	server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+		gets++
+		if gets == 1 {
+			close(readBack)
+			<-release
+		}
+		return bundledeployments.Operation{Status: StatusPending}
+	})
+	ctx, b := writerFor(t, server)
+	ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+	ctx, cancel := context.WithCancel(ctx)
+	b.cancel = cancel
+	b.done = make(chan struct{})
+	go b.run(ctx)
+	defer func() {
+		close(b.queue)
+		<-b.done
+	}()
+
+	b.record("resources.jobs.foo", stateUpdate(t, "foo"), false, nil)
+	<-readBack
+	// The batch failed and its read-back is in flight: without the wait, WaitErr returns nil
+	// at once and the apply goes on while the write may still be lost.
+	time.AfterFunc(50*time.Millisecond, func() { close(release) })
+	assert.Error(t, b.WaitErr())
+}
+
+func TestWaitErrWaitsForARetriedWrite(t *testing.T) {
+	batch := writePaths[0]
+	for _, tc := range []struct {
+		name    string
+		retry   any
+		wantErr bool
+	}{
+		{
+			name:    "retry fails",
+			retry:   apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad"),
+			wantErr: true,
+		},
+		{
+			name: "retry succeeds",
+			retry: batch.ok(bundledeployments.Operation{
+				SequenceId: 1,
+				Status:     bundledeployments.OperationStatusOperationStatusSucceeded,
+			}),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			retried := make(chan struct{})
+			release := make(chan struct{})
+			batches := 0
+			server.Handle(batch.method, batch.path, func(testserver.Request) any {
+				batches++
+				if batches == 1 {
+					return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+				}
+				close(retried)
+				<-release
+				return tc.retry
+			})
+			server.Handle("GET", fooOperationPath, func(testserver.Request) any {
+				return bundledeployments.Operation{Status: StatusPending}
+			})
+			ctx, b := writerFor(t, server)
+			ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+			ctx, cancel := context.WithCancel(ctx)
+			b.cancel = cancel
+			b.done = make(chan struct{})
+			go b.run(ctx)
+			defer func() {
+				close(b.queue)
+				<-b.done
+			}()
+
+			b.record("resources.jobs.foo", stateUpdate(t, "foo"), false, nil)
+			<-retried
+			// Without the wait, WaitErr would return nil at once, before the retry is answered.
+			time.AfterFunc(50*time.Millisecond, func() { close(release) })
+			err := b.WaitErr()
+			if tc.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
 }

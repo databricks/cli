@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies create --name x
+Error: The policy is locked.

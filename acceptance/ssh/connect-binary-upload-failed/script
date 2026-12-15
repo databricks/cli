@@ -1,0 +1,11 @@
+# The workspace refuses the binary upload with a 403 (see test.toml), so ssh connect fails with
+# BINARY_UPLOAD_FAILED. The event must also say which upload step failed and why.
+mkdir -p releases
+fake_release releases/databricks_cli_linux_amd64.zip
+fake_release releases/databricks_cli_linux_arm64.zip
+
+title "CLI ssh connect"
+trace musterr $CLI ssh connect --name upload-failed --releases-dir="$PWD/releases" -- true
+
+title "Reported upload failure"
+trace print_telemetry_events '.ssh_tunnel_event | select(. != null) | {error_category, binary_upload_step, binary_upload_error}'

@@ -9,3 +9,8 @@ SortLines.deploy_actions = '^  (Created|Updated|Deleted|Recreated|Resized) \S+$'
 [[Repls]]
 Old = 'recording operation for resources\.[^:]+:'
 New = 'recording operation for [RESOURCE_KEY]:'
+
+# A batch holds the resources whose updates were queued together, in the order they finished.
+[[Repls]]
+Old = 'recording operations for resources\.[^:]+:'
+New = 'recording operations for [RESOURCE_KEYS]:'

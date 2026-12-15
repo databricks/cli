@@ -1,0 +1,6 @@
+# The stub stands in for a malformed server response, which a real sandbox doesn't return.
+Cloud = false
+
+[[Server]]
+Pattern = "GET /api/2.0/sandbox-files/sandboxes/{sandbox_id}/paths:describe"
+Response.Body = '{}'

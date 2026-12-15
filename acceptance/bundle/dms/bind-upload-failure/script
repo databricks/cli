@@ -15,13 +15,50 @@ trace $CLI bundle summary -o json | jq '.resources.jobs | map_values(.id // null
 rm -f "$OUT_REQUESTS"
 
 title "A history upload failure only warns the bind, but fails its version: the service holds no record of the binding"
-trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate" 500 0 1
-# A rejected batch is resent one update per request, so fail that resend too.
-trace fault.py "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 500 0 1
+# The rejected batch holds one update, so it is not resent.
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate" 400 0 1
 trace $CLI bundle deployment bind history_failed "$job_id" --auto-approve
 trace print_requests.py --dms //complete --oneline
 
 rm -rf .databricks
 title "Remote state contains the binding whose history upload failed"
+trace $CLI bundle summary -o json | jq '.resources.jobs | map_values(.id // null)'
+rm -f "$OUT_REQUESTS"
+
+title "A history upload failure only warns the unbind, but fails its version"
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate" 500 0 1
+trace $CLI bundle deployment unbind kept
+trace print_requests.py --dms //complete --oneline
+
+rm -rf .databricks
+title "Remote state no longer contains the unbound resource"
+trace $CLI bundle summary -o json | jq '.resources.jobs | map_values(.id // null)'
+rm -f "$OUT_REQUESTS"
+
+# Three 429s outlast a 2.5s budget (the client retries after 1-2s and again after 3s or more)
+# but not the 30s default, so a budget that did not apply would record history instead of
+# warning, and the warning names the budget. --unique folds the attempts that fit in it.
+title "A throttled lookup costs the bind only its history budget, and records nothing"
+trace fault.py "GET /api/2.0/bundle/deployments/*" 429 0 3
+trace DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 $CLI bundle deployment bind history_throttled "$job_id" --auto-approve
+trace fault.py "GET /api/2.0/bundle/deployments/*" 429 0 0
+trace print_requests.py --dms --get //bundle/deployments --oneline --unique
+rm -f "$OUT_REQUESTS"
+
+title "A throttled version creation costs the bind only its history budget, and records nothing"
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions" 429 0 3
+trace DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 $CLI bundle deployment bind version_throttled "$job_id" --auto-approve
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions" 429 0 0
+trace print_requests.py --dms //versions --oneline --unique
+rm -f "$OUT_REQUESTS"
+
+title "A throttled completion costs the bind only its history budget"
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/complete" 429 0 3
+trace DATABRICKS_BUNDLE_DMS_BEST_EFFORT_TIMEOUT_MS=2500 $CLI bundle deployment bind completion_throttled "$job_id" --auto-approve
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/complete" 429 0 0
+trace print_requests.py --dms //versions --oneline --unique
+
+rm -rf .databricks
+title "Remote state holds the three bindings whose history was throttled"
 trace $CLI bundle summary -o json | jq '.resources.jobs | map_values(.id // null)'
 rm -f "$OUT_REQUESTS"

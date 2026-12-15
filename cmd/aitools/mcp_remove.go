@@ -231,7 +231,7 @@ func runMcpRemove(ctx context.Context, cmd *cobra.Command, f mcpRemoveFlags, jso
 				return err
 			}
 			if !proceed {
-				cmdio.LogString(ctx, cancelledMessage)
+				cmdio.LogString(ctx, canceledMessage)
 				return nil
 			}
 		}

@@ -22,7 +22,9 @@ setup deployment so the fault applies to the first deployment.
 History is toggled with `experimental.deployment_history: true/false` in YAML.
 That explicit setting takes priority over the suite's environment override.
 
-Each case registers one fault rule. A version wildcard such as
+Each case registers one fault rule, except `UpdateOperation`.
+The CLI sends it only where `BatchUpdateOperations` is not served, so that case also answers the batch endpoint with 404 `ENDPOINT_NOT_FOUND`.
+A version wildcard such as
 `POST .../versions/*/complete` covers every version the workflow accesses or creates.
 Each `*` stays within one path segment, so a version read fault cannot also match
 nested operation endpoints.

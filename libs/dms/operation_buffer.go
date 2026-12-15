@@ -3,7 +3,9 @@ package dms
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +13,9 @@ import (
 
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -91,11 +96,25 @@ type OperationBuffer struct {
 	// sequenceIDs holds the token the last update for a resource returned. A missing key reads as
 	// 0, which is what staging leaves. Unguarded: only run accesses it, and batches are sent serially.
 	//
-	// TODO: revisit and possibly deprecate. Sequence ids guard against an earlier update
-	// overwriting a later one, which cannot happen here - updates for a resource are sent in order
-	// from a single goroutine. The service requires them today, so the client cannot
-	// simply stop sending them.
+	// Sequence ids guard against an earlier update overwriting a later one. Updates for a resource
+	// are sent in order from a single goroutine, but a batch whose response was lost can still land
+	// after the updates resent in its place and the writes behind them; only the sequence id stops it.
 	sequenceIDs map[string]int64
+
+	// failedKeys holds the resources one of whose writes failed. Such a write may still have
+	// been applied, so the sequence id held for the resource may be stale, and an operation one
+	// past it can be that earlier write rather than the current one. Unguarded, like sequenceIDs.
+	failedKeys map[string]bool
+
+	// gaveUp is set once a write ran out of attempts on transient errors. Later writes get one
+	// attempt each, so a service outage fails the deploy instead of stalling it on every staged
+	// resource. Unguarded, like sequenceIDs.
+	gaveUp bool
+
+	// batchNotServed is set once BatchUpdateOperations came back as not served, so the rest of
+	// the version's updates go out one per request without a batch that is known to fail.
+	// Unguarded, like sequenceIDs.
+	batchNotServed bool
 
 	// mu guards the fields below.
 	mu sync.Mutex
@@ -111,6 +130,10 @@ type OperationBuffer struct {
 	// status and message onto this so a failure keeps the state the last write recorded (which
 	// the service may already hold), not the pre-deploy state, which would overwrite it.
 	latestState map[string]OperationUpdate
+
+	// retrying is open while a write that failed has not resolved: it is between attempts, or
+	// its error is not recorded yet. WaitErr waits on it.
+	retrying chan struct{}
 
 	err error
 }
@@ -141,6 +164,7 @@ func StartOperationBuffer(ctx context.Context, deploymentID string, versionNum i
 		pending:      make(map[string]*bufferedUpdate),
 		latestState:  make(map[string]OperationUpdate),
 		sequenceIDs:  make(map[string]int64),
+		failedKeys:   make(map[string]bool),
 		stats:        OperationBufferStats{StagedOperationCount: options.StagedOperationCount},
 		operations:   make(map[string]*bufferedUpdate, options.StagedOperationCount),
 	}
@@ -256,6 +280,8 @@ func (b *OperationBuffer) run(ctx context.Context) {
 		if err := b.write(ctx, batch); err != nil {
 			b.setErr(err)
 		}
+		// After setErr, so WaitErr sees the error of a write that ran out of attempts.
+		b.settleRetry()
 	}
 }
 
@@ -340,9 +366,15 @@ func (b *OperationBuffer) entry(w queuedWrite) (batchEntry, error) {
 	return batchEntry{queuedWrite: w, request: request, size: len(body)}, err
 }
 
-// write sends one batch and returns the first update that could not be recorded. The service
-// applies a batch all or none, so a rejected batch is resent one update per request: one bad
-// update, or a service without the batch endpoint, then costs only its own resource.
+// errBatchResponse is a batch response that does not hold one operation per update sent, in
+// request order. The service may still have applied the batch.
+var errBatchResponse = errors.New("the batch response does not match the updates sent")
+
+// write records one batch and returns the first update that could not be recorded. A batch that
+// fails with a transient error is retried. After a failure that may have been applied, each update
+// is read back, and only those the service does not hold are sent again. The service applies a
+// batch all or none, so a batch it rejected is resent one update per request: one bad update then
+// costs only its own resource.
 func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	if len(batch) == 0 {
 		return nil
@@ -351,55 +383,203 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	// that has been in flight for a full interval. Both update the version row.
 	b.heartbeat.renew()
 
-	result, err := b.send(ctx, batch)
-	if err == nil && len(result.Operations) != len(batch) {
-		err = fmt.Errorf("the service returned %d operations for %d updates", len(result.Operations), len(batch))
+	w := cmdctx.WorkspaceClient(ctx)
+	if b.batchNotServed {
+		b.writeEach(ctx, w, batch, nil)
+		return nil
 	}
-	if err != nil {
-		log.Debugf(ctx, "Recording %s as one batch failed, recording each on its own: %v", batchKeys(batch), err)
-		return b.writeEach(ctx, batch)
-	}
-	b.finish(batch, nil)
 
-	// The next write for each resource echoes the sequence id this one earned. Results come back
-	// in request order.
-	for i, e := range batch {
-		b.sequenceIDs[e.key] = result.Operations[i].SequenceId
+	check, readCheck := b.retryChecks()
+	// rest holds the updates not recorded yet. A read-back after a failed attempt takes out the
+	// ones the service holds, so a retry or resend carries only the others.
+	rest := batch
+	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
+		// A 501 is transient by status, but resending to an endpoint that is not served cannot help.
+		return !isBatchNotServed(err) && check(ctx, err)
+	}, func(context.Context) (struct{}, error) {
+		err := b.send(ctx, w, rest)
+		if err == nil {
+			rest = nil
+			return struct{}{}, nil
+		}
+		if isBatchNotServed(err) {
+			return struct{}{}, err
+		}
+		// Before the read-back, which retries on its own: the apply must not change resources
+		// until this write resolves.
+		b.markRetrying()
+		// Read back before the pause between attempts: an update that was applied needs no retry.
+		if mayHaveApplied(ctx, err) || errors.Is(err, errBatchResponse) {
+			rest = b.recoverApplied(ctx, w, readCheck, rest)
+			if len(rest) == 0 {
+				return struct{}{}, nil
+			}
+		}
+		return struct{}{}, err
+	})
+	switch {
+	case err == nil:
+		return nil
+	case isBatchNotServed(err):
+		b.batchNotServed = true
+		log.Infof(ctx, "Deployment history does not serve batch updates here, recording each update on its own: %v", err)
+		b.writeEach(ctx, w, rest, nil)
+		return nil
+	case len(rest) > 1 && isRejected(ctx, err):
+		batchErr := recordingError(rest, err)
+		log.Debugf(ctx, "%v; recording each on its own", batchErr)
+		b.writeEach(ctx, w, rest, batchErr)
+		return nil
+	}
+	// A resend can't help: the batch failed for a reason its updates share, or, for a single
+	// update, it would carry the same update at the same sequence id.
+	b.fail(ctx, rest, err)
+	return recordingError(rest, err)
+}
+
+// writeEach sends each update in its own UpdateOperation request. Each failure is recorded as it
+// happens, joined with batchErr, the batch's own failure if one led here: the apply reads the
+// error before it changes the next resource, so it must not wait for the rest of the resend.
+func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry, batchErr error) {
+	for _, e := range entries {
+		if err := b.writeOne(ctx, w, e); err != nil {
+			b.setErr(errors.Join(batchErr, err))
+		}
+	}
+}
+
+// writeOne sends one update, at the sequence id its entry was built with.
+func (b *OperationBuffer) writeOne(ctx context.Context, w *databricks.WorkspaceClient, e batchEntry) error {
+	// Each update is a write the service counts as a heartbeat, as in write.
+	b.heartbeat.renew()
+	check, readCheck := b.retryChecks()
+	result, err := retry.With(ctx, check, func(context.Context) (*bundledeployments.Operation, error) {
+		operation, err := w.BundleDeployments.UpdateOperation(ctx, e.request)
+		if err == nil {
+			return operation, nil
+		}
+		// Before the read-back, which retries on its own: the apply must not change resources
+		// until this write resolves.
+		b.markRetrying()
+		// Read back before the pause between attempts: an update that was applied needs no retry.
+		if !b.failedKeys[e.key] && mayHaveApplied(ctx, err) {
+			if recovered := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update); recovered != nil {
+				return recovered, nil
+			}
+		}
+		return operation, err
+	})
+	if err != nil {
+		entries := []batchEntry{e}
+		b.fail(ctx, entries, err)
+		return recordingError(entries, err)
+	}
+	b.succeed(e, result.SequenceId)
+	return nil
+}
+
+// send posts entries as one BatchUpdateOperations request and records them if it succeeds.
+func (b *OperationBuffer) send(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry) error {
+	request := bundledeployments.BatchUpdateOperationsRequest{
+		Parent:   VersionName(b.deploymentID, b.versionNum),
+		Requests: make([]bundledeployments.UpdateOperationRequest, len(entries)),
+	}
+	for i, e := range entries {
+		request.Requests[i] = e.request
+	}
+	result, err := w.BundleDeployments.BatchUpdateOperations(ctx, request)
+	if err != nil {
+		return err
+	}
+	if len(result.Operations) != len(entries) {
+		return fmt.Errorf("%w: %d operations for %d updates", errBatchResponse, len(result.Operations), len(entries))
+	}
+	// Results come back in request order; a reordered response would pair sequence ids with the
+	// wrong resources.
+	for i, e := range entries {
+		if result.Operations[i].Name != e.request.Name {
+			return fmt.Errorf("%w: operation %d is %s, sent %s", errBatchResponse, i, result.Operations[i].Name, e.request.Name)
+		}
+	}
+	for i, e := range entries {
+		b.succeed(e, result.Operations[i].SequenceId)
 	}
 	return nil
 }
 
-// writeEach sends each update of a rejected batch in its own UpdateOperation request.
-func (b *OperationBuffer) writeEach(ctx context.Context, batch []batchEntry) error {
-	w := cmdctx.WorkspaceClient(ctx)
-	var firstErr error
-	for _, e := range batch {
-		result, err := w.BundleDeployments.UpdateOperation(ctx, e.request)
-		b.finish([]batchEntry{e}, err)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = fmt.Errorf("recording operation for %s: %w", e.key, err)
+// recoverApplied reads back each update of a failed batch, records those the service holds, and
+// returns the others. Keys with an earlier failed write are not read back, as in writeOne.
+func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.WorkspaceClient, readCheck func(context.Context, error) bool, entries []batchEntry) []batchEntry {
+	var rest []batchEntry
+	for _, e := range entries {
+		if !b.failedKeys[e.key] {
+			if recovered := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update); recovered != nil {
+				b.succeed(e, recovered.SequenceId)
+				continue
 			}
-			continue
 		}
-		b.sequenceIDs[e.key] = result.SequenceId
+		rest = append(rest, e)
 	}
-	return firstErr
+	return rest
 }
 
-// send posts batch as one BatchUpdateOperations request.
-func (b *OperationBuffer) send(ctx context.Context, batch []batchEntry) (*bundledeployments.BatchUpdateOperationsResponse, error) {
-	request := bundledeployments.BatchUpdateOperationsRequest{
-		Parent:   VersionName(b.deploymentID, b.versionNum),
-		Requests: make([]bundledeployments.UpdateOperationRequest, len(batch)),
+// retryChecks returns the checks that decide whether a failed write, and a read-back after it, is
+// tried again.
+func (b *OperationBuffer) retryChecks() (check, readCheck func(context.Context, error) bool) {
+	if b.gaveUp {
+		// The service is down: a read-back that retries would stall each queued write as long.
+		return neverRetry, neverRetry
 	}
-	for i, e := range batch {
-		request.Requests[i] = e.request
+	if b.bestEffort {
+		// The pause between attempts outlasts Drain's budget per operation, so a retry would
+		// never be sent: Drain would cancel it and report its deadline instead of the API error.
+		return neverRetry, neverRetry
 	}
-	return cmdctx.WorkspaceClient(ctx).BundleDeployments.BatchUpdateOperations(ctx, request)
+	return retry.IsTransient, retry.IsTransientRead
 }
 
-// finish records the outcome of the batch's upload for each update in it.
+// succeed records e and keeps the sequence id it earned, which the resource's next write echoes.
+func (b *OperationBuffer) succeed(e batchEntry, sequenceID int64) {
+	b.finish([]batchEntry{e}, nil)
+	b.sequenceIDs[e.key] = sequenceID
+}
+
+// fail records that entries could not be recorded.
+func (b *OperationBuffer) fail(ctx context.Context, entries []batchEntry, err error) {
+	for _, e := range entries {
+		b.failedKeys[e.key] = true
+	}
+	if retry.IsTransient(ctx, err) {
+		b.gaveUp = true
+	}
+	b.finish(entries, err)
+}
+
+// recordingError names the resources whose updates failed with err.
+func recordingError(entries []batchEntry, err error) error {
+	if len(entries) == 1 {
+		return fmt.Errorf("recording operation for %s: %w", entries[0].key, err)
+	}
+	return fmt.Errorf("recording operations for %s: %w", batchKeys(entries), err)
+}
+
+// isBatchNotServed reports whether the service does not serve BatchUpdateOperations at all, as in
+// a region it has not reached yet, unlike a rejection of this batch's updates.
+func isBatchNotServed(err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && (apiErr.ErrorCode == "ENDPOINT_NOT_FOUND" || apiErr.StatusCode == http.StatusNotImplemented)
+}
+
+// isRejected reports whether the service refused a batch without applying it, so its updates can
+// be resent one by one: a 4xx that is neither transient nor throttling, which a resend per update
+// would only multiply.
+func isRejected(ctx context.Context, err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	return ok && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 &&
+		apiErr.StatusCode != http.StatusTooManyRequests && !retry.IsTransient(ctx, err)
+}
+
+// finish records the outcome of the upload for each update in batch.
 func (b *OperationBuffer) finish(batch []batchEntry, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -420,6 +600,39 @@ func batchKeys(batch []batchEntry) string {
 		keys[i] = e.key
 	}
 	return strings.Join(keys, ", ")
+}
+
+func neverRetry(context.Context, error) bool {
+	return false
+}
+
+// mayHaveApplied reports whether a failed update may still have been applied: its response was
+// lost (a transient error), or the SDK resent it without saying so after a reset connection and
+// the resend was rejected as outdated (ABORTED). Other rejections such as 400, 403 and 404 mean
+// the update was not applied.
+func mayHaveApplied(ctx context.Context, err error) bool {
+	return retry.IsTransientRead(ctx, err) || errors.Is(err, apierr.ErrAborted)
+}
+
+// recoverAppliedUpdate returns the operation if the failed update sent at sequenceID was applied
+// anyway, or nil. The server can apply an update and lose the response; the retry then carries a
+// sequence id the server already moved past and is rejected as outdated. This buffer is the only
+// writer of the version's operations, so while no earlier write for the resource failed, an
+// operation one past sequenceID with the status sent holds this update. The read retries while
+// check allows: after an outdated rejection the caller's loop makes no further attempt.
+func recoverAppliedUpdate(ctx context.Context, w *databricks.WorkspaceClient, check func(context.Context, error) bool, name string, sequenceID int64, update OperationUpdate) *bundledeployments.Operation {
+	operation, err := retry.With(ctx, check, func(ctx context.Context) (*bundledeployments.Operation, error) {
+		return w.BundleDeployments.GetOperation(ctx, bundledeployments.GetOperationRequest{Name: name})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not look up %s after a failed update: %s", name, err)
+		return nil
+	}
+	if operation.SequenceId != sequenceID+1 || (update.Fields.Has(FieldStatus) && operation.Status != update.Status) {
+		return nil
+	}
+	log.Debugf(ctx, "Update of %s failed, but the service holds it at sequence id %d; using it", name, operation.SequenceId)
+	return operation
 }
 
 // Drain waits for buffered uploads before version completion.
@@ -493,6 +706,38 @@ func (b *OperationBuffer) setErr(err error) {
 	if b.err == nil {
 		b.err = err
 	}
+}
+
+// markRetrying records that a write failed and has not resolved yet.
+func (b *OperationBuffer) markRetrying() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.retrying == nil {
+		b.retrying = make(chan struct{})
+	}
+}
+
+// settleRetry releases WaitErr once the failed write succeeded on a retry or its error is recorded.
+func (b *OperationBuffer) settleRetry() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.retrying != nil {
+		close(b.retrying)
+		b.retrying = nil
+	}
+}
+
+// WaitErr is Err, but first waits for a failed write that is being retried to resolve. A caller
+// about to change a resource uses it: if the retries run out, a change made meanwhile would be
+// recorded nowhere.
+func (b *OperationBuffer) WaitErr() error {
+	b.mu.Lock()
+	retrying := b.retrying
+	b.mu.Unlock()
+	if retrying != nil {
+		<-retrying
+	}
+	return b.Err()
 }
 
 // Err returns the first recording error, or nil.

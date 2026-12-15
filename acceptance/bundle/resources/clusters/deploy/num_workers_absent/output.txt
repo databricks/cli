@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-deploy-cluster-num-workers-absent" path: /Workspace/Users/[USERNAME]/.bundle/test-deploy-cluster-num-workers-absent/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-deploy-cluster-num-workers-absent/default/files...
 Created clusters.cluster1
 Created clusters.cluster2

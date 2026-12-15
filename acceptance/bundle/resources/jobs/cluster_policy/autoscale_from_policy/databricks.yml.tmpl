@@ -1,0 +1,57 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+workspace:
+  root_path: ~/.bundle/$UNIQUE_NAME
+
+resources:
+  cluster_policies:
+    my_policy:
+      name: test-policy-$UNIQUE_NAME
+      definition:
+        # The policy is meant to be the sole source of the cluster size: every cluster below
+        # omits num_workers and autoscale.
+        autoscale.min_workers:
+          type: fixed
+          value: 1
+        autoscale.max_workers:
+          type: fixed
+          value: 4
+
+  jobs:
+    # Each cluster location gets its own job, so one failing create does not hide the other.
+    job_cluster_job:
+      name: test-job-jc-$UNIQUE_NAME
+      job_clusters:
+        - job_cluster_key: job_cluster
+          new_cluster:
+            policy_id: ${resources.cluster_policies.my_policy.id}
+            apply_policy_default_values: true
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+      tasks:
+        - task_key: main
+          job_cluster_key: job_cluster
+          spark_python_task:
+            python_file: ./hello_world.py
+
+    task_cluster_job:
+      name: test-job-tc-$UNIQUE_NAME
+      tasks:
+        - task_key: main
+          new_cluster:
+            policy_id: ${resources.cluster_policies.my_policy.id}
+            apply_policy_default_values: true
+            spark_version: $DEFAULT_SPARK_VERSION
+            node_type_id: $NODE_TYPE_ID
+          spark_python_task:
+            python_file: ./hello_world.py
+
+  clusters:
+    standalone_cluster:
+      cluster_name: test-cluster-$UNIQUE_NAME
+      policy_id: ${resources.cluster_policies.my_policy.id}
+      apply_policy_default_values: true
+      spark_version: $DEFAULT_SPARK_VERSION
+      node_type_id: $NODE_TYPE_ID
+      autotermination_minutes: 10

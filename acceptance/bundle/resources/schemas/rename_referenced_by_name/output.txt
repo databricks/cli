@@ -2,6 +2,7 @@
 === Deploy two schemas, and a model and a secret in the shared one, named after the app schema
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created registered_models.model1
 Created schemas.app
@@ -14,7 +15,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py databricks.yml test_app_ test_app_renamed_
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update registered_models.model1
 update schemas.app
 recreate secrets.secret1
@@ -80,7 +81,7 @@ old secret is gone
 
 === Redeploy is a no-op
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 4 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

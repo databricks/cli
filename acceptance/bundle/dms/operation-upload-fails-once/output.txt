@@ -2,6 +2,7 @@
 === Deploy so there is a recorded resource to recreate
 
 >>> [CLI] bundle deploy
+Bundle "dms-upload-fails-once-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-upload-fails-once-[UNIQUE_NAME]/default/files...
 Created schemas.foo
 Files: 2 uploaded, 0 deleted
@@ -60,9 +61,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === A recreate records twice, and the first one fails: the second must still carry the sequence id staging left, because a rejected update earned no new one
 
->>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate 500 0 1
-
->>> fault.py PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 500 0 1
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate 400 0 1
 
 >>> update_file.py databricks.yml catalog_name: main catalog_name: dms_other_[UNIQUE_NAME]
 
@@ -154,19 +153,6 @@ Resources: 1 created, 0 changed, 1 deleted, 0 unchanged
       "status": "OPERATION_STATUS_PENDING"
     },
     "update_mask": "state,error_message,status"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
-  "q": {
-    "update_mask": "state,error_message,status"
-  },
-  "body": {
-    "error_message": "",
-    "name": "deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
-    "sequence_id": 0,
-    "status": "OPERATION_STATUS_PENDING"
   }
 }
 {

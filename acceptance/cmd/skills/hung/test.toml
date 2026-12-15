@@ -1,0 +1,22 @@
+# Serves the shared release fixture as release v1.0.0 from a local server the
+# script starts and stops, and then a server on the same port that never answers.
+GOOS.windows = false
+Ignore = [
+    "srv",
+    "server.log",
+    "hang.log",
+    "empty-cache",
+]
+
+Env.DATABRICKS_SKILLS_DIR = ""
+Env.DATABRICKS_SKILLS_REF = "v1.0.0"
+Env.DATABRICKS_SKILLS_TEST_PINNED_CACHE = "1"
+
+# The age of the cached copy depends on the date the test runs.
+[[Repls]]
+Old = 'fetched [0-9]+d ago'
+New = 'fetched [AGE]'
+
+[[Repls]]
+Old = '127\.0\.0\.1:[0-9]+'
+New = '127.0.0.1:[PORT]'

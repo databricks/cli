@@ -43,6 +43,13 @@ def main():
         "update_deployment": "PATCH /api/2.0/bundle/deployments/{id}",
         "update_operation": "PATCH /api/2.0/bundle/deployments/{id}/versions/*/operations/*",
     }
+    # Faults a case needs besides its own, as (pattern, status, error_code). The CLI sends
+    # UpdateOperation only where the batch endpoint is not served, so that case takes it away.
+    SETUP_FAULTS = {
+        "update_operation": [
+            ("POST /api/2.0/bundle/deployments/{id}/versions/*/operations:batchUpdate", "404", "ENDPOINT_NOT_FOUND"),
+        ],
+    }
     KNOWN_IDS = set()
 
     # Run the CLI and check its exit code.
@@ -66,11 +73,12 @@ def main():
         assert result.returncode == expected, output
         return result
 
-    # Enable or clear an HTTP 500 fault for this endpoint.
-    def fault(pattern, enabled):
-        subprocess.run(
-            [sys.executable, str(HELPERS / "fault.py"), pattern, "500", "0", "1000" if enabled else "0"], check=True
-        )
+    # Enable or clear a fault for this endpoint, an HTTP 500 by default.
+    def fault(pattern, enabled, status="500", error_code=None):
+        args = [sys.executable, str(HELPERS / "fault.py"), pattern, status, "0", "1000" if enabled else "0"]
+        if error_code:
+            args.append(error_code)
+        subprocess.run(args, check=True)
 
     # Count recorded method/path matches to report whether this API was called.
     # Here * stays within one path segment; ** can span /.
@@ -132,9 +140,12 @@ def main():
             deployment = str(node["object_id"])
             add_repl(deployment, "DEPLOYMENT_ID")
         pattern = PATTERNS[API].format(id=deployment)
+        setup_faults = [(p.format(id=deployment), status, code) for p, status, code in SETUP_FAULTS.get(API, [])]
+        for setup_pattern, status, code in setup_faults:
+            fault(setup_pattern, True, status, code)
         fault(pattern, True)
         print(f"\n=== {cwd.name}: {API} fault enabled", flush=True)
-        return pattern
+        return pattern, setup_faults
 
     # Verify resource names and IDs, plus the job's updated description.
     def assert_alive(cwd, current, history=True):
@@ -190,7 +201,7 @@ def main():
         assert "doesn't exist" in file.stderr.lower() or "does not exist" in file.stderr.lower(), file.stderr
 
     cwd, root = setup("commands")
-    pattern = activate(cwd, root)
+    pattern, setup_faults = activate(cwd, root)
     try:
         # Pinning the root lets a bundle-name change exercise UpdateDeployment in place.
         config = cwd / "databricks.yml"
@@ -250,6 +261,8 @@ def main():
         print("\nDMS API called: " + ("yes" if hits(pattern) > previous else "no"), flush=True)
     finally:
         fault(pattern, False)
+        for setup_pattern, status, code in setup_faults:
+            fault(setup_pattern, False, status, code)
 
 
 if __name__ == "__main__":

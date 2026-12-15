@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "cluster_policy_backend_normalization" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Created cluster_policies.json_string
 Created cluster_policies.multiline
