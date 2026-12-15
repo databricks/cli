@@ -37,7 +37,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		}
 	}
 
-	if s.catalogExists(createRequest.Name) {
+	if s.catalogExists(createRequest.Name, "") {
 		return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", createRequest.Name)
 	}
 
@@ -123,7 +123,7 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	if updateRequest.NewName != "" {
 		// UC's error names the catalog lowercased. A rename to the catalog's own name, in any
 		// case, takes no other catalog's name.
-		if !strings.EqualFold(updateRequest.NewName, name) && s.catalogExists(updateRequest.NewName) {
+		if s.catalogExists(updateRequest.NewName, name) {
 			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
 		}
 		existing.Name = updateRequest.NewName
@@ -135,7 +135,8 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 		s.moveCatalogChildren(name, updateRequest.NewName)
 		// UC lets a user rename a database catalog's UC catalog, and the Database API looks
 		// a database catalog up as the UC catalog of its name, so the database catalog moves
-		// with the rename and frees the name it had.
+		// with the rename. Every database catalog thus keeps a UC catalog of its name, which
+		// catalogExists relies on.
 		if databaseCatalog, ok := s.DatabaseCatalogs[name]; ok {
 			delete(s.DatabaseCatalogs, name)
 			databaseCatalog.Name = updateRequest.NewName
@@ -153,17 +154,12 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// catalogExists reports whether a UC or database catalog holds name in any case, since UC
-// lowercases the catalog names that the fake keeps as given. A UC catalog delete leaves a
-// database catalog behind, which still holds its name. The caller must hold the lock.
-func (s *FakeWorkspace) catalogExists(name string) bool {
+// catalogExists reports whether a catalog other than the one under ownKey holds name in any
+// case, since UC lowercases the catalog names that the fake keeps as given. ownKey is the
+// key of the catalog being renamed, and empty for a create. The caller must hold the lock.
+func (s *FakeWorkspace) catalogExists(name, ownKey string) bool {
 	for key := range s.Catalogs {
-		if strings.EqualFold(key, name) {
-			return true
-		}
-	}
-	for key := range s.DatabaseCatalogs {
-		if strings.EqualFold(key, name) {
+		if key != ownKey && strings.EqualFold(key, name) {
 			return true
 		}
 	}
@@ -236,6 +232,17 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 
 	if _, ok := s.Catalogs[name]; !ok {
 		return Response{StatusCode: http.StatusNotFound}
+	}
+	// UC refuses to delete a database catalog's UC catalog, with or without force: only the
+	// Database API deletes it, together with the database catalog.
+	if _, ok := s.DatabaseCatalogs[name]; ok {
+		return Response{
+			StatusCode: http.StatusForbidden,
+			Body: map[string]string{
+				"error_code": "PERMISSION_DENIED",
+				"message":    "CATALOG/CATALOG_MANAGED_POSTGRESQL cannot be deleted.",
+			},
+		}
 	}
 	delete(s.Catalogs, name)
 	delete(s.Grants, grantsKey("catalog", name))

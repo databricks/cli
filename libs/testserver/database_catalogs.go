@@ -36,8 +36,9 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 	}
 
 	// The catalog name is unique in the metastore in any case, whichever API created the
-	// catalog.
-	if s.catalogExists(databaseCatalog.Name) {
+	// catalog. Every database catalog keeps a UC catalog of its name, so the UC catalogs
+	// hold every taken name.
+	if s.catalogExists(databaseCatalog.Name, "") {
 		return Response{
 			StatusCode: 400,
 			Body: map[string]string{

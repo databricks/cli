@@ -1,6 +1,7 @@
 package testserver_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go"
@@ -70,16 +71,14 @@ func TestDatabaseCatalogCreateRejectsADatabaseCatalogNameInAnotherCase(t *testin
 	ctx := t.Context()
 	created, err := createDatabaseCatalog(t, w, "taken")
 	require.NoError(t, err)
-	// A UC catalog delete leaves the database catalog behind, so only the database catalogs
-	// still hold the name.
-	require.NoError(t, w.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{Name: "taken"}))
 
 	_, err = createDatabaseCatalog(t, w, "Taken")
 	requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'Taken' already exists")
 
 	catalogs, err := w.Catalogs.ListAll(ctx, catalog.ListCatalogsRequest{})
 	require.NoError(t, err)
-	assert.Empty(t, catalogs)
+	require.Len(t, catalogs, 1)
+	assert.Equal(t, "taken", catalogs[0].Name)
 
 	got, err := getDatabaseCatalog(t, w, "taken")
 	require.NoError(t, err)
@@ -88,22 +87,25 @@ func TestDatabaseCatalogCreateRejectsADatabaseCatalogNameInAnotherCase(t *testin
 	assert.ErrorIs(t, err, apierr.ErrNotFound)
 }
 
-// createLeftoverDatabaseCatalog creates database catalog name and deletes its UC catalog,
-// which leaves the database catalog behind, so only the database catalogs hold the name.
-func createLeftoverDatabaseCatalog(
-	t *testing.T, w *databricks.WorkspaceClient, name string,
-) *database.DatabaseCatalog {
+// requireDatabaseCatalogKept checks that database catalog name and its UC catalog are as a
+// database catalog create made them.
+func requireDatabaseCatalogKept(
+	t *testing.T, w *databricks.WorkspaceClient, name string, created *database.DatabaseCatalog,
+) {
 	t.Helper()
-	created, err := createDatabaseCatalog(t, w, name)
+	ucCatalog, err := w.Catalogs.Get(t.Context(), catalog.GetCatalogRequest{Name: name})
 	require.NoError(t, err)
-	require.NoError(t, w.Catalogs.Delete(t.Context(), catalog.DeleteCatalogRequest{Name: name}))
-	return created
+	assert.Equal(t, catalog.CatalogTypeManagedOnlineCatalog, ucCatalog.CatalogType)
+	got, err := getDatabaseCatalog(t, w, name)
+	require.NoError(t, err)
+	assert.Equal(t, created.Uid, got.Uid)
 }
 
 func TestCatalogsCreateRejectsADatabaseCatalogNameInAnyCase(t *testing.T) {
 	w := newDatabaseWorkspace(t)
 	ctx := t.Context()
-	created := createLeftoverDatabaseCatalog(t, w, "taken")
+	created, err := createDatabaseCatalog(t, w, "taken")
+	require.NoError(t, err)
 
 	// UC's create error names the catalog as given.
 	for _, name := range []string{"taken", "Taken"} {
@@ -113,18 +115,17 @@ func TestCatalogsCreateRejectsADatabaseCatalogNameInAnyCase(t *testing.T) {
 
 	catalogs, err := w.Catalogs.ListAll(ctx, catalog.ListCatalogsRequest{})
 	require.NoError(t, err)
-	assert.Empty(t, catalogs)
-
-	got, err := getDatabaseCatalog(t, w, "taken")
-	require.NoError(t, err)
-	assert.Equal(t, created.Uid, got.Uid)
+	require.Len(t, catalogs, 1)
+	assert.Equal(t, "taken", catalogs[0].Name)
+	requireDatabaseCatalogKept(t, w, "taken", created)
 }
 
 func TestCatalogsUpdateRejectsARenameOntoADatabaseCatalogNameInAnyCase(t *testing.T) {
 	w := newDatabaseWorkspace(t)
 	ctx := t.Context()
-	created := createLeftoverDatabaseCatalog(t, w, "taken")
-	_, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "other", Comment: "other"})
+	created, err := createDatabaseCatalog(t, w, "taken")
+	require.NoError(t, err)
+	_, err = w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "other", Comment: "other"})
 	require.NoError(t, err)
 
 	// UC's rename error names the catalog lowercased.
@@ -133,15 +134,28 @@ func TestCatalogsUpdateRejectsARenameOntoADatabaseCatalogNameInAnyCase(t *testin
 		requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'taken' already exists")
 	}
 
-	catalogs, err := w.Catalogs.ListAll(ctx, catalog.ListCatalogsRequest{})
+	other, err := w.Catalogs.Get(ctx, catalog.GetCatalogRequest{Name: "other"})
 	require.NoError(t, err)
-	require.Len(t, catalogs, 1)
-	assert.Equal(t, "other", catalogs[0].Name)
-	assert.Equal(t, "other", catalogs[0].Comment)
+	assert.Equal(t, "other", other.Comment)
+	requireDatabaseCatalogKept(t, w, "taken", created)
+}
 
-	got, err := getDatabaseCatalog(t, w, "taken")
+func TestCatalogsDeleteRefusesADatabaseCatalogsCatalog(t *testing.T) {
+	w := newDatabaseWorkspace(t)
+	ctx := t.Context()
+	created, err := createDatabaseCatalog(t, w, "own")
 	require.NoError(t, err)
-	assert.Equal(t, created.Uid, got.Uid)
+
+	for _, force := range []bool{false, true} {
+		err := w.Catalogs.Delete(ctx, catalog.DeleteCatalogRequest{Name: "own", Force: force})
+		apiErr, ok := errors.AsType[*apierr.APIError](err)
+		require.True(t, ok, "want an API error, got %v", err)
+		assert.Equal(t, 403, apiErr.StatusCode)
+		assert.Equal(t, "PERMISSION_DENIED", apiErr.ErrorCode)
+		assert.Equal(t, "CATALOG/CATALOG_MANAGED_POSTGRESQL cannot be deleted.", apiErr.Message)
+	}
+
+	requireDatabaseCatalogKept(t, w, "own", created)
 }
 
 func TestCatalogsUpdateMovesTheDatabaseCatalogOfARenamedCatalog(t *testing.T) {
