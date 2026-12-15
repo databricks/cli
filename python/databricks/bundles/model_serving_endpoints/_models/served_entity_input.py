@@ -65,6 +65,13 @@ class ServedEntityInput:
     The maximum tokens per second that the endpoint can scale up to.
     """
 
+    max_replicas: VariableOrOptional[int] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.
+    """
+
     min_provisioned_concurrency: VariableOrOptional[int] = None
     """
     The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.
@@ -73,6 +80,13 @@ class ServedEntityInput:
     min_provisioned_throughput: VariableOrOptional[int] = None
     """
     The minimum tokens per second that the endpoint can scale down to.
+    """
+
+    min_replicas: VariableOrOptional[int] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.
     """
 
     name: VariableOrOptional[str] = None
@@ -153,6 +167,13 @@ class ServedEntityInputDict(TypedDict, total=False):
     The maximum tokens per second that the endpoint can scale up to.
     """
 
+    max_replicas: VariableOrOptional[int]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The maximum number of replicas (GPU instances serving the model) that a custom model on GPU can scale up to. Running replicas can briefly exceed it during updates. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.
+    """
+
     min_provisioned_concurrency: VariableOrOptional[int]
     """
     The minimum provisioned concurrency that the endpoint can scale down to. Do not use if workload_size is specified.
@@ -161,6 +182,13 @@ class ServedEntityInputDict(TypedDict, total=False):
     min_provisioned_throughput: VariableOrOptional[int]
     """
     The minimum tokens per second that the endpoint can scale down to.
+    """
+
+    min_replicas: VariableOrOptional[int]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] The minimum number of replicas (GPU instances serving the model) that a custom model on GPU can scale down to. Defaults to 0, and must be 0 with scale-to-zero. Running replicas can briefly fall below it during startup and recovery. Do not use if workload_size is specified. If provisioned concurrency is also set, it must match.
     """
 
     name: VariableOrOptional[str]

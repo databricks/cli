@@ -12,16 +12,27 @@ trace print_requests.py --get //postgres
 $CLI bundle destroy --auto-approve &> LOG.destroy
 rm -f "$OUT_REQUESTS"
 
-title "A create that failed but created the resource stays recorded, and a later identical create is kept too"
+title "A create that failed but created the resource is recorded once, without the reads that found it, and a later identical create is kept too"
 fault.py --after-handler "POST /api/2.0/postgres/projects" 504 0 1 DEADLINE_EXCEEDED
 trace $CLI bundle deploy
 $CLI bundle destroy --auto-approve &> LOG.destroy
 trace $CLI bundle deploy
-trace print_requests.py --get --oneline //postgres/projects ^//operations/ ^//branches
+trace print_requests.py --get --oneline //postgres/projects ^//operations/
 $CLI bundle destroy --auto-approve &> LOG.destroy
 rm -f "$OUT_REQUESTS"
 
+title "An update whose operation poll is answered with a transient error and repeated by the CLI is recorded once"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+update_file.py databricks.yml "Test Postgres Project" "Renamed Postgres Project"
+fault.py "GET /api/2.0/postgres/projects/*/operations/*" 504 0 1 DEADLINE_EXCEEDED
+trace $CLI bundle deploy
+trace print_requests.py --oneline //postgres/projects ^//operations/
+$CLI bundle destroy --auto-approve &> LOG.destroy
+update_file.py databricks.yml "Renamed Postgres Project" "Test Postgres Project"
+rm -f "$OUT_REQUESTS"
+
 title "A request answered with a transient error and not repeated stays recorded"
-fault.py "GET /api/2.0/preview/scim/v2/Me" 500 0 1 INTERNAL_ERROR
+fault.py "GET /api/2.0/preview/scim/v2/Me" 500 0 3 INTERNAL_ERROR
 trace musterr $CLI current-user me
 trace print_requests.py --get //scim

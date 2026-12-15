@@ -1,0 +1,15 @@
+
+>>> [CLI] policy-compliance-for-clusters cancel-pending-cluster-enforcement 0123-456789-abcdef01 --allow-missing
+{}
+
+=== Recorded requests
+
+>>> print_requests.py --get //policies/clusters
+{
+  "method": "POST",
+  "path": "/api/2.0/policies/clusters:cancelPendingClusterEnforcement",
+  "body": {
+    "allow_missing": true,
+    "cluster_id": "0123-456789-abcdef01"
+  }
+}

@@ -13,8 +13,10 @@ func Log(ctx context.Context, str fmt.Stringer) {
 
 // LogString writes str to the error writer, followed by a newline.
 func LogString(ctx context.Context, str string) {
-	c := fromContext(ctx)
-	_, _ = io.WriteString(c.err, str+"\n")
+	// Callers style str with cmdio.Yellow and friends, which check stdout's
+	// color support, but str goes to stderr. Every escape in str is stripped
+	// whenever stderr has no color.
+	_, _ = io.WriteString(fromContext(ctx).stderrWriter(), str+"\n")
 }
 
 // LogRawString writes str to the error writer as is, followed by a newline. It

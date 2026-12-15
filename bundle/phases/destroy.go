@@ -26,7 +26,7 @@ import (
 func assertRootPathExists(ctx context.Context, b *bundle.Bundle) (bool, error) {
 	w := b.WorkspaceClient(ctx)
 	// The read has no side effects, so a transient failure is safe to replay instead of failing destroy.
-	_, err := retry.With(ctx, retry.IsTransientRead, func() (*workspace.ObjectInfo, error) {
+	_, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*workspace.ObjectInfo, error) {
 		return w.Workspace.GetStatusByPath(ctx, b.Config.Workspace.RootPath)
 	})
 

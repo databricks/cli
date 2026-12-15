@@ -9,7 +9,7 @@ import (
 // normalizeMessage is convert.Normalize for a message of sdk-go, whose structs have no
 // JSON tags: it walks the message by schema in m and gives the same conversions and
 // diagnostics. Each scalar, and each value that isn't the object or array its type
-// needs, goes through convert.Normalize itself.
+// needs, goes through convert.NormalizeAt itself.
 func normalizeMessage(m *Mapping, schema string, src dyn.Value) (dyn.Value, diag.Diagnostics) {
 	return normalizer{mapping: m}.object(schema, src, dyn.EmptyPath)
 }
@@ -32,16 +32,6 @@ var classicZero = map[JSONType]any{
 	JSONTypeInteger:   int64(0),
 	JSONTypeNumber:    float64(0),
 	JSONTypeAny:       (*any)(nil),
-}
-
-// normalizeClassic normalizes src as convert.Normalize does a value of zero's Go type,
-// and puts its diagnostics at path, since convert.Normalize starts at the root.
-func normalizeClassic(zero any, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
-	nv, diags := convert.Normalize(zero, src)
-	for i := range diags {
-		diags[i].Paths = dyn.ToStructPaths(path)
-	}
-	return nv, diags
 }
 
 func (n normalizer) field(f *Field, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
@@ -69,7 +59,7 @@ func (n normalizer) value(typ JSONType, ref string, src dyn.Value, path dyn.Path
 	if !ok {
 		return dyn.InvalidValue, diag.Errorf("unsupported climod type %q at %s", typ, path)
 	}
-	return normalizeClassic(zero, src, path)
+	return convert.NormalizeAt(zero, src, path)
 }
 
 func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
@@ -78,7 +68,7 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 		return dyn.InvalidValue, diag.Errorf("climod mapping has no schema %q", schema)
 	}
 	if src.Kind() != dyn.KindMap {
-		return normalizeClassic(map[string]any(nil), src, path)
+		return convert.NormalizeAt(map[string]any(nil), src, path)
 	}
 
 	var diags diag.Diagnostics
@@ -106,7 +96,7 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 // dict normalizes a map, where items and ref give the type of its values.
 func (n normalizer) dict(items JSONType, ref string, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	if src.Kind() != dyn.KindMap {
-		return normalizeClassic(map[string]any(nil), src, path)
+		return convert.NormalizeAt(map[string]any(nil), src, path)
 	}
 
 	var diags diag.Diagnostics
@@ -127,7 +117,7 @@ func (n normalizer) dict(items JSONType, ref string, src dyn.Value, path dyn.Pat
 // array normalizes an array, where items and ref give the type of its elements.
 func (n normalizer) array(items JSONType, ref string, src dyn.Value, path dyn.Path) (dyn.Value, diag.Diagnostics) {
 	if src.Kind() != dyn.KindSequence {
-		return normalizeClassic([]any(nil), src, path)
+		return convert.NormalizeAt([]any(nil), src, path)
 	}
 
 	var diags diag.Diagnostics

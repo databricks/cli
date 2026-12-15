@@ -59,7 +59,7 @@ func (r *pipelineRunner) logErrorEvent(ctx context.Context, pipelineId, updateId
 	// Otherwise for long lived pipelines, there can be a lot of unnecessary
 	// latency due to multiple pagination API calls needed underneath the hood for
 	// ListPipelineEventsAll
-	events, err := retry.With(ctx, retry.IsTransientRead, func() ([]pipelines.PipelineEvent, error) {
+	events, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]pipelines.PipelineEvent, error) {
 		return w.Pipelines.ListPipelineEventsAll(ctx, pipelines.ListPipelineEventsRequest{
 			Filter:     `level='ERROR'`,
 			MaxResults: 100,
@@ -157,7 +157,7 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 			log.Info(ctx, event.String())
 		}
 
-		update, err := retry.With(ctx, retry.IsTransientRead, func() (*pipelines.GetUpdateResponse, error) {
+		update, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*pipelines.GetUpdateResponse, error) {
 			return w.Pipelines.GetUpdateByPipelineIdAndUpdateId(ctx, pipelineID, updateID)
 		})
 		if err != nil {

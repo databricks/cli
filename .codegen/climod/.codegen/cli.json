@@ -16449,6 +16449,25 @@
     },
     "environments/v1.WorkspaceBaseEnvironmentCache": {},
     "environments/v1.WorkspaceBaseEnvironmentOperationMetadata": {},
+    "experiments/v1.CancelIssueDetectionRunRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
+    "experiments/v1.CancelIssueDetectionRunResponse": {
+      "fields": {
+        "issue_detection_run": {
+          "go": "IssueDetectionRun",
+          "pointer": true,
+          "type": "object",
+          "ref": "experiments/v1.IssueDetectionRun"
+        }
+      }
+    },
     "experiments/v1.CreateExperimentRequest": {
       "fields": {
         "artifact_location": {
@@ -16651,6 +16670,25 @@
       }
     },
     "experiments/v1.DeleteExperimentResponse": {},
+    "experiments/v1.DeleteIssueRequest": {
+      "fields": {
+        "force": {
+          "go": "Force",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "sql_warehouse_id": {
+          "go": "SqlWarehouseId",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "experiments/v1.DeleteLoggedModelRequest": {
       "fields": {
         "model_id": {
@@ -16730,6 +16768,45 @@
       }
     },
     "experiments/v1.DeleteTagResponse": {},
+    "experiments/v1.DetectIssuesRequest": {
+      "fields": {
+        "filter_string": {
+          "go": "FilterString",
+          "pointer": true,
+          "type": "string"
+        },
+        "idempotency_token": {
+          "go": "IdempotencyToken",
+          "pointer": true,
+          "type": "string"
+        },
+        "parent": {
+          "go": "Parent",
+          "pointer": true,
+          "type": "string"
+        },
+        "sql_warehouse_id": {
+          "go": "SqlWarehouseId",
+          "pointer": true,
+          "type": "string"
+        },
+        "trace_ids": {
+          "go": "TraceIds",
+          "type": "array",
+          "items": "string"
+        }
+      }
+    },
+    "experiments/v1.DetectIssuesResponse": {
+      "fields": {
+        "issue_detection_run": {
+          "go": "IssueDetectionRun",
+          "pointer": true,
+          "type": "object",
+          "ref": "experiments/v1.IssueDetectionRun"
+        }
+      }
+    },
     "experiments/v1.Experiment": {
       "fields": {
         "artifact_location": {
@@ -16887,6 +16964,15 @@
           "type": "array",
           "items": "object",
           "ref": "experiments/v1.RunInfo"
+        }
+      }
+    },
+    "experiments/v1.GetIssueDetectionRunRequest": {
+      "fields": {
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
         }
       }
     },
@@ -17052,6 +17138,40 @@
           "go": "UpdateTime",
           "pointer": true,
           "type": "timestamp"
+        }
+      }
+    },
+    "experiments/v1.IssueDetectionRun": {
+      "fields": {
+        "end_time": {
+          "go": "EndTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "error_message": {
+          "go": "ErrorMessage",
+          "pointer": true,
+          "type": "string"
+        },
+        "job_run_id": {
+          "go": "JobRunId",
+          "pointer": true,
+          "type": "string"
+        },
+        "name": {
+          "go": "Name",
+          "pointer": true,
+          "type": "string"
+        },
+        "start_time": {
+          "go": "StartTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
+        "state": {
+          "go": "State",
+          "type": "string",
+          "enum": "experiments/v1.IssueDetectionRunState"
         }
       }
     },
@@ -18672,6 +18792,20 @@
         }
       }
     },
+    "features/v1.DatePartition": {
+      "fields": {
+        "column": {
+          "go": "Column",
+          "pointer": true,
+          "type": "string"
+        },
+        "spark_datetime_format": {
+          "go": "Representation.SparkDatetimeFormat",
+          "oneof_variant": "DatePartition_Representation_SparkDatetimeFormat",
+          "type": "string"
+        }
+      }
+    },
     "features/v1.DeclarativeFeature": {
       "fields": {
         "feature": {
@@ -18765,6 +18899,12 @@
           "go": "DataframeSchema",
           "pointer": true,
           "type": "string"
+        },
+        "date_partition": {
+          "go": "DatePartition",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.DatePartition"
         },
         "entity_columns": {
           "go": "EntityColumns",
@@ -19288,6 +19428,12 @@
           "pointer": true,
           "type": "string"
         },
+        "date_partition": {
+          "go": "DatePartition",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.DatePartition"
+        },
         "filter_condition": {
           "go": "FilterCondition",
           "pointer": true,
@@ -19765,6 +19911,25 @@
         }
       }
     },
+    "features/v1.MaterializationDurationWarningNotification": {
+      "fields": {
+        "destination_ids": {
+          "go": "DestinationIds",
+          "type": "array",
+          "items": "string"
+        },
+        "email_addresses": {
+          "go": "EmailAddresses",
+          "type": "array",
+          "items": "string"
+        },
+        "threshold": {
+          "go": "Threshold",
+          "pointer": true,
+          "type": "duration"
+        }
+      }
+    },
     "features/v1.MaterializationFailureNotification": {
       "fields": {
         "destination_ids": {
@@ -19781,6 +19946,12 @@
     },
     "features/v1.MaterializationNotifications": {
       "fields": {
+        "on_duration_warning": {
+          "go": "OnDurationWarning",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.MaterializationDurationWarningNotification"
+        },
         "on_failure": {
           "go": "OnFailure",
           "pointer": true,
@@ -19889,6 +20060,11 @@
     },
     "features/v1.MaterializationSetTriggerProgress": {
       "fields": {
+        "materialization_time": {
+          "go": "MaterializationTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
         "runs": {
           "go": "Runs",
           "type": "array",
@@ -20418,11 +20594,6 @@
           "pointer": true,
           "type": "duration"
         },
-        "step": {
-          "go": "Step",
-          "pointer": true,
-          "type": "duration"
-        },
         "window_duration": {
           "go": "WindowDuration",
           "pointer": true,
@@ -20507,6 +20678,12 @@
           "go": "DataframeSchema",
           "pointer": true,
           "type": "string"
+        },
+        "date_partition": {
+          "go": "DatePartition",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.DatePartition"
         },
         "filter_condition": {
           "go": "FilterCondition",
@@ -20755,6 +20932,12 @@
           "pointer": true,
           "type": "string"
         },
+        "date_partition": {
+          "go": "DatePartition",
+          "pointer": true,
+          "type": "object",
+          "ref": "features/v1.DatePartition"
+        },
         "filter_condition": {
           "go": "FilterCondition",
           "pointer": true,
@@ -20913,6 +21096,11 @@
           "go": "MaterializationSetId",
           "pointer": true,
           "type": "string"
+        },
+        "materialization_time": {
+          "go": "MaterializationTime",
+          "pointer": true,
+          "type": "timestamp"
         },
         "request_id": {
           "go": "RequestId",
@@ -24201,6 +24389,15 @@
         }
       }
     },
+    "geniemigrate/v1.AppliedSkill": {
+      "fields": {
+        "path": {
+          "go": "Path",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "geniemigrate/v1.CancelOperationRequest": {
       "fields": {
         "name": {
@@ -24238,10 +24435,11 @@
           "pointer": true,
           "type": "string"
         },
-        "skill_paths": {
-          "go": "SkillPaths",
-          "type": "array",
-          "items": "string"
+        "skill_selection": {
+          "go": "SkillSelection",
+          "pointer": true,
+          "type": "object",
+          "ref": "geniemigrate/v1.SkillSelection"
         },
         "state": {
           "go": "State",
@@ -24276,10 +24474,11 @@
           "pointer": true,
           "type": "string"
         },
-        "skill_paths": {
-          "go": "SkillPaths",
-          "type": "array",
-          "items": "string"
+        "skill_selection": {
+          "go": "SkillSelection",
+          "pointer": true,
+          "type": "object",
+          "ref": "geniemigrate/v1.SkillSelection"
         },
         "start_over": {
           "go": "StartOver",
@@ -24534,6 +24733,12 @@
     },
     "geniemigrate/v1.ProjectFile": {
       "fields": {
+        "applied_skills": {
+          "go": "AppliedSkills",
+          "type": "array",
+          "items": "object",
+          "ref": "geniemigrate/v1.AppliedSkill"
+        },
         "blockers": {
           "go": "Blockers",
           "type": "array",
@@ -24650,6 +24855,20 @@
           "type": "array",
           "items": "object",
           "ref": "geniemigrate/v1.ProjectFile"
+        }
+      }
+    },
+    "geniemigrate/v1.SkillSelection": {
+      "fields": {
+        "mode": {
+          "go": "Mode",
+          "type": "string",
+          "enum": "geniemigrate/v1.SkillSelection_Mode"
+        },
+        "paths": {
+          "go": "Paths",
+          "type": "array",
+          "items": "string"
         }
       }
     },
@@ -26974,6 +27193,11 @@
           "go": "AcceleratorCount",
           "pointer": true,
           "type": "integer"
+        },
+        "accelerator_pool_id": {
+          "go": "AcceleratorPoolId",
+          "pointer": true,
+          "type": "string"
         },
         "accelerator_type": {
           "go": "AcceleratorType",
@@ -31322,6 +31546,12 @@
     "jobs/v2.SqlAlertState": {},
     "jobs/v2.SqlConditionConfiguration": {
       "fields": {
+        "file": {
+          "go": "File",
+          "pointer": true,
+          "type": "object",
+          "ref": "jobs/v2.SqlConditionFile"
+        },
         "sql_query_id": {
           "go": "SqlQueryId",
           "pointer": true,
@@ -31336,6 +31566,20 @@
           "go": "WarehouseId",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "jobs/v2.SqlConditionFile": {
+      "fields": {
+        "path": {
+          "go": "Path",
+          "pointer": true,
+          "type": "string"
+        },
+        "source": {
+          "go": "Source",
+          "type": "string",
+          "enum": "jobs/v2.Source"
         }
       }
     },
@@ -41868,6 +42112,11 @@
           "pointer": true,
           "type": "integer"
         },
+        "max_replicas": {
+          "go": "MaxReplicas",
+          "pointer": true,
+          "type": "integer"
+        },
         "min_provisioned_concurrency": {
           "go": "MinProvisionedConcurrency",
           "pointer": true,
@@ -41875,6 +42124,11 @@
         },
         "min_provisioned_throughput": {
           "go": "MinProvisionedThroughput",
+          "pointer": true,
+          "type": "integer"
+        },
+        "min_replicas": {
+          "go": "MinReplicas",
           "pointer": true,
           "type": "integer"
         },
@@ -45393,6 +45647,12 @@
           "type": "object",
           "ref": "notificationdestinations/v1.EmailConfig"
         },
+        "event_bridge": {
+          "go": "Config.EventBridge",
+          "oneof_variant": "Config_Config_EventBridge",
+          "type": "object",
+          "ref": "notificationdestinations/v1.EventBridgeConfig"
+        },
         "generic_webhook": {
           "go": "Config.GenericWebhook",
           "oneof_variant": "Config_Config_GenericWebhook",
@@ -45517,6 +45777,20 @@
       }
     },
     "notificationdestinations/v1.Empty": {},
+    "notificationdestinations/v1.EventBridgeConfig": {
+      "fields": {
+        "event_bus_arn": {
+          "go": "EventBusArn",
+          "pointer": true,
+          "type": "string"
+        },
+        "role_arn": {
+          "go": "RoleArn",
+          "pointer": true,
+          "type": "string"
+        }
+      }
+    },
     "notificationdestinations/v1.GenericWebhookConfig": {
       "fields": {
         "password": {
@@ -45928,6 +46202,12 @@
           "pointer": true,
           "type": "string"
         },
+        "principal_id": {
+          "go": "PrincipalId",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
+        },
         "redirect_urls": {
           "go": "RedirectUrls",
           "type": "array",
@@ -45963,10 +46243,21 @@
           "pointer": true,
           "type": "string"
         },
+        "client_secret_expire_time": {
+          "go": "ClientSecretExpireTime",
+          "pointer": true,
+          "type": "timestamp"
+        },
         "integration_id": {
           "go": "IntegrationId",
           "pointer": true,
           "type": "string"
+        },
+        "principal_id": {
+          "go": "PrincipalId",
+          "pointer": true,
+          "type": "integer",
+          "int64": true
         }
       }
     },
@@ -62372,6 +62663,16 @@
           "type": "integer",
           "int64": true
         },
+        "disable_autoscoping": {
+          "go": "DisableAutoscoping",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "effective_scopes": {
+          "go": "EffectiveScopes",
+          "type": "array",
+          "items": "string"
+        },
         "expiry_time": {
           "go": "ExpiryTime",
           "pointer": true,
@@ -62429,6 +62730,11 @@
           "go": "Comment",
           "pointer": true,
           "type": "string"
+        },
+        "disable_autoscoping": {
+          "go": "DisableAutoscoping",
+          "pointer": true,
+          "type": "boolean"
         },
         "lifetime_seconds": {
           "go": "LifetimeSeconds",
@@ -62514,6 +62820,11 @@
     "tokenmanagement/v1.RevokeTokenResponse": {},
     "tokenmanagement/v1.UpdateTokenRequest": {
       "fields": {
+        "disable_autoscoping": {
+          "go": "DisableAutoscoping",
+          "pointer": true,
+          "type": "boolean"
+        },
         "token": {
           "go": "Token",
           "pointer": true,
@@ -62538,6 +62849,11 @@
           "go": "Comment",
           "pointer": true,
           "type": "string"
+        },
+        "disable_autoscoping": {
+          "go": "DisableAutoscoping",
+          "pointer": true,
+          "type": "boolean"
         },
         "lifetime_seconds": {
           "go": "LifetimeSeconds",
@@ -62601,6 +62917,16 @@
           "type": "integer",
           "int64": true
         },
+        "disable_autoscoping": {
+          "go": "DisableAutoscoping",
+          "pointer": true,
+          "type": "boolean"
+        },
+        "effective_scopes": {
+          "go": "EffectiveScopes",
+          "type": "array",
+          "items": "string"
+        },
         "expiry_time": {
           "go": "ExpiryTime",
           "pointer": true,
@@ -62636,6 +62962,11 @@
     "tokens/v1.RevokeTokenResponse": {},
     "tokens/v1.UpdateTokenRequest": {
       "fields": {
+        "disable_autoscoping": {
+          "go": "DisableAutoscoping",
+          "pointer": true,
+          "type": "boolean"
+        },
         "token": {
           "go": "Token",
           "pointer": true,
@@ -70869,6 +71200,12 @@
           "pointer": true,
           "type": "string"
         },
+        "secret_storage": {
+          "go": "SecretStorage",
+          "pointer": true,
+          "type": "object",
+          "ref": "uc/schemas/v1.SchemaInfo_SchemaSecretStorage"
+        },
         "storage_location": {
           "go": "StorageLocation",
           "pointer": true,
@@ -71064,6 +71401,12 @@
           "pointer": true,
           "type": "string"
         },
+        "secret_storage": {
+          "go": "SecretStorage",
+          "pointer": true,
+          "type": "object",
+          "ref": "uc/schemas/v1.SchemaInfo_SchemaSecretStorage"
+        },
         "storage_location": {
           "go": "StorageLocation",
           "pointer": true,
@@ -71084,6 +71427,20 @@
           "go": "UpdatedBy",
           "pointer": true,
           "type": "string"
+        }
+      }
+    },
+    "uc/schemas/v1.SchemaInfo_SchemaSecretStorage": {
+      "fields": {
+        "connection_name": {
+          "go": "ConnectionName",
+          "pointer": true,
+          "type": "string"
+        },
+        "storage_type": {
+          "go": "StorageType",
+          "type": "string",
+          "enum": "uc/schemas/v1.SchemaInfo_SchemaSecretStorage_StorageType"
         }
       }
     },
@@ -71181,6 +71538,12 @@
           "go": "SchemaId",
           "pointer": true,
           "type": "string"
+        },
+        "secret_storage": {
+          "go": "SecretStorage",
+          "pointer": true,
+          "type": "object",
+          "ref": "uc/schemas/v1.SchemaInfo_SchemaSecretStorage"
         },
         "storage_location": {
           "go": "StorageLocation",
@@ -80973,6 +81336,27 @@
         }
       ]
     },
+    "experiments/v1.IssueDetectionRunState": {
+      "go": "IssueDetectionRunState",
+      "values": [
+        {
+          "wire": "ISSUE_DETECTION_RUN_STATE_RUNNING",
+          "go": "IssueDetectionRunState_IssueDetectionRunStateRunning"
+        },
+        {
+          "wire": "ISSUE_DETECTION_RUN_STATE_SUCCEEDED",
+          "go": "IssueDetectionRunState_IssueDetectionRunStateSucceeded"
+        },
+        {
+          "wire": "ISSUE_DETECTION_RUN_STATE_FAILED",
+          "go": "IssueDetectionRunState_IssueDetectionRunStateFailed"
+        },
+        {
+          "wire": "ISSUE_DETECTION_RUN_STATE_CANCELED",
+          "go": "IssueDetectionRunState_IssueDetectionRunStateCanceled"
+        }
+      ]
+    },
     "experiments/v1.IssueSeverity": {
       "go": "IssueSeverity",
       "values": [
@@ -83306,6 +83690,19 @@
         {
           "wire": "FILE_STATUS_REVIEWED",
           "go": "FileStatus_FileStatusReviewed"
+        }
+      ]
+    },
+    "geniemigrate/v1.SkillSelection_Mode": {
+      "go": "SkillSelection_Mode",
+      "values": [
+        {
+          "wire": "EXPLICIT",
+          "go": "SkillSelection_Mode_Explicit"
+        },
+        {
+          "wire": "AUTO",
+          "go": "SkillSelection_Mode_Auto"
         }
       ]
     },
@@ -86556,6 +86953,10 @@
         {
           "wire": "SERVICE_NOW",
           "go": "DestinationType_ServiceNow"
+        },
+        {
+          "wire": "EVENT_BRIDGE",
+          "go": "DestinationType_EventBridge"
         }
       ]
     },
@@ -86847,6 +87248,10 @@
         {
           "wire": "ZENDESK",
           "go": "IngestionSourceType_Zendesk"
+        },
+        {
+          "wire": "OUTLOOK",
+          "go": "IngestionSourceType_Outlook"
         },
         {
           "wire": "SMARTSHEET",
@@ -90076,6 +90481,10 @@
           "go": "ConnectionType_Confluence"
         },
         {
+          "wire": "DBT_PLATFORM",
+          "go": "ConnectionType_DbtPlatform"
+        },
+        {
           "wire": "JDBC",
           "go": "ConnectionType_Jdbc"
         },
@@ -91259,6 +91668,19 @@
         {
           "wire": "MANAGED_ONLINE_CATALOG",
           "go": "CatalogType_ManagedOnlineCatalog"
+        }
+      ]
+    },
+    "uc/schemas/v1.SchemaInfo_SchemaSecretStorage_StorageType": {
+      "go": "SchemaInfo_SchemaSecretStorage_StorageType",
+      "values": [
+        {
+          "wire": "STORAGE_TYPE_MANAGED",
+          "go": "SchemaInfo_SchemaSecretStorage_StorageType_StorageTypeManaged"
+        },
+        {
+          "wire": "STORAGE_TYPE_EXTERNAL",
+          "go": "SchemaInfo_SchemaSecretStorage_StorageType_StorageTypeExternal"
         }
       ]
     },
@@ -99294,6 +99716,24 @@
       "request_json": true,
       "response_json": true
     },
+    "experiments/v1.CancelIssueDetectionRun": {
+      "verb": "POST",
+      "path": "/api/2.0/mlflow/{name=experiments/*/issue-detection-runs/*}/cancel",
+      "join_key": "POST /api/2.0/mlflow/{=experiments/*/issue-detection-runs/*}/cancel",
+      "path_params": [
+        "name"
+      ],
+      "body": "*",
+      "module": "github.com/databricks/sdk-go/experiments",
+      "package": "github.com/databricks/sdk-go/experiments/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "CancelIssueDetectionRun",
+      "request": "experiments/v1.CancelIssueDetectionRunRequest",
+      "response": "experiments/v1.CancelIssueDetectionRunResponse",
+      "request_json": true,
+      "response_json": true
+    },
     "experiments/v1.CreateExperiment": {
       "verb": "POST",
       "path": "/api/2.0/mlflow/experiments/create",
@@ -99375,6 +99815,25 @@
       "request_json": true,
       "response_json": true
     },
+    "experiments/v1.DeleteIssue": {
+      "verb": "DELETE",
+      "path": "/api/2.0/mlflow/{name=experiments/*/issues/*}",
+      "join_key": "DELETE /api/2.0/mlflow/{=experiments/*/issues/*}",
+      "path_params": [
+        "name"
+      ],
+      "query_params": [
+        "sql_warehouse_id",
+        "force"
+      ],
+      "module": "github.com/databricks/sdk-go/experiments",
+      "package": "github.com/databricks/sdk-go/experiments/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "DeleteIssue",
+      "request": "experiments/v1.DeleteIssueRequest",
+      "request_json": true
+    },
     "experiments/v1.DeleteLoggedModel": {
       "verb": "DELETE",
       "path": "/api/2.0/mlflow/logged-models/{model_id}",
@@ -99455,6 +99914,24 @@
       "request_json": true,
       "response_json": true
     },
+    "experiments/v1.DetectIssues": {
+      "verb": "POST",
+      "path": "/api/2.0/mlflow/{parent=experiments/*}/issues:detect",
+      "join_key": "POST /api/2.0/mlflow/{=experiments/*}/issues:detect",
+      "path_params": [
+        "parent"
+      ],
+      "body": "*",
+      "module": "github.com/databricks/sdk-go/experiments",
+      "package": "github.com/databricks/sdk-go/experiments/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "DetectIssues",
+      "request": "experiments/v1.DetectIssuesRequest",
+      "response": "experiments/v1.DetectIssuesResponse",
+      "request_json": true,
+      "response_json": true
+    },
     "experiments/v1.FinalizeLoggedModel": {
       "verb": "PATCH",
       "path": "/api/2.0/mlflow/logged-models/{model_id}",
@@ -99521,6 +99998,23 @@
       "method": "GetIssue",
       "request": "experiments/v1.GetIssueRequest",
       "response": "experiments/v1.Issue",
+      "request_json": true,
+      "response_json": true
+    },
+    "experiments/v1.GetIssueDetectionRun": {
+      "verb": "GET",
+      "path": "/api/2.0/mlflow/{name=experiments/*/issue-detection-runs/*}",
+      "join_key": "GET /api/2.0/mlflow/{=experiments/*/issue-detection-runs/*}",
+      "path_params": [
+        "name"
+      ],
+      "module": "github.com/databricks/sdk-go/experiments",
+      "package": "github.com/databricks/sdk-go/experiments/v1",
+      "client": "Client",
+      "constructor": "NewClient",
+      "method": "GetIssueDetectionRun",
+      "request": "experiments/v1.GetIssueDetectionRunRequest",
+      "response": "experiments/v1.IssueDetectionRun",
       "request_json": true,
       "response_json": true
     },

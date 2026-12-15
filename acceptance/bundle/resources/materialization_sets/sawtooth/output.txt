@@ -8,6 +8,7 @@
 === whenever the id is set, so one member stays one materialized feature.
 
 >>> musterr [CLI] bundle deploy
+Bundle "test-matset-sawtooth-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-sawtooth-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-sawtooth-[UNIQUE_NAME]/default/files...
 Created features.sawfeat
 Error: cannot create resources.materialization_sets.set1: materialization set [UUID][0]: operation failed: [BAD_REQUEST] Feature 'main.myschema.saw_[UNIQUE_NAME]' uses a sawtooth window, which requires an offline batch materialization, an online batch materialization and an online streaming materialization. Declare one materialize feature request for each.

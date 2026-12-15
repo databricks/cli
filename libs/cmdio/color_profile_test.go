@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
@@ -71,12 +72,12 @@ func TestRedirectedStreamStaysPlain(t *testing.T) {
 	assert.False(t, c.SupportsColor(io.Discard))
 	r, color := NewRenderer(ctx, io.Discard)
 	assert.False(t, color)
-	assert.Equal(t, termenv.Ascii, r.ColorProfile())
+	assert.Equal(t, colorprofile.NoTTY, r.Profile())
 
 	assert.True(t, c.SupportsColor(FakeTTY(io.Discard)))
 	r, color = NewRenderer(ctx, FakeTTY(io.Discard))
 	assert.True(t, color)
-	assert.Equal(t, c.termProfile, r.ColorProfile())
+	assert.Equal(t, colorprofileFromTermenv(c.termProfile), r.Profile())
 }
 
 func TestTermenvEnvLookupIsCaseInsensitiveOnWindows(t *testing.T) {

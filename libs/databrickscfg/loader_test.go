@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -237,6 +238,62 @@ func TestLoaderMatchingHost(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "default", cfg.Token)
 	assert.Equal(t, "DEFAULT", cfg.Profile)
+}
+
+// The loader and profile.WithHost (used by the auth commands) must agree on
+// whether a profile matches a host, including when only one side spells out
+// the scheme's default port. Tie-breaking between several matches differs:
+// the auth commands prefer the profile spelled like the host
+// (profile.PreferSameHostSpelling), the loader reports them all.
+func TestLoaderMatchesHostLikeProfileWithHost(t *testing.T) {
+	cases := []struct {
+		name        string
+		host        string
+		profileHost string
+		want        bool
+	}{
+		{
+			name:        "profile host with default https port",
+			host:        "https://port.test",
+			profileHost: "https://port.test:443",
+			want:        true,
+		},
+		{
+			name:        "config host with default https port",
+			host:        "https://port.test:443",
+			profileHost: "https://port.test",
+			want:        true,
+		},
+		{
+			name:        "config host with default http port",
+			host:        "http://port.test:80",
+			profileHost: "http://port.test",
+			want:        true,
+		},
+		{
+			name:        "non-default port",
+			host:        "https://port.test:8443",
+			profileHost: "https://port.test",
+			want:        false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			configFile := filepath.Join(t.TempDir(), ".databrickscfg")
+			err := os.WriteFile(configFile, []byte("[p]\nhost = "+c.profileHost+"\ntoken = p\n"), 0o600)
+			require.NoError(t, err)
+
+			cfg := config.Config{
+				Loaders:    []config.Loader{ResolveProfileFromHost},
+				ConfigFile: configFile,
+				Host:       c.host,
+			}
+			require.NoError(t, cfg.EnsureResolved())
+
+			assert.Equal(t, c.want, cfg.Profile == "p", "loader")
+			assert.Equal(t, c.want, profile.WithHost(c.host)(profile.Profile{Host: c.profileHost}), "profile.WithHost")
+		})
+	}
 }
 
 func TestLoaderMatchingHostWithQuery(t *testing.T) {

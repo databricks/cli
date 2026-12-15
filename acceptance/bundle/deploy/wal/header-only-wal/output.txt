@@ -2,6 +2,7 @@
 === First deploy (killed before recording the job, leaves a header-only WAL)
 
 >>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 [PROCESS_KILLED]
 

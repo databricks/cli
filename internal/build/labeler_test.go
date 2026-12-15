@@ -45,17 +45,7 @@ func TestLabelerTestOnlyDirsNotInBinary(t *testing.T) {
 	}
 	require.NotEmpty(t, dirs)
 
-	// go list resolves build constraints for the host platform only. CI runs this test
-	// on Linux, macOS and Windows, which covers the OS-specific files.
-	// go test does not see the sources go list reads, so a cached local pass can be
-	// stale. CI reruns it because a fresh checkout changes the config file's mtime.
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{.ImportPath}}", ".")
-	cmd.Dir = "../.."
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-	out, err := cmd.Output()
-	require.NoError(t, err)
-
-	for pkg := range strings.FieldsSeq(string(out)) {
+	for _, pkg := range cliBinaryDeps(t) {
 		rel, ok := strings.CutPrefix(pkg, "github.com/databricks/cli/")
 		if !ok {
 			continue
@@ -65,4 +55,27 @@ func TestLabelerTestOnlyDirsNotInBinary(t *testing.T) {
 				"CLI binary imports %s, but .github/labeler-test-only.yml lists %s/** as test-only", pkg, dir)
 		}
 	}
+}
+
+// TestBinaryDoesNotImportTesting fails when the CLI binary links the testing
+// package, for example through a test helper package imported from production code.
+func TestBinaryDoesNotImportTesting(t *testing.T) {
+	for _, pkg := range cliBinaryDeps(t) {
+		assert.False(t, pkg == "testing" || strings.HasPrefix(pkg, "testing/"),
+			"CLI binary imports %s", pkg)
+	}
+}
+
+// cliBinaryDeps returns the import paths of every package linked into the CLI binary.
+func cliBinaryDeps(t *testing.T) []string {
+	// go list resolves build constraints for the host platform only. CI runs these tests
+	// on Linux, macOS and Windows, which covers the OS-specific files.
+	// go test does not see the sources go list reads, so a cached local pass can be
+	// stale. CI reruns them because a fresh checkout changes the files' mtimes.
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{.ImportPath}}", ".")
+	cmd.Dir = "../.."
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	out, err := cmd.Output()
+	require.NoError(t, err)
+	return strings.Fields(string(out))
 }

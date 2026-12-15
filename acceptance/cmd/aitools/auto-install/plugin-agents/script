@@ -2,8 +2,8 @@
 # longer than the time auto-install has after a command. So a run after a
 # command never runs an agent CLI: an agent without the plugin gets skill
 # files, and an agent that has the plugin is left alone. Only the install after
-# a "yes" to the question of `auth login` installs plugins; it needs a
-# terminal, so the unit tests in cmd/aitools cover it.
+# a "yes" to the question of `auth login` installs plugins; auth-login-yes
+# covers it.
 #
 # The stand-ins of the agent CLIs log each call to agent-calls.log and fail any
 # command but the ones `aitools mcp` runs. use_home drops them from PATH, and

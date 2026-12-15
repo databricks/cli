@@ -4,9 +4,14 @@
 unset DATABRICKS_CLI_DISABLE_TELEMETRY
 
 # A shared workspace can throttle /telemetry-ext past every retry because of other
-# CI runs. That says nothing about whether the endpoint accepts these logs: skip.
+# CI runs. That says nothing about whether the endpoint accepts these logs: skip, but
+# only when the last /telemetry-ext request in the debug log got a 429. A throttled
+# attempt followed by another failure, or by no response, is a failure. The HTTP
+# version depends on whether a recording proxy sits in between.
 skip_if_throttled() {
-    if grep -q 'HTTP/1.1 429' "$1"; then
+    local status
+    status=$(awk '/Debug: [A-Z]+ \// { req = /Debug: POST \/telemetry-ext/; if (req) status = ""; next } req && /^< HTTP\/[0-9.]+ / { status = $3; req = 0 } END { print status }' "$1")
+    if [ "$status" = 429 ]; then
         echo "SKIP_TEST: /telemetry-ext is rate limited on this workspace"
         exit 0
     fi

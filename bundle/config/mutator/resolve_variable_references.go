@@ -103,6 +103,18 @@ func ResolveVariableReferencesInLookup() bundle.Mutator {
 	}
 }
 
+// ResolveVariableReferencesInGit resolves references in bundle.git only, for a command that reads
+// the Git settings without running Initialize. It leaves ${workspace.*} references unresolved,
+// since only Initialize sets those values.
+func ResolveVariableReferencesInGit() bundle.Mutator {
+	return &resolveVariableReferences{
+		prefixes:    []string{"bundle", "variables"},
+		pattern:     dyn.NewPattern(dyn.Key("bundle"), dyn.Key("git")),
+		lookupFn:    lookup,
+		extraRounds: maxResolutionRounds - 1,
+	}
+}
+
 // ResolveVolumePathReferencesOnlyResources resolves only references to resources.volumes.*.volume_path.
 func ResolveVolumePathReferencesOnlyResources() bundle.Mutator {
 	return &resolveVariableReferences{

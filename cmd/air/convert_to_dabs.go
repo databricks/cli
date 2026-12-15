@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,8 +20,10 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
+	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 )
 
 // convert_to_dabs turns an AIR CLI run YAML into a Databricks Asset Bundle so a
@@ -40,6 +43,13 @@ import (
 // Dependencies are folded into the job's environments[] spec, which the runtime
 // installs from directly; no requirements.yaml is emitted.
 
+// jobsMaxConcurrentRunsLimit is the highest max_concurrent_runs the Jobs API accepts.
+const jobsMaxConcurrentRunsLimit = 1000
+
+// usagePolicyVariableName is the bundle variable that resolves usage_policy_name
+// to a policy id at deploy, through the same lookup `air run` uses.
+const usagePolicyVariableName = "usage_policy_id"
+
 // dabsTargetName is the single default target emitted; a development-mode target
 // is the conventional starting point for a generated bundle.
 const dabsTargetName = "dev"
@@ -49,6 +59,8 @@ const dabsTargetName = "dev"
 // The server derives the sidecar paths from command_path's parent, so they must
 // stay beside command.sh.
 const generatedArtifactsDir = "generated_artifacts"
+
+const bundleFileName = "databricks.yml"
 
 // codeSourceArtifactKey names the `tgz` artifact convert emits for a git/include
 // snapshot. codeSourceTgzArtifact is where DABs writes the built tarball — kept out of
@@ -126,10 +138,11 @@ does not contact the workspace.`,
 func convertToDabs(ctx context.Context, cfg *runConfig, configPath, bundleDir string) (map[string]dyn.Value, []uploadItem, error) {
 	// idempotency_token is intentionally not mapped: it dedups a single runs/submit
 	// call, which has no analog for a persistent, repeatedly-runnable bundle job.
-	//
-	// usage_policy_name resolution is not ported (mirrors the submit path).
-	if cfg.UsagePolicyName != nil {
-		return nil, nil, errors.New("usage_policy_name is not yet supported by convert-to-dabs")
+
+	// A lookup name is resolved for bundle references and then looked up as is, so
+	// neither "${" nor an escaped "$${" reaches the policy lookup as `air run` sends it.
+	if cfg.UsagePolicyName != nil && strings.Contains(*cfg.UsagePolicyName, "${") {
+		return nil, nil, errors.New("usage_policy_name contains \"${\", which the bundle would resolve as a variable reference; set usage_policy_id instead")
 	}
 	if len(cfg.Containers) > 0 {
 		return nil, nil, errors.New("containers are not yet supported by convert-to-dabs; run this config with 'databricks air run'")
@@ -293,7 +306,7 @@ func codeOutsideBundleError(ctx context.Context, snap *snapshotSourceConfig, roo
 	remedy := "move the code inside the bundle directory"
 	if parentOutputDirWorks(ctx, snap, root) {
 		parent := filepath.Dir(root)
-		if name := bundleFileIn(parent, ""); name != "" {
+		if name := bundleFileIn(parent); name != "" {
 			remedy = fmt.Sprintf("%s already holds a bundle (%s), and converting there would replace it; pass --output-dir with another directory that contains the code directory, or %s", quotedPath(parent), name, remedy)
 			if quoted, ok := shellquote.Arg(runtime.GOOS, parent); ok && isWorkloadBundle(parent, experimentName) {
 				remedy = fmt.Sprintf("pass --output-dir %s --force to replace this workload's bundle, or move the code inside the bundle directory", quoted)
@@ -310,7 +323,7 @@ func codeOutsideBundleError(ctx context.Context, snap *snapshotSourceConfig, roo
 // isWorkloadBundle requires a single databricks.yml because writeBundle replaces only that file.
 func isWorkloadBundle(dir, experimentName string) bool {
 	path, err := config.FileNames.FindInPath(dir)
-	if err != nil || filepath.Base(path) != "databricks.yml" || experimentName == "" {
+	if err != nil || filepath.Base(path) != bundleFileName || experimentName == "" {
 		return false
 	}
 	return existingBundleName(path) == experimentName
@@ -337,13 +350,9 @@ func quotedPath(path string) string {
 	return fmt.Sprintf("%q", path)
 }
 
-// bundleFileIn returns the first existing bundle filename in dir other than skip,
-// or "" if none exists.
-func bundleFileIn(dir, skip string) string {
+// bundleFileIn returns the first existing bundle filename in dir, or "" if none exists.
+func bundleFileIn(dir string) string {
 	for _, name := range config.FileNames {
-		if name == skip {
-			continue
-		}
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 			return name
 		}
@@ -384,9 +393,8 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		"accelerator_type":  nv(cfg.Compute.AcceleratorType, 1),
 		"accelerator_count": nv(cfg.Compute.NumAccelerators, 2),
 	}
-	// Bundles still use the legacy field supported by their current schema.
 	if poolID := cfg.Compute.AcceleratorPoolID; poolID != nil {
-		compute["provisioned_capacity_id"] = nv(*poolID, 3)
+		compute["accelerator_pool_id"] = nv(*poolID, 3)
 	}
 	deployment := map[string]dyn.Value{
 		"command_path": nv(localBundlePath(path.Join(generatedArtifactsDir, commandScriptName)), 1),
@@ -441,6 +449,12 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		task["timeout_seconds"] = nv(cfg.timeoutSeconds(), taskLine)
 		taskLine++
 	}
+	// jobs_api delivery: the scheduler reads AI Runtime native ingress only from
+	// task env, so the plain set also rides the job, as on runs/submit.
+	if cfg.deliversEnvVariablesInline() {
+		task["environment_variables_key"] = nv(aiRuntimeEnvironmentKey, taskLine)
+		taskLine++
+	}
 	task["ai_runtime_task"] = nv(aiRuntimeTask, taskLine)
 
 	// environments[]: version + the dependency set. The runtime installs deps from this
@@ -471,46 +485,106 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 
 	job := map[string]dyn.Value{
 		"name":         nv(name, 1),
-		"tasks":        nv([]dyn.Value{dyn.V(task)}, 2),
-		"environments": nv([]dyn.Value{dyn.V(environment)}, 3),
+		"tasks":        nv([]dyn.Value{dyn.V(task)}, 3),
+		"environments": nv([]dyn.Value{dyn.V(environment)}, 4),
 	}
-	// usage_policy_id is an already-resolved budget policy id, so it maps directly
-	// to the job's budget_policy_id. (usage_policy_name needs server-side resolution
-	// and is rejected in convertToDabs.)
+	if cfg.deliversEnvVariablesInline() {
+		job["environment_variables"] = nv([]dyn.Value{buildEnvironmentVariablesValue(cfg.EnvVariables)}, 5)
+	}
+	// usage_policy_id is an already-resolved policy id and maps directly to the
+	// job's budget_policy_id; usage_policy_name resolves through a lookup variable.
 	if cfg.UsagePolicyID != nil {
-		job["budget_policy_id"] = nv(*cfg.UsagePolicyID, 4)
+		job["budget_policy_id"] = nv(*cfg.UsagePolicyID, 6)
+	}
+	if cfg.UsagePolicyName != nil {
+		job["budget_policy_id"] = nv("${var."+usagePolicyVariableName+"}", 6)
 	}
 	if perms := buildPermissionsValue(cfg.Permissions); perms.Kind() != dyn.KindInvalid {
-		job["permissions"] = nv(perms.MustSequence(), 5)
+		job["permissions"] = nv(perms.MustSequence(), 7)
 	}
 
 	rootValue := map[string]dyn.Value{
 		"bundle": nv(map[string]dyn.Value{
 			"name": nv(name, 1),
 		}, 1),
+		// Each `air run` is its own runs/submit run, so launches never wait on each
+		// other. Without this preset a bundle job runs 4 at a time in development
+		// mode and 1 otherwise, and further launches queue behind the running ones.
+		// A preset, unlike a job field, still lets each target set a lower limit.
+		"presets": nv(map[string]dyn.Value{
+			"jobs_max_concurrent_runs": nv(jobsMaxConcurrentRunsLimit, 1),
+		}, 3),
 		// sync.paths replaces the default of syncing the whole bundle root. The code
 		// directory is omitted deliberately: the `tgz` artifact packages it, so syncing
 		// it too would upload the tree twice.
 		"sync": nv(map[string]dyn.Value{
 			"paths": nv([]dyn.Value{nv(generatedArtifactsDir, 1)}, 1),
-		}, 2),
+		}, 4),
 		"targets": nv(map[string]dyn.Value{
 			dabsTargetName: nv(map[string]dyn.Value{
 				"mode":    nv("development", 1),
 				"default": nv(true, 2),
 			}, 1),
-		}, 4),
+		}, 6),
 		"resources": nv(map[string]dyn.Value{
 			"jobs": nv(map[string]dyn.Value{
 				bundleResourceKey(name): nv(job, 1),
 			}, 1),
-		}, 5),
+		}, 7),
+	}
+	if cfg.UsagePolicyName != nil {
+		rootValue["variables"] = nv(map[string]dyn.Value{
+			usagePolicyVariableName: nv(map[string]dyn.Value{
+				"lookup": nv(map[string]dyn.Value{
+					"usage_policy": nv(*cfg.UsagePolicyName, 1),
+				}, 1),
+			}, 1),
+		}, 2)
 	}
 	// The `tgz` artifact that packages the code_source (nil only when there is none).
 	if art != nil {
-		rootValue["artifacts"] = nv(buildArtifactsValue(art), 3)
+		rootValue["artifacts"] = nv(buildArtifactsValue(art), 5)
 	}
 	return rootValue
+}
+
+// createPrivateFile makes path an owner-only file before content is written to
+// it: a new file is created with mode 0600 (failing if it appeared since the
+// preflight, unless force), and an existing one is restricted to 0600.
+func createPrivateFile(path string, force bool) error {
+	flags := os.O_WRONLY | os.O_CREATE
+	if !force {
+		flags |= os.O_EXCL
+	}
+	f, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// buildEnvironmentVariablesValue builds the job's environment_variables entry for
+// jobs_api delivery, keyed like the task's environment_variables_key. Keys are
+// sorted so the emitted YAML is stable.
+func buildEnvironmentVariablesValue(vars map[string]string) dyn.Value {
+	spec := map[string]dyn.Value{}
+	// runs/submit omits an empty variables map; so does the bundle.
+	if len(vars) > 0 {
+		variables := map[string]dyn.Value{}
+		for i, k := range slices.Sorted(maps.Keys(vars)) {
+			// Escape "${" so bundle variable resolution leaves the value as `air run`
+			// sends it; deploy turns "$${" back into "${".
+			variables[k] = nv(strings.ReplaceAll(vars[k], "${", "$${"), i+1)
+		}
+		spec["variables"] = nv(variables, 1)
+	}
+	return dyn.V(map[string]dyn.Value{
+		"environment_variables_key": nv(aiRuntimeEnvironmentKey, 1),
+		"spec":                      nv(spec, 2),
+	})
 }
 
 // buildArtifactsValue builds the `artifacts` block for the code_source: a
@@ -571,8 +645,10 @@ func bundleResourceKey(name string) string {
 // quoteJobKey rewrites the emitted job resource key as a quoted YAML key when the
 // name would otherwise load as a non-string scalar. yamlsaver emits map keys
 // unquoted, and the bundle loader rejects a key that types as something other than
-// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". Only the
-// job key needs this: every other key convert emits is a fixed schema field name.
+// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". The other
+// keys convert emits are fixed schema field names, except the user-chosen keys under
+// a `variables` map (bundle variables and jobs_api env var names such as TRUE), which
+// the saver's `variables` style already quotes.
 func quoteJobKey(bundlePath, key string) error {
 	if !yamlKeyNeedsQuoting(key) {
 		return nil
@@ -630,6 +706,111 @@ func buildPermissionsValue(perms []permission) dyn.Value {
 	return dyn.V(out)
 }
 
+type bundlePathStatus int
+
+const (
+	bundlePathFree bundlePathStatus = iota
+	bundlePathOverwritable
+	bundlePathMustMove
+)
+
+type bundlePathKind int
+
+const (
+	bundleRootPath bundlePathKind = iota
+	bundleAlternateRootPath
+	bundleArtifactDirectoryPath
+	bundleSidecarPath
+)
+
+// existingBundlePath classifies an output using the caller's path kind.
+func existingBundlePath(dir, name string, kind bundlePathKind) (bundlePathStatus, error) {
+	filename := filepath.Join(dir, name)
+	info, err := os.Stat(filename)
+	if errors.Is(err, os.ErrNotExist) {
+		// A dangling link still occupies the name even though Stat cannot find its target.
+		info, err = os.Lstat(filename)
+	}
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return bundlePathFree, nil
+	case err != nil:
+		// Stat and Lstat return a PathError; normalize only its displayed path.
+		pathErr, _ := errors.AsType[*os.PathError](err)
+		pathErr.Path = filepath.ToSlash(pathErr.Path)
+		return bundlePathFree, pathErr
+	case kind == bundleArtifactDirectoryPath && info.IsDir():
+		return bundlePathFree, nil
+	case info.Mode().IsRegular() && (kind == bundleRootPath || kind == bundleSidecarPath):
+		return bundlePathOverwritable, nil
+	default:
+		// Alternate roots and non-regular outputs cannot be replaced with --force.
+		return bundlePathMustMove, nil
+	}
+}
+
+func checkBundleOutputPaths(dir, experimentName string, artifacts []uploadItem, force bool) error {
+	rootStatus, err := existingBundlePath(dir, bundleFileName, bundleRootPath)
+	if err != nil {
+		return err
+	}
+	if rootStatus == bundlePathOverwritable {
+		// Replacing another workload's bundle would plan deletion of its job from shared state.
+		if owner := existingBundleName(filepath.Join(dir, bundleFileName)); owner != "" && owner != experimentName {
+			return fmt.Errorf("%s in %s belongs to bundle %q, not to this workload's bundle %q; pass --output-dir with another directory that contains the code directory", bundleFileName, filepath.ToSlash(dir), owner, experimentName)
+		}
+	}
+	type outputPath struct {
+		name string
+		kind bundlePathKind
+	}
+	paths := make([]outputPath, 0, len(config.FileNames)+1+len(artifacts))
+	for _, name := range config.FileNames {
+		kind := bundleAlternateRootPath
+		if name == bundleFileName {
+			kind = bundleRootPath
+		}
+		paths = append(paths, outputPath{name, kind})
+	}
+	paths = append(paths, outputPath{generatedArtifactsDir, bundleArtifactDirectoryPath})
+	for _, item := range artifacts {
+		paths = append(paths, outputPath{path.Join(generatedArtifactsDir, item.name), bundleSidecarPath})
+	}
+
+	var conflicts []string
+	canForce := true
+	for _, output := range paths {
+		status := rootStatus
+		if output.kind != bundleRootPath {
+			status, err = existingBundlePath(dir, output.name, output.kind)
+			if err != nil {
+				return err
+			}
+		}
+		if status == bundlePathFree || (force && status == bundlePathOverwritable) {
+			continue
+		}
+		conflicts = append(conflicts, output.name)
+		canForce = canForce && status == bundlePathOverwritable
+		if output.kind == bundleArtifactDirectoryPath {
+			// A blocked parent must be moved before any of its children can exist.
+			break
+		}
+	}
+	if len(conflicts) == 0 {
+		return nil
+	}
+	verb, pronoun := "exist", "them"
+	if len(conflicts) == 1 {
+		verb, pronoun = "exists", "it"
+	}
+	hint := "move or remove " + pronoun + " before converting"
+	if canForce {
+		hint = "pass --force to overwrite or remove " + pronoun
+	}
+	return fmt.Errorf("%s already %s in %s; %s", strings.Join(conflicts, ", "), verb, filepath.ToSlash(dir), hint)
+}
+
 // writeBundle writes the bundle into dir: databricks.yml plus the loose launch
 // artifacts (command.sh + env/secret/param sidecars). It does not touch the code
 // source — the emitted `tgz` artifact packages it at deploy. Unless force is set
@@ -642,51 +823,30 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 		return nil, err
 	}
 
-	// Check alternate roots first so --force is suggested only when it can resolve the collision.
-	const bundleFileName = "databricks.yml"
-	if name := bundleFileIn(dir, bundleFileName); name != "" {
-		return nil, fmt.Errorf("%s already exists in %s; move or remove it before converting", name, dir)
-	}
-	bundlePath := filepath.Join(dir, bundleFileName)
-	if _, err := os.Stat(bundlePath); err == nil {
-		// A sibling workload's bundle is never replaced, with or without --force: its
-		// job would still be planned for deletion from the shared .databricks/ state.
-		if name := existingBundleName(bundlePath); name != "" && name != cfg.ExperimentName {
-			return nil, fmt.Errorf("%s in %s belongs to bundle %q, not to this workload's bundle %q; pass --output-dir with another directory that contains the code directory", bundleFileName, dir, name, cfg.ExperimentName)
-		}
-		if !force {
-			return nil, fmt.Errorf("%s already exists in %s; pass --force to overwrite or remove it", bundleFileName, dir)
-		}
-	}
-
-	// Restrict perms: the bundle carries env_vars.json (literal env var values), so
-	// keep the dir owner-only rather than world-readable.
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := checkBundleOutputPaths(dir, cfg.ExperimentName, artifacts, force); err != nil {
 		return nil, err
 	}
 
-	// Refuse to clobber an existing file, with one consistent message. A user
-	// re-running convert into the same dir gets a clear error rather than a silent
-	// overwrite of edits they may have made. The hint names --force rather than
-	// --output-dir: a re-run is replacing a bundle that already sits where the
-	// code_source needs it, so writing a second copy elsewhere isn't what the user wants.
+	// The sidecars may contain literal environment variable values.
 	artifactDir := filepath.Join(dir, generatedArtifactsDir)
 	if err := os.MkdirAll(artifactDir, 0o700); err != nil {
 		return nil, err
 	}
-	writeFile := func(name string, data []byte) error {
-		target := filepath.Join(artifactDir, name)
-		if !force {
-			if _, err := os.Stat(target); err == nil {
-				return fmt.Errorf("%s already exists in %s; pass --force to overwrite or remove it", name, artifactDir)
-			}
+	bundlePath := filepath.Join(dir, bundleFileName)
+	// Quote everything under the variables maps (bundle variables and jobs_api env
+	// vars): an unquoted "null" or "TRUE" would no longer load as the string it was.
+	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+		"variables": yaml.DoubleQuotedStyle,
+	})
+	// Under jobs_api delivery the bundle carries the env var values too, so it is
+	// made private before any value is written (the saver keeps an existing mode).
+	if cfg.deliversEnvVariablesInline() {
+		if err := createPrivateFile(bundlePath, force); err != nil {
+			return nil, err
 		}
-		return os.WriteFile(target, data, 0o600)
+		force = true
 	}
-
-	// SaveAsYAML's force arg is passed true unconditionally: the collision check
-	// above already decided whether overwriting is allowed.
-	if err := yamlsaver.NewSaver().SaveAsYAML(root, bundlePath, true); err != nil {
+	if err := saver.SaveAsYAML(root, bundlePath, force); err != nil {
 		return nil, err
 	}
 	if err := quoteJobKey(bundlePath, bundleResourceKey(cfg.ExperimentName)); err != nil {
@@ -694,9 +854,17 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 	}
 	written := []string{bundleFileName}
 
-	// Launch artifacts (command.sh + sidecars) under generated_artifacts/.
+	local, err := filer.NewLocalClient(artifactDir)
+	if err != nil {
+		return nil, err
+	}
+	// Only --force may overwrite a sidecar that appeared after the preflight.
+	modes := []filer.WriteMode{0o600}
+	if force {
+		modes = append(modes, filer.OverwriteIfExists)
+	}
 	for _, item := range artifacts {
-		if err := writeFile(item.name, item.data); err != nil {
+		if err := local.Write(ctx, item.name, bytes.NewReader(item.data), modes...); err != nil {
 			return nil, fmt.Errorf("failed to write %s: %w", item.name, err)
 		}
 		written = append(written, path.Join(generatedArtifactsDir, item.name))

@@ -88,7 +88,8 @@ func TestHydrateJobRunsDropsUnviewableAndPurgedRuns(t *testing.T) {
 		"5": {http.StatusNotFound, `{"error_code": "NOT_FOUND", "message": "not found"}`},
 	})
 
-	runs, err := hydrateJobRuns(t.Context(), newTestWorkspaceClient(t, srv.URL), []int64{1, 2, 3, 4, 5, 6})
+	w := newTestWorkspaceClient(t, srv.URL)
+	runs, _, err := hydrateJobRuns(t.Context(), w, []int64{1, 2, 3, 4, 5, 6}, newPreemptionChecker(w))
 	require.NoError(t, err)
 	assert.Equal(t, []int64{1, 3, 6}, runIDs(runs))
 }
@@ -114,7 +115,8 @@ func TestHydrateJobRunsFailsOnOtherErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := runGetByIDServer(t, map[string]runGetResponse{"2": tt.resp})
 
-			_, err := hydrateJobRuns(t.Context(), newTestWorkspaceClient(t, srv.URL), []int64{1, 2, 3})
+			w := newTestWorkspaceClient(t, srv.URL)
+			_, _, err := hydrateJobRuns(t.Context(), w, []int64{1, 2, 3}, newPreemptionChecker(w))
 			assert.EqualError(t, err, tt.wantErr)
 		})
 	}

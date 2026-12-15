@@ -25,6 +25,7 @@ trace $CLI bundle plan
 # rejects it as ALREADY_EXISTS, and the deployment it finds has versions: it existed before this
 # run, so the deploy does not take it over.
 title "A create that finds an earlier deployment with versions does not adopt it"
+# 3 failures, one for each of libs/retry's attempts.
 trace fault.py "GET /api/2.0/bundle/deployments/*" 500 0 3
 trace $CLI bundle deploy
 

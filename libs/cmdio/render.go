@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"strings"
 	"text/tabwriter"
 	"text/template"
@@ -117,7 +118,11 @@ func (ir iteratorRenderer[T]) renderJson(ctx context.Context, w writeFlusher) er
 		if err != nil {
 			return err
 		}
-		res, err := json.MarshalIndent(n, "  ", "  ")
+		v, err := sortedKeys(ctx, n)
+		if err != nil {
+			return err
+		}
+		res, err := json.MarshalIndent(v, "  ", "  ")
 		if err != nil {
 			return err
 		}
@@ -177,8 +182,11 @@ type defaultRenderer struct {
 }
 
 func (d defaultRenderer) renderJson(ctx context.Context, w writeFlusher) error {
-	c := fromContext(ctx)
-	pretty, err := marshalJSON(d.t, c.capabilities.SupportsStdoutColor())
+	v, err := sortedKeys(ctx, d.t)
+	if err != nil {
+		return err
+	}
+	pretty, err := marshalJSON(v, colorEnabled(ctx))
 	if err != nil {
 		return err
 	}
@@ -366,6 +374,21 @@ var staticTemplateFuncs = template.FuncMap{
 		}
 		return string(out), nil
 	},
+	"value": templateValue,
+}
+
+// templateValue returns v, or the value that v points to. A nil pointer reads as the zero
+// value of the type it points to, such as "", 0 or false for an optional field that a
+// response left out, which is what the classic SDK holds for it.
+func templateValue(v any) any {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Pointer {
+		return v
+	}
+	if rv.IsNil() {
+		return reflect.Zero(rv.Type().Elem()).Interface()
+	}
+	return rv.Elem().Interface()
 }
 
 // renderFuncMap returns the template helpers used by cmdio's rendering
@@ -483,7 +506,11 @@ func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostic
 	warningT := template.Must(template.New("warning").Funcs(fm).Parse(warningTemplate))
 	recommendationT := template.Must(template.New("recommendation").Funcs(fm).Parse(recommendationTemplate))
 
-	// Print errors and warnings.
+	// Print errors and warnings. Each diagnostic is rendered into a buffer and
+	// written in one call: the template writes piece by piece, and resources
+	// deployed in parallel print progress lines to the same stream, which could
+	// otherwise land in the middle of a diagnostic.
+	w := newBufferedFlusher(out)
 	for _, d := range diags {
 		var t *template.Template
 		switch d.Severity {
@@ -496,9 +523,12 @@ func renderDiagnostics(ctx context.Context, out io.Writer, diags diag.Diagnostic
 		}
 
 		// Render the diagnostic with the appropriate template.
-		err := t.Execute(out, d)
+		err := t.Execute(w, d)
 		if err != nil {
 			return fmt.Errorf("failed to render template: %w", err)
+		}
+		if err := w.Flush(); err != nil {
+			return fmt.Errorf("failed to write diagnostic: %w", err)
 		}
 	}
 

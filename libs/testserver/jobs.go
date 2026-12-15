@@ -78,6 +78,37 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 	return &response
 }
 
+// validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
+// identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
+// trigger: {} in the bundle.
+func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
+	message := ""
+	if runAs := settings.RunAs; runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
+		message = "run_as object must have user_name or service_principal_name fields filled."
+	} else if settings.Trigger != nil && !hasTriggerType(*settings.Trigger) {
+		message = "Missing trigger configuration"
+	}
+	if message == "" {
+		return nil
+	}
+	return &Response{
+		StatusCode: 400,
+		Body: map[string]string{
+			"error_code": "INVALID_PARAMETER_VALUE",
+			"message":    message,
+		},
+	}
+}
+
+// hasTriggerType reports whether a trigger sets anything besides pause_status and sql_condition,
+// which the SDK documents as used in combination with other trigger types. Verified on the cloud
+// only for pause_status alone.
+func hasTriggerType(trigger jobs.TriggerSettings) bool {
+	trigger.PauseStatus = ""
+	trigger.SqlCondition = nil
+	return trigger != jobs.TriggerSettings{}
+}
+
 // validateSparkPythonTasks mirrors the Jobs API validation of
 // spark_python_task.python_file. The backend only treats a task as git-sourced
 // when source == GIT is set explicitly (it does not infer it from the job's
@@ -150,6 +181,9 @@ func (s *FakeWorkspace) JobsCreate(req Request) Response {
 			Body:       fmt.Sprintf("Cannot convert request to jobSettings: %s", err),
 		}
 	}
+	if response := validateJobRunAsAndTrigger(jobSettings); response != nil {
+		return *response
+	}
 
 	if msg := s.applyJobClusterPolicies(&jobSettings); msg != "" {
 		return Response{
@@ -187,6 +221,9 @@ func (s *FakeWorkspace) JobsReset(req Request) Response {
 		return *response
 	}
 	if response := validateSparkPythonTasks(request.NewSettings.Tasks); response != nil {
+		return *response
+	}
+	if response := validateJobRunAsAndTrigger(request.NewSettings); response != nil {
 		return *response
 	}
 
@@ -432,11 +469,17 @@ func jobDeletePermissionDenied(principal string, jobId int64) Response {
 	return jobPermissionDenied(fmt.Sprintf("User %s does not have Admin or Owner permissions on job %d", principal, jobId))
 }
 
-func (s *FakeWorkspace) JobsList() Response {
+// JobsList lists the jobs, filtered by the name query parameter like the Jobs API: an exact,
+// case-insensitive match.
+func (s *FakeWorkspace) JobsList(req Request) Response {
 	defer s.LockUnlock()()
 
+	name := req.URL.Query().Get("name")
 	list := make([]jobs.BaseJob, 0, len(s.Jobs))
 	for _, job := range s.Jobs {
+		if name != "" && (job.Settings == nil || !strings.EqualFold(job.Settings.Name, name)) {
+			continue
+		}
 		job = setSourceIfNotSet(job)
 		baseJob := jobs.BaseJob{}
 		if err := jsonConvert(job, &baseJob); err != nil {
@@ -530,7 +573,7 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 				}
 				logs, err = s.executePythonWheelTask(job.Settings, taskToExecute)
 			} else if t.NotebookTask != nil {
-				logs, notebookResult, err = s.executeNotebookTask(t, request.NotebookParams)
+				notebookResult, err = s.executeNotebookTask(t, request.NotebookParams)
 			} else if t.SparkPythonTask != nil {
 				logs, err = s.executeSparkPythonTask(t)
 			}
@@ -546,13 +589,21 @@ func (s *FakeWorkspace) JobsRunNow(req Request) Response {
 				// traceback to report.
 				if failure, ok := errors.AsType[*taskFailure](err); ok {
 					runOutput.ErrorTrace = failure.trace
+					// A notebook that fails before dbutils.notebook.exit has an empty output, too.
+					if t.NotebookTask != nil {
+						runOutput.NotebookOutput = &jobs.NotebookOutput{}
+					}
 				}
 				s.JobRunOutputs[taskRunId] = runOutput
-			case notebookResult != nil:
-				// A notebook that called dbutils.notebook.exit reports that value, not its prints.
-				s.JobRunOutputs[taskRunId] = jobs.RunOutput{
-					NotebookOutput: &jobs.NotebookOutput{Result: *notebookResult},
+			case t.NotebookTask != nil:
+				// The Jobs API has no logs for a notebook task: only the dbutils.notebook.exit
+				// value, and an empty notebook_output without one. An exit with "" still sends it.
+				output := &jobs.NotebookOutput{}
+				if notebookResult != nil {
+					output.Result = *notebookResult
+					output.ForceSendFields = []string{"Result"}
 				}
+				s.JobRunOutputs[taskRunId] = jobs.RunOutput{NotebookOutput: output}
 			case logs != "":
 				s.JobRunOutputs[taskRunId] = jobs.RunOutput{
 					Logs: logs,
@@ -715,10 +766,26 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 			continue
 		}
 		metadataPath := strings.TrimSuffix(t.NotebookTask.NotebookPath, sshTunnelBootstrapNotebook) + "metadata.json"
-		metadata, err := json.Marshal(map[string]any{
+		params := t.NotebookTask.BaseParameters
+		fields := map[string]any{
 			"port":       sshTunnelServerPort,
 			"cluster_id": sshTunnelClusterID,
-		})
+		}
+		// Record the environment the job was submitted with, as the real server does, so a
+		// reconnect can match it.
+		if v := params["baseEnvironment"]; v != "" {
+			fields["base_environment"] = v
+		}
+		if v, err := strconv.Atoi(params["environmentVersion"]); err == nil {
+			fields["environment_version"] = v
+		}
+		if v := params["accelerator"]; v != "" {
+			fields["accelerator"] = v
+		}
+		if params["serverless"] == "true" {
+			fields["environment_recorded"] = true
+		}
+		metadata, err := json.Marshal(fields)
 		if err != nil {
 			continue
 		}
@@ -840,11 +907,11 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 
 // executeNotebookTask executes a notebook task by running the notebook as a Python script.
 // The wrapper feature transforms python_wheel_task into notebook_task that calls the wheel.
-// It returns the notebook's prints, or, if the notebook called dbutils.notebook.exit, the exit
-// value (possibly empty) and no prints.
-func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[string]string) (string, *string, error) {
+// It returns the value the notebook passed to dbutils.notebook.exit (possibly empty), or nil if
+// it didn't call it.
+func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[string]string) (*string, error) {
 	if task.NotebookTask == nil {
-		return "", nil, errors.New("task has no notebook_task")
+		return nil, errors.New("task has no notebook_task")
 	}
 
 	// Read notebook file from workspace (lock already held by caller)
@@ -859,13 +926,13 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 		notebookData = s.files[notebookPath+".py"].Data
 	}
 	if len(notebookData) == 0 {
-		return "", nil, fmt.Errorf("%w: notebook not found in workspace: %s (also tried .py)", errNoCodeInWorkspace, notebookPath)
+		return nil, fmt.Errorf("%w: notebook not found in workspace: %s (also tried .py)", errNoCodeInWorkspace, notebookPath)
 	}
 
 	// Create a temporary Python environment for notebook execution
 	tmpDir, err := os.MkdirTemp("", "notebook-task-*")
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to create temp dir: %w", err)
+		return nil, fmt.Errorf("failed to create temp dir: %w", err)
 	}
 	defer os.RemoveAll(tmpDir)
 
@@ -875,7 +942,7 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 	// Write processed notebook to temp file
 	notebookFile := filepath.Join(tmpDir, "notebook.py")
 	if err := os.WriteFile(notebookFile, []byte(processedNotebook), 0o644); err != nil {
-		return "", nil, fmt.Errorf("failed to write notebook file: %w", err)
+		return nil, fmt.Errorf("failed to write notebook file: %w", err)
 	}
 
 	// Determine Python version from cluster config
@@ -885,7 +952,7 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 	venvDir := filepath.Join(tmpDir, ".venv")
 	uvArgs := []string{"venv", "-q", "--python", pythonVersion, venvDir}
 	if out, err := exec.Command("uv", uvArgs...).CombinedOutput(); err != nil {
-		return "", nil, fmt.Errorf("uv venv failed: %w\n%s", err, out)
+		return nil, fmt.Errorf("uv venv failed: %w\n%s", err, out)
 	}
 
 	// Install wheels from %pip commands
@@ -895,11 +962,11 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 			// Read wheel from workspace
 			data := s.files[whlPath].Data
 			if len(data) == 0 {
-				return "", nil, fmt.Errorf("wheel file not found in workspace: %s", whlPath)
+				return nil, fmt.Errorf("wheel file not found in workspace: %s", whlPath)
 			}
 			localPath := filepath.Join(tmpDir, filepath.Base(whlPath))
 			if err := os.WriteFile(localPath, data, 0o644); err != nil {
-				return "", nil, fmt.Errorf("failed to write wheel file: %w", err)
+				return nil, fmt.Errorf("failed to write wheel file: %w", err)
 			}
 			localWhlPaths = append(localWhlPaths, localPath)
 		}
@@ -907,7 +974,7 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 		installArgs := []string{"pip", "install", "-q", "--python", venvPython(venvDir)}
 		installArgs = append(installArgs, localWhlPaths...)
 		if out, err := exec.Command("uv", installArgs...).CombinedOutput(); err != nil {
-			return "", nil, fmt.Errorf("uv pip install failed: %w\n%s", err, out)
+			return nil, fmt.Errorf("uv pip install failed: %w\n%s", err, out)
 		}
 	}
 
@@ -922,21 +989,19 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return string(output), nil, newTaskFailure(err, string(output))
+		return nil, newTaskFailure(err, string(output))
 	}
 
 	// dbutils.notebook.exit wrote its value verbatim: the Jobs API returns it as is.
 	exitValue, err := os.ReadFile(exitFile)
 	if err == nil {
 		result := string(exitValue)
-		return "", &result, nil
+		return &result, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return "", nil, fmt.Errorf("failed to read notebook exit value: %w", err)
+		return nil, fmt.Errorf("failed to read notebook exit value: %w", err)
 	}
-
-	// Normalize trailing newlines to match cloud behavior (exactly one trailing newline)
-	return strings.TrimRight(string(output), "\r\n") + "\n", nil, nil
+	return nil, nil
 }
 
 // executeSparkPythonTask runs a spark_python_task locally by reading the
@@ -1132,17 +1197,51 @@ func (s *FakeWorkspace) JobsCancelRun(req Request) Response {
 	if !ok {
 		return Response{StatusCode: 404}
 	}
+	s.cancelRun(run)
+	return Response{}
+}
 
-	// A run that already finished keeps the outcome it reached.
-	if run.State.LifeCycleState == jobs.RunLifeCycleStateRunning {
-		run.State = &jobs.RunState{
-			LifeCycleState: jobs.RunLifeCycleStateTerminated,
-			ResultState:    jobs.RunResultStateCanceled,
+// JobsCancelAllRuns cancels the active runs of a job, and with all_queued_runs the queued runs
+// of every job, which the fake never has.
+func (s *FakeWorkspace) JobsCancelAllRuns(req Request) Response {
+	var request jobs.CancelAllRuns
+	if err := json.Unmarshal(req.Body, &request); err != nil {
+		return Response{
+			StatusCode: 400,
+			Body:       fmt.Sprintf("request parsing error: %s", err),
 		}
-		s.JobRuns[request.RunId] = run
 	}
 
+	defer s.LockUnlock()()
+
+	if request.JobId == 0 {
+		return Response{}
+	}
+	if _, ok := s.Jobs[request.JobId]; !ok {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("Job %d does not exist.", request.JobId)},
+		}
+	}
+	for _, run := range s.JobRuns {
+		if run.JobId == request.JobId {
+			s.cancelRun(run)
+		}
+	}
 	return Response{}
+}
+
+// cancelRun cancels a running run; a run that already finished keeps the outcome it reached.
+// Callers must hold the workspace lock.
+func (s *FakeWorkspace) cancelRun(run jobs.Run) {
+	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning {
+		return
+	}
+	run.State = &jobs.RunState{
+		LifeCycleState: jobs.RunLifeCycleStateTerminated,
+		ResultState:    jobs.RunResultStateCanceled,
+	}
+	s.JobRuns[run.RunId] = run
 }
 
 func (s *FakeWorkspace) JobsDeleteRun(req Request) Response {

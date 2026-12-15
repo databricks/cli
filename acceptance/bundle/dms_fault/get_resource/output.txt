@@ -2,6 +2,7 @@
 === commands: setup
 
 >>> bundle deploy --auto-approve
+  Bundle "dms-fault-get_resource-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-get_resource-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-get_resource-commands-[UNIQUE_NAME]/files...
   Current Deployment Version: [DATABRICKS_URL]/deployments/[DEPLOYMENT_ID]?version=1
   Created jobs.foo
@@ -122,6 +123,7 @@
 === deployment_history: false
 
 >>> bundle deploy --auto-approve
+  Bundle "updated-dms-fault-get_resource-commands-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-fault-get_resource-commands-[UNIQUE_NAME]
   Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-fault-get_resource-commands-[UNIQUE_NAME]/files...
   Created jobs.foo
   Created pipelines.bar

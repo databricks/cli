@@ -169,6 +169,24 @@ func WithLatestReleaseMemo(ctx context.Context) context.Context {
 	return context.WithValue(ctx, latestReleaseMemoKey{}, &latestReleaseMemo{})
 }
 
+// LatestReleaseLookedUp returns the latest release that a lookup made with ctx,
+// a context from WithLatestReleaseMemo, resolved. It returns "" when no lookup
+// ran in ctx, which is the case when DATABRICKS_SKILLS_REF or a compatibility
+// pin chose the release, and when the lookup failed. It never looks the
+// release up itself.
+func LatestReleaseLookedUp(ctx context.Context) string {
+	memo, ok := ctx.Value(latestReleaseMemoKey{}).(*latestReleaseMemo)
+	if !ok {
+		return ""
+	}
+	memo.mu.Lock()
+	defer memo.mu.Unlock()
+	if !memo.done || memo.err != nil {
+		return ""
+	}
+	return memo.ref
+}
+
 func lookupLatestRelease(ctx context.Context) (string, error) {
 	memo, ok := ctx.Value(latestReleaseMemoKey{}).(*latestReleaseMemo)
 	if !ok {

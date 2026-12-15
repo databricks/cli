@@ -1,0 +1,37 @@
+sp_name=$(as-test-sp $CLI current-user me | jq -r .userName)
+add_repl "$sp_name" TEST_SP
+
+# As the admin, create three warehouses. The test SP can only view "view-only"
+# (running) and can use "usable" and "with-monitor" (both stopped).
+view_only_id=$($CLI warehouses create --name view-only --no-wait | jq -r .id)
+usable_id=$($CLI warehouses create --name usable --no-wait | jq -r .id)
+monitor_id=$($CLI warehouses create --name with-monitor --no-wait | jq -r .id)
+add_repl "$view_only_id" VIEW_ONLY_ID
+add_repl "$usable_id" USABLE_ID
+add_repl "$monitor_id" MONITOR_ID
+$CLI warehouses stop "$usable_id" --no-wait
+$CLI warehouses stop "$monitor_id" --no-wait
+grant() {
+    $CLI permissions set sql/warehouses "$1" --json "{\"access_control_list\": [{\"service_principal_name\": \"$sp_name\", \"permission_level\": \"$2\"}]}" > /dev/null
+}
+grant "$view_only_id" CAN_VIEW
+grant "$usable_id" CAN_USE
+grant "$monitor_id" CAN_MONITOR
+
+title "Warehouses the test SP can see\n"
+as-test-sp $CLI warehouses list -o json | jq -r '.[] | "\(.name) \(.state)"' | sort
+
+title "Warehouses the test SP can use\n"
+MSYS_NO_PATHCONV=1 as-test-sp $CLI api get "/api/2.0/sql/warehouses?skip_cannot_use=true" | jq -r '.warehouses[] | "\(.name) \(.state)"' | sort
+
+# Without http_path in the config file and without a terminal, bundle init picks the warehouse itself.
+trace as-test-sp $CLI bundle init default-sql --config-file ./input.json --output-dir output < /dev/null
+
+title "Warehouse in the generated databricks.yml\n"
+grep warehouse_id output/my_default_sql/databricks.yml
+rm -rf output
+
+# With no warehouse the test SP can use, only the view-only one is left and bundle init fails.
+$CLI warehouses delete "$usable_id"
+$CLI warehouses delete "$monitor_id"
+musterr trace as-test-sp $CLI bundle init default-sql --config-file ./input.json --output-dir output < /dev/null

@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/filer"
-	"github.com/databricks/cli/libs/testserver"
-	"github.com/databricks/databricks-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -15,13 +13,8 @@ import (
 // The already-exists error names the path that was written, with its extension,
 // for files and for notebooks, which the workspace stores without the extension.
 func TestWorkspaceFilesClientWriteExistsNamesUploadPath(t *testing.T) {
-	server := testserver.New(t)
-	testserver.AddDefaultHandlers(server)
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
-	require.NoError(t, err)
-
 	const root = "/Users/tester/exists"
-	f, err := filer.NewWorkspaceFilesClient(w, root)
+	f, err := filer.NewWorkspaceFilesClient(newTestserverWorkspaceClient(t), root)
 	require.NoError(t, err)
 
 	jupyter := `{"cells": [{"cell_type": "code", "source": ["print(1)"], "metadata": {}, "outputs": [], "execution_count": null}], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 2}`

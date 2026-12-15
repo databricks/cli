@@ -37,6 +37,17 @@ class ComputeSpec:
     `GPU_8xH100` means 8 H100 GPUs per node.
     """
 
+    accelerator_pool_id: VariableOrOptional[str] = None
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
+    in the workspace and support the requested accelerator type. An invalid or
+    inaccessible pool is rejected and the workload will not fall back to on-demand
+    capacity.
+    When omitted, the workspace's default capacity selection applies.
+    """
+
     provisioned_capacity_id: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
@@ -69,6 +80,17 @@ class ComputeSpecDict(TypedDict, total=False):
     [Public Preview] Hardware accelerator type (for example, `GPU_1xA10` or `GPU_8xH100`).
     The number of accelerators per node is encoded in the enum value —
     `GPU_8xH100` means 8 H100 GPUs per node.
+    """
+
+    accelerator_pool_id: VariableOrOptional[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [Private Preview] ID of the GPU Pool to use for this deployment. The pool must be accessible
+    in the workspace and support the requested accelerator type. An invalid or
+    inaccessible pool is rejected and the workload will not fall back to on-demand
+    capacity.
+    When omitted, the workspace's default capacity selection applies.
     """
 
     provisioned_capacity_id: VariableOrOptional[str]

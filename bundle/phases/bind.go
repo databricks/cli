@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
 
@@ -43,6 +44,9 @@ type bindingHistory struct {
 func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *statemgmt.StateDesc) {
 	log.Info(ctx, "Phase: bind")
 	engine := stateDesc.Engine
+
+	// Asked up front so the enrollment check overlaps the lock acquisition.
+	recordsHistory := RecordsDeploymentHistory(ctx, b)
 
 	bundle.ApplyContext(ctx, b, lock.Acquire(lock.GoalBind))
 	if logdiag.HasError(ctx) {
@@ -80,7 +84,7 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 	resourceKey := fmt.Sprintf("resources.%s.%s", opts.Group, opts.ResourceKey)
 	_, statePath := b.StateFilenameDirect(ctx)
 
-	result, err := b.DeploymentBundle.Bind(ctx, b.WorkspaceClient(ctx), &b.Config, statePath, resourceKey, opts.ResourceId)
+	result, err := b.DeploymentBundle.Bind(ctx, b.WorkspaceClient(ctx), &b.Config, statePath, resourceKey, opts.ResourceId, historyChoice(ctx, <-recordsHistory, "bind"))
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
@@ -139,6 +143,17 @@ func Bind(ctx context.Context, b *bundle.Bundle, opts *BindOptions, stateDesc *s
 	statemgmt.PushResourcesState(ctx, b)
 }
 
+// historyChoice turns the enrollment answer into the marker decision for bind and unbind. A failed
+// check gives nil, so the state keeps recording or not as it did; deploy skips recording instead,
+// but an unbind that stopped recording would leave the service listing the resource for good.
+func historyChoice(ctx context.Context, decision HistoryDecision, command string) *bool {
+	if decision.Err != nil {
+		log.Warnf(ctx, "Could not check whether this workspace records deployment history, so this %s records it only if the bundle already did: %s", command, decision.Err)
+		return nil
+	}
+	return &decision.Records
+}
+
 // completeBindingHistory completes the recorded version after the remote state upload.
 func completeBindingHistory(ctx context.Context, b *bundle.Bundle, history *bindingHistory, success bool) {
 	if history == nil {
@@ -149,13 +164,26 @@ func completeBindingHistory(ctx context.Context, b *bundle.Bundle, history *bind
 	if success {
 		reason = bundledeployments.VersionCompleteVersionCompleteSuccess
 	}
-	_, err := b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
-		Name:             history.name,
-		CompletionReason: reason,
+	ctx, cancel := dms.BestEffortContext(ctx)
+	defer cancel()
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		return b.WorkspaceClient(ctx).BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
+			Name:             history.name,
+			CompletionReason: reason,
+		})
 	})
 	if err != nil {
-		log.Warnf(ctx, "Failed to complete deployment history version: %s", err)
+		log.Warnf(ctx, "Failed to complete deployment history version: %s", budgetError(ctx, err))
 	}
+}
+
+// budgetError names the budget when it is what ended the request: the SDK otherwise reports only
+// the last response, and libs/retry only the cancellation.
+func budgetError(ctx context.Context, err error) error {
+	if ctx.Err() == nil {
+		return err
+	}
+	return fmt.Errorf("gave up after %s: %w", dms.BestEffortTimeout(ctx), err)
 }
 
 func jsonDump(ctx context.Context, v any, field string) string {
@@ -170,12 +198,18 @@ func jsonDump(ctx context.Context, v any, field string) string {
 func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, engine engine.EngineType) {
 	log.Info(ctx, "Phase: unbind")
 
+	recordsHistory := RecordsDeploymentHistory(ctx, b)
+
 	bundle.ApplyContext(ctx, b, lock.Acquire(lock.GoalUnbind))
 	if logdiag.HasError(ctx) {
 		return
 	}
 
+	var history *bindingHistory
+	var historyErr error
 	defer func() {
+		// Same rule as bind: a failed history upload fails the version, not the unbind.
+		completeBindingHistory(ctx, b, history, historyErr == nil && !logdiag.HasError(ctx))
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalUnbind))
 	}()
 
@@ -188,13 +222,43 @@ func Unbind(ctx context.Context, b *bundle.Bundle, group, resourceKey string, en
 
 	fullResourceKey := fmt.Sprintf("resources.%s.%s", group, resourceKey)
 	_, statePath := b.StateFilenameDirect(ctx)
-	err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey)
+	metadata, err := b.DeploymentBundle.Unbind(ctx, statePath, fullResourceKey, historyChoice(ctx, <-recordsHistory, "unbind"))
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return
 	}
 
+	history, historyErr = recordUnbindHistory(ctx, b, metadata)
+	if historyErr != nil {
+		log.Warnf(ctx, "Failed to record deployment history for unbind: %s", historyErr)
+	}
+
 	statemgmt.PushResourcesState(ctx, b)
+}
+
+// recordUnbindHistory publishes a committed unbinding when DMS metadata was requested: one
+// operation per removed entry, recorded without state, which is how the service learns the
+// resource left the deployment. The workspace resources themselves are untouched.
+func recordUnbindHistory(ctx context.Context, b *bundle.Bundle, metadata *direct.DMSUnbindMetadata) (*bindingHistory, error) {
+	if metadata == nil {
+		return nil, nil
+	}
+	staged := make([]bundledeployments.StagedOperation, 0, len(metadata.Removed))
+	for _, key := range metadata.Removed {
+		staged = append(staged, bundledeployments.StagedOperation{
+			ResourceKey: strings.TrimPrefix(key, dms.StatePrefix),
+			ActionType:  bundledeployments.OperationActionTypeOperationActionTypeUpdate,
+		})
+	}
+	history, err := createBindingVersion(ctx, b, metadata.Serial, staged)
+	if err != nil {
+		return nil, err
+	}
+	// No state means the resource left the deployment, and the update then carries no id.
+	for _, key := range metadata.Removed {
+		history.buffer.RecordOperation(ctx, key, false, "", nil)
+	}
+	return history, history.buffer.Drain(ctx)
 }
 
 // recordBindHistory publishes a committed binding when DMS metadata was requested.
@@ -218,12 +282,16 @@ func recordBindHistory(ctx context.Context, b *bundle.Bundle, resourceKey string
 	return history, history.buffer.Drain(ctx)
 }
 
-// createBindingVersion claims a history version for the staged binding operations.
+// createBindingVersion claims a history version for the staged binding operations. Each request
+// gets its own budget, so a slow read cannot leave a write with almost none and have it canceled
+// after the service applied it.
 func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, staged []bundledeployments.StagedOperation) (*bindingHistory, error) {
 	w := b.WorkspaceClient(ctx)
-	deploymentID, current, err := dms.FetchDeployment(ctx, w, b.Config.Workspace.StatePath)
+	lookupCtx, cancel := dms.BestEffortContext(ctx)
+	defer cancel()
+	deploymentID, current, err := dms.FetchDeployment(lookupCtx, w, b.Config.Workspace.StatePath)
 	if err != nil {
-		return nil, err
+		return nil, budgetError(lookupCtx, err)
 	}
 	previous := ""
 	if current != nil {
@@ -235,18 +303,30 @@ func createBindingVersion(ctx context.Context, b *bundle.Bundle, serial int, sta
 	}
 	// Deploy owns existing metadata; binding does not publish pending config changes.
 	if current == nil {
-		deploymentID, err = createDeployment(ctx, b, deploymentMetadataForBind(b))
+		createCtx, cancel := dms.BestEffortContext(ctx)
+		defer cancel()
+		// The deploy lock creates the state folder the deployment node goes in. Development mode
+		// turns the lock off, and bind pushes state only after recording, so create it here.
+		if !b.Config.Bundle.Deployment.Lock.IsEnabled() {
+			if err := w.Workspace.MkdirsByPath(createCtx, dms.CleanPath(b.Config.Workspace.StatePath)); err != nil {
+				return nil, budgetError(createCtx, fmt.Errorf("failed to create deployment: %w", err))
+			}
+		}
+		deploymentID, err = createDeployment(createCtx, b, deploymentMetadataForBind(b))
 		if err != nil {
-			return nil, err
+			return nil, budgetError(createCtx, err)
 		}
 	}
 	// The bind already bumped the serial, so that is this version's number unless the service is
 	// further ahead; it never falls behind either counter.
 	versionID := max(next, serial)
-	version, err := createHistoryVersion(ctx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
+	versionCtx, cancel := dms.BestEffortContext(ctx)
+	defer cancel()
+	version, err := createHistoryVersion(versionCtx, b, deploymentID, versionID, previous, dms.VersionTypeDeploy, staged)
 	if err != nil {
-		return nil, err
+		return nil, budgetError(versionCtx, err)
 	}
+	// The buffer keeps the unbounded ctx: it has its own drain budget and heartbeat.
 	if !cmdctx.HasWorkspaceClient(ctx) {
 		ctx = cmdctx.SetWorkspaceClient(ctx, b.WorkspaceClient(ctx))
 	}

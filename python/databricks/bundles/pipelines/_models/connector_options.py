@@ -106,9 +106,7 @@ class ConnectorOptions:
 
     google_ads_options: VariableOrOptional[GoogleAdsOptions] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Google Ads specific options for ingestion (object-level).
+    [Public Preview] Google Ads specific options for ingestion (object-level).
     When set, these values override the corresponding fields in GoogleAdsConfig
     (source_configurations).
     """
@@ -162,7 +160,7 @@ class ConnectorOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Outlook specific options for ingestion
+    [Beta] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptions] = None
@@ -236,9 +234,7 @@ class ConnectorOptionsDict(TypedDict, total=False):
 
     google_ads_options: VariableOrOptional[GoogleAdsOptionsParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] Google Ads specific options for ingestion (object-level).
+    [Public Preview] Google Ads specific options for ingestion (object-level).
     When set, these values override the corresponding fields in GoogleAdsConfig
     (source_configurations).
     """
@@ -292,7 +288,7 @@ class ConnectorOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Outlook specific options for ingestion
+    [Beta] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptionsParam]

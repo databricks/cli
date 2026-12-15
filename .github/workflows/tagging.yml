@@ -40,7 +40,7 @@ jobs:
       # for those two this follows the dispatched branch
       # (``github.ref_name``), so a release can be cut from a branch other
       # than main; every other synced repo (SDK go/py/java, …) stays pinned
-      # to main, preserving the pre-existing hardcoded-main behavior and
+      # to main, preserving the pre-existing hardcoded-main behaviour and
       # blocking branch releases even via a manual non-main dispatch.
       RELEASE_REF: ${{ (github.repository == 'databricks/terraform-provider-databricks' || github.repository == 'databricks/cli') && github.ref_name || 'main' }}
       # Changelog source. databricks/cli builds the release changelog from

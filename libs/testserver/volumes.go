@@ -55,7 +55,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 
 	// Register the volume path as a directory so that fs cp works without
 	// requiring an explicit mkdir.
-	volumePath := fmt.Sprintf("/Volumes/%s/%s/%s", volume.CatalogName, volume.SchemaName, volume.Name)
+	volumePath := volumeRootPath(volume)
 	s.directories[volumePath] = workspace.ObjectInfo{
 		ObjectType: "DIRECTORY",
 		Path:       volumePath,
@@ -64,6 +64,49 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	return Response{
 		Body: volume,
 	}
+}
+
+// VolumesDelete removes the volume and what is stored under its path: the Files API no
+// longer finds the volume, whatever directories were created in it.
+func (s *FakeWorkspace) VolumesDelete(key string) Response {
+	defer s.LockUnlock()()
+
+	if _, ok := s.Volumes[key]; !ok {
+		return Response{StatusCode: 404}
+	}
+	s.removeVolume(key)
+	return Response{}
+}
+
+// removeVolume deletes the volume stored under key and the paths below its root. Dropping an
+// external volume keeps its data in cloud storage, which the fake doesn't model: registering the
+// location again starts empty here. The caller must hold the lock.
+func (s *FakeWorkspace) removeVolume(key string) {
+	s.removePathsUnder(volumeRootPath(s.Volumes[key]))
+	delete(s.Volumes, key)
+}
+
+// moveVolumePaths moves the paths below a renamed volume's root (renamed itself, or through its
+// schema or catalog) to its new root. The caller must hold the lock.
+func (s *FakeWorkspace) moveVolumePaths(oldRoot, newRoot string) {
+	for p, entry := range s.files {
+		if isAtOrUnder(p, oldRoot) {
+			delete(s.files, p)
+			entry.Info.Path = newRoot + strings.TrimPrefix(p, oldRoot)
+			s.files[entry.Info.Path] = entry
+		}
+	}
+	for p, info := range s.directories {
+		if isAtOrUnder(p, oldRoot) {
+			delete(s.directories, p)
+			info.Path = newRoot + strings.TrimPrefix(p, oldRoot)
+			s.directories[info.Path] = info
+		}
+	}
+}
+
+func volumeRootPath(volume catalog.VolumeInfo) string {
+	return fmt.Sprintf("/Volumes/%s/%s/%s", volume.CatalogName, volume.SchemaName, volume.Name)
 }
 
 // volumeKey is the key a volume is stored under. UC looks a full name up case-insensitively
@@ -100,9 +143,11 @@ func (s *FakeWorkspace) VolumesUpdate(req Request, fullname string) Response {
 
 	if request.NewName != "" {
 		delete(s.Volumes, fullname)
+		oldRoot := volumeRootPath(existing)
 		// UC lowercases the new name, as on create.
 		existing.Name = strings.ToLower(request.NewName)
 		existing.FullName = existing.CatalogName + "." + existing.SchemaName + "." + existing.Name
+		s.moveVolumePaths(oldRoot, volumeRootPath(existing))
 	}
 
 	existing.UpdatedAt = nowMilli()

@@ -25,6 +25,9 @@ __all__ = [
     "DataSource",
     "DataSourceDict",
     "DataSourceParam",
+    "DatePartition",
+    "DatePartitionDict",
+    "DatePartitionParam",
     "DeltaTableSource",
     "DeltaTableSourceDict",
     "DeltaTableSourceParam",
@@ -195,6 +198,11 @@ from databricks.bundles.features._models.data_source import (
     DataSource,
     DataSourceDict,
     DataSourceParam,
+)
+from databricks.bundles.features._models.date_partition import (
+    DatePartition,
+    DatePartitionDict,
+    DatePartitionParam,
 )
 from databricks.bundles.features._models.delta_table_source import (
     DeltaTableSource,

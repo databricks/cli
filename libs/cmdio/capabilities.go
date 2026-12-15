@@ -67,22 +67,13 @@ func (c Capabilities) SupportsPrompt() bool {
 }
 
 // SupportsColor returns true if the given writer supports colored output: it
-// is a terminal and withTerminalColor decided for color.
+// is a terminal and withTerminalColor decided for color. Where cmdIO writes to
+// its own streams through a wrapper (a buffered flusher) or a test pipe
+// standing in for a terminal, it combines termColor with the stream's TTY flag
+// instead (see colorEnabled and the stderr sites), since probing such a writer
+// would report no terminal.
 func (c Capabilities) SupportsColor(w io.Writer) bool {
 	return c.termColor && isTTY(w)
-}
-
-// SupportsStdoutColor returns true if stdout supports colored output.
-// Use this when emitting colored bytes to a writer that wraps stdout (e.g.
-// a buffered flusher) where SupportsColor's isTTY check would be misled.
-func (c Capabilities) SupportsStdoutColor() bool {
-	return c.termColor && c.stdoutIsTTY
-}
-
-// SupportsStderrColor is the stderr counterpart of SupportsStdoutColor.
-// Prompts use it; they render to stderr.
-func (c Capabilities) SupportsStderrColor() bool {
-	return c.termColor && c.stderrIsTTY
 }
 
 // SupportsPager returns true when we can drive an interactive pager.

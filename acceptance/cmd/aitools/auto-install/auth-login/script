@@ -1,9 +1,9 @@
 # `auth login` asks whether to install Databricks AI tools only in a terminal,
-# which acceptance tests do not have, and only when the command names no
-# profile; the unit tests in cmd/aitools and cmd/auth cover the question. These
-# cases show what a login without a terminal does on a machine where
+# and only when the command names no profile. The cases here run without one,
+# so they show what a login without a terminal does on a machine where
 # everything else would let it ask: the user never answered, Cursor's config
-# dir exists and the gate is on.
+# dir exists and the gate is on. The question on a terminal is asked by the
+# ptytest tapes in the typed-ahead/ directory beside this one.
 use_home home
 gate true
 # A fake browser that performs a GET on the authorization URL and follows the

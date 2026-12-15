@@ -94,8 +94,21 @@ func TestBuildResourceURL(t *testing.T) {
 	}{
 		{"simple path", "https://host.com", "jobs", "123", "", "https://host.com/jobs/123"},
 		{"path with workspace ID", "https://host.com", "jobs", "123", "456", "https://host.com/jobs/123?w=456"},
-		{"fragment pattern", "https://host.com", "notebooks", "12345", "", "https://host.com/#notebook/12345"},
-		{"fragment with workspace ID", "https://host.com", "notebooks", "12345", "789", "https://host.com/?w=789#notebook/12345"},
+		{
+			name:         "notebook path",
+			host:         "https://host.test",
+			resourceType: "notebooks",
+			id:           "12345",
+			expected:     "https://host.test/editor/notebooks/12345",
+		},
+		{
+			name:         "notebook path with workspace ID",
+			host:         "https://host.test/",
+			resourceType: "notebooks",
+			id:           "12345",
+			workspaceID:  "789",
+			expected:     "https://host.test/editor/notebooks/12345?w=789",
+		},
 		{"registered model normalizes dots", "https://host.com", "registered_models", "catalog.schema.model", "", "https://host.com/explore/data/models/catalog/schema/model"},
 	}
 
@@ -120,21 +133,70 @@ func TestResourceURL(t *testing.T) {
 		id           string
 		expected     string
 	}{
-		{"jobs", "jobs", "123", "https://host.com/jobs/123"},
-		{"experiments", "experiments", "exp-1", "https://host.com/ml/experiments/exp-1"},
-		{"dashboards", "dashboards", "d-1", "https://host.com/dashboardsv3/d-1/published"},
-		{"genie_spaces", "genie_spaces", "space-1", "https://host.com/genie/rooms/space-1"},
-		{"notebooks", "notebooks", "12345", "https://host.com/#notebook/12345"},
-		{"notebooks with path", "notebooks", "/Users/u/nb", "https://host.com/#notebook//Users/u/nb"},
-		{"registered_models normalizes dots", "registered_models", "cat.sch.model", "https://host.com/explore/data/models/cat/sch/model"},
-		{"sql_warehouses alias resolves to warehouses", "sql_warehouses", "wh-1", "https://host.com/sql/warehouses/wh-1"},
-		{"warehouses canonical still works", "warehouses", "wh-1", "https://host.com/sql/warehouses/wh-1"},
-		{"unknown returns empty", "nonexistent", "123", ""},
+		{
+			name:         "jobs",
+			resourceType: "jobs",
+			id:           "123",
+			expected:     "https://host.test/jobs/123",
+		},
+		{
+			name:         "experiments",
+			resourceType: "experiments",
+			id:           "exp-1",
+			expected:     "https://host.test/ml/experiments/exp-1",
+		},
+		{
+			name:         "dashboards",
+			resourceType: "dashboards",
+			id:           "d-1",
+			expected:     "https://host.test/dashboardsv3/d-1/published",
+		},
+		{
+			name:         "genie_spaces",
+			resourceType: "genie_spaces",
+			id:           "space-1",
+			expected:     "https://host.test/genie/rooms/space-1",
+		},
+		{
+			name:         "notebooks",
+			resourceType: "notebooks",
+			id:           "12345",
+			expected:     "https://host.test/editor/notebooks/12345",
+		},
+		{
+			name:         "notebook identifier is URL-escaped",
+			resourceType: "notebooks",
+			id:           "12?34#56",
+			expected:     "https://host.test/editor/notebooks/12%3F34%2356",
+		},
+		{
+			name:         "registered_models normalizes dots",
+			resourceType: "registered_models",
+			id:           "cat.sch.model",
+			expected:     "https://host.test/explore/data/models/cat/sch/model",
+		},
+		{
+			name:         "sql_warehouses alias resolves to warehouses",
+			resourceType: "sql_warehouses",
+			id:           "wh-1",
+			expected:     "https://host.test/sql/warehouses/wh-1",
+		},
+		{
+			name:         "warehouses canonical still works",
+			resourceType: "warehouses",
+			id:           "wh-1",
+			expected:     "https://host.test/sql/warehouses/wh-1",
+		},
+		{
+			name:         "unknown returns empty",
+			resourceType: "nonexistent",
+			id:           "123",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			base := url.URL{Scheme: "https", Host: "host.com"}
+			base := url.URL{Scheme: "https", Host: "host.test"}
 			got := ResourceURL(base, tt.resourceType, tt.id)
 			assert.Equal(t, tt.expected, got)
 		})

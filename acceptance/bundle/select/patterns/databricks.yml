@@ -1,0 +1,17 @@
+bundle:
+  name: select-patterns
+
+resources:
+  jobs:
+    etl_daily:
+      name: etl-daily
+    cleanup_etl:
+      name: cleanup-etl
+    report:
+      name: report
+
+  pipelines:
+    etl_raw:
+      name: etl-raw
+    ingest:
+      name: ingest

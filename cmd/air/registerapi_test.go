@@ -23,12 +23,19 @@ const (
 	conflictResponse       = "conflict"
 	serverErrorResponse    = "server error"
 	notFinalizableResponse = "not finalizable"
+	notImplementedResponse = "not implemented"
+	cutOffResponse         = "cut off"
+	forbiddenResponse      = "forbidden"
+	notFoundResponse       = "not found"
+	// hangingResponse is a listing that never answers.
+	hangingResponse = "hangs"
 )
 
 // fakeModelServing serves registerModelPackage with responses, the staging status
 // API with statuses, and finalizeModelPackage with finalizations, each in turn and
 // then repeating the last; statuses default to SUCCEEDED, and finalizations to the
-// finalized version. It records every request. Other paths are served by endpoints
+// finalized version. It records every request. A listing of the checkpoint's folder
+// gets sourceListing, by default one file. Other paths are served by endpoints
 // when set, else get an empty object (the SDK's config probe).
 type fakeModelServing struct {
 	t                *testing.T
@@ -40,6 +47,23 @@ type fakeModelServing struct {
 	statusRequests   []stagingStatusRequest
 	finalizeRequests []finalizeModelPackageRequest
 	endpoints        http.HandlerFunc
+	// sourceListing is the body of a listing of the checkpoint's folder, or one of
+	// the canned responses; sourceListings counts the listings.
+	sourceListing  string
+	sourceListings int
+}
+
+const (
+	sourceDirectoriesPath = "/api/2.0/fs/directories/Volumes/"
+	oneFileListing        = `{"contents": [{"path": "/Volumes/main/models/weights/qwen3_8b/config.json", "is_directory": false}]}`
+	emptyListing          = `{}`
+)
+
+// listings is how many times the checkpoint's folder was listed.
+func (f *fakeModelServing) listings() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sourceListings
 }
 
 func newFakeModelServing(t *testing.T, responses ...string) *fakeModelServing {
@@ -84,6 +108,22 @@ func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.respond(w, finalizations, len(f.finalizeRequests))
 	default:
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, sourceDirectoriesPath) {
+			f.mu.Lock()
+			f.sourceListings++
+			listing := f.sourceListing
+			f.mu.Unlock()
+			switch listing {
+			case "":
+				listing = oneFileListing
+			case hangingResponse:
+				// It ends when the client gives up on it.
+				<-r.Context().Done()
+				return
+			}
+			f.respond(w, []string{listing}, 1)
+			return
+		}
 		if f.endpoints != nil {
 			f.endpoints(w, r)
 			return
@@ -115,6 +155,20 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case notFinalizableResponse:
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error_code": "BAD_REQUEST", "message": "Version 3 of model main.models.qwen can't be finalized yet: the checkpoint's weights haven't been copied into it."}`))
+	case notImplementedResponse:
+		w.WriteHeader(http.StatusNotImplemented)
+		_, _ = w.Write([]byte(`{"error_code": "NOT_IMPLEMENTED", "message": "This API isn't available in this workspace."}`))
+	case notFoundResponse:
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error_code": "NOT_FOUND", "message": "The directory being accessed is not found."}`))
+	case forbiddenResponse:
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error_code": "PERMISSION_DENIED", "message": "User does not have READ VOLUME on the volume."}`))
+	case cutOffResponse:
+		// The server closes a connection whose handler wrote less than it declared,
+		// so the client's read of the body ends early.
+		w.Header().Set("Content-Length", "1000")
+		_, _ = w.Write([]byte(`{"model_id": "m-1"`))
 	default:
 		_, _ = w.Write([]byte(body))
 	}
@@ -407,6 +461,30 @@ func TestRegisterAndFinalizeRetriesTransientErrors(t *testing.T) {
 	assert.Len(t, fake.finalizeRequests, 2)
 }
 
+func TestRegisterAndFinalizeRetriesACutOffResponse(t *testing.T) {
+	fake := newFakeModelServing(t, cutOffResponse, stagingInProgress)
+	fake.statuses = []string{cutOffResponse, statusSucceeded}
+	fake.finalizations = []string{cutOffResponse, finalizedResponse}
+
+	resp, _, err := registerTestCheckpoint(t, fake, checkpointRequest())
+	require.NoError(t, err)
+	assert.True(t, resp.Ready)
+	assert.Len(t, fake.requests(), 2)
+	assert.Len(t, fake.statusRequests, 2)
+	assert.Len(t, fake.finalizeRequests, 2)
+}
+
+func TestRegisterAndFinalizeDoesNotRepeatAnUnimplementedRequest(t *testing.T) {
+	fake := newFakeModelServing(t, notImplementedResponse)
+
+	_, _, err := registerTestCheckpoint(t, fake, checkpointRequest())
+	assert.ErrorContains(t, err, "This API isn't available in this workspace.")
+	assert.Len(t, fake.requests(), 1)
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "NOT_IMPLEMENTED", code)
+	assert.False(t, retryable)
+}
+
 func TestRegisterAndFinalizeGivesUpOnPersistentErrors(t *testing.T) {
 	fake := newFakeModelServing(t, serverErrorResponse)
 
@@ -431,6 +509,35 @@ func TestRegisterAndFinalizeStopsWhenCanceled(t *testing.T) {
 	_, err := registerAndFinalize(ctx, newTestWorkspaceClient(t, srv.URL), checkpointRequest(), time.Hour, func(*registerModelPackageResponse) { cancel() })
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.Empty(t, fake.finalizeRequests)
+}
+
+func TestRegistrationRequestForCommandJSON(t *testing.T) {
+	cfg, err := loadRegisterConfigText(t, commandRegisterConfig)
+	require.NoError(t, err)
+	raw, err := json.Marshal(cfg.registrationRequest("k"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"model_source": "/Volumes/main/models/weights/qwen3_8b",
+		"uc_model": "main.models.qwen",
+		"idempotency_key": "k",
+		"engine": {
+			"environment": {"version": "6", "dependencies": ["einops==0.8.0"]},
+			"command": "python -m vllm.entrypoints.openai.api_server --model qwen3_8b --port 8080",
+			"task": "llm/v1/chat"
+		}
+	}`, string(raw))
+}
+
+func TestRegistrationRequestForDedicatedJSON(t *testing.T) {
+	cfg, err := loadRegisterConfigText(t, dedicatedRegisterConfig)
+	require.NoError(t, err)
+	raw, err := json.Marshal(cfg.registrationRequest("k"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"model_source": "/Volumes/main/models/weights/qwen3_8b",
+		"uc_model": "main.models.qwen",
+		"idempotency_key": "k"
+	}`, string(raw))
 }
 
 func TestRegisterModelPackageRequestJSON(t *testing.T) {

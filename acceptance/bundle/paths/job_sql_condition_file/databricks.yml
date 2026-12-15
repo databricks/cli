@@ -1,0 +1,5 @@
+bundle:
+  name: job_sql_condition_file
+
+include:
+  - resources/*.yml

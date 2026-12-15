@@ -1,7 +1,7 @@
 # The skills come from the shared release fixture, read from a local folder.
 export DATABRICKS_SKILLS_DIR=$TESTDIR/../release
 
-title "A skill with a supporting file: SKILL.md, then the file list"
+title "A skill with a supporting file: a count line, SKILL.md, then the file list"
 trace $CLI skills read guide-skill
 
 title "A file whose name starts with a hyphen: the printed command ends the flags and runs as printed"
@@ -25,3 +25,25 @@ musterr trace $CLI skills read no-such-skill
 
 title "A skill that needs a newer CLI: the warning goes to stderr, the skill to stdout"
 trace $CLI skills read future-skill > out.stdout.txt
+
+title "A file after the name, as <name> <path> or <name>/<path>, is printed as read-file prints it"
+trace $CLI skills read guide-skill references/guide.md
+trace $CLI skills read guide-skill/references/guide.md
+trace $CLI skills read guide-skill/-notes.md
+trace $CLI skills read guide-skill references/guide.md -o json
+
+title "A link to another skill works in both forms"
+trace $CLI skills read guide-skill ../demo-skill/SKILL.md
+trace $CLI skills read guide-skill/../demo-skill/SKILL.md
+
+title "A path that names no skill file is refused"
+musterr trace $CLI skills read guide-skill ../../RULES.md
+musterr trace $CLI skills read guide-skill/../../RULES.md
+
+title "Paths as skills link them: anchors, other skills, and a file name without its folder"
+trace $CLI skills read-file guide-skill 'references/guide.md#top' | head -n 1
+trace $CLI skills read-file guide-skill ../demo-skill/SKILL.md | head -n 1
+trace $CLI skills read-file guide-skill demo-skill/SKILL.md | head -n 1
+musterr trace $CLI skills read-file guide-skill guide.md
+musterr trace $CLI skills read-file guide-skill ../no-such-skill/SKILL.md
+musterr trace $CLI skills read-file guide-skill ../../etc/passwd

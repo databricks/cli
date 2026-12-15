@@ -235,6 +235,53 @@ func errorForInvalidSecretScopePermissions(ctx context.Context, b *bundle.Bundle
 	return diags
 }
 
+// errorForAppEnvWithoutSource errors for inline app env entries with neither value nor
+// value_from: the Deploy API rejects them without naming the entry. An empty value, for
+// example from a variable that resolves to "", is dropped by omitempty and ends up here.
+// A ${resources...} value that resolves to "" only after Initialize is not caught here.
+func errorForAppEnvWithoutSource(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
+	diags := diag.Diagnostics{}
+
+	_, err := dyn.MapByPattern(
+		b.Config.Value(),
+		dyn.NewPattern(dyn.Key("resources"), dyn.Key("apps"), dyn.AnyKey()),
+		func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			// config or config.env can be a reference (e.g. "${resources.apps.base.config}")
+			// that is resolved at deploy time; the referenced entries are checked where they
+			// are defined.
+			env, ok := v.Get("config").Get("env").AsSequence()
+			if !ok {
+				return v, nil
+			}
+			for i, e := range env {
+				// Same for a whole-entry reference (e.g. "${resources.apps.base.config.env[0]}").
+				if s, ok := e.AsString(); ok && dynvar.IsPureVariableReference(s) {
+					continue
+				}
+				if !isMissingOrEmptyString(e.Get("value")) || !isMissingOrEmptyString(e.Get("value_from")) {
+					continue
+				}
+				name, _ := e.Get("name").AsString()
+				diags = diags.Append(diag.Diagnostic{
+					Severity:  diag.Error,
+					Summary:   fmt.Sprintf("app environment variable %q must set value or value_from", name),
+					Detail:    "Set a non-empty value, or set value_from to reference an app resource. A value that resolves to an empty string is not supported",
+					Locations: e.Locations(),
+					Paths:     dyn.ToStructPaths(p.Append(dyn.Key("config"), dyn.Key("env"), dyn.Index(i))),
+				})
+			}
+			return v, nil
+		},
+	)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	sortDiagnostics(diags)
+
+	return diags
+}
+
 // isMissingOrEmptyString reports whether v is unset, null, or an empty string.
 func isMissingOrEmptyString(v dyn.Value) bool {
 	switch v.Kind() {
@@ -263,6 +310,7 @@ func (f *required) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	diags := errorForMissingFields(ctx, b)
 	diags = diags.Extend(errorForInvalidGrants(ctx, b))
 	diags = diags.Extend(errorForInvalidSecretScopePermissions(ctx, b))
+	diags = diags.Extend(errorForAppEnvWithoutSource(ctx, b))
 	if diags.HasError() {
 		return diags
 	}

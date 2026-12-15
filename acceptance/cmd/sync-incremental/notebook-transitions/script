@@ -1,11 +1,13 @@
 title "Python notebook is uploaded without its extension"
 echo "# Databricks notebook source" > src/foo.py
+set_mtime "2026-01-01 00:00:00.0" src/foo.py
 sync_once
 trace remote_tree
 trace snapshot_files
 
 title "Turn the notebook into a plain Python file"
 echo "# No longer a python notebook" > src/foo.py
+set_mtime "2026-01-01 00:01:00.0" src/foo.py
 sync_once
 trace remote_tree
 trace snapshot_files
@@ -18,12 +20,14 @@ trace snapshot_files
 
 title "Plain Python file"
 touch src/bar.py
+set_mtime "2026-01-01 00:02:00.0" src/bar.py
 sync_once
 trace remote_tree
 trace snapshot_files
 
 title "Turn the plain Python file into a notebook"
 echo "# Databricks notebook source" > src/bar.py
+set_mtime "2026-01-01 00:03:00.0" src/bar.py
 sync_once
 trace remote_tree
 trace snapshot_files
