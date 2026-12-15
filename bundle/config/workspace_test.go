@@ -291,15 +291,16 @@ func TestWorkspaceClientLeavesOutTheNoneWorkspaceIDHeader(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			setupWorkspaceTest(t)
-			t.Setenv("DATABRICKS_TOKEN", "token")
-
 			server := testserver.New(t)
 			var header []string
 			server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req testserver.Request) any {
 				header = req.Headers.Values("X-Databricks-Workspace-Id")
 				return map[string]any{"enrollments": map[string]bool{}}
 			})
+
+			// Cleared after the server listens: on Windows, opening the first socket needs SystemRoot.
+			setupWorkspaceTest(t)
+			t.Setenv("DATABRICKS_TOKEN", "token")
 
 			w := Workspace{Host: server.URL, WorkspaceID: tc.workspaceID}
 			client, err := w.Client(t.Context())
