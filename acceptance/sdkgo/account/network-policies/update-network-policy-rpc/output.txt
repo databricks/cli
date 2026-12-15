@@ -1,5 +1,5 @@
 
->>> [CLI] account network-policies update-network-policy-rpc policy-1 --network-policy-id policy-1 --json {"egress": {"network_access": {"restriction_mode": "FULL_ACCESS"}}}
+>>> [CLI] account network-policies update-network-policy-rpc policy-1 --network-policy-id policy-2 --json {"egress": {"network_access": {"restriction_mode": "FULL_ACCESS"}}}
 {
   "account_id": "abc-123",
   "egress": {
@@ -22,6 +22,6 @@
         "restriction_mode": "FULL_ACCESS"
       }
     },
-    "network_policy_id": "policy-1"
+    "network_policy_id": "policy-2"
   }
 }
