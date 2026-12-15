@@ -113,10 +113,10 @@ Exit code: [KILLED]
       },
       "enable_predictive_optimization": "INHERIT",
       "full_name": "main.test-schema-renamed-[UNIQUE_NAME]",
-      "metastore_id": "[UUID][1]",
+      "metastore_id": "[UUID][0]",
       "name": "test-schema-renamed-[UNIQUE_NAME]",
       "owner": "[USERNAME]",
-      "schema_id": "[UUID][2]",
+      "schema_id": "[UUID][1]",
       "updated_by": "[USERNAME]"
     },
     "changes": {
@@ -133,8 +133,8 @@ Exit code: [KILLED]
       "schema_id": {
         "action": "skip",
         "reason": "internal_id",
-        "old": "[UUID][2]",
-        "remote": "[UUID][2]"
+        "old": "[UUID][1]",
+        "remote": "[UUID][1]"
       }
     }
   }

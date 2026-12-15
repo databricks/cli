@@ -211,7 +211,7 @@
             "enable_predictive_optimization": "INHERIT",
             "force_destroy": true,
             "id": "main.schema_grants",
-            "metastore_id": "[UUID][2]",
+            "metastore_id": "[UUID][1]",
             "name": "schema_grants",
             "owner": "[USERNAME]",
             "properties": null,
@@ -220,7 +220,7 @@
                 "workspace_id": "[WORKSPACE_ID]"
               }
             ],
-            "schema_id": "[UUID][3]",
+            "schema_id": "[UUID][2]",
             "storage_root": null
           },
           "sensitive_attributes": [],
@@ -248,7 +248,7 @@
               }
             ],
             "schema_name": "schema_grants",
-            "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][2]/volumes/[UUID][4]",
+            "storage_location": "s3://[METASTORE_NAME]/metastore/[UUID][1]/volumes/[UUID][3]",
             "volume_path": "/Volumes/main/schema_grants/volume_name",
             "volume_type": "MANAGED"
           },

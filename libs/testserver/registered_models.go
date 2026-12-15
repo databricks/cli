@@ -44,7 +44,7 @@ func (s *FakeWorkspace) RegisteredModelsCreate(req Request) Response {
 		CreatedAt:       nowMilli(),
 		CreatedBy:       s.CurrentUser().UserName,
 		UpdatedBy:       s.CurrentUser().UserName,
-		MetastoreId:     nextUUID(),
+		MetastoreId:     TestMetastore.MetastoreId,
 		Owner:           s.CurrentUser().UserName,
 	}
 	registeredModel.UpdatedAt = registeredModel.CreatedAt
@@ -202,6 +202,8 @@ func (s *FakeWorkspace) RegisteredModelsCreateVersion(req Request) Response {
 		UpdatedBy:   s.CurrentUser().UserName,
 	}
 	version.UpdatedAt = version.CreatedAt
+	// UC roots the model at its schema's or catalog's storage root when one is set; like
+	// volumes, the fake models only the metastore root.
 	version.StorageLocation = fmt.Sprintf("s3://%s/metastore/%s/models/%s/versions/%s", testMetastoreName, TestMetastore.MetastoreId, versions.modelID, version.Id)
 	versions.versions = append(versions.versions, version)
 	s.RegisteredModelVersions[modelKey(request.Name)] = versions

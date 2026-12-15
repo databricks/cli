@@ -2,9 +2,7 @@
 >>> [CLI] model-versions delete main.default.mymodel 1
 
 >>> [CLI] model-versions list main.default.mymodel
-[
-  
-]
+[]
 
 === Recorded requests
 
