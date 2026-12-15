@@ -121,15 +121,33 @@ func TestJsonLoaderTrailingContent(t *testing.T) {
 }
 
 func TestJsonLoaderTrailingContentLocation(t *testing.T) {
-	for input, location := range map[string]string{
-		`{"a": 1}}`:                  "(inline):1:9",
-		`{"a": 1}   ]`:               "(inline):1:12",
-		"{\"a\": 1}\n\n  x":          "(inline):3:3",
-		"{\"a\": 1}\r\n} {\"b\": 2}": "(inline):2:1",
-		`{"a": 1} {"b": 2}`:          "(inline):1:10",
+	for _, tc := range []struct {
+		input    string
+		location string
+	}{
+		{
+			input:    `{"a": 1}}`,
+			location: "(inline):1:9",
+		},
+		{
+			input:    `{"a": 1}   ]`,
+			location: "(inline):1:12",
+		},
+		{
+			input:    "{\"a\": 1}\n\n  x",
+			location: "(inline):3:3",
+		},
+		{
+			input:    "{\"a\": 1}\r\n} {\"b\": 2}",
+			location: "(inline):2:1",
+		},
+		{
+			input:    `{"a": 1} {"b": 2}`,
+			location: "(inline):1:10",
+		},
 	} {
-		_, err := LoadJSON([]byte(input), "(inline)")
-		assert.EqualError(t, err, "error decoding JSON at "+location+": unexpected additional content", input)
+		_, err := LoadJSON([]byte(tc.input), "(inline)")
+		assert.EqualError(t, err, "error decoding JSON at "+tc.location+": unexpected additional content", tc.input)
 	}
 }
 

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -34,14 +33,12 @@ func LoadJSON(data []byte, source string) (dyn.Value, error) {
 		return dyn.InvalidValue, fmt.Errorf("error decoding JSON at %s: %w", errorLocation, err)
 	}
 
-	// Anything but whitespace after the top-level value is an error. Read the next token rather than
-	// calling decoder.More(), which reports false for a stray '}' or ']' and would drop what follows it.
+	// Anything but whitespace after the top-level value is an error. decoder.More() alone reports false
+	// for a stray '}' or ']' and would drop what follows it, so require the next token to be EOF.
+	// More() is still called for its side effect: it skips the whitespace, so the offset points at the content.
+	decoder.More()
 	errorOffset := decoder.InputOffset()
 	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-		// Point at the content itself, past the whitespace after the value.
-		for errorOffset < int64(len(data)) && strings.IndexByte(" \t\r\n", data[errorOffset]) >= 0 {
-			errorOffset++
-		}
 		errorLocation := offset.GetPosition(errorOffset)
 		return dyn.InvalidValue, fmt.Errorf("error decoding JSON at %s: unexpected additional content", errorLocation)
 	}
