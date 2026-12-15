@@ -20,6 +20,13 @@ func FromTyped(src any, ref dyn.Value) (dyn.Value, error) {
 	return fromTypedValue(reflect.ValueOf(src), ref, false)
 }
 
+// fromTypedValue converts srcv. With includeZero, zero values in the typed representation
+// resolve to the equivalent zero value in the dynamic representation; without it, they
+// resolve to [dyn.NilValue].
+//
+// This reconciles default values in Go being zero values with values being intentionally set
+// to their zero value. We capture zero values in the dynamic configuration if they are 1)
+// behind a pointer, 2) a map value, 3) a slice element, in the typed configuration.
 func fromTypedValue(srcv reflect.Value, ref dyn.Value, includeZero bool) (dyn.Value, error) {
 	// Unwrap interface values (e.g. map/struct fields of type any).
 	for srcv.Kind() == reflect.Interface {
@@ -134,10 +141,13 @@ func fromTypedStruct(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 				matchedRef++
 			}
 		}
-		if !ok && vIsZero && !f.forceEmpty && !isForced && (!f.isStruct || !f.hasDeepForceEmpty) {
+		// A zero field that is neither in the reference nor forced converts to nil, which the
+		// check below drops, so skip converting it. matchedRef relies on field keys being unique.
+		if !ok && vIsZero && !isForced {
 			continue
 		}
 
+		// Use nil reference if there is no reference for this key
 		refloc := pair.Key.Locations()
 		refv := pair.Value
 		if !ok {
@@ -183,7 +193,7 @@ func fromTypedStruct(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 	// Return the new mapping if:
 	// 1. The mapping has entries (i.e. the struct was not empty).
 	// 2. The reference is a map (i.e. the struct was and still is empty).
-	// 3. The "includeZeroValues" option is set (i.e. the struct is a non-nil pointer).
+	// 3. includeZero is set (i.e. the struct is a non-nil pointer).
 	if hasOut {
 		return dyn.V(out), nil
 	}
@@ -294,7 +304,7 @@ func fromTypedString(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 		return dyn.V(value), nil
 	case dyn.KindNil:
 		// This field is not set in the reference. We set it to nil if it's zero
-		// valued in the typed representation and the includeZeroValues option is not set.
+		// valued in the typed representation and includeZero is not set.
 		if src.IsZero() && !includeZero {
 			return dyn.NilValue, nil
 		}
@@ -316,7 +326,7 @@ func fromTypedBool(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Valu
 		return dyn.V(value), nil
 	case dyn.KindNil:
 		// This field is not set in the reference. We set it to nil if it's zero
-		// valued in the typed representation and the includeZeroValues option is not set.
+		// valued in the typed representation and includeZero is not set.
 		if src.IsZero() && !includeZero {
 			return dyn.NilValue, nil
 		}
@@ -343,7 +353,7 @@ func fromTypedInt(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Value
 		return dyn.V(value), nil
 	case dyn.KindNil:
 		// This field is not set in the reference. We set it to nil if it's zero
-		// valued in the typed representation and the includeZeroValues option is not set.
+		// valued in the typed representation and includeZero is not set.
 		if src.IsZero() && !includeZero {
 			return dyn.NilValue, nil
 		}
@@ -370,7 +380,7 @@ func fromTypedFloat(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Val
 		return dyn.V(value), nil
 	case dyn.KindNil:
 		// This field is not set in the reference. We set it to nil if it's zero
-		// valued in the typed representation and the includeZeroValues option is not set.
+		// valued in the typed representation and includeZero is not set.
 		if src.IsZero() && !includeZero {
 			return dyn.NilValue, nil
 		}

@@ -48,15 +48,10 @@ func NewMappingFromPairs(pairs []Pair) Mapping {
 }
 
 // NewMappingWithSize creates a new Mapping preallocated to the specified size.
+// The index is built once the mapping grows past smallMappingLimit, as with [NewMapping], so
+// equal mappings compare equal however they were built.
 func NewMappingWithSize(size int) Mapping {
-	var index map[string]int
-	if size > smallMappingLimit {
-		index = make(map[string]int, size)
-	}
-	return Mapping{
-		pairs: make([]Pair, 0, size),
-		index: index,
-	}
+	return Mapping{pairs: make([]Pair, 0, size)}
 }
 
 // newMappingFromGoMap creates a new Mapping from a Go map of string keys and dynamic values.

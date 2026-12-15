@@ -82,6 +82,15 @@ func toTypedStruct(dst reflect.Value, src dyn.Value, freshZero bool) error {
 
 		info := getStructInfo(dst.Type())
 
+		// A field written for the first time is still zero (dst was zeroed above, or is new),
+		// so converting into it can skip zeroing it again. A key that repeats in src writes the
+		// field again; that write must reset it, so the last pair wins as with a fresh value.
+		var writtenMask uint64
+		var written []bool
+		if len(info.ordered) > 64 {
+			written = make([]bool, len(info.ordered))
+		}
+
 		for _, pair := range src.MustMap().Pairs() {
 			pk := pair.Key
 			pv := pair.Value
@@ -95,6 +104,14 @@ func toTypedStruct(dst reflect.Value, src dyn.Value, freshZero bool) error {
 			}
 			fInfo := &info.ordered[ordIdx]
 			index := fInfo.index
+			var firstWrite bool
+			if written == nil {
+				firstWrite = writtenMask&(1<<ordIdx) == 0
+				writtenMask |= 1 << ordIdx
+			} else {
+				firstWrite = !written[ordIdx]
+				written[ordIdx] = true
+			}
 
 			var f reflect.Value
 			if len(index) == 1 {
@@ -103,7 +120,7 @@ func toTypedStruct(dst reflect.Value, src dyn.Value, freshZero bool) error {
 				f = getOrNewFieldByIndex(dst, index)
 			}
 
-			err := toTypedValue(f, pv, true)
+			err := toTypedValue(f, pv, firstWrite)
 			if err != nil {
 				return err
 			}

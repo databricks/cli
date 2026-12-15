@@ -10,13 +10,11 @@ import (
 )
 
 type orderedField struct {
-	key               string
-	index             []int
-	forceEmpty        bool
-	isStruct          bool
-	hasDeepForceEmpty bool
-	goName            string
-	fsfIndex          []int
+	key        string
+	index      []int
+	forceEmpty bool
+	goName     string
+	fsfIndex   []int
 }
 
 // structInfo holds the type information we need to efficiently
@@ -164,57 +162,16 @@ func buildStructInfo(typ reflect.Type) structInfo {
 	for i, name := range out.FieldNames {
 		out.orderByKey[name] = i
 		idx := out.Fields[name]
-		ft := typ.FieldByIndex(idx).Type
-		isStruct := ft.Kind() == reflect.Struct && !slices.Contains(sdkNativeTypes, ft)
-		var deepFE bool
-		if isStruct {
-			deepFE = structHasForceEmpty(ft, map[reflect.Type]bool{typ: true})
-		}
 		out.ordered[i] = orderedField{
-			key:               name,
-			index:             idx,
-			forceEmpty:        out.ForceEmpty[name],
-			isStruct:          isStruct,
-			hasDeepForceEmpty: deepFE,
-			goName:            out.GolangNames[name],
-			fsfIndex:          out.ForceSendFieldsIndex[name],
+			key:        name,
+			index:      idx,
+			forceEmpty: out.ForceEmpty[name],
+			goName:     out.GolangNames[name],
+			fsfIndex:   out.ForceSendFieldsIndex[name],
 		}
 	}
 
 	return out
-}
-
-func structHasForceEmpty(typ reflect.Type, seen map[reflect.Type]bool) bool {
-	if seen[typ] {
-		return false
-	}
-	seen[typ] = true
-	for sf := range typ.Fields() {
-		if sf.Anonymous {
-			ft := sf.Type
-			if ft.Kind() == reflect.Pointer {
-				ft = ft.Elem()
-			}
-			if ft.Kind() == reflect.Struct && structHasForceEmpty(ft, seen) {
-				return true
-			}
-			continue
-		}
-		jtag := structtag.JSONTag(sf.Tag.Get("json"))
-		name := jtag.Name()
-		if name == "" || name == "-" {
-			continue
-		}
-		if !jtag.OmitEmpty() && !jtag.OmitZero() {
-			return true
-		}
-		if sf.Type.Kind() == reflect.Struct && !slices.Contains(sdkNativeTypes, sf.Type) {
-			if structHasForceEmpty(sf.Type, seen) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 type FieldValue struct {
