@@ -71,6 +71,11 @@ Warning: unknown field: not_a_field
 >>> musterr [CLI] provider-listings update [UUID][0] --json {"listing": {"summary": {"name": "Daily Weather", "provider_id": "[UUID][1]", "listingType": "PERSONALIZED", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}}
 Error: Listing type cannot be changed after the listing is created
 
+=== a listing that doesn't exist
+
+>>> musterr [CLI] provider-listings update missing-listing --json {"listing": {"summary": {"name": "Daily Weather", "provider_id": "[UUID][1]", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "marketplace_share", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}}
+Error: Listing missing-listing is not found.
+
 === without --json
 
 >>> musterr [CLI] provider-listings update [UUID][0]

@@ -11,6 +11,9 @@ trace $CLI provider-listings update $ID --json '{"listing": {"summary": {"name":
 title "the listing type can't change"
 trace musterr $CLI provider-listings update $ID --json "$(listing_json 'Daily Weather' PUBLISHED PERSONALIZED)"
 
+title "a listing that doesn't exist"
+trace musterr $CLI provider-listings update missing-listing --json "$(listing_json 'Daily Weather' PUBLISHED)"
+
 title "without --json"
 trace musterr $CLI provider-listings update $ID
 
