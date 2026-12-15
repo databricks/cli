@@ -54,6 +54,44 @@ type ModularJSON struct {
 	// prompt lists names.
 	List   *ModularListJSON
 	Prompt *ModularPromptJSON
+
+	// Wait is how a command that waits for a state polls its object.
+	Wait *ModularWaitJSON
+}
+
+// ModularWaitJSON is how a modular constructor polls the object of its wait.
+type ModularWaitJSON struct {
+	// Poll is the method that gets the object, Request its request type, Object the
+	// object's type, and Bindings the fields of the request.
+	Poll     string
+	Request  string
+	Object   string
+	Bindings []ModularBindingJSON
+
+	// Success and Failure are the Go literals of the states that end the wait, or "" for
+	// none.
+	Success string
+	Failure string
+
+	// State and Message read the state and the status message of the object named r;
+	// Message is nil for an object without a status message.
+	State   ModularPathJSON
+	Message *ModularPathJSON
+}
+
+// ModularBindingJSON sets the poll's request field Field to the Go expression Value.
+type ModularBindingJSON struct {
+	Field string
+	Value string
+}
+
+// ModularPathJSON reads a string field of the object named r. While Head, the message at
+// the start of a longer path, is unset, the object holds no value, as the classic waiters
+// read it; Guards are the other pointers along the path, and Value is the string.
+type ModularPathJSON struct {
+	Head   string
+	Guards []string
+	Value  string
 }
 
 // ModularLiteralJSON is a string field of the request that the command sets to a
@@ -268,6 +306,9 @@ func newModularJSON(
 			mod.Prompt.New = clientConstructor(pr.Method, imports)
 		}
 	}
+	if w := plan.Wait; w != nil {
+		mod.Wait = waitJSON(w, mod.Req, imports)
+	}
 	return mod
 }
 
@@ -276,6 +317,75 @@ func newModularJSON(
 func clientConstructor(cm *climodMethod, imports *serviceImports) string {
 	pkg := strings.TrimPrefix(cm.Package, sdkGoImportPrefix)
 	return imports.alias(pkg) + "." + cm.Constructor
+}
+
+// waitJSON returns how the modular constructor polls the object of wait plan w, whose
+// command's request is the variable req.
+func waitJSON(w *WaitPlan, req string, imports *serviceImports) *ModularWaitJSON {
+	state := waitPathJSON(w.Status)
+	// While the message that holds the state is unset, the object has no state.
+	if state.Head != "" {
+		state.Guards = append([]string{state.Head}, state.Guards...)
+		state.Head = ""
+	}
+	wait := &ModularWaitJSON{
+		Poll:    w.Poll.Method,
+		Request: imports.qualify(w.Poll.Request),
+		Object:  imports.qualify(w.Object),
+		Success: stringsLiteral(w.Success),
+		Failure: stringsLiteral(w.Failure),
+		State:   state,
+	}
+	for _, b := range w.Bindings {
+		wait.Bindings = append(wait.Bindings, ModularBindingJSON{
+			Field: b.Poll.Go,
+			Value: req + "." + b.Request.Go,
+		})
+	}
+	if w.Message != nil {
+		message := waitPathJSON(w.Message)
+		wait.Message = &message
+	}
+	return wait
+}
+
+// waitPathJSON returns how the code reads the string at the end of path, climod's fields
+// from the object named r.
+func waitPathJSON(path []*sdkgo.Field) ModularPathJSON {
+	var p ModularPathJSON
+	expr := "r"
+	for i, f := range path {
+		expr += "." + f.Go
+		switch {
+		case !f.Pointer:
+			// A field held by value is always set.
+		case i == 0 && len(path) > 1:
+			p.Head = expr
+		default:
+			p.Guards = append(p.Guards, expr)
+		}
+	}
+	last := path[len(path)-1]
+	if last.Pointer {
+		expr = "*" + expr
+	}
+	p.Value = expr
+	if last.Enum != "" {
+		p.Value = "string(" + expr + ")"
+	}
+	return p
+}
+
+// stringsLiteral returns the Go literal of values, or "" for none.
+func stringsLiteral(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	quoted := make([]string, len(values))
+	for i, v := range values {
+		quoted[i] = strconv.Quote(v)
+	}
+	return "[]string{" + strings.Join(quoted, ", ") + "}"
 }
 
 func listJSON(cm *climodMethod, list ListPlan, imports *serviceImports) *ModularListJSON {
