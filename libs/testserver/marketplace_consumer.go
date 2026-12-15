@@ -326,6 +326,7 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("request parsing error: %s", err)}
 	}
 
+	consumer := s.MeUser(req.Token)
 	now := req.nowMilli()
 	personalizationRequest := marketplace.PersonalizationRequest{
 		Id:               nextUUID(),
@@ -340,27 +341,24 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 			FirstName: request.FirstName,
 			LastName:  request.LastName,
 			Company:   request.Company,
-			Email:     s.MeUser(req.Token).UserName,
+			Email:     consumer.UserName,
 		},
 		// The consumer's metastore, in the region of the metastore summary.
 		MetastoreId:    TestMetastore.MetastoreId,
-		ConsumerRegion: marketplace.RegionInfo{Region: "us-west-2"},
+		ConsumerRegion: marketplace.RegionInfo{Cloud: "aws", Region: "us-west-2"},
 		Status:         marketplace.PersonalizationRequestStatusNew,
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
 
 	defer s.LockUnlock()()
-	// A consumer makes at most one personalization request for a listing. The error's code
-	// and text are the fake's own, not checked against the real API.
-	if len(s.marketplacePersonalizationRequests(req, listing.id)) > 0 {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    "A personalization request for listing " + listing.id + " already exists.",
-			},
+	// A consumer has at most one personalization request for a listing.
+	if existing := s.marketplacePersonalizationRequests(req, listing.id); len(existing) > 0 {
+		message := fmt.Sprintf("User %s has an outstanding request with status %s for listing %s", consumer.Id, existing[0].Status, listing.id)
+		if existing[0].Status == marketplace.PersonalizationRequestStatusFulfilled {
+			message = fmt.Sprintf("User %s request for listing %s has already been fulfilled", consumer.Id, listing.id)
 		}
+		return marketplaceError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", message)
 	}
 	s.MarketplacePersonalizationRequests[personalizationRequest.Id] = personalizationRequest
 	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}

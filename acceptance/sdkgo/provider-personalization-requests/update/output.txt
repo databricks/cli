@@ -3,6 +3,7 @@
 {
   "request": {
     "consumer_region": {
+      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
@@ -45,6 +46,7 @@
 {
   "request": {
     "consumer_region": {
+      "cloud": "aws",
       "region": "us-west-2"
     },
     "contact_info": {
