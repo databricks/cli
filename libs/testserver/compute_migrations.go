@@ -108,14 +108,11 @@ func (s *FakeWorkspace) ComputeMigrationGet(id string) Response {
 func (s *FakeWorkspace) ComputeMigrationList(req Request) Response {
 	defer s.LockUnlock()()
 
-	query := req.URL.Query()
+	assetType := req.URL.Query().Get("asset_type")
 	var migrations []computemigrations.Migration
 	for _, id := range slices.Sorted(maps.Keys(s.ComputeMigrations)) {
 		migration := s.ComputeMigrations[id]
-		if assetType := query.Get("asset_type"); assetType != "" && string(migration.AssetType) != assetType {
-			continue
-		}
-		if states := query["states"]; len(states) > 0 && !slices.Contains(states, string(migration.State)) {
+		if assetType != "" && string(migration.AssetType) != assetType {
 			continue
 		}
 		migrations = append(migrations, migration)

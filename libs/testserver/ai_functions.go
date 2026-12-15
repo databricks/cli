@@ -75,6 +75,12 @@ func AiDecide(req Request) Response {
 	if err := json.Unmarshal(request.Questions, &questions); err != nil || len(questions) == 0 {
 		return aiFunctionsInvalidRequest("questions must be a nonempty JSON object")
 	}
+	// Check the questions in the order of the document, so the error of a request with more
+	// than one invalid question names the same one each time.
+	ids, err := jsonNames(request.Questions)
+	if err != nil {
+		return aiFunctionsInvalidRequest("questions must be a nonempty JSON object")
+	}
 	// Version 2.0 takes the state as an array of typed content objects; version 1.0 also
 	// takes a string or an object.
 	version := cmp.Or(valueOrZero(request.Options).Version, aiDecideDefaultVersion)
@@ -87,7 +93,8 @@ func AiDecide(req Request) Response {
 	}
 
 	answers := map[string]any{}
-	for id, question := range questions {
+	for _, id := range ids {
+		question := questions[id]
 		switch question.Type {
 		case "noul":
 			answers[id] = map[string]any{"type": "noul", "probability": 0}

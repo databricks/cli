@@ -79,6 +79,14 @@ func TestAiDecideRejectsAnUnknownQuestionType(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, response.StatusCode)
 }
 
+func TestAiDecideNamesTheFirstInvalidQuestionOfTheDocument(t *testing.T) {
+	for range 20 {
+		response := AiDecide(Request{Body: []byte(`{"state": "x", "questions": {"z": {"type": "guess"}, "a": {"type": "guess"}}}`)})
+		require.Equal(t, http.StatusBadRequest, response.StatusCode)
+		assert.Equal(t, "question z: type must be choice, noul or score", response.Body.(map[string]string)["message"])
+	}
+}
+
 func TestAiExtractFindsNoValue(t *testing.T) {
 	response := AiExtract(Request{Body: []byte(`{"content": "INV-42", "schema": {"total": {"type": "number"}, "vendor": {"type": "string"}}}`)})
 	require.Equal(t, 0, response.StatusCode)

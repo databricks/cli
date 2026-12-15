@@ -56,6 +56,9 @@ func (s *FakeWorkspace) CustomLlmUpdate(req Request, id string) Response {
 	if err := json.Unmarshal(req.Body, &request); err != nil {
 		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "Invalid request body: "+err.Error())
 	}
+	if request.UpdateMask == "" {
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "update_mask is required")
+	}
 
 	fields := map[string]json.RawMessage{}
 	for name := range strings.SplitSeq(request.UpdateMask, ",") {

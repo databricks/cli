@@ -12,6 +12,11 @@
   "optimization_state": "CREATED"
 }
 
+=== An update without update_mask
+
+>>> musterr [CLI] agent-bricks update-custom-llm [UUID] --json {"custom_llm": {"instructions": "Answer in one word."}}
+Error: update_mask is required
+
 === update-custom-llm takes its input only from --json
 
 >>> musterr [CLI] agent-bricks update-custom-llm [UUID]
@@ -32,5 +37,16 @@ Error: please provide command input in JSON format by specifying the --json flag
       "name": "ignored"
     },
     "update_mask": "instructions,guidelines"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/custom-llms/[UUID]",
+  "body": {
+    "custom_llm": {
+      "instructions": "Answer in one word.",
+      "name": ""
+    },
+    "update_mask": ""
   }
 }
