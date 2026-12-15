@@ -294,7 +294,7 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 	// replicas. Some workspaces also let it scale between none and all of them,
 	// which only the server knows, so a minimum of 0 is left for it to judge.
 	if pkg.command && serving.MinConcurrency != 0 && serving.MinConcurrency != serving.MaxConcurrency {
-		minReplicas := replicaCount(serving.MinConcurrency/concurrencyPerReplica, compute.GPU.MinReplicas == nil)
+		minReplicas := replicaCount(serving.MinConcurrency/concurrencyPerReplica, compute.GPU == nil || compute.GPU.MinReplicas == nil)
 		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, got %s and %d: %s is served by its command, which Model Serving runs on a fixed number of replicas. Set both to the count you want, or min_replicas to 0 where your workspace lets such an endpoint scale to zero", minReplicas, serving.MaxConcurrency/concurrencyPerReplica, described)
 	}
 	entity.Serving = serving
