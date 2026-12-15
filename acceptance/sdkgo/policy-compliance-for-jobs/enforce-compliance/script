@@ -1,34 +1,26 @@
-# create_git_job creates a job named $1 whose git source names the provider $2 and whose
-# cluster uses POLICY_ID, and prints its ID.
-create_git_job() {
-    $CLI jobs create --json '{"name": "'"$1"'", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "'"$2"'", "git_branch": "main"}, "job_clusters": [{"job_cluster_key": "main", "new_cluster": {"policy_id": "'"$POLICY_ID"'", "node_type_id": "i3.xlarge", "num_workers": 1}}], "tasks": [{"task_key": "main", "job_cluster_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}' | jq -r .job_id
-}
-
-# Both jobs get the policy's Spark version, which then changes, so neither complies.
-POLICY_ID=$($CLI cluster-policies create --name fixed-version --definition '{"spark_version": {"type": "fixed", "value": "15.4.x-scala2.12"}}' | jq -r .policy_id)
-LISTED=$(create_git_job listed gitHub)
-# The API takes the provider in any case, while the classic enum lists only gitHub.
-UNLISTED=$(create_git_job unlisted github)
-$CLI cluster-policies edit "$POLICY_ID" --name fixed-version --definition '{"spark_version": {"type": "fixed", "value": "16.4.x-scala2.12"}}'
+# job-a's git source names gitHub, which the classic enum lists. job-b's names github, which
+# the enum doesn't list and the API reference allows, since it calls git_provider case
+# insensitive.
+create_policy_jobs gitHub github
 add_repl "$POLICY_ID" POLICY_ID
-add_repl "$LISTED" LISTED_JOB_ID
-add_repl "$UNLISTED" UNLISTED_JOB_ID
-rm -f "$OUT_REQUESTS"
 
 title "preview the changes, with flags, for a git provider that the classic enum lists"
-trace $CLI policy-compliance-for-jobs enforce-compliance $LISTED --validate-only
+trace $CLI policy-compliance-for-jobs enforce-compliance $JOB_A --validate-only
 
 title "the job still doesn't comply"
-trace $CLI policy-compliance-for-jobs get-compliance $LISTED | gron.py | grep is_compliant
+trace $CLI policy-compliance-for-jobs get-compliance $JOB_A | gron.py | grep is_compliant
 
-title "enforce, with --json, for a git provider that the classic enum doesn't list"
-trace $CLI policy-compliance-for-jobs enforce-compliance --json '{"job_id": '$UNLISTED'}'
+title "enforce, with --json"
+trace $CLI policy-compliance-for-jobs enforce-compliance --json '{"job_id": '$JOB_A'}'
 
-title "a job that complies has no changes"
-trace $CLI policy-compliance-for-jobs enforce-compliance $UNLISTED
+title "the job complies"
+trace $CLI policy-compliance-for-jobs get-compliance $JOB_A | gron.py | grep is_compliant
+
+title "a job that complies has no changes, for a git provider that the classic enum doesn't list"
+trace $CLI policy-compliance-for-jobs enforce-compliance $JOB_B
 
 title "an unknown field in --json warns"
-trace $CLI policy-compliance-for-jobs enforce-compliance --json '{"job_id": '$LISTED', "validate_only": true, "not_a_field": true}'
+trace $CLI policy-compliance-for-jobs enforce-compliance --json '{"job_id": '$JOB_B', "validate_only": true, "not_a_field": true}'
 
 title "a job that doesn't exist"
 trace musterr $CLI policy-compliance-for-jobs enforce-compliance 1

@@ -154,7 +154,7 @@ func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.E
 			continue
 		}
 		patch := map[string]any{}
-		setPatch(patch, keys, element.Value)
+		setPatch(patch, keys, policyPatchValue(keys, element.Value))
 		raw, _ := json.Marshal(patch)
 		// Try the patch on an empty spec first: one that names no field of a cluster spec,
 		// such as cluster_type or cluster_log_conf.path, would still leave an empty object

@@ -14,14 +14,16 @@ import (
 // enforcementWorkspace holds job 1, whose job cluster and task clusters break policy p1's
 // fixed spark_version and custom tag, or leave the tag out, a fixed Spark conf whose key
 // holds dots, and fixed autoscale bounds, and whose existing cluster the API leaves alone.
-// The conf policy also fixes paths that name no key of a cluster spec, which change nothing,
+// The conf policy fixes its Spark conf and an environment variable as a JSON number and a
+// boolean, and also fixes paths that name no key of a cluster spec, which change nothing,
 // such as a log-delivery alias for a cluster without a log conf.
 func enforcementWorkspace() *FakeWorkspace {
 	workspace := policyWorkspace()
 	workspace.ClusterPolicies["conf"] = compute.Policy{
 		PolicyId: "conf",
 		Definition: `{
-			"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": "7"},
+			"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 7},
+			"spark_env_vars.DEBUG": {"type": "fixed", "value": true},
 			"cluster_type": {"type": "fixed", "value": "job"},
 			"cluster_log_conf.path": {"type": "fixed", "value": "dbfs:/logs"},
 			"init_scripts.0.volumes.destination": {"type": "fixed", "value": "/Volumes/a/b/c/init.sh"},
@@ -64,6 +66,7 @@ func TestJobsEnforcePolicyCompliance(t *testing.T) {
 		{Field: "tasks[own].new_cluster.custom_tags.Fixed", NewValue: "f"},
 		{Field: "tasks[own].new_cluster.spark_version", PreviousValue: "other", NewValue: "policy-version"},
 		{Field: "tasks[conf].new_cluster.spark_conf.spark.sql.shuffle.partitions", PreviousValue: "200", NewValue: "7"},
+		{Field: "tasks[conf].new_cluster.spark_env_vars.DEBUG", NewValue: "true"},
 		{Field: "tasks[sized].new_cluster.autoscale.max_workers", NewValue: "4"},
 		{Field: "tasks[sized].new_cluster.autoscale.min_workers", NewValue: "1"},
 	}
@@ -105,6 +108,7 @@ func TestJobsEnforcePolicyCompliance(t *testing.T) {
 			assert.Equal(t, "abc", body.Settings.Tasks[1].ExistingClusterId)
 			conf := body.Settings.Tasks[2].NewCluster
 			assert.Equal(t, map[string]string{"spark.sql.shuffle.partitions": "7"}, conf.SparkConf)
+			assert.Equal(t, map[string]string{"DEBUG": "true"}, conf.SparkEnvVars)
 			assert.Nil(t, conf.ClusterLogConf)
 			sized := body.Settings.Tasks[3].NewCluster
 			require.NotNil(t, sized.Autoscale)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/clusterpolicy"
@@ -238,7 +239,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
-		setPatch(patch, segments, value)
+		setPatch(patch, segments, policyPatchValue(segments, value))
 	}
 	if len(patch) == 0 {
 		return ""
@@ -323,6 +324,21 @@ func policyAttributeKeys(path string) []string {
 		}
 	}
 	return strings.Split(path, ".")
+}
+
+// policyPatchValue returns the value that a policy sets at keys. A map attribute holds
+// strings, so a JSON number or boolean goes in as its literal, which ValueEquals matches.
+func policyPatchValue(keys []string, value any) any {
+	if len(keys) != 2 || !slices.Contains(policyMapAttributes, keys[0]) {
+		return value
+	}
+	switch value := value.(type) {
+	case json.Number:
+		return value.String()
+	case bool:
+		return strconv.FormatBool(value)
+	}
+	return value
 }
 
 // lookup returns the value at the given key path in doc.

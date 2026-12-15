@@ -25,9 +25,10 @@ const testAutoscalePolicyDefinition = `{
 	"autoscale.min_workers": {"type": "fixed", "value": 1}
 }`
 
-// A policy path names a Spark conf key whole, though the key holds dots.
+// A policy path names a Spark conf key whole, though the key holds dots, and a JSON number
+// sets the conf's string.
 const testSparkConfPolicyDefinition = `{
-	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": "7"},
+	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 7},
 	"spark_version": {"type": "fixed", "value": "policy-version"}
 }`
 
