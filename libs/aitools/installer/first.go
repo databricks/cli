@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/databricks/cli/libs/aitools/agents"
@@ -36,6 +37,9 @@ type GlobalPlan struct {
 	// planning read records (see RecordedSkillsRelease), also for a first
 	// install that stopped partway; "" when there is none.
 	SkillsRelease string
+	// wasInstalling is set when the state planning read records a first
+	// install that had not finished (see consent.State.Installing).
+	wasInstalling bool
 }
 
 // PlanGlobal plans a first install for the agents whose config directory
@@ -72,7 +76,7 @@ func PlanGlobal(ctx context.Context, deps Deps, prior consent.State, plugins boo
 	if err != nil {
 		return GlobalPlan{}, err
 	}
-	p := GlobalPlan{Dir: global.Dir, SkillsRelease: global.SkillsRelease}
+	p := GlobalPlan{Dir: global.Dir, SkillsRelease: global.SkillsRelease, wasInstalling: prior.Installing}
 	if global.Installed != nil {
 		p.Installed = global.Installed
 		return p, nil
@@ -142,90 +146,112 @@ func (p GlobalPlan) NewAgents() []*agents.Agent {
 	return out
 }
 
-// Result is what an install did.
-type Result struct {
-	// Outcomes holds one entry per agent of the plan, and one per skills agent
-	// whose plugin could not be installed.
-	Outcomes []AgentOutcome
-	// Unfinished is set when the skills were refused after some agent got its
-	// tools: the install did not finish, and a later run finishes it.
-	Unfinished bool
+// FirstInstaller returns the Installer of the first install of p for caller:
+// the install after a yes at login, or the repair of the auto-updater. It
+// prints nothing, keeps the skills that the user placed or edited, and
+// records the install in progress until every planned agent got its tools
+// (see firstInstall).
+func (p GlobalPlan) FirstInstaller(caller Caller, deps Deps) Installer {
+	return Installer{
+		Caller: caller,
+		Plan:   p.Plan,
+		// A skill in an agent's own directory, named after a skill the
+		// install gives that agent, that is neither a link to nor a copy of
+		// the skill in the global directory was put there by the user or
+		// another tool, and the install would move it to a temporary
+		// directory. The unfinished-install marker does not make it ours: the
+		// user may have added it after the install stopped. A run that
+		// finishes an install that did not finish keeps the skills it wrote
+		// whose files the user modified since, and gives them as they are to
+		// an agent that did not get them.
+		Options: InstallOptions{
+			Scope:                ScopeGlobal,
+			KeepHandPlacedSkills: true,
+			KeepModified:         true,
+		},
+		Rerun: InstallInvocation{Scope: ScopeGlobal},
+		// The install is always quiet: after a command the user ran for
+		// something else it stays out of that command's output, and after a
+		// yes at login the login prints one line per agent in place of the
+		// installer's output.
+		Quiet: true,
+		Deps:  deps,
+		first: &firstInstall{dir: p.Dir, pluginAgents: p.PluginAgents, wasInstalling: p.wasInstalling},
+	}
 }
 
-// InstallFirst makes the first install of p, quietly, and logs its install
-// event. Callers (the auto-updater and the install after a yes at login)
-// record the install in progress first (see MarkInstalling).
+// firstInstall is the record of a first install of the global tools in
+// consent.State (Installing, PluginAgents, InstallStateDigest). Skills that an
+// unfinished install leaves have no install state, like the ones the user put
+// there, and install state it saved looks like any other: the record tells a
+// later run of the auto-updater that they are the install's own, so that the
+// run finishes the install instead of leaving the skills alone or updating
+// them.
+type firstInstall struct {
+	dir string
+	// pluginAgents are the agents that the install gives their plugin, or
+	// that it leaves for their plugin (see GlobalPlan.PluginAgents).
+	pluginAgents []string
+	// wasInstalling is set when an earlier first install had not finished.
+	wasInstalling bool
+}
+
+// start records the install in progress before it installs anything. An
+// install that cannot record itself installs nothing.
+func (f *firstInstall) start(ctx context.Context) error {
+	if err := markInstalling(ctx, f.pluginAgents); err != nil {
+		return fmt.Errorf("record the install in progress: %w", err)
+	}
+	return nil
+}
+
+// finish records whether the install that ended with err and outcomes is
+// done. One that did not finish stays in progress, with the digest of the
+// install state it saved, so that a later run finishes it: one that failed,
+// one that a refusal stopped after it or an earlier install left something
+// behind, and one whose skills were refused while some agent got its tools.
+// A refusal before anything was written leaves nothing to finish, and the
+// marker would make a later run take skills without install state in the
+// global directory for its own. A finished install is no longer in progress.
+// It settles no version: the auto-updater does that for its own runs.
 //
-// A refusal of the skills (see RefusedError) after some agent got its tools is
-// no error: the result is Unfinished.
-func (p GlobalPlan) InstallFirst(ctx context.Context, deps Deps) (Result, error) {
-	// A skill in an agent's own directory, named after a skill the install
-	// gives that agent, that is neither a link to nor a copy of the skill in
-	// the global directory was put there by the user or another tool, and the
-	// install would move it to a temporary directory. The unfinished-install
-	// marker does not make it ours: the user may have added it after the
-	// install stopped. A run that finishes an install that did not finish
-	// keeps the skills it wrote whose files the user modified since, and
-	// gives them as they are to an agent that did not get them.
-	//
-	// The installer saves the install state after each skill, so the digest of
-	// that state is saved after each save too: a run killed partway through
-	// leaves install state that a later run still finishes as a first install,
-	// instead of updating it. An update of a pinned release would find the
-	// release up to date and never install the skills not reached.
-	opts := InstallOptions{
-		Scope:                ScopeGlobal,
-		KeepHandPlacedSkills: true,
-		KeepModified:         true,
-		AfterSave:            func() { SaveInstallStateDigest(ctx, p.Dir) },
-	}
-	// On Unix a signal caught while an agent CLI runs ends the CLI before
-	// ExecutePlan returns (see process.BackgroundInGroup), so the caller never
-	// saves the digest of the install state the skills wrote. It is saved
-	// before the first agent CLI runs instead. Only the install after a yes at
-	// login runs agent CLIs (see PlanGlobal). The CLI then also ends before it
-	// reports the install: that event is lost. The install is recorded in
-	// progress already (see MarkInstalling), and the run that finishes it
-	// reports its own outcome.
-	beforePlugins := func() { SaveInstallStateDigest(ctx, p.Dir) }
-	// The install is always quiet: after a command the user ran for something
-	// else it stays out of that command's output, and after a yes at login the
-	// login prints one line per agent in place of the installer's output.
-	outcomes, err := ExecutePlan(ctx, deps, &GitHubManifestSource{}, p.Plan, opts, InstallInvocation{Scope: ScopeGlobal}, true, beforePlugins)
-	topErr := TopLevelFailure(err)
-	LogInstallEvent(ctx, p.Plan, InstallOpts{Scope: opts.Scope, Trigger: protos.AitoolsInstallTriggerAutoFirstRun}, ErrorCategory(topErr), outcomes)
-	if err != nil && topErr == nil {
-		// Reported per agent: take the category from the outcomes, as install does.
-		err = WithErrorCategory(err, FirstFailureCategory(outcomes))
-	}
-	// ExecutePlan installs the skills before the plugins, and the skills
-	// refusal does not stop the plugin installs: it is returned after them.
-	// So a refusal still reports the agents that got a plugin, and leaves the
-	// install unfinished for the skills agents. Without any such agent the
-	// caller reports it as kept.
-	if _, refused := errors.AsType[*RefusedError](err); refused && slices.ContainsFunc(outcomes, func(o AgentOutcome) bool { return o.Status == OutcomeInstalled }) {
+// It reports whether the install is left unfinished, and returns err, except
+// for a refusal of the skills after some agent got its tools, which is no
+// error: executePlan installs the skills before the plugins, and the skills
+// refusal does not stop the plugin installs, so the agents that got a plugin
+// are installed and the install is unfinished for the skills agents.
+func (f *firstInstall) finish(ctx context.Context, err error, outcomes []AgentOutcome) (unfinished bool, _ error) {
+	_, refused := errors.AsType[*RefusedError](err)
+	if refused && slices.ContainsFunc(outcomes, func(o AgentOutcome) bool { return o.Status == OutcomeInstalled }) {
 		log.Debugf(ctx, "auto-install: kept the skills: %v", err)
-		return Result{Outcomes: outcomes, Unfinished: true}, nil
+		saveInstallStateDigest(context.WithoutCancel(ctx), f.dir)
+		return true, nil
 	}
-	return Result{Outcomes: outcomes}, err
+	if err != nil && (!refused || f.wasInstalling || installStateSaved(f.dir)) {
+		saveInstallStateDigest(context.WithoutCancel(ctx), f.dir)
+		return true, err
+	}
+	if clearErr := clearInstalling(context.WithoutCancel(ctx)); clearErr != nil {
+		log.Debugf(ctx, "auto-install: could not save the state: %v", clearErr)
+	}
+	return false, err
 }
 
-// MarkInstalling sets consent.State.Installing before a first install starts,
+// markInstalling sets consent.State.Installing before a first install starts,
 // and consent.State.PluginAgents to pluginAgents: the agents that the install
 // after a yes at login gives their plugin, or that a run finishing it leaves
 // for it.
-func MarkInstalling(ctx context.Context, pluginAgents []string) error {
+func markInstalling(ctx context.Context, pluginAgents []string) error {
 	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.Installing = true
 		s.PluginAgents = pluginAgents
 	})
 }
 
-// ClearInstalling clears consent.State.Installing, consent.State.PluginAgents
-// and consent.State.InstallStateDigest once the install after a yes at login
-// finished, without settling a version: that install is no run of
-// auto-install.
-func ClearInstalling(ctx context.Context) error {
+// clearInstalling clears consent.State.Installing, consent.State.PluginAgents
+// and consent.State.InstallStateDigest once a first install finished, without
+// settling a version.
+func clearInstalling(ctx context.Context) error {
 	return consent.UpdateState(ctx, func(s *consent.State) {
 		s.Installing = false
 		s.PluginAgents = nil
@@ -293,19 +319,19 @@ func unfinishedFirstInstall(prior consent.State, existing *InstallState) (bool, 
 	return digest == prior.InstallStateDigest, nil
 }
 
-// InstallStateSaved reports whether the global directory has install state.
+// installStateSaved reports whether the global directory has install state.
 // State that cannot be read counts as saved: something wrote it.
-func InstallStateSaved(globalDir string) bool {
+func installStateSaved(globalDir string) bool {
 	existing, err := LoadState(globalDir)
 	return err != nil || existing != nil
 }
 
-// SaveInstallStateDigest records the digest of the install state that a first
+// saveInstallStateDigest records the digest of the install state that a first
 // install saved, before it runs an agent CLI or when it did not finish, so
 // that a later run can tell it from install state that anything else wrote.
 // Without the digest, a later run updates that state instead of finishing the
 // install.
-func SaveInstallStateDigest(ctx context.Context, globalDir string) {
+func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	existing, err := LoadState(globalDir)
 	if err == nil && existing == nil {
 		return
