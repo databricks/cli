@@ -32,11 +32,22 @@ const testSparkConfPolicyDefinition = `{
 	"spark_version": {"type": "fixed", "value": "policy-version"}
 }`
 
+// Besides spark_version, these paths name no key of a cluster spec: a wildcard, a field a
+// cluster spec doesn't have, an array index and a log-delivery alias.
+const testUnsettablePolicyDefinition = `{
+	"spark_version": {"type": "fixed", "value": "policy-version"},
+	"spark_conf.*": {"type": "fixed", "value": "any"},
+	"cluster_type": {"type": "fixed", "value": "job"},
+	"init_scripts.0.volumes.destination": {"type": "fixed", "value": "/Volumes/a/b/c/init.sh"},
+	"cluster_log_conf.path": {"type": "fixed", "value": "dbfs:/logs"}
+}`
+
 func policyWorkspace() *FakeWorkspace {
 	return &FakeWorkspace{ClusterPolicies: map[string]compute.Policy{
 		"p1":         {PolicyId: "p1", Definition: testPolicyDefinition},
 		"autoscale":  {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
 		"spark-conf": {PolicyId: "spark-conf", Definition: testSparkConfPolicyDefinition},
+		"unsettable": {PolicyId: "unsettable", Definition: testUnsettablePolicyDefinition},
 	}}
 }
 
@@ -82,6 +93,13 @@ func TestApplyClusterPolicy(t *testing.T) {
 			policyID:      "spark-conf",
 			spec:          compute.ClusterSpec{PolicyId: "spark-conf", SparkConf: map[string]string{"spark.speculation": "true"}},
 			want:          `{"policy_id":"spark-conf","spark_conf":{"spark.speculation":"true","spark.sql.shuffle.partitions":"7"},"spark_version":"policy-version"}`,
+			wantForceSend: []string{"SparkVersion"},
+		},
+		{
+			name:          "a path that names no key of a cluster spec leaves the spec alone",
+			policyID:      "unsettable",
+			spec:          compute.ClusterSpec{PolicyId: "unsettable"},
+			want:          `{"policy_id":"unsettable","spark_version":"policy-version"}`,
 			wantForceSend: []string{"SparkVersion"},
 		},
 		{

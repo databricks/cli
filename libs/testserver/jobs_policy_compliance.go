@@ -145,25 +145,20 @@ func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.E
 	for _, path := range slices.Sorted(maps.Keys(definition)) {
 		element := definition[path]
 		keys := policyAttributeKeys(path)
-		// A wildcard constrains the entries that spec has, so it names no key to set.
-		if element.Type != "fixed" || element.Value == nil || slices.Contains(keys, "*") {
+		if element.Type != "fixed" || element.Value == nil {
 			continue
 		}
 		previous, hadPrevious := lookup(before, keys)
 		if hadPrevious && clusterpolicy.ValueEquals(element.Value, previous) {
 			continue
 		}
-		patch := map[string]any{}
-		setPatch(patch, keys, policyPatchValue(keys, element.Value))
-		raw, _ := json.Marshal(patch)
-		// Try the patch on an empty spec first: one that names no field of a cluster spec,
-		// such as cluster_type or cluster_log_conf.path, would still leave an empty object
-		// behind, such as cluster_log_conf: {}.
-		var probe compute.ClusterSpec
-		_ = json.Unmarshal(raw, &probe)
-		if applied, ok := lookup(clusterSpecDocument(&probe), keys); !ok || !clusterpolicy.ValueEquals(element.Value, applied) {
+		value := policyPatchValue(keys, element.Value)
+		if !settablePolicyPath(keys, value) {
 			continue
 		}
+		patch := map[string]any{}
+		setPatch(patch, keys, value)
+		raw, _ := json.Marshal(patch)
 		// Unmarshal only the changed attribute onto spec, as applyClusterPolicy does, so the
 		// fields that spec leaves out stay out of its ForceSendFields.
 		_ = json.Unmarshal(raw, spec)

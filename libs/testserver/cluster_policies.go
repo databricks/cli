@@ -239,7 +239,11 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
-		setPatch(patch, segments, policyPatchValue(segments, value))
+		value = policyPatchValue(segments, value)
+		if !settablePolicyPath(segments, value) {
+			continue
+		}
+		setPatch(patch, segments, value)
 	}
 	if len(patch) == 0 {
 		return ""
@@ -339,6 +343,23 @@ func policyPatchValue(keys []string, value any) any {
 		return strconv.FormatBool(value)
 	}
 	return value
+}
+
+// settablePolicyPath reports whether value, set at keys, lands there in a cluster spec. A
+// wildcard such as spark_conf.* constrains entries rather than naming one, and a path that
+// names no field of a cluster spec, such as cluster_type, init_scripts.0 or the log-delivery
+// alias cluster_log_conf.path, would leave a stray entry or an empty object behind.
+func settablePolicyPath(keys []string, value any) bool {
+	if slices.Contains(keys, "*") {
+		return false
+	}
+	patch := map[string]any{}
+	setPatch(patch, keys, value)
+	raw, _ := json.Marshal(patch)
+	var probe compute.ClusterSpec
+	_ = json.Unmarshal(raw, &probe)
+	applied, ok := lookup(clusterSpecDocument(&probe), keys)
+	return ok && clusterpolicy.ValueEquals(value, applied)
 }
 
 // lookup returns the value at the given key path in doc.
