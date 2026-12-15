@@ -1,0 +1,12 @@
+title "Help"
+trace $CLI sandbox exec --help
+
+title "Usage errors exit 255 before the CLI contacts the workspace"
+musterr trace $CLI sandbox exec ls
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+musterr trace $CLI sandbox exec --timeout 5s -- ls
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+musterr trace $CLI sandbox exec --sync --detach -- ls
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+musterr trace $CLI sandbox exec --env NOVALUE -- ls
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

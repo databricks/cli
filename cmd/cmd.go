@@ -102,7 +102,7 @@ func sandboxSpec() root.CommandSpec {
 	spec.Build = func(ctx context.Context, cmd *cobra.Command) {
 		sandbox.Spec.Build(ctx, cmd)
 		deps := sandboxssh.CommandDependencies{ResolveName: sandbox.ResolveSSHName, Complete: sandbox.CompleteSandboxIDs}
-		cmd.AddCommand(sandboxssh.NewServerCommand(), sandboxssh.NewSSHCommand(deps), sandboxssh.NewSSHSetupCommand(deps))
+		cmd.AddCommand(sandboxssh.NewServerCommand(), sandboxssh.NewSSHCommand(deps), sandboxssh.NewSSHSetupCommand(deps), sandboxssh.NewExecCommand(deps))
 	}
 	return spec
 }

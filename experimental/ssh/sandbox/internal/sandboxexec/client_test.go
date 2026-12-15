@@ -75,7 +75,7 @@ func TestAuthenticatedStreamingExecutionAndTermination(t *testing.T) {
 			}
 			implementation.record(stream.Context(), request.GetCommandId())
 			if request.Envs["TZ"] != "UTC" {
-				return errors.New("expected UTC expiry interpretation")
+				return errors.New("expected the caller's environment")
 			}
 			if request.GetCmd() != "/remote/databricks" {
 				return errors.New("unexpected executable")
@@ -93,7 +93,7 @@ func TestAuthenticatedStreamingExecutionAndTermination(t *testing.T) {
 	}, implementation)
 	defer server.Stop()
 	client := newCommandTestClient(t, server)
-	stream, err := client.Execute(t.Context(), "command-id", "/remote/databricks", []string{"sandbox", "server"})
+	stream, err := client.Execute(t.Context(), "command-id", sandboxexec.Command{Executable: "/remote/databricks", Args: []string{"sandbox", "server"}, Envs: map[string]string{"TZ": "UTC"}})
 	require.NoError(t, err)
 	event, err := stream.Recv()
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestOutputReattachTiming(t *testing.T) {
 			client := newCommandTestClient(t, server)
 			ctx, cancel := context.WithTimeout(t.Context(), 70*time.Second)
 			defer cancel()
-			output, err := client.Follow(ctx, "command-id", "databricks", nil, 2*time.Minute)
+			output, err := client.Follow(ctx, "command-id", sandboxexec.Command{Executable: "databricks"}, 2*time.Minute)
 			require.NoError(t, err)
 			response, err := output.Recv()
 			require.NoError(t, err)
@@ -296,7 +296,7 @@ func TestOutputRecoversUnconfirmedExecution(t *testing.T) {
 				},
 			}, &commandService{})
 			client := newCommandTestClient(t, rpc)
-			output, err := client.Follow(t.Context(), "command-id", "python3", []string{"-c", "server"}, time.Minute)
+			output, err := client.Follow(t.Context(), "command-id", sandboxexec.Command{Executable: "python3", Args: []string{"-c", "server"}}, time.Minute)
 			require.NoError(t, err)
 			response, err := output.Recv()
 			require.NoError(t, err)

@@ -70,15 +70,23 @@ func New(w *databricks.WorkspaceClient, name string) (*Client, error) {
 
 func (c *Client) Close() error { return c.conn.Close() }
 
+// Command is a program to run in the sandbox. It runs without a shell, with Envs
+// merged over the sandbox's default environment.
+type Command struct {
+	Executable string
+	Args       []string
+	Envs       map[string]string
+}
+
 // Execute leaves the process running when its output stream is closed. Terminate
 // must be called separately to stop the process and its descendants.
-func (c *Client) Execute(ctx context.Context, commandID, executable string, args []string) (grpc.ServerStreamingClient[ExecuteCommandResponse], error) {
+func (c *Client) Execute(ctx context.Context, commandID string, command Command) (grpc.ServerStreamingClient[ExecuteCommandResponse], error) {
 	ctx = metadata.AppendToOutgoingContext(ctx, "x-databricks-sandbox-name", c.name)
 	stream, err := c.conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true}, servicePath+"ExecuteCommand")
 	if err != nil {
 		return nil, err
 	}
-	if err := stream.SendMsg(&ExecuteCommandRequest{Cmd: new(executable), Args: args, Envs: map[string]string{"TZ": "UTC"}, CommandId: new(commandID)}); err != nil {
+	if err := stream.SendMsg(&ExecuteCommandRequest{Cmd: new(command.Executable), Args: command.Args, Envs: command.Envs, CommandId: new(commandID)}); err != nil {
 		return nil, err
 	}
 	if err := stream.CloseSend(); err != nil {
@@ -110,30 +118,29 @@ func (c *Client) attach(ctx context.Context, commandID string, sequence int64) (
 
 // Output renews command-output streams without restarting the remote process.
 type Output struct {
-	client     *Client
-	ctx        context.Context
-	streamCtx  context.Context
-	cancel     context.CancelFunc
-	stream     grpc.ServerStreamingClient[ExecuteCommandResponse]
-	commandID  string
-	executable string
-	args       []string
-	received   bool
-	sequence   int64
-	lifetime   time.Duration
+	client    *Client
+	ctx       context.Context
+	streamCtx context.Context
+	cancel    context.CancelFunc
+	stream    grpc.ServerStreamingClient[ExecuteCommandResponse]
+	commandID string
+	command   Command
+	received  bool
+	sequence  int64
+	lifetime  time.Duration
 }
 
 // Follow reattaches from the last sequence number before the route expires.
 // Unconfirmed startup retries reuse commandID so the daemon rejects duplicates.
 // Cancel ctx to close the output stream.
-func (c *Client) Follow(ctx context.Context, commandID, executable string, args []string, lifetime time.Duration) (*Output, error) {
+func (c *Client) Follow(ctx context.Context, commandID string, command Command, lifetime time.Duration) (*Output, error) {
 	streamCtx, cancel := context.WithTimeout(ctx, lifetime)
-	stream, err := c.Execute(streamCtx, commandID, executable, args)
+	stream, err := c.Execute(streamCtx, commandID, command)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
-	return &Output{client: c, ctx: ctx, streamCtx: streamCtx, cancel: cancel, stream: stream, commandID: commandID, executable: executable, args: args, lifetime: lifetime}, nil
+	return &Output{client: c, ctx: ctx, streamCtx: streamCtx, cancel: cancel, stream: stream, commandID: commandID, command: command, lifetime: lifetime}, nil
 }
 
 func (o *Output) Recv() (*ExecuteCommandResponse, error) {
@@ -175,7 +182,7 @@ func (o *Output) reattach() (*ExecuteCommandResponse, error) {
 		// Heartbeats can be 30s apart, so allow the full recovery budget for a response.
 		stopRetry := context.AfterFunc(retryCtx, cancel)
 		if execute {
-			o.stream, err = o.client.Execute(o.streamCtx, o.commandID, o.executable, o.args)
+			o.stream, err = o.client.Execute(o.streamCtx, o.commandID, o.command)
 		} else {
 			o.stream, err = o.client.attach(o.streamCtx, o.commandID, o.sequence)
 		}

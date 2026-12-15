@@ -172,7 +172,12 @@ func connectProxyAttempt(ctx context.Context, w *databricks.WorkspaceClient, nam
 		cancelStartup(errors.New("timed out waiting for sandbox SSH server readiness"))
 	})
 	defer timer.Stop()
-	stream, err := commandClient.Follow(commandCtx, commandID, "python3", []string{"-c", serverLockScript, setup.SessionDir, binary, "sandbox", "server", "--sshd-config", setup.Config, "--sshd", setup.SSHD, "--port", "0", "--log-level", "info", "--log-file", path.Join(setup.SessionDir, "server.log")}, 25*time.Minute)
+	stream, err := commandClient.Follow(commandCtx, commandID, sandboxexec.Command{
+		Executable: "python3",
+		Args:       []string{"-c", serverLockScript, setup.SessionDir, binary, "sandbox", "server", "--sshd-config", setup.Config, "--sshd", setup.SSHD, "--port", "0", "--log-level", "info", "--log-file", path.Join(setup.SessionDir, "server.log")},
+		// sshd reads the authorized_keys expiry-time that setup.py writes in UTC.
+		Envs: map[string]string{"TZ": "UTC"},
+	}, 25*time.Minute)
 	if err != nil {
 		return fmt.Errorf("start sandbox SSH server: %w", err)
 	}

@@ -1,0 +1,338 @@
+package sandbox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec"
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/common/types/duration"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
+	"github.com/google/uuid"
+	"github.com/spf13/cobra"
+)
+
+// execCLIErrorStatus is the exit status for failures of the CLI itself, as
+// opposed to the remote command's own exit status. It matches OpenSSH.
+const execCLIErrorStatus = 255
+
+// execOutputLifetime renews the command-output stream before its route limit,
+// like the SSH server's stream.
+const execOutputLifetime = 25 * time.Minute
+
+type execOptions struct {
+	command sandboxexec.Command
+	sync    bool
+	detach  bool
+	timeout time.Duration
+	json    bool
+}
+
+// execResult is the JSON form of a command execution.
+type execResult struct {
+	CommandID string `json:"command_id"`
+	Status    string `json:"status,omitempty"`
+	ExitCode  *int   `json:"exit_code,omitempty"`
+	Stdout    string `json:"stdout,omitempty"`
+	Stderr    string `json:"stderr,omitempty"`
+}
+
+// NewExecCommand runs a command in a sandbox through the public command-execution API.
+func NewExecCommand(deps CommandDependencies) *cobra.Command {
+	return newExecCommand(deps, root.MustWorkspaceClient)
+}
+
+// newExecCommand validates arguments before authenticate, so tests can supply
+// the workspace client while still exercising validation.
+func newExecCommand(deps CommandDependencies, authenticate func(*cobra.Command, []string) error) *cobra.Command {
+	var envs []string
+	var requested string
+	var options execOptions
+	cmd := &cobra.Command{
+		Use:   "exec [sandbox-id] [flags] -- <command> [args...]",
+		Short: "Run a command in a Sandbox environment",
+		Long: `Run a command in your default or a named sandbox and wait for it to exit.
+
+The command runs without a shell; use "-- /bin/sh -c '...'" for shell syntax.
+Its output is streamed as it is written. A stopped sandbox is started first.
+Standard input is not forwarded.
+
+The CLI exits with the command's exit status. Failures of the CLI itself,
+including a command that times out or fails to start, exit with status 255.
+
+With --sync the command runs through the unary API and its output is returned
+when it exits; --timeout bounds how long it may run. With --detach the CLI
+prints the command ID once the command starts and leaves it running.
+Interrupting a streaming command stops it in the sandbox.
+
+With -o json the CLI prints one object with the command ID, status, exit code
+and captured output instead of streaming.
+
+Examples:
+  databricks sandbox exec -- uname -a
+  databricks sandbox exec happy-panda-1234 -- /bin/sh -c 'echo $HOME'
+  databricks sandbox exec happy-panda-1234 --env DEBUG=1 -- python3 train.py
+  databricks sandbox exec happy-panda-1234 --sync --timeout 30s -- ls /tmp
+  databricks sandbox exec happy-panda-1234 --detach -- python3 -m http.server 10080`,
+		Args:              cobra.ArbitraryArgs,
+		ValidArgsFunction: deps.Complete,
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			if requested, err = parseExecArgs(cmd, args, &options); err != nil {
+				return execCLIError(err)
+			}
+			if options.command.Envs, err = parseExecEnvs(envs); err != nil {
+				return execCLIError(err)
+			}
+			if err := validateExecOptions(cmd, options); err != nil {
+				return execCLIError(err)
+			}
+			options.json = root.OutputType(cmd) == flags.OutputJSON
+			return execCLIError(authenticate(cmd, args))
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runExec(cmd, deps, requested, options)
+		},
+	}
+	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return execCLIError(err) })
+	cmd.Flags().StringArrayVar(&envs, "env", nil, "Set an environment variable as KEY=VALUE (repeatable)")
+	cmd.Flags().BoolVar(&options.sync, "sync", false, "Run through the unary API and return the output when the command exits")
+	cmd.Flags().DurationVar(&options.timeout, "timeout", 0, "Maximum time the command may run; requires --sync")
+	cmd.Flags().BoolVar(&options.detach, "detach", false, "Print the command ID once the command starts and leave it running")
+	return cmd
+}
+
+func parseExecArgs(cmd *cobra.Command, args []string, options *execOptions) (string, error) {
+	dash := cmd.ArgsLenAtDash()
+	if dash == -1 {
+		return "", errors.New("separate the command from the sandbox with --, for example: databricks sandbox exec -- uname -a")
+	}
+	if dash > 1 {
+		return "", errors.New("specify at most one sandbox before --")
+	}
+	if dash == len(args) {
+		return "", errors.New("specify a command after --")
+	}
+	options.command.Executable = args[dash]
+	options.command.Args = args[dash+1:]
+	if dash == 1 {
+		return args[0], nil
+	}
+	return "", nil
+}
+
+func parseExecEnvs(envs []string) (map[string]string, error) {
+	if len(envs) == 0 {
+		return nil, nil
+	}
+	result := make(map[string]string, len(envs))
+	for _, env := range envs {
+		key, value, ok := strings.Cut(env, "=")
+		if !ok || key == "" {
+			return nil, fmt.Errorf("--env %q must have the form KEY=VALUE", env)
+		}
+		result[key] = value
+	}
+	return result, nil
+}
+
+func validateExecOptions(cmd *cobra.Command, options execOptions) error {
+	if cmd.Flags().Changed("timeout") {
+		if !options.sync {
+			return errors.New("--timeout requires --sync")
+		}
+		if options.timeout <= 0 {
+			return errors.New("--timeout must be positive")
+		}
+	}
+	if options.sync && options.detach {
+		return errors.New("--sync and --detach cannot be used together")
+	}
+	return nil
+}
+
+func runExec(cmd *cobra.Command, deps CommandDependencies, requested string, options execOptions) error {
+	ctx := cmd.Context()
+	w := cmdctx.WorkspaceClient(ctx)
+	name, err := deps.ResolveName(ctx, w, requested)
+	if err != nil {
+		return execCLIError(err)
+	}
+	// The gateway starts a stopped sandbox too, but the unary route's budget
+	// is shorter than a cold start.
+	if err := WaitForRunning(ctx, w, name); err != nil {
+		return execCLIError(err)
+	}
+	if options.sync {
+		return execSync(ctx, w, name, options, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	}
+	return execStream(ctx, w, name, options, cmd.OutOrStdout(), cmd.ErrOrStderr())
+}
+
+func execSync(ctx context.Context, w *databricks.WorkspaceClient, name string, options execOptions, stdout, stderr io.Writer) error {
+	request := sdk.ExecuteCommandSyncRequest{
+		Name: name,
+		Cmd:  options.command.Executable,
+		Args: options.command.Args,
+		Envs: options.command.Envs,
+	}
+	if options.timeout > 0 {
+		request.ExecutionTimeout = duration.New(options.timeout)
+	}
+	response, err := w.Sandbox.ExecuteCommandSync(ctx, request)
+	if err != nil {
+		return execCLIError(err)
+	}
+	completed := response.Status == sdk.ExecuteCommandStatusExecuteCommandStatusCompleted
+	if options.json {
+		result := execResult{CommandID: response.CommandId, Status: string(response.Status), Stdout: response.Stdout, Stderr: response.Stderr}
+		if completed {
+			result.ExitCode = &response.ExitCode
+		}
+		if err := writeExecJSON(stdout, result); err != nil {
+			return execCLIError(err)
+		}
+	} else {
+		if _, err := io.WriteString(stdout, response.Stdout); err != nil {
+			return execCLIError(err)
+		}
+		if _, err := io.WriteString(stderr, response.Stderr); err != nil {
+			return execCLIError(err)
+		}
+	}
+	switch response.Status {
+	case sdk.ExecuteCommandStatusExecuteCommandStatusCompleted:
+		return remoteExitStatus(response.ExitCode)
+	case sdk.ExecuteCommandStatusExecuteCommandStatusTimedOut:
+		return execCLIError(fmt.Errorf("command %s timed out", response.CommandId))
+	default:
+		return execCLIError(fmt.Errorf("command %s did not complete: %s", response.CommandId, response.Status))
+	}
+}
+
+func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string, options execOptions, stdout, stderr io.Writer) error {
+	client, err := sandboxexec.New(w, name)
+	if err != nil {
+		return execCLIError(err)
+	}
+	defer client.Close()
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	commandID := uuid.New().String()
+	output, err := client.Follow(ctx, commandID, options.command, execOutputLifetime)
+	if err != nil {
+		return execCLIError(fmt.Errorf("start command: %w", err))
+	}
+	result := execResult{CommandID: commandID}
+	commandStdout, commandStderr := stdout, stderr
+	var capturedStdout, capturedStderr strings.Builder
+	if options.json {
+		commandStdout, commandStderr = &capturedStdout, &capturedStderr
+	}
+	exitCode, err := followCommand(output, options.detach, commandStdout, commandStderr)
+	if err != nil {
+		// An interrupt or a lost output stream must not leave the command running.
+		terminateCommand(ctx, client, commandID)
+		return execCLIError(err)
+	}
+	if options.detach {
+		if options.json {
+			return execCLIError(writeExecJSON(stdout, result))
+		}
+		_, err := fmt.Fprintln(stdout, commandID)
+		return execCLIError(err)
+	}
+	if options.json {
+		result.Status = string(sdk.ExecuteCommandStatusExecuteCommandStatusCompleted)
+		result.ExitCode = &exitCode
+		result.Stdout, result.Stderr = capturedStdout.String(), capturedStderr.String()
+		if err := writeExecJSON(stdout, result); err != nil {
+			return execCLIError(err)
+		}
+	}
+	return remoteExitStatus(exitCode)
+}
+
+// followCommand copies the command's output until it exits and returns its exit
+// status. With detach it returns once the command has started.
+func followCommand(output interface {
+	Recv() (*sandboxexec.ExecuteCommandResponse, error)
+}, detach bool, stdout, stderr io.Writer,
+) (int, error) {
+	for {
+		response, err := output.Recv()
+		if errors.Is(err, io.EOF) {
+			return 0, errors.New("command output ended before the command exited")
+		}
+		if err != nil {
+			return 0, fmt.Errorf("read command output: %w", err)
+		}
+		switch event := response.GetProcessEvent().GetEvent().(type) {
+		case *sandboxexec.ProcessEvent_Start:
+			if detach {
+				return 0, nil
+			}
+		case *sandboxexec.ProcessEvent_Data:
+			if err := writeCommandData(event.Data, stdout, stderr); err != nil {
+				return 0, err
+			}
+		case *sandboxexec.ProcessEvent_End:
+			return int(event.End.GetExitCode()), nil
+		}
+	}
+}
+
+func writeCommandData(data *sandboxexec.DataEvent, stdout, stderr io.Writer) error {
+	var err error
+	switch output := data.GetOutput().(type) {
+	case *sandboxexec.DataEvent_Stdout:
+		_, err = stdout.Write(output.Stdout)
+	case *sandboxexec.DataEvent_Stderr:
+		_, err = stderr.Write(output.Stderr)
+	case *sandboxexec.DataEvent_Pty:
+		_, err = stdout.Write(output.Pty)
+	}
+	return err
+}
+
+func terminateCommand(ctx context.Context, client *sandboxexec.Client, commandID string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err := client.Terminate(cleanupCtx, commandID); err != nil {
+		log.Warnf(ctx, "Could not stop command %s in the sandbox: %v", commandID, err)
+	}
+}
+
+func writeExecJSON(w io.Writer, result execResult) error {
+	encoder := json.NewEncoder(w)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(result)
+}
+
+// remoteExitStatus exits with the command's status without printing an error:
+// the command already wrote its own diagnostics.
+func remoteExitStatus(code int) error {
+	if code == 0 {
+		return nil
+	}
+	return errors.Join(root.ErrAlreadyPrinted, &root.ExitStatusError{Status: code, Err: fmt.Errorf("command exited with status %d", code)})
+}
+
+func execCLIError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &root.ExitStatusError{Status: execCLIErrorStatus, Err: err}
+}

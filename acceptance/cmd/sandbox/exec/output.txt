@@ -1,0 +1,65 @@
+
+=== Help
+
+>>> [CLI] sandbox exec --help
+Run a command in your default or a named sandbox and wait for it to exit.
+
+The command runs without a shell; use "-- /bin/sh -c '...'" for shell syntax.
+Its output is streamed as it is written. A stopped sandbox is started first.
+Standard input is not forwarded.
+
+The CLI exits with the command's exit status. Failures of the CLI itself,
+including a command that times out or fails to start, exit with status 255.
+
+With --sync the command runs through the unary API and its output is returned
+when it exits; --timeout bounds how long it may run. With --detach the CLI
+prints the command ID once the command starts and leaves it running.
+Interrupting a streaming command stops it in the sandbox.
+
+With -o json the CLI prints one object with the command ID, status, exit code
+and captured output instead of streaming.
+
+Examples:
+  databricks sandbox exec -- uname -a
+  databricks sandbox exec happy-panda-1234 -- /bin/sh -c 'echo $HOME'
+  databricks sandbox exec happy-panda-1234 --env DEBUG=1 -- python3 train.py
+  databricks sandbox exec happy-panda-1234 --sync --timeout 30s -- ls /tmp
+  databricks sandbox exec happy-panda-1234 --detach -- python3 -m http.server 10080
+
+Usage:
+  databricks sandbox exec [sandbox-id] [flags] -- <command> [args...]
+
+Flags:
+      --detach[=true|false]   Print the command ID once the command starts and leave it running
+      --env stringArray       Set an environment variable as KEY=VALUE (repeatable)
+  -h, --help[=true|false]     help for exec
+      --sync[=true|false]     Run through the unary API and return the output when the command exits
+      --timeout duration      Maximum time the command may run; requires --sync
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+=== Usage errors exit 255 before the CLI contacts the workspace
+
+>>> [CLI] sandbox exec ls
+Error: separate the command from the sandbox with --, for example: databricks sandbox exec -- uname -a
+
+Exit code: 255
+
+>>> [CLI] sandbox exec --timeout 5s -- ls
+Error: --timeout requires --sync
+
+Exit code: 255
+
+>>> [CLI] sandbox exec --sync --detach -- ls
+Error: --sync and --detach cannot be used together
+
+Exit code: 255
+
+>>> [CLI] sandbox exec --env NOVALUE -- ls
+Error: --env "NOVALUE" must have the form KEY=VALUE
+
+Exit code: 255

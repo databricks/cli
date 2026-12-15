@@ -62,6 +62,7 @@ Available Commands:
   create      Create a new Sandbox environment
   default     Set the default Sandbox for SSH
   delete      Delete a Sandbox environment
+  exec        Run a command in a Sandbox environment
   forward     Forward local ports to apps in a Sandbox environment
   fs          Filesystem related commands
   list        List your Sandbox environments
@@ -186,6 +187,7 @@ config	Configure a Sandbox's name and auto-stop policy
 create	Create a new Sandbox environment
 default	Set the default Sandbox for SSH
 delete	Delete a Sandbox environment
+exec	Run a command in a Sandbox environment
 forward	Forward local ports to apps in a Sandbox environment
 fs	Filesystem related commands
 list	List your Sandbox environments
