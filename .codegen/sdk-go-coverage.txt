@@ -699,8 +699,8 @@ genie-migrate review-project-files: modular
 genie-migrate unreview-project-files: modular
 genie-migrate update: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 git-credentials create: modular
-git-credentials delete: classic-only: the CredentialInfoGitProviderToCredentialIdMap prompt's name and id aren't string fields of sdk-go's gitcredentials/v1.Credential
-git-credentials get: classic-only: the CredentialInfoGitProviderToCredentialIdMap prompt's name and id aren't string fields of sdk-go's gitcredentials/v1.Credential
+git-credentials delete: modular
+git-credentials get: modular
 git-credentials list: modular
 git-credentials update: modular
 global-init-scripts create: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
@@ -741,14 +741,14 @@ ip-access-lists update: modular
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs create: modular
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs delete-run: modular
+jobs delete: modular
+jobs export-run: modular
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs get: modular
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
@@ -757,7 +757,7 @@ jobs run-now: classic-only: polled object field iterations isn't in sdk-go's job
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
 jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs update: modular
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -1352,14 +1352,14 @@ warehouses start: classic-only: cli.json gives no failure states or poll binding
 warehouses stop: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses update-default-warehouse-override: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
-workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace delete: modular
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
 workspace get-permission-levels: modular
 workspace get-permissions: modular
 workspace get-status: modular
 workspace import: classic-only: the override hook in overrides.go has no modular counterpart
 workspace list: classic-only: the override hook in overrides.go has no modular counterpart
-workspace mkdirs: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
+workspace mkdirs: modular
 workspace set-permissions: modular
 workspace update-permissions: modular
 workspace-bindings get-bindings: modular

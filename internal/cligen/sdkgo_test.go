@@ -438,41 +438,107 @@ func TestPlanReadsANestedPromptField(t *testing.T) {
 	assert.Equal(t, "Id", plan.Prompt.ID.GoPath())
 }
 
-func TestPlanNeedsStringPromptFields(t *testing.T) {
-	settings := func(p *modularPlanner) *sdkgo.Field {
-		return p.climod.Schemas["widgets/v1.Widget"].Fields["settings"]
-	}
+// widgetField returns the field of sdk-go's widget that has the JSON name name.
+func widgetField(p *modularPlanner, name string) *sdkgo.Field {
+	return p.climod.Schemas["widgets/v1.Widget"].Fields[name]
+}
+
+// int64WidgetID makes sdk-go hold the id of its widget in an int64, as a job holds its
+// job_id.
+func int64WidgetID(p *modularPlanner) {
+	id := widgetField(p, "id")
+	id.Type = sdkgo.JSONTypeInteger
+	id.Int64 = true
+}
+
+func TestPlanTakesAnInt64PromptID(t *testing.T) {
+	p := testPlanner()
+	int64WidgetID(p)
+	get := getWidget()
+	s := testService(listWidgets(), get)
+	nestWidgetName(p, s)
+
+	plan, reason := p.plan(s, get)
+	require.Empty(t, reason)
+	require.NotNil(t, plan.Prompt)
+	assert.Equal(t, "Settings.Name", plan.Prompt.Name.GoPath())
+	assert.Equal(t, FieldPath{widgetField(p, "id")}, plan.Prompt.ID)
+}
+
+func TestPlanNeedsPromptFieldsItCanRead(t *testing.T) {
+	const (
+		nameReason = "the WidgetNameToIdMap prompt's name isn't a string field " +
+			"of sdk-go's widgets/v1.Widget"
+		idReason = "the WidgetNameToIdMap prompt's id isn't a string or int64 field " +
+			"of sdk-go's widgets/v1.Widget"
+	)
 	testCases := []struct {
 		name   string
 		change func(*modularPlanner, *ServiceJSON)
+		reason string
 	}{
 		{
-			name: "an id that isn't a string",
+			name: "an int id",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				p.climod.Schemas["widgets/v1.Widget"].Fields["id"].Type = sdkgo.JSONTypeInteger
+				widgetField(p, "id").Type = sdkgo.JSONTypeInteger
 			},
+			reason: idReason,
+		},
+		{
+			name: "an enum id",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				widgetField(p, "id").Enum = "widgets/v1.Kind"
+			},
+			reason: idReason,
+		},
+		{
+			name: "an int64 id in a member of a oneof",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				int64WidgetID(p)
+				widgetField(p, "id").Go = "Ref.Id"
+				widgetField(p, "id").OneofVariant = "Widget_Ref_Id"
+			},
+			reason: idReason,
+		},
+		{
+			name: "an id that sdk-go lacks",
+			change: func(_ *modularPlanner, s *ServiceJSON) {
+				s.List.NamedIDFields.IDPath = []string{"uid"}
+			},
+			reason: idReason,
+		},
+		{
+			name: "an int64 name",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				widgetField(p, "name").Type = sdkgo.JSONTypeInteger
+				widgetField(p, "name").Int64 = true
+			},
+			reason: nameReason,
 		},
 		{
 			name: "a name in a message that sdk-go lacks",
 			change: func(_ *modularPlanner, s *ServiceJSON) {
 				s.List.NamedIDFields.NamePath = []string{"settings", "name"}
 			},
+			reason: nameReason,
 		},
 		{
 			name: "a name in a list of messages",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				settings(p).Type = sdkgo.JSONTypeArray
-				settings(p).Items = sdkgo.JSONTypeObject
+				widgetField(p, "settings").Type = sdkgo.JSONTypeArray
+				widgetField(p, "settings").Items = sdkgo.JSONTypeObject
 			},
+			reason: nameReason,
 		},
 		{
 			name: "a name in a member of a oneof",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				settings(p).Go = "Config.Settings"
-				settings(p).OneofVariant = "Widget_Config_Settings"
+				widgetField(p, "settings").Go = "Config.Settings"
+				widgetField(p, "settings").OneofVariant = "Widget_Config_Settings"
 			},
+			reason: nameReason,
 		},
 		{
 			name: "a message for a name",
@@ -480,6 +546,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 				nestWidgetName(p, s)
 				s.List.NamedIDFields.NamePath = []string{"settings"}
 			},
+			reason: nameReason,
 		},
 	}
 	for _, tc := range testCases {
@@ -489,8 +556,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			s := testService(listWidgets(), get)
 			tc.change(p, s)
 			_, reason := p.plan(s, get)
-			assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's name and id "+
-				"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
+			assert.Equal(t, classicOnly(tc.reason), reason)
 		})
 	}
 }
@@ -536,7 +602,8 @@ func TestPlanPairsListItemsByItemsRef(t *testing.T) {
 	assert.Empty(t, reason)
 }
 
-func widgetField() *sdkgo.Field {
+// widgetMessageField returns a request field that holds a widget.
+func widgetMessageField() *sdkgo.Field {
 	return &sdkgo.Field{
 		Go:      "Widget",
 		Pointer: true,
@@ -550,7 +617,7 @@ func widgetField() *sdkgo.Field {
 func bodyPlanner() *modularPlanner {
 	p := testPlanner()
 	p.climod.Schemas["widgets/v1.CreateWidgetRequest"] = &sdkgo.Schema{
-		Fields: map[string]*sdkgo.Field{"id": str("Id"), "widget": widgetField()},
+		Fields: map[string]*sdkgo.Field{"id": str("Id"), "widget": widgetMessageField()},
 	}
 	p.classic["compute.Widget"].Fields["name"] = &clijson.SchemaFieldJSON{}
 	return p
@@ -644,7 +711,7 @@ func TestPlanAllowsABodyFieldNamedAfterAPathParameterThatKeepsItsName(t *testing
 // which isn't cli_v1's request body field. Neither request has an id of its own then.
 func nestWidgetID(p *modularPlanner) {
 	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
-	fields["widget"] = widgetField()
+	fields["widget"] = widgetMessageField()
 	delete(fields, "id")
 	delete(p.classic["compute.CreateWidget"].Fields, "id")
 	p.climod.Methods["widgets/v1.CreateWidget"].PathParams = []string{"widget.id"}
@@ -658,7 +725,7 @@ func TestPlanBindsAPathParameterInAMessage(t *testing.T) {
 	require.Len(t, plan.Args, 1)
 	assert.Equal(t, "Id", plan.Args[0].Climod.Go)
 	assert.False(t, plan.Args[0].InBody)
-	assert.Equal(t, []*sdkgo.Field{widgetField()}, plan.Args[0].Parents)
+	assert.Equal(t, []*sdkgo.Field{widgetMessageField()}, plan.Args[0].Parents)
 }
 
 // cli_v1 has no field for a path parameter that the client fills, an account_id, and
