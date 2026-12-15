@@ -26,9 +26,11 @@ import (
 	"github.com/databricks/cli/libs/structs/structdiff"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structvar"
+	"github.com/databricks/cli/libs/utils"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
 
 var errDelayed = errors.New("must be resolved after apply")
@@ -164,6 +166,10 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 // pipelines, in both the state cache the apply reads and the plan JSON. It is called when the
 // deploy goes ahead without the version it stamped, such as a CreateVersion that history-shadow
 // mode only warns about, so no resource points at a version the service doesn't have.
+//
+// Without a version the stamp is incomplete, so a job or pipeline create whose response is lost
+// returns its error instead of being recovered by stamp, as in a deploy that records no history.
+// Keeping the stamp for recovery would write the missing version onto the resource.
 func (b *DeploymentBundle) DropDeploymentVersionStamp() error {
 	for resourceKey, entry := range b.Plan.Plan {
 		if entry.NewState == nil || len(entry.NewState.Value) == 0 {
@@ -181,13 +187,13 @@ func (b *DeploymentBundle) DropDeploymentVersionStamp() error {
 			// A saved plan is user input and may leave out the deployment block.
 			if v.Deployment != nil && v.Deployment.VersionId != "" {
 				v.Deployment.VersionId = ""
-				v.Deployment.ForceSendFields = withoutField(v.Deployment.ForceSendFields, "VersionId")
+				v.Deployment.ForceSendFields = utils.FilterFields[jobs.JobDeployment](v.Deployment.ForceSendFields, "VersionId")
 				dropped = true
 			}
 		case *dresources.PipelineState:
 			if v.Deployment != nil && v.Deployment.VersionId != "" {
 				v.Deployment.VersionId = ""
-				v.Deployment.ForceSendFields = withoutField(v.Deployment.ForceSendFields, "VersionId")
+				v.Deployment.ForceSendFields = utils.FilterFields[pipelines.PipelineDeployment](v.Deployment.ForceSendFields, "VersionId")
 				dropped = true
 			}
 		}
@@ -198,10 +204,6 @@ func (b *DeploymentBundle) DropDeploymentVersionStamp() error {
 		}
 	}
 	return nil
-}
-
-func withoutField(fields []string, name string) []string {
-	return slices.DeleteFunc(slices.Clone(fields), func(f string) bool { return f == name })
 }
 
 // CalculatePlan computes the deployment plan by comparing local config against remote state.

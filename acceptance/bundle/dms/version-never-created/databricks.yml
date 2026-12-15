@@ -6,8 +6,10 @@ experimental:
 
 resources:
   jobs:
+    #ADD_BAZ#baz:
+    #ADD_BAZ#  name: baz
     foo:
       name: foo
   pipelines:
     bar:
-      name: foo-pipeline
+      name: bar

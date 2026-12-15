@@ -43,21 +43,19 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] jobs get [JOB_ID]
 {
-  "deployment_id": "[DEPLOYMENT_ID]",
-  "kind": "BUNDLE",
-  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/metadata.json"
+  "deployment_id": "[DEPLOYMENT_ID]"
 }
 
 >>> [CLI] pipelines get [PIPELINE_ID]
 {
-  "deployment_id": "[DEPLOYMENT_ID]",
-  "kind": "BUNDLE",
-  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/metadata.json"
+  "deployment_id": "[DEPLOYMENT_ID]"
 }
 
 === The next resource update also succeeds while history version creation fails
 
 >>> update_file.py databricks.yml name: foo name: renamed
+
+>>> update_file.py databricks.yml name: bar name: bar-renamed
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
@@ -77,16 +75,12 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] jobs get [JOB_ID]
 {
-  "deployment_id": "[DEPLOYMENT_ID]",
-  "kind": "BUNDLE",
-  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/metadata.json"
+  "deployment_id": "[DEPLOYMENT_ID]"
 }
 
 >>> [CLI] pipelines get [PIPELINE_ID]
 {
-  "deployment_id": "[DEPLOYMENT_ID]",
-  "kind": "BUNDLE",
-  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/metadata.json"
+  "deployment_id": "[DEPLOYMENT_ID]"
 }
 
 >>> [CLI] bundle plan -o json
@@ -107,6 +101,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> update_file.py databricks.yml name: renamed name: saved
 
+>>> update_file.py databricks.yml name: bar-renamed name: bar-saved
+
 >>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy --plan .databricks/plan.json
@@ -119,14 +115,29 @@ Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] jobs get [JOB_ID]
 {
-  "deployment_id": "[DEPLOYMENT_ID]",
-  "kind": "BUNDLE",
-  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/metadata.json"
+  "deployment_id": "[DEPLOYMENT_ID]"
 }
 
 >>> [CLI] pipelines get [PIPELINE_ID]
 {
-  "deployment_id": "[DEPLOYMENT_ID]",
-  "kind": "BUNDLE",
-  "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/metadata.json"
+  "deployment_id": "[DEPLOYMENT_ID]"
 }
+
+=== Without a version, a job create whose response is lost is not recovered
+
+>>> update_file.py databricks.yml #ADD_BAZ# 
+
+>>> fault.py --after-handler POST /api/2.2/jobs/create 504 0 1 DEADLINE_EXCEEDED
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
+Warn: Could not enable deployment history for this deploy: failed to create deployment version: Version rejected by test.
+Error: cannot create resources.jobs.baz: Fault injected by test. (504 DEADLINE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.2/jobs/create
+HTTP Status: 504 Gateway Timeout
+API error_code: DEADLINE_EXCEEDED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+
+>>> [CLI] jobs list --name baz -o json
+1

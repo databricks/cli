@@ -1,12 +1,13 @@
 # CreateVersion is rejected, so the version stamped onto resources at plan time never exists.
-# The deployed job and pipeline must not point at it.
+# The deployed job and pipeline must not point at it. read_id.py can't find them: it reads the
+# deployment's recorded resources, and with every version rejected none are recorded.
 show_deployment_stamps() {
     job_id=$(jq -r '.state["resources.jobs.foo"].__id__' .databricks/bundle/default/resources.json)
     add_repl "$job_id" JOB_ID
-    trace $CLI jobs get "$job_id" | jq '.settings.deployment'
+    trace $CLI jobs get "$job_id" | jq '.settings.deployment' | deployment_fields
     pipeline_id=$(jq -r '.state["resources.pipelines.bar"].__id__' .databricks/bundle/default/resources.json)
     add_repl "$pipeline_id" PIPELINE_ID
-    trace $CLI pipelines get "$pipeline_id" | jq '.spec.deployment'
+    trace $CLI pipelines get "$pipeline_id" | jq '.spec.deployment' | deployment_fields
 }
 
 title "Version creation fails, but file-backed deployment still succeeds"
@@ -24,6 +25,7 @@ show_deployment_stamps
 
 title "The next resource update also succeeds while history version creation fails"
 trace update_file.py databricks.yml 'name: foo' 'name: renamed'
+trace update_file.py databricks.yml 'name: bar' 'name: bar-renamed'
 trace $CLI bundle deploy
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 
@@ -33,6 +35,16 @@ dms_plan
 
 title "A deploy from a saved plan also leaves no version stamp"
 trace update_file.py databricks.yml 'name: renamed' 'name: saved'
+trace update_file.py databricks.yml 'name: bar-renamed' 'name: bar-saved'
 trace $CLI bundle plan -o json > .databricks/plan.json
 trace $CLI bundle deploy --plan .databricks/plan.json
 show_deployment_stamps
+
+# A create is recovered by its deployment and version stamp. Without a version the stamp is
+# incomplete, so a lost create response fails the deploy, as it does in a deploy that records no
+# history, and the job it created is not tracked.
+title "Without a version, a job create whose response is lost is not recovered"
+trace update_file.py databricks.yml '#ADD_BAZ#' ''
+trace fault.py --after-handler "POST /api/2.2/jobs/create" 504 0 1 DEADLINE_EXCEEDED
+musterr $CLI bundle deploy
+trace $CLI jobs list --name baz -o json | jq length
