@@ -544,7 +544,7 @@ environments update-default-workspace-base-environment: classic-only: path param
 environments update-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
-experiments create-issue: classic-only: flag --last-seen-time is a timestamp, which the modular path doesn't parse yet
+experiments create-issue: modular
 experiments create-logged-model: modular
 experiments create-run: modular
 experiments delete-experiment: modular
@@ -629,7 +629,7 @@ feature-engineering list-kafka-configs: modular
 feature-engineering list-materialized-features: modular
 feature-engineering list-streams: modular
 feature-engineering purge-feature-entities: classic-only: sdk-go exports no operation for --no-wait to print
-feature-engineering trigger-materialization-set: classic-only: flag --materialization-time is a timestamp, which the modular path doesn't parse yet
+feature-engineering trigger-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering update-feature: classic-only: path parameter full_name is feature.full_name in sdk-go
 feature-engineering update-kafka-config: classic-only: path parameter name is kafka_config.name in sdk-go
 feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go
@@ -801,7 +801,7 @@ lakeview-embedded get-published-dashboard-token-info: modular
 lakewatch create-datasource: classic-only: positional argument schedule: request field schedule has type non-scalar in the classic SDK and object in sdk-go
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
-lakewatch create-rule: classic-only: flag --suppress-until-time is a timestamp, which the modular path doesn't parse yet
+lakewatch create-rule: classic-only: positional argument output: request field output has type non-scalar in the classic SDK and object in sdk-go
 lakewatch delete-datasource: modular
 lakewatch delete-parser-version: modular
 lakewatch delete-parser: modular
@@ -1134,11 +1134,11 @@ secrets list-acls: modular
 secrets list-scopes: classic-only: the override hook in overrides.go has no modular counterpart
 secrets list-secrets: classic-only: the override hook in overrides.go has no modular counterpart
 secrets put-acl: modular
-secrets-uc create-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc create-secret: modular
 secrets-uc delete-secret: modular
 secrets-uc get-secret: modular
 secrets-uc list-secrets: modular
-secrets-uc update-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc update-secret: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 serverless-compute-service create-compute-policy: modular
 serverless-compute-service delete-compute-policy: modular
 serverless-compute-service get-compute-policy: modular
@@ -1312,7 +1312,7 @@ vector-search-endpoints get-permission-levels: classic-only: no sdk-go method fo
 vector-search-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-endpoints list-endpoints: modular
 vector-search-endpoints patch-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time has type string in the classic SDK and timestamp in sdk-go
+vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time is a string in the classic SDK, which sends the text as given, and a timestamp in sdk-go, which sends it in UTC with 0, 3, 6 or 9 fractional digits
 vector-search-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-endpoints start-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
 vector-search-endpoints stop-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
