@@ -15,8 +15,8 @@ import (
 
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
@@ -24,7 +24,6 @@ import (
 	"github.com/databricks/cli/libs/execv"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry"
@@ -101,6 +100,10 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		ctx = withSkillsInUserAgent(ctx, cmd)
 		cmd.SetContext(ctx)
 
+		if ran, ok := ctx.Value(ranCommandKey{}).(*bool); ok {
+			*ran = true
+		}
+
 		// Recommend installing Databricks AI tooling to the calling coding agent
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
@@ -113,17 +116,6 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 	cmd.PersistentPostRunE = func(cmd *cobra.Command, args []string) error {
 		// Wait for any active Bubble Tea programs to finish and restore terminal state
 		cmdio.Wait(cmd.Context())
-
-		// Install or update Databricks AI tools when a daily or new-version check is due.
-		// Cobra runs post-run hooks only when the command succeeded.
-		if autoinstall.Run != nil {
-			sig := autoinstall.Run(cmd)
-			// Commands run without execute have no slot, and then the CLI does
-			// not end by the signal.
-			if caught, ok := cmd.Context().Value(caughtSignalKey{}).(*os.Signal); ok {
-				*caught = sig
-			}
-		}
 		return nil
 	}
 
@@ -149,17 +141,16 @@ func globalPluginRecorded(ctx context.Context, agentName string) bool {
 	return installer.PluginRecorded(ctx, installer.ScopeGlobal, agentName)
 }
 
-// caughtSignalKey is the context key of the *os.Signal that execute puts in
-// the context. It holds the signal that stopped auto-install, if one did.
-type caughtSignalKey struct{}
+// ranCommandKey is the context key of the *bool that execute puts in the
+// context. PersistentPreRunE sets it so execute runs AfterCommand only after a
+// runnable command actually entered execution (never for --help, --version, or
+// non-runnable parent commands).
+type ranCommandKey struct{}
 
 // deferredHintKey is the context key of the *func(failed bool) that execute puts
 // in the context. It holds an install hint withheld until the command ends
 // (see startAgentHint and agents.MaybeHint).
 type deferredHintKey struct{}
-
-// raise is process.Raise; tests replace it.
-var raise = process.Raise
 
 // flagErrorFunc wraps flag errors to include the usage string and, for unknown
 // flags, a "Did you mean" suggestion based on Levenshtein distance.
@@ -171,7 +162,11 @@ func flagErrorFunc(c *cobra.Command, err error) error {
 // execute runs cmd with args, which select the subcommand to run. Unlike
 // [cobra.Command.SetArgs], nil args mean no arguments rather than the process
 // arguments.
-func execute(ctx context.Context, cmd *cobra.Command, args []string) (err error) {
+func execute(ctx context.Context, cmd *cobra.Command, args []string) error {
+	return executeWith(ctx, cmd, args, hooks{})
+}
+
+func executeWith(ctx context.Context, cmd *cobra.Command, args []string, hooks hooks) (err error) {
 	defer func() {
 		r := recover()
 
@@ -219,10 +214,12 @@ Stack Trace:
 	// the loggers are restored, so nothing writes to the closed file.
 	var logFile logFileSlot
 	ctx = context.WithValue(ctx, logFileKey{}, &logFile)
-	var caught os.Signal
-	ctx = context.WithValue(ctx, caughtSignalKey{}, &caught)
+	var ran bool
+	ctx = context.WithValue(ctx, ranCommandKey{}, &ran)
 	var deferredHint func(failed bool)
 	ctx = context.WithValue(ctx, deferredHintKey{}, &deferredHint)
+	login := &afterLoginSlot{fn: hooks.afterLogin}
+	ctx = context.WithValue(ctx, afterLoginKey{}, login)
 	// A command that hands the process to another program through execv never
 	// returns here, so its hint prints before the hand-off instead.
 	ctx = execv.WithBeforeHandOff(ctx, func() {
@@ -234,6 +231,11 @@ Stack Trace:
 	})
 	// One skills hints value per run; see skills.WithHintsMemo.
 	ctx = skills.WithHintsMemo(ctx)
+	// What the run does with Databricks AI tools: a "no" to them, which it
+	// honors at once, and a global install, after which the auto-updater does
+	// nothing. See consent.WithDeclineRecord and installer.WithInstallRecord.
+	ctx = consent.WithDeclineRecord(ctx)
+	ctx = installer.WithInstallRecord(ctx)
 	// slog.SetDefault also redirects the standard log package, so both are restored.
 	prevLogger := slog.Default()
 	prevLogWriter, prevLogFlags := stdlog.Writer(), stdlog.Flags()
@@ -242,13 +244,6 @@ Stack Trace:
 		slog.SetDefault(prevLogger)
 		stdlog.SetOutput(prevLogWriter)
 		stdlog.SetFlags(prevLogFlags)
-		// Auto-install caught a signal after the command succeeded. Now that
-		// the telemetry is uploaded and the log file is closed, the CLI ends by
-		// it, so that the shell stops the script, loop or command list that ran
-		// the command, as it would have without auto-install.
-		if caught != nil {
-			raise(caught)
-		}
 	}()
 
 	// Run the command
@@ -270,8 +265,15 @@ Stack Trace:
 		fmt.Fprintf(cmd.ErrOrStderr(), "Error: %s\n", err.Error())
 	}
 
-	// After auto-install, which runs only when the command succeeded, and
-	// before the telemetry upload, which sends its hint-shown event.
+	// A signal that stopped the AfterLogin hook ends the CLI without the
+	// post-command hook.
+	caught := login.signal
+	if err == nil && ran && hooks.afterCommand != nil && caught == nil {
+		caught = hooks.afterCommand(cmd.Context(), cmd)
+	}
+
+	// After the post-command hook, which runs only when the command succeeded,
+	// and before the telemetry upload, which sends its hint-shown event.
 	if deferredHint != nil {
 		deferredHint(err != nil)
 	}
@@ -302,6 +304,13 @@ Stack Trace:
 	telemetryErr := telemetry.Upload(cmd.Context(), TelemetryExecutionContext(cmd, startTime, exitCode))
 	if telemetryErr != nil {
 		log.Infof(ctx, "telemetry upload failed: %s", telemetryErr)
+	}
+
+	// A hook caught a signal after the command succeeded. Return it as
+	// *SignalExit so main ends the CLI by it once deferred cleanup closes the
+	// log file.
+	if err == nil && caught != nil {
+		return &SignalExit{Signal: caught}
 	}
 
 	return err
@@ -357,11 +366,14 @@ func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
 
 // startAgentHint decides the agent hint of cmd (see agents.MaybeHint). Given a
 // slot (see deferredHintKey), it stores the hint to print once the command has
-// ended. Without one, it prints the hint now, unless it is withheld for auto-install.
+// ended. A command run without execute has no slot, and no auto-update runs
+// after it, so its hint prints now.
 func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed bool)) {
 	deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
-	// A hint withheld for auto-install is dropped when there is no slot.
-	if slot != nil {
+	switch {
+	case slot != nil:
 		*slot = deferred
+	case deferred != nil:
+		deferred(false)
 	}
 }

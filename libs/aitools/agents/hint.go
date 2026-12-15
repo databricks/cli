@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/agent"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -226,11 +226,11 @@ func MayHint(ctx context.Context) bool {
 // telemetry event for each hint line shown, which makes a command that resolved
 // auth upload telemetry at exit.
 //
-// When auto-install after cmd may give the agent its tools (see
-// autoinstall.InstallsFor), MaybeHint returns a function to call once the command
-// has ended. It prints the hint unless the tools were installed or turned down.
-// A failed command, a gate that turns out off or a failed install then still
-// gets the hint. Otherwise it returns nil.
+// The hint prints once the command has ended, so MaybeHint returns a function
+// to call then, or nil when no hint is due. The function prints the install
+// text unless the agent got its tooling by then, from the auto-updater that
+// runs after the command, or the user turned the tools down (a "no" to the
+// skills prompt of `apps init`, say). A failed command still gets the hint.
 func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) (deferred func(failed bool)) {
 	if !MayHint(ctx) {
 		return nil
@@ -273,34 +273,28 @@ func MaybeHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRec
 	if autoInstallOptedOut(ctx) {
 		return nil
 	}
-	// The auto-install after this command prints its own notice. The install
-	// text must not ask for an install that run already makes, so both lines
-	// are withheld while it may install. No marker is written until the hint
-	// prints.
-	if autoinstall.InstallsFor != nil && autoinstall.InstallsFor(cmd, hint.agentName) {
-		return func(bool) {
-			// The command may have turned the tools down (a "no" to the
-			// skills prompt of `apps init`).
-			if hint.installed(ctx) || autoInstallOptedOut(ctx) {
-				return
-			}
-			hint.show(ctx, key, native, textDue, msg)
+	// The auto-updater after this command may give the agent its tools, and
+	// the install text must not ask for an install that run already made, so
+	// the lines print once the command has ended. No marker is written until
+	// they print.
+	return func(bool) {
+		if hint.installed(ctx) || autoInstallOptedOut(ctx) {
+			return
 		}
+		hint.show(ctx, key, native, textDue, msg)
 	}
-	hint.show(ctx, key, native, textDue, msg)
-	return nil
 }
 
 // autoInstallOptedOut reports whether the user turned the Databricks AI tools
-// down: autoinstall.EnvVar turns auto-install off, a "no" was given earlier in
-// this process, or the state stores an opt-out. Neither hint line then tells
+// down: consent.EnvVar turns auto-install off, a "no" was given earlier in
+// this execution, or the state stores an opt-out. Neither hint line then tells
 // the agent to install them. A state that cannot be read counts as no
 // opt-out, so the hint errs toward printing, as on other read failures here.
 func autoInstallOptedOut(ctx context.Context) bool {
-	if autoinstall.EnvOptedOut(ctx) || autoinstall.Declined() {
+	if consent.EnvOptedOut(ctx) || consent.Declined(ctx) {
 		return true
 	}
-	optedOut, err := autoinstall.StoredOptOut(ctx)
+	optedOut, err := consent.StoredOptOut(ctx)
 	if err != nil {
 		log.Debugf(ctx, "Could not read the auto-install state for the install hint: %v", err)
 	}

@@ -375,13 +375,13 @@ func buildUpdateSkillSet(state *InstallState, manifest *Manifest, opts UpdateOpt
 	return skillSet
 }
 
-// HasUntrackedSkills reports whether the global scope has skills on disk but no
+// hasUntrackedSkills reports whether the global scope has skills on disk but no
 // state file: from an install that predates state tracking, or from a first
 // install that failed before it saved state. Only the global scope is checked,
 // so a first project install interrupted the same way is not detected. A state
 // file that can't be read counts as no: the caller's next state load reports
 // that error itself.
-func HasUntrackedSkills(ctx context.Context, cliScope string) bool {
+func hasUntrackedSkills(ctx context.Context, cliScope string) bool {
 	if cliScope != ScopeGlobal {
 		return false
 	}

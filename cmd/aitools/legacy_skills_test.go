@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/libs/aitools/installer"
+
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
@@ -177,7 +179,7 @@ func TestLegacySkillsInstallPrintsNoErrorOrUsageItself(t *testing.T) {
 	out, err := io.ReadAll(r)
 	require.NoError(t, err)
 
-	require.ErrorIs(t, runErr, errNoAgentSetUp)
+	require.ErrorIs(t, runErr, installer.ErrNoAgentSetUp)
 	assert.NotContains(t, string(out), "Error:")
 	assert.NotContains(t, string(out), "Usage:")
 }

@@ -365,8 +365,8 @@ func TestAgentStatusLabelKeepsUnknownStaleScope(t *testing.T) {
 	// marketplace), the global one is current. The unknown scope is stale and
 	// must not be hidden behind the up-to-date version.
 	a := agentEntry{Installed: map[string]installInfo{
-		installer.ScopeProject: {Delivery: deliveryPlugin.String(), Version: ""},
-		installer.ScopeGlobal:  {Delivery: deliveryPlugin.String(), Version: "0.2.7"},
+		installer.ScopeProject: {Delivery: installer.DeliveryPlugin.String(), Version: ""},
+		installer.ScopeGlobal:  {Delivery: installer.DeliveryPlugin.String(), Version: "0.2.7"},
 	}}
 	assert.Equal(t, "databricks plugin · version unknown · update available", agentStatusLabel(a, "0.2.7", nil))
 }

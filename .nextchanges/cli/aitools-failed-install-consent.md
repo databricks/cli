@@ -1,0 +1,1 @@
+* A failed global `databricks aitools install` now also counts as consent to keep Databricks AI tools up to date, so a later command finishes the install. ([#8801](https://github.com/databricks/cli/pull/8801))

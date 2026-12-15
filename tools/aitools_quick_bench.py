@@ -46,7 +46,8 @@ FULL = [*QUICK, "--full"]
 EDIT_TARGETS = [
     "cmd/aitools/version.go",
     "libs/aitools/agents/agents.go",
-    "libs/aitools/autoinstall/state.go",
+    "libs/aitools/installer/consent/state.go",
+    "libs/aitools/installer/autoupdater/updater.go",
     "libs/aitools/installer/state.go",
     "libs/aitools/mcp/state.go",
     "libs/aitools/mcp/agentconfig/writer.go",

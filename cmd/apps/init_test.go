@@ -13,7 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/apps/manifest"
 	"github.com/databricks/cli/libs/apps/pkgmanager"
 	"github.com/databricks/cli/libs/apps/prompt"
@@ -1813,16 +1814,29 @@ func TestPackageManagerValidation(t *testing.T) {
 }
 
 func TestSelfExecEnvCarriesBothMarkers(t *testing.T) {
-	t.Cleanup(autoinstall.ResetDeclined)
-	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	ctx := consent.WithDeclineRecord(env.WithUserHomeDir(t.Context(), t.TempDir()))
 
 	// The child prints no coding-agent hint, as before a "no" was given.
-	assert.Equal(t, []string{"HOME=/home/user", "DATABRICKS_CLI_SELF_EXEC=1"}, selfExecEnv([]string{"HOME=/home/user"}))
+	assert.Equal(t, []string{"HOME=/home/user", "DATABRICKS_CLI_SELF_EXEC=1"}, selfExecEnv(ctx, []string{"HOME=/home/user"}))
 
 	// After a "no", the child also does not auto-install.
-	_, err := autoinstall.Decline(ctx)
+	_, err := consent.Decline(ctx)
 	require.NoError(t, err)
-	environ := selfExecEnv([]string{"HOME=/home/user"})
+	environ := selfExecEnv(ctx, []string{"HOME=/home/user"})
 	assert.Contains(t, environ, "DATABRICKS_CLI_SELF_EXEC=1")
-	assert.Contains(t, environ, autoinstall.EnvVar+"=false")
+	assert.Contains(t, environ, consent.EnvVar+"=false")
+}
+
+// The skills install of apps init never runs while an automatic run installs
+// or updates the same tools: it fails at once.
+func TestInstallAfterAppsInitYesFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
+	ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+	unlock, ok := consent.TryLock(ctx)
+	require.True(t, ok)
+	t.Cleanup(unlock)
+
+	err := installer.InstallAfterAppsInitYes(ctx)
+	// The message is the behavior: it says why nothing was installed, and
+	// names the command that installs the skills alone, not apps init.
+	assert.EqualError(t, err, "an automatic installation of Databricks AI tools is running; to install the skills when it finishes, run: databricks aitools install")
 }

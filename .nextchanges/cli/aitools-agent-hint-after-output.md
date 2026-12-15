@@ -1,0 +1,1 @@
+* The hint that tells a coding agent to run `databricks aitools install` now prints after the command's output, and only if the agent still has no tools by then. ([#8801](https://github.com/databricks/cli/pull/8801))

@@ -18,8 +18,8 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/apps/generator"
 	"github.com/databricks/cli/libs/apps/initializer"
 	"github.com/databricks/cli/libs/apps/manifest"
@@ -1909,7 +1909,7 @@ func runCreate(ctx context.Context, opts createOptions) (runErr error) {
 		if !agents.HasDatabricksToolingInstalled(ctx, installer.InstalledPluginAgents) {
 			agents.PrintSkillsTip(ctx)
 		}
-	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installer.InstallAllSkills); err != nil {
+	} else if err := agents.RecommendSkillsInstall(ctx, installer.InstalledPluginAgents, installer.InstallAfterAppsInitYes); err != nil {
 		log.Warnf(ctx, "Skills recommendation failed: %v", err)
 	}
 
@@ -1957,7 +1957,7 @@ func runPostCreateDeploy(ctx context.Context, profile string) error {
 		args = append(args, "--profile", profile)
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
-	cmd.Env = selfExecEnv(os.Environ())
+	cmd.Env = selfExecEnv(ctx, os.Environ())
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
@@ -1966,9 +1966,10 @@ func runPostCreateDeploy(ctx context.Context, profile string) error {
 
 // selfExecEnv returns environ for a CLI process apps init starts: it prints no
 // coding-agent hint (the parent's output already has one), and it does not
-// auto-install when the user turned the tools down in this process.
-func selfExecEnv(environ []string) []string {
-	return agents.SelfExecEnv(autoinstall.ChildEnv(environ))
+// auto-install when the user turned the tools down during the execution of
+// ctx.
+func selfExecEnv(ctx context.Context, environ []string) []string {
+	return agents.SelfExecEnv(consent.ChildEnv(ctx, environ))
 }
 
 // runPostCreateDev runs the dev or dev-remote command in the current directory.
@@ -1993,7 +1994,7 @@ func runPostCreateDev(ctx context.Context, mode prompt.RunMode, projectInit init
 			args = append(args, "--profile", profile)
 		}
 		cmd := exec.CommandContext(ctx, executable, args...)
-		cmd.Env = selfExecEnv(os.Environ())
+		cmd.Env = selfExecEnv(ctx, os.Environ())
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		cmd.Stdin = os.Stdin

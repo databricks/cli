@@ -44,18 +44,18 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 
 >>> DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-6 [CLI] jobs list -o json
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 [
   
 ]
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 
 === Probes and errors do not add a skills notice
 
 >>> DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-10 [CLI] current-user me
 
 >>> DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-7 [CLI] jobs get 123
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 Error: Job 123 does not exist.
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 
 === Native install hints skip probes but not skills commands
 
@@ -66,8 +66,6 @@ Databricks skills are not installed. To work with Databricks reliably, first run
 >>> CLAUDE_CODE_SESSION_ID=native-probes [CLI] current-user me
 
 >>> CLAUDE_CODE_SESSION_ID=native-probes DATABRICKS_SKILLS_DIR=[TESTROOT]/cmd/skills/release [CLI] skills list
-<claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 Pick the skill whose description matches the task.
 Read the skill before you act on it.
 
@@ -75,11 +73,12 @@ demo-skill: A skill for tests.
 future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
 guide-skill: A skill with a supporting file.
 To read a skill, run: databricks skills read <name>
+<claude-code-hint v="1" type="plugin" value="databricks@claude-plugins-official" />
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install
 
 === Skill commands still work with install hints
 
 >>> DATABRICKS_SKILLS_DIR=[TESTROOT]/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=thread-5 [CLI] skills list
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 Pick the skill whose description matches the task.
 Read the skill before you act on it.
 
@@ -87,14 +86,14 @@ demo-skill: A skill for tests.
 future-skill: A skill that needs a newer CLI. (needs CLI 99.0.0 or newer)
 guide-skill: A skill with a supporting file.
 To read a skill, run: databricks skills read <name>
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 
 >>> DATABRICKS_SKILLS_DIR=[TESTROOT]/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=skills-search [CLI] skills search demo
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 demo-skill: A skill for tests.
 To read a skill, run: databricks skills read <name>
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 
 >>> DATABRICKS_SKILLS_DIR=[TESTROOT]/cmd/skills/release DATABRICKS_SKILLS_PREVIEW=1 DATABRICKS_SKILLS_HINTS=1 CODEX_CI=1 CODEX_THREAD_ID=skills-read [CLI] skills read demo-skill
-Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 ---
 name: demo-skill
 description: A skill for tests.
@@ -104,6 +103,7 @@ description: A skill for tests.
 
 Links in this skill are relative to the skill root, or to the file that holds them: read one with `databricks skills read-file <skill> <path>`.
 A reference marked (skill X, file Y) is in another skill: read it with `databricks skills read-file X Y`, or the whole skill with `databricks skills read X`.
+Databricks skills are not installed. To work with Databricks reliably, first run: databricks aitools install --agents codex --scope global
 
 === Process handoff retains the install hint
 

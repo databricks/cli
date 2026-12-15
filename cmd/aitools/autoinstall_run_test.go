@@ -20,8 +20,8 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
@@ -72,20 +72,20 @@ func TestAutoInstallWithConsent(t *testing.T) {
 		stderrRedirected bool
 
 		wantSkills  bool
-		wantState   autoinstall.State
+		wantState   consent.State
 		wantOutcome protos.AitoolsAutoInstallOutcome
 	}{
 		{
 			name:        "a terminal",
 			wantSkills:  true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome: protos.AitoolsAutoInstallOutcomeInstalled,
 		},
 		{
 			name:             "stdout to a pager",
 			stdoutRedirected: true,
 			wantSkills:       true,
-			wantState:        autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:        consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome:      protos.AitoolsAutoInstallOutcomeInstalled,
 		},
 		{
@@ -95,7 +95,7 @@ func TestAutoInstallWithConsent(t *testing.T) {
 			stdoutRedirected: true,
 			stderrRedirected: true,
 			wantSkills:       true,
-			wantState:        autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:        consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome:      protos.AitoolsAutoInstallOutcomeInstalled,
 		},
 		{
@@ -105,41 +105,41 @@ func TestAutoInstallWithConsent(t *testing.T) {
 			stdoutRedirected: true,
 			stderrRedirected: true,
 			wantSkills:       true,
-			wantState:        autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:        consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome:      protos.AitoolsAutoInstallOutcomeInstalled,
 		},
 		{
 			name:        "a coding agent in a terminal",
 			agent:       "CURSOR_AGENT",
 			wantSkills:  true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome: protos.AitoolsAutoInstallOutcomeInstalled,
 		},
 		{
 			name:        "a CLI process started by the CLI",
 			env:         map[string]string{"DATABRICKS_CLI_SELF_EXEC": "1"},
 			wantSkills:  true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome: protos.AitoolsAutoInstallOutcomeInstalled,
 		},
 		{
 			name:        "a retry",
 			state:       `{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": 1}`,
 			wantSkills:  true,
-			wantState:   autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome: protos.AitoolsAutoInstallOutcomeInstalled,
 		},
 		{
 			name:         "a planning failure is a failed attempt, retried later",
 			installState: "not json",
-			wantState:    autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
+			wantState:    consent.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, ID: "treatment-machine"},
 			wantOutcome:  protos.AitoolsAutoInstallOutcomeFailed,
 		},
 		{
 			// The failure goes only to the debug log, also in a terminal.
 			name:        "a failed install is silent",
 			env:         map[string]string{"DATABRICKS_SKILLS_BASE_URL": "http://127.0.0.1:1"},
-			wantState:   autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, ID: "treatment-machine"},
+			wantState:   consent.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, ID: "treatment-machine"},
 			wantOutcome: protos.AitoolsAutoInstallOutcomeFailed,
 		},
 		{
@@ -149,7 +149,7 @@ func TestAutoInstallWithConsent(t *testing.T) {
 			stdinPiped:          true,
 			stdoutRedirected:    true,
 			stderrRedirected:    true,
-			wantState:           autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, ID: "treatment-machine"},
+			wantState:           consent.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, ID: "treatment-machine"},
 			wantOutcome:         protos.AitoolsAutoInstallOutcomeFailed,
 		},
 	}
@@ -193,7 +193,7 @@ func TestAutoInstallWithConsent(t *testing.T) {
 			_, err := os.Stat(filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 			assert.Equal(t, tc.wantSkills, err == nil, "Cursor has the skill")
 
-			state, err := autoinstall.Load(ctx)
+			state, err := consent.Load(ctx)
 			require.NoError(t, err)
 			// Only an install that saved install state and did not finish
 			// records its digest; TestAutoInstallRetriesAnAgentThatGotNoSkills
@@ -250,7 +250,7 @@ func TestAutoInstallWithoutConsent(t *testing.T) {
 				require.NoError(t, os.Remove(stateFile))
 			}
 			before, _ := os.ReadFile(stateFile)
-			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				t.Error("the gate was looked up")
 				return true, nil
@@ -286,13 +286,13 @@ func TestAutoInstallAfterConsentOnTheSameVersion(t *testing.T) {
 	home := setupAutoInstallHome(t, `{"id": "treatment-machine"}`)
 	outcomes, state := runAutoInstallAt(t, 0)
 	assert.Empty(t, outcomes)
-	assert.Equal(t, autoinstall.State{ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{ID: "treatment-machine"}, state)
 
-	_, err := autoinstall.SetConsent(t.Context(), autoinstall.ConsentGiven)
+	_, err := consent.Set(t.Context(), consent.Given)
 	require.NoError(t, err)
 	outcomes, state = runAutoInstallAt(t, time.Second)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(time.Second), Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(time.Second), Consented: true, ID: "treatment-machine"}, state)
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 }
 
@@ -301,34 +301,34 @@ func TestAutoInstallAfterConsentOnTheSameVersion(t *testing.T) {
 func TestAutoInstallLooksTheGateUpOncePerDay(t *testing.T) {
 	setupAutoInstallHome(t, "")
 	lookups := 0
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		lookups++
 		return false, errors.New("the compatibility manifest could not be fetched")
 	}
-	runAt := func(elapsed time.Duration) autoinstall.State {
+	runAt := func(elapsed time.Duration) consent.State {
 		now = func() time.Time { return autoInstallTestNow.Add(elapsed) }
 		ctx := cmdio.MockDiscard(t.Context())
 		ctx = telemetry.WithNewLogger(ctx)
 		runAutoInstallHook(ctx)
 		assert.Empty(t, telemetry.BufferedEvents(ctx))
-		state, err := autoinstall.Load(ctx)
+		state, err := consent.Load(ctx)
 		require.NoError(t, err)
 		return state
 	}
 
-	want := autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
+	want := consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
 	assert.Equal(t, want, runAt(0))
-	assert.Equal(t, want, runAt(autoinstall.CheckInterval-time.Second))
+	assert.Equal(t, want, runAt(24*time.Hour-time.Second))
 	assert.Equal(t, 1, lookups)
 
-	// After CheckInterval, the same CLI version looks the gate up again.
-	wantNextDay := autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow.Add(autoinstall.CheckInterval), Consented: true, ID: "treatment-machine"}
-	assert.Equal(t, wantNextDay, runAt(autoinstall.CheckInterval))
+	// After 24 hours, the same CLI version looks the gate up again.
+	wantNextDay := consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow.Add(24 * time.Hour), Consented: true, ID: "treatment-machine"}
+	assert.Equal(t, wantNextDay, runAt(24*time.Hour))
 	assert.Equal(t, 2, lookups, "after the daily cooldown, the gate is looked up again")
 
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
-	runAt(autoinstall.CheckInterval)
+	runAt(24 * time.Hour)
 	assert.Equal(t, 3, lookups, "a new version looks the gate up again")
 }
 
@@ -341,7 +341,7 @@ func TestAutoInstallStopsWhenTheGateLookupIsInterrupted(t *testing.T) {
 	ctx = telemetry.WithNewLogger(ctx)
 	origNotify := notifyInterrupt
 	t.Cleanup(func() {
-		gateOn = autoinstall.GateOn
+		gateOn = installer.GateOn
 		notifyInterrupt = origNotify
 	})
 	var caught []os.Signal
@@ -360,19 +360,11 @@ func TestAutoInstallStopsWhenTheGateLookupIsInterrupted(t *testing.T) {
 	assert.Equal(t, process.InterruptSignals(), caught)
 	assert.Empty(t, telemetry.BufferedEvents(ctx))
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
-	want := autoinstall.State{LastVersion: "1.30.0", Attempts: autoinstall.MaxAttempts, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
-	state, err := autoinstall.Load(ctx)
+	want := consent.State{LastVersion: "1.30.0", Attempts: 3, LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, want, state)
 	assert.Equal(t, syscall.SIGHUP, sig)
-}
-
-// Without a signal, stopping reports none.
-func TestNotifyInterruptWithoutASignal(t *testing.T) {
-	ctx, stop := notifyInterrupt(t.Context(), os.Interrupt)
-	assert.NoError(t, ctx.Err())
-	assert.Nil(t, stop())
-	assert.ErrorIs(t, ctx.Err(), context.Canceled)
 }
 
 // A failed attempt is retried only after a wait that doubles with each failed
@@ -409,7 +401,12 @@ func TestAutoInstallWaitsBeforeARetry(t *testing.T) {
 
 	// A clock set back before the last attempt does not hold the retry off
 	// until it catches up.
-	require.NoError(t, autoinstall.Record(t.Context(), "1.30.0", 1, "treatment-machine", autoInstallTestNow))
+	require.NoError(t, consent.UpdateState(t.Context(), func(s *consent.State) {
+		s.LastVersion = "1.30.0"
+		s.Attempts = 1
+		s.LastAttempt = autoInstallTestNow
+		s.ID = "treatment-machine"
+	}))
 	outcomes, state = runAutoInstallAt(t, -time.Hour)
 	assert.Equal(t, failed, outcomes)
 	assert.Equal(t, failedAttempts(2, -time.Hour), state)
@@ -419,42 +416,42 @@ func TestAutoInstallWaitsBeforeARetry(t *testing.T) {
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
 	outcomes, state = runAutoInstallAt(t, -time.Hour)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow.Add(-time.Hour), Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow.Add(-time.Hour), Consented: true, ID: "treatment-machine"}, state)
 }
 
-// After CheckInterval (24h), the same CLI version runs auto-install again,
+// After 24 hours, the same CLI version runs auto-install again,
 // both after a settled run and after exhausting retries.
 func TestAutoInstallRunsAgainAfterCheckInterval(t *testing.T) {
 	t.Run("settled run", func(t *testing.T) {
 		setupAutoInstallHome(t, "")
 		outcomes, state := runAutoInstallAt(t, 0)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-		assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 
 		// Within 24h, nothing runs.
-		outcomes, state = runAutoInstallAt(t, autoinstall.CheckInterval-time.Second)
+		outcomes, state = runAutoInstallAt(t, 24*time.Hour-time.Second)
 		assert.Empty(t, outcomes)
-		assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 
 		// At 24h on the same CLI version, auto-install checks again and updates LastRun.
-		outcomes, state = runAutoInstallAt(t, autoinstall.CheckInterval)
+		outcomes, state = runAutoInstallAt(t, 24*time.Hour)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeUpToDate}, outcomes)
-		assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(autoinstall.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(24 * time.Hour), Consented: true, ID: "treatment-machine"}, state)
 	})
 
 	t.Run("retries exhausted", func(t *testing.T) {
 		lastAttempt := autoInstallTestNow.Format(time.RFC3339)
-		exhausted := fmt.Sprintf(`{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": %d, "last_attempt": %q, "installing": true}`, autoinstall.MaxAttempts, lastAttempt)
+		exhausted := fmt.Sprintf(`{"id": "treatment-machine", "consented": true, "last_version": "1.30.0", "attempts": 3, "last_attempt": %q, "installing": true}`, lastAttempt)
 		home := setupAutoInstallHome(t, exhausted)
 
 		// Before 24h after the last attempt, nothing retries.
-		outcomes, _ := runAutoInstallAt(t, autoinstall.CheckInterval-time.Second)
+		outcomes, _ := runAutoInstallAt(t, 24*time.Hour-time.Second)
 		assert.Empty(t, outcomes)
 
 		// At 24h after the last attempt, the same CLI version retries and succeeds.
-		outcomes, state := runAutoInstallAt(t, autoinstall.CheckInterval)
+		outcomes, state := runAutoInstallAt(t, 24*time.Hour)
 		assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-		assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(autoinstall.CheckInterval), Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(24 * time.Hour), Consented: true, ID: "treatment-machine"}, state)
 		assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 	})
 }
@@ -472,15 +469,16 @@ func TestAutoInstallRetriesAnAgentThatGotNoSkills(t *testing.T) {
 	installState, err := installer.LoadState(filepath.Join(home, ".databricks", "aitools", "skills"))
 	require.NoError(t, err)
 	require.NotNil(t, installState, "the skills are recorded")
-	want := failedAttempts(1, 0)
-	want.InstallStateDigest, err = installStateDigest(installState)
-	require.NoError(t, err)
-	assert.Equal(t, want, state)
+	// The digest marks the saved install state as the unfinished install's
+	// own; the installer's tests pin what it covers.
+	assert.NotEmpty(t, state.InstallStateDigest)
+	state.InstallStateDigest = ""
+	assert.Equal(t, failedAttempts(1, 0), state)
 
 	require.NoError(t, os.Remove(skillsDir))
 	outcomes, state = runAutoInstallAt(t, 5*time.Minute)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
 	assert.FileExists(t, filepath.Join(skillsDir, "databricks-test", "SKILL.md"))
 }
 
@@ -507,16 +505,17 @@ func TestAutoInstallFinishesAMixedInstallRefusedTheSkills(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(handPlaced, "NOTES.md"), []byte("my notes"), 0o644))
 	installed := []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}
 
-	outcomes, state := runAutoInstallIn(t, afterYes(cmdio.MockDiscard(t.Context())), 0)
-	assert.Equal(t, installed, outcomes)
+	_, outcomes, state := runAutoInstallAfterLogin(t, telemetry.WithNewLogger(cmdio.MockDiscard(t.Context())))
+	assert.Empty(t, outcomes, "the install after a yes is no auto-updater run")
 	installState, err := installer.LoadState(filepath.Join(home, ".databricks", "aitools", "skills"))
 	require.NoError(t, err)
 	require.NotNil(t, installState, "the plugin is recorded")
 	assert.Contains(t, installState.Plugins, "claude-code")
 	assert.Empty(t, installState.Skills)
-	digest, err := installStateDigest(installState)
-	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
+	digest := state.InstallStateDigest
+	assert.NotEmpty(t, digest, "the saved install state is the unfinished install's own")
+	state.InstallStateDigest = ""
+	assert.Equal(t, consent.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}, Consented: true, ID: "treatment-machine"}, state)
 	assert.NoFileExists(t, filepath.Join(handPlaced, "SKILL.md"))
 	assert.Equal(t, 1, pluginInstalls)
 
@@ -524,14 +523,14 @@ func TestAutoInstallFinishesAMixedInstallRefusedTheSkills(t *testing.T) {
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
 	outcomes, state = runAutoInstallAt(t, 0)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeKept}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, InstallStateDigest: digest, Consented: true, ID: "treatment-machine"}, state)
 	assert.Equal(t, 1, pluginInstalls)
 
 	require.NoError(t, os.RemoveAll(handPlaced))
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.32.0")
 	outcomes, state = runAutoInstallAt(t, 0)
 	assert.Equal(t, installed, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.32.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.32.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 	assert.FileExists(t, filepath.Join(handPlaced, "SKILL.md"))
 	assert.Equal(t, 1, pluginInstalls)
 	installState, err = installer.LoadState(filepath.Join(home, ".databricks", "aitools", "skills"))
@@ -552,7 +551,7 @@ func TestAutoInstallSettlesARefusalThatWroteNothing(t *testing.T) {
 
 	outcomes, state := runAutoInstallAt(t, 0)
 	assert.Equal(t, kept, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 
 	moved := filepath.Join(home, ".databricks", "aitools", "skills", "databricks-test")
 	require.NoError(t, os.MkdirAll(filepath.Dir(moved), 0o755))
@@ -560,7 +559,7 @@ func TestAutoInstallSettlesARefusalThatWroteNothing(t *testing.T) {
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
 	outcomes, state = runAutoInstallAt(t, 0)
 	assert.Equal(t, kept, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 	data, err := os.ReadFile(filepath.Join(moved, "SKILL.md"))
 	require.NoError(t, err)
 	assert.Equal(t, "my own skill", string(data))
@@ -582,14 +581,14 @@ func TestAutoInstallKeepsAnUnfinishedInstallRefusedTheSkills(t *testing.T) {
 
 	outcomes, state := runAutoInstallAt(t, 0)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeKept}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Installing: true, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Installing: true, Consented: true, ID: "treatment-machine"}, state)
 	assert.NoFileExists(t, filepath.Join(handPlaced, "SKILL.md"))
 
 	require.NoError(t, os.RemoveAll(handPlaced))
 	t.Setenv("DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.31.0")
 	outcomes, state = runAutoInstallAt(t, 0)
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.31.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 	assert.FileExists(t, filepath.Join(handPlaced, "SKILL.md"))
 }
 
@@ -616,21 +615,32 @@ func claudeAndCursorHome(t *testing.T) (home string, pluginInstalls *int) {
 	return home, pluginInstalls
 }
 
-// runAutoInstallAfterLogin runs the hook as the root command does after the
-// login of ctx (see loginContext), and returns the signal it caught, the
-// reported outcomes and the stored state.
-func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []protos.AitoolsAutoInstallOutcome, autoinstall.State) {
+// runAutoInstallAfterLogin runs what `auth login` runs after a "yes" in ctx
+// (see loginContext): the install, then the run after the command as the root
+// command runs it. It returns the signal that stopped them, the auto-install
+// outcomes reported and the stored state.
+func runAutoInstallAfterLogin(t *testing.T, ctx context.Context) (os.Signal, []protos.AitoolsAutoInstallOutcome, consent.State) {
 	t.Helper()
-	cmd := &cobra.Command{Use: "login"}
-	cmd.SetContext(ctx)
-	sig := AutoInstall(cmd)
+	// The login and the run after it are one execution.
+	ctx = consent.WithDeclineRecord(installer.WithInstallRecord(ctx))
+	prior, err := consent.Load(ctx)
+	require.NoError(t, err)
+	// The question offered the first install that the machine had then.
+	offer, err := installer.PlanGlobal(quietContext(ctx), installDeps(), prior, agentCLIsStoppable)
+	require.NoError(t, err)
+	sig := installAfterYes(ctx, offer)
+	if sig == nil {
+		cmd := &cobra.Command{Use: "login"}
+		cmd.SetContext(ctx)
+		sig = autoUpdateAfterCommand(cmd.Context(), cmd)
+	}
 	var outcomes []protos.AitoolsAutoInstallOutcome
 	for _, e := range telemetry.BufferedEvents(ctx) {
 		if e := e.AitoolsAutoInstallEvent; e != nil {
 			outcomes = append(outcomes, e.Outcome)
 		}
 	}
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	return sig, outcomes, state
 }
@@ -644,12 +654,12 @@ func TestAutoInstallAfterAYesInstallsThePlugin(t *testing.T) {
 	stubLegacyCleanup(t)
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
 
-	sig, outcomes, state := runAutoInstallAfterLogin(t, afterYes(ctx))
+	sig, outcomes, state := runAutoInstallAfterLogin(t, ctx)
 
 	assert.Nil(t, sig)
 
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+	assert.Empty(t, outcomes, "the install after a yes is no auto-updater run")
+	assert.Equal(t, consent.State{Consented: true, ID: "treatment-machine"}, state)
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.NoDirExists(t, filepath.Join(home, ".claude", "skills"))
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
@@ -690,10 +700,10 @@ func TestAutoInstallAfterAYesReportsAFailedAgent(t *testing.T) {
 	failPluginInstalls(t)
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
 
-	sig, outcomes, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+	sig, outcomes, _ := runAutoInstallAfterLogin(t, ctx)
 
 	assert.Nil(t, sig)
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
+	assert.Empty(t, outcomes)
 	out := ansi.Strip(stderr.String())
 	assert.True(t, strings.HasSuffix(out, afterYesRows(
 		"✗ Claude Code  not installed",
@@ -715,10 +725,10 @@ func TestAutoInstallAfterAYesReportsAPluginRecordFailure(t *testing.T) {
 	}
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
 
-	sig, outcomes, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+	sig, outcomes, _ := runAutoInstallAfterLogin(t, ctx)
 
 	assert.Nil(t, sig)
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
+	assert.Empty(t, outcomes)
 	out := ansi.Strip(stderr.String())
 	assert.True(t, strings.HasSuffix(out, afterYesRows(
 		"✓ Claude Code  databricks plugin version unknown",
@@ -737,10 +747,10 @@ func TestAutoInstallAfterAYesReportsThatNothingWasInstalled(t *testing.T) {
 	failPluginInstalls(t)
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
 
-	sig, outcomes, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+	sig, outcomes, _ := runAutoInstallAfterLogin(t, ctx)
 
 	assert.Nil(t, sig)
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
+	assert.Empty(t, outcomes)
 	out := ansi.Strip(stderr.String())
 	assert.True(t, strings.HasSuffix(out, "  ✗ Claude Code  not installed\n"+notInstalledAfterYes+"\n"), "stderr: %q", out)
 }
@@ -754,30 +764,30 @@ func TestAutoInstallAfterAYesStopsWhenInterrupted(t *testing.T) {
 	origNotify := notifyInterrupt
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	var caught []os.Signal
-	calls := 0
+	var interrupt context.CancelFunc
 	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-		calls++
-		if calls == 1 {
-			// The gate lookup.
-			return ctx, func() os.Signal { return nil }
-		}
 		caught = sigs
-		// Ctrl+C arrives before the plugin install starts.
-		ctx, cancel := context.WithCancel(ctx)
-		cancel()
+		ctx, interrupt = context.WithCancel(ctx)
 		return ctx, func() os.Signal { return os.Interrupt }
+	}
+	installPlugin := installPluginForAgentFn
+	t.Cleanup(func() { installPluginForAgentFn = installPlugin })
+	installPluginForAgentFn = func(ctx context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
+		// Ctrl+C arrives right as the plugin install starts.
+		interrupt()
+		return installPlugin(ctx, a, scope, ref)
 	}
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
 
-	sig, outcomes, state := runAutoInstallAfterLogin(t, afterYes(ctx))
+	sig, outcomes, state := runAutoInstallAfterLogin(t, ctx)
 
 	assert.Equal(t, process.InterruptSignals(), caught)
 	assert.Equal(t, os.Interrupt, sig)
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
+	assert.Empty(t, outcomes)
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.NotContains(t, stderr.String(), notInstalledAfterYes)
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", Attempts: 1, LastAttempt: autoInstallTestNow, Consented: true, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{Consented: true, Installing: true, PluginAgents: []string{agents.NameClaudeCode}, ID: "treatment-machine"}, state)
 }
 
 // Ctrl+C while an agent CLI runs closes the progress spinner at once, before
@@ -788,13 +798,7 @@ func TestAutoInstallAfterAYesClosesTheSpinnerWhenInterrupted(t *testing.T) {
 	origNotify := notifyInterrupt
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	var interrupt context.CancelFunc
-	calls := 0
 	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-		calls++
-		if calls == 1 {
-			// The gate lookup.
-			return ctx, func() os.Signal { return nil }
-		}
 		ctx, interrupt = context.WithCancel(ctx)
 		return ctx, func() os.Signal { return os.Interrupt }
 	}
@@ -814,7 +818,7 @@ func TestAutoInstallAfterAYesClosesTheSpinnerWhenInterrupted(t *testing.T) {
 		return installPlugin(ctx, a, scope, ref)
 	}
 
-	sig, _, _ := runAutoInstallAfterLogin(t, afterYes(ctx))
+	sig, _, _ := runAutoInstallAfterLogin(t, ctx)
 
 	assert.Equal(t, os.Interrupt, sig)
 }
@@ -828,13 +832,7 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	origNotify := notifyInterrupt
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	var interrupt context.CancelFunc
-	calls := 0
 	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-		calls++
-		if calls == 1 {
-			// The gate lookup.
-			return ctx, func() os.Signal { return nil }
-		}
 		ctx, interrupt = context.WithCancel(ctx)
 		return ctx, func() os.Signal { return os.Interrupt }
 	}
@@ -846,13 +844,13 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	}
 	ctx, _, stderr := loginContext(t, strings.NewReader(""), loginTerminal{})
 
-	sig, outcomes, state := runAutoInstallAfterLogin(t, afterYes(ctx))
+	sig, outcomes, state := runAutoInstallAfterLogin(t, ctx)
 
 	assert.Equal(t, os.Interrupt, sig)
-	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeFailed}, outcomes)
+	assert.Empty(t, outcomes)
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.NotContains(t, stderr.String(), "Installed Databricks AI tools")
-	assert.Equal(t, 1, state.Attempts)
+	assert.Zero(t, state.Attempts, "the install after a yes counts no attempt")
 	assert.True(t, state.Installing)
 	assert.Equal(t, []string{agents.NameClaudeCode}, state.PluginAgents)
 
@@ -876,7 +874,7 @@ func TestAutoInstallAfterAYesInterruptedAfterTheSkillsIsNotDone(t *testing.T) {
 	assert.Equal(t, []string{"Cursor"}, skillsFor)
 	assert.NoDirExists(t, filepath.Join(home, ".claude", "skills"))
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
 }
 
 // The later run, one without the question, that finishes an install stopped
@@ -906,13 +904,7 @@ func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T)
 			origNotify := notifyInterrupt
 			t.Cleanup(func() { notifyInterrupt = origNotify })
 			var interrupt context.CancelFunc
-			calls := 0
 			notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-				calls++
-				if calls == 1 {
-					// The gate lookup.
-					return ctx, func() os.Signal { return nil }
-				}
 				ctx, interrupt = context.WithCancel(ctx)
 				return ctx, func() os.Signal { return os.Interrupt }
 			}
@@ -923,7 +915,7 @@ func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T)
 				return installPlugin(ctx, a, scope, ref)
 			}
 			ctx, _, _ := loginContext(t, strings.NewReader(""), loginTerminal{})
-			sig, _, state := runAutoInstallAfterLogin(t, afterYes(ctx))
+			sig, _, state := runAutoInstallAfterLogin(t, ctx)
 			require.Equal(t, os.Interrupt, sig)
 			require.Equal(t, []string{agents.NameClaudeCode}, state.PluginAgents)
 			cursorSkill := filepath.Join(home, ".cursor", "skills", "databricks-test")
@@ -952,7 +944,7 @@ func TestAutoInstallFinishingAnInterruptedInstallKeepsEditedSkills(t *testing.T)
 				require.NoError(t, err)
 				assert.Equal(t, "my edits", string(content), path)
 			}
-			assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
+			assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
 		})
 	}
 }
@@ -968,7 +960,7 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 	var next toolsPlan
 	installPluginForAgentFn = func(ctx context.Context, a *agents.Agent, scope, ref string) (installer.PluginRecord, error) {
 		// The state the CLI would end with here.
-		killed, err := autoinstall.Load(ctx)
+		killed, err := consent.Load(ctx)
 		require.NoError(t, err)
 		require.True(t, killed.Installing)
 		require.NotEmpty(t, killed.InstallStateDigest)
@@ -979,7 +971,7 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 	}
 	ctx, _, _ := loginContext(t, strings.NewReader(""), loginTerminal{})
 
-	runAutoInstallAfterLogin(t, afterYes(ctx))
+	runAutoInstallAfterLogin(t, ctx)
 
 	assert.Equal(t, 1, *pluginInstalls)
 	assert.True(t, next.fresh())
@@ -988,17 +980,12 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 
 // runAutoInstallAt runs the hook at autoInstallTestNow plus elapsed and returns
 // the reported outcomes and the stored state.
-func runAutoInstallAt(t *testing.T, elapsed time.Duration) ([]protos.AitoolsAutoInstallOutcome, autoinstall.State) {
+func runAutoInstallAt(t *testing.T, elapsed time.Duration) ([]protos.AitoolsAutoInstallOutcome, consent.State) {
 	return runAutoInstallIn(t, cmdio.MockDiscard(t.Context()), elapsed)
 }
 
-// afterYes returns ctx as the question at login leaves it after a "yes".
-func afterYes(ctx context.Context) context.Context {
-	return context.WithValue(ctx, loginAnswerKey{}, loginAnswer{asked: true, answer: autoinstall.ConsentGiven, stored: true})
-}
-
 // runAutoInstallIn is runAutoInstallAt for the hook run with ctx.
-func runAutoInstallIn(t *testing.T, ctx context.Context, elapsed time.Duration) ([]protos.AitoolsAutoInstallOutcome, autoinstall.State) {
+func runAutoInstallIn(t *testing.T, ctx context.Context, elapsed time.Duration) ([]protos.AitoolsAutoInstallOutcome, consent.State) {
 	now = func() time.Time { return autoInstallTestNow.Add(elapsed) }
 	ctx = telemetry.WithNewLogger(ctx)
 	runAutoInstallHook(ctx)
@@ -1008,15 +995,15 @@ func runAutoInstallIn(t *testing.T, ctx context.Context, elapsed time.Duration) 
 			outcomes = append(outcomes, e.Outcome)
 		}
 	}
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	return outcomes, state
 }
 
 // failedAttempts is the state after attempts failed first installs of 1.30.0,
 // the last at autoInstallTestNow plus elapsed.
-func failedAttempts(attempts int, elapsed time.Duration) autoinstall.State {
-	return autoinstall.State{LastVersion: "1.30.0", Attempts: attempts, LastAttempt: autoInstallTestNow.Add(elapsed), Consented: true, Installing: true, ID: "treatment-machine"}
+func failedAttempts(attempts int, elapsed time.Duration) consent.State {
+	return consent.State{LastVersion: "1.30.0", Attempts: attempts, LastAttempt: autoInstallTestNow.Add(elapsed), Consented: true, Installing: true, ID: "treatment-machine"}
 }
 
 // A machine with no agent to install for skips before the gate lookup, so a
@@ -1025,7 +1012,7 @@ func failedAttempts(attempts int, elapsed time.Duration) autoinstall.State {
 func TestAutoInstallSkipsTheGateLookup(t *testing.T) {
 	home := setupAutoInstallHome(t, "")
 	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
@@ -1034,9 +1021,9 @@ func TestAutoInstallSkipsTheGateLookup(t *testing.T) {
 	ctx = telemetry.WithNewLogger(ctx)
 	runAutoInstallHook(ctx)
 	assert.Empty(t, telemetry.BufferedEvents(ctx))
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{Consented: true, ID: "treatment-machine"}, state, "the version is not settled")
+	assert.Equal(t, consent.State{Consented: true, ID: "treatment-machine"}, state, "the version is not settled")
 }
 
 // DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns auto-install off: no gate lookup, no install.
@@ -1053,7 +1040,7 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 			agentEnv := append([]string{"CLAUDECODE", "1"}, tc.disabled...)
 			home := setupAutoInstallHome(t, "", agentEnv...)
 			lookups := 0
-			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				lookups++
 				return true, nil
@@ -1069,9 +1056,9 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 			assert.Zero(t, lookups)
 			assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
 			assert.Empty(t, telemetry.BufferedEvents(ctx))
-			state, err := autoinstall.Load(ctx)
+			state, err := consent.Load(ctx)
 			require.NoError(t, err)
-			assert.Equal(t, autoinstall.State{Consented: true, ID: "treatment-machine"}, state, "the seeded state is left as it was")
+			assert.Equal(t, consent.State{Consented: true, ID: "treatment-machine"}, state, "the seeded state is left as it was")
 		})
 	}
 }
@@ -1080,7 +1067,7 @@ func TestAutoInstallOffWithAgentFeaturesDisabled(t *testing.T) {
 // installs, and it does not look the gate up.
 func TestAutoInstallSkipsUnderNotAnAgent(t *testing.T) {
 	home := setupAutoInstallHome(t, "", "CLAUDECODE", "1")
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		t.Error("the gate was looked up")
 		return true, nil
@@ -1109,9 +1096,9 @@ func TestAutoInstallSkipsRootInAUserHome(t *testing.T) {
 		ctx, home, lookups := runRootInUserHome(t, false)
 		assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
 		assert.Equal(t, 1, *lookups)
-		state, err := autoinstall.Load(ctx)
+		state, err := consent.Load(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
+		assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, Consented: true, ID: "treatment-machine"}, state)
 	})
 }
 
@@ -1124,10 +1111,10 @@ func runRootInUserHome(t *testing.T, rootInHome bool) (ctx context.Context, home
 		// the run creates.
 		require.NoError(t, os.RemoveAll(filepath.Join(home, ".databricks")))
 	}
-	t.Cleanup(func() { rootInUserHome = autoinstall.RootInUserHome })
+	t.Cleanup(func() { rootInUserHome = installer.RootInUserHome })
 	rootInUserHome = func(context.Context) bool { return rootInHome }
 	lookups = new(int)
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(context.Context, string) (bool, error) {
 		*lookups++
 		return true, nil
@@ -1142,9 +1129,9 @@ func runRootInUserHome(t *testing.T, rootInHome bool) (ctx context.Context, home
 // run looks the gate up stops the install.
 func TestAutoInstallStopsAtAnOptOutStoredWhileItDecides(t *testing.T) {
 	home := setupAutoInstallHome(t, "")
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	gateOn = func(ctx context.Context, _ string) (bool, error) {
-		_, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut)
+		_, err := consent.Set(ctx, consent.OptedOut)
 		require.NoError(t, err)
 		return true, nil
 	}
@@ -1153,9 +1140,9 @@ func TestAutoInstallStopsAtAnOptOutStoredWhileItDecides(t *testing.T) {
 	runAutoInstallHook(ctx)
 
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills"))
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ID: "treatment-machine"}, state)
 	var outcomes []protos.AitoolsAutoInstallOutcome
 	for _, e := range telemetry.BufferedEvents(ctx) {
 		if e := e.AitoolsAutoInstallEvent; e != nil {
@@ -1191,7 +1178,7 @@ func TestUninstallFailsWhileAnAutoInstallRuns(t *testing.T) {
 		return cmd.Execute()
 	}
 
-	t.Cleanup(func() { gateOn = autoinstall.GateOn })
+	t.Cleanup(func() { gateOn = installer.GateOn })
 	// The run holds the auto-install lock while it looks the gate up.
 	gateOn = func(context.Context, string) (bool, error) {
 		err := uninstall()
@@ -1201,15 +1188,15 @@ func TestUninstallFailsWhileAnAutoInstallRuns(t *testing.T) {
 	}
 	runAutoInstallHook(telemetry.WithNewLogger(cmdio.MockDiscard(t.Context())))
 	require.FileExists(t, skill)
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.False(t, state.OptedOut, "the failed uninstall stores no opt-out")
 
 	require.NoError(t, uninstall())
 	assert.Equal(t, 1, removals)
-	state, err = autoinstall.Load(ctx)
+	state, err = consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow, OptedOut: true, ID: "treatment-machine"}, state)
 }
 
 // A global installation the CLI made counts as the user's consent on a run
@@ -1229,21 +1216,21 @@ func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 		// untracked puts skills in the global directory without install state.
 		untracked bool
 		env       []string
-		want      autoinstall.Consent
+		want      consent.Status
 		// wantEvent is set when the run stores the consent, the only case
 		// that logs the consent event.
 		wantEvent bool
 	}{
-		{name: "global install state", global: true, want: autoinstall.ConsentGiven, wantEvent: true},
-		{name: "no installation", want: autoinstall.ConsentUnknown},
-		{name: "skills without install state", untracked: true, want: autoinstall.ConsentUnknown},
-		{name: "a project installation", project: true, want: autoinstall.ConsentUnknown},
-		{name: "global install state of MCP servers only", mcpOnly: true, want: autoinstall.ConsentUnknown},
-		{name: "an opt-out stays", state: `{"id": "treatment-machine", "last_version": "1.30.0", "last_run": "2026-01-02T03:04:05Z", "opted_out": true}`, global: true, want: autoinstall.ConsentOptedOut},
-		{name: "a consent stays", state: `{"id": "treatment-machine", "last_version": "1.30.0", "last_run": "2026-01-02T03:04:05Z", "consented": true}`, global: true, want: autoinstall.ConsentGiven},
-		{name: "not in CI", global: true, env: []string{"CI", "true"}, want: autoinstall.ConsentUnknown},
-		{name: "not with the environment opt-out", global: true, env: []string{autoinstall.EnvVar, "false"}, want: autoinstall.ConsentUnknown},
-		{name: "not on a development build", global: true, env: []string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0-dev+abcdef123456"}, want: autoinstall.ConsentUnknown},
+		{name: "global install state", global: true, want: consent.Given, wantEvent: true},
+		{name: "no installation", want: consent.Unknown},
+		{name: "skills without install state", untracked: true, want: consent.Unknown},
+		{name: "a project installation", project: true, want: consent.Unknown},
+		{name: "global install state of MCP servers only", mcpOnly: true, want: consent.Unknown},
+		{name: "an opt-out stays", state: `{"id": "treatment-machine", "last_version": "1.30.0", "last_run": "2026-01-02T03:04:05Z", "opted_out": true}`, global: true, want: consent.OptedOut},
+		{name: "a consent stays", state: `{"id": "treatment-machine", "last_version": "1.30.0", "last_run": "2026-01-02T03:04:05Z", "consented": true}`, global: true, want: consent.Given},
+		{name: "not in CI", global: true, env: []string{"CI", "true"}, want: consent.Unknown},
+		{name: "not with the environment opt-out", global: true, env: []string{consent.EnvVar, "false"}, want: consent.Unknown},
+		{name: "not on a development build", global: true, env: []string{"DATABRICKS_AITOOLS_AUTO_INSTALL_CLI_VERSION", "1.30.0-dev+abcdef123456"}, want: consent.Unknown},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1270,7 +1257,7 @@ func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Join(globalDir, "databricks-test"), 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(globalDir, "databricks-test", "SKILL.md"), []byte("mine"), 0o644))
 			}
-			t.Cleanup(func() { gateOn = autoinstall.GateOn })
+			t.Cleanup(func() { gateOn = installer.GateOn })
 			gateOn = func(context.Context, string) (bool, error) {
 				t.Error("the gate was looked up")
 				return true, nil
@@ -1278,10 +1265,10 @@ func TestAutoInstallStoresTheConsentOfAnExistingInstall(t *testing.T) {
 			ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
 			runAutoInstallHook(ctx)
 
-			got, err := autoinstall.Load(ctx)
+			got, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got.Consent())
-			var seeded autoinstall.State
+			var seeded consent.State
 			require.NoError(t, json.Unmarshal([]byte(state), &seeded))
 			got.OptedOut, got.Consented = seeded.OptedOut, seeded.Consented
 			assert.Equal(t, seeded, got, "nothing else changes")
@@ -1299,10 +1286,10 @@ func TestToolsPlanNewAgents(t *testing.T) {
 	claude := &agents.Agent{DisplayName: "Claude Code"}
 	cursor := &agents.Agent{DisplayName: "Cursor"}
 	codex := &agents.Agent{DisplayName: "Codex CLI"}
-	plan := []agentPlanItem{
-		{agent: claude, delivery: deliveryPlugin},
-		{agent: cursor, delivery: deliverySkills},
-		{agent: codex, delivery: deliveryPlugin, cliMissing: true},
+	plan := []installer.AgentPlanItem{
+		{Agent: claude, Delivery: installer.DeliveryPlugin},
+		{Agent: cursor, Delivery: installer.DeliverySkills},
+		{Agent: codex, Delivery: installer.DeliveryPlugin, CliMissing: true},
 	}
 
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, toolsPlan{plan: plan}.newAgents())
@@ -1310,21 +1297,12 @@ func TestToolsPlanNewAgents(t *testing.T) {
 	assert.Empty(t, toolsPlan{existing: &installer.InstallState{}, plan: plan}.newAgents(), "an update names no new agent")
 }
 
-// A run that showed its progress line and gave no agent new tools ends the
-// line with the outcome, so the line never stays open.
-func TestToolsPlanClosingNotice(t *testing.T) {
-	first := toolsPlan{}
-	update := toolsPlan{existing: &installer.InstallState{}}
-
-	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", first.closingNotice(true))
-	assert.Equal(t, "Databricks AI tools were not installed; a later command tries again.", first.closingNotice(false), "a first install that was refused installed nothing")
-	assert.Equal(t, "Databricks AI tools were not updated; a later command tries again.", update.closingNotice(true))
-	assert.Equal(t, "Databricks AI tools are up to date.", update.closingNotice(false))
-}
-
 // runAutoInstallHook runs the hook as the root command does after
 // `databricks jobs list` succeeded, and returns the signal it caught.
 func runAutoInstallHook(ctx context.Context) os.Signal {
+	// Each run stands for a command of its own, with the records that the
+	// root command gives each execution.
+	ctx = consent.WithDeclineRecord(installer.WithInstallRecord(ctx))
 	ctx = dbr.MockRuntime(ctx, dbr.Environment{})
 	root := &cobra.Command{Use: "databricks"}
 	jobs := &cobra.Command{Use: "jobs"}
@@ -1332,7 +1310,7 @@ func runAutoInstallHook(ctx context.Context) os.Signal {
 	root.AddCommand(jobs)
 	jobs.AddCommand(list)
 	list.SetContext(ctx)
-	return AutoInstall(list)
+	return autoUpdateAfterCommand(list.Context(), list)
 }
 
 // setupAutoInstallHome gives the run a clean environment with Cursor's config
@@ -1488,7 +1466,7 @@ func TestAutoInstallRecordsFinishedSkillsWhenItRunsOutOfTime(t *testing.T) {
 	assert.Equal(t, map[string]string{"databricks-a": "1.0.0"}, recordedSkills(t, home))
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-a", "SKILL.md"))
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills", "databricks-b"))
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, state.Attempts)
 	assert.True(t, state.Installing)
@@ -1497,7 +1475,7 @@ func TestAutoInstallRecordsFinishedSkillsWhenItRunsOutOfTime(t *testing.T) {
 	outcomes, state := runAutoInstallAt(t, 5*time.Minute)
 
 	assert.Equal(t, []protos.AitoolsAutoInstallOutcome{protos.AitoolsAutoInstallOutcomeInstalled}, outcomes)
-	assert.Equal(t, autoinstall.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
+	assert.Equal(t, consent.State{LastVersion: "1.30.0", LastRun: autoInstallTestNow.Add(5 * time.Minute), Consented: true, ID: "treatment-machine"}, state)
 	assert.Equal(t, 1, src.fetches("databricks-a"), "the next attempt skips the finished skill")
 	assert.Equal(t, map[string]string{"databricks-a": "1.0.0", "databricks-b": "1.0.0"}, recordedSkills(t, home))
 	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-b", "SKILL.md"))
@@ -1516,15 +1494,15 @@ func TestAutoInstallFinishesAFirstInstallKilledPartway(t *testing.T) {
 	installTimeout = 500 * time.Millisecond
 	ctx := telemetry.WithNewLogger(cmdio.MockDiscard(t.Context()))
 	// What is on disk while databricks-b downloads is what a kill leaves.
-	var killed autoinstall.State
+	var killed consent.State
 	src.onStall = func() {
 		var err error
-		killed, err = autoinstall.Load(ctx)
+		killed, err = consent.Load(ctx)
 		assert.NoError(t, err)
 	}
 
 	assert.Nil(t, runAutoInstallHook(ctx))
-	require.NoError(t, autoinstall.SaveInstallStateDigest(ctx, killed.InstallStateDigest))
+	require.NoError(t, consent.UpdateState(ctx, func(s *consent.State) { s.InstallStateDigest = killed.InstallStateDigest }))
 
 	src.stalled.Store(false)
 	outcomes, _ := runAutoInstallAt(t, 5*time.Minute)
@@ -1545,13 +1523,7 @@ func TestAutoInstallAfterACommandStopsWhenInterrupted(t *testing.T) {
 	t.Cleanup(func() { notifyInterrupt = origNotify })
 	var caught []os.Signal
 	var interrupted atomic.Bool
-	calls := 0
 	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
-		calls++
-		if calls == 1 {
-			// The gate lookup.
-			return ctx, func() os.Signal { return nil }
-		}
 		caught = sigs
 		ctx, cancel := context.WithCancel(ctx)
 		// Ctrl+C arrives while the second skill downloads.
@@ -1578,25 +1550,10 @@ func TestAutoInstallAfterACommandStopsWhenInterrupted(t *testing.T) {
 	assert.Equal(t, protos.AitoolsErrorCategoryCommandInterrupted, events[0].ErrorCategory)
 	assert.Equal(t, map[string]string{"databricks-a": "1.0.0"}, recordedSkills(t, home))
 	assert.NoDirExists(t, filepath.Join(home, ".cursor", "skills", "databricks-b"))
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, state.Attempts)
 	assert.Equal(t, autoInstallTestNow, state.LastAttempt)
-}
-
-func TestReleaseForTelemetry(t *testing.T) {
-	for _, tc := range []struct{ ref, want string }{
-		{"v0.3.0", "0.3.0"},
-		{"0.3.0", "0.3.0"},
-		{"", ""},
-		{"test-ref", ""},
-		{"main", ""},
-		{"v0.3", ""},
-		{"v1.0.0-rc1", ""},
-		{"v1.0.0+meta", ""},
-	} {
-		assert.Equal(t, tc.want, releaseForTelemetry(tc.ref), tc.ref)
-	}
 }
 
 // serveReleases serves the skills of every ref: the manifest that manifests

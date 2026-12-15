@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/spf13/cobra"
@@ -40,18 +40,18 @@ func setAgentCLIsStoppable(t *testing.T, v bool) {
 	agentCLIsStoppable = v
 }
 
-func planAgentNames(plan []agentPlanItem) []string {
+func planAgentNames(plan []installer.AgentPlanItem) []string {
 	var names []string
 	for _, it := range plan {
-		names = append(names, it.agent.DisplayName)
+		names = append(names, it.Agent.DisplayName)
 	}
 	return names
 }
 
-func planDeliveries(plan []agentPlanItem) []delivery {
-	var deliveries []delivery
+func planDeliveries(plan []installer.AgentPlanItem) []installer.Delivery {
+	var deliveries []installer.Delivery
 	for _, it := range plan {
-		deliveries = append(deliveries, it.delivery)
+		deliveries = append(deliveries, it.Delivery)
 	}
 	return deliveries
 }
@@ -62,29 +62,29 @@ func planDeliveries(plan []agentPlanItem) []delivery {
 func TestPlanToolsInstallsPluginsOnlyAfterAYes(t *testing.T) {
 	autoInstallHome(t)
 
-	tools, err := planTools(t.Context(), autoinstall.State{}, true)
+	tools, err := planTools(t.Context(), consent.State{}, true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliveryPlugin, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliveryPlugin, installer.DeliverySkills}, planDeliveries(tools.plan))
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, tools.newAgents())
 
-	tools, err = planTools(t.Context(), autoinstall.State{}, false)
+	tools, err = planTools(t.Context(), consent.State{}, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkills, installer.DeliverySkills}, planDeliveries(tools.plan))
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, tools.newAgents())
 
 	// Skill files next to the plugin would show every skill twice.
 	stubPluginAlreadyInstalled(t, true)
-	tools, err = planTools(t.Context(), autoinstall.State{}, false)
+	tools, err = planTools(t.Context(), consent.State{}, false)
 	require.NoError(t, err)
-	assert.Equal(t, []delivery{deliverySkip, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkip, installer.DeliverySkills}, planDeliveries(tools.plan))
 	assert.Equal(t, []string{"Cursor"}, tools.newAgents())
 
 	// An existing installation is updated either way.
 	saveGlobalState(t, map[string]string{"databricks-sql": "0.1.0"})
 	for _, plugins := range []bool{true, false} {
-		tools, err = planTools(t.Context(), autoinstall.State{}, plugins)
+		tools, err = planTools(t.Context(), consent.State{}, plugins)
 		require.NoError(t, err)
 		assert.NotNil(t, tools.existing)
 		assert.Empty(t, tools.skip)
@@ -97,12 +97,12 @@ func TestPlanToolsInstallsNoPluginWhereAgentCLIsCannotBeStopped(t *testing.T) {
 	autoInstallHome(t)
 	setAgentCLIsStoppable(t, false)
 
-	for _, prior := range []autoinstall.State{{}, {Installing: true}} {
+	for _, prior := range []consent.State{{}, {Installing: true}} {
 		tools, err := planTools(t.Context(), prior, true)
 		require.NoError(t, err)
 		assert.Empty(t, tools.pluginAgents)
 		assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-		assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
+		assert.Equal(t, []installer.Delivery{installer.DeliverySkills, installer.DeliverySkills}, planDeliveries(tools.plan))
 	}
 }
 
@@ -113,26 +113,26 @@ func TestPlanToolsInstallsNoPluginWhereAgentCLIsCannotBeStopped(t *testing.T) {
 func TestPlanToolsFinishingAnInstallAfterAYesLeavesItsPluginAgents(t *testing.T) {
 	autoInstallHome(t)
 
-	tools, err := planTools(t.Context(), autoinstall.State{}, true)
+	tools, err := planTools(t.Context(), consent.State{}, true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents)
 
-	tools, err = planTools(t.Context(), autoinstall.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
+	tools, err = planTools(t.Context(), consent.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
 	require.NoError(t, err)
 	assert.True(t, tools.fresh())
 	assert.Equal(t, []string{agents.NameClaudeCode}, tools.pluginAgents, "kept for a later run that finishes the install")
 	assert.Equal(t, []string{"Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkills}, planDeliveries(tools.plan))
 
 	// Claude Code was not set up when the install stopped.
-	tools, err = planTools(t.Context(), autoinstall.State{Installing: true}, false)
+	tools, err = planTools(t.Context(), consent.State{Installing: true}, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
-	assert.Equal(t, []delivery{deliverySkills, deliverySkills}, planDeliveries(tools.plan))
+	assert.Equal(t, []installer.Delivery{installer.DeliverySkills, installer.DeliverySkills}, planDeliveries(tools.plan))
 
 	// With only the agent left for its plugin, nothing is left to do.
 	require.NoError(t, os.RemoveAll(filepath.Join(os.Getenv("HOME"), ".cursor")))
-	tools, err = planTools(t.Context(), autoinstall.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
+	tools, err = planTools(t.Context(), consent.State{Installing: true, PluginAgents: []string{agents.NameClaudeCode}}, false)
 	require.NoError(t, err)
 	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, tools.skip)
 }
@@ -157,7 +157,7 @@ func TestInstallWithoutPluginsRunsNoAgentCLI(t *testing.T) {
 	}
 	ctx := cmdio.MockDiscard(t.Context())
 
-	tools, err := planTools(ctx, autoinstall.State{}, false)
+	tools, err := planTools(ctx, consent.State{}, false)
 	require.NoError(t, err)
 	result, err := tools.install(ctx)
 	require.NoError(t, err)
@@ -167,7 +167,7 @@ func TestInstallWithoutPluginsRunsNoAgentCLI(t *testing.T) {
 
 	skillsFor = nil
 	stubPluginAlreadyInstalled(t, true)
-	tools, err = planTools(ctx, autoinstall.State{}, false)
+	tools, err = planTools(ctx, consent.State{}, false)
 	require.NoError(t, err)
 	result, err = tools.install(ctx)
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestPlanToolsReportsWhyNothingIsInstalled(t *testing.T) {
 	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
 	require.NoError(t, os.RemoveAll(filepath.Join(home, ".claude")))
 
-	tools, err := planTools(t.Context(), autoinstall.State{}, false)
+	tools, err := planTools(t.Context(), consent.State{}, false)
 	require.NoError(t, err)
 	assert.Equal(t, protos.AitoolsAutoInstallOutcomeSkippedNoAgents, tools.skip)
 }
@@ -194,7 +194,7 @@ func TestPlanToolsKeepsSkillsWithoutInstallState(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "databricks-sql"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "databricks-sql", "SKILL.md"), []byte("user edit"), 0o644))
 
-	tools, err := planTools(t.Context(), autoinstall.State{}, false)
+	tools, err := planTools(t.Context(), consent.State{}, false)
 	require.NoError(t, err)
 	assert.Equal(t, protos.AitoolsAutoInstallOutcomeKept, tools.skip)
 	assert.Empty(t, tools.plan)
@@ -209,56 +209,10 @@ func TestPlanToolsKeepsSkillsWithoutInstallState(t *testing.T) {
 
 	// Skills that an unfinished install of auto-install left are its own, so
 	// a later run finishes the install.
-	tools, err = planTools(t.Context(), autoinstall.State{Installing: true}, false)
+	tools, err = planTools(t.Context(), consent.State{Installing: true}, false)
 	require.NoError(t, err)
 	assert.Empty(t, tools.skip)
 	assert.True(t, tools.fresh())
-}
-
-// Install state that an unfinished first install of auto-install saved is
-// finished as a first install. Install state that anything else wrote, such
-// as a later `aitools install --skills-only`, is updated: a first install
-// would put Claude Code on the plugin and drop the user's choices.
-func TestPlanToolsUpdatesInstallStateAnUnfinishedInstallDidNotWrite(t *testing.T) {
-	autoInstallHome(t)
-	dir, err := installer.GlobalSkillsDir(t.Context())
-	require.NoError(t, err)
-	saved := &installer.InstallState{
-		SchemaVersion: installer.CurrentSchemaVersion,
-		Release:       "v0.2.6",
-		Skills:        map[string]string{"databricks-sql": "1.0.0"},
-		Scope:         installer.ScopeGlobal,
-	}
-	require.NoError(t, installer.SaveState(dir, saved))
-	loaded, err := installer.LoadState(dir)
-	require.NoError(t, err)
-	digest, err := installStateDigest(loaded)
-	require.NoError(t, err)
-	prior := autoinstall.State{Installing: true, InstallStateDigest: digest}
-
-	tools, err := planTools(t.Context(), prior, false)
-	require.NoError(t, err)
-	assert.True(t, tools.fresh(), "the install state is the unfinished install's own")
-
-	// The MCP section is written by the mcp commands and does not count.
-	require.NoError(t, installer.SaveMCPState(dir, &installer.MCPState{Servers: []installer.MCPEntry{{Name: "databricks"}}}))
-	tools, err = planTools(t.Context(), prior, false)
-	require.NoError(t, err)
-	assert.True(t, tools.fresh(), "an MCP record keeps the install state the unfinished install's own")
-
-	saved.SkillsOnlyAgents = []string{agents.NameClaudeCode}
-	require.NoError(t, installer.SaveState(dir, saved))
-	tools, err = planTools(t.Context(), prior, false)
-	require.NoError(t, err)
-	assert.False(t, tools.fresh())
-	require.NotNil(t, tools.existing, "the user's install state is updated")
-	assert.Equal(t, []string{agents.NameClaudeCode}, tools.existing.SkillsOnlyAgents)
-
-	// Install state saved while Installing is set, by a CLI that recorded no
-	// digest, is not known to be the unfinished install's own either.
-	tools, err = planTools(t.Context(), autoinstall.State{Installing: true}, false)
-	require.NoError(t, err)
-	require.NotNil(t, tools.existing)
 }
 
 func TestPlanToolsKeepsPluginInstalledWithAgentCLI(t *testing.T) {
@@ -303,7 +257,7 @@ enabled = true
 			// A run that is not the one after a yes leaves the agent alone:
 			// it is up to date.
 			forbidSkillsInstall(t)
-			tools, err := planTools(t.Context(), autoinstall.State{}, false)
+			tools, err := planTools(t.Context(), consent.State{}, false)
 			require.NoError(t, err)
 			assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, tools.skip)
 			assert.False(t, tools.fresh())
@@ -313,11 +267,11 @@ enabled = true
 			assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, result.outcome)
 			assert.Empty(t, result.agents)
 
-			tools, err = planTools(t.Context(), autoinstall.State{}, true)
+			tools, err = planTools(t.Context(), consent.State{}, true)
 			require.NoError(t, err)
 			require.Len(t, tools.plan, 1)
-			assert.Equal(t, deliveryPlugin, tools.plan[0].delivery)
-			assert.True(t, tools.plan[0].cliMissing)
+			assert.Equal(t, installer.DeliveryPlugin, tools.plan[0].Delivery)
+			assert.True(t, tools.plan[0].CliMissing)
 			assert.Empty(t, tools.newAgents())
 
 			// Raw skills an earlier run gave the agent would show every skill
@@ -333,7 +287,7 @@ enabled = true
 			require.NoError(t, err)
 			assert.Equal(t, protos.AitoolsAutoInstallOutcomeInstalled, result.outcome)
 			assert.Empty(t, result.agents)
-			assert.Equal(t, []string{tools.plan[0].agent.Name + " " + installer.ScopeGlobal}, cleaned)
+			assert.Equal(t, []string{tools.plan[0].Agent.Name + " " + installer.ScopeGlobal}, cleaned)
 		})
 	}
 }
@@ -373,11 +327,11 @@ enabled = true
 			require.NoError(t, os.WriteFile(config, []byte(body), 0o644))
 			require.NoError(t, os.RemoveAll(filepath.Join(home, ".claude")))
 
-			tools, err := planTools(t.Context(), autoinstall.State{}, false)
+			tools, err := planTools(t.Context(), consent.State{}, false)
 			require.NoError(t, err)
 			require.Len(t, tools.plan, 1)
-			assert.Equal(t, tt.agent, tools.plan[0].agent.Name)
-			assert.Equal(t, deliverySkills, tools.plan[0].delivery)
+			assert.Equal(t, tt.agent, tools.plan[0].Agent.Name)
+			assert.Equal(t, installer.DeliverySkills, tools.plan[0].Delivery)
 		})
 	}
 }
@@ -399,7 +353,7 @@ func TestInstallKeepsHandPlacedSkills(t *testing.T) {
 	}
 
 	ctx := cmdio.MockDiscard(t.Context())
-	tools, err := planTools(t.Context(), autoinstall.State{}, true)
+	tools, err := planTools(t.Context(), consent.State{}, true)
 	require.NoError(t, err)
 	require.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
 	result, err := tools.install(ctx)
@@ -410,7 +364,7 @@ func TestInstallKeepsHandPlacedSkills(t *testing.T) {
 	assert.Len(t, *plugins, 1)
 
 	require.NoError(t, os.RemoveAll(filepath.Join(home, ".claude")))
-	tools, err = planTools(t.Context(), autoinstall.State{}, false)
+	tools, err = planTools(t.Context(), consent.State{}, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"Cursor"}, planAgentNames(tools.plan))
 	_, err = tools.install(t.Context())
@@ -424,12 +378,12 @@ func TestPlanToolsLeavesOutPluginsAnUnfinishedInstallGave(t *testing.T) {
 	autoInstallHome(t)
 	stubPluginAlreadyInstalled(t, true)
 
-	tools, err := planTools(t.Context(), autoinstall.State{Installing: true}, true)
+	tools, err := planTools(t.Context(), consent.State{Installing: true}, true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Cursor"}, planAgentNames(tools.plan))
 	assert.Equal(t, []string{"Cursor"}, tools.newAgents())
 
-	tools, err = planTools(t.Context(), autoinstall.State{}, true)
+	tools, err = planTools(t.Context(), consent.State{}, true)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Claude Code", "Cursor"}, planAgentNames(tools.plan))
 }
@@ -441,29 +395,10 @@ func TestPlanToolsFinishesAnUnfinishedInstallThatGaveEveryPlugin(t *testing.T) {
 	require.NoError(t, os.RemoveAll(filepath.Join(home, ".cursor")))
 	stubPluginAlreadyInstalled(t, true)
 
-	tools, err := planTools(t.Context(), autoinstall.State{Installing: true}, true)
+	tools, err := planTools(t.Context(), consent.State{Installing: true}, true)
 	require.NoError(t, err)
 	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, tools.skip)
 	assert.False(t, tools.fresh())
-}
-
-func TestChangedAgents(t *testing.T) {
-	home := autoInstallHome(t)
-	dir := saveGlobalState(t, map[string]string{"databricks-sql": "0.1.0"})
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "databricks-sql"), 0o755))
-	require.NoError(t, os.MkdirAll(filepath.Join(home, ".cursor", "skills", "databricks-sql"), 0o755))
-	before, err := installer.LoadState(dir)
-	require.NoError(t, err)
-
-	// A new release in which every outdated skill was kept changed nothing.
-	after := *before
-	after.Release = "v0.3.0"
-	assert.Empty(t, changedAgents(t.Context(), before, &after))
-
-	// A changed skill names the agents with skills, not Claude Code, which
-	// has the plugin.
-	after.Skills = map[string]string{"databricks-sql": "0.2.0"}
-	assert.Equal(t, []string{"Cursor"}, changedAgents(t.Context(), before, &after))
 }
 
 func TestSkipsAutoInstall(t *testing.T) {
@@ -490,69 +425,4 @@ func TestSkipsAutoInstall(t *testing.T) {
 	for _, cmd := range []*cobra.Command{jobsList, authDescribe} {
 		assert.False(t, skipsAutoInstall(cmd), cmd.CommandPath())
 	}
-}
-
-// The update of auto-install runs no agent CLI and looks up no release: it
-// leaves the recorded plugins as they are. A refusal of the raw skills is returned, which
-// auto-install reports as kept.
-func TestUpdateToolsUpdatesNoPlugin(t *testing.T) {
-	autoInstallHome(t)
-	noTelemetryAuth(t)
-	t.Setenv("DATABRICKS_SKILLS_REF", "v0.3.0")
-	resetUpdatePluginSeams(t)
-	dir := saveGlobalState(t, map[string]string{"databricks-sql": "0.1.0"})
-	before, err := installer.LoadState(dir)
-	require.NoError(t, err)
-	require.NotEmpty(t, before.Plugins)
-
-	updatePluginsFn = func(context.Context, string, string) ([]installer.PluginUpdate, error) {
-		t.Error("unexpected plugin update")
-		return nil, nil
-	}
-	// Without a plugin to update, the release lookup is not needed.
-	origResolve := updateResolveReleaseFn
-	t.Cleanup(func() { updateResolveReleaseFn = origResolve })
-	updateResolveReleaseFn = func(context.Context, ...string) (installer.Release, error) {
-		t.Error("unexpected release lookup")
-		return installer.Release{}, nil
-	}
-	origUpdateSkills := updateSkillsFn
-	t.Cleanup(func() { updateSkillsFn = origUpdateSkills })
-	var updateErr error
-	updateSkillsFn = func(_ context.Context, _ installer.ManifestSource, _ []*agents.Agent, opts installer.UpdateOptions) (*installer.UpdateResult, error) {
-		assert.True(t, opts.KeepModified)
-		return &installer.UpdateResult{}, updateErr
-	}
-	ctx := cmdio.MockDiscard(t.Context())
-
-	result, err := updateTools(ctx, dir, before)
-	require.NoError(t, err)
-	assert.Equal(t, protos.AitoolsAutoInstallOutcomeUpToDate, result.outcome)
-	assert.Empty(t, result.agents)
-
-	updateErr = &installer.RefusedError{Err: errors.New("keeping the installed skills")}
-	_, err = updateTools(ctx, dir, before)
-	assert.ErrorAs(t, err, new(*installer.RefusedError))
-}
-
-// The release planning reads is the skills release, as install and update
-// compare it: a global installation with only plugins has none, and the
-// release its state records is the plugins'.
-func TestPlanToolsReadsTheSkillsRelease(t *testing.T) {
-	autoInstallHome(t)
-	dir, err := installer.GlobalSkillsDir(t.Context())
-	require.NoError(t, err)
-	plugins := map[string]installer.PluginRecord{agents.NameClaudeCode: {Marketplace: "databricks-agent-skills", Plugin: "databricks", Scope: "user", Version: "0.9.0"}}
-	require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: installer.CurrentSchemaVersion, Release: "v0.9.0", Plugins: plugins}))
-
-	tools, err := planTools(t.Context(), autoinstall.State{}, false)
-	require.NoError(t, err)
-	require.NotNil(t, tools.existing)
-	assert.Empty(t, tools.fromRelease, "an installation with only plugins")
-
-	skills := map[string]string{"databricks-sql": "1.0.0"}
-	require.NoError(t, installer.SaveState(dir, &installer.InstallState{SchemaVersion: installer.CurrentSchemaVersion, Release: "v0.2.6", Skills: skills}))
-	tools, err = planTools(t.Context(), autoinstall.State{}, false)
-	require.NoError(t, err)
-	assert.Equal(t, "v0.2.6", tools.fromRelease)
 }

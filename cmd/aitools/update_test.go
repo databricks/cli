@@ -8,11 +8,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -247,9 +246,9 @@ func TestUpdateMigratesManagedRawSkillsToPlugins(t *testing.T) {
 	require.NoError(t, cmd.Execute())
 
 	assert.Equal(t, []pluginCall{
-		{agent: agents.NameClaudeCode, scope: agentScopeUser},
-		{agent: agents.NameCodex, scope: agentScopeUser},
-		{agent: agents.NameCopilot, scope: agentScopeUser},
+		{agent: agents.NameClaudeCode, scope: installer.AgentScopeUser},
+		{agent: agents.NameCodex, scope: installer.AgentScopeUser},
+		{agent: agents.NameCopilot, scope: installer.AgentScopeUser},
 	}, installed)
 	assert.Equal(t, []string{agents.NameClaudeCode, agents.NameCodex, agents.NameCopilot}, cleaned)
 	assert.Equal(t, []string{agents.NameCursor}, rawUpdateAgents)
@@ -760,169 +759,6 @@ func TestUpdateProjectAddsCodexOnlyWithItsProjectSkills(t *testing.T) {
 	}
 }
 
-// projectUpdateAgents drops only a user-only-plugin agent that reads project
-// skills (Codex) and has none the CLI wrote. Agents without project skills
-// (Copilot) stay, so UpdateSkills names them when it skips them, and every
-// other agent with project skills is added.
-func TestProjectUpdateAgentsKeepsOtherAgents(t *testing.T) {
-	project := t.TempDir()
-	baseDir := filepath.Join(project, ".databricks", "aitools", "skills")
-	claude := agents.ByName(agents.NameClaudeCode)
-	cursor := agents.ByName(agents.NameCursor)
-	codex := agents.ByName(agents.NameCodex)
-	copilot := agents.ByName(agents.NameCopilot)
-	pi := agents.ByName(agents.NamePi)
-	installed := []*agents.Agent{claude, cursor, codex, copilot}
-	state := &installer.InstallState{}
-
-	assert.Equal(t, []*agents.Agent{claude, cursor, copilot}, projectUpdateAgents(installed, project, baseDir, state))
-	// The detected list is not modified.
-	assert.Equal(t, []*agents.Agent{claude, cursor, codex, copilot}, installed)
-
-	canonical := filepath.Join(baseDir, "databricks-core")
-	require.NoError(t, os.MkdirAll(canonical, 0o755))
-	require.NoError(t, os.MkdirAll(filepath.Join(project, ".agents", "skills"), 0o755))
-	require.NoError(t, os.Symlink(canonical, filepath.Join(project, ".agents", "skills", "databricks-core")))
-	require.NoError(t, os.MkdirAll(filepath.Join(project, ".pi", "skills", "databricks-core"), 0o755))
-	assert.Equal(t, []*agents.Agent{claude, cursor, codex, copilot, pi}, projectUpdateAgents(installed, project, baseDir, state))
-}
-
-func TestHasKnownPluginRecord(t *testing.T) {
-	assert.False(t, hasKnownPluginRecord(&installer.InstallState{}))
-	assert.False(t, hasKnownPluginRecord(&installer.InstallState{Plugins: map[string]installer.PluginRecord{"aider": {}}}))
-	assert.True(t, hasKnownPluginRecord(&installer.InstallState{Plugins: map[string]installer.PluginRecord{"aider": {}, agents.NameCodex: {}}}))
-}
-
-// A plugin agent whose CLI is not on PATH keeps the raw skills install gave it,
-// so update does not try, and fail, to migrate it to the plugin on every run.
-func TestPluginMigrationCandidatesNeedTheCLI(t *testing.T) {
-	setupTestAgents(t)
-	fakeBinsOnPath(t, "codex")
-	resetUpdatePluginSeams(t)
-	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
-
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), installer.ScopeGlobal, nil)
-	require.NoError(t, err)
-	var names []string
-	for _, c := range candidates {
-		names = append(names, c.agent.Name)
-	}
-	assert.Equal(t, []string{agents.NameCodex}, names)
-}
-
-// Only the agents the user put on raw skills with install --skills-only stay
-// there; other raw skills (an older CLI, a missing agent CLI) still migrate.
-func TestPluginMigrationCandidatesSkipSkillsOnlyAgents(t *testing.T) {
-	setupTestAgents(t)
-	fakeBinsOnPath(t, "claude", "codex", "copilot")
-	resetUpdatePluginSeams(t)
-	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
-
-	state := &installer.InstallState{SkillsOnlyAgents: []string{agents.NameClaudeCode, agents.NameCodex}}
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), installer.ScopeGlobal, state)
-	require.NoError(t, err)
-	var names []string
-	for _, c := range candidates {
-		names = append(names, c.agent.Name)
-	}
-	assert.Equal(t, []string{agents.NameCopilot}, names)
-}
-
-// Install keeps a plugin installed with Claude Code's own CLI without recording
-// it, so update must not write the raw skills back next to it. A project's
-// skill files are shared, so at project scope only a project-scope plugin of
-// this project excludes the agent; a personal (user or local) plugin does not.
-func TestExcludePluginAgentsReadsTheAgentsManifest(t *testing.T) {
-	isolateAgents(t)
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	project, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	t.Chdir(project)
-	claude := agents.ByName(agents.NameClaudeCode)
-	cursor := agents.ByName(agents.NameCursor)
-	all := []*agents.Agent{claude, cursor}
-	fileAgents, manifestPlugins := excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
-	assert.Equal(t, all, fileAgents)
-	assert.Empty(t, manifestPlugins)
-
-	cases := []struct {
-		scope, projectPath string
-		wantGlobal         bool
-		wantProject        bool
-	}{
-		{scope: "user", wantGlobal: true},
-		{scope: "local", projectPath: project},
-		{scope: "project", projectPath: project, wantProject: true},
-	}
-	for _, tc := range cases {
-		writeClaudeManifest(t, home, tc.scope, tc.projectPath)
-		for _, c := range []struct {
-			cliScope string
-			want     bool
-		}{{installer.ScopeGlobal, tc.wantGlobal}, {installer.ScopeProject, tc.wantProject}} {
-			fileAgents, manifestPlugins := excludePluginAgents(t.Context(), c.cliScope, all, nil)
-			if c.want {
-				assert.Equal(t, []*agents.Agent{cursor}, fileAgents, "%s plugin, %s update", tc.scope, c.cliScope)
-				assert.Equal(t, []*agents.Agent{claude}, manifestPlugins, "%s plugin, %s update", tc.scope, c.cliScope)
-			} else {
-				assert.Equal(t, all, fileAgents, "%s plugin, %s update", tc.scope, c.cliScope)
-				assert.Empty(t, manifestPlugins, "%s plugin, %s update", tc.scope, c.cliScope)
-			}
-		}
-	}
-
-	// With the CLI on PATH, raw skills next to the plugin are the user's choice
-	// (install --skills-only), so they are refreshed and not removed.
-	writeClaudeManifest(t, home, "user", "")
-	fakeBinsOnPath(t, "claude")
-	fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
-	assert.Equal(t, all, fileAgents)
-	assert.Empty(t, manifestPlugins)
-
-	// A recorded plugin is excluded too, without a manifest reader.
-	state := &installer.InstallState{Plugins: map[string]installer.PluginRecord{agents.NameCursor: {}}}
-	fileAgents, _ = excludePluginAgents(t.Context(), installer.ScopeGlobal, all, state)
-	assert.Equal(t, []*agents.Agent{claude}, fileAgents)
-}
-
-// Install keeps a Codex or Copilot plugin installed with the agent's own CLI
-// when that CLI is missing, so update must not write the raw skills back next
-// to it, and removes the ones an earlier install left. The plugin is the
-// user's own, so it does not exclude the agent from a project update.
-func TestExcludePluginAgentsReadsTheAgentsConfig(t *testing.T) {
-	for _, name := range []string{agents.NameCodex, agents.NameCopilot} {
-		t.Run(name, func(t *testing.T) {
-			isolateAgents(t)
-			home := t.TempDir()
-			t.Setenv("HOME", home)
-			t.Setenv("USERPROFILE", home)
-			t.Chdir(t.TempDir())
-			a := agents.ByName(name)
-			cursor := agents.ByName(agents.NameCursor)
-			all := []*agents.Agent{a, cursor}
-			writeAgentCLIPlugin(t, home, name)
-
-			fakeBinsOnPath(t)
-			fileAgents, manifestPlugins := excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
-			assert.Equal(t, []*agents.Agent{cursor}, fileAgents)
-			assert.Equal(t, []*agents.Agent{a}, manifestPlugins)
-
-			fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeProject, all, nil)
-			assert.Equal(t, all, fileAgents)
-			assert.Empty(t, manifestPlugins)
-
-			// With the CLI on PATH, raw skills next to the plugin are the
-			// user's choice, as for Claude Code.
-			fakeBinsOnPath(t, a.Binary)
-			fileAgents, manifestPlugins = excludePluginAgents(t.Context(), installer.ScopeGlobal, all, nil)
-			assert.Equal(t, all, fileAgents)
-			assert.Empty(t, manifestPlugins)
-		})
-	}
-}
-
 // A project whose only project-capable agent has a project-scope plugin of its
 // own has no agent to reconcile file skills for. The update used to fail with
 // "no agents support project-scoped skills"; it now skips the reconcile and
@@ -1012,43 +848,6 @@ func TestUpdateMCPOnlyStateReachesSkillsUpdate(t *testing.T) {
 	assert.Len(t, *calls, 1)
 }
 
-// The plugin check names its status for each recorded version, including when
-// the latest release could not be resolved.
-func TestPrintPluginCheckResults(t *testing.T) {
-	setupTestAgents(t)
-	state := &installer.InstallState{Plugins: map[string]installer.PluginRecord{
-		agents.NameCodex: {Plugin: "databricks", Version: "0.2.56"},
-	}}
-	for _, tc := range []struct {
-		name   string
-		latest string
-		want   string
-	}{
-		{name: "up to date", latest: "0.2.56", want: "(up to date)"},
-		{name: "newer release", latest: "0.2.57", want: "(update available)"},
-		{name: "latest release unknown", latest: "", want: "(latest release unknown)"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-			printPluginCheckResults(ctx, installer.ScopeGlobal, state, tc.latest)
-			assert.Contains(t, stderr.String(), "databricks plugin v0.2.56 "+tc.want)
-		})
-	}
-}
-
-// Without the latest release, a Claude Code plugin shows the version its own
-// manifest records and that the latest release is unknown.
-func TestPrintPluginCheckResultsClaudeLatestUnknown(t *testing.T) {
-	home := setupTestAgents(t)
-	writeClaudeManifestBody(t, home, `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user","version":"0.2.28"}]}}`)
-	state := &installer.InstallState{Plugins: map[string]installer.PluginRecord{
-		agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks", Scope: "user", Version: "0.2.56"},
-	}}
-	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
-	printPluginCheckResults(ctx, installer.ScopeGlobal, state, "")
-	assert.Contains(t, stderr.String(), "Claude Code  databricks plugin v0.2.28 (latest release unknown)")
-}
-
 // Each scope's plugin records are labeled with the release resolved against
 // that scope, so a compatibility pin older than both keeps each at its own.
 func TestUpdateResolvesThePluginReleasePerScope(t *testing.T) {
@@ -1092,23 +891,6 @@ func TestUpdateResolvesThePluginReleasePerScope(t *testing.T) {
 	cmd.SetArgs([]string{"--scope", "both"})
 	require.NoError(t, cmd.Execute())
 	assert.Equal(t, releases, updated)
-}
-
-func TestRunUpdateAutoInstallFromHomeWithProjectState(t *testing.T) {
-	noTelemetryAuth(t)
-	home := setupTestAgents(t)
-	t.Chdir(home)
-	resetUpdatePluginSeams(t)
-
-	calls := setupUpdateMock(t)
-	globalDir := filepath.Join(home, ".databricks", "aitools", "skills")
-	installProjectState(t, globalDir)
-
-	ctx := context.WithValue(cmdio.MockDiscard(t.Context()), funnelKey{}, &commandFunnel{command: protos.AitoolsCommandUpdate})
-	ctx = context.WithValue(ctx, telemetryAuthKey{}, &root.TelemetryAuth{})
-	require.NoError(t, runUpdate(ctx, updateFlags{scope: installer.ScopeGlobal, keepModified: true, autoInstall: true}))
-	require.Len(t, *calls, 1)
-	assert.Equal(t, installer.ScopeGlobal, (*calls)[0].Scope)
 }
 
 // A check reports a plugin installed with the agent's own CLI instead of
@@ -1209,4 +991,30 @@ func TestUpdateCheckScopesPluginInstalledOutsideAitools(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A global update never runs while an automatic run installs or updates the
+// same tools: it fails at once. A check writes nothing, so it still runs.
+func TestUpdateGlobalFailsWhileAnAutomaticRunHoldsTheLock(t *testing.T) {
+	noTelemetryAuth(t)
+	setupTestAgents(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	calls := setupUpdateMock(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	unlock, ok := consent.TryLock(ctx)
+	require.True(t, ok)
+	t.Cleanup(unlock)
+
+	cmd := NewUpdateCmd()
+	cmd.SetContext(ctx)
+	cmd.SetArgs([]string{"--scope", "global"})
+	err := cmd.Execute()
+	// The message is the behavior: it tells the user what to do.
+	assert.ErrorContains(t, err, "an automatic installation of Databricks AI tools is running; run this command again when it finishes")
+	assert.Empty(t, *calls)
+
+	check := NewUpdateCmd()
+	check.SetContext(ctx)
+	check.SetArgs([]string{"--scope", "global", "--check"})
+	assert.NoError(t, check.Execute())
 }

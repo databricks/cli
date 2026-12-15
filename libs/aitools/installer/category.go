@@ -1,0 +1,180 @@
+package installer
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net"
+	"os"
+	"syscall"
+
+	"charm.land/huh/v2"
+	"github.com/databricks/cli/libs/clicompat"
+	"github.com/databricks/cli/libs/telemetry/protos"
+)
+
+// categorizedError tags an error with a telemetry category at the site that
+// knows what failed (flag validation, agent lookup, a prompt). The tag wins
+// over the standard library types. Error() and Unwrap() pass through, so the
+// user-visible message is unchanged.
+type categorizedError struct {
+	err      error
+	category protos.AitoolsErrorCategory
+}
+
+func (e *categorizedError) Error() string { return e.err.Error() }
+func (e *categorizedError) Unwrap() error { return e.err }
+
+// WithErrorCategory tags a non-nil err with category.
+func WithErrorCategory(err error, category protos.AitoolsErrorCategory) error {
+	return &categorizedError{err: err, category: category}
+}
+
+// TaggedErrorCategory returns the category attached by WithErrorCategory, if any.
+func TaggedErrorCategory(err error) (protos.AitoolsErrorCategory, bool) {
+	if tagged, ok := errors.AsType[*categorizedError](err); ok {
+		return tagged.category, true
+	}
+	return protos.AitoolsErrorCategoryUnspecified, false
+}
+
+// ErrorCategory maps an aitools error to its telemetry category without reading
+// any error text. Typed installer errors win, then categories tagged at the
+// failure site, then standard library error types.
+func ErrorCategory(err error) protos.AitoolsErrorCategory {
+	if err == nil {
+		return protos.AitoolsErrorCategoryUnspecified
+	}
+
+	if blocked, ok := errors.AsType[*BlockedError](err); ok {
+		return blockedErrorCategory(blocked)
+	}
+	if skill, ok := errors.AsType[*SkillError](err); ok {
+		return skillErrorCategory(skill)
+	}
+	// FetchError is checked before the standard library types: a response
+	// that arrived carries a status the net error types know nothing about.
+	if fetch, ok := errors.AsType[*FetchError](err); ok {
+		return fetchErrorCategory(fetch)
+	}
+	if _, ok := errors.AsType[*StateError](err); ok {
+		return protos.AitoolsErrorCategoryStateInvalid
+	}
+	if tagged, ok := errors.AsType[*categorizedError](err); ok {
+		return tagged.category
+	}
+	if errors.Is(err, ErrUnknownAgent) {
+		return protos.AitoolsErrorCategoryUnknownAgent
+	}
+	// The manifest arrived and parsed, but names a path outside the skills
+	// directory: content, not transport.
+	if errors.Is(err, ErrUnsafeManifestPath) {
+		return protos.AitoolsErrorCategoryManifestInvalid
+	}
+	// Skills on disk without the install state that update and uninstall need.
+	if errors.Is(err, ErrLegacyInstall) {
+		return protos.AitoolsErrorCategoryStateInvalid
+	}
+	return stdlibErrorCategory(err)
+}
+
+func stdlibErrorCategory(err error) protos.AitoolsErrorCategory {
+	switch {
+	case errors.Is(err, huh.ErrUserAborted):
+		return protos.AitoolsErrorCategoryUserAborted
+	case errors.Is(err, context.DeadlineExceeded):
+		return protos.AitoolsErrorCategoryTimeout
+	case errors.Is(err, context.Canceled):
+		return protos.AitoolsErrorCategoryCommandInterrupted
+	}
+	// I/O deadlines (os.ErrDeadlineExceeded) are net.Errors whose Timeout()
+	// is true. syscall.Errno also implements net.Error, so a bare OS error code
+	// (from a file operation) is not evidence of a network failure.
+	if netErr, ok := errors.AsType[net.Error](err); ok && !isErrno(netErr) {
+		if netErr.Timeout() {
+			return protos.AitoolsErrorCategoryTimeout
+		}
+		return protos.AitoolsErrorCategoryNetwork
+	}
+	if errors.Is(err, clicompat.ErrNotFound) {
+		return protos.AitoolsErrorCategoryManifestNotFound
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return protos.AitoolsErrorCategoryPermissionDenied
+	}
+	// The OS error wrappers: PathError (open, mkdir, ...), LinkError (rename)
+	// and SyscallError. Network errors that wrap a SyscallError returned above.
+	if isOSError[*fs.PathError](err) || isOSError[*os.LinkError](err) || isOSError[*os.SyscallError](err) {
+		return protos.AitoolsErrorCategoryFilesystem
+	}
+	return protos.AitoolsErrorCategoryUncategorized
+}
+
+func isOSError[T error](err error) bool {
+	_, ok := errors.AsType[T](err)
+	return ok
+}
+
+// isErrno reports whether err itself, not something it wraps, is an Errno:
+// network errors such as *net.OpError also wrap one.
+func isErrno(err error) bool {
+	_, ok := err.(syscall.Errno) //nolint:errorlint // must not unwrap, see above
+	return ok
+}
+
+func skillErrorCategory(e *SkillError) protos.AitoolsErrorCategory {
+	switch e.Reason {
+	case ReasonSkillNotFound:
+		return protos.AitoolsErrorCategorySkillNotFound
+	case ReasonVersionIncompatible:
+		return protos.AitoolsErrorCategoryVersionIncompatible
+	case ReasonExperimentalSkill:
+		return protos.AitoolsErrorCategoryExperimentalSkill
+	case ReasonUnportableSkill:
+		return protos.AitoolsErrorCategoryManifestInvalid
+	default:
+		return protos.AitoolsErrorCategoryUncategorized
+	}
+}
+
+func fetchErrorCategory(e *FetchError) protos.AitoolsErrorCategory {
+	if errors.Is(e, context.Canceled) {
+		return protos.AitoolsErrorCategoryCommandInterrupted
+	}
+	if c := stdlibErrorCategory(e.Err); e.StatusCode == 0 || c == protos.AitoolsErrorCategoryNetwork || c == protos.AitoolsErrorCategoryTimeout {
+		return c
+	}
+	switch {
+	case e.RateLimited:
+		return protos.AitoolsErrorCategoryRateLimited
+	case errors.Is(e, clicompat.ErrNotFound):
+		return protos.AitoolsErrorCategoryManifestNotFound
+	case e.Stage == FetchStageRelease:
+		return protos.AitoolsErrorCategoryReleaseLookupFailed
+	case isManifestDecodeError(e) || errors.Is(e, ErrManifestTooLarge):
+		return protos.AitoolsErrorCategoryManifestInvalid
+	default:
+		return protos.AitoolsErrorCategorySkillsFetchFailed
+	}
+}
+
+func isManifestDecodeError(err error) bool {
+	_, syntax := errors.AsType[*json.SyntaxError](err)
+	_, typ := errors.AsType[*json.UnmarshalTypeError](err)
+	return syntax || typ
+}
+
+func blockedErrorCategory(e *BlockedError) protos.AitoolsErrorCategory {
+	if e.TimedOut {
+		return protos.AitoolsErrorCategoryPluginCLITimeout
+	}
+	switch e.Reason {
+	case ReasonCLINotOnPath:
+		return protos.AitoolsErrorCategoryCLINotOnPath
+	case ReasonInstallFailed, ReasonShimExitedWithError:
+		return protos.AitoolsErrorCategoryPluginInstallFailed
+	default:
+		return protos.AitoolsErrorCategoryUncategorized
+	}
+}

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -44,7 +44,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 			}
 			// A value that names no skill, such as ",", must not widen the
 			// removal to every skill.
-			skills := splitAndTrim(skillsFlag)
+			skills := installer.SplitAndTrim(skillsFlag)
 			if cmd.Flags().Changed("skills") && len(skills) == 0 {
 				return failure(protos.AitoolsErrorCategoryInvalidFlags, "--skills names no skill; pass one or more skill names, or omit --skills to remove every skill")
 			}
@@ -72,7 +72,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 			// does not run alongside one; a run that starts later sees the
 			// opt-out stored below.
 			if scope == installer.ScopeGlobal {
-				unlock, err := lockAutoInstall(ctx)
+				unlock, err := installer.LockRun(ctx)
 				if err != nil {
 					return err
 				}
@@ -142,10 +142,10 @@ The command exits with code 1 when every removal it attempts fails.`,
 			// one counts too: the update it runs re-adds removed skills. A run
 			// that removed nothing (a mistyped skill, nothing installed) does not.
 			if scope == installer.ScopeGlobal && (result.PluginsRemoved > 0 || result.SkillsChanged > 0) {
-				if previous, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut); err != nil {
+				if previous, err := consent.Set(ctx, consent.OptedOut); err != nil {
 					log.Warnf(ctx, "Could not turn off the automatic installation of Databricks AI tools: %v", err)
 				} else {
-					autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionUninstall, autoinstall.ConsentOptedOut, previous)
+					consent.Log(ctx, protos.AitoolsConsentOccasionUninstall, consent.OptedOut, previous)
 				}
 			}
 			// A plugin or skill that could not be removed is only a warning, unless
@@ -159,7 +159,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 				}
 				if len(failures) > 0 {
 					// Only unknown-agent records: warned about above.
-					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, classifyInstallError(failures[0]))
+					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.ErrorCategory(failures[0]))
 					return nil
 				}
 				// E.g. --agents names agents that have none of the skills.
@@ -177,17 +177,6 @@ The command exits with code 1 when every removal it attempts fails.`,
 	cmd.Flags().BoolVar(&globalFlag, "global", false, "Uninstall globally-scoped skills")
 	markScopeBoolsDeprecated(cmd)
 	return instrumentCommand(cmd, protos.AitoolsCommandUninstall)
-}
-
-// lockAutoInstall takes the auto-install lock. It fails while a run holds it
-// rather than waiting: the run is short, and the user can run the command
-// again when it finishes.
-func lockAutoInstall(ctx context.Context) (unlock func(), err error) {
-	unlock, err = autoinstall.Lock(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("an automatic installation of Databricks AI tools is running; run this command again when it finishes: %w", err)
-	}
-	return unlock, nil
 }
 
 // confirmUninstall asks the user to confirm a destructive uninstall, printing

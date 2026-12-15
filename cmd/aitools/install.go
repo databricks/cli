@@ -14,11 +14,9 @@ import (
 	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
-	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/databricks-sdk-go/useragent"
@@ -39,12 +37,24 @@ var (
 	installPluginForAgentFn  = installer.InstallPluginForAgent
 	recordPluginInstallsFn   = installer.RecordPluginInstalls
 	cleanupLegacyFn          = installer.RemoveLegacyRawSkills
-	pluginAlreadyInstalledFn = pluginAlreadyInstalled
+	pluginAlreadyInstalledFn = installer.PluginAlreadyInstalled
 )
 
-// errNoAgentsSelected is returned when the picker is confirmed with nothing
-// checked. The funnel reports it as CANCELLED: the user chose to act on nothing.
-var errNoAgentsSelected = errors.New("at least one agent must be selected")
+// installDeps returns the operations of installs and updates, through the
+// seams that tests replace.
+func installDeps() installer.Deps {
+	return installer.Deps{
+		InstallSkills:       installSkillsForAgentsFn,
+		InstallPlugin:       installPluginForAgentFn,
+		RecordPlugins:       recordPluginInstallsFn,
+		CleanupLegacy:       cleanupLegacyFn,
+		PluginInstalled:     pluginAlreadyInstalledFn,
+		HasManagedRawSkills: hasManagedRawSkillsForAgentFn,
+		UpdateSkills:        updateSkillsFn,
+		UpdatePlugins:       updatePluginsFn,
+		ResolveRelease:      updateResolveReleaseFn,
+	}
+}
 
 // promptsSupported is the aitools package-wide prompt gate: it reports whether
 // a command may show its prompts (install's prompts, the update and uninstall
@@ -92,59 +102,6 @@ func logSkippedPromptNote(ctx context.Context) {
 // `experimental aitools skills install` alias does not accept these flags.
 func agentCallerNote(missingFlags []string) string {
 	return fmt.Sprintf("%s Pass %s to databricks aitools install to choose what to install.", noPromptsNote(), strings.Join(missingFlags, " and "))
-}
-
-// delivery is how the databricks tools are delivered to one agent.
-type delivery int
-
-const (
-	// deliveryPlugin installs the databricks plugin through the agent's own CLI.
-	deliveryPlugin delivery = iota
-	// deliverySkills copies raw skill files (agents with no headless plugin
-	// install: OpenCode, Antigravity, Cursor; or any agent under --skills-only).
-	deliverySkills
-	// deliverySkip does nothing for the agent and explains why.
-	deliverySkip
-)
-
-// String returns the delivery name used in `list --output json`, so the install
-// plan and the list output name the same thing the same way.
-func (d delivery) String() string {
-	switch d {
-	case deliveryPlugin:
-		return "plugin"
-	case deliverySkills:
-		return "skills"
-	case deliverySkip:
-		return "skip"
-	default:
-		return "unknown"
-	}
-}
-
-// agentPlanItem is the resolved plan for one agent: what we'll do and why.
-type agentPlanItem struct {
-	agent             *agents.Agent
-	delivery          delivery
-	scope             string                      // agent-native plugin scope (deliveryPlugin only)
-	reason            string                      // why the agent is skipped (deliverySkip only)
-	skipErrorCategory protos.AitoolsErrorCategory // error category for the skip (deliverySkip only)
-	explicit          bool                        // named via --agents (blocking it is an error)
-	// cliMissing marks a detected plugin agent whose CLI is not on PATH, so the
-	// plugin cannot be installed: it gets skill files instead (deliverySkills),
-	// or keeps the plugin it already has (deliveryPlugin, nothing is installed).
-	cliMissing bool
-	// projectPlugin marks a skills fallback in a directory where the agent
-	// already loads a databricks plugin that does not cover the install scope:
-	// a project or local plugin for a global install, or a personal (user or
-	// local) plugin for a project install. That directory sees both.
-	projectPlugin bool
-	// pluginRemoval is set for a plugin agent skipped under --skills-only
-	// because it already has the databricks plugin (deliverySkip only): the
-	// step that removes the plugin, so the agent can get skill files instead.
-	// Unless the agent was named via --agents, it counts as set up: it keeps
-	// the plugin it has.
-	pluginRemoval string
 }
 
 // agentChoice is one row in the interactive agent picker.
@@ -243,7 +200,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 
 			opts := installer.InstallOptions{
 				IncludeExperimental: includeExperimental,
-				SpecificSkills:      splitAndTrim(skillsFlag),
+				SpecificSkills:      installer.SplitAndTrim(skillsFlag),
 				SkillsOnly:          skillsOnly && recordSkillsOnly,
 			}
 
@@ -263,7 +220,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				// --experimental) this fails with ErrNoSkillsResolved, so a caller
 				// does not take the empty directory for skills.
 				if _, err := installer.DumpSkillsToPath(ctx, src, pathFlag, opts); err != nil {
-					return withRecovery(ctx, installInvocation{path: pathFlag, skills: skillsFlag, experimental: includeExperimental}, err)
+					return installer.WithRecovery(ctx, installer.InstallInvocation{Path: pathFlag, Skills: skillsFlag, Experimental: includeExperimental}, err)
 				}
 				funnel.step(ctx, protos.AitoolsCommandStepSkillsDumped)
 				return nil
@@ -309,12 +266,12 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// copied command never widens to every agent or the global scope.
 			// Agents chosen by flag or in the picker are named; without a
 			// choice the re-run detects the same agents again.
-			rerun := installInvocation{
-				scope:        scope,
-				skills:       skillsFlag,
-				skillsOnly:   skillsOnly,
-				experimental: includeExperimental,
-				jsonOutput:   jsonMode,
+			rerun := installer.InstallInvocation{
+				Scope:        scope,
+				Skills:       skillsFlag,
+				SkillsOnly:   skillsOnly,
+				Experimental: includeExperimental,
+				JsonOutput:   jsonMode,
 			}
 
 			// Validate --agents with the other flags, before the scope prompt.
@@ -326,7 +283,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 					return err
 				}
 				funnel.setTargets(targetAgents)
-				rerun.agents = joinAgentNames(targetAgents)
+				rerun.Agents = installer.JoinAgentNames(targetAgents)
 			}
 			funnel.step(ctx, protos.AitoolsCommandStepFlagsValidated)
 
@@ -349,9 +306,9 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			if scope == "" {
 				scope, err = resolveScopeWithPrompt(ctx, interactive)
 				if err != nil {
-					return withRecovery(ctx, rerun, err)
+					return installer.WithRecovery(ctx, rerun, err)
 				}
-				rerun.scope = scope
+				rerun.Scope = scope
 			}
 			if scope == installer.ScopeGlobal {
 				if globalDir, dirErr := installer.GlobalSkillsDir(ctx); dirErr == nil {
@@ -367,21 +324,21 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			if !explicit {
 				targetAgents, err = selectAgents(ctx, scope, skillsOnly, interactive)
 				if err != nil {
-					return withRecovery(ctx, rerun, err)
+					return installer.WithRecovery(ctx, rerun, err)
 				}
 				if len(targetAgents) == 0 {
 					printNoAgentsMessage(ctx, rerun)
 					// Nothing to act on, like an empty --path dump, but the run
 					// still fails, so a caller does not take it for a setup.
 					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeNothingToDo, protos.AitoolsErrorCategoryUnspecified)
-					return errNoAgentSetUp
+					return installer.ErrNoAgentSetUp
 				}
 				if interactive {
-					rerun.agents = joinAgentNames(targetAgents)
+					rerun.Agents = installer.JoinAgentNames(targetAgents)
 				}
 			}
 
-			plan := buildPlan(ctx, targetAgents, scope, skillsOnly, explicit)
+			plan := installer.BuildPlan(ctx, installDeps(), targetAgents, scope, skillsOnly, explicit)
 			funnel.setAgents(plan)
 			funnel.step(ctx, protos.AitoolsCommandStepAgentsSelected)
 			// The picker selection confirms the plan; runs without the picker
@@ -399,20 +356,19 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 			// STARTED events, relative to slower ones such as a canceled prompt.
 			auth.WaitAtExit = true
 
-			var outcomes []agentOutcome
-			var runErr error
-			defer func() {
-				logInstallEvent(ctx, plan, installOpts{
-					Scope:        opts.Scope,
-					Experimental: opts.IncludeExperimental,
-				}, classifyInstallError(topLevelFailure(runErr)), outcomes)
-			}()
-
-			outcomes, runErr = executePlan(ctx, src, plan, opts, rerun, jsonMode, nil)
-			// Auto-install keeps only the global scope up to date.
-			if scope == installer.ScopeGlobal && anyInstalled(outcomes) {
-				storeInstallConsent(ctx)
+			res, runErr := installer.Installer{
+				Plan:    plan,
+				Options: opts,
+				Rerun:   rerun,
+				Caller:  installer.CallerInstallCommand,
+				Quiet:   jsonMode,
+				Source:  src,
+				Deps:    installDeps(),
+			}.Run(ctx)
+			if errors.Is(runErr, installer.ErrRunLocked) {
+				return runErr
 			}
+			outcomes := res.Outcomes
 			for _, s := range deliverySteps(outcomes) {
 				funnel.step(ctx, s)
 			}
@@ -423,10 +379,10 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				if onlyKeptPlugins(outcomes) {
 					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeNothingToDo, protos.AitoolsErrorCategoryUnspecified)
 				}
-			case topLevelFailure(runErr) == nil:
+			case installer.TopLevelFailure(runErr) == nil:
 				// Named agents failed, or no agent was set up. A skip has no error
 				// type of its own, so take the category from the outcomes, not runErr.
-				funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, firstFailureCategory(outcomes))
+				funnel.finishWith(ctx, protos.AitoolsCommandOutcomeFailure, installer.FirstFailureCategory(outcomes))
 			default:
 				// Finish on the real failure here: JSON mode returns the
 				// ErrAlreadyPrinted sentinel below.
@@ -453,7 +409,7 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				}
 				return nil
 			}
-			return withRecovery(ctx, rerun, runErr)
+			return installer.WithRecovery(ctx, rerun, runErr)
 		},
 	}
 
@@ -533,10 +489,10 @@ func agentChoices(ctx context.Context, scope string, skillsOnly bool) []agentCho
 	cmdio.LogString(ctx, "Detecting coding agents...")
 	var choices []agentChoice
 	for _, a := range agents.Registry {
-		item := planItemFor(ctx, a, scope, skillsOnly, false)
+		item := installer.PlanItemFor(ctx, installDeps(), a, scope, skillsOnly, false)
 		label := agentChoiceLabel(ctx, a, item, skillsOnly)
 		cmdio.LogString(ctx, fmt.Sprintf("  %-16s %s", a.DisplayName, label))
-		if item.delivery == deliverySkip {
+		if item.Delivery == installer.DeliverySkip {
 			continue
 		}
 		choices = append(choices, agentChoice{
@@ -557,18 +513,18 @@ func agentChoices(ctx context.Context, scope string, skillsOnly bool) []agentCho
 // except an agent that already has the plugin: it is skipped with the reason.
 // An agent whose CLI is missing shows the skill files it gets instead of the
 // plugin, or that it keeps the plugin it already has.
-func agentChoiceLabel(ctx context.Context, a *agents.Agent, item agentPlanItem, skillsOnly bool) string {
+func agentChoiceLabel(ctx context.Context, a *agents.Agent, item installer.AgentPlanItem, skillsOnly bool) string {
 	state := a.DisplayState(ctx)
 	label := agentStateLabel(state)
 	if skillsOnly && state != agents.StateNotFound {
-		label = deliverySkills.String()
+		label = installer.DeliverySkills.String()
 	}
 	switch {
-	case item.delivery == deliverySkip:
-		return label + " · " + item.reason
-	case item.cliMissing && item.delivery == deliverySkills:
+	case item.Delivery == installer.DeliverySkip:
+		return label + " · " + item.Reason
+	case item.CliMissing && item.Delivery == installer.DeliverySkills:
 		return "skills · CLI not found"
-	case item.cliMissing && item.delivery == deliveryPlugin:
+	case item.CliMissing && item.Delivery == installer.DeliveryPlugin:
 		return "plugin installed · CLI not found"
 	}
 	return label
@@ -603,7 +559,7 @@ func defaultPromptAgentSelection(ctx context.Context, scope string, choices []ag
 		return nil, promptError(err)
 	}
 	if len(selected) == 0 {
-		return nil, errNoAgentsSelected
+		return nil, installer.ErrNoAgentsSelected
 	}
 
 	result := make([]*agents.Agent, 0, len(selected))
@@ -708,168 +664,13 @@ func pickerError(canceled bool, err error) error {
 	return err
 }
 
-// buildPlan resolves the per-agent delivery and scope. Plugin-first: an agent
-// with a headless plugin install gets the plugin; --skills-only gives skills
-// to every agent except one that already has the plugin, which is skipped;
-// agents with no plugin always get skills.
-func buildPlan(ctx context.Context, targetAgents []*agents.Agent, scope string, skillsOnly, explicit bool) []agentPlanItem {
-	plan := make([]agentPlanItem, 0, len(targetAgents))
-	for _, a := range targetAgents {
-		plan = append(plan, planItemFor(ctx, a, scope, skillsOnly, explicit))
-	}
-	return plan
-}
-
-// planItemFor resolves the delivery and scope for a single agent in the given
-// install scope. It is shared by buildPlan and the interactive picker so the
-// picker and the plan agree on what an agent will (or won't) do.
-func planItemFor(ctx context.Context, a *agents.Agent, scope string, skillsOnly, explicit bool) agentPlanItem {
-	item := agentPlanItem{agent: a, explicit: explicit}
-	switch {
-	case skillsOnly && a.Plugin != nil && pluginAlreadyInstalledFn(ctx, a, scope):
-		// Skill files next to the plugin would show every skill twice, as for
-		// an agent whose CLI is missing below. Removing the plugin also removes
-		// its hooks and settings, so that is left to the user.
-		item.delivery = deliverySkip
-		item.reason = "already has the databricks plugin; skill files next to it would show every skill twice"
-		item.skipErrorCategory = protos.AitoolsErrorCategoryUncategorized
-		item.pluginRemoval = pluginRemovalStep(ctx, a, scope)
-	case skillsOnly || a.Plugin == nil:
-		// Raw-skills delivery (no-plugin agents, or --skills-only). Only some agents
-		// support project-scoped skills, so skip the rest up front instead of
-		// offering an option that fails at install time.
-		if scope == installer.ScopeProject && !a.SupportsProjectSkills {
-			item.delivery = deliverySkip
-			item.reason = "does not support project-scoped skills"
-			item.skipErrorCategory = protos.AitoolsErrorCategoryUnsupportedScope
-		} else {
-			item.delivery = deliverySkills
-		}
-	default:
-		nativeScope, ok, reason := mapAgentScope(a, scope)
-		switch {
-		case !ok:
-			item.delivery = deliverySkip
-			item.reason = reason
-			item.skipErrorCategory = protos.AitoolsErrorCategoryUnsupportedScope
-		case !explicit && !a.HasBinary(ctx) && a.Detected(ctx):
-			// A desktop or IDE-only install has the config dir but no CLI to
-			// install the plugin with, so it gets the skill files it can use
-			// today. If it already has the plugin, skill files next to it would
-			// show every skill twice, so the plugin is kept. A named agent keeps
-			// failing with the commands to run: --agents never changes delivery.
-			item.cliMissing = true
-			item.delivery = deliverySkills
-			switch {
-			case pluginAlreadyInstalledFn(ctx, a, scope):
-				item.delivery = deliveryPlugin
-				item.scope = nativeScope
-			default:
-				// The skill files still serve every other project (global
-				// scope) or the project's teammates (project scope), but a
-				// plugin that does not cover this scope and applies here shows
-				// every skill twice in this directory.
-				item.projectPlugin = projectPluginActive(ctx, a)
-			}
-		default:
-			item.delivery = deliveryPlugin
-			item.scope = nativeScope
-		}
-	}
-	return item
-}
-
 // pluginAlreadyInstalled reports whether the agent already has the databricks
 // plugin for this install scope. The agent's own records decide, as in
 // agents.DatabricksTooling: its plugin manifest (Claude Code) or its config
 // (Codex, Copilot; see configPluginMarketplaces). They follow the agent's home
-// and cover a plugin installed or removed without the CLI. The CLI's install
-// state is machine-wide, so it counts only when those records cannot be read,
-// and for a project install by an agent without a manifest reader, where it is
-// the only record.
+// pluginAlreadyInstalled delegates to installer.PluginAlreadyInstalled.
 func pluginAlreadyInstalled(ctx context.Context, a *agents.Agent, scope string) bool {
-	if a.HasPluginManifestReader() {
-		active, err := manifestPluginActive(ctx, a, scope)
-		if err == nil {
-			return active
-		}
-		log.Debugf(ctx, "Could not read the plugin manifest of %s, using the install state: %v", a.DisplayName, err)
-	} else if scope == installer.ScopeGlobal {
-		return a.PluginConfiguredOrRecorded(ctx, func() bool {
-			return installer.PluginRecorded(ctx, scope, a.Name)
-		})
-	}
-	return installer.PluginRecorded(ctx, scope, a.Name)
-}
-
-// configPluginMarketplaces returns the marketplaces of the databricks plugins
-// the agent's own config records (Codex, Copilot; see
-// agents.Agent.DatabricksPluginConfigured) that serve this install scope. Those
-// agents install plugins for the user only, so their plugin serves a global
-// install. A project install is shared through the repository, which a
-// personal plugin does not cover, as in manifestPluginActive. A config that
-// cannot be read has none, and its error is returned.
-func configPluginMarketplaces(ctx context.Context, a *agents.Agent, scope string) ([]string, error) {
-	if scope != installer.ScopeGlobal {
-		return nil, nil
-	}
-	marketplaces, err := a.DatabricksPluginConfigMarketplaces(ctx)
-	if err != nil {
-		log.Debugf(ctx, "Could not read the plugin config of %s: %v", a.DisplayName, err)
-	}
-	return marketplaces, err
-}
-
-// agentRecordsPlugin reports whether the agent's own records show a databricks
-// plugin that serves this install scope: its plugin manifest (see
-// manifestPluginActive) or, for Codex and Copilot, its config (see
-// configPluginMarketplaces). Unlike pluginAlreadyInstalled, the CLI's install
-// state does not count, as it outlives a removal with the agent's own CLI.
-func agentRecordsPlugin(ctx context.Context, a *agents.Agent, scope string) bool {
-	if active, err := manifestPluginActive(ctx, a, scope); err == nil && active {
-		return true
-	}
-	marketplaces, _ := configPluginMarketplaces(ctx, a, scope)
-	return len(marketplaces) > 0
-}
-
-// manifestPluginActive reports whether the agent's own plugin manifest has a
-// databricks plugin that serves this install scope. A global install serves
-// every project, so only a machine-wide plugin covers it. A project install is
-// shared through the repository, so only a project-scope plugin of this project
-// covers it: a machine-wide or local plugin is personal, and teammates would
-// get neither the plugin nor the skill files.
-func manifestPluginActive(ctx context.Context, a *agents.Agent, scope string) (bool, error) {
-	installs, err := manifestPluginInstalls(ctx, a, scope)
-	return len(installs) > 0, err
-}
-
-// manifestPluginInstalls returns the databricks plugin records in the agent's
-// own manifest that manifestPluginActive counts for this install scope.
-func manifestPluginInstalls(ctx context.Context, a *agents.Agent, scope string) ([]agents.PluginInstall, error) {
-	if scope != installer.ScopeProject {
-		return a.DatabricksPluginInstallsIn(ctx, "")
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, err
-	}
-	return a.DatabricksProjectPluginInstallsIn(ctx, cwd)
-}
-
-// projectPluginActive reports whether the agent's own manifest has a databricks
-// plugin record that applies in the current directory. Called after a global
-// install found no machine-wide plugin, so a match is a project or local one:
-// unlike manifestPluginActive for a project install, a local plugin counts,
-// since its user sees both. An unreadable manifest or working directory
-// reports false.
-func projectPluginActive(ctx context.Context, a *agents.Agent) bool {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return false
-	}
-	active, err := a.DatabricksPluginActiveIn(ctx, cwd)
-	return err == nil && active
+	return installer.PluginAlreadyInstalled(ctx, a, scope)
 }
 
 // agentPickerTitle names the install scope, so it is visible before anything
@@ -884,419 +685,6 @@ func printInstallScope(ctx context.Context, scope string) {
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, "Install scope: "+scope)
 	cmdio.LogString(ctx, "")
-}
-
-// agentOutcome is one agent's result after executePlan: how the databricks
-// tools were delivered (or attempted), and, when the agent did not succeed, the
-// failure category and a human-readable message for --output json. The category
-// is what telemetry records; the message is local-only and never sent.
-type agentOutcome struct {
-	agent         *agents.Agent
-	delivery      delivery
-	status        outcomeStatus
-	errorCategory protos.AitoolsErrorCategory // Unspecified when status == outcomeInstalled
-	message       string                      // set when skipped or failed
-	recovery      string                      // next step for the user, when skipped or failed
-}
-
-type outcomeStatus string
-
-const (
-	outcomeInstalled outcomeStatus = "installed"
-	outcomeSkipped   outcomeStatus = "skipped"
-	outcomeFailed    outcomeStatus = "failed"
-	// outcomeKept is an agent that already has the plugin and keeps it, because
-	// its CLI is missing or --skills-only would put skill files next to it: it
-	// is set up, though nothing was installed.
-	outcomeKept outcomeStatus = "kept"
-)
-
-// errNoAgentSetUp is returned when no agent was set up: none was detected, or
-// every agent in the plan was skipped or failed. The reason and recovery step
-// are printed above it, so the message only has to make the exit code non-zero.
-var errNoAgentSetUp = errors.New("nothing was installed; follow the steps above")
-
-// errAgentsPartlySetUp is returned instead of errNoAgentSetUp when an agent
-// that failed still got some of the skills, so the message does not claim that
-// nothing was installed.
-var errAgentsPartlySetUp = errors.New("some skills were not installed; follow the steps above")
-
-// agentErrors wraps failures that are already reported in the per-agent
-// outcomes: those of agents named via --agents, and errNoAgentSetUp when no
-// detected agent was set up. Wrapping lets the JSON and telemetry
-// layers tell a per-agent failure apart from a top-level failure that has no
-// per-agent entry, so each is surfaced exactly once.
-type agentErrors struct{ err error }
-
-func (e *agentErrors) Error() string { return e.err.Error() }
-func (e *agentErrors) Unwrap() error { return e.err }
-
-// cliMissingOutcome is the plugin outcome of an agent whose CLI is not on PATH:
-// failed when it got skill files instead, kept when it already has the plugin.
-func cliMissingOutcome(it agentPlanItem, status outcomeStatus) agentOutcome {
-	return agentOutcome{
-		agent:         it.agent,
-		delivery:      deliveryPlugin,
-		status:        status,
-		errorCategory: protos.AitoolsErrorCategoryCLINotOnPath,
-		message:       cliMissingReason(it),
-	}
-}
-
-// skillsBatchRerun reports the invocation that retries the skills batch when
-// it included an agent whose CLI is missing and the run named its agents (the
-// picker selection). Re-running with that agent named would try its plugin,
-// since --agents never changes delivery, so it re-runs the skills agents with
-// --skills-only instead. ok is false when rerun already retries the batch.
-func skillsBatchRerun(rerun installInvocation, skillsAgents []*agents.Agent, fallbackItems []agentPlanItem) (installInvocation, bool) {
-	if rerun.agents == "" || len(fallbackItems) == 0 {
-		return rerun, false
-	}
-	rerun.agents = joinAgentNames(skillsAgents)
-	rerun.skillsOnly = true
-	return rerun, true
-}
-
-// skillsBatchError attaches the skillsBatchRerun recovery step to a failed
-// skills batch. When there is no such step, the error is returned as is, and
-// the caller attaches the step for the whole run.
-func skillsBatchError(ctx context.Context, rerun installInvocation, skillsAgents []*agents.Agent, fallbackItems []agentPlanItem, err error) error {
-	batchRerun, ok := skillsBatchRerun(rerun, skillsAgents, fallbackItems)
-	if !ok {
-		return err
-	}
-	return withRecovery(ctx, batchRerun, err)
-}
-
-// forgetStalePluginRecords drops the CLI's plugin records of plugin agents
-// that were just given skill files, whether or not every file could be
-// written: those whose CLI is missing, and those under --skills-only. They
-// have no plugin (see pluginAlreadyInstalled and planItemFor), so a record
-// left by a removal with the agent's own CLI is stale, and list and update
-// would keep treating them as plugin agents and never refresh their skill
-// files. The record is machine-wide, so with several Codex or Copilot homes it
-// can also be the plugin of another home, whose own config still shows it; that
-// plugin is then no longer known to list, update and uninstall. A later update
-// in that home can add skill files next to its plugin because the skills-only
-// choice is also machine-wide. The skills are already
-// installed, so a failure here is only a warning.
-func forgetStalePluginRecords(ctx context.Context, scope string, items []agentPlanItem) {
-	if len(items) == 0 {
-		return
-	}
-	names := make([]string, len(items))
-	for i, it := range items {
-		names[i] = it.agent.Name
-	}
-	if err := installer.ForgetPluginInstalls(ctx, scope, names); err != nil {
-		log.Warnf(ctx, "Could not drop stale plugin records for %s: %v", strings.Join(names, ", "), err)
-	}
-}
-
-// topLevelFailure returns the errors of runErr that have no per-agent entry, joined, or nil when every
-// error is a per-agent failure. A per-agent failure is reported in its agent entry and is not repeated in the
-// top-level error and errorCategory fields.
-func topLevelFailure(runErr error) error {
-	if _, ok := errors.AsType[*agentErrors](runErr); !ok {
-		return runErr
-	}
-	// A run error that joins per-agent failures with others keeps the others.
-	joined, ok := runErr.(interface{ Unwrap() []error })
-	if !ok {
-		return nil
-	}
-	var others []error
-	for _, err := range joined.Unwrap() {
-		if _, ok := errors.AsType[*agentErrors](err); !ok {
-			others = append(others, err)
-		}
-	}
-	return errors.Join(others...)
-}
-
-// executePlan carries out the plan and returns each agent's outcome. Skills
-// installs, including those of agents whose CLI is missing, go through the
-// existing skills path as one group. An agent whose plugin or skill files
-// could not be installed is a warning, unless the agent was explicitly named
-// via --agents, which is an error. A run that sets up no agent at all is an
-// error too, so callers never mistake it for success. The per-agent recovery
-// steps repeat rerun for the agent at hand. beforePlugins, when set, runs once
-// before the first agent CLI does.
-func executePlan(ctx context.Context, src installer.ManifestSource, plan []agentPlanItem, opts installer.InstallOptions, rerun installInvocation, quiet bool, beforePlugins func()) ([]agentOutcome, error) {
-	var skillsAgents []*agents.Agent
-	var skillsItems, fallbackItems, staleRecordItems, keptItems, pluginItems, skipItems []agentPlanItem
-	skillsExplicit := false
-	// partlySetUp is set when a skills agent that failed got some skills.
-	partlySetUp := false
-	for _, it := range plan {
-		switch it.delivery {
-		case deliverySkills:
-			skillsAgents = append(skillsAgents, it.agent)
-			skillsItems = append(skillsItems, it)
-			skillsExplicit = skillsExplicit || it.explicit
-			if it.cliMissing {
-				fallbackItems = append(fallbackItems, it)
-			}
-			if it.agent.Plugin != nil {
-				staleRecordItems = append(staleRecordItems, it)
-			}
-		case deliveryPlugin:
-			if it.cliMissing {
-				keptItems = append(keptItems, it)
-			} else {
-				pluginItems = append(pluginItems, it)
-			}
-		case deliverySkip:
-			skipItems = append(skipItems, it)
-		}
-	}
-
-	var outcomes []agentOutcome
-	var explicitErrs []error
-
-	// The plugin could not be installed for these agents. Keep that in the
-	// outcomes so telemetry still sees it; the skills outcome records the
-	// fallback.
-	for _, it := range fallbackItems {
-		if !quiet {
-			cmdio.LogString(ctx, cmdio.Yellow(ctx, skillsFallbackText(rerun, it)))
-			if it.projectPlugin {
-				cmdio.LogString(ctx, cmdio.Yellow(ctx, projectPluginWarning(opts.Scope, it)))
-			}
-		}
-		outcomes = append(outcomes, cliMissingOutcome(it, outcomeFailed))
-	}
-
-	for _, it := range keptItems {
-		if !quiet {
-			cmdio.LogString(ctx, cmdio.Yellow(ctx, pluginKeptText(rerun, it)))
-		}
-		// Raw skills an earlier run gave this agent would show every skill
-		// twice next to the plugin, so remove them as a plugin install does.
-		// This runs before the skills batch: a newer release there replaces the
-		// recorded checksums, and older copies would then look user-modified
-		// and stay. Only the agent's own records are proof enough: the CLI's
-		// record outlives a removal with the agent's own CLI, so removing the
-		// skills then would leave the agent with neither.
-		if agentRecordsPlugin(ctx, it.agent, opts.Scope) {
-			if err := cleanupLegacyFn(ctx, it.agent, opts.Scope); err != nil {
-				log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", it.agent.DisplayName, err)
-			}
-		}
-		outcomes = append(outcomes, cliMissingOutcome(it, outcomeKept))
-	}
-
-	// A skills install runs as a group; its failure is the command's top-level
-	// error. Plugin agents don't depend on it, so they are still attempted.
-	var skillsErr error
-	if len(skillsAgents) > 0 {
-		if !quiet {
-			installer.PrintInstallingFor(ctx, skillsAgents)
-		}
-		skillsErr = installSkillsForAgentsFn(ctx, src, skillsAgents, opts)
-		failed := map[*agents.Agent]installer.AgentSkillsFailure{}
-		if agentsErr, ok := errors.AsType[*installer.AgentSkillsError](skillsErr); ok {
-			// The skills were installed and recorded; only these agents did not
-			// get them, so each is reported like a failed plugin agent.
-			for _, f := range agentsErr.Failures {
-				failed[f.Agent] = f
-			}
-			skillsErr = nil
-		}
-		if skillsErr == nil {
-			for _, it := range skillsItems {
-				f, ok := failed[it.agent]
-				if !ok {
-					outcomes = append(outcomes, agentOutcome{agent: it.agent, delivery: deliverySkills, status: outcomeInstalled})
-					continue
-				}
-				reason := f.Reason()
-				recovery := installRecovery(ctx, skillsAgentRerun(rerun, it), f.Err)
-				if !quiet {
-					cmdio.LogString(ctx, cmdio.Yellow(ctx, f.Notice()))
-					cmdio.LogString(ctx, "  "+recovery)
-				}
-				outcomes = append(outcomes, agentOutcome{
-					agent:         it.agent,
-					delivery:      deliverySkills,
-					status:        outcomeFailed,
-					errorCategory: classifyInstallError(f.Err),
-					message:       reason,
-					recovery:      recovery,
-				})
-				if it.explicit {
-					explicitErrs = append(explicitErrs, &displayError{msg: it.agent.DisplayName + ": " + reason, err: f.Err})
-				}
-				partlySetUp = partlySetUp || f.Partial()
-			}
-			// A failed agent has no plugin either, and keeping its record would
-			// keep update from refreshing the skill files it did get.
-			forgetStalePluginRecords(ctx, opts.Scope, staleRecordItems)
-		}
-	}
-
-	pluginCount := 0
-	pluginsRecorded := false
-	if len(pluginItems) > 0 {
-		// Plugins install from the agent's marketplace, so the skills ref only
-		// labels the recorded version. Record it as unknown when unresolved.
-		ref := ""
-		if rel, err := installer.ResolveInstalledRelease(ctx, opts.Scope); err != nil {
-			log.Debugf(ctx, "Recording plugin version as unknown: %v", err)
-		} else if rel.LookupErr != nil {
-			log.Debugf(ctx, "Recording plugin version as unknown: %v", rel.LookupErr)
-		} else {
-			ref = rel.Ref
-		}
-		records := map[string]installer.PluginRecord{}
-		var failed []string
-		if beforePlugins != nil {
-			beforePlugins()
-		}
-		for _, it := range pluginItems {
-			if !quiet {
-				cmdio.LogString(ctx, fmt.Sprintf("Installing databricks plugin for %s...", it.agent.DisplayName))
-			}
-			rec, err := installPluginForAgentFn(ctx, it.agent, it.scope, ref)
-			if err != nil {
-				reason, recovery := pluginFailureText(ctx, rerun, it, err)
-				if !quiet {
-					cmdio.LogString(ctx, cmdio.Yellow(ctx, fmt.Sprintf("Skipped %s: %s", it.agent.DisplayName, reason)))
-					cmdio.LogString(ctx, "  "+recovery)
-				}
-				outcomes = append(outcomes, agentOutcome{
-					agent:         it.agent,
-					delivery:      deliveryPlugin,
-					status:        outcomeFailed,
-					errorCategory: classifyInstallError(err),
-					message:       err.Error(),
-					recovery:      recovery,
-				})
-				if it.explicit {
-					explicitErrs = append(explicitErrs, &displayError{msg: it.agent.DisplayName + ": " + reason, err: err})
-				}
-				failed = append(failed, it.agent.Name)
-				continue
-			}
-			records[it.agent.Name] = rec
-			pluginCount++
-			outcomes = append(outcomes, agentOutcome{agent: it.agent, delivery: deliveryPlugin, status: outcomeInstalled})
-			// Remove any raw skills we previously dropped on this agent so the
-			// plugin and leftover files don't surface the same skills twice.
-			if err := cleanupLegacyFn(ctx, it.agent, opts.Scope); err != nil {
-				log.Debugf(ctx, "Legacy skill cleanup for %s failed: %v", it.agent.DisplayName, err)
-			}
-			if !quiet {
-				cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", it.agent.DisplayName, versionToken(rec.Version)))
-			}
-		}
-		// Asking for the plugin ends an earlier --skills-only choice even when
-		// the install fails, so update tries the plugin again. A successful
-		// install ends it when the plugin is recorded.
-		if len(failed) > 0 {
-			if err := installer.ForgetSkillsOnlyChoice(ctx, opts.Scope, failed); err != nil {
-				log.Warnf(ctx, "Could not drop the --skills-only choice for %s: %v", strings.Join(failed, ", "), err)
-			}
-		}
-		if len(records) > 0 && skillsErr != nil && installer.HasUntrackedSkills(ctx, opts.Scope) {
-			// Skills with no state file are on disk (an install that predates
-			// state tracking, or an interrupted first install). A state file
-			// holding only these plugins would hide those skills from update and
-			// from the install's legacy checks, so leave recording to the next
-			// install whose skills step succeeds.
-			log.Debugf(ctx, "Not recording plugin installs: skills without install state are on disk")
-		} else if len(records) > 0 {
-			// After a skills failure the skills on disk stay at the old release,
-			// so record the plugins without advancing state.Release.
-			releaseRef := ref
-			if skillsErr != nil {
-				releaseRef = ""
-			}
-			if err := recordPluginInstallsFn(ctx, opts.Scope, records, releaseRef); err != nil {
-				// No skill to install is no failure of its own; report only the
-				// record failure.
-				if errors.Is(skillsErr, installer.ErrNoSkillsResolved) {
-					return outcomes, err
-				}
-				return outcomes, errors.Join(skillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr), err)
-			}
-			pluginsRecorded = true
-		}
-	}
-
-	for _, it := range skipItems {
-		recovery := skipRecovery(rerun, it)
-		if !quiet {
-			cmdio.LogString(ctx, cmdio.Yellow(ctx, "Skipped "+it.agent.DisplayName+": "+it.reason))
-			cmdio.LogString(ctx, "  "+recovery)
-		}
-		outcome := agentOutcome{
-			agent:         it.agent,
-			delivery:      deliverySkip,
-			status:        outcomeSkipped,
-			errorCategory: it.skipErrorCategory,
-			message:       it.reason,
-			recovery:      recovery,
-		}
-		// A detected agent that keeps the plugin it has is set up, as one
-		// whose CLI is missing; a named one fails below.
-		if it.pluginRemoval != "" && !it.explicit {
-			outcome.delivery = deliveryPlugin
-			outcome.status = outcomeKept
-		}
-		outcomes = append(outcomes, outcome)
-		if it.explicit {
-			explicitErrs = append(explicitErrs, fmt.Errorf("%s: %s", it.agent.DisplayName, it.reason))
-		}
-	}
-
-	if pluginCount > 0 && !quiet {
-		noun := "agent"
-		if pluginCount != 1 {
-			noun = "agents"
-		}
-		cmdio.LogString(ctx, fmt.Sprintf("Installed the plugin for %d %s.", pluginCount, noun))
-	}
-
-	// A release with no skill this CLI can install skips the skills agents when
-	// the plan had plugin agents, installed or kept, so the plugin outcomes
-	// decide the run. A --skills-only run with nothing else attempted keeps the
-	// error. So does a run whose installed plugins were not recorded (skills
-	// without install state are on disk): update and uninstall could not
-	// manage them.
-	if errors.Is(skillsErr, installer.ErrNoSkillsResolved) && (len(pluginItems) > 0 || len(keptItems) > 0) && (pluginCount == 0 || pluginsRecorded) {
-		batchRerun, _ := skillsBatchRerun(rerun, skillsAgents, fallbackItems)
-		recovery := installRecovery(ctx, batchRerun, skillsErr)
-		names := make([]string, len(skillsAgents))
-		for i, a := range skillsAgents {
-			names[i] = a.DisplayName
-			outcomes = append(outcomes, agentOutcome{agent: a, delivery: deliverySkills, status: outcomeSkipped, errorCategory: classifyInstallError(skillsErr), message: skillsErr.Error(), recovery: recovery})
-		}
-		if !quiet {
-			cmdio.LogString(ctx, cmdio.Yellow(ctx, "Skipped "+strings.Join(names, ", ")+": "+skillsErr.Error()))
-			cmdio.LogString(ctx, "  "+recovery)
-		}
-		if skillsExplicit {
-			explicitErrs = append(explicitErrs, &displayError{msg: strings.Join(names, ", ") + ": " + skillsErr.Error(), err: skillsErr})
-		}
-		skillsErr = nil
-	}
-
-	// The skills error has no per-agent entry, so it stays the top-level error;
-	// explicit per-agent failures are already in their outcomes.
-	if skillsErr != nil {
-		return outcomes, skillsBatchError(ctx, rerun, skillsAgents, fallbackItems, skillsErr)
-	}
-	if len(explicitErrs) > 0 {
-		return outcomes, &agentErrors{err: errors.Join(explicitErrs...)}
-	}
-	if !anyInstalled(outcomes) {
-		if partlySetUp {
-			return outcomes, &agentErrors{err: errAgentsPartlySetUp}
-		}
-		return outcomes, &agentErrors{err: errNoAgentSetUp}
-	}
-	return outcomes, nil
 }
 
 type installOutput struct {
@@ -1324,21 +712,21 @@ type agentResultJSON struct {
 
 // buildInstallOutput builds the --output json result; the recovery steps
 // repeat rerun.
-func buildInstallOutput(ctx context.Context, rerun installInvocation, scope string, outcomes []agentOutcome, runErr error) installOutput {
+func buildInstallOutput(ctx context.Context, rerun installer.InstallInvocation, scope string, outcomes []installer.AgentOutcome, runErr error) installOutput {
 	out := installOutput{Scope: scope, Agents: make([]agentResultJSON, 0, len(outcomes))}
 	for _, o := range outcomes {
 		entry := agentResultJSON{
-			Name:     o.agent.Name,
-			Delivery: o.delivery.String(),
-			Status:   string(o.status),
-			Message:  o.message,
-			Recovery: o.recovery,
+			Name:     o.Agent.Name,
+			Delivery: o.Delivery.String(),
+			Status:   string(o.Status),
+			Message:  o.Message,
+			Recovery: o.Recovery,
 		}
 		// Only non-successful outcomes carry a category, keyed on status to match
 		// agentResultsField in telemetry.go so the JSON and telemetry views of the
 		// same slice never disagree.
-		if o.status != outcomeInstalled {
-			entry.ErrorCategory = string(o.errorCategory)
+		if o.Status != installer.OutcomeInstalled {
+			entry.ErrorCategory = string(o.ErrorCategory)
 		}
 		out.Agents = append(out.Agents, entry)
 	}
@@ -1347,21 +735,12 @@ func buildInstallOutput(ctx context.Context, rerun installInvocation, scope stri
 	// non-zero exit with no reason, and the agents array holds at most the
 	// plugin agents that were still installed. Per-agent failures stay in the
 	// agents entries above and are not repeated here.
-	if e := topLevelFailure(runErr); e != nil {
+	if e := installer.TopLevelFailure(runErr); e != nil {
 		out.Error = e.Error()
-		out.ErrorCategory = string(classifyInstallError(e))
-		out.Recovery = installRecovery(ctx, rerun, e)
+		out.ErrorCategory = string(installer.ErrorCategory(e))
+		out.Recovery = installer.InstallRecovery(ctx, rerun, e)
 	}
 	return out
-}
-
-// joinAgentNames is the --agents value that names targetAgents.
-func joinAgentNames(targetAgents []*agents.Agent) string {
-	names := make([]string, len(targetAgents))
-	for i, a := range targetAgents {
-		names[i] = a.Name
-	}
-	return strings.Join(names, ",")
 }
 
 // resolveAgentNames parses a comma-separated list of agent names and validates
@@ -1399,22 +778,22 @@ func resolveAgentNames(_ context.Context, names string) ([]*agents.Agent, error)
 // repeat rerun, so a named agent is set up in the scope and mode this run used.
 // It suggests --path only when no agent is found at all: an agent found but
 // not usable in this scope is better served by another scope.
-func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
+func printNoAgentsMessage(ctx context.Context, rerun installer.InstallInvocation) {
 	// --skills-only detects an agent by its config dir only, not by its CLI.
 	found := "No supported coding agents found on PATH."
-	if rerun.skillsOnly {
+	if rerun.SkillsOnly {
 		found = "No supported coding agent config directories found."
 	}
 	cmdio.LogString(ctx, cmdio.Yellow(ctx, found))
 	cmdio.LogString(ctx, "")
 	cmdio.LogString(ctx, "Supported: "+strings.Join(agents.SupportedNames(), ", ")+".")
-	named, _ := commandText(runtime.GOOS, rerun, nil, "--agents=<name>")
-	cmdio.LogString(ctx, "Install one, then re-run "+rerunPhrase(runtime.GOOS, rerun)+". To set up an agent that was not detected, name it: "+named)
-	if slices.ContainsFunc(agents.Registry, func(a *agents.Agent) bool { return agentFound(ctx, a, rerun.skillsOnly) }) {
+	named, _ := installer.CommandText(runtime.GOOS, rerun, nil, "--agents=<name>")
+	cmdio.LogString(ctx, "Install one, then re-run "+installer.RerunPhrase(runtime.GOOS, rerun)+". To set up an agent that was not detected, name it: "+named)
+	if slices.ContainsFunc(agents.Registry, func(a *agents.Agent) bool { return agentFound(ctx, a, rerun.SkillsOnly) }) {
 		return
 	}
 	write := "To write the skill files to a directory instead, run: "
-	if !rerun.skillsOnly {
+	if !rerun.SkillsOnly {
 		write = "To write raw skill files to a directory instead of installing the plugin, run: "
 	}
 	cmdio.LogString(ctx, write+pathCommand(runtime.GOOS, rerun))
@@ -1425,24 +804,12 @@ func printNoAgentsMessage(ctx context.Context, rerun installInvocation) {
 // --skills-only. A --skills value that cannot be printed literally becomes a
 // placeholder, since the fallback phrase "your original install command" would
 // keep --skills-only.
-func pathCommand(goos string, rerun installInvocation) string {
-	inv := installInvocation{skills: rerun.skills, experimental: rerun.experimental}
-	if dir, ok := commandText(goos, inv, nil, "--path=<dir>"); ok {
+func pathCommand(goos string, rerun installer.InstallInvocation) string {
+	inv := installer.InstallInvocation{Skills: rerun.Skills, Experimental: rerun.Experimental}
+	if dir, ok := installer.CommandText(goos, inv, nil, "--path=<dir>"); ok {
 		return dir
 	}
-	inv.skills = ""
-	dir, _ := commandText(goos, inv, nil, "--skills=<names>", "--path=<dir>")
+	inv.Skills = ""
+	dir, _ := installer.CommandText(goos, inv, nil, "--skills=<names>", "--path=<dir>")
 	return dir
-}
-
-// storeInstallConsent records a global install as the user's consent to
-// installing the tools and keeping them up to date, unless the user answered
-// before: an earlier opt-out stays.
-func storeInstallConsent(ctx context.Context) {
-	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
-	if err != nil {
-		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
-		return
-	}
-	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionInstall, autoinstall.ConsentGiven, previous)
 }

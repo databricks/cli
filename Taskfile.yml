@@ -718,7 +718,7 @@ tasks:
     cmds:
       # A change under the sources above does not trigger the `test` job, so the
       # tests of these packages that depend on aitools run here too:
-      #   .                 main.go wires aitools auto-install.
+      #   .                 main.go wires the auto-updater of libs/aitools/installer.
       #   cmd               registers the aitools command.
       #   cmd/apps          `apps init` prints the aitools skills tip.
       #   cmd/experimental  registers the experimental aitools command.
