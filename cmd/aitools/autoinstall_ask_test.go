@@ -416,6 +416,38 @@ func TestAskAtLoginInstallsOverAnOptOutStoredWhileItWaits(t *testing.T) {
 	}, consentEvents(ctx))
 }
 
+// A state that cannot be written after the question does not stop the install
+// after a "yes": it runs unrecorded, and says what each agent got.
+func TestAskAtLoginInstallsWhenTheStateCannotBeWritten(t *testing.T) {
+	home := setupAutoInstallHome(t, unaskedState)
+	stubGate(t, true, nil)
+	// The question catches Ctrl+C first, the install after it next.
+	origNotify := notifyInterrupt
+	t.Cleanup(func() { notifyInterrupt = origNotify })
+	calls := 0
+	notifyInterrupt = func(ctx context.Context, sigs ...os.Signal) (context.Context, func() os.Signal) {
+		calls++
+		if calls == 2 {
+			// A directory where the lock of the state belongs: no state can
+			// be read or written.
+			lockPath := filepath.Join(home, ".databricks", "aitools", "auto-install.json.lock")
+			require.NoError(t, os.Remove(lockPath))
+			require.NoError(t, os.MkdirAll(lockPath, 0o755))
+		}
+		return origNotify(ctx, sigs...)
+	}
+	ctx, _, stderr := loginContext(t, strings.NewReader("y\n"), loginTerminal{})
+	cmd := &cobra.Command{Use: "login"}
+	cmd.SetContext(ctx)
+
+	assert.Nil(t, AskAtLogin(cmd, "test"))
+
+	assert.FileExists(t, filepath.Join(home, ".cursor", "skills", "databricks-test", "SKILL.md"))
+	out := ansi.Strip(stderr.String())
+	assert.Contains(t, out, afterYesRows("✓ Cursor  1 skill", "Remove anytime: databricks aitools uninstall"))
+	assert.NotContains(t, out, notInstalledAfterYes)
+}
+
 // unansweredStdin is a stdin that nobody writes to. It closes read when the
 // question first reads it, which cmdio.Ask does only after it printed the
 // question.

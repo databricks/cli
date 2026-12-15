@@ -23,10 +23,10 @@ var errInterrupted = errors.New("interrupted")
 // `auth login` or `apps init`, and the repair of the auto-updater.
 //
 // A global install stores the user's consent to keep the tools up to date when
-// it starts, also when it then fails (an earlier opt-out stays). The first
-// installs that GlobalPlan.FirstInstaller returns record themselves as in
-// progress until every planned agent got its tools, so that the auto-updater
-// finishes an install that failed or stopped partway.
+// it starts, also when it then fails (an earlier opt-out stays), and, on a
+// machine without a global installation, records the install as in progress
+// until every planned agent got its tools, so that the auto-updater finishes
+// an install that failed or stopped partway.
 type Installer struct {
 	// Caller is what asks for the install; it must be set. It decides the
 	// consent event and the install event that the install logs.
@@ -46,10 +46,6 @@ type Installer struct {
 	// Deps are the operations that act on the machine; a nil operation is
 	// the real one.
 	Deps Deps
-
-	// first, when set, records the install as a first install of the global
-	// tools (see GlobalPlan.FirstInstaller).
-	first *firstInstall
 }
 
 // Result is what an install did.
@@ -57,8 +53,8 @@ type Result struct {
 	// Outcomes holds one entry per agent of the plan, and one per skills agent
 	// whose plugin could not be installed.
 	Outcomes []AgentOutcome
-	// Unfinished is set when a first install (see GlobalPlan.FirstInstaller)
-	// did not finish: the auto-updater finishes it.
+	// Unfinished is set when a global install on a machine without a global
+	// installation did not finish: the auto-updater finishes it.
 	Unfinished bool
 }
 
@@ -113,25 +109,26 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 	}
 	opts := i.Options
 	var beforePlugins func()
-	if i.first != nil {
-		if err := i.first.start(ctx); err != nil {
-			return Result{}, err
-		}
+	var first *firstInstall
+	if opts.Scope == ScopeGlobal {
+		first = startFirstInstall(ctx, i.Plan, i.Options, i.Rerun)
+	}
+	if first != nil {
 		// The installer saves the install state after each skill, so the
-		// digest of that state is saved after each save too: a run killed
-		// partway through leaves install state that a later run still
-		// finishes as a first install, instead of updating it. An update of a
-		// pinned release would find the release up to date and never install
-		// the skills not reached.
+		// digest of that state is saved after each save too: an install killed
+		// partway through, by Ctrl+C in `databricks aitools install` say,
+		// leaves install state that a later run still finishes as a first
+		// install, instead of updating it. An update of a pinned release would
+		// find the release up to date and never install the skills not
+		// reached.
 		//
 		// On Unix a signal caught while an agent CLI runs ends the CLI before
 		// executePlan returns (see process.BackgroundInGroup), so the digest
 		// of the install state the skills wrote is saved before the first
-		// agent CLI runs too. Only the install after a yes at login runs agent
-		// CLIs (see PlanGlobal). The CLI then also ends before it reports the
+		// agent CLI runs too. The CLI then also ends before it reports the
 		// install: that event is lost. The install is recorded in progress
 		// already, and the run that finishes it reports its own outcome.
-		saveDigest := func() { saveInstallStateDigest(ctx, i.first.dir) }
+		saveDigest := func() { saveInstallStateDigest(ctx, first.dir) }
 		opts.AfterSave = saveDigest
 		beforePlugins = saveDigest
 	}
@@ -146,8 +143,8 @@ func (i Installer) install(ctx context.Context) (Result, error) {
 		err = WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
 	}
 	res := Result{Outcomes: outcomes}
-	if i.first != nil {
-		res.Unfinished, err = i.first.finish(ctx, err, outcomes)
+	if first != nil {
+		res.Unfinished = first.finish(ctx, err, outcomes)
 	}
 	return res, err
 }

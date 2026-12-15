@@ -335,6 +335,8 @@ func TestStateWireFormat(t *testing.T) {
 		ConsentAsked:       true,
 		Installing:         true,
 		PluginAgents:       []string{"claude-code"},
+		InstallAgents:      []string{"cursor"},
+		InstallSkills:      []string{"databricks-sql"},
 		InstallStateDigest: "abc123",
 		ID:                 "machine-1",
 	}
@@ -351,6 +353,12 @@ func TestStateWireFormat(t *testing.T) {
   "installing": true,
   "plugin_agents": [
     "claude-code"
+  ],
+  "install_agents": [
+    "cursor"
+  ],
+  "install_skills": [
+    "databricks-sql"
   ],
   "install_state_digest": "abc123",
   "id": "machine-1"
