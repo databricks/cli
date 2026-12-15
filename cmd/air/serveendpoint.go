@@ -315,11 +315,11 @@ func watchServes(ctx context.Context, e *endpointAPI, name string, entity served
 }
 
 // waitNotUpdating waits until the endpoint has no update in progress, calling
-// progress on every poll. When own is set, the update is air serve's, to own, and
-// its failure is an error; another update's failure only frees the endpoint. Each poll repeats a
-// transient failure, which ends the SDK's own wait: an endpoint can take many minutes
-// to start. Creates and config updates aren't repeated this way, since a repeat after
-// an applied write would fail.
+// progress on every poll. When own is set, the update is air serve's, deploying
+// own, and its failure is an error; another update's failure only frees the
+// endpoint. Each poll repeats a transient failure, which ends the SDK's own wait:
+// an endpoint can take many minutes to start. Creates and config updates aren't
+// repeated this way, since a repeat after an applied write would fail.
 func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(*servingEndpoint), own *servedEntity) (*servingEndpoint, error) {
 	return retries.Poll(ctx, untilDeadline(ctx), func() (*servingEndpoint, *retries.Err) {
 		endpoint, err := e.read(ctx, name)
