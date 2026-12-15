@@ -184,14 +184,16 @@ func walkTypePaths(t reflect.Type, prefix string, prune func(string) bool) ([]st
 func isPruned(p string) bool {
 	// targets/environments are per-target overrides that are merged away and set
 	// to nil by the SelectTarget mutator, so they are never present at deploy
-	// time and would only duplicate the merged tree. __locations is an
-	// output-only internal field.
+	// time and would only duplicate the merged tree. __locations and
+	// __references are output-only internal fields.
 	switch {
 	case p == "targets" || strings.HasPrefix(p, "targets."):
 		return true
 	case p == "environments" || strings.HasPrefix(p, "environments."):
 		return true
 	case p == "__locations" || strings.HasPrefix(p, "__locations."):
+		return true
+	case p == "__references" || strings.HasPrefix(p, "__references."):
 		return true
 	// Target selection sets these on every bundle; users do not write them.
 	case p == "bundle.target" || p == "bundle.environment":

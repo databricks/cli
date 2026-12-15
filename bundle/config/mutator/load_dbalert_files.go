@@ -143,24 +143,14 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 			}
 		}
 
-		var queryText string
-		if len(dbalertFromFile.QueryLines) > 0 {
-			var sb strings.Builder
-			for _, line := range dbalertFromFile.QueryLines {
-				sb.WriteString(line)
-				sb.WriteString("\n")
-			}
-			queryText = sb.String()
+		queryText, err := joinAlertFileLines(dbalertFromFile.QueryText, dbalertFromFile.QueryLines, "query_text", "query_lines")
+		if err != nil {
+			return invalidAlertFileDiag(alertKey, alert.FilePath, alertV, err)
 		}
 
-		var customDescription string
-		if len(dbalertFromFile.CustomDescriptionLines) > 0 {
-			var sb strings.Builder
-			for _, line := range dbalertFromFile.CustomDescriptionLines {
-				sb.WriteString(line)
-				sb.WriteString("\n")
-			}
-			customDescription = sb.String()
+		customDescription, err := joinAlertFileLines(dbalertFromFile.CustomDescription, dbalertFromFile.CustomDescriptionLines, "custom_description", "custom_description_lines")
+		if err != nil {
+			return invalidAlertFileDiag(alertKey, alert.FilePath, alertV, err)
 		}
 
 		newAlert := sql.AlertV2{
@@ -199,4 +189,36 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	}
 
 	return nil
+}
+
+// joinAlertFileLines returns an alert file field that is set either as text or
+// as lines. Each line is followed by a newline, so ["select 2"] gives
+// "select 2\n" while the text "select 2" is kept as is. An empty text or an
+// empty list counts as unset; setting both is an error.
+func joinAlertFileLines(text string, lines []string, textField, linesField string) (string, error) {
+	if len(lines) == 0 {
+		return text, nil
+	}
+	if text != "" {
+		return "", fmt.Errorf("%s and %s are both set; set only one", textField, linesField)
+	}
+	var sb strings.Builder
+	for _, line := range lines {
+		sb.WriteString(line)
+		sb.WriteString("\n")
+	}
+	return sb.String(), nil
+}
+
+func invalidAlertFileDiag(alertKey, filePath string, alertV dyn.Value, err error) diag.Diagnostics {
+	return diag.Diagnostics{
+		{
+			ID:        diag.ID(""),
+			Severity:  diag.Error,
+			Summary:   fmt.Sprintf("invalid .dbalert.json file %s: %s", filePath, err),
+			Detail:    "",
+			Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
+			Locations: alertV.Get("file_path").Locations(),
+		},
+	}
 }
