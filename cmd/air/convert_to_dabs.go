@@ -645,8 +645,10 @@ func bundleResourceKey(name string) string {
 // quoteJobKey rewrites the emitted job resource key as a quoted YAML key when the
 // name would otherwise load as a non-string scalar. yamlsaver emits map keys
 // unquoted, and the bundle loader rejects a key that types as something other than
-// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". Only the
-// job key needs this: every other key convert emits is a fixed schema field name.
+// a string ("12345" -> !!int, "true" -> !!bool) with "invalid key tag". The other
+// keys convert emits are fixed schema field names, except the user-chosen keys under
+// a `variables` map (bundle variables and jobs_api env var names such as TRUE), which
+// the saver's `variables` style already quotes.
 func quoteJobKey(bundlePath, key string) error {
 	if !yamlKeyNeedsQuoting(key) {
 		return nil
