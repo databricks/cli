@@ -39,7 +39,9 @@ Any change behind `cmdio.IsPromptSupported`, `cmdio.IsPagerSupported`, `cmdio.Su
 Place the test beside the feature it covers, in the acceptance directory that owns the command. A test is a quoted heredoc, so the tape reaches ptytest unexpanded:
 
 ```bash
-trace ptytest -- $CLI aitools install <<'TAPE'
+# The scope labels hold full paths, so the terminal is wider than the default to
+# keep them on one row. Most tapes use the default size (see Size below).
+trace ptytest --size 160x40 -- $CLI aitools install <<'TAPE'
 wait "Where should"
 snapshot scope
 key Enter

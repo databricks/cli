@@ -2,8 +2,3 @@
 Cloud = false
 RecordRequests = false
 Ignore = [".databricks"]
-
-# The plan cuts its lines at the same width on a terminal and a pipe, so a
-# terminal only has to be wide enough that no line wraps, and tall enough that the
-# plan does not scroll. A directory whose plan needs more sets its own size.
-Env.PTYTEST_SIZE = "120x24"

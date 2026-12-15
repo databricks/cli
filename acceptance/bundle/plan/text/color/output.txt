@@ -2,7 +2,7 @@
 === On a terminal the plan is colored
 
 >>> ptytest --svg -- [CLI] bundle plan
---- snapshot: color (120x24) ---
+--- snapshot: color (120x40) ---
 update apps.portal
   ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
 
@@ -30,7 +30,7 @@ exit code: 0
 === With NO_COLOR it is the same text without colors
 
 >>> ptytest --svg --env NO_COLOR=1 -- [CLI] bundle plan
---- snapshot: no_color (120x24) ---
+--- snapshot: no_color (120x40) ---
 update apps.portal
   ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
 

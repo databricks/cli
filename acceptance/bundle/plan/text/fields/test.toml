@@ -1,5 +1,2 @@
 # ptytest gives the CLI a terminal, which it does not support on Windows yet (no ConPTY).
 GOOS.windows = false
-
-# The plan changes fields at every depth and is 28 rows tall.
-Env.PTYTEST_SIZE = "120x30"
