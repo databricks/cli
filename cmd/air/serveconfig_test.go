@@ -244,13 +244,13 @@ func TestServeConfigRefusesAReplicaRangeForACommand(t *testing.T) {
 		{
 			name:    "a range",
 			text:    gpuServeConfig,
-			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas. Set both to the count you want, or min_replicas to 0 where your workspace lets such an endpoint scale to zero",
 		},
 		{
-			// min_replicas defaults to 1.
+			// min_replicas defaults to 1, which the error says: the file never set it.
 			name:    "only max_replicas",
 			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
-			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 5",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 (its default) and 5: ",
 		},
 	}
 	for _, tt := range tests {
