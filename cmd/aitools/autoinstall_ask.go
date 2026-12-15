@@ -343,7 +343,7 @@ func decline(ctx context.Context) (previous consent.Status, stored bool) {
 
 // consentCard is the short card shown above consentQuestion: it says what is
 // installed for the agents names, that only skills update automatically (see
-// updateFlags.keepModified), and how to turn automatic installs off. It
+// installer.Updater.SkillsOnly), and how to turn automatic installs off. It
 // is shown once, however often the question is asked. It is written to
 // stderr, but its styling follows stdout, as the cmdio color helpers do:
 // with NO_COLOR set it is plain.

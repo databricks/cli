@@ -197,5 +197,14 @@ func writeClaudeManifestRecord(t *testing.T, home, scope, projectPath string) {
 	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), manifest, 0o600))
 }
 
+// writeClaudeManifestBody writes body as Claude Code's installed_plugins.json
+// under home.
+func writeClaudeManifestBody(t *testing.T, home, body string) {
+	t.Helper()
+	dir := filepath.Join(home, ".claude", "plugins")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "installed_plugins.json"), []byte(body), 0o600))
+}
+
 // dnsError is what a fetch that got no response wraps.
 var dnsError = &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "raw.githubusercontent.com", IsNotFound: true}}
