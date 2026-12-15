@@ -43,6 +43,26 @@ import (
 )
 
 var testConfig map[string]any = map[string]any{
+	// Deployment history stamps every job and pipeline with its deployment and version, which
+	// create recovery looks for.
+	"jobs": &resources.Job{
+		Name: "myjob",
+		Deployment: &jobs.JobDeployment{
+			Kind:         jobs.JobDeploymentKindBundle,
+			DeploymentId: "1001",
+			VersionId:    "7",
+		},
+	},
+
+	"pipelines": &resources.Pipeline{
+		Name: "mypipeline",
+		Deployment: &pipelines.PipelineDeployment{
+			Kind:         pipelines.DeploymentKindBundle,
+			DeploymentId: "1001",
+			VersionId:    "7",
+		},
+	},
+
 	"apps": &resources.App{
 		Name: "myapp",
 	},

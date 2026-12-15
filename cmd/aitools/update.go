@@ -30,6 +30,7 @@ var (
 	updateRecordPluginInstallsFn  = installer.RecordPluginInstalls
 	updateCleanupLegacyFn         = installer.RemoveLegacyRawSkills
 	hasManagedRawSkillsForAgentFn = installer.HasManagedRawSkillsForAgent
+	unrecordedPluginsFn           = installer.UnrecordedPlugins
 )
 
 type pluginMigrationCandidate struct {
@@ -114,12 +115,25 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 	funnel := funnelFrom(ctx)
 	funnel.setScope(explicitScope(projectFlag, globalFlag))
 
+	// A check also reports the plugins installed with the agent's own CLI,
+	// which no install state records, in the scopes it checks. Their version
+	// is not compared with the latest release, so a line for one is not a
+	// completed check.
+	var external []installer.UnrecordedPlugin
+	if f.check {
+		external = unrecordedPluginsFn(ctx)
+	}
+	var externalScopes []string
+	for _, p := range external {
+		externalScopes = append(externalScopes, p.Scope)
+	}
+
 	var scopes []string
 	if f.autoInstall {
 		// Auto-install manages only the global directory regardless of cwd.
 		scopes = []string{installer.ScopeGlobal}
 	} else {
-		scopes, err = resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir)
+		scopes, err = resolveScopeForUpdate(ctx, projectFlag, globalFlag, globalDir, projectDir, externalScopes)
 		if err != nil {
 			return err
 		}
@@ -186,6 +200,11 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			printPluginCheckResults(ctx, scope, state, installer.DisplaySkillsVersion(ref))
 			updatedAnything = true
 		}
+		// The plugins installed outside aitools in this scope.
+		scopeExternal := slices.DeleteFunc(slices.Clone(external), func(p installer.UnrecordedPlugin) bool {
+			return p.Scope != scope
+		})
+		printUnrecordedPluginCheckResults(ctx, scopeExternal)
 
 		// With keepModified (auto-install), raw skills are not migrated to
 		// the plugin: the migration removes them without checking whether
@@ -239,6 +258,14 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 					return err
 				}
 			}
+		}
+
+		// Without install state the reconcile below only reports that
+		// nothing, or in the global scope a legacy install, is there. A
+		// project scope whose check reported a plugin installed outside
+		// aitools has nothing more to report: it has no legacy install.
+		if state == nil && scope == installer.ScopeProject && len(scopeExternal) > 0 {
+			continue
 		}
 
 		// Reconcile file skills for non-plugin agents. Skip entirely for a
@@ -299,6 +326,11 @@ func runUpdate(ctx context.Context, f updateFlags) error {
 			}
 
 			result, err := updateSkillsFn(ctx, src, fileAgents, opts)
+			// A check that reported a plugin installed outside aitools in
+			// this scope has something installed to report.
+			if len(scopeExternal) > 0 && errors.Is(err, installer.ErrNothingInstalled) {
+				continue
+			}
 			if err != nil {
 				return err
 			}
@@ -407,6 +439,14 @@ func migrateLegacyRawSkillsToPlugins(ctx context.Context, scope, ref string, can
 		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s", result.agent.DisplayName, versionToken(result.record.Version)))
 	}
 	return true, nil
+}
+
+// printUnrecordedPluginCheckResults prints one check line per plugin installed
+// with the agent's own CLI, which no install state records.
+func printUnrecordedPluginCheckResults(ctx context.Context, plugins []installer.UnrecordedPlugin) {
+	for _, p := range plugins {
+		cmdio.LogString(ctx, fmt.Sprintf("  %s  databricks plugin %s (installed outside aitools)", p.Agent.DisplayName, versionToken(p.Version)))
+	}
 }
 
 // printPluginCheckResults prints each recorded plugin's version and how it

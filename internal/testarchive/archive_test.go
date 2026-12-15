@@ -1,6 +1,10 @@
 package testarchive
 
 import (
+	"archive/tar"
+	"compress/gzip"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,26 +43,54 @@ func TestArchive(t *testing.T) {
 		assert.Equal(t, []string{"go", "jq", "python", "ruff", "uv"}, names, arch)
 	}
 
-	assertDir := t.TempDir()
-	err = ExtractTarGz(filepath.Join(archiveDir, "archive.tar.gz"), assertDir)
-	require.NoError(t, err)
-
-	// Go installation is a directory because it includes the
-	// standard library source code along with the Go binary.
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "go", "bin", "go"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "uv"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "jq"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "ruff"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "amd64", "python", "bin", "python3.10"))
+	// Read the entry names instead of extracting the archive: extracted, it takes
+	// about 800 MB (two Go and two Python trees), which filled the CI runner's disk
+	// while the acceptance tests ran next to this test. binDir holds the same
+	// trees and is no longer needed.
+	require.NoError(t, os.RemoveAll(binDir))
+	entries := archiveEntries(t, filepath.Join(archiveDir, "archive.tar.gz"))
 
 	// arm64 tool binaries are bundled alongside amd64 because the serverless
 	// driver's CPU architecture is chosen at runtime (see CreateArchive).
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "go", "bin", "go"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "uv"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "jq"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "ruff"))
-	assert.FileExists(t, filepath.Join(assertDir, "bin", "arm64", "python", "bin", "python3.10"))
+	for _, arch := range []string{"amd64", "arm64"} {
+		// Go installation is a directory because it includes the
+		// standard library source code along with the Go binary.
+		for _, name := range []string{"go/bin/go", "uv", "jq", "ruff", "python/bin/python3.10"} {
+			path := "bin/" + arch + "/" + name
+			assert.True(t, entries[path], "missing from archive: %s", path)
+		}
+	}
 
-	assert.FileExists(t, filepath.Join(assertDir, "cli", "go.mod"))
-	assert.FileExists(t, filepath.Join(assertDir, "cli", "go.sum"))
+	assert.True(t, entries["cli/go.mod"], "missing from archive: cli/go.mod")
+	assert.True(t, entries["cli/go.sum"], "missing from archive: cli/go.sum")
+}
+
+// archiveEntries returns the names of the regular files in a tar.gz archive. It
+// reads the archive to the end, so a truncated or corrupt archive fails the test.
+func archiveEntries(t *testing.T, archivePath string) map[string]bool {
+	f, err := os.Open(archivePath)
+	require.NoError(t, err)
+	defer f.Close()
+
+	gz, err := gzip.NewReader(f)
+	require.NoError(t, err)
+	defer gz.Close()
+
+	entries := map[string]bool{}
+	tr := tar.NewReader(gz)
+	for {
+		header, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		require.NoError(t, err)
+		if header.Typeflag == tar.TypeReg {
+			// CreateArchive names entries with filepath.Join, so they use backslashes on Windows.
+			entries[filepath.ToSlash(header.Name)] = true
+		}
+	}
+	// The tar end marker comes before the gzip trailer; read to EOF so the CRC is checked.
+	_, err = io.Copy(io.Discard, gz)
+	require.NoError(t, err)
+	return entries
 }

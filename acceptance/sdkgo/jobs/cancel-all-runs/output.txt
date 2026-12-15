@@ -1,0 +1,84 @@
+
+=== cancel the runs of a job, with flags
+
+>>> [CLI] jobs cancel-all-runs --job-id [JOB_ID] --all-queued-runs
+
+=== the job's run is canceled
+
+>>> [CLI] jobs get-run [RUN_ID]
+{
+  "life_cycle_state": "TERMINATED",
+  "result_state": "CANCELED"
+}
+
+=== cancel the queued runs of every job
+
+>>> [CLI] jobs cancel-all-runs --all-queued-runs
+
+=== --json with a quoted integer
+
+>>> [CLI] jobs cancel-all-runs --json {"job_id": "[JOB_ID]"}
+
+=== --json sets its keys over the flags, a zero value included
+
+>>> [CLI] jobs cancel-all-runs --job-id 1 --all-queued-runs --json {"job_id": [JOB_ID], "all_queued_runs": false}
+
+=== an unknown field in --json warns
+
+>>> [CLI] jobs cancel-all-runs --json {"job_id": [JOB_ID], "not_a_field": true}
+Warning: unknown field: not_a_field
+  in (inline):1:34
+
+
+=== a job that doesn't exist
+
+>>> musterr [CLI] jobs cancel-all-runs --job-id 1
+Error: Job 1 does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py //jobs/runs/cancel-all
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "all_queued_runs": true,
+    "job_id": [JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "all_queued_runs": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "job_id": [JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "all_queued_runs": false,
+    "job_id": [JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "job_id": [JOB_ID]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/runs/cancel-all",
+  "body": {
+    "job_id": 1
+  }
+}

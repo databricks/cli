@@ -1,0 +1,16 @@
+cd app
+
+# The include must add back gitignored files.
+cat > .gitignore << EOF2
+*.csv
+*.json
+EOF2
+
+title "sync.paths reaches outside the bundle root"
+trace $CLI bundle validate -o json | gron.py | grep '^json.sync'
+trace $CLI bundle sync --dry-run --output text | sort
+
+title "The same patterns with every sync path inside the bundle root"
+grep -v REMOVE_SHARED databricks.yml > tmp.yml && mv tmp.yml databricks.yml
+trace $CLI bundle validate -o json | gron.py | grep '^json.sync'
+trace $CLI bundle sync --dry-run --output text | sort

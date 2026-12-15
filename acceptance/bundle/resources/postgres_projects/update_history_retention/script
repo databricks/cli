@@ -15,7 +15,7 @@ trace retry $CLI postgres get-project "${project_name}" | project_fields
 
 title "Change history_retention_duration to 259200s and re-deploy"
 trace update_file.py databricks.yml "history_retention_duration: 604800s" "history_retention_duration: 259200s"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle plan -o json | nostamp | jq '.plan."resources.postgres_projects.my_project" | {action, changes}' > out.plan.json
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy

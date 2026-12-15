@@ -4,9 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"net"
 	"net/http"
 	"path"
 	"strings"
@@ -16,6 +19,7 @@ import (
 
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/ssh/internal/workspace"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -405,5 +409,192 @@ func TestUploadReleasesFromPyPI(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, r.Close())
 		assert.Equal(t, binary, got, arch)
+	}
+}
+
+func TestBinaryUploadFailureClassifiesError(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want protos.SshTunnelBinaryUploadError
+	}{
+		{
+			name: "child node limit comes as a 403 but is not a permission error",
+			err:  &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: maxChildNodeSizeExceeded},
+			want: protos.SshTunnelBinaryUploadErrorChildNodeLimit,
+		},
+		{
+			name: "403 from the API",
+			err:  &apierr.APIError{StatusCode: http.StatusForbidden, ErrorCode: "PERMISSION_DENIED"},
+			want: protos.SshTunnelBinaryUploadErrorPermissionDenied,
+		},
+		{
+			name: "401 from the API",
+			err:  &apierr.APIError{StatusCode: http.StatusUnauthorized},
+			want: protos.SshTunnelBinaryUploadErrorPermissionDenied,
+		},
+		{
+			name: "access denied to a path",
+			err:  fmt.Errorf("access denied: %w", fs.ErrPermission),
+			want: protos.SshTunnelBinaryUploadErrorPermissionDenied,
+		},
+		{
+			name: "413 from the API",
+			err:  &apierr.APIError{StatusCode: http.StatusRequestEntityTooLarge},
+			want: protos.SshTunnelBinaryUploadErrorRequestTooLarge,
+		},
+		{
+			name: "5xx from the API",
+			err:  &apierr.APIError{StatusCode: http.StatusServiceUnavailable},
+			want: protos.SshTunnelBinaryUploadErrorServerError,
+		},
+		{
+			name: "another status from the API",
+			err:  &apierr.APIError{StatusCode: http.StatusBadRequest},
+			want: protos.SshTunnelBinaryUploadErrorHTTPError,
+		},
+		{
+			name: "unknown certificate authority",
+			err:  x509.UnknownAuthorityError{},
+			want: protos.SshTunnelBinaryUploadErrorTLS,
+		},
+		{
+			name: "proxy that cannot reach the host",
+			err:  &ProxyConnectError{StatusCode: http.StatusBadGateway, Status: "502 Bad Gateway"},
+			want: protos.SshTunnelBinaryUploadErrorNetwork,
+		},
+		{
+			name: "proxy that refuses the CONNECT",
+			err:  &ProxyConnectError{StatusCode: http.StatusProxyAuthRequired, Status: "407 Proxy Authentication Required"},
+			want: protos.SshTunnelBinaryUploadErrorProxyRefused,
+		},
+		{
+			name: "DNS failure",
+			err:  &net.DNSError{Err: "no such host", Name: "example.test", IsNotFound: true},
+			want: protos.SshTunnelBinaryUploadErrorNetwork,
+		},
+		{
+			name: "connection reset",
+			err:  fmt.Errorf("write tcp: %w", syscall.ECONNRESET),
+			want: protos.SshTunnelBinaryUploadErrorConnectionReset,
+		},
+		{
+			name: "HTTP/2 stream reset",
+			err:  http2.StreamError{StreamID: 15, Code: http2.ErrCodeNo},
+			want: protos.SshTunnelBinaryUploadErrorConnectionReset,
+		},
+		{
+			name: "deadline passed",
+			err:  context.DeadlineExceeded,
+			want: protos.SshTunnelBinaryUploadErrorTimeout,
+		},
+		{
+			name: "untyped error",
+			err:  errors.New("failed to download: HTTP 403"),
+			want: protos.SshTunnelBinaryUploadErrorOther,
+		},
+		{
+			name: "GitHub DNS failure joined with an untyped PyPI error",
+			err: fmt.Errorf("%w\n\nDownloading it from the Python package index failed too: %w",
+				&net.DNSError{Err: "no such host", Name: "github.com", IsNotFound: true},
+				errors.New("failed to download: HTTP 404")),
+			want: protos.SshTunnelBinaryUploadErrorNetwork,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Wrapped as uploadReleases and then Run wrap it.
+			err := &binaryUploadError{step: protos.SshTunnelBinaryUploadStepUpload, err: fmt.Errorf("ctx: %w", tt.err)}
+			step, class := binaryUploadFailure(fmt.Errorf("failed to upload ssh-tunnel binaries: %w", err))
+			assert.Equal(t, protos.SshTunnelBinaryUploadStepUpload, step)
+			assert.Equal(t, tt.want, class)
+		})
+	}
+}
+
+func TestUploadReleasesReportsFailedStep(t *testing.T) {
+	const version = "1.12.0"
+	const versionedDir = "/Workspace/Users/tester@databricks.test/.databricks/ssh-tunnel/" + version
+
+	archive := releaseArchive(t)
+	getArchive := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(archive)), nil
+	}
+
+	tests := []struct {
+		name string
+		// handlers overrides the fake workspace: the first registration of a path wins.
+		handlers   func(server *testserver.Server)
+		getRelease releaseProvider
+		wantStep   protos.SshTunnelBinaryUploadStep
+		wantClass  protos.SshTunnelBinaryUploadError
+		wantErr    string
+	}{
+		{
+			name: "upload refused",
+			handlers: func(server *testserver.Server) {
+				server.Handle("POST", "/api/2.0/workspace-files/import-file/{path...}", func(req testserver.Request) any {
+					return testserver.Response{
+						StatusCode: http.StatusForbidden,
+						Body:       map[string]string{"error_code": "PERMISSION_DENIED", "message": "no write permission"},
+					}
+				})
+			},
+			getRelease: getArchive,
+			wantStep:   protos.SshTunnelBinaryUploadStepUpload,
+			wantClass:  protos.SshTunnelBinaryUploadErrorPermissionDenied,
+			wantErr:    "failed to upload file databricks_cli_1.12.0_linux_amd64/databricks.zip to workspace: access denied: " + versionedDir + "/databricks_cli_1.12.0_linux_amd64/databricks.zip",
+		},
+		{
+			name: "download failed",
+			getRelease: func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+				return nil, errors.New("failed to download: HTTP 404")
+			},
+			wantStep:  protos.SshTunnelBinaryUploadStepDownload,
+			wantClass: protos.SshTunnelBinaryUploadErrorOther,
+			wantErr:   "failed to get archive for architecture amd64: failed to download: HTTP 404",
+		},
+		{
+			name: "existing binary could not be checked",
+			handlers: func(server *testserver.Server) {
+				server.Handle("GET", "/api/2.0/workspace/get-status", func(req testserver.Request) any {
+					return testserver.Response{
+						StatusCode: http.StatusInternalServerError,
+						Body:       map[string]string{"error_code": "INTERNAL_ERROR", "message": "internal error"},
+					}
+				})
+			},
+			getRelease: getArchive,
+			wantStep:   protos.SshTunnelBinaryUploadStepStat,
+			wantClass:  protos.SshTunnelBinaryUploadErrorServerError,
+			wantErr:    "failed to check if file databricks_cli_1.12.0_linux_amd64/databricks exists in workspace: internal error",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := testserver.New(t)
+			if tt.handlers != nil {
+				tt.handlers(server)
+			}
+			testserver.AddDefaultHandlers(server)
+			client, err := databricks.NewWorkspaceClient(&databricks.Config{
+				Host:  server.URL,
+				Token: "testtoken",
+				// Fail at once instead of retrying the 5xx.
+				RetryTimeoutSeconds: 1,
+			})
+			require.NoError(t, err)
+			workspaceFiler, err := filer.NewWorkspaceFilesClient(client, versionedDir)
+			require.NoError(t, err)
+
+			err = uploadReleases(t.Context(), workspaceFiler, tt.getRelease, version, "")
+			require.Error(t, err)
+			assert.Equal(t, tt.wantErr, err.Error())
+			step, class := binaryUploadFailure(err)
+			assert.Equal(t, tt.wantStep, step)
+			assert.Equal(t, tt.wantClass, class)
+		})
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
@@ -86,7 +87,11 @@ const (
 	sshServerTaskKey         = "start_ssh_server"
 	serverlessEnvironmentKey = "ssh_tunnel_serverless"
 	minEnvironmentVersion    = 4
+)
 
+// How long, and how often, waitForSubmittedServer polls for the metadata of the server it
+// submitted. Package-level vars so tests can shorten them.
+var (
 	serverMetadataTimeout      = 5 * time.Minute
 	serverMetadataPollInterval = 2 * time.Second
 )
@@ -554,6 +559,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 			err := UploadTunnelReleasesWithProgress(ctx, client, version, opts.ReleasesDir, opts.StartupDeadline)
 			if err != nil {
 				outcome.errorCategory = protos.SshTunnelErrorCategoryBinaryUploadFailed
+				outcome.binaryUploadStep, outcome.binaryUploadError = binaryUploadFailure(err)
 				return err
 			}
 		}
@@ -568,6 +574,9 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 				// conflicts with it, so an environment mismatch is not a server start timeout.
 			default:
 				outcome.errorCategory = protos.SshTunnelErrorCategoryServerStartTimeout
+				if startErr, ok := errors.AsType[*serverStartError](err); ok {
+					outcome.serverStartFailure = startErr.reason
+				}
 			}
 			return fmt.Errorf("failed to ensure that ssh server is running: %w", err)
 		}
@@ -642,8 +651,8 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return runIDE(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	} else {
 		log.Infof(ctx, "Additional SSH arguments: %v", opts.AdditionalArgs)
-		err := spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
-		sessionStarted = sshRan(err)
+		ran, err := spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
+		sessionStarted = ran
 		return err
 	}
 }
@@ -1051,12 +1060,12 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 	sessionID := opts.SessionIdentifier()
 	contentDir, err := sshWorkspace.GetWorkspaceContentDir(ctx, client, version, sessionID)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get workspace content directory: %w", err)
+		return 0, &serverStartError{reason: protos.SshTunnelServerStartFailureSubmitFailed, err: fmt.Errorf("failed to get workspace content directory: %w", err)}
 	}
 
 	err = client.Workspace.MkdirsByPath(ctx, contentDir)
 	if err != nil {
-		return 0, fmt.Errorf("failed to create directory in the remote workspace: %w", err)
+		return 0, &serverStartError{reason: protos.SshTunnelServerStartFailureSubmitFailed, err: fmt.Errorf("failed to create directory in the remote workspace: %w", err)}
 	}
 
 	jobNotebookPath := filepath.ToSlash(filepath.Join(contentDir, "ssh-server-bootstrap"))
@@ -1071,7 +1080,7 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 		Overwrite: true,
 	})
 	if err != nil {
-		return 0, fmt.Errorf("failed to create ssh-tunnel notebook: %w", err)
+		return 0, &serverStartError{reason: protos.SshTunnelServerStartFailureSubmitFailed, err: fmt.Errorf("failed to create ssh-tunnel notebook: %w", err)}
 	}
 
 	log.Infof(ctx, "Submitting a job to start the ssh server...")
@@ -1083,7 +1092,7 @@ func submitSSHTunnelJob(ctx context.Context, client *databricks.WorkspaceClient,
 
 	waiter, err := client.Jobs.Submit(ctx, submitRequest)
 	if err != nil {
-		return 0, fmt.Errorf("failed to submit job: %w", err)
+		return 0, &serverStartError{reason: protos.SshTunnelServerStartFailureSubmitFailed, err: fmt.Errorf("failed to submit job: %w", err)}
 	}
 
 	cmdio.LogString(ctx, fmt.Sprintf("Job submitted successfully with run ID: %d", waiter.RunId))
@@ -1268,14 +1277,15 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 // spawnSSHClient builds instead of running a real ssh.
 var runSSHClient = (*exec.Cmd).Run
 
-func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
+// spawnSSHClient runs ssh and reports whether it ran, with its error.
+func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) (bool, error) {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
 	optsWithMetadata.ServerMetadata = FormatMetadata(userName, serverPort, clusterID)
 
 	proxyCommand, err := optsWithMetadata.ToProxyCommand()
 	if err != nil {
-		return fmt.Errorf("failed to generate ProxyCommand: %w", err)
+		return false, fmt.Errorf("failed to generate ProxyCommand: %w", err)
 	}
 
 	hostName := opts.SessionIdentifier()
@@ -1300,6 +1310,19 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	log.Debugf(ctx, "Launching SSH client: ssh %s", strings.Join(sshArgs, " "))
 	sshCmd := exec.CommandContext(ctx, "ssh", sshArgs...)
 
+	// For a server a caller started, a session counts as started only once its ProxyCommand opened
+	// the tunnel, which the caller needs to know to stop a server nobody reached.
+	var tunnelOpenedFile string
+	if opts.ExternalServerCheck != nil {
+		dir, err := os.MkdirTemp("", "databricks-ssh-tunnel-")
+		if err != nil {
+			return false, fmt.Errorf("failed to create a temporary directory: %w", err)
+		}
+		defer os.RemoveAll(dir)
+		tunnelOpenedFile = filepath.Join(dir, "opened")
+		sshCmd.Env = append(os.Environ(), tunnelOpenedFileEnvVar+"="+tunnelOpenedFile)
+	}
+
 	sshCmd.Stdin = os.Stdin
 	sshCmd.Stdout = os.Stdout
 	// Tee ssh's stderr so the user still sees it while we retain the tail to inspect after exit.
@@ -1308,6 +1331,14 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
 	err = runSSHClient(sshCmd)
+	// A process that ran has a ProcessState even when Wait reports ctx's error instead of the exit
+	// status, which it does when ssh exits cleanly after a signal canceled ctx (a closed terminal
+	// hangs up both). The error alone would then read as ssh never having run.
+	ran := sshCmd.ProcessState != nil
+	if tunnelOpenedFile != "" {
+		_, statErr := os.Stat(tunnelOpenedFile)
+		ran = statErr == nil
+	}
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
@@ -1325,7 +1356,42 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 				"is installed (it provides /usr/sbin/sshd), then check the SSH server job run logs."))
 		}
 	}
-	return err
+	return ran, err
+}
+
+// tunnelOpenedFileEnvVar names a file the ProxyCommand creates once the server's first byte arrives. ssh passes its environment to the ProxyCommand, so the client that started ssh learns from
+// the file whether a tunnel ever opened: ssh's own exit status can't tell a session that dropped
+// from a ProxyCommand that never connected, which both exit 255.
+const tunnelOpenedFileEnvVar = "DATABRICKS_SSH_TUNNEL_OPENED_FILE"
+
+// tunnelOpenedWriter passes the server's bytes to ssh, and creates path before the first of them:
+// the first byte back is the SSH server's banner, so a websocket that opened onto no sshd never
+// counts as a session. If path can't be created, the bytes are not passed on either, so a session
+// that runs is always one the caller counts.
+type tunnelOpenedWriter struct {
+	w      io.Writer
+	path   string
+	marked bool
+}
+
+func (t *tunnelOpenedWriter) Write(p []byte) (int, error) {
+	if !t.marked && len(p) > 0 {
+		if err := os.WriteFile(t.path, nil, 0o600); err != nil {
+			return 0, fmt.Errorf("failed to record that the tunnel opened: %w", err)
+		}
+		t.marked = true
+	}
+	return t.w.Write(p)
+}
+
+// serverOutput is where the ProxyCommand writes the server's bytes: stdout, through a
+// tunnelOpenedWriter when the client that started ssh named a file for it.
+func serverOutput(ctx context.Context) io.Writer {
+	path := env.Get(ctx, tunnelOpenedFileEnvVar)
+	if path == "" {
+		return os.Stdout
+	}
+	return &tunnelOpenedWriter{w: os.Stdout, path: path}
 }
 
 func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, serverPort int, clusterID string, opts ClientOptions) error {
@@ -1352,7 +1418,7 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 	requestHandoverTick := func() <-chan time.Time {
 		return time.After(opts.HandoverTimeout)
 	}
-	return proxy.RunClientProxy(ctx, os.Stdin, os.Stdout, requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
+	return proxy.RunClientProxy(ctx, os.Stdin, serverOutput(ctx), requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
 }
 
 // capabilitiesProbeTimeout caps the pre-connect capabilities probe. The endpoint returns a small,
@@ -1476,7 +1542,10 @@ func waitForJobToStart(ctx context.Context, client *databricks.WorkspaceClient, 
 	sp.Update(waitingMessage)
 	var prevState jobs.RunLifecycleStateV2State
 
+	// reason is set before each halt. A poll that is not halted ends in a timeout.
+	var reason protos.SshTunnelServerStartFailure
 	_, err := retries.Poll(ctx, opts.TaskStartupTimeout, func() (*jobs.RunTask, *retries.Err) {
+		reason = protos.SshTunnelServerStartFailureRunStatusFailed
 		run, err := client.Jobs.GetRun(ctx, jobs.GetRunRequest{
 			RunId: runID,
 		})
@@ -1517,14 +1586,20 @@ func waitForJobToStart(ctx context.Context, client *databricks.WorkspaceClient, 
 		// Check for terminal failure states. Surface the run's actual error (e.g. a notebook
 		// traceback or "Could not reach driver") instead of a generic message.
 		if currentState == jobs.RunLifecycleStateV2StateTerminated {
+			reason = protos.SshTunnelServerStartFailureRunFailedBeforeStart
 			return nil, retries.Halt(fmt.Errorf("ssh server bootstrap job failed:\n%s", describeRunFailure(ctx, client, runID)))
 		}
 
 		// Continue polling for other states
 		return nil, retries.Continues(fmt.Sprintf("waiting for task to start (current state: %s)", currentState))
 	})
-
-	return err
+	if err == nil {
+		return nil
+	}
+	if _, ok := errors.AsType[*retries.ErrTimedOut](err); ok {
+		reason = protos.SshTunnelServerStartFailureTaskStartTimeout
+	}
+	return &serverStartError{reason: reason, err: err}
 }
 
 // maxRunFailureTraceBytes bounds how much of a failed run's error trace we print to the
@@ -1667,6 +1742,39 @@ func keepDetachedMatches(stored, requested bool) bool {
 // a different one, or it did not record its own. Both are fixed when the server job is
 // submitted, so the running server cannot honor the request.
 var errServerEnvironmentMismatch = errors.New("the running SSH server cannot serve the requested environment")
+
+// serverStartError tags a failure to get the SSH server running with the step that failed.
+// Only telemetry reads the reason; the message is the wrapped error's, unchanged.
+type serverStartError struct {
+	reason protos.SshTunnelServerStartFailure
+	err    error
+}
+
+func (e *serverStartError) Error() string { return e.err.Error() }
+func (e *serverStartError) Unwrap() error { return e.err }
+
+// isLookupFailure reports whether a non-nil error from getServerMetadata means the lookup itself
+// failed (a network, auth or API error, a lookup that never reached the workspace, or one cut off
+// at the deadline) rather than that no server is running yet.
+func isLookupFailure(err error) bool {
+	return !errors.Is(err, errServerMetadata) || isOffline(err) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// isServerReadFailure reports whether a non-nil error from getServerMetadata means the server's
+// state could not be read. Besides isLookupFailure, that is a workspace API error, such as an auth
+// failure or a not found current user, which getServerMetadata reports as errServerMetadata: only
+// a missing metadata file means that no server is up yet. Only the reported step uses this;
+// whether to submit a server is still decided by isLookupFailure.
+func isServerReadFailure(err error) bool {
+	if isLookupFailure(err) {
+		return true
+	}
+	if _, missing := errors.AsType[*sshWorkspace.MetadataNotFoundError](err); missing {
+		return false
+	}
+	_, isAPIError := errors.AsType[*apierr.APIError](err)
+	return isAPIError
+}
 
 // environmentRequest is one environment flag set on the connection, checked against the
 // running server's metadata.
@@ -1815,7 +1923,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 			return err
 		})
 		if err != nil {
-			return "", 0, "", err
+			return "", 0, "", &serverStartError{reason: protos.SshTunnelServerStartFailureBaseEnvironmentFailed, err: err}
 		}
 	}
 
@@ -1831,8 +1939,8 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 	// This includes errDriverProxyForbidden: a new server would be refused the same way. A lookup
 	// that is still offline once the retries end, or that a retry ended at the deadline, says
 	// nothing about the server either, so it does not submit one.
-	if err != nil && (!errors.Is(err, errServerMetadata) || isOffline(err) || errors.Is(err, context.DeadlineExceeded)) {
-		return "", 0, "", err
+	if err != nil && isLookupFailure(err) {
+		return "", 0, "", &serverStartError{reason: protos.SshTunnelServerStartFailureLookupFailed, err: err}
 	}
 
 	needNewServer, err := needNewServerFor(meta, err == nil, baseEnvironment, opts)
@@ -1869,9 +1977,15 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 	maxRetries := int(serverMetadataTimeout / serverMetadataPollInterval)
 	for retries := range maxRetries {
 		if ctx.Err() != nil {
+			// A cancellation is the user giving up and is reported as such. A deadline means the
+			// server was still not ready when the connection ran out of time.
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return serverMetadata{}, &serverStartError{reason: protos.SshTunnelServerStartFailureServerNotReady, err: ctx.Err()}
+			}
 			return serverMetadata{}, ctx.Err()
 		}
 		meta, err := lookup()
+		lookupErr := err
 		if errors.Is(err, errDriverProxyForbidden) {
 			cancelSSHServerRun(ctx, client, runID)
 			return serverMetadata{}, err
@@ -1899,12 +2013,24 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 		// Surface the job's actual error instead of waiting out the full timeout with a
 		// generic "metadata.json doesn't exist" message.
 		if failure, terminated := runFailureIfTerminated(ctx, client, runID); terminated {
-			return serverMetadata{}, fmt.Errorf("ssh server bootstrap job failed:\n%s", failure)
+			return serverMetadata{}, &serverStartError{
+				reason: protos.SshTunnelServerStartFailureRunFailedAfterStart,
+				err:    fmt.Errorf("ssh server bootstrap job failed:\n%s", failure),
+			}
 		}
 		if retries < maxRetries-1 {
 			time.Sleep(serverMetadataPollInterval)
 		} else {
-			return serverMetadata{}, fmt.Errorf("failed to start the ssh server: %w\n%s", err, describeRunFailure(ctx, client, runID))
+			// A last lookup that could not read the server's state says nothing about whether
+			// the server is up, so it is not reported as a server that never became ready.
+			reason := protos.SshTunnelServerStartFailureServerNotReady
+			if lookupErr != nil && isServerReadFailure(lookupErr) {
+				reason = protos.SshTunnelServerStartFailureLookupFailed
+			}
+			return serverMetadata{}, &serverStartError{
+				reason: reason,
+				err:    fmt.Errorf("failed to start the ssh server: %w\n%s", err, describeRunFailure(ctx, client, runID)),
+			}
 		}
 	}
 	return serverMetadata{}, errors.New("failed to start the ssh server")
@@ -1922,7 +2048,14 @@ type connectOutcome struct {
 	// sshExtensionInstallFailure is why the Remote SSH extension install command failed, set
 	// alongside an IDE_SSH_EXTENSION_INSTALL_FAILED errorCategory.
 	sshExtensionInstallFailure protos.SshTunnelExtensionInstallFailure
-	err                        error
+	// binaryUploadStep and binaryUploadError are which upload step failed and the class of its
+	// error, set alongside a BINARY_UPLOAD_FAILED errorCategory.
+	binaryUploadStep  protos.SshTunnelBinaryUploadStep
+	binaryUploadError protos.SshTunnelBinaryUploadError
+	// serverStartFailure is the step of getting the SSH server running that failed, set
+	// alongside a SERVER_START_TIMEOUT errorCategory.
+	serverStartFailure protos.SshTunnelServerStartFailure
+	err                error
 	// ctxErr is the connect context's error when the outcome is logged. Tracked apart from err
 	// because a step that shells out reports a killed child as *exec.ExitError, which carries no
 	// trace of the cancellation. Only a cancellation counts as the user giving up: a deadline
@@ -2050,6 +2183,18 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 	if category == protos.SshTunnelErrorCategoryIDESSHExtensionInstallFailed {
 		installFailure = outcome.sshExtensionInstallFailure
 	}
+	// Likewise for the upload failure: an upload the user interrupted reports USER_ABORTED.
+	var uploadStep protos.SshTunnelBinaryUploadStep
+	var uploadError protos.SshTunnelBinaryUploadError
+	if category == protos.SshTunnelErrorCategoryBinaryUploadFailed {
+		uploadStep = outcome.binaryUploadStep
+		uploadError = outcome.binaryUploadError
+	}
+	// Likewise for the server start step: an interrupted start reports USER_ABORTED.
+	var serverStartFailure protos.SshTunnelServerStartFailure
+	if category == protos.SshTunnelErrorCategoryServerStartTimeout {
+		serverStartFailure = outcome.serverStartFailure
+	}
 
 	return &protos.SshTunnelEvent{
 		ComputeType:        computeType,
@@ -2068,6 +2213,9 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 		KeepDetachedRequested:      opts.KeepDetachedProcesses,
 		ErrorCategory:              category,
 		SshExtensionInstallFailure: installFailure,
+		BinaryUploadStep:           uploadStep,
+		BinaryUploadError:          uploadError,
+		ServerStartFailure:         serverStartFailure,
 		LocalSshClient:             outcome.localClient.Telemetry(),
 	}
 }
@@ -2106,15 +2254,6 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 		lastErr = context.DeadlineExceeded
 	}
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
-}
-
-// sshRan reports whether ssh ran. Then its exit status is the session's, even 255: ssh also exits
-// 255 when a session that ran drops, and that run may hold the user's work.
-// TODO (v.chen): a ProxyCommand failure also exits 255 with no session, so its caller keeps the
-// compute run up until its time limit; have the proxy report whether the tunnel opened.
-func sshRan(err error) bool {
-	_, exited := errors.AsType[*exec.ExitError](err)
-	return err == nil || exited
 }
 
 // notConnectedError marks a failure before the IDE launched or ssh started.
