@@ -200,9 +200,22 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Name and ID are the fields of an item that the prompt shows and returns.
-	Name *sdkgo.Field
-	ID   *sdkgo.Field
+	// Name and ID are the string fields of an item that the prompt shows and returns.
+	Name FieldPath
+	ID   FieldPath
+}
+
+// FieldPath is a field of a message and the message fields that lead to it, outermost
+// first, such as the settings of a job and then the name of the settings.
+type FieldPath []*sdkgo.Field
+
+// GoPath returns the path's Go selector, such as "Settings.Name".
+func (path FieldPath) GoPath() string {
+	names := make([]string, len(path))
+	for i, f := range path {
+		names[i] = f.Go
+	}
+	return strings.Join(names, ".")
 }
 
 // classicOnly is the reason that a command can't use the modular Go SDK.
@@ -617,15 +630,6 @@ func (p *modularPlanner) planList(
 // planPrompt returns how the name prompt of a command of s lists names through sdk-go.
 func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	mapName := s.List.NamedIdMap.PascalName
-	fields := s.List.NamedIDFields
-	for _, path := range [][]string{fields.NamePath, fields.IDPath} {
-		if len(path) != 1 {
-			return nil, classicOnlyf(
-				"the %s prompt reads %s from a nested message, "+
-					"which the modular path doesn't do yet",
-				mapName, strings.Join(path, "."))
-		}
-	}
 	i := slices.IndexFunc(s.Methods, func(m *MethodJSON) bool {
 		return m.Request != nil && s.List.Request != nil &&
 			m.Request.PascalName == s.List.Request.PascalName
@@ -642,9 +646,10 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if list == nil {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
-	name := p.field(list.Item, fields.NamePath[0])
-	id := p.field(list.Item, fields.IDPath[0])
-	if !isPromptString(name) || !isPromptString(id) {
+	fields := s.List.NamedIDFields
+	name := p.stringPath(list.Item, fields.NamePath)
+	id := p.stringPath(list.Item, fields.IDPath)
+	if name == nil || id == nil {
 		return nil, classicOnlyf(
 			"the %s prompt's name and id aren't string fields of sdk-go's %s",
 			mapName, list.Item)
@@ -652,8 +657,30 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
+// stringPath returns the fields that the JSON names of path name from a message of
+// schema down, or nil unless each but the last is a message field and the last a string
+// field.
+func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
+	var fields FieldPath
+	for i, name := range path {
+		f := p.field(schema, name)
+		last := i == len(path)-1
+		if last && !isPromptString(f) || !last && !isPromptMessage(f) {
+			return nil
+		}
+		fields = append(fields, f)
+		schema = f.Ref
+	}
+	return fields
+}
+
 func isPromptString(f *sdkgo.Field) bool {
 	return f != nil && f.Type == sdkgo.JSONTypeString && f.Enum == "" &&
+		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+}
+
+func isPromptMessage(f *sdkgo.Field) bool {
+	return f != nil && f.Type == sdkgo.JSONTypeObject && f.Ref != "" &&
 		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
 }
 

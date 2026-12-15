@@ -83,11 +83,23 @@ func TestStringPointer(t *testing.T) {
 	assert.Equal(t, "&item.Name", stringPointer("item", value))
 }
 
-// testServiceWithLegacyGet is testService whose name prompt reads a nested name, which
-// leaves the get command without a modular plan.
+func TestReadString(t *testing.T) {
+	settings := &sdkgo.Field{Go: "Settings", Pointer: true, Type: sdkgo.JSONTypeObject}
+	summary := &sdkgo.Field{Go: "Summary", Type: sdkgo.JSONTypeObject}
+	assert.Equal(t, ModularStringJSON{Value: "item.Name"},
+		readString("item", FieldPath{str("Name")}))
+	assert.Equal(t,
+		ModularStringJSON{Nils: []string{"item.Settings"}, Value: "item.Settings.Name"},
+		readString("item", FieldPath{settings, str("Name")}))
+	assert.Equal(t, ModularStringJSON{Value: "item.Summary.Name"},
+		readString("item", FieldPath{summary, str("Name")}))
+}
+
+// testServiceWithLegacyGet is testService whose name prompt reads a field that sdk-go's
+// widget lacks, which leaves the get command without a modular plan.
 func testServiceWithLegacyGet(methods ...*MethodJSON) *ServiceJSON {
 	s := testService(methods...)
-	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+	s.List.NamedIDFields.NamePath = []string{"title"}
 	return s
 }
 
@@ -133,8 +145,8 @@ func TestPlanModularGroups(t *testing.T) {
 		Item:     "widgets.Widget",
 	}, list.Modular.List)
 
-	// The get command's name prompt reads a nested name, so it stays legacy, and still
-	// gets its modular override hooks.
+	// The get command's name prompt reads a field that sdk-go lacks, so it stays legacy,
+	// and still gets its modular override hooks.
 	assert.Nil(t, get.Modular)
 	assert.Equal(t, "widgets.GetWidgetRequest", get.ModularRequest)
 
@@ -310,6 +322,27 @@ func TestServiceTemplateHidesThePaginationFlags(t *testing.T) {
 	} {
 		assert.Contains(t, modular, "\t"+line+"\n")
 	}
+}
+
+// TestServiceTemplateReadsANestedPromptField checks that the name prompt of a modular
+// command reads a name from a message of each item, which a response can leave out.
+func TestServiceTemplateReadsANestedPromptField(t *testing.T) {
+	p := testPlanner()
+	s := testService(listWidgets(), getWidget())
+	nestWidgetName(p, s)
+	get := funcSource(t, renderService(t, s, p, map[string]bool{"widgets": true}),
+		"func newGetModular() *cobra.Command")
+
+	assert.Contains(t, get, "\t\t\tname := func(item *widgets.Widget) *string {\n"+
+		"\t\t\t\tif item.Settings == nil {\n"+
+		"\t\t\t\t\treturn nil\n"+
+		"\t\t\t\t}\n"+
+		"\t\t\t\treturn item.Settings.Name\n"+
+		"\t\t\t}\n")
+	assert.Contains(t, get,
+		"\t\t\tid := func(item *widgets.Widget) *string { return item.Id }\n")
+	assert.Contains(t, get,
+		"\t\t\tnames, err := sdkgo.NameToIDMap(ctx, list, name, id, \"Settings.Name\")\n")
 }
 
 // TestServiceTemplateSetsAnInt64FieldFromAnInt checks that the modular constructor sets an
