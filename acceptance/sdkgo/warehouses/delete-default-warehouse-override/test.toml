@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "DELETE /api/warehouses/v1/default-warehouse-overrides/{id}"
+Response.Body = '{}'

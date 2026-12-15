@@ -1,3 +1,7 @@
+# A 400 leaves no doubt that the create failed, so deploy does not look the job up or repeat the
+# request (it does for a 5xx under deployment history).
+fault.py --body-contains REJECTED_BY_TEST "POST /api/2.2/jobs/create" 400 0 100 INVALID_PARAMETER_VALUE
+
 echo "*" > .gitignore
 trace $CLI bundle plan 2>&1
 musterr $CLI bundle deploy -q &> out.deploy.txt  # -q: independent job races the failure
