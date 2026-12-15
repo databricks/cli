@@ -1,6 +1,7 @@
 package testserver
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -90,10 +91,11 @@ func (s *FakeWorkspace) RegisteredModelsUpdate(req Request, fullName string) Res
 		}
 	}
 
-	if updateRequest.NewName != "" {
-		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(updateRequest.NewName)
+	// Either field renames the model, so either can name a taken one.
+	if newName := cmp.Or(updateRequest.NewName, updateRequest.Name); newName != "" {
+		newFullName := existing.CatalogName + "." + existing.SchemaName + "." + strings.ToLower(newName)
 		if modelKey(newFullName) != modelKey(fullName) && s.routineOrModelExists(newFullName) {
-			return registeredModelAlreadyExists(updateRequest.NewName)
+			return registeredModelAlreadyExists(newName)
 		}
 	}
 
