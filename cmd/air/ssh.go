@@ -488,18 +488,17 @@ func checkReconnectFlags(cmd *cobra.Command, runID int64, startupTimeout time.Du
 func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, runID int64, server SSHServer) error {
 	session, version, timeLimitSet, err := reconnectTarget(ctx, w, runID)
 	if err != nil {
-		// An ended run names its session: this machine's copy of the session's files serves
-		// nothing now, and the cleanup also deletes the session's scope. Before the interrupt
-		// check, so a Ctrl-C doesn't leave them behind; both detach from ctx's cancellation.
-		if session != "" {
-			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
-			tunnel.DeleteLocal(cleanupCtx, session)
-			tunnel.CleanupEnded(cleanupCtx, w, server.Timeout)
-			cancel()
-		}
+		// An interrupted read named no session, so it cleans nothing up; the next refused --run,
+		// or a later launch's cleanup, does.
 		if ctx.Err() != nil {
 			cmdio.LogString(ctx, interruptedBeforeConnect)
 			return root.ErrAlreadyPrinted
+		}
+		// An ended run names its session: this machine's copy of the session's files serves
+		// nothing now, and the cleanup also deletes the session's scope.
+		if session != "" {
+			tunnel.DeleteLocal(ctx, session)
+			tunnel.CleanupEnded(ctx, w, server.Timeout)
 		}
 		return err
 	}
@@ -575,6 +574,7 @@ func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel
 func sessionOfOverRun(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) string {
 	session, _, _, err := sshSessionOfRun(ctx, w, run)
 	if err != nil {
+		log.Debugf(ctx, "Not cleaning up after run %d: %v", run.RunId, err)
 		return ""
 	}
 	return session
@@ -608,7 +608,8 @@ func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID i
 	// A terminating run is on its way out: its server stops with it, so it is refused as ended.
 	if runTerminating(run) {
 		// Its session isn't named: a terminating run's server still serves clients until it ends,
-		// such as an IDE window on this machine, whose files must stay until then.
+		// such as an IDE window on this machine, whose files must stay until then. A --run after it
+		// ended, or a later launch's cleanup while the scope still exists, removes them.
 		return "", "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
 	}
 	// A run that is still starting has a first session waiting on it, which cancels the run if it
