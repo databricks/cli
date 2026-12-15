@@ -711,26 +711,31 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	fields := s.List.NamedIDFields
 	name, stop := p.stringPath(list.Item, fields.NamePath)
 	if stop != "" {
-		return nil, classicOnlyf("the %s prompt's name path %s", mapName, stop)
+		return nil, classicOnlyf("the %s prompt's name %s", mapName, stop)
 	}
 	id, stop := p.stringPath(list.Item, fields.IDPath)
 	if stop != "" {
-		return nil, classicOnlyf("the %s prompt's id path %s", mapName, stop)
+		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
 // stringPath returns the fields that the JSON names of path name from a message of
 // schema down. Unless each but the last is a message field and the last a string field,
-// it returns the path, the step it stops at and why instead. The path isn't empty, since
-// CommandsBlock.Resolve refuses a named_id_map with an empty name or id path.
+// it returns nil and a reason that names the step it stops at and why, and the path
+// when it has more than one step. The path isn't empty, since CommandsBlock.Resolve
+// refuses a named_id_map with an empty name or id path.
 func (p *modularPlanner) stringPath(schema string, path []string) (FieldPath, string) {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
 		if why := promptStepProblem(f, i == len(path)-1); why != "" {
-			return nil, fmt.Sprintf("%s stops at %s in sdk-go's %s: %s",
-				strings.Join(path, "."), name, schema, why)
+			step := fmt.Sprintf("%s in sdk-go's %s", name, schema)
+			if len(path) == 1 {
+				return nil, "field " + step + " " + why
+			}
+			return nil, fmt.Sprintf("path %s stops at %s, which %s",
+				strings.Join(path, "."), step, why)
 		}
 		fields = append(fields, f)
 		schema = f.Ref
@@ -739,23 +744,25 @@ func (p *modularPlanner) stringPath(schema string, path []string) (FieldPath, st
 }
 
 // promptStepProblem returns why field f can't be a step of a prompt's path, its last
-// step when last, or "".
+// step when last, such as "is a list", or "".
 func promptStepProblem(f *sdkgo.Field, last bool) string {
 	switch {
 	case f == nil:
-		return "no such field"
+		return "doesn't exist"
 	// A oneof member's Go path goes through its oneof field, so no Go selector reaches
 	// it.
 	case f.OneofVariant != "" || strings.Contains(f.Go, "."):
-		return "a oneof member"
+		return "is a oneof member"
 	case f.Type == sdkgo.JSONTypeArray:
-		return "a list"
+		return "is a list"
 	case f.Enum != "":
-		return "an enum"
+		return "is an enum"
+	case last && f.Type == sdkgo.JSONTypeObject && f.Ref != "":
+		return "is a message, not a string"
 	case last && f.Type != sdkgo.JSONTypeString:
-		return "not a string"
+		return "is " + describe(f) + ", not a string"
 	case !last && (f.Type != sdkgo.JSONTypeObject || f.Ref == ""):
-		return "not a message"
+		return "is " + describe(f) + ", not a message"
 	}
 	return ""
 }

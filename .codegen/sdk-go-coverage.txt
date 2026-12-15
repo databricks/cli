@@ -741,14 +741,14 @@ ip-access-lists update: classic-only: path parameter ip_access_list_id is list_i
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: the command waits for a state, which the modular path doesn't do yet
 jobs create: modular
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id path job_id stops at job_id in sdk-go's jobs/v2.BaseJob: not a string
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id path job_id stops at job_id in sdk-go's jobs/v2.BaseJob: not a string
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id path job_id stops at job_id in sdk-go's jobs/v2.BaseJob: not a string
+jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id field job_id in sdk-go's jobs/v2.BaseJob is int64, not a string
+jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id field job_id in sdk-go's jobs/v2.BaseJob is int64, not a string
+jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id field job_id in sdk-go's jobs/v2.BaseJob is int64, not a string
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id path job_id stops at job_id in sdk-go's jobs/v2.BaseJob: not a string
+jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id field job_id in sdk-go's jobs/v2.BaseJob is int64, not a string
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: the command waits for a state, which the modular path doesn't do yet
@@ -757,7 +757,7 @@ jobs run-now: classic-only: the command waits for a state, which the modular pat
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
 jobs submit: classic-only: the command waits for a state, which the modular path doesn't do yet
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id path job_id stops at job_id in sdk-go's jobs/v2.BaseJob: not a string
+jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt's id field job_id in sdk-go's jobs/v2.BaseJob is int64, not a string
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -1352,14 +1352,14 @@ warehouses start: classic-only: the command waits for a state, which the modular
 warehouses stop: classic-only: the command waits for a state, which the modular path doesn't do yet
 warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go
 warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
-workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's id path object_id stops at object_id in sdk-go's workspacefiles/v1.ObjectInfo: not a string
+workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's id field object_id in sdk-go's workspacefiles/v1.ObjectInfo is int64, not a string
 workspace export: classic-only: the override hook in overrides.go has no modular counterpart
 workspace get-permission-levels: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace get-status: modular
 workspace import: classic-only: the override hook in overrides.go has no modular counterpart
 workspace list: classic-only: the override hook in overrides.go has no modular counterpart
-workspace mkdirs: classic-only: the ObjectInfoPathToObjectIdMap prompt's id path object_id stops at object_id in sdk-go's workspacefiles/v1.ObjectInfo: not a string
+workspace mkdirs: classic-only: the ObjectInfoPathToObjectIdMap prompt's id field object_id in sdk-go's workspacefiles/v1.ObjectInfo is int64, not a string
 workspace set-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace update-permissions: classic-only: path parameter workspace_object_type is request_object_type in sdk-go
 workspace-bindings get-bindings: classic-only: path parameter securable_name is securable_full_name in sdk-go
