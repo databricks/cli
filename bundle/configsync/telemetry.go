@@ -131,16 +131,18 @@ func (s *Stats) CollectStateStats(desc *statemgmt.StateDesc, recordedVersion int
 }
 
 // RestoreStats counts the variable-reference restorations that can leak a
-// current-target-scoped reference into a shared file. The safe paths (kept /
+// current-target-scoped reference into a shared file, and the pure ${var.X}
+// fields whose reference was dropped for a literal. The safe paths (kept /
 // compound-realigned) are not counted.
 type RestoreStats struct {
-	Retargeted   int64
-	FromSiblings int64
+	Retargeted          int64
+	FromSiblings        int64
+	ReplacedWithLiteral int64
 }
 
-// incRetargeted and incFromSiblings are nil-safe so that threading the pointer
-// through the deep restoration recursion (or passing nil when counters are not
-// needed) can never panic the command.
+// The counter methods are nil-safe so that threading the pointer through the
+// deep restoration recursion (or passing nil when counters are not needed) can
+// never panic the command.
 func (s *RestoreStats) incRetargeted() {
 	if s != nil {
 		s.Retargeted++
@@ -150,6 +152,12 @@ func (s *RestoreStats) incRetargeted() {
 func (s *RestoreStats) incFromSiblings() {
 	if s != nil {
 		s.FromSiblings++
+	}
+}
+
+func (s *RestoreStats) incReplacedWithLiteral() {
+	if s != nil {
+		s.ReplacedWithLiteral++
 	}
 }
 
@@ -406,6 +414,7 @@ func (s *Stats) LogTelemetry(ctx context.Context) {
 			ClusterPolicyReadFailedCount:       s.ClusterPolicyReadFailedCount,
 			RefsRetargeted:                     s.Restore.Retargeted,
 			RefsFromSiblings:                   s.Restore.FromSiblings,
+			RefsReplacedWithLiteral:            s.Restore.ReplacedWithLiteral,
 			StateSerial:                        s.StateSerial,
 			StateLineage:                       s.StateLineage,
 			StateSource:                        s.StateSource,

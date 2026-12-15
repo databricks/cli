@@ -79,6 +79,10 @@ type BundleConfigRemoteSyncEvent struct {
 	RefsRetargeted   int64 `json:"refs_retargeted,omitempty"`
 	RefsFromSiblings int64 `json:"refs_from_siblings,omitempty"`
 
+	// Number of pure ${var.X} fields written as a literal because the new value
+	// matches neither that variable nor exactly one other.
+	RefsReplacedWithLiteral int64 `json:"refs_replaced_with_literal,omitempty"`
+
 	// Identity of the resource state this run read, so a selector that matched
 	// nothing can be attributed: a stale local cache, a different target's or
 	// bundle's state, and no state at all are otherwise indistinguishable.

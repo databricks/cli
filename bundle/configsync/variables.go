@@ -264,6 +264,7 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 				stats.incRetargeted()
 				return ref
 			}
+			stats.incReplacedWithLiteral()
 		}
 		return value
 

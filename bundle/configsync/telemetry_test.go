@@ -82,6 +82,12 @@ func TestRestoreStatsCounters(t *testing.T) {
 	assert.Equal(t, "${var.other}", result)
 	assert.Equal(t, RestoreStats{Retargeted: 1}, retargeted)
 
+	// Pure ref whose new value matches no variable: the literal replaces it.
+	var literal RestoreStats
+	result = restoreOriginalRefs("ap-south-1", dyn.V("${var.region}"), resolved, &literal)
+	assert.Equal(t, "ap-south-1", result)
+	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, literal)
+
 	// New sequence element leaf restored from a sibling reference.
 	siblings := []dyn.Value{
 		dyn.V(map[string]dyn.Value{"region": dyn.V("${var.region}")}),
@@ -104,6 +110,7 @@ func TestRestoreStatsCountersNilSafe(t *testing.T) {
 	assert.NotPanics(t, func() {
 		s.incRetargeted()
 		s.incFromSiblings()
+		s.incReplacedWithLiteral()
 	})
 }
 
