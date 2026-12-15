@@ -1,13 +1,15 @@
 # A listing of the catalog, in any case.
 trace $CLI consumer-listings search WEATHER
-# "ce" matches only the two published listings that the test created.
-trace $CLI consumer-listings search ce --is-free
-trace $CLI consumer-listings search ce --is-private-exchange
-# One listing per page, so the second request carries the page token.
-trace $CLI consumer-listings search ce --page-size 1
+# "es" matches one listing of the catalog and the two published listings that the test
+# created.
+trace $CLI consumer-listings search es --is-free
+trace $CLI consumer-listings search es --is-private-exchange
+# One listing per page, so the second request carries the page token, and --limit stops
+# the search after it.
+trace $CLI consumer-listings search es --page-size 1 --limit 2
 
 title "a page token that the API didn't issue"
-trace musterr $CLI consumer-listings search ce --page-token not-a-token
+trace musterr $CLI consumer-listings search es --page-token not-a-token
 
 title "without a query, the command loads the names for a prompt, which needs a terminal"
 trace musterr $CLI consumer-listings search

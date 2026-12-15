@@ -7,7 +7,7 @@ trace $CLI provider-listings list
 trace $CLI provider-listings list --page-size 1
 
 title "--limit caps the results"
-trace $CLI provider-listings list --page-size 1 --limit 1 | listing_ids
+trace $CLI provider-listings list --page-size 1 --limit 1
 
 title "a page token that the API didn't issue"
 trace musterr $CLI provider-listings list --page-token not-a-token
