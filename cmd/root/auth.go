@@ -177,6 +177,7 @@ func accountClientOrPrompt(ctx context.Context, cfg *config.Config, allowPrompt 
 	// Return the client (even on failure) so the caller renders errors against
 	// that config rather than the original, otherwise-empty one.
 	pickedCfg := &config.Config{Profile: profile}
+	setRetriedDeleteTransport(pickedCfg)
 	httptransport.RetryReads(pickedCfg)
 	a, err = databricks.NewAccountClient((*databricks.Config)(pickedCfg))
 	if err == nil {
@@ -236,6 +237,12 @@ func bindHostMetadataLogger(ctx context.Context, cfg *config.Config) {
 	}
 }
 
+// setRetriedDeleteTransport makes the client built from cfg treat a 404 on a retried DELETE as
+// success. See [httptransport.RetriedDelete].
+func setRetriedDeleteTransport(cfg *config.Config) {
+	cfg.HTTPTransport = httptransport.RetriedDelete(cfg.HTTPTransport, func() bool { return cfg.InsecureSkipVerify })
+}
+
 func MustAccountClient(cmd *cobra.Command, args []string) error {
 	cfg := &config.Config{}
 	ctx := cmd.Context()
@@ -275,6 +282,7 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	setRetriedDeleteTransport(cfg)
 	allowPrompt := !hasProfileFlag && !shouldSkipPrompt(cmd.Context())
 	a, err := accountClientOrPrompt(cmd.Context(), cfg, allowPrompt)
 	if err != nil {
@@ -289,6 +297,17 @@ func MustAccountClient(cmd *cobra.Command, args []string) error {
 	ctx = cmdctx.SetAccountClient(ctx, a)
 	cmd.SetContext(ctx)
 	return nil
+}
+
+// stripWorkspaceIDNone clears the CLI-only "none" sentinel, which means no workspace, so the
+// classic SDK's generated methods, which send any non-empty WorkspaceID, omit
+// X-Databricks-Workspace-Id. It must run after NewWorkspaceClient: host metadata resolution
+// there back-fills an empty workspace_id, and "none" is what prevents that. Authenticate reads
+// WorkspaceID only through CLICredentials, whose ToOAuthArgument already drops "none".
+func stripWorkspaceIDNone(cfg *config.Config) {
+	if cfg.WorkspaceID == profile.WorkspaceIDNone {
+		cfg.WorkspaceID = ""
+	}
 }
 
 // Helper function to create a workspace client or prompt once if the given configuration is not valid.
@@ -320,6 +339,7 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 		return nil, patSPOGNoWorkspaceIDError(cfg.Profile)
 	}
 	if err == nil {
+		stripWorkspaceIDNone(w.Config)
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
 
@@ -362,9 +382,11 @@ func workspaceClientOrPrompt(ctx context.Context, cfg *config.Config, allowPromp
 	// Return the client (even on failure) so the caller renders errors against
 	// that config rather than the original, otherwise-empty one.
 	pickedCfg := &config.Config{Profile: profile}
+	setRetriedDeleteTransport(pickedCfg)
 	httptransport.RetryReads(pickedCfg)
 	w, err = databricks.NewWorkspaceClient((*databricks.Config)(pickedCfg))
 	if err == nil {
+		stripWorkspaceIDNone(w.Config)
 		err = w.Config.Authenticate(emptyHttpRequest(ctx))
 	}
 	return w, err
@@ -377,6 +399,9 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 	cfg := &config.Config{}
 	if shouldSkipTokenRefresh(ctx) {
 		cfg.Credentials = auth.CredentialsWithoutRefresh()
+	}
+	if newTransport := httpTransport(ctx); newTransport != nil {
+		cfg.HTTPTransport = newTransport(cfg)
 	}
 	liteswap.Apply(ctx, cfg)
 	bindHostMetadataLogger(ctx, cfg)
@@ -418,6 +443,7 @@ func MustWorkspaceClient(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	setRetriedDeleteTransport(cfg)
 	allowPrompt := !hasProfileFlag && !shouldSkipPrompt(cmd.Context())
 	w, err := workspaceClientOrPrompt(cmd.Context(), cfg, allowPrompt)
 	if err != nil {

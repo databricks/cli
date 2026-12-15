@@ -417,6 +417,9 @@ Error: plan serial 2 does not match state serial 3; the state has been modified 
 
 >>> [CLI] bundle plan
 update schemas.grants_schema.grants
+  ~ [principal='[USERNAME]'].privileges:
+      - ["CREATE_FUNCTION", "CREATE_TABLE"]
+      + ["USE_SCHEMA"]
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

@@ -1,0 +1,20 @@
+
+=== CLI ssh connect
+
+>>> musterr [CLI] ssh connect --name upload-failed --releases-dir=[TEST_TMP_DIR]/releases -- true
+Connecting to upload-failed...
+Uploading binaries...
+Error: failed to upload ssh-tunnel binaries: failed to upload file databricks_cli_linux_amd64/databricks.zip to workspace: access denied: /Workspace/Users/[USERNAME]/.databricks/ssh-tunnel/[CLI_VERSION]/databricks_cli_linux_amd64/databricks.zip
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
+=== Reported upload failure
+
+>>> print_telemetry_events .ssh_tunnel_event | select(. != null) | {error_category, binary_upload_step, binary_upload_error}
+{"error_category":"BINARY_UPLOAD_FAILED","binary_upload_step":"UPLOAD","binary_upload_error":"PERMISSION_DENIED"}

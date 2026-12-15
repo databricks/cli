@@ -36,6 +36,10 @@ if expected_client_id and dest_params.get("client_id") != [expected_client_id]:
     sys.stderr.write(f"Expected client_id {expected_client_id!r}, got {dest_params.get('client_id')!r}\n")
     sys.exit(1)
 
+if dest_params.get("accept_account_token") != ["true"]:
+    sys.stderr.write(f"Expected accept_account_token=true in destination_url: {destination_url}\n")
+    sys.exit(1)
+
 redirect_uri = dest_params.get("redirect_uri", [None])[0]
 state = dest_params.get("state", [None])[0]
 

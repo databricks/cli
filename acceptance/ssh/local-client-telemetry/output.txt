@@ -1,0 +1,10 @@
+
+=== ssh setup reports the local ssh client
+
+>>> print_telemetry_events .ssh_setup_event | select(. != null)
+{"local_ssh_client":{"openssh_version":"9.6p1","kex_mlkem768x25519_sha256":"UNSUPPORTED","kex_sntrup761x25519_sha512":"SUPPORTED"}}
+
+=== ssh connect reports the local ssh client
+
+>>> print_telemetry_events .ssh_tunnel_event | select(. != null) | {error_category, local_ssh_client}
+{"error_category":"PORT_FORWARDING_DISABLED","local_ssh_client":{"openssh_version":"9.6p1","kex_mlkem768x25519_sha256":"UNSUPPORTED","kex_sntrup761x25519_sha512":"SUPPORTED"}}

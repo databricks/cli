@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,19 +14,19 @@ import (
 // (no-op), and what id Enter returns.
 func TestSelectBaseline_SingleItem(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, []cmdio.Tuple{
+	tm := newSelectOrdered(t, []cmdio.Tuple{
 		{Name: "only", Id: "o"},
 	}, "Pick one")
-	tm.WaitFor("Pick one")
-	tm.WaitFor("only")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("only")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyDown)
+	tm.Type(termemu.KeyDown)
 	tm.Golden("02-after-down")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	id, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "o", id, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "o", id, "snapshot:\n%s", tm.Snapshot().Text())
 }

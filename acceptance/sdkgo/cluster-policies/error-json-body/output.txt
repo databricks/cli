@@ -1,0 +1,10 @@
+
+=== {}
+
+=== an error code alone
+
+=== null
+
+=== an array
+
+=== SCIM

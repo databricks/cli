@@ -1,0 +1,15 @@
+
+>>> [CLI] instance-profiles add arn:aws:iam::123456789012:instance-profile/first --iam-role-arn arn:aws:iam::123456789012:role/first --skip-validation
+
+=== Recorded requests
+
+>>> print_requests.py --get //instance-profiles
+{
+  "method": "POST",
+  "path": "/api/2.0/instance-profiles/add",
+  "body": {
+    "iam_role_arn": "arn:aws:iam::123456789012:role/first",
+    "instance_profile_arn": "arn:aws:iam::123456789012:instance-profile/first",
+    "skip_validation": true
+  }
+}

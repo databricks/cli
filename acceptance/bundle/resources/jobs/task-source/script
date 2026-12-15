@@ -9,7 +9,7 @@ rm "$OUT_REQUESTS"
 
 # Removing the git_source block and deploying again
 update_file.py databricks.yml '<<: *git_source' ''
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 
 # In direct mode update should not contain source unless explicitly specified in the bundle config
