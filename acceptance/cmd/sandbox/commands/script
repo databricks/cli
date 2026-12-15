@@ -1,0 +1,8 @@
+title "Help"
+trace $CLI sandbox commands --help
+trace $CLI sandbox commands list --help
+trace $CLI sandbox commands attach --help
+
+title "attach needs a command ID and exits 255 on usage errors"
+musterr trace $CLI sandbox commands attach
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

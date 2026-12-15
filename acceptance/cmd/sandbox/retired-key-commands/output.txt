@@ -58,6 +58,7 @@ Usage:
   databricks sandbox [command]
 
 Available Commands:
+  commands    Inspect commands run in a Sandbox environment
   config      Configure a Sandbox's name and auto-stop policy
   create      Create a new Sandbox environment
   default     Set the default Sandbox for SSH
@@ -183,6 +184,7 @@ Global Flags:
 === Sandbox completion excludes retired commands
 
 >>> bash -c "$CLI" __complete sandbox ""
+commands	Inspect commands run in a Sandbox environment
 config	Configure a Sandbox's name and auto-stop policy
 create	Create a new Sandbox environment
 default	Set the default Sandbox for SSH

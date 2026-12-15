@@ -34,6 +34,9 @@ type execTestServer struct {
 	events       []*sandboxexec.ProcessEvent
 	streamErr    error
 	syncResponse string
+	// attach serves AttachCommand and rest serves the requests serveREST doesn't.
+	attach grpc.StreamHandler
+	rest   http.HandlerFunc
 }
 
 func (s *execTestServer) execute(_ any, stream grpc.ServerStream) error {
@@ -76,6 +79,10 @@ func (s *execTestServer) serveREST(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		_, _ = io.WriteString(w, s.syncResponse)
 	default:
+		if s.rest != nil {
+			s.rest(w, r)
+			return
+		}
 		_, _ = io.WriteString(w, `{}`)
 	}
 }
@@ -83,9 +90,13 @@ func (s *execTestServer) serveREST(w http.ResponseWriter, r *http.Request) {
 func newExecTestWorkspace(t *testing.T, server *execTestServer) *databricks.WorkspaceClient {
 	t.Helper()
 	rpc := grpc.NewServer()
+	streams := []grpc.StreamDesc{{StreamName: "ExecuteCommand", ServerStreams: true, Handler: server.execute}}
+	if server.attach != nil {
+		streams = append(streams, grpc.StreamDesc{StreamName: "AttachCommand", ServerStreams: true, Handler: server.attach})
+	}
 	rpc.RegisterService(&grpc.ServiceDesc{
 		ServiceName: "databricks.sandbox.SandboxService", HandlerType: (*any)(nil),
-		Streams: []grpc.StreamDesc{{StreamName: "ExecuteCommand", ServerStreams: true, Handler: server.execute}},
+		Streams: streams,
 		Methods: []grpc.MethodDesc{{MethodName: "TerminateCommand", Handler: server.terminate}},
 	}, server)
 	t.Cleanup(rpc.Stop)
@@ -104,13 +115,21 @@ func newExecTestWorkspace(t *testing.T, server *execTestServer) *databricks.Work
 	return w
 }
 
+// testCommandDependencies resolves every sandbox to sandboxes/test.
+var testCommandDependencies = CommandDependencies{ResolveName: func(context.Context, *databricks.WorkspaceClient, string) (string, error) {
+	return "sandboxes/test", nil
+}}
+
+func skipAuthentication(*cobra.Command, []string) error { return nil }
+
 // runExecCommand runs `exec` with args and returns its stdout, stderr and error.
 func runExecCommand(t *testing.T, w *databricks.WorkspaceClient, args ...string) (string, string, error) {
 	t.Helper()
-	deps := CommandDependencies{ResolveName: func(context.Context, *databricks.WorkspaceClient, string) (string, error) {
-		return "sandboxes/test", nil
-	}}
-	cmd := newExecCommand(deps, func(*cobra.Command, []string) error { return nil })
+	return runTestCommand(t, w, newExecCommand(testCommandDependencies, skipAuthentication), args...)
+}
+
+func runTestCommand(t *testing.T, w *databricks.WorkspaceClient, cmd *cobra.Command, args ...string) (string, string, error) {
+	t.Helper()
 	// The root command silences these in the CLI and prints the error itself.
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
 	output := flags.OutputText

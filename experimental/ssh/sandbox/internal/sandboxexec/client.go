@@ -143,6 +143,19 @@ func (c *Client) Follow(ctx context.Context, commandID string, command Command, 
 	return &Output{client: c, ctx: ctx, streamCtx: streamCtx, cancel: cancel, stream: stream, commandID: commandID, command: command, lifetime: lifetime}, nil
 }
 
+// Attach replays a command's output from the beginning, then follows it like
+// Follow. It never starts the command: the command already exists.
+func (c *Client) Attach(ctx context.Context, commandID string, lifetime time.Duration) (*Output, error) {
+	streamCtx, cancel := context.WithTimeout(ctx, lifetime)
+	stream, err := c.attach(streamCtx, commandID, 0)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	// received keeps a reattach from re-executing the command.
+	return &Output{client: c, ctx: ctx, streamCtx: streamCtx, cancel: cancel, stream: stream, commandID: commandID, received: true, lifetime: lifetime}, nil
+}
+
 func (o *Output) Recv() (*ExecuteCommandResponse, error) {
 	response, err := o.stream.Recv()
 	if err == nil {
