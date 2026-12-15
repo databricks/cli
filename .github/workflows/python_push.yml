@@ -121,6 +121,9 @@ jobs:
 
       - name: Setup registry proxy
         uses: ./.github/actions/setup-registry-proxy
+        with:
+          # The pyright package from PyPI installs pyright itself from npm.
+          npm: 'true'
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
