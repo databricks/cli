@@ -142,14 +142,16 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    flag it ignores, a wait that cannot see the process exit. Write down what
    the caller sees. A 5xx, timeout or parse error that reads as success or
    as a definite "no" is a bug when the caller acts on it, for example by
-   deleting a marker or skipping a step. For each early return on a failure
+   deleting a marker or skipping a step, unless pass 1's BASE comparison
+   makes it a design question. For each early return on a failure
    branch, list what the success path records, unlocks or deletes, and
    check that the failure path does it too, on a context the failure did
-   not cancel. For each new or changed retry, list the calls it replays: a
-   write whose response can be lost needs a read-back, not a replay, and
-   the total wait must stay under the caller's timeout.
+   not cancel. For each new or changed retry, list the calls it replays and
+   the total wait. A write whose response can be lost needs a read-back,
+   not a replay, unless pass 1's BASE comparison makes it a design
+   question. The total wait must stay under the caller's timeout.
    Table: `line | failure | what the caller sees | what the failure path
-   skips`
+   skips | replayed calls, total wait vs timeout`
 5. **Sibling routes check the same things.** Find the routes in the change
    that accept, select or process the same kind of object differently (for
    example create vs update, matched by value vs named explicitly, deploy vs
