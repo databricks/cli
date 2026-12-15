@@ -1,2 +1,0 @@
-musterr trace DATABRICKS_SKILLS_PREVIEW=0 $CLI skills list
-trace $CLI --help | contains.py "!  skills " > LOG.help

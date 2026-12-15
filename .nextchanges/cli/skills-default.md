@@ -1,1 +1,1 @@
-* Enable `databricks skills` by default without requiring an environment variable. ([#8931](https://github.com/databricks/cli/pull/8931))
+* Remove the `DATABRICKS_SKILLS_PREVIEW` gate for `databricks skills`. `DATABRICKS_CLI_DISABLE_AGENT_FEATURES` still disables skills and other agent features. ([#8931](https://github.com/databricks/cli/pull/8931))
