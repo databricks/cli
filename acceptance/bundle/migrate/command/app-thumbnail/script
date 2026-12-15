@@ -8,7 +8,7 @@ replay_tfstate.py terraform-requests.json terraform.tfstate &> LOG.replay
 trace $CLI apps get app-$UNIQUE_NAME | jq '.thumbnail_url // "" | length > 0'
 
 title "Migrate the terraform deployment, which has no thumbnail"
-trace $CLI bundle deployment migrate &> LOG.migrate
+trace $CLI bundle deployment migrate
 trace jq '.state["resources.apps.foo"].state.thumbnail' .databricks/bundle/default/resources.json
 
 title "Deploy after migrate"

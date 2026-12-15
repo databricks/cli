@@ -196,14 +196,23 @@ New bundles use the direct engine automatically, no migration is needed.`)
 			logdiag.LogError(ctx, err)
 		}
 
+		// The state leaves out app thumbnails (see ResourceApp.StateWithoutApply), so the plan uploads them.
+		expectedPlan := "there should be no actions planned"
+		for _, app := range b.Config.Resources.Apps {
+			if app != nil && app.ThumbnailPath != "" {
+				expectedPlan = "the only planned actions should be app thumbnail uploads"
+				break
+			}
+		}
+
 		cmdio.LogString(ctx, fmt.Sprintf(`Success! Migrated %d resources to direct engine state file: %s
 
-Validate the migration by running "databricks bundle plan%s", there should be no actions planned.
+Validate the migration by running "databricks bundle plan%s", %s.
 
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy%s".
 
 To undo the migration, remove %s and rename %s to %s
-`, len(tfState.IDs), localPath, extraArgsStr, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
+`, len(tfState.IDs), localPath, extraArgsStr, expectedPlan, extraArgsStr, localPath, localTerraformBackupPath, localTerraformPath))
 		return nil
 	}
 
