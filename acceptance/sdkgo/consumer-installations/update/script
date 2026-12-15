@@ -1,5 +1,5 @@
 $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi --share-name nyc_taxi_trips > LOG.installation
-INSTALLATION_ID=$(jq -r .installation.id LOG.installation)
+INSTALLATION_ID=$(installation_id < LOG.installation)
 rm -f "$OUT_REQUESTS"
 
 # The update names only the catalog, so the installation keeps its share.
