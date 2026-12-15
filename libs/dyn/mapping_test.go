@@ -1,11 +1,13 @@
 package dyn_test
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestNewMapping(t *testing.T) {
@@ -179,4 +181,23 @@ func TestMappingMerge(t *testing.T) {
 	assert.Equal(t, 10, out.Len())
 	out.Merge(m2)
 	assert.Equal(t, 15, out.Len())
+}
+
+func TestMappingDuplicateKeyResolvesToLastPair(t *testing.T) {
+	for _, n := range []int{2, 20} {
+		pairs := make([]dyn.Pair, 0, n)
+		for i := range n - 1 {
+			pairs = append(pairs, dyn.Pair{Key: dyn.V(fmt.Sprintf("k%d", i)), Value: dyn.V(i)})
+		}
+		pairs = append(pairs, dyn.Pair{Key: dyn.V("k0"), Value: dyn.V("last")})
+		m := dyn.NewMappingFromPairs(pairs)
+
+		v, ok := m.GetByString("k0")
+		require.True(t, ok)
+		assert.Equal(t, "last", v.MustString(), "n=%d", n)
+
+		m.SetLoc("k0", nil, dyn.V("set"))
+		v, _ = m.GetByString("k0")
+		assert.Equal(t, "set", v.MustString(), "n=%d", n)
+	}
 }
