@@ -139,13 +139,13 @@ func Get(v any, path *structpath.PathNode) (any, error) {
 func accessKey(v reflect.Value, key string, path *structpath.PathNode) (reflect.Value, error) {
 	switch v.Kind() {
 	case reflect.Struct:
-		fv, fm, owner, ownerMeta, ok := findStructFieldMetaByKey(v, key)
+		fv, fm, owner, ok := findStructFieldMetaByKey(v, key)
 		if !ok {
 			return reflect.Value{}, fmt.Errorf("%s: field %q not found in %s", path.String(), key, v.Type())
 		}
 
 		// ForceSendFields is only managed by the struct that declares the field.
-		force := forceSendFieldsContainsMeta(owner, ownerMeta, fm.goName)
+		force := forceSendFieldsContains(owner, fm.sf.Name)
 
 		// Honor omitempty: if present and value is empty and not forced, treat as omitted (nil).
 		if fm.omitEmpty && !force {
@@ -231,7 +231,6 @@ func accessKeyValue(v reflect.Value, key, value string, path *structpath.PathNod
 type directFieldMeta struct {
 	idx       int
 	sf        reflect.StructField
-	goName    string
 	omitEmpty bool
 }
 
@@ -243,6 +242,9 @@ type structMeta struct {
 
 var structMetaCache sync.Map // map[reflect.Type]*structMeta
 
+// getStructMeta returns the fields of struct type t that can be accessed by JSON name, its
+// embedded structs and its own ForceSendFields, building them on the first call for t. When
+// two fields share a JSON name, the first declared one wins.
 func getStructMeta(t reflect.Type) *structMeta {
 	if cached, ok := structMetaCache.Load(t); ok {
 		return cached.(*structMeta)
@@ -266,6 +268,7 @@ func getStructMeta(t reflect.Type) *structMeta {
 			}
 			continue
 		}
+		// EmbeddedSlice fields are not accessible by name.
 		if sf.PkgPath != "" || sf.Name == EmbeddedSliceFieldName || IsSkippedField(sf) {
 			continue
 		}
@@ -274,6 +277,7 @@ func getStructMeta(t reflect.Type) *structMeta {
 		if name == "" {
 			continue
 		}
+		// Skip fields marked as internal or readonly via bundle tag.
 		btag := structtag.BundleTag(sf.Tag.Get("bundle"))
 		if btag.Internal() || btag.ReadOnly() {
 			continue
@@ -282,7 +286,6 @@ func getStructMeta(t reflect.Type) *structMeta {
 			meta.direct[name] = directFieldMeta{
 				idx:       i,
 				sf:        sf,
-				goName:    sf.Name,
 				omitEmpty: jtag.OmitEmpty(),
 			}
 		}
@@ -291,14 +294,15 @@ func getStructMeta(t reflect.Type) *structMeta {
 	return actual.(*structMeta)
 }
 
-// findStructFieldMetaByKey is findStructFieldByKey with the cached metadata of the field and its owner.
-func findStructFieldMetaByKey(v reflect.Value, key string) (reflect.Value, directFieldMeta, reflect.Value, *structMeta, bool) {
+// findStructFieldMetaByKey is findStructFieldByKey with the field's cached metadata.
+func findStructFieldMetaByKey(v reflect.Value, key string) (reflect.Value, directFieldMeta, reflect.Value, bool) {
+	// First pass: direct fields
 	meta := getStructMeta(v.Type())
 	if fm, ok := meta.direct[key]; ok {
-		return v.Field(fm.idx), fm, v, meta, true
+		return v.Field(fm.idx), fm, v, true
 	}
 	if len(meta.embeds) == 0 {
-		return reflect.Value{}, directFieldMeta{}, reflect.Value{}, nil, false
+		return reflect.Value{}, directFieldMeta{}, reflect.Value{}, false
 	}
 
 	// Second pass: search embedded anonymous structs (flattening semantics) breadth-first, one
@@ -321,7 +325,7 @@ func findStructFieldMetaByKey(v reflect.Value, key string) (reflect.Value, direc
 		var next []embedNode
 		for _, node := range level {
 			if fm, ok := node.meta.direct[key]; ok {
-				return node.val.Field(fm.idx), fm, node.val, node.meta, true
+				return node.val.Field(fm.idx), fm, node.val, true
 			}
 			for _, idx := range node.meta.embeds {
 				if fv, ok := derefEmbedded(node.val.Field(idx)); ok {
@@ -332,12 +336,13 @@ func findStructFieldMetaByKey(v reflect.Value, key string) (reflect.Value, direc
 		level = next
 	}
 
-	return reflect.Value{}, directFieldMeta{}, reflect.Value{}, nil, false
+	return reflect.Value{}, directFieldMeta{}, reflect.Value{}, false
 }
 
 func derefEmbedded(fv reflect.Value) (reflect.Value, bool) {
 	for fv.Kind() == reflect.Pointer {
 		if fv.IsNil() {
+			// Not initialized; can't descend.
 			return reflect.Value{}, false
 		}
 		fv = fv.Elem()
@@ -355,7 +360,7 @@ func derefEmbedded(fv reflect.Value) (reflect.Value, bool) {
 // the SDK request struct, so its fields sit two levels down.
 // Returns: fieldValue, structField, owner (the struct value declaring the field), found
 func findStructFieldByKey(v reflect.Value, key string) (reflect.Value, reflect.StructField, reflect.Value, bool) {
-	fv, fm, owner, _, ok := findStructFieldMetaByKey(v, key)
+	fv, fm, owner, ok := findStructFieldMetaByKey(v, key)
 	if !ok {
 		return reflect.Value{}, reflect.StructField{}, reflect.Value{}, false
 	}
@@ -376,11 +381,13 @@ func forceSendFields(owner reflect.Value) reflect.Value {
 	return owner.Field(idx)
 }
 
-func forceSendFieldsContainsMeta(owner reflect.Value, ownerMeta *structMeta, name string) bool {
-	if ownerMeta == nil || ownerMeta.forceSendIdx < 0 {
+// forceSendFieldsContains reports whether a struct forces the named field to be sent.
+func forceSendFieldsContains(owner reflect.Value, name string) bool {
+	fsf := forceSendFields(owner)
+	if !fsf.IsValid() {
 		return false
 	}
-	fields, ok := reflect.TypeAssert[[]string](owner.Field(ownerMeta.forceSendIdx))
+	fields, ok := reflect.TypeAssert[[]string](fsf)
 	return ok && slices.Contains(fields, name)
 }
 
