@@ -1,6 +1,6 @@
 title "an HTML body labeled application/json"
 trace musterr $CLI cluster-policies get a-policy
 
-# KD-19: a JSON body labeled text/html.
+# KD-34: a JSON body labeled text/html.
 title "a JSON body labeled text/html"
 trace_fails_on_modular $CLI cluster-policies list -o json &> out.html-header.$DATABRICKS_CLI_GO_SDK.txt
