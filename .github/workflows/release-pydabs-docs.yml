@@ -1,8 +1,8 @@
 name: release-pydabs-docs
 
-# Publish the redesigned PyDABs docs to /cli/python-preview/ after every release.
-# The existing /cli/python/ site is no longer refreshed; it keeps its last
-# published release until an explicit cutover.
+# Rebuild the PyDABs docs after every release and publish them to `gh-pages`:
+# the existing site (python/docs/legacy/conf.py) to /cli/python/, and the
+# redesigned site to /cli/python-preview/ until an explicit cutover.
 
 on:
   push:
@@ -72,17 +72,18 @@ jobs:
       - name: Build the PyDABs docs
         run: go tool -modfile=tools/task/go.mod task pydabs-docs
 
-      # Replace only the preview so deleted pages do not linger. Preserve python/
-      # and every other published path on gh-pages.
+      # Replace both sites wholesale so deleted pages do not linger. The top-level
+      # .nojekyll, index.html, and every other published path are left as-is.
       - name: Copy built docs into the gh-pages worktree
         run: |
-          rm -rf "$RUNNER_TEMP/ghpages/python-preview"
-          mkdir -p "$RUNNER_TEMP/ghpages/python-preview"
+          rm -rf "$RUNNER_TEMP/ghpages/python" "$RUNNER_TEMP/ghpages/python-preview"
+          mkdir -p "$RUNNER_TEMP/ghpages/python" "$RUNNER_TEMP/ghpages/python-preview"
+          cp -R python/docs/_output_legacy/. "$RUNNER_TEMP/ghpages/python/"
           cp -R python/docs/_output/. "$RUNNER_TEMP/ghpages/python-preview/"
 
       - name: Stage regenerated docs on gh-pages
         working-directory: ${{ runner.temp }}/ghpages
-        run: git add -A python-preview
+        run: git add -A python python-preview
 
       - name: Commit and push to gh-pages
         working-directory: ${{ runner.temp }}/ghpages
@@ -95,5 +96,5 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Update PyDABs documentation preview for ${TAG}"
+          git commit -m "Update PyDABs reference docs and preview for ${TAG}"
           git push origin HEAD:gh-pages

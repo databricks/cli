@@ -38,12 +38,26 @@ def test_write_docs_preserves_authored_pages_and_tracks_public_packages(tmp_path
         "   databricks.bundles.sql_warehouses\n"
         "   databricks.bundles.volumes\n"
     )
+    legacy_index = (docs / "legacy" / "index.rst").read_text()
+    assert legacy_index.startswith("databricks-bundles\n")
+    assert legacy_index.endswith(
+        "   databricks.bundles.core\n"
+        "   databricks.bundles.jobs\n"
+        "   databricks.bundles.sql_warehouses\n"
+        "   databricks.bundles.volumes\n"
+    )
     assert (
         (docs / "databricks.bundles.sql_warehouses.rst")
         .read_text()
         .startswith("SQL Warehouses\n")
     )
 
-    first_output = {page.name: page.read_text() for page in docs.glob("*.rst")}
+    def rendered_pages():
+        return {
+            str(page.relative_to(docs)): page.read_text()
+            for page in docs.glob("**/*.rst")
+        }
+
+    first_output = rendered_pages()
     write_docs(str(tmp_path))
-    assert {page.name: page.read_text() for page in docs.glob("*.rst")} == first_output
+    assert rendered_pages() == first_output

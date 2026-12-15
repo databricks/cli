@@ -36,7 +36,15 @@ autodoc_typehints = "signature"
 nitpicky = True
 
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "_output", "Thumbs.db", ".DS_Store", "__generated__"]
+exclude_patterns = [
+    "_build",
+    "_output",
+    "_output_legacy",
+    "legacy",
+    "Thumbs.db",
+    ".DS_Store",
+    "__generated__",
+]
 
 # -- Options for HTML output -------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output

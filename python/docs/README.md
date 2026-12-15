@@ -43,19 +43,28 @@ builds, not only the task command line.
 
 ## GitHub Pages publishing
 
-The existing documentation remains at `https://databricks.github.io/cli/python/`,
-but no workflow refreshes it any more: it keeps its last published release.
-The redesigned site is published separately at
-`https://databricks.github.io/cli/python-preview/` by `release-pydabs-docs.yml`.
-The workflow builds `main` on release tags or an authorized manual dispatch, and
-updates only `gh-pages/python-preview/`. It leaves `gh-pages/python/` and all
-other published paths unchanged. The preview URL becomes available after the
-first successful publication and GitHub Pages deployment following this change.
-Merging the PR alone does not publish the preview.
+`release-pydabs-docs.yml` builds `main` on release tags or an authorized manual
+dispatch and publishes two sites:
+
+- The existing documentation at `https://databricks.github.io/cli/python/`,
+  from `gh-pages/python/`. It keeps its pre-redesign look, configured in
+  `docs/legacy/conf.py` with the index that `./task pydabs-codegen` writes to
+  `docs/legacy/index.rst`, over the same generated API pages. It contains no
+  guides.
+- The redesigned site at `https://databricks.github.io/cli/python-preview/`,
+  from `gh-pages/python-preview/`.
+
+`./task pydabs-docs` builds both, writing the legacy site to
+`docs/_output_legacy`, so CI checks both before a release publishes them. The
+workflow replaces only those two directories and leaves every other published
+path unchanged. The preview URL becomes available after the first successful
+publication and GitHub Pages deployment following this change. Merging the PR
+alone does not publish the preview.
 
 Keep the current site at `/cli/python/` until an explicit cutover is approved.
 A future cutover must establish redirects and a rollback window before replacing
-that site or changing its published entry points.
+that site or changing its published entry points, and then removes
+`docs/legacy/`.
 
 ## Read the Docs deployment
 
