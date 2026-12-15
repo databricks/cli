@@ -26,7 +26,7 @@ import (
 // request, with the reason. TestCreateRecoveryCoverage fails for a resource that neither recovers
 // nor is listed here, and for a listed resource that recovers.
 //
-// A resource recovers in one of three ways:
+// A resource recovers in one of four ways:
 //   - its create is idempotent (a PUT, or a set of the desired value), so DoCreate wraps the error
 //     with retrySafe and DeploymentUnit.Create repeats the request;
 //   - its create request carries an idempotency token, so DoCreate repeats it with the same token
