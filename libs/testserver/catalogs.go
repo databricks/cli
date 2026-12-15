@@ -121,8 +121,8 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
-		// UC names the catalog lowercased. A rename to the catalog's own name, in any case,
-		// takes no other catalog's name.
+		// UC's error names the catalog lowercased. A rename to the catalog's own name, in any
+		// case, takes no other catalog's name.
 		if s.catalogExists(updateRequest.NewName, name) {
 			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
 		}
