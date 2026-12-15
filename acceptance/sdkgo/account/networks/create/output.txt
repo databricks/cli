@@ -1,0 +1,254 @@
+
+=== create a network, with flags
+
+>>> [CLI] account networks create --network-name network --vpc-id vpc-1
+{
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "error_messages": [
+    {
+      "error_message": "Subnet subnet-1 has no route to the internet.",
+      "error_type": "subnet"
+    },
+    {
+      "error_message": "Route table rtb-1 has no route for subnet-2.",
+      "error_type": "routeTable"
+    }
+  ],
+  "network_id": "network-1",
+  "network_name": "network",
+  "security_group_ids": [
+    "sg-1"
+  ],
+  "subnet_ids": [
+    "subnet-1",
+    "subnet-2"
+  ],
+  "vpc_endpoints": {
+    "dataplane_relay": [
+      "vpce-2"
+    ],
+    "rest_api": [
+      "vpce-1"
+    ]
+  },
+  "vpc_id": "vpc-1",
+  "vpc_status": "BROKEN"
+}
+
+=== --json sets the fields that have no flag
+
+>>> [CLI] account networks create --json {"network_name": "network", "vpc_id": "vpc-1", "subnet_ids": ["subnet-1", "subnet-2"], "security_group_ids": ["sg-1"], "vpc_endpoints": {"rest_api": ["vpce-1"], "dataplane_relay": ["vpce-2"]}}
+{
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "error_messages": [
+    {
+      "error_message": "Subnet subnet-1 has no route to the internet.",
+      "error_type": "subnet"
+    },
+    {
+      "error_message": "Route table rtb-1 has no route for subnet-2.",
+      "error_type": "routeTable"
+    }
+  ],
+  "network_id": "network-1",
+  "network_name": "network",
+  "security_group_ids": [
+    "sg-1"
+  ],
+  "subnet_ids": [
+    "subnet-1",
+    "subnet-2"
+  ],
+  "vpc_endpoints": {
+    "dataplane_relay": [
+      "vpce-2"
+    ],
+    "rest_api": [
+      "vpce-1"
+    ]
+  },
+  "vpc_id": "vpc-1",
+  "vpc_status": "BROKEN"
+}
+
+=== --json sets its keys over the flags, an empty string included
+
+>>> [CLI] account networks create --network-name other --vpc-id vpc-2 --json {"network_name": "network", "vpc_id": ""}
+{
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "error_messages": [
+    {
+      "error_message": "Subnet subnet-1 has no route to the internet.",
+      "error_type": "subnet"
+    },
+    {
+      "error_message": "Route table rtb-1 has no route for subnet-2.",
+      "error_type": "routeTable"
+    }
+  ],
+  "network_id": "network-1",
+  "network_name": "network",
+  "security_group_ids": [
+    "sg-1"
+  ],
+  "subnet_ids": [
+    "subnet-1",
+    "subnet-2"
+  ],
+  "vpc_endpoints": {
+    "dataplane_relay": [
+      "vpce-2"
+    ],
+    "rest_api": [
+      "vpce-1"
+    ]
+  },
+  "vpc_id": "vpc-1",
+  "vpc_status": "BROKEN"
+}
+
+=== an unknown field in --json warns
+
+>>> [CLI] account networks create --json {"network_name": "network", "not_a_field": true}
+Warning: unknown field: not_a_field
+  in (inline):1:30
+
+{
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "error_messages": [
+    {
+      "error_message": "Subnet subnet-1 has no route to the internet.",
+      "error_type": "subnet"
+    },
+    {
+      "error_message": "Route table rtb-1 has no route for subnet-2.",
+      "error_type": "routeTable"
+    }
+  ],
+  "network_id": "network-1",
+  "network_name": "network",
+  "security_group_ids": [
+    "sg-1"
+  ],
+  "subnet_ids": [
+    "subnet-1",
+    "subnet-2"
+  ],
+  "vpc_endpoints": {
+    "dataplane_relay": [
+      "vpce-2"
+    ],
+    "rest_api": [
+      "vpce-1"
+    ]
+  },
+  "vpc_id": "vpc-1",
+  "vpc_status": "BROKEN"
+}
+
+=== a --json field of the wrong type warns and is left out
+
+>>> [CLI] account networks create --json {"network_name": "network", "subnet_ids": "subnet-1"}
+Warning: expected sequence, found string
+  at subnet_ids
+  in (inline):1:53
+
+{
+  "account_id": "abc-123",
+  "creation_time": 1600000000000,
+  "error_messages": [
+    {
+      "error_message": "Subnet subnet-1 has no route to the internet.",
+      "error_type": "subnet"
+    },
+    {
+      "error_message": "Route table rtb-1 has no route for subnet-2.",
+      "error_type": "routeTable"
+    }
+  ],
+  "network_id": "network-1",
+  "network_name": "network",
+  "security_group_ids": [
+    "sg-1"
+  ],
+  "subnet_ids": [
+    "subnet-1",
+    "subnet-2"
+  ],
+  "vpc_endpoints": {
+    "dataplane_relay": [
+      "vpce-2"
+    ],
+    "rest_api": [
+      "vpce-1"
+    ]
+  },
+  "vpc_id": "vpc-1",
+  "vpc_status": "BROKEN"
+}
+
+=== --json that isn't an object
+
+>>> musterr [CLI] account networks create --json "network"
+Error: expected JSON object, received string
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/networks",
+  "body": {
+    "network_name": "network",
+    "vpc_id": "vpc-1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/networks",
+  "body": {
+    "network_name": "network",
+    "security_group_ids": [
+      "sg-1"
+    ],
+    "subnet_ids": [
+      "subnet-1",
+      "subnet-2"
+    ],
+    "vpc_endpoints": {
+      "dataplane_relay": [
+        "vpce-2"
+      ],
+      "rest_api": [
+        "vpce-1"
+      ]
+    },
+    "vpc_id": "vpc-1"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/networks",
+  "body": {
+    "network_name": "network",
+    "vpc_id": ""
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/networks",
+  "body": {
+    "network_name": "network"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/accounts/abc-123/networks",
+  "body": {
+    "network_name": "network"
+  }
+}
