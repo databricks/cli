@@ -138,8 +138,11 @@ func TestLoadRegisterConfigFlagsOverrideTheFile(t *testing.T) {
 }
 
 func TestLoadRegisterConfigRefusesAnEmptyEngine(t *testing.T) {
+	const want = "engine is empty: set engine.command and engine.environment, or remove engine: a checkpoint is then served with dedicated inference, and a logged model is served as it was logged"
 	_, err := loadRegisterConfigText(t, dedicatedRegisterConfig+"engine:\n  # command: python serve.py\n")
-	assert.ErrorContains(t, err, "engine is empty: set engine.command and engine.environment, or remove engine to register the checkpoint for dedicated inference")
+	assert.ErrorContains(t, err, want)
+	_, err = loadRegisterConfigText(t, loggedModelRegisterConfig+"engine:\n  # command: python serve.py\n")
+	assert.ErrorContains(t, err, want)
 }
 
 func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
@@ -171,7 +174,7 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 		{
 			name:    "a registered model version",
 			opts:    registerOptions{modelSource: "models:/fraud/1", ucModel: "a.b.c"},
-			wantErr: `model_source must name a logged model by its ID, as models:/m-<id>, got "models:/fraud/1"`,
+			wantErr: `--model-source must name a logged model by its ID, as models:/m-<id>, got "models:/fraud/1"`,
 		},
 	}
 	for _, tt := range tests {

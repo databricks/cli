@@ -96,9 +96,10 @@ checkpoint with dedicated inference. A logged model (models:/m-<id>), such as on
 a training run logged, is served as it was logged.
 
 air models register copies the checkpoint's weights, or the logged model's files,
-into the version and waits until the version is ready. Registration is idempotent: run it again with the
-idempotency key it prints to continue an interrupted registration. To look up a
-YAML field, pass its path to -h as a separate argument:
+into the version and waits until the version is ready. Registration is
+idempotent: run it again with the idempotency key it prints to continue an
+interrupted registration. To look up a YAML field, pass its path to -h as a
+separate argument:
 
   databricks air models register -h config                 all fields, with examples
   databricks air models register -h config.engine          one section`,
@@ -163,7 +164,7 @@ func loadRegisterConfig(ctx context.Context, opts registerOptions) (*registerCon
 		// YAML reads an engine whose fields are all commented out as no engine, which
 		// would register the checkpoint for dedicated inference instead.
 		if node, _ := mappingValue(document.Content[0], "engine"); loaded.Engine == nil && node != nil {
-			return nil, errors.New("engine is empty: set engine.command and engine.environment, or remove engine to register the checkpoint for dedicated inference")
+			return nil, errors.New("engine is empty: set engine.command and engine.environment, or remove engine: a checkpoint is then served with dedicated inference, and a logged model is served as it was logged")
 		}
 		cfg = loaded
 	case len(opts.overrides) > 0:
@@ -188,8 +189,8 @@ func validateRegisterFlags(opts registerOptions) error {
 			return fmt.Errorf("--%s cannot be empty", flag.name)
 		}
 	}
-	if opts.modelSource != "" && !strings.HasPrefix(opts.modelSource, loggedModelSourcePrefix) {
-		if err := validateVolumeDirectory("--"+modelSourceFlag, opts.modelSource); err != nil {
+	if opts.modelSource != "" {
+		if err := validateModelSource("--"+modelSourceFlag, opts.modelSource); err != nil {
 			return err
 		}
 	}
@@ -307,18 +308,19 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		retry := opts
 		retry.retryFailedStaging = true
 		command := registerResumeCommand(w.Config.Profile, retry, key, !show)
+		copying, files := fmt.Sprintf("copying the weights in %s", cfg.ModelSource), "every file in "+cfg.ModelSource
 		if cfg.isLoggedModel() {
-			return nil, withCode(codeStagingFailed, true, fmt.Errorf("staging version %s of %s from %s failed. Check that the logged model's requirements can be installed, then run:\n  %s", stripControl(resp.ModelVersion), cfg.UCModel, cfg.ModelSource, command))
+			copying, files = fmt.Sprintf("copying the files of %s", cfg.ModelSource), "the logged model's files"
 		}
-		failed := fmt.Sprintf("copying the weights in %s into version %s of %s failed", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel)
+		failed := fmt.Sprintf("%s into version %s of %s failed", copying, stripControl(resp.ModelVersion), cfg.UCModel)
 		// The server doesn't say why a copy failed, and it can fail for reasons that
 		// aren't the files, so the files are what to check once a retry failed too.
 		// The flag is the only sign of a retry: the server's answer doesn't say whether
 		// the copy had failed before this request, so the error doesn't say "again".
 		if opts.retryFailedStaging {
-			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read every file in %s, then run:\n  %s", failed, cfg.ModelSource, command))
+			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read %s, then run:\n  %s", failed, files, command))
 		}
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read every file in %s", failed, command, cfg.ModelSource))
+		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read %s", failed, command, files))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
 		continuing := ""

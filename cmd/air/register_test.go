@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -285,6 +286,148 @@ func TestRegisterDryRunOfALoggedModel(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, "", loggedModelRegisterConfig, "dry-run", "true"))
 	assert.Contains(t, buf.String(), "Dry run: would register a new version of main.models.fraud from models:/m-0123456789abcdef0123456789abcdef, served by its own MLmodel:")
+}
+
+// Responses for a logged model, shaped as the server sends them: the serving
+// environment's state is reported alongside the files' state.
+const (
+	loggedModelStagingInProgress = `{"model_id": "m-1", "uc_model": "main.models.fraud", "model_version": "1", "ready": false,
+		"staging_status": {"state": "IN_PROGRESS", "model_artifact": {"state": "IN_PROGRESS"}, "environment_artifact": {"state": "IN_PROGRESS"}}}`
+	loggedModelStagingFailed = `{"model_id": "m-1", "uc_model": "main.models.fraud", "model_version": "1", "ready": false,
+		"staging_status": {"state": "FAILED", "model_artifact": {"state": "FAILED"}, "environment_artifact": {"state": "SUCCEEDED"}}}`
+	loggedModelFinalized = `{"model_id": "m-1", "uc_model": "main.models.fraud", "model_version": "1",
+		"staging_status": {"state": "IN_PROGRESS", "model_artifact": {"state": "SUCCEEDED"}, "environment_artifact": {"state": "IN_PROGRESS"}}}`
+)
+
+func TestRegisterLoggedModelSendsNoEngine(t *testing.T) {
+	srv, fake := registerServer(t, loggedModelStagingInProgress)
+	fake.finalizations = []string{loggedModelFinalized}
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1"))
+	bodies := fake.requests()
+	require.Len(t, bodies, 1)
+	assert.Nil(t, bodies[0].Engine)
+	assert.Equal(t, "models:/m-0123456789abcdef0123456789abcdef", bodies[0].ModelSource)
+	assert.Equal(t, "main.models.fraud", bodies[0].UCModel)
+	assert.Equal(t, "key-1", bodies[0].IdempotencyKey)
+}
+
+func TestRegisterLoggedModelAcceptsItsStagingStatus(t *testing.T) {
+	srv, fake := registerServer(t, loggedModelStagingInProgress)
+	fake.finalizations = []string{loggedModelFinalized}
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1"))
+	var got struct {
+		Data registerResult `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, registerResult{
+		Status:         "READY",
+		UCModel:        "main.models.fraud",
+		ModelVersion:   "1",
+		ModelID:        "m-1",
+		IdempotencyKey: "key-1",
+	}, got.Data)
+	assert.Equal(t, []finalizeModelPackageRequest{{UCModel: "main.models.fraud", ModelVersion: "1"}}, fake.finalizeRequests)
+}
+
+func TestRegisterLoggedModelFailedStagingSaysHowToRetry(t *testing.T) {
+	srv, _ := registerServer(t, loggedModelStagingFailed)
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "copying the files of models:/m-0123456789abcdef0123456789abcdef into version 1 of main.models.fraud failed")
+	assert.Contains(t, err.Error(), "failed. To copy them again, run:\n  databricks air models register ")
+	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
+	assert.Contains(t, err.Error(), "\nIf that fails too, check that you can read the logged model's files")
+	assert.NotContains(t, err.Error(), "requirements")
+
+	// A retry that fails too says to check the files before the next one.
+	err = runRegisterCmd(t, flags.OutputText, &buf, srv.URL, loggedModelRegisterConfig, "idempotency-key", "key-1", "retry-failed-staging", "true")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "into version 1 of main.models.fraud failed. Check that you can read the logged model's files, then run:\n  databricks air models register ")
+	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
+	assert.NotContains(t, err.Error(), "If that fails too")
+}
+
+func TestRegisterLoggedModelTimesOutWhileStaging(t *testing.T) {
+	srv, fake := registerServer(t, loggedModelStagingInProgress)
+	fake.statuses = []string{statusInProgress}
+
+	var buf bytes.Buffer
+	err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "idempotency-key", "key-1", "timeout", "500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.fraud. Staging the model continues meanwhile. To continue, run:")
+	assert.Contains(t, got.Error.Message, " --idempotency-key key-1")
+	assert.Empty(t, fake.finalizeRequests)
+}
+
+func TestRegisterLoggedModelTimesOutAfterStaging(t *testing.T) {
+	fake := newFakeModelServing(t, loggedModelStagingInProgress)
+	fake.statuses = []string{statusSucceeded}
+	// The finalize request hangs until the client gives up, so the deadline ends the
+	// wait once staging is done. The body is read first: the server notices the client
+	// going away only once the body is consumed.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == finalizeModelPackagePath {
+			_, _ = io.ReadAll(r.Body)
+			<-r.Context().Done()
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	err := runModelCmd(t, newRegisterCommandWithPollInterval(100*time.Millisecond), flags.OutputJSON, &buf, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", loggedModelRegisterConfig), "idempotency-key", "key-1", "timeout", "500ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.fraud. The model is staged, so continuing finalizes the version. To continue, run:")
+}
+
+func TestRegistrationProgressForLoggedModel(t *testing.T) {
+	logged := &registerConfig{ModelSource: "models:/m-0123456789abcdef0123456789abcdef", UCModel: "main.models.fraud"}
+	checkpoint := &registerConfig{ModelSource: "/Volumes/main/models/weights/qwen3_8b", UCModel: "main.models.qwen"}
+	tests := []struct {
+		name string
+		cfg  *registerConfig
+		resp *registerModelPackageResponse
+		want string
+	}{
+		{
+			name: "logged model files in progress",
+			cfg:  logged,
+			resp: &registerModelPackageResponse{ModelVersion: "1", StagingStatus: &modelStagingStatus{ModelArtifact: &artifactStagingStatus{State: stagingStateInProgress}}},
+			want: "Staging version 1 of main.models.fraud (IN_PROGRESS)…",
+		},
+		{
+			name: "checkpoint weights in progress",
+			cfg:  checkpoint,
+			resp: &registerModelPackageResponse{ModelVersion: "3", StagingStatus: &modelStagingStatus{ModelArtifact: &artifactStagingStatus{State: stagingStateInProgress}}},
+			want: "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS)…",
+		},
+		{
+			name: "logged model files staged",
+			cfg:  logged,
+			resp: &registerModelPackageResponse{ModelVersion: "1", StagingStatus: &modelStagingStatus{ModelArtifact: &artifactStagingStatus{State: stagingStateSucceeded}}},
+			want: "Finalizing version 1 of main.models.fraud…",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, registrationProgress(tt.cfg, tt.resp))
+		})
+	}
 }
 
 func TestRegisterFlagValidation(t *testing.T) {

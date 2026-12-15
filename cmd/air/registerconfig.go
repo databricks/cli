@@ -54,12 +54,12 @@ var registrationKeyRe = sync.OnceValue(func() *regexp.Regexp { return regexp.Mus
 // it; models:/<name>/<version> names a version instead.
 var loggedModelSourceRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^models:/m-[0-9a-f]{1,64}$`) })
 
-// registerConfig is the `air models register` YAML schema: a checkpoint to register
-// as a new version of a Unity Catalog model.
+// registerConfig is the `air models register` YAML schema: a checkpoint or logged model
+// to register as a new version of a Unity Catalog model.
 type registerConfig struct {
 	ModelSource string                `yaml:"model_source" help:"Unity Catalog volume directory holding a checkpoint's weights, as /Volumes/<catalog>/<schema>/<volume>/<path>, or a logged model, as models:/m-<id>. Model Serving copies the directory, with its subdirectories, or the logged model's files as they were logged, into the new version." required:"yes"`
-	UCModel     string                `yaml:"uc_model" help:"Unity Catalog model, as <catalog>.<schema>.<model>. The checkpoint is registered as a new version of it, creating the model if it doesn't exist." required:"yes"`
-	Engine      *registerEngineConfig `yaml:"engine" help:"Your own model server for the checkpoint: the command that starts it and the serverless environment it runs on. Without engine, Databricks serves the checkpoint with dedicated inference."`
+	UCModel     string                `yaml:"uc_model" help:"Unity Catalog model, as <catalog>.<schema>.<model>. The checkpoint or logged model is registered as a new version of it, creating the model if it doesn't exist." required:"yes"`
+	Engine      *registerEngineConfig `yaml:"engine" help:"Your own model server for a checkpoint: the command that starts it and the serverless environment it runs on. Without engine, Databricks serves the checkpoint with dedicated inference. A logged model is served as it was logged, so it takes no engine."`
 }
 
 // registerEngineConfig is the `engine` block: the model server of a checkpoint.
@@ -90,11 +90,7 @@ func (c *registerConfig) variant() string {
 // validate checks the whole config, returning the first failure. Fields are checked
 // in declaration order to keep errors stable.
 func (c *registerConfig) validate() error {
-	if c.isLoggedModel() {
-		if !loggedModelSourceRe().MatchString(c.ModelSource) {
-			return fmt.Errorf("model_source must name a logged model by its ID, as models:/m-<id>, got %q", c.ModelSource)
-		}
-	} else if err := validateVolumeDirectory("model_source", c.ModelSource); err != nil {
+	if err := validateModelSource("model_source", c.ModelSource); err != nil {
 		return err
 	}
 	if err := validateUCModelName(c.UCModel, "uc_model"); err != nil {
@@ -134,6 +130,18 @@ func (e *registerEngineConfig) validate() error {
 		return errors.New("engine.environment is required: the serverless environment and packages to serve the command on")
 	}
 	return e.Environment.validate()
+}
+
+// validateModelSource checks the model source named by field: a logged model by its
+// ID, or else a Unity Catalog volume directory holding a checkpoint.
+func validateModelSource(field, v string) error {
+	if !strings.HasPrefix(v, loggedModelSourcePrefix) {
+		return validateVolumeDirectory(field, v)
+	}
+	if !loggedModelSourceRe().MatchString(v) {
+		return fmt.Errorf("%s must name a logged model by its ID, as models:/m-<id>, got %q", field, v)
+	}
+	return nil
 }
 
 // validateVolumeDirectory checks a Unity Catalog volume directory the server
