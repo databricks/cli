@@ -153,6 +153,23 @@ func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
 	assert.Equal(t, 1, fake.listings())
 }
 
+// A listing that outlasts --timeout ends the command before it registers anything,
+// so there is nothing to continue.
+func TestRegisterStopsBeforeRegisteringWhenTheListingOutlastsTheTimeout(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = hangingResponse
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "timeout", "300ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Equal(t, "air models register timed out before it registered anything", got.Error.Message)
+	assert.Empty(t, fake.requests())
+	assert.Equal(t, 1, fake.listings())
+}
+
 // The dry run needs no workspace, so it doesn't look at the folder.
 func TestRegisterDryRunDoesNotListTheFolder(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)

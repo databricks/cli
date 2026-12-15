@@ -283,7 +283,9 @@ const sourceProbeTimeout = 15 * time.Second
 // entries. The server accepts such a folder and fails only when it copies the
 // weights, which reads as a problem with the files' permissions and leaves a
 // version behind. Any other answer, such as a folder the caller may not list or no
-// answer in time, isn't empty: the server reads the folder itself.
+// answer in time, isn't empty: the server reads the folder itself. Nor is a folder
+// that holds only empty subfolders, which the server still fails to copy: telling
+// that apart would take a walk of the whole folder.
 func sourceIsEmpty(ctx context.Context, w *databricks.WorkspaceClient, source string) bool {
 	ctx, cancel := context.WithTimeout(ctx, sourceProbeTimeout)
 	defer cancel()

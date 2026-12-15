@@ -27,6 +27,8 @@ const (
 	cutOffResponse         = "cut off"
 	forbiddenResponse      = "forbidden"
 	notFoundResponse       = "not found"
+	// hangingResponse is a listing that never answers.
+	hangingResponse = "hangs"
 )
 
 // fakeModelServing serves registerModelPackage with responses, the staging status
@@ -108,11 +110,16 @@ func (f *fakeModelServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, sourceDirectoriesPath) {
 			f.mu.Lock()
-			defer f.mu.Unlock()
 			f.sourceListings++
 			listing := f.sourceListing
-			if listing == "" {
+			f.mu.Unlock()
+			switch listing {
+			case "":
 				listing = oneFileListing
+			case hangingResponse:
+				// It ends when the client gives up on it.
+				<-r.Context().Done()
+				return
 			}
 			f.respond(w, []string{listing}, 1)
 			return
