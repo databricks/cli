@@ -117,6 +117,7 @@ type PersistentAuth struct {
 	// scopes is the list of OAuth scopes to request.
 	scopes []string
 
+	// groupID is the optional group to assume during browser authorization.
 	groupID string
 
 	// resources is the list of RFC 8707 resource indicators to send on the
@@ -222,9 +223,10 @@ func WithScopes(scopes []string) PersistentAuthOption {
 	}
 }
 
-// WithGroupID requests group assumption during browser authorization.
-// An empty group ID leaves the authorization request unchanged.
-// Device code login does not support group assumption.
+// WithGroupID requests group assumption only for new browser authorization,
+// without changing token cache keys or validating cached tokens against the group.
+// An empty ID clears any previously configured group ID.
+// Device code login rejects nonempty IDs.
 func WithGroupID(groupID string) PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.groupID = groupID
