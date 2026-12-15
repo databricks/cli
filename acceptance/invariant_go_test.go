@@ -1577,7 +1577,12 @@ func startBitmapPythonWorker(wheelPath string, baseEnv map[string]string) (*bitm
 		envMap["PYTHONPATH"] = wheelPath
 	}
 
-	cmd := exec.Command("python3", "-u", "-c", bitmapWorkerScript)
+	// exec.Command searches the test process's PATH; the variant's PATH picks the Python the old suite runs.
+	python, err := lookPathIn("python3", envMap["PATH"])
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(python, "-u", "-c", bitmapWorkerScript)
 	cmd.Env = mapToEnvSlice(envMap)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -1597,6 +1602,20 @@ func startBitmapPythonWorker(wheelPath string, baseEnv map[string]string) (*bitm
 		return nil, fmt.Errorf("start bitmap python worker: %w", err)
 	}
 	return w, nil
+}
+
+// lookPathIn finds an executable the way a shell with PATH set to path would.
+func lookPathIn(name, path string) (string, error) {
+	for _, dir := range filepath.SplitList(path) {
+		candidate := filepath.Join(dir, name)
+		if runtime.GOOS == "windows" {
+			candidate += ".exe"
+		}
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("%s not found in PATH %q", name, path)
 }
 
 func (w *bitmapPythonWorker) decode(encoded string) (string, string, error) {
