@@ -724,15 +724,15 @@ func TestMapAgentScope(t *testing.T) {
 	claude := testPluginAgent(agents.NameClaudeCode, "Claude Code", "claude")
 	codex := testPluginAgent(agents.NameCodex, "Codex CLI", "codex")
 
-	scope, ok, _ := MapAgentScope(claude, ScopeGlobal)
+	scope, ok, _ := mapAgentScope(claude, ScopeGlobal)
 	assert.True(t, ok)
 	assert.Equal(t, AgentScopeUser, scope)
 
-	scope, ok, _ = MapAgentScope(claude, ScopeProject)
+	scope, ok, _ = mapAgentScope(claude, ScopeProject)
 	assert.True(t, ok)
 	assert.Equal(t, agentScopeProject, scope)
 
-	_, ok, reason := MapAgentScope(codex, ScopeProject)
+	_, ok, reason := mapAgentScope(codex, ScopeProject)
 	assert.False(t, ok)
 	assert.Contains(t, reason, "user-only")
 }
@@ -790,4 +790,43 @@ func TestAnyInstalledAndFirstFailureCategory(t *testing.T) {
 	uncategorized := AgentOutcome{Agent: codex, Delivery: DeliveryPlugin, Status: OutcomeFailed}
 	assert.Equal(t, protos.AitoolsErrorCategoryUnsupportedScope, FirstFailureCategory([]AgentOutcome{installed, uncategorized, skipped}))
 	assert.Equal(t, protos.AitoolsErrorCategoryUncategorized, FirstFailureCategory([]AgentOutcome{installed, uncategorized}))
+}
+
+// Removing the plugin with Claude Code's own CLI leaves the CLI's state record
+// behind; Claude's manifest is authoritative, so the record must not keep the
+// skills fallback from running.
+func TestPluginAlreadyInstalledTrustsClaudesManifestOverTheState(t *testing.T) {
+	engineTestEnv(t)
+	var deps Deps
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Chdir(t.TempDir())
+	require.NoError(t, RecordPluginInstalls(t.Context(), ScopeGlobal, map[string]PluginRecord{
+		agents.NameClaudeCode: {Marketplace: "claude-plugins-official", Plugin: "databricks"},
+	}, "v0.2.6"))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude", "plugins"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), []byte(`{"plugins":{}}`), 0o600))
+
+	claude := agents.ByName(agents.NameClaudeCode)
+	assert.False(t, PluginAlreadyInstalled(t.Context(), claude, ScopeGlobal))
+
+	// The fallback install drops the stale record, so update reconciles
+	// Claude Code's skill files again.
+	t.Setenv("DATABRICKS_SKILLS_REF", "v0.2.6")
+	fakeBinsOnPath(t)
+	setupInstallMock(&deps)
+	ctx := cmdio.MockDiscard(t.Context())
+	plan := BuildPlan(t.Context(), deps, []*agents.Agent{claude}, ScopeGlobal, false, false)
+	_, err := ExecutePlan(ctx, deps, nil, plan, InstallOptions{Scope: ScopeGlobal}, InstallInvocation{Scope: ScopeGlobal}, true, nil)
+	require.NoError(t, err)
+
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	state, err := LoadState(dir)
+	require.NoError(t, err)
+	assert.NotContains(t, state.Plugins, agents.NameClaudeCode)
+	fileAgents, _ := excludePluginAgents(ctx, ScopeGlobal, []*agents.Agent{claude}, state)
+	assert.Equal(t, []*agents.Agent{claude}, fileAgents)
 }

@@ -119,7 +119,7 @@ func PlanItemFor(ctx context.Context, deps Deps, a *agents.Agent, scope string, 
 			item.Delivery = DeliverySkills
 		}
 	default:
-		nativeScope, ok, reason := MapAgentScope(a, scope)
+		nativeScope, ok, reason := mapAgentScope(a, scope)
 		switch {
 		case !ok:
 			item.Delivery = DeliverySkip
