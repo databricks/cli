@@ -619,3 +619,15 @@ func TestComputeUpdatingRetryMessage_SuppressedInAcceptanceTests(t *testing.T) {
 	pattern := regexp.MustCompile(string(m[1]))
 	assert.Regexp(t, pattern, "Warn: "+computeUpdatingRetryMessage("test-app"))
 }
+
+func TestAppStateWithoutApply(t *testing.T) {
+	r := &ResourceApp{}
+
+	noThumbnail := &AppState{SourceCodeDigest: "digest"}
+	assert.Same(t, noThumbnail, r.StateWithoutApply(noThumbnail))
+
+	withThumbnail := &AppState{Thumbnail: "aW1hZ2U=", SourceCodeDigest: "digest"}
+	got := r.StateWithoutApply(withThumbnail)
+	assert.Equal(t, &AppState{SourceCodeDigest: "digest"}, got)
+	assert.Equal(t, "aW1hZ2U=", withThumbnail.Thumbnail, "the input state must not change")
+}
