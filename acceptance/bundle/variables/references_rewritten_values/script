@@ -1,0 +1,1 @@
+trace $CLI bundle validate -o json --include-references | jq '{libraries: [.resources.pipelines.globs.libraries[].file.path], definition: .resources.cluster_policies.policy.definition, variables: .__references.variables}'
