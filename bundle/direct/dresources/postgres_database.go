@@ -119,7 +119,7 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 	waiter, err := r.client.Postgres.CreateDatabase(ctx, req)
 	if err != nil {
 		// A resource found after a replace may predate it, and repeating a replace is safe, but only
-		// with an database_id: without one the backend picks a new ID each time, so a repeat could
+		// with a database_id: without one the backend picks a new ID each time, so a repeat could
 		// create a second resource.
 		if req.ReplaceExisting && req.DatabaseId != "" {
 			return "", nil, retrySafe(err)
