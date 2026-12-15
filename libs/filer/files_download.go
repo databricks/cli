@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/sdk-go/core/apiretry"
 	"github.com/databricks/sdk-go/core/ops"
 	files "github.com/databricks/sdk-go/files/v2"
 )
@@ -63,16 +64,21 @@ type LocalDownloader interface {
 
 // downloadMaxRetries caps the retries of a download that failed before any
 // byte reached its destination, on a transport error or a 502, 503 or 504. A
-// 500 gets filesMaxServerErrorRetries, and throttling (408, 429)
-// filesMaxRetries, as reads had before the engine (see readRetrier).
+// 500 gets filesMaxServerErrorRetries, as reads had before the engine (see
+// readRetrier).
 const downloadMaxRetries = 2
 
 // retryBeforeFirstByte runs fn again after a transport error or a status in
-// filesReadRetryStatusCodes, while untouched reports that the failed attempt
-// wrote nothing. The engine retries throttling and resumes a download once
-// bytes have arrived, but it gives up on a resume that fails before a byte,
-// doesn't retry a 500, and doesn't retry the HEAD it sends before a parallel
-// download. This is the only retry loop outside the engine.
+// filesReadRetryStatusCodes other than throttling (408, 429), while untouched
+// reports that the failed attempt wrote nothing. The engine resumes a download
+// once bytes have arrived, but it gives up on a resume that fails before a
+// byte, doesn't retry a 500, and doesn't retry the HEAD it sends before a
+// parallel download. This is the only retry loop outside the engine.
+//
+// Throttling isn't retried here: the engine retries it itself, for up to 5
+// minutes on the last endpoint, and sending the whole download again would
+// multiply that load on a throttled service. So a 408 or 429 on the HEAD
+// before a parallel download isn't retried at all.
 func (w *FilesClient) retryBeforeFirstByte(ctx context.Context, untouched func() bool, fn func() error) error {
 	return ops.Execute(ctx, func(context.Context) error { return fn() }, ops.WithRetrier(func() ops.Retrier {
 		return &downloadRetrier{
@@ -97,10 +103,10 @@ func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
 	switch status := httpStatus(err); {
 	case r.canceled():
 		return 0, false
+	case status == http.StatusTooManyRequests || status == http.StatusRequestTimeout:
+		return 0, false
 	case status == http.StatusInternalServerError:
 		limit = filesMaxServerErrorRetries
-	case status == http.StatusTooManyRequests || status == http.StatusRequestTimeout:
-		limit = filesMaxRetries
 	case slices.Contains(filesReadRetryStatusCodes, status):
 	case status < 0 && isTransportError(err):
 	default:
@@ -110,7 +116,9 @@ func (r *downloadRetrier) IsRetriable(err error) (time.Duration, bool) {
 		return 0, false
 	}
 	r.retries++
-	return r.backoff.Delay(), true
+	// A Retry-After from the server lengthens the wait, as apiretry does for
+	// readRetrier.
+	return max(r.backoff.Delay(), apiretry.RetryDurationHint(err)), true
 }
 
 // isTransportError reports whether err is a request that got no answer, or

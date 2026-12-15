@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/sdk-go/core/apierr"
@@ -369,14 +370,14 @@ func TestDownloadRetrier(t *testing.T) {
 			retries: 2,
 		},
 		{
-			name:    "429, as reads before the engine",
+			name:    "429, which the engine retries itself",
 			err:     serverError(http.StatusTooManyRequests),
-			retries: 10,
+			retries: 0,
 		},
 		{
-			name:    "408",
+			name:    "408, which the engine retries itself",
 			err:     serverError(http.StatusRequestTimeout),
-			retries: 10,
+			retries: 0,
 		},
 		{
 			name:    "501",
@@ -426,6 +427,13 @@ func TestDownloadRetrier(t *testing.T) {
 		})
 	}
 
+	t.Run("waits at least as long as Retry-After", func(t *testing.T) {
+		err := apierr.FromHTTPError(http.StatusServiceUnavailable, http.Header{"Retry-After": {"7"}}, []byte(`{"error_code":"X","message":"boom"}`))
+		r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return true }}
+		d, ok := r.IsRetriable(err)
+		require.True(t, ok)
+		assert.Equal(t, 7*time.Second, d)
+	})
 	t.Run("not once the destination changed", func(t *testing.T) {
 		r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return false }}
 		_, ok := r.IsRetriable(transport)
@@ -438,6 +446,28 @@ func TestDownloadRetrier(t *testing.T) {
 		_, ok := r.IsRetriable(transport)
 		assert.False(t, ok)
 	})
+}
+
+// A throttled download is not sent again by the filer: the engine retries
+// throttling itself, and a retry of the whole download would multiply that.
+func TestFilesClientDownloadToDoesNotRetryThrottling(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the engine sends no HEAD before a sequential download")
+	}
+	f, server := newDownloadServerFiler(t)
+	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+	var heads atomic.Int32
+	server.RequestCallback = func(req *testserver.Request) {
+		if req.Method == http.MethodHead && strings.HasPrefix(req.URL.Path, "/api/2.0/fs/files/") {
+			heads.Add(1)
+		}
+	}
+	// The engine doesn't retry the HEAD it sends before a parallel download.
+	setFault(t, server, "workspace", "HEAD /api/2.0/fs/files/**", http.StatusTooManyRequests, 100)
+
+	err := f.DownloadTo(t.Context(), "hello", filepath.Join(t.TempDir(), "hello"))
+	assert.Equal(t, http.StatusTooManyRequests, httpStatus(err), "%v", err)
+	assert.Equal(t, int32(1), heads.Load())
 }
 
 // resetFirst resets the connection of the first n requests, then answers with
