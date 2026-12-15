@@ -744,7 +744,7 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		// standard base64, and sdk-go leaves out an empty value, such as "script": "",
 		// which the classic command sends. Planning the field needs a decode that takes
 		// what the server takes, and an answer for an empty value.
-		return classicOnlyf("request field %s is a base64 string in the classic SDK, "+
+		return classicOnlyf("request field %s is a string in the classic SDK, "+
 			"which sends the text as given, and bytes in sdk-go, "+
 			"which sends them as canonical base64", fp.Field.Name)
 	}

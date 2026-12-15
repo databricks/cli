@@ -748,7 +748,7 @@ func TestPlanReasons(t *testing.T) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
 			},
-			classic: "request field name is a base64 string in the classic SDK, which sends " +
+			classic: "request field name is a string in the classic SDK, which sends " +
 				"the text as given, and bytes in sdk-go, which sends them as canonical base64",
 		},
 		{
@@ -757,7 +757,7 @@ func TestPlanReasons(t *testing.T) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["id"] = &sdkgo.Field{Go: "Id", Type: sdkgo.JSONTypeBytes}
 			},
-			classic: "positional argument id: request field id is a base64 string in the " +
+			classic: "positional argument id: request field id is a string in the " +
 				"classic SDK, which sends the text as given, and bytes in sdk-go, " +
 				"which sends them as canonical base64",
 		},
