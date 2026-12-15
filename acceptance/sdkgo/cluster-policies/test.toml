@@ -1,6 +1,9 @@
 # The cluster-policies commands, for the migration of generated commands to the modular
-# Go SDK (github.com/databricks/sdk-go). They run with the legacy SDK, so their output
-# records what the CLI sends and prints today. The tests under acceptance/sdkgo are
-# temporary: they are deleted once the migration is done.
+# Go SDK (github.com/databricks/sdk-go). Each runs with both SDKs, which must send and
+# print the same: output.txt is shared. A known difference of libs/sdkgo/
+# KNOWN_DIFFERENCES.md writes its output to out.<name>.legacy.txt and
+# out.<name>.modular.txt instead. The tests under acceptance/sdkgo are temporary: they
+# are deleted once the migration is done.
 RecordRequests = true
-EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]
+EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]
+EnvVaryOutput = "DATABRICKS_CLI_GO_SDK"

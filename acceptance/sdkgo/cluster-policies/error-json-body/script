@@ -1,0 +1,16 @@
+# KD-1: the text of an API error whose JSON body has no message.
+title "{}"
+trace musterr $CLI cluster-policies get a-policy &> out.empty-object.$DATABRICKS_CLI_GO_SDK.txt
+
+title "an error code alone"
+trace musterr $CLI cluster-policies list &> out.error-code.$DATABRICKS_CLI_GO_SDK.txt
+
+title "null"
+trace musterr $CLI cluster-policies create --name x &> out.null.$DATABRICKS_CLI_GO_SDK.txt
+
+title "an array"
+trace musterr $CLI cluster-policies delete a-policy &> out.array.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-1: the text of a SCIM error.
+title "SCIM"
+trace musterr $CLI cluster-policies edit a-policy --name x &> out.scim.$DATABRICKS_CLI_GO_SDK.txt

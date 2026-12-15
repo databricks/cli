@@ -1,0 +1,7 @@
+$CLI external-locations create myloc s3://bucket/path mycred > LOG.location
+rm -f "$OUT_REQUESTS"
+
+trace $CLI external-locations get myloc --include-browse
+
+title "Recorded requests"
+trace print_requests.py --get //unity-catalog/external-locations

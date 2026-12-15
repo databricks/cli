@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"testing"
 	"time"
 
@@ -27,6 +28,30 @@ func TestStoppedWaiting(t *testing.T) {
 	defer cancelExpired()
 	assert.ErrorIs(t, stoppedWaiting(expired, context.DeadlineExceeded), errTimedOut)
 	assert.ErrorIs(t, stoppedWaiting(t.Context(), &retries.ErrTimedOut{}), errTimedOut)
+
+	// The SDK's rate limiter fails a request past the deadline before the
+	// context's timer marks it done.
+	passed := deadlinePassedContext{t.Context()}
+	assert.ErrorIs(t, stoppedWaiting(passed, errors.New("failed in rate limiter: rate: Wait(n=1) would exceed context deadline")), errTimedOut)
+}
+
+// deadlinePassedContext has a deadline that has passed but isn't done yet.
+type deadlinePassedContext struct{ context.Context }
+
+func (deadlinePassedContext) Deadline() (time.Time, bool) {
+	return time.Now().Add(-time.Millisecond), true
+}
+
+func TestResumeTimeoutArgsDoNotRepeatOneThatRanOut(t *testing.T) {
+	assert.Equal(t, []string{"--timeout", "1h0m0s"}, resumeTimeoutArgs(errTimedOut, 3*time.Second, time.Hour))
+	// A longer wait than the default is the user's choice, and so is the timeout
+	// of a run that was interrupted, or failed, before it ran out.
+	assert.Equal(t, []string{"--timeout", "3h0m0s"}, resumeTimeoutArgs(errTimedOut, 3*time.Hour, time.Hour))
+	assert.Equal(t, []string{"--timeout", "3s"}, resumeTimeoutArgs(errInterrupted, 3*time.Second, time.Hour))
+	assert.Equal(t, []string{"--timeout", "3s"}, resumeTimeoutArgs(nil, 3*time.Second, time.Hour))
+	// The default is left out, also once it ran out.
+	assert.Empty(t, resumeTimeoutArgs(nil, time.Hour, time.Hour))
+	assert.Empty(t, resumeTimeoutArgs(errTimedOut, time.Hour, time.Hour))
 }
 
 func TestModelErrorCode(t *testing.T) {
@@ -98,6 +123,11 @@ func TestModelErrorCode(t *testing.T) {
 			retryable: true,
 		},
 		{
+			name: "not implemented",
+			err:  &apierr.APIError{ErrorCode: "NOT_IMPLEMENTED", StatusCode: 501},
+			code: "NOT_IMPLEMENTED",
+		},
+		{
 			name: "error body without a code",
 			err:  &apierr.APIError{ErrorCode: "<nil>", StatusCode: 400},
 			code: "INTERNAL_ERROR",
@@ -117,6 +147,39 @@ func TestModelErrorCode(t *testing.T) {
 		code, retryable := modelErrorCode(tt.err)
 		assert.Equal(t, tt.code, code, tt.name)
 		assert.Equal(t, tt.retryable, retryable, tt.name)
+	}
+}
+
+func TestTransientModelRequest(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		err       error
+		transient bool
+	}{
+		{
+			name:      "server error",
+			err:       &apierr.APIError{ErrorCode: "INTERNAL_ERROR", StatusCode: 500},
+			transient: true,
+		},
+		{
+			name:      "response cut off mid-body",
+			err:       fmt.Errorf("response body: %w", io.ErrUnexpectedEOF),
+			transient: true,
+		},
+		{
+			name: "not implemented",
+			err:  &apierr.APIError{ErrorCode: "NOT_IMPLEMENTED", StatusCode: 501},
+		},
+		{
+			name: "bad request",
+			err:  &apierr.APIError{ErrorCode: "INVALID_PARAMETER_VALUE", StatusCode: 400},
+		},
+		{
+			name: "any other error",
+			err:  errors.New("boom"),
+		},
+	} {
+		assert.Equal(t, tt.transient, transientModelRequest(t.Context(), tt.err), tt.name)
 	}
 }
 

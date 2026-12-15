@@ -2,6 +2,7 @@
 === Deploy: both apps are created and their sources deployed
 
 >>> [CLI] bundle deploy
+Bundle "source-code-change-started-ref" path: /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/source-code-change-started-ref/default/files...
 Created apps.bar
 Created apps.foo
@@ -53,7 +54,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> update_file.py bar/app.py version one version two
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update apps.bar
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
@@ -78,7 +79,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 === Nothing changed since: no new app deployment
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

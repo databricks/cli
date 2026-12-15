@@ -1,0 +1,24 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Initial deployment"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"   # drop create requests; capture only the edit below
+
+title "Recreate referent via storage_root (full_name unchanged)"
+trace update_file.py databricks.yml "s3://my-bucket/v1" "s3://my-bucket/v2"
+
+title "Plan"
+trace $CLI bundle plan
+# old is the saved full_name, new is the reference that is unknown while referent is recreated.
+trace $CLI bundle plan -o json | plan_filter.py resources.schemas.consumer | jq '.changes.comment' > out.consumer_comment.json
+
+# Deploy stdout goes to LOG.deploy: parallel completion order is nondeterministic.
+title "Deploy and record the requests (see out.requests.txt): consumer is updated"
+$CLI bundle deploy --auto-approve &> LOG.deploy
+trace print_requests.py --sort '//schemas' > out.requests.txt

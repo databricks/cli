@@ -22,8 +22,6 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class OutlookOptions:
     """
-    :meta private: [EXPERIMENTAL]
-
     Outlook specific options for ingestion
     """
 
@@ -31,7 +29,7 @@ class OutlookOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Controls which attachments to ingest.
+    [Beta] (Optional) Controls which attachments to ingest.
     If not specified, defaults to ALL.
     """
 
@@ -39,16 +37,23 @@ class OutlookOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Defines how the body_content column is populated.
+    [Beta] (Optional) Defines how the body_content column is populated.
     TEXT_HTML: Preserves full formatting, links, and styling.
     TEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.
+    """
+
+    folder_filter: VariableOrList[str] = field(default_factory=list)
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [DEPRECATED] [Beta] Deprecated. Use include_folders instead.
     """
 
     include_folders: VariableOrList[str] = field(default_factory=list)
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Filter mail folders to include in the sync.
+    [Beta] (Optional) Filter mail folders to include in the sync.
     If not specified, all folders will be synced.
     Examples: Inbox, Sent Items, Custom_Folder
     Filter semantics: OR between different folders.
@@ -58,7 +63,7 @@ class OutlookOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).
+    [Beta] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).
     If not specified, all accessible mailboxes are ingested.
     Filter semantics: OR between different mailboxes.
     """
@@ -67,7 +72,7 @@ class OutlookOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Filter emails by sender address. Uses exact email match.
+    [Beta] (Optional) Filter emails by sender address. Uses exact email match.
     Examples: user@vendor.com, alerts@system.io, noreply@company.com
     If not specified, emails from all senders will be synced.
     Filter semantics: OR between different senders.
@@ -77,21 +82,35 @@ class OutlookOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Filter emails by subject line. Values ending with "*" use prefix match (subject starts with
+    [Beta] (Optional) Filter emails by subject line. Values ending with "*" use prefix match (subject starts with
     the part before "*"); otherwise substring match (subject contains the value).
     Examples: "Invoice" (substring), "Re:*" (prefix), "Support Ticket", "URGENT*"
     If not specified, emails with all subjects will be synced.
     Filter semantics: OR between different subjects.
     """
 
+    sender_filter: VariableOrList[str] = field(default_factory=list)
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [DEPRECATED] [Beta] Deprecated. Use include_senders instead.
+    """
+
     start_date: VariableOrOptional[str] = None
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Start date for the initial sync in YYYY-MM-DD format.
+    [Beta] (Optional) Start date for the initial sync in YYYY-MM-DD format.
     Format: YYYY-MM-DD (e.g., 2024-01-01)
     This determines the earliest date from which to sync historical data.
     If not specified, complete history is ingested.
+    """
+
+    subject_filter: VariableOrList[str] = field(default_factory=list)
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [DEPRECATED] [Beta] Deprecated. Use include_subjects instead.
     """
 
     @classmethod
@@ -109,7 +128,7 @@ class OutlookOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Controls which attachments to ingest.
+    [Beta] (Optional) Controls which attachments to ingest.
     If not specified, defaults to ALL.
     """
 
@@ -117,16 +136,23 @@ class OutlookOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Defines how the body_content column is populated.
+    [Beta] (Optional) Defines how the body_content column is populated.
     TEXT_HTML: Preserves full formatting, links, and styling.
     TEXT_PLAIN: Converts body to plain text. Recommended for AI/RAG pipelines to reduce token usage and noise.
+    """
+
+    folder_filter: VariableOrList[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [DEPRECATED] [Beta] Deprecated. Use include_folders instead.
     """
 
     include_folders: VariableOrList[str]
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Filter mail folders to include in the sync.
+    [Beta] (Optional) Filter mail folders to include in the sync.
     If not specified, all folders will be synced.
     Examples: Inbox, Sent Items, Custom_Folder
     Filter semantics: OR between different folders.
@@ -136,7 +162,7 @@ class OutlookOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).
+    [Beta] (Optional) List of mailboxes to sync (e.g. mailbox email addresses or identifiers).
     If not specified, all accessible mailboxes are ingested.
     Filter semantics: OR between different mailboxes.
     """
@@ -145,7 +171,7 @@ class OutlookOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Filter emails by sender address. Uses exact email match.
+    [Beta] (Optional) Filter emails by sender address. Uses exact email match.
     Examples: user@vendor.com, alerts@system.io, noreply@company.com
     If not specified, emails from all senders will be synced.
     Filter semantics: OR between different senders.
@@ -155,21 +181,35 @@ class OutlookOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Filter emails by subject line. Values ending with "*" use prefix match (subject starts with
+    [Beta] (Optional) Filter emails by subject line. Values ending with "*" use prefix match (subject starts with
     the part before "*"); otherwise substring match (subject contains the value).
     Examples: "Invoice" (substring), "Re:*" (prefix), "Support Ticket", "URGENT*"
     If not specified, emails with all subjects will be synced.
     Filter semantics: OR between different subjects.
     """
 
+    sender_filter: VariableOrList[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [DEPRECATED] [Beta] Deprecated. Use include_senders instead.
+    """
+
     start_date: VariableOrOptional[str]
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] (Optional) Start date for the initial sync in YYYY-MM-DD format.
+    [Beta] (Optional) Start date for the initial sync in YYYY-MM-DD format.
     Format: YYYY-MM-DD (e.g., 2024-01-01)
     This determines the earliest date from which to sync historical data.
     If not specified, complete history is ingested.
+    """
+
+    subject_filter: VariableOrList[str]
+    """
+    :meta private: [EXPERIMENTAL]
+    
+    [DEPRECATED] [Beta] Deprecated. Use include_subjects instead.
     """
 
 

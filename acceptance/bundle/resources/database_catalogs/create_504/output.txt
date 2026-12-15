@@ -2,6 +2,7 @@
 === The create request times out but the catalog was created: deploy uses the catalog
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created database_catalogs.my_catalog
 Created database_instances.my_instance
@@ -16,6 +17,7 @@ GET /api/2.1/unity-catalog/catalogs/my_catalog
 === The create request times out and the catalog was not created: deploy repeats the create
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created database_instances.my_instance
 Warn: deploying resources.database_catalogs.my_catalog: retrying after 504 Gateway Timeout from POST /api/2.0/database/catalogs
@@ -31,6 +33,7 @@ POST /api/2.0/database/catalogs
 === The create request times out, the catalog shows up only after the create is repeated: deploy uses the catalog
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created database_instances.my_instance
 Warn: deploying resources.database_catalogs.my_catalog: retrying after 504 Gateway Timeout from POST /api/2.0/database/catalogs
@@ -48,6 +51,7 @@ GET /api/2.1/unity-catalog/catalogs/my_catalog
 === The catalog cannot be read after the create request times out: deploy fails with the create error
 
 >>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created database_instances.my_instance
 Warn: deploying resources.database_catalogs.my_catalog: checking whether database catalog my_catalog was created: Fault injected by test.

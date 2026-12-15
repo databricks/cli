@@ -1,0 +1,20 @@
+# An included file writes zeros over values of the main file, in fields that
+# ForceSendFields cannot record (omitempty fields of bundle.git, workspace and artifacts).
+bundle:
+  name: written-zero-values
+  git:
+    branch: main
+    origin_url: https://example.com/repo.git
+
+workspace:
+  root_path: /Workspace/Shared/custom
+  file_path: /Workspace/Shared/custom/files
+
+artifacts:
+  my_wheel:
+    type: whl
+    path: ./my_wheel
+    build: echo build
+
+include:
+  - override.yml

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "delete-error-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/delete-error-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/delete-error-[UNIQUE_NAME]/default/files...
 Created jobs.bar
 Created jobs.foo

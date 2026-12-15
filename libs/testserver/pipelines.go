@@ -3,7 +3,10 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 )
@@ -22,6 +25,62 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 		Body: value,
 	}
 }
+
+// PipelineList lists the pipelines. Of the filters the Pipelines API supports, it implements
+// "name LIKE '<pattern>'", with % and _ as wildcards, and rejects others. It pages them in
+// the order of their IDs, max_results at a time.
+func (s *FakeWorkspace) PipelineList(req Request) Response {
+	defer s.LockUnlock()()
+
+	var match *regexp.Regexp
+	if filter := req.URL.Query().Get("filter"); filter != "" {
+		m := pipelineNameFilter().FindStringSubmatch(filter)
+		if m == nil {
+			return Response{
+				StatusCode: 400,
+				Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "unsupported filter in the test server: " + filter},
+			}
+		}
+		var pattern strings.Builder
+		for _, r := range strings.ReplaceAll(m[1], "''", "'") {
+			switch r {
+			case '%':
+				pattern.WriteString(".*")
+			case '_':
+				pattern.WriteString(".")
+			default:
+				pattern.WriteString(regexp.QuoteMeta(string(r)))
+			}
+		}
+		match = regexp.MustCompile("(?s)^" + pattern.String() + "$")
+	}
+
+	statuses := make([]pipelines.PipelineStateInfo, 0, len(s.Pipelines))
+	for _, p := range s.Pipelines {
+		if match != nil && !match.MatchString(p.Name) {
+			continue
+		}
+		statuses = append(statuses, pipelines.PipelineStateInfo{
+			CreatorUserName: p.CreatorUserName,
+			Name:            p.Name,
+			PipelineId:      p.PipelineId,
+			RunAsUserName:   p.RunAsUserName,
+			State:           p.State,
+		})
+	}
+	slices.SortFunc(statuses, func(a, b pipelines.PipelineStateInfo) int { return strings.Compare(a.PipelineId, b.PipelineId) })
+
+	page, nextPageToken, invalid := pageByOffset(req, statuses, "max_results")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: pipelines.ListPipelinesResponse{Statuses: page, NextPageToken: nextPageToken}}
+}
+
+// pipelineNameFilter matches the name filter; a quote in the value is doubled.
+var pipelineNameFilter = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^name LIKE '((?:[^']|'')*)'$`)
+})
 
 func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	defer s.LockUnlock()()
@@ -63,6 +122,25 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 		}
 	}
 	r.Parameters = create.Parameters
+	if response := validatePipelineRunAs(create.RunAs); response != nil {
+		return *response
+	}
+
+	// Like the Pipelines API, reject a name another pipeline has unless allow_duplicate_names is set.
+	// Pipelines in a workspace folder (parent_path) are checked by the folder instead.
+	if !create.AllowDuplicateNames && spec.ParentPath == "" && spec.Name != "" {
+		for _, p := range s.Pipelines {
+			if p.Name == spec.Name {
+				return Response{
+					StatusCode: 409,
+					Body: map[string]string{
+						"error_code": "RESOURCE_CONFLICT",
+						"message":    fmt.Sprintf("The pipeline name '%s' is already used by another pipeline. This check can be skipped by setting `allow_duplicate_names = true` in the request.", spec.Name),
+					},
+				}
+			}
+		}
+	}
 
 	pipelineId := nextUUID()
 	r.PipelineId = pipelineId
@@ -84,6 +162,21 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	return Response{
 		Body: pipelines.CreatePipelineResponse{
 			PipelineId: pipelineId,
+		},
+	}
+}
+
+// validatePipelineRunAs mirrors the Pipelines API rejecting, on create and edit, a run_as with no
+// identity, e.g. run_as: {} in the bundle.
+func validatePipelineRunAs(runAs *pipelines.RunAs) *Response {
+	if runAs == nil || runAs.UserName != "" || runAs.ServicePrincipalName != "" || runAs.GroupName != "" {
+		return nil
+	}
+	return &Response{
+		StatusCode: 400,
+		Body: map[string]string{
+			"error_code": "INVALID_PARAMETER_VALUE",
+			"message":    "run_as object must have user_name, service_principal_name or group_name fields filled.",
 		},
 	}
 }
@@ -138,6 +231,10 @@ func (s *FakeWorkspace) PipelineUpdate(req Request, pipelineId string) Response 
 		}
 	}
 
+	if response := validatePipelineRunAs(edit.RunAs); response != nil {
+		return *response
+	}
+
 	item.Spec = &spec
 	item.Parameters = edit.Parameters
 	// The backend echoes the spec name on GetPipelineResponse.Name; mirror that so a
@@ -190,6 +287,20 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 			UpdateId: updateId,
 		},
 	}
+}
+
+// PipelineApplyEnvironment applies the environment of a pipeline, of which the fake keeps no
+// state.
+func (s *FakeWorkspace) PipelineApplyEnvironment(pipelineId string) Response {
+	defer s.LockUnlock()()
+
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId)},
+		}
+	}
+	return Response{Body: pipelines.ApplyEnvironmentRequestResponse{}}
 }
 
 func (s *FakeWorkspace) PipelineEvents(pipelineId string) Response {

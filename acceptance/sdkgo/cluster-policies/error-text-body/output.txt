@@ -1,0 +1,10 @@
+
+=== HTML
+
+=== plain text
+
+=== CODE: message
+
+=== HTML with the message in <pre>
+
+=== an empty body

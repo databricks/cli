@@ -25,7 +25,9 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdgroup"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/shellquote"
 	databricks "github.com/databricks/databricks-sdk-go"
@@ -128,7 +130,8 @@ func bundleWorkspacePath(cwd, syncRoot, filesRoot, localPath string) (string, er
 }
 
 // bundleFilesRoot returns the deployed path of the bundle's synchronized files, as TranslatePaths
-// maps resource paths, or "" for an immutable deployment, whose snapshot path the command does not know.
+// maps resource paths, or "" for an immutable deployment, where relative selections are rejected
+// and printed test IDs keep their /Workspace path so they remain runnable as pasted selectors.
 func bundleFilesRoot(b *bundle.Bundle) string {
 	switch {
 	case b.SyncMode() == config.SyncModeImmutable:
@@ -138,6 +141,25 @@ func bundleFilesRoot(b *bundle.Bundle) string {
 	default:
 		return b.Config.Workspace.FilePath
 	}
+}
+
+// bundleJUnitFolder returns the deployed workspace folder that JUnit classnames are named relative
+// to. For immutable deployments, it resolves workspace.file_path from the deployed snapshot state
+// so JUnit classnames stay stable across deployments.
+func bundleJUnitFolder(ctx context.Context, b *bundle.Bundle) string {
+	if b.SyncMode() != config.SyncModeImmutable {
+		return bundleFilesRoot(b)
+	}
+	if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, dyn.MustPathFromString("workspace.file_path")); err != nil {
+		log.Debugf(ctx, "JUnit test names keep the snapshot path: cannot resolve workspace.file_path from the deployed state: %s", err)
+		return ""
+	}
+	root := b.Config.Workspace.FilePath
+	if strings.Contains(root, "${") {
+		log.Debugf(ctx, "JUnit test names keep the snapshot path: the deployed state does not resolve workspace.file_path %q", root)
+		return ""
+	}
+	return root
 }
 
 // bundleTestSelectionPath maps a local path, relative to the working directory, to its deployed path
@@ -232,6 +254,16 @@ func startTestUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelin
 // pipelineTestNoTestSources is the error class of Start Update for a pipeline without testing.sources.
 const pipelineTestNoTestSources = "PIPELINE_TEST_NO_TEST_SOURCES"
 
+// isPipelineErrorClass reports whether apiErr carries class as its error code, ErrorInfo reason,
+// or [CLASS] message prefix.
+func isPipelineErrorClass(apiErr *apierr.APIError, class string) bool {
+	if apiErr.ErrorCode == class || strings.HasPrefix(apiErr.Message, "["+class+"]") {
+		return true
+	}
+	info := apiErr.ErrorDetails().ErrorInfo
+	return info != nil && info.Reason == class
+}
+
 // withDeployHint adds a hint to deploy when Start Update says the pipeline has no test sources but
 // the bundle sets testing: the bundle was changed after its last deploy.
 func withDeployHint(cmd *cobra.Command, t testTarget, err error) error {
@@ -239,8 +271,7 @@ func withDeployHint(cmd *cobra.Command, t testTarget, err error) error {
 	if !t.bundleHasTesting || !ok {
 		return err
 	}
-	// The class is the error code or, for errors with a generic code, the [CLASS] prefix of the message.
-	if apiErr.ErrorCode != pipelineTestNoTestSources && !strings.Contains(apiErr.Message, pipelineTestNoTestSources) {
+	if !isPipelineErrorClass(apiErr, pipelineTestNoTestSources) {
 		return err
 	}
 	return fmt.Errorf("%w\nThe bundle sets testing for %s, but the deployed pipeline has none. Run '%s deploy' first", err, t.key, cmd.Parent().CommandPath())
@@ -256,9 +287,21 @@ type testTarget struct {
 	// bundleHasTesting is true when the bundle sets testing for the pipeline.
 	bundleHasTesting bool
 
-	// projectFolder is the deployed folder that test IDs are shown relative to: the bundle's
-	// synchronized files, or root_path. It is "" when unknown.
+	// projectFolder is the deployed folder that terminal test IDs are shown relative to: the
+	// bundle's synchronized files, or root_path. It is "" for immutable deployments so printed IDs
+	// keep their /Workspace path and can be passed back as selectors.
 	projectFolder string
+
+	// junitFolder overrides projectFolder for JUnit XML classnames when set (immutable deployments
+	// strip the snapshot root here so CI history stays stable across deploys).
+	junitFolder string
+}
+
+func (t testTarget) junitProjectFolder() string {
+	if t.junitFolder != "" {
+		return t.junitFolder
+	}
+	return t.projectFolder
 }
 
 func (t testTarget) shortTestID(id string) string {
@@ -362,6 +405,7 @@ func resolveTestTargetInBundle(cmd *cobra.Command, args []string, resume bool) (
 		return testTarget{}, err
 	}
 	pipeline := b.Config.Resources.Pipelines[key]
+	junitFolder := bundleJUnitFolder(ctx, b)
 	return testTarget{
 		key:              key,
 		pipelineID:       pipelineID,
@@ -369,6 +413,7 @@ func resolveTestTargetInBundle(cmd *cobra.Command, args []string, resume bool) (
 		w:                b.WorkspaceClient(ctx),
 		bundleHasTesting: pipeline != nil && pipeline.Testing != nil,
 		projectFolder:    filesRoot,
+		junitFolder:      junitFolder,
 	}, nil
 }
 
@@ -687,8 +732,7 @@ to read the results later. To stop the update, run 'pipelines stop'.
 --junit-xml writes one entry per test with its outcome and duration. An
 incomplete run, a run without tests, or a timeout adds a failing entry that
 names the cause. The report replaces the file on every exit except a flag that
-cannot be parsed. With workspace.sync_mode immutable, test names keep the path
-of the deployed snapshot, which changes with each deployment.`,
+cannot be parsed.`,
 		Example: `  # Run all tests of the pipeline my_pipeline
   databricks pipelines test my_pipeline
 
@@ -742,7 +786,7 @@ of the deployed snapshot, which changes with each deployment.`,
 		if report.suiteName == "" {
 			report.suiteName = target.pipelineID
 		}
-		report.projectFolder = target.projectFolder
+		report.projectFolder = target.junitProjectFolder()
 		ctx := cmd.Context()
 
 		// The handler is installed before the update starts, but only the wait listens to it: a

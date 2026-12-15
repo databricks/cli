@@ -199,6 +199,11 @@ func (r *ResourceVectorSearchIndex) WaitAfterCreate(ctx context.Context, id stri
 		if getErr != nil {
 			return nil, retries.Halt(getErr)
 		}
+		// The initial sync failed: the index stays not ready until someone fixes the
+		// source and triggers a sync, so polling on would only run out the timeout.
+		if idx.Status != nil && idx.Status.DetailedState == vectorsearch.IndexStatusOfflineFailed {
+			return nil, retries.Halt(indexFailedError(id, idx.Status))
+		}
 		if idx.Status == nil || !idx.Status.Ready {
 			msg := "index is still provisioning"
 			if idx.Status != nil && idx.Status.Message != "" {
@@ -212,6 +217,19 @@ func (r *ResourceVectorSearchIndex) WaitAfterCreate(ctx context.Context, id stri
 		return nil, err
 	}
 	return &VectorSearchIndexRemote{VectorIndex: *index, EndpointUuid: config.EndpointUuid}, nil
+}
+
+// indexFailedError reports a failed index. The reason is in failed_status when the
+// backend fills it, otherwise only in status.message.
+func indexFailedError(id string, status *vectorsearch.VectorIndexStatus) error {
+	msg := status.Message
+	if status.FailedStatus != nil && status.FailedStatus.ErrorMessage != "" {
+		msg = status.FailedStatus.ErrorMessage
+	}
+	if msg == "" {
+		return fmt.Errorf("vector search index %s is %s", id, status.DetailedState)
+	}
+	return fmt.Errorf("vector search index %s is %s: %s", id, status.DetailedState, msg)
 }
 
 // WaitAfterDelete polls GetIndex until the index is gone. The DELETE call is

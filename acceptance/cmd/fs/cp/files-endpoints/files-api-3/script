@@ -1,0 +1,6 @@
+title "The workspace lists Files API 3.0 only"
+MSYS_NO_PATHCONV=1 trace $CLI api post /__testserver/files/endpoints --json '{"endpoints": ["FILES_API_3.0"]}' > /dev/null
+transfers
+
+title "Both files are in the Volume"
+trace $CLI fs ls ${DIR}

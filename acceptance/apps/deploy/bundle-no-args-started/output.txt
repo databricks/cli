@@ -3,6 +3,7 @@
 
 >>> [CLI] apps deploy --skip-validation
 Deploying project...
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 ✓ Deployment succeeded
 Created apps.myapp
@@ -96,6 +97,7 @@ Destroy: 1 deleted
 
 >>> DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0 [CLI] apps deploy --skip-validation
 Deploying project...
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.apps.myapp: Not waiting for creation of resources.apps.myapp (DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=0); it may still be in progress
 Created apps.myapp
