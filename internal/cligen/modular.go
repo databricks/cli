@@ -21,6 +21,10 @@ import (
 // its legacy constructor.
 var modularGroups = map[string]bool{
 	"cluster-policies":                       true,
+	"consumer-fulfillments":                  true,
+	"consumer-installations":                 true,
+	"consumer-personalization-requests":      true,
+	"consumer-providers":                     true,
 	"provider-exchange-filters":              true,
 	"provider-exchanges":                     true,
 	"provider-files":                         true,

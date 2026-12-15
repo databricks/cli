@@ -1,0 +1,21 @@
+
+>>> print_requests.py --get //marketplace-consumer
+{
+  "method": "POST",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/installations",
+  "body": {
+    "accepted_consumer_terms": {
+      "version": "1"
+    },
+    "catalog_name": "nyc_taxi",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS",
+    "share_name": "nyc_taxi_trips"
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][1]/installations",
+  "body": {
+    "catalog_name": "retail_forecasts"
+  }
+}
