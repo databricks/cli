@@ -38,6 +38,7 @@ type internalField struct {
 
 var internalFields = sync.OnceValues(func() ([]internalField, error) {
 	var fields []internalField
+	seen := map[string]bool{}
 	var walkErr error
 	err := structwalk.WalkType(reflect.TypeFor[config.Root](), func(path *structpath.PatternNode, _ reflect.Type, field *reflect.StructField) bool {
 		if path == nil || field == nil {
@@ -50,6 +51,11 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 		if !structtag.BundleTag(field.Tag.Get("bundle")).Internal() {
 			return true
 		}
+		// A field can be reached twice: directly and through an embedded struct it shadows.
+		if seen[p] {
+			return false
+		}
+		seen[p] = true
 		parent, key, ok := strings.CutLast(p, ".")
 		if !ok {
 			parent, key = "", p
@@ -70,7 +76,8 @@ var internalFields = sync.OnceValues(func() ([]internalField, error) {
 
 // isUserInternalField reports whether p is an internal field that is not reported here: a
 // top-level YAML anchors block, the CLI's own __ metadata, a per-target copy (merged away before
-// this runs), or one that RejectInternalResources already rejects.
+// this runs), one that RejectInternalResources already rejects, or workspace.metadata_service_url,
+// which users set for auth and which is internal only to keep it out of the JSON schema.
 func isUserInternalField(p string) bool {
 	top, _, _ := strings.Cut(p, ".")
 	switch {
@@ -78,7 +85,7 @@ func isUserInternalField(p string) bool {
 		return true
 	case strings.HasPrefix(top, "__"):
 		return true
-	case p == "resources.internal_immutable_snapshots":
+	case p == "resources.internal_immutable_snapshots" || p == "workspace.metadata_service_url":
 		return true
 	}
 	return false

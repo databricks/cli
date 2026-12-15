@@ -47,13 +47,12 @@ resources:
 		got = append(got, d.Paths[0].String())
 	}
 	assert.ElementsMatch(t, []string{
-		"workspace.metadata_service_url",
 		"resources.jobs.my_job.url",
 		"resources.apps.my_app.thumbnail",
 		"resources.job_runs.my_run.resolved_job_id",
 	}, got)
 
-	assert.Empty(t, b.Config.Workspace.MetadataServiceURL)
+	assert.Equal(t, "http://localhost:1234", b.Config.Workspace.MetadataServiceURL)
 	assert.Empty(t, b.Config.Resources.Jobs["my_job"].URL)
 	assert.Empty(t, b.Config.Resources.Apps["my_app"].Thumbnail)
 	assert.Equal(t, "./thumbnail.png", b.Config.Resources.Apps["my_app"].ThumbnailPath)
