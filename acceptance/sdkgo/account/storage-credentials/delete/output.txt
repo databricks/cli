@@ -1,0 +1,34 @@
+
+=== delete
+
+>>> [CLI] account storage-credentials delete metastore-1 cred
+{}
+
+=== delete with --force
+
+>>> [CLI] account storage-credentials delete metastore-1 cred --force
+{}
+
+=== a missing credential
+
+>>> musterr [CLI] account storage-credentials delete metastore-1 missing
+Error: Storage Credential missing does not exist.
+
+=== Recorded requests
+
+>>> print_requests.py --get //accounts/
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred"
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred",
+  "q": {
+    "force": "true"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/missing"
+}

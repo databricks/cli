@@ -1,0 +1,9 @@
+# The stub takes any account ID, so the run whose --json names another account_id than
+# the configured account records which of the two the request's path holds.
+[[Server]]
+Pattern = "POST /api/2.0/accounts/{account_id}/log-delivery"
+Response.Body = '''
+{
+  "log_delivery_configuration": {"config_id": "config-1", "config_name": "audit", "account_id": "abc-123", "credentials_id": "creds-1", "storage_configuration_id": "storage-1", "log_type": "AUDIT_LOGS", "output_format": "JSON", "status": "ENABLED", "creation_time": 1600000000000}
+}
+'''

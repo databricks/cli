@@ -1,0 +1,8 @@
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/cred"
+Response.Body = '{}'
+
+[[Server]]
+Pattern = "DELETE /api/2.0/accounts/abc-123/metastores/metastore-1/storage-credentials/missing"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "STORAGE_CREDENTIAL_DOES_NOT_EXIST", "message": "Storage Credential missing does not exist."}'

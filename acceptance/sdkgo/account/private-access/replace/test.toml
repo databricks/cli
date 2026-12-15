@@ -1,0 +1,10 @@
+# The stub takes any account and settings ID, so the run whose --json names others than
+# the configured account and the argument records which ones the request's path holds.
+[[Server]]
+Pattern = "PUT /api/2.0/accounts/{account_id}/private-access-settings/{private_access_settings_id}"
+Response.Body = '{"private_access_settings_id": "pas-1", "private_access_settings_name": "pas", "account_id": "abc-123", "region": "us-west-2", "private_access_level": "ENDPOINT"}'
+
+[[Server]]
+Pattern = "PUT /api/2.0/accounts/abc-123/private-access-settings/missing"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Private access settings missing does not exist."}'

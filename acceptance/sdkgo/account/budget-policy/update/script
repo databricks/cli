@@ -1,0 +1,17 @@
+title "update with a flag"
+trace $CLI account budget-policy update policy-1 --policy-name renamed
+
+title "update with --json"
+trace $CLI account budget-policy update policy-1 --json '{"policy_name": "team-a", "binding_workspace_ids": [1234, 5678], "custom_tags": [{"key": "team", "value": "a"}]}'
+
+title "--json names another policy_id than the argument"
+trace $CLI account budget-policy update policy-1 --json '{"policy_id": "policy-2", "policy_name": "team-a"}'
+
+title "an unknown field in --json warns"
+trace $CLI account budget-policy update policy-1 --json '{"policy_name": "team-a", "not_a_field": true}'
+
+title "a missing policy"
+trace musterr $CLI account budget-policy update missing --policy-name renamed
+
+title "Recorded requests"
+trace print_requests.py --get //accounts/

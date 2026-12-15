@@ -1,0 +1,5 @@
+# The stub takes any account ID, so the run whose --json names another account_id than
+# the configured account records which of the two the request's path holds.
+[[Server]]
+Pattern = "POST /api/2.1/accounts/{account_id}/budgets"
+Response.Body = '{"budget": {"budget_configuration_id": "budget-1", "account_id": "abc-123", "display_name": "monthly", "create_time": 1600000000000}}'
