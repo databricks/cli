@@ -329,6 +329,10 @@ short list if there are several.
    a later round. The review body doesn't repeat inline comments; use it
    for cross-cutting asks (missing tests, a design question that spans
    files).
+   A point that only a review body makes has no thread, so it cannot be an
+   open thread. Do not repeat it inline. Name it in one body line when it
+   still holds at TARGET, is medium or worse, and the description does not
+   already answer it.
 5. If the PR already has review threads, yours or another reviewer's, read
    them now. Drop a comment that repeats a point already raised there or
    that the author already answered (verification evidence often lives in a
@@ -340,6 +344,12 @@ short list if there are several.
    heading, `### path:LINE (reply to <thread URL>)`, with LINE from
    `TARGET`, since the thread's line may be on an older commit. Don't open
    a new thread per layer.
+6. Decide which threads stay open. A thread is open while its point still
+   holds at TARGET and nobody has answered it. A reply with a reason the
+   maintainers accepted answers it, and so does a commit that fixes it, with
+   or without a reply. A thread whose line the PR no longer touches is not
+   open. Bot threads count like any other, so an open bot thread that is
+   minor is dropped, not repeated.
 
 ## 5. Output
 
