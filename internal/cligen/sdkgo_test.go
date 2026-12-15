@@ -347,11 +347,14 @@ func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
 }
 
 // On a command with --json, such as ai-search query-index, the --json check gives a
-// float32 flag's field the reason before the flags are planned: otherwise createWidget's
-// timestamp flag would give its own reason first.
+// float32 flag's field the reason before the flags are planned: otherwise the duration
+// flag --expire-time, which walk doesn't check, would give its own reason first.
 func TestPlanGivesAFloat32FlagsFieldTheJSONReason(t *testing.T) {
 	p := testPlanner()
 	m := createWidget()
+	fieldNamed(m, "expire_time").Entity = &EntityJSON{IsDuration: true}
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["expire_time"].Type = sdkgo.JSONTypeDuration
 	addScore(p, m)
 	m.CanUseJson = true
 	_, reason := p.plan(testService(), m)
