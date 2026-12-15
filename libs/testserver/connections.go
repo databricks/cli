@@ -30,7 +30,7 @@ func (s *FakeWorkspace) ConnectionsCreate(req Request) Response {
 		fullName = strings.TrimPrefix(createRequest.Parent, "schemas/") + "." + createRequest.Name
 	}
 	if _, exists := s.Connections[strings.ToLower(fullName)]; exists {
-		return ucAlreadyExists("RESOURCE_ALREADY_EXISTS", "Connection", fullName)
+		return connectionAlreadyExists(fullName)
 	}
 
 	connection := catalog.ConnectionInfo{
@@ -67,6 +67,10 @@ func withoutCredentials(options map[string]string) map[string]string {
 
 func connectionDoesNotExist(name string) Response {
 	return ucDoesNotExist("RESOURCE_DOES_NOT_EXIST", "Connection", name)
+}
+
+func connectionAlreadyExists(fullName string) Response {
+	return ucAlreadyExists("RESOURCE_ALREADY_EXISTS", "Connection", fullName)
 }
 
 // ConnectionsGet returns the connection whose full name matches name in any case.
@@ -113,7 +117,7 @@ func (s *FakeWorkspace) ConnectionsUpdate(req Request, name string) Response {
 	if updateRequest.NewName != "" {
 		fullName := strings.TrimSuffix(connection.FullName, connection.Name) + updateRequest.NewName
 		if _, exists := s.Connections[strings.ToLower(fullName)]; exists && strings.ToLower(fullName) != key {
-			return ucAlreadyExists("RESOURCE_ALREADY_EXISTS", "Connection", fullName)
+			return connectionAlreadyExists(fullName)
 		}
 		delete(s.Connections, key)
 		s.moveGrants("connection", connection.FullName, fullName)
