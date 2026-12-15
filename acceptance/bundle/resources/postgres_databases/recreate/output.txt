@@ -140,7 +140,6 @@ resources:
       role: ${resources.postgres_roles.owner.id}
 
 >>> [CLI] bundle plan -q
-update internal_files.bundle
 recreate postgres_databases.my_database
 
 Plan: 1 to add, 0 to change, 1 to delete, 3 unchanged

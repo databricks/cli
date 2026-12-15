@@ -16,7 +16,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Plan detects missing resource and proposes creation
 
 >>> [CLI] bundle plan
-update internal_files.bundle
 create vector_search_indexes.my_index
 
 Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged

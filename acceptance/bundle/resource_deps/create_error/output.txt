@@ -70,7 +70,6 @@ Resources:
 === Plan should still contain foo and bar
 
 >>> [CLI] bundle plan
-update internal_files.bundle
 create jobs.bar
 create jobs.baz
 create jobs.foo

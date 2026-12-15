@@ -16,8 +16,6 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
       budget_policy_id: test-policy-id
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 update vector_search_endpoints.my_endpoint
   + budget_policy_id: "test-policy-id"
 

@@ -38,8 +38,6 @@ Remote recreated endpoint UUID: [REMOTE_RECREATED_ENDPOINT_UUID]
 === Plan after out-of-band recreate
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
@@ -57,8 +55,6 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 === Verify no permanent drift after deploy
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

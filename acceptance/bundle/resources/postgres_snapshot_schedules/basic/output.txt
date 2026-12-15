@@ -75,8 +75,6 @@ Resources: 0 created, 0 changed, 1 deleted, 1 unchanged
 === Plan again to confirm no drift after removal
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

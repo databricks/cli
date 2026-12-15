@@ -14,8 +14,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml ttl: 604800s ttl: 259200s
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 update postgres_branches.dev_branch
   ~ ttl: "604800s" → "259200s"
 

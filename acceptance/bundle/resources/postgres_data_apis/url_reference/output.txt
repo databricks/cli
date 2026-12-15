@@ -31,8 +31,6 @@ Resources: 6 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml db_max_rows: 100 db_max_rows: 500
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 update postgres_data_apis.my_data_api
   ~ db_max_rows: 100 → 500
 
@@ -55,8 +53,6 @@ Resources: 0 created, 1 changed, 0 deleted, 5 unchanged
 === Plan after update shows no changes
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 6 unchanged
 
 >>> [CLI] bundle destroy --auto-approve

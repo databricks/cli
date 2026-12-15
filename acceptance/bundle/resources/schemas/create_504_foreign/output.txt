@@ -34,8 +34,6 @@ POST /api/2.1/unity-catalog/schemas
 GET /api/2.1/unity-catalog/schemas/main.test-schema-[UNIQUE_NAME]
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Destroy deletes the schema the bundle did not create

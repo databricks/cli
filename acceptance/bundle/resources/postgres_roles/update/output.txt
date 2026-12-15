@@ -52,8 +52,6 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === Verify no changes
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -99,8 +97,6 @@ resources:
         createdb: true
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 update postgres_roles.my_role
   ~ attributes.createdb: false → true
 
@@ -139,8 +135,6 @@ Resources: 0 created, 1 changed, 0 deleted, 2 unchanged
 >>> update_file.py databricks.yml createdb: true createdb: false
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 update postgres_roles.my_role
   ~ attributes.createdb: true → false
 

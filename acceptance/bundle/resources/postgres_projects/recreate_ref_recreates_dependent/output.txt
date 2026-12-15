@@ -16,7 +16,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 === Plan
 
 >>> [CLI] bundle plan -q
-update internal_files.bundle
 recreate postgres_catalogs.my_catalog
 recreate postgres_projects.my_project
 

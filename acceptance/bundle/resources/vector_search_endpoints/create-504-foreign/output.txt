@@ -35,8 +35,6 @@ GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
 GET /api/2.0/vector-search/endpoints/vs-endpoint-[UNIQUE_NAME]
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 === Destroy deletes the endpoint the bundle did not create

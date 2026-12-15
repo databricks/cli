@@ -4,7 +4,12 @@
 >>> musterr [CLI] bundle deploy
 Bundle "files-node" path: /Workspace/Users/[USERNAME]/.bundle/files-node/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
-Error: cannot create resources.internal_files.bundle: access denied: /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py
+Error: cannot create resources.internal_files.bundle: access denied: /Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py (403 PERMISSION_DENIED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/workspace-files/import-file/Workspace%2FUsers%2F[USERNAME]%2F.bundle%2Ffiles-node%2Fdefault%2Ffiles%2Flib.py?overwrite=true
+HTTP Status: 403 Forbidden
+API error_code: PERMISSION_DENIED
+API message: Fault injected by test.
 
 Error: Failed to update, encountered possible permission error: /Workspace/Users/[USERNAME]/.bundle/files-node/default/files
 Error: unable to deploy to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files as [USERNAME].

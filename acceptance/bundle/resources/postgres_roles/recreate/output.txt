@@ -111,7 +111,6 @@ resources:
       postgres_role: app_role
 
 >>> [CLI] bundle plan -q
-update internal_files.bundle
 recreate postgres_roles.my_role
 
 Plan: 1 to add, 0 to change, 1 to delete, 2 unchanged

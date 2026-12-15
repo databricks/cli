@@ -1,16 +1,16 @@
 
-=== target default
+=== A bundle that copies its files gets the files node
 
->>> [CLI] bundle plan -t default -o json
-[
-  "resources.internal_files.bundle",
-  "resources.jobs.foo"
-]
+>>> [CLI] bundle plan -t default
+create internal_files.bundle
+create jobs.foo
 
-=== target immutable
+Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
 
->>> [CLI] bundle plan -t immutable -o json
-[
-  "resources.internal_immutable_snapshots.immutable",
-  "resources.jobs.foo"
-]
+=== An immutable-folder bundle gets the snapshot instead
+
+>>> [CLI] bundle plan -t immutable
+create internal_immutable_snapshots.immutable
+create jobs.foo
+
+Plan: 2 to add, 0 to change, 0 to delete, 0 unchanged

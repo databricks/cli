@@ -14,13 +14,7 @@ Warn: planning resources.materialization_sets.streaming_mode: the member for fea
   "serial": 1,
   "plan": {
     "resources.internal_files.bundle": {
-      "action": "update",
-      "new_state": {
-        "value": {
-          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/my_project/default/files",
-          "content_hash": "[CONTENT_HASH]"
-        }
-      },
+      "action": "skip",
       "changes": {
         "content_hash": {
           "action": "skip",

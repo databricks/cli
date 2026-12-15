@@ -75,15 +75,11 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 === redeploy with unchanged values plans nothing
 
 >>> uv run [UV_ARGS] -q [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
 
 === changing the variable watched in YAML and Python re-fires both runs
 
 >>> uv run [UV_ARGS] -q [CLI] bundle plan
-update internal_files.bundle
-
 recreate job_runs.py_run
   ~ lifecycle.triggers_state.on_value_change['${var.x}']: "x1" → "x2" (forces recreate)
 
@@ -102,8 +98,6 @@ Resources: 2 created, 0 changed, 2 deleted, 1 unchanged
 === changing the variable the Python mutator watches re-fires both runs
 
 >>> uv run [UV_ARGS] -q [CLI] bundle plan
-update internal_files.bundle
-
 recreate job_runs.py_run
   ~ lifecycle.triggers_state.on_value_change['${var.y}']: "y1" → "y2" (forces recreate)
 

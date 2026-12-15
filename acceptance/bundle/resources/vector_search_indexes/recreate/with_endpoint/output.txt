@@ -14,7 +14,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml endpoint_type: STANDARD endpoint_type: STORAGE_OPTIMIZED
 
 >>> [CLI] bundle plan -q
-update internal_files.bundle
 recreate vector_search_endpoints.my_endpoint
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
@@ -27,13 +26,7 @@ Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged
   "serial": 1,
   "plan": {
     "resources.internal_files.bundle": {
-      "action": "update",
-      "new_state": {
-        "value": {
-          "remote_path": "/Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-with-endpoint-[UNIQUE_NAME]/default/files",
-          "content_hash": "[CONTENT_HASH]"
-        }
-      },
+      "action": "skip",
       "remote_state": {
         "remote_path": "/Workspace/Users/[USERNAME]/.bundle/deploy-vs-index-with-endpoint-[UNIQUE_NAME]/default/files"
       },
@@ -155,7 +148,6 @@ Resources: 1 created, 0 changed, 1 deleted, 1 unchanged
 === Re-plan exposes the leftover drift: the index still points at the old endpoint UUID
 
 >>> [CLI] bundle plan -q
-update internal_files.bundle
 recreate vector_search_indexes.my_index
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged

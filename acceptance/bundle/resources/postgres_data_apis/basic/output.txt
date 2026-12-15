@@ -97,14 +97,11 @@ Resources:
 === Plan after deploy shows no changes
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
 === Removing the resource turns off the Data API but keeps the database
 
 >>> [CLI] bundle plan
-update internal_files.bundle
 delete postgres_data_apis.my_data_api
 
 Plan: 0 to add, 0 to change, 1 to delete, 4 unchanged

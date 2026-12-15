@@ -14,7 +14,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml [FORK_TIME_BEFORE] [FORK_TIME_AFTER]
 
 >>> [CLI] bundle plan -q
-update internal_files.bundle
 recreate postgres_branches.dev_branch
 
 Plan: 1 to add, 0 to change, 1 to delete, 1 unchanged

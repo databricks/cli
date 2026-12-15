@@ -33,8 +33,6 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml [EXPIRE_TIME_BEFORE] [EXPIRE_TIME_AFTER]
 
 >>> [CLI] bundle plan
-update internal_files.bundle
-
 update postgres_branches.dev_branch
   ~ expire_time: "[EXPIRE_TIME_BEFORE]" → "[EXPIRE_TIME_AFTER]"
 
