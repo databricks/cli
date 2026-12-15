@@ -6,12 +6,6 @@ name: Test config report
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    # The configs come from test.toml files and the code under acceptance/ that reads them. The
-    # filter applies to the whole PR, so a commit that reverts a change still runs and deletes
-    # the comment.
-    paths:
-      - acceptance/**
-      - .github/workflows/test-config-report.yml
 
 # A newer commit supersedes the run in progress, so an old report never overwrites a new one.
 concurrency:
@@ -62,6 +56,12 @@ jobs:
       - name: Write the report
         id: report
         run: |
+          # The configs come from test.toml files and the code under acceptance/ that reads them.
+          # This is not a paths filter: once a PR reverts its last change there, the comment step
+          # must still run to delete the comment.
+          if git diff --quiet HEAD^1 HEAD -- acceptance/; then
+            exit 0
+          fi
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
           if [ ! -d "$RUNNER_TEMP/base/acceptance/internal/configdiff/cmd" ]; then
             echo "::notice::The base has no acceptance/internal/configdiff/cmd to dump its configs with."
