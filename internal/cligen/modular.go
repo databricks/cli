@@ -107,6 +107,10 @@ type ModularFieldJSON struct {
 	// type, a qualified enum or message type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
+
+	// Message reports that the field holds a message, which a required field that nothing
+	// sets gets empty.
+	Message bool
 }
 
 // ModularFlagJSON is a request field that a flag sets.
@@ -245,6 +249,7 @@ func newModularJSON(
 			f.GoType = imports.alias(schemaPackage(fp.Climod.Enum)) + "." + e.Go
 		} else if isMessage(fp.Climod) {
 			f.GoType = imports.qualify(fp.Climod.Ref)
+			f.Message = true
 		}
 		return f
 	}

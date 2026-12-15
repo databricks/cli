@@ -428,7 +428,6 @@ func newDeleteModular() *cobra.Command {
 		}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
-		// A required message gets an empty one, without its fields' zero values (KD-14).
 		if deleteReq.PolicyId == nil {
 			deleteReq.PolicyId = new(string)
 		}
@@ -658,7 +657,6 @@ func newEditModular() *cobra.Command {
 		}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
-		// A required message gets an empty one, without its fields' zero values (KD-14).
 		if editReq.PolicyId == nil {
 			editReq.PolicyId = new(string)
 		}
