@@ -18,7 +18,8 @@ trace jq -c . result.json
 
 title "A job skipped because its dependency failed is SERVICE"
 rm -f result.json
-# A job create is not retried, so one fault is spent by this deploy and none is left for the next.
+# This deploy sends one job create: bar's name refers to foo's id, which is unresolved at plan time
+# and turns off create recovery for jobs. So the fault is spent here and none is left for the next.
 fault.py "POST /api/2.2/jobs/create" 500 0 1 INTERNAL_ERROR
 trace musterr $CLI bundle deploy -t dependent
 trace jq -c . result.json
