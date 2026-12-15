@@ -432,6 +432,31 @@ func TestUnityCatalogListsMatchParentsCaseInsensitively(t *testing.T) {
 	assert.Len(t, volumes, 1)
 }
 
+// A catalog rename and a schema's force delete find their children by the same
+// case-insensitive names as the lists do.
+func TestUnityCatalogCascadesMatchParentsCaseInsensitively(t *testing.T) {
+	w := newUCWorkspace(t)
+	ctx := t.Context()
+	_, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "main"})
+	require.NoError(t, err)
+	_, err = w.Schemas.Create(ctx, catalog.CreateSchema{Name: "default", CatalogName: "main"})
+	require.NoError(t, err)
+	_, err = w.Volumes.Create(ctx, catalog.CreateVolumeRequestContent{Name: "v", CatalogName: "MAIN", SchemaName: "default", VolumeType: catalog.VolumeTypeManaged})
+	require.NoError(t, err)
+
+	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "main", NewName: "renamed"})
+	require.NoError(t, err)
+	volumes, err := w.Volumes.ListAll(ctx, catalog.ListVolumesRequest{CatalogName: "renamed", SchemaName: "default"})
+	require.NoError(t, err)
+	require.Len(t, volumes, 1)
+	assert.Equal(t, "renamed.default.v", volumes[0].FullName)
+
+	require.NoError(t, w.Schemas.Delete(ctx, catalog.DeleteSchemaRequest{FullName: "renamed.default", Force: true}))
+	volumes, err = w.Volumes.ListAll(ctx, catalog.ListVolumesRequest{CatalogName: "renamed", SchemaName: "default"})
+	require.NoError(t, err)
+	assert.Empty(t, volumes)
+}
+
 func TestSchemaChildrenFollowTheirParents(t *testing.T) {
 	w := newUCWorkspace(t)
 	ctx := t.Context()

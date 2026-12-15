@@ -143,7 +143,7 @@ func (s *FakeWorkspace) SchemasUpdate(req Request, name string) Response {
 func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchemaName string) {
 	s.moveConnections(catalogName+"."+oldSchemaName+".", catalogName+"."+newSchemaName+".")
 	for key, volume := range s.Volumes {
-		if volume.CatalogName != catalogName || volume.SchemaName != oldSchemaName {
+		if !inUCSchema(volume.CatalogName, volume.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		delete(s.Volumes, key)
@@ -172,14 +172,14 @@ func (s *FakeWorkspace) moveSchemaChildren(catalogName, oldSchemaName, newSchema
 		s.Functions[strings.ToLower(function.FullName)] = function
 	}
 	for key, model := range s.RegisteredModels {
-		if model.CatalogName != catalogName || model.SchemaName != oldSchemaName {
+		if !inUCSchema(model.CatalogName, model.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		model.SchemaName = newSchemaName
 		s.moveRegisteredModel(key, model)
 	}
 	for key, secret := range s.UCSecrets {
-		if secret.CatalogName != catalogName || secret.SchemaName != oldSchemaName {
+		if !inUCSchema(secret.CatalogName, secret.SchemaName, catalogName, oldSchemaName) {
 			continue
 		}
 		delete(s.UCSecrets, key)
@@ -200,7 +200,7 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 	delete(s.Schemas, fullName)
 	if req.URL.Query().Get("force") == "true" {
 		for key, volume := range s.Volumes {
-			if volume.CatalogName == schema.CatalogName && volume.SchemaName == schema.Name {
+			if inUCSchema(volume.CatalogName, volume.SchemaName, schema.CatalogName, schema.Name) {
 				s.removeVolume(key)
 			}
 		}
@@ -216,13 +216,13 @@ func (s *FakeWorkspace) SchemasDelete(req Request, fullName string) Response {
 		}
 		s.deleteConnections(fullName + ".")
 		for key, model := range s.RegisteredModels {
-			if model.CatalogName == schema.CatalogName && model.SchemaName == schema.Name {
+			if inUCSchema(model.CatalogName, model.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.RegisteredModels, key)
 				delete(s.RegisteredModelVersions, key)
 			}
 		}
 		for key, secret := range s.UCSecrets {
-			if secret.CatalogName == schema.CatalogName && secret.SchemaName == schema.Name {
+			if inUCSchema(secret.CatalogName, secret.SchemaName, schema.CatalogName, schema.Name) {
 				delete(s.UCSecrets, key)
 			}
 		}
