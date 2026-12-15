@@ -17,6 +17,7 @@ const (
 	marketplaceTaxiListingID        = "8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01"
 	marketplaceForecastListingID    = "8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02"
 	marketplaceWeatherListingID     = "8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c03"
+	marketplaceFootTrafficListingID = "8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c04"
 )
 
 // marketplaceProviders are the providers that the marketplace of every workspace lists. A
@@ -53,19 +54,28 @@ type marketplaceListing struct {
 }
 
 // marketplaceListings holds two standard listings, which a consumer installs without requesting
-// access first, and a personalized one, which a consumer requests access to first.
+// access first, and two personalized ones, which a consumer requests access to first.
 var marketplaceListings = []marketplaceListing{
 	{
 		id:          marketplaceTaxiListingID,
 		name:        "NYC Taxi Trips",
 		providerID:  marketplaceDatabricksProviderID,
 		listingType: marketplace.ListingTypeStandard,
-		fulfillments: []marketplace.ListingFulfillment{{
-			ListingId:       marketplaceTaxiListingID,
-			FulfillmentType: marketplace.FulfillmentTypeInstall,
-			RecipientType:   marketplace.DeltaSharingRecipientTypeDeltaSharingRecipientTypeDatabricks,
-			ShareInfo:       &marketplace.ShareInfo{Name: "nyc_taxi_trips", Type: marketplace.ListingShareTypeFull},
-		}},
+		// The share reaches consumers on Databricks and, through open sharing, anywhere else.
+		fulfillments: []marketplace.ListingFulfillment{
+			{
+				ListingId:       marketplaceTaxiListingID,
+				FulfillmentType: marketplace.FulfillmentTypeInstall,
+				RecipientType:   marketplace.DeltaSharingRecipientTypeDeltaSharingRecipientTypeDatabricks,
+				ShareInfo:       &marketplace.ShareInfo{Name: "nyc_taxi_trips", Type: marketplace.ListingShareTypeFull},
+			},
+			{
+				ListingId:       marketplaceTaxiListingID,
+				FulfillmentType: marketplace.FulfillmentTypeInstall,
+				RecipientType:   marketplace.DeltaSharingRecipientTypeDeltaSharingRecipientTypeOpen,
+				ShareInfo:       &marketplace.ShareInfo{Name: "nyc_taxi_trips", Type: marketplace.ListingShareTypeFull},
+			},
+		},
 		content: []marketplace.SharedDataObject{
 			{Name: "nyc_taxi_trips.trips", DataObjectType: "TABLE"},
 			{Name: "nyc_taxi_trips.zones", DataObjectType: "TABLE"},
@@ -98,6 +108,20 @@ var marketplaceListings = []marketplaceListing{
 		}},
 		content: []marketplace.SharedDataObject{
 			{Name: "retail_forecasts", DataObjectType: "SCHEMA"},
+		},
+	},
+	{
+		id:          marketplaceFootTrafficListingID,
+		name:        "Store Foot Traffic",
+		providerID:  marketplaceExampleProviderID,
+		listingType: marketplace.ListingTypePersonalized,
+		fulfillments: []marketplace.ListingFulfillment{{
+			ListingId:       marketplaceFootTrafficListingID,
+			FulfillmentType: marketplace.FulfillmentTypeRequestAccess,
+			RecipientType:   marketplace.DeltaSharingRecipientTypeDeltaSharingRecipientTypeDatabricks,
+		}},
+		content: []marketplace.SharedDataObject{
+			{Name: "store_foot_traffic", DataObjectType: "SCHEMA"},
 		},
 	},
 }
@@ -139,7 +163,8 @@ func MarketplaceProvidersGet(id string) Response {
 }
 
 // MarketplaceProvidersBatchGet returns the providers that the ids query parameters name, in
-// their order, and leaves out an ID that names no provider.
+// their order, and leaves out an ID that names no provider. `consumer-providers batch-get`
+// has no flag for ids yet, so only a raw request, such as `databricks api get`, sends them.
 func MarketplaceProvidersBatchGet(req Request) Response {
 	var response marketplace.BatchGetProvidersResponse
 	for _, id := range req.URL.Query()["ids"] {

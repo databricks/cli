@@ -9,6 +9,37 @@
       "name": "nyc_taxi_trips",
       "type": "FULL"
     }
+  },
+  {
+    "fulfillment_type": "INSTALL",
+    "listing_id": "[UUID]",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_OPEN",
+    "share_info": {
+      "name": "nyc_taxi_trips",
+      "type": "FULL"
+    }
+  }
+]
+
+>>> [CLI] consumer-fulfillments list [UUID] --page-size 1
+[
+  {
+    "fulfillment_type": "INSTALL",
+    "listing_id": "[UUID]",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS",
+    "share_info": {
+      "name": "nyc_taxi_trips",
+      "type": "FULL"
+    }
+  },
+  {
+    "fulfillment_type": "INSTALL",
+    "listing_id": "[UUID]",
+    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_OPEN",
+    "share_info": {
+      "name": "nyc_taxi_trips",
+      "type": "FULL"
+    }
   }
 ]
 
@@ -18,4 +49,19 @@
 {
   "method": "GET",
   "path": "/api/2.1/marketplace-consumer/listings/[UUID]/fulfillments"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID]/fulfillments",
+  "q": {
+    "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID]/fulfillments",
+  "q": {
+    "page_size": "1",
+    "page_token": "1"
+  }
 }

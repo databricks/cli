@@ -2,10 +2,46 @@
 >>> [CLI] consumer-providers batch-get
 {}
 
+=== A raw request with ids gets the providers they name, in their order
+
+>>> [CLI] api get /api/2.1/marketplace-consumer/providers:batchGet?ids=[UUID][0]&ids=missing&ids=[UUID][1]
+{
+  "providers": [
+    {
+      "business_contact_email": "sales@example.test",
+      "id": "[UUID][0]",
+      "name": "Example Data",
+      "privacy_policy_link": "https://example.test/privacy",
+      "term_of_service_link": "https://example.test/terms"
+    },
+    {
+      "business_contact_email": "marketplace@databricks.test",
+      "company_website_link": "https://databricks.test",
+      "description": "Sample datasets for getting started.",
+      "id": "[UUID][1]",
+      "is_featured": true,
+      "name": "Databricks",
+      "privacy_policy_link": "https://databricks.test/privacy",
+      "term_of_service_link": "https://databricks.test/terms"
+    }
+  ]
+}
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-consumer
 {
   "method": "GET",
   "path": "/api/2.1/marketplace-consumer/providers:batchGet"
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/marketplace-consumer/providers:batchGet",
+  "q": {
+    "ids": [
+      "[UUID][0]",
+      "missing",
+      "[UUID][1]"
+    ]
+  }
 }

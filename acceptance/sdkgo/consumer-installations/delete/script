@@ -1,6 +1,6 @@
 $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi > LOG.kept
 $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi_copy > LOG.deleted
-INSTALLATION_ID=$(jq -r .installation.id LOG.deleted)
+INSTALLATION_ID=$(installation_id < LOG.deleted)
 rm -f "$OUT_REQUESTS"
 
 trace $CLI consumer-installations delete $TAXI_LISTING_ID $INSTALLATION_ID
