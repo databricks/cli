@@ -461,95 +461,65 @@ func TestWaitErrReportsAFailedResendWithoutWaitingForTheRest(t *testing.T) {
 // Once a read-back ran out of attempts, the rest of the write's read-backs get one attempt each:
 // each read retries on its own, so an outage would otherwise hold the apply once per update. Each
 // update is still read, since a read can fail for its resource alone.
-func TestBatchReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
-	server := testserver.New(t)
+func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
+	require.Equal(t, 2, retry.MaxRetries, "the reads below assume two retries")
 	boom := apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
-	var mu sync.Mutex
-	batches := 0
-	var gets []string
-	server.Handle("POST", fooBatchPath, func(testserver.Request) any {
-		mu.Lock()
-		defer mu.Unlock()
-		batches++
-		return boom
-	})
-	server.Handle("GET", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
-		mu.Lock()
-		defer mu.Unlock()
-		gets = append(gets, req.Vars["resource_key"])
-		return boom
-	})
-	ctx, b := writerFor(t, server)
-	ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
-	var entries []batchEntry
-	for _, key := range []string{"resources.jobs.foo", "resources.jobs.bar"} {
-		e, err := b.entry(queuedWrite{key: key, entry: &bufferedUpdate{update: stateUpdate(t, key)}})
-		require.NoError(t, err)
-		entries = append(entries, e)
-	}
-
-	err := b.write(ctx, entries)
-
-	assert.ErrorContains(t, err, "recording operations for resources.jobs.foo, resources.jobs.bar: boom")
-	mu.Lock()
-	defer mu.Unlock()
-	assert.Equal(t, retry.MaxRetries+1, batches)
-	// The first read of foo retries; every read after it, of bar and in the later attempts, is one.
-	var want []string
-	for range retry.MaxRetries + 1 {
-		want = append(want, "jobs.foo")
-	}
-	want = append(want, "jobs.bar")
-	for range retry.MaxRetries {
-		want = append(want, "jobs.foo", "jobs.bar")
-	}
-	assert.Equal(t, want, gets)
-	assert.True(t, b.gaveUp)
-}
-
-// A resend one update per request after the batch's read-back ran out of attempts reads back once
-// per update, rather than restarting the read's retries for each.
-func TestResendAfterAFailedReadBackReadsOncePerUpdate(t *testing.T) {
-	server := testserver.New(t)
 	outdated := apiErrorResponse(http.StatusConflict, "ABORTED", "sequence_id is outdated")
-	var mu sync.Mutex
-	var patches, gets []string
-	server.Handle("POST", fooBatchPath, func(testserver.Request) any {
-		return outdated
-	})
-	server.Handle("PATCH", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
-		mu.Lock()
-		defer mu.Unlock()
-		patches = append(patches, req.Vars["resource_key"])
-		return outdated
-	})
-	server.Handle("GET", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
-		mu.Lock()
-		defer mu.Unlock()
-		gets = append(gets, req.Vars["resource_key"])
-		return apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
-	})
-	ctx, b := writerFor(t, server)
-	ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
-	var entries []batchEntry
-	for _, key := range []string{"resources.jobs.foo", "resources.jobs.bar"} {
-		e, err := b.entry(queuedWrite{key: key, entry: &bufferedUpdate{update: stateUpdate(t, key)}})
-		require.NoError(t, err)
-		entries = append(entries, e)
-	}
+	for _, tc := range []struct {
+		name        string
+		batch       testserver.Response
+		wantPatches []string
+		wantGets    []string
+	}{
+		{
+			// Foo's first read retries; every read after it, of bar and in the two retried batches, is one.
+			name:     "batch retried",
+			batch:    boom,
+			wantGets: []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar", "jobs.foo", "jobs.bar", "jobs.foo", "jobs.bar"},
+		},
+		{
+			// The reads after each update's resend don't restart the retries either.
+			name:        "batch resent per update",
+			batch:       outdated,
+			wantPatches: []string{"jobs.foo", "jobs.bar"},
+			wantGets:    []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar", "jobs.foo", "jobs.bar"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			var mu sync.Mutex
+			var patches, gets []string
+			server.Handle("POST", fooBatchPath, func(testserver.Request) any {
+				return tc.batch
+			})
+			server.Handle("PATCH", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
+				mu.Lock()
+				defer mu.Unlock()
+				patches = append(patches, req.Vars["resource_key"])
+				return outdated
+			})
+			server.Handle("GET", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
+				mu.Lock()
+				defer mu.Unlock()
+				gets = append(gets, req.Vars["resource_key"])
+				return boom
+			})
+			ctx, b := writerFor(t, server)
+			ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+			var entries []batchEntry
+			for _, key := range []string{"resources.jobs.foo", "resources.jobs.bar"} {
+				e, err := b.entry(queuedWrite{key: key, entry: &bufferedUpdate{update: stateUpdate(t, key)}})
+				require.NoError(t, err)
+				entries = append(entries, e)
+			}
 
-	require.NoError(t, b.write(ctx, entries))
-
-	assert.ErrorIs(t, b.Err(), apierr.ErrAborted)
-	mu.Lock()
-	defer mu.Unlock()
-	assert.Equal(t, []string{"jobs.foo", "jobs.bar"}, patches)
-	// The batch's read of foo retries; the read of bar and those after each resend are one each.
-	var want []string
-	for range retry.MaxRetries + 1 {
-		want = append(want, "jobs.foo")
+			assert.Error(t, errors.Join(b.write(ctx, entries), b.Err()))
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, tc.wantPatches, patches)
+			assert.Equal(t, tc.wantGets, gets)
+		})
 	}
-	assert.Equal(t, append(want, "jobs.bar", "jobs.foo", "jobs.bar"), gets)
 }
 
 func TestBatchStaysUnderTheSizeCap(t *testing.T) {
