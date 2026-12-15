@@ -119,10 +119,11 @@ func isTransportError(err error) bool {
 }
 
 // DownloadTo downloads the file at name to localPath through the download
-// engine. The file is written to a temp file next to localPath (".download-"
-// and a random suffix) and moved into place once complete, so a failed or
-// interrupted download leaves localPath as it was: missing, or the old file. A
-// process killed meanwhile leaves the temp file behind.
+// engine. Where it can, the file is written to a temp file next to localPath
+// (".download-" and a random suffix) and moved into place once complete, so a
+// failed or interrupted download leaves localPath as it was: missing, or the
+// old file. A process killed meanwhile leaves the temp file behind. The files
+// written in place, listed below, can be left with partial contents.
 //
 // A new file gets the mode LocalClient.Write gives it, and a file created at
 // localPath during the download is not replaced: the download then fails with
