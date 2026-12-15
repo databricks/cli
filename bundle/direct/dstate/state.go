@@ -952,7 +952,7 @@ func (db *DeploymentState) UpgradeToWrite() error {
 
 	switch db.mode {
 	case WritingDeploymentHistoryOnly:
-		// Open already selects write mode for DMS-authoritative state.
+		// OpenDeploymentHistory already selects write mode for DMS-authoritative state.
 		return nil
 	case WritingFile, WritingDeploymentHistoryShadow:
 		return errors.New("internal error: DeploymentState is already open for write")
