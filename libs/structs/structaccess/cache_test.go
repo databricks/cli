@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 type cacheEmbeddedLeaf struct {
@@ -114,10 +113,10 @@ func TestCachedLookupsMatchUncached(t *testing.T) {
 				for _, key := range keys {
 					wantField, wantFound := uncachedStructField(typ, key)
 					_, gotField, gotFound := findFieldInStruct(zero, key)
-					require.Equal(t, wantFound, gotFound, "pass %d: %s.%q", pass, typ, key)
-					require.Equal(t, wantField, gotField, "pass %d: %s.%q", pass, typ, key)
+					assert.Equal(t, wantFound, gotFound, "pass %d: %s.%q", pass, typ, key)
+					assert.Equal(t, wantField, gotField, "pass %d: %s.%q", pass, typ, key)
 				}
-				require.Equal(t, lookupForceSendFieldsIndex(typ), cachedForceSendFieldsIndex(typ), "pass %d: %s", pass, typ)
+				assert.Equal(t, lookupForceSendFieldsIndex(typ), cachedForceSendFieldsIndex(typ), "pass %d: %s", pass, typ)
 			}
 		}
 	}
@@ -126,8 +125,9 @@ func TestCachedLookupsMatchUncached(t *testing.T) {
 func TestGetSameWithColdAndWarmCache(t *testing.T) {
 	obj := cacheTagged{
 		cacheEmbeddedMiddle: &cacheEmbeddedMiddle{
-			Leaf: "", Shared: "deep", ForceSendFields: []string{"Leaf"},
-			Middle: "m",
+			Shared:          "deep",
+			ForceSendFields: []string{"Leaf"},
+			Middle:          "m",
 		},
 		Shared:   "shallow",
 		Plain:    "p",
