@@ -291,7 +291,7 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 	if plan.ModelVersion != "" {
 		version = "version " + plan.ModelVersion
 	}
-	if cfg.Compute != nil {
+	if cfg.namesCompute() {
 		// A dry run doesn't read the version, so the compute's kind is checked
 		// against it only when serving.
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))

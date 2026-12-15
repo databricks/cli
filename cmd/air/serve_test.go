@@ -467,6 +467,11 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", gpuServeConfig, "dry-run", "true"))
 	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the file. Serving checks that the version can run on it.")
 
+	// A compute block with nothing in it names no compute, as when serving.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig+"compute: {}\n", "dry-run", "true"))
+	assert.Contains(t, buf.String(), "on the compute the endpoint has, or the default compute if the endpoint is new.")
+
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
 	assert.Equal(t, "DRY_RUN_OK", serveJSON(t, &buf).Status)

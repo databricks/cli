@@ -84,10 +84,25 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		overrides []string
 		want      bool
 	}{
-		{"a gpu block", gpuServeConfig, nil, false},
-		{"an override under compute", minimalServeConfig, []string{"compute.gpu.max_replicas=2"}, false},
-		{"an empty compute block", minimalServeConfig + "compute: {}\n", nil, true},
-		{"a compute key with no value", minimalServeConfig + "compute:\n", nil, true},
+		{
+			name:   "a gpu block",
+			config: gpuServeConfig,
+		},
+		{
+			name:      "an override under compute",
+			config:    minimalServeConfig,
+			overrides: []string{"compute.gpu.max_replicas=2"},
+		},
+		{
+			name:   "an empty compute block",
+			config: minimalServeConfig + "compute: {}\n",
+			want:   true,
+		},
+		{
+			name:   "a compute key with no value",
+			config: minimalServeConfig + "compute:\n",
+			want:   true,
+		},
 	}
 	for _, tt := range tests2 {
 		t.Run(tt.name, func(t *testing.T) {

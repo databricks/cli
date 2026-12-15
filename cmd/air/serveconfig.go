@@ -76,7 +76,7 @@ const replicaLimit = math.MaxInt32 / concurrencyPerReplica
 // serve on an endpoint.
 type serveConfig struct {
 	UCModel      string  `yaml:"uc_model" help:"Unity Catalog model to serve a version of, as <catalog>.<schema>.<model>." required:"yes"`
-	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, with the compute in this file replacing what it has; air serve doesn't change an endpoint that serves anything else." required:"yes"`
+	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, on the compute in this file, or the compute it has if the file names none; air serve doesn't change an endpoint that serves anything else." required:"yes"`
 	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve (default: its newest READY version)."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
@@ -237,17 +237,21 @@ func (m *serveModelUnitsConfig) units() (int64, error) {
 	return int64(units), nil
 }
 
+// namesCompute reports whether the config names compute. A compute block with
+// nothing in it names none.
+func (c *serveConfig) namesCompute() bool {
+	return c.Compute != nil && *c.Compute != serveComputeConfig{}
+}
+
 // servedEntity is the entity the endpoint serves for version, which pkg describes:
 // dedicated compute for a dedicated checkpoint, and serving compute for any other
 // version. A compute block of the other kind is refused.
 func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEntity, error) {
-	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version}
+	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version, KeepCompute: !c.namesCompute()}
 	var compute serveComputeConfig
 	if c.Compute != nil {
 		compute = *c.Compute
 	}
-	// A compute block with nothing in it names no compute either.
-	entity.KeepCompute = compute == serveComputeConfig{}
 	described := fmt.Sprintf("version %s of %s", version, c.UCModel)
 	if pkg.dedicated {
 		if compute.GPU != nil {
