@@ -65,7 +65,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		CreatedAt:    nowMilli(),
 		CreatedBy:    s.CurrentUser().UserName,
 		UpdatedBy:    s.CurrentUser().UserName,
-		MetastoreId:  nextUUID(),
+		MetastoreId:  TestMetastore.MetastoreId,
 		Owner:        s.CurrentUser().UserName,
 		CatalogType:  catalog.CatalogTypeManagedCatalog,
 		// UC defaults a new catalog to OPEN; isolation_mode is only settable on update.

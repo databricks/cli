@@ -63,7 +63,7 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 		CreatedBy:   s.CurrentUser().UserName,
 		UpdatedBy:   s.CurrentUser().UserName,
 		Owner:       s.CurrentUser().UserName,
-		MetastoreId: nextUUID(),
+		MetastoreId: TestMetastore.MetastoreId,
 		CatalogType: catalog.CatalogTypeManagedOnlineCatalog,
 	}
 
