@@ -194,7 +194,11 @@ func TestBuildDiscoveryAuthorizeURL_HostOverride(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := buildDiscoveryAuthorizeURL(tc.host, "localhost:8020", "s", pkce, scopes, appClientID, "", false)
+			d := &discoveryTokenSource{
+				pa:   &PersistentAuth{redirectAddr: "localhost:8020", clientID: appClientID},
+				host: tc.host,
+			}
+			got := d.buildDiscoveryAuthorizeURL("s", pkce, scopes, false)
 			u, err := url.Parse(got)
 			if err != nil {
 				t.Fatalf("parsing URL: %v", err)
@@ -223,7 +227,11 @@ func TestBuildDiscoveryAuthorizeURL_Target(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := buildDiscoveryAuthorizeURL(defaultLoginDatabricksHost, "localhost:8020", "s", pkce, scopes, appClientID, tc.target, false)
+			d := &discoveryTokenSource{
+				pa:     &PersistentAuth{redirectAddr: "localhost:8020", clientID: appClientID},
+				target: tc.target,
+			}
+			got := d.buildDiscoveryAuthorizeURL("s", pkce, scopes, false)
 			u, err := url.Parse(got)
 			if err != nil {
 				t.Fatalf("parsing URL: %v", err)

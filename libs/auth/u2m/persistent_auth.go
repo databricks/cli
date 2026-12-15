@@ -117,6 +117,8 @@ type PersistentAuth struct {
 	// scopes is the list of OAuth scopes to request.
 	scopes []string
 
+	groupID string
+
 	// resources is the list of RFC 8707 resource indicators to send on the
 	// authorization request. The Databricks /oidc authorize endpoint reads
 	// these to scope the login to a specific protected resource (e.g. an AI
@@ -217,6 +219,15 @@ func WithPort(port int) PersistentAuthOption {
 func WithScopes(scopes []string) PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.scopes = scopes
+	}
+}
+
+// WithGroupID requests group assumption during browser authorization.
+// An empty group ID leaves the authorization request unchanged.
+// Device code login does not support group assumption.
+func WithGroupID(groupID string) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.groupID = groupID
 	}
 }
 
@@ -657,7 +668,7 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	if err != nil {
 		return nil, fmt.Errorf("fetching OAuth endpoints: %w", err)
 	}
-	authURL, err := appendResources(endpoints.AuthorizationEndpoint, a.resources)
+	authURL, err := a.appendAuthorizationParams(endpoints.AuthorizationEndpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -674,12 +685,13 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	}, nil
 }
 
-// appendResources adds RFC 8707 `resource` indicators to an authorization
-// endpoint URL, preserving any query parameters the endpoint already carries.
+// appendAuthorizationParams adds group assumption and RFC 8707 `resource`
+// indicators to an authorization endpoint URL, preserving unrelated query
+// parameters. A supplied group replaces any existing assume_group values.
 // The oauth2 library appends its own parameters (client_id, PKCE, etc.) after
 // these when it builds the final authorization URL.
-func appendResources(authURL string, resources []string) (string, error) {
-	if len(resources) == 0 {
+func (a *PersistentAuth) appendAuthorizationParams(authURL string) (string, error) {
+	if a.groupID == "" && len(a.resources) == 0 {
 		return authURL, nil
 	}
 	u, err := url.Parse(authURL)
@@ -687,7 +699,10 @@ func appendResources(authURL string, resources []string) (string, error) {
 		return "", fmt.Errorf("parsing authorization endpoint: %w", err)
 	}
 	q := u.Query()
-	for _, r := range resources {
+	if a.groupID != "" {
+		q.Set("assume_group", a.groupID)
+	}
+	for _, r := range a.resources {
 		q.Add("resource", r)
 	}
 	u.RawQuery = q.Encode()
