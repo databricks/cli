@@ -6,7 +6,8 @@ state_node="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-history-response-l
 # the version number is taken and the operation's sequence id moved on.
 title "Every history write of a deploy is applied, but its response is lost"
 trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions" 504 0 1
-trace fault.py --after-handler "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 504 0 1
+# Twice: the deploy writes the files node and the job.
+trace fault.py --after-handler "PATCH /api/2.0/bundle/deployments/*/versions/*/operations/*" 504 0 2
 trace fault.py --after-handler "POST /api/2.0/bundle/deployments/*/versions/*/complete" 504 0 1
 trace $CLI bundle deploy
 

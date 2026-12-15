@@ -292,35 +292,7 @@ All files and directories at the following location will be deleted: /Workspace/
 
 Destroy: 1 deleted
 
->>> print_requests.py --dms --sort //api/2.0/bundle
-{
-  "method": "DELETE",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/internal_files.bundle",
-  "q": {
-    "update_mask": "state,error_message,status"
-  },
-  "body": {
-    "error_message": "",
-    "sequence_id": 0,
-    "status": "OPERATION_STATUS_SUCCEEDED"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/schemas.foo",
-  "q": {
-    "update_mask": "state,error_message,status"
-  },
-  "body": {
-    "error_message": "",
-    "sequence_id": 0,
-    "status": "OPERATION_STATUS_SUCCEEDED"
-  }
-}
+>>> print_requests.py --dms --keep //api/2.0/bundle ^//operations/
 {
   "method": "POST",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
@@ -348,5 +320,35 @@ Destroy: 1 deleted
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/complete",
   "body": {
     "completion_reason": "VERSION_COMPLETE_SUCCESS"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
+}
+
+>>> print_requests.py --dms --sort //operations/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/internal_files.bundle",
+  "q": {
+    "update_mask": "state,error_message,status"
+  },
+  "body": {
+    "error_message": "",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/3/operations/schemas.foo",
+  "q": {
+    "update_mask": "state,error_message,status"
+  },
+  "body": {
+    "error_message": "",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }

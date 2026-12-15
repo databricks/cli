@@ -20,8 +20,10 @@ title "A resource that fails to delete is recorded as a failed operation carryin
 # The state entry survives too, so the next deploy still knows about the resource.
 trace fault.py "POST /api/2.2/jobs/delete" 400 0 1 INVALID_PARAMETER_VALUE
 trace musterr $CLI bundle destroy --auto-approve
-# Destroy deletes the files node and the job concurrently, so their writes come in either order.
-trace print_requests.py --dms --sort //api/2.0/bundle
+# Destroy deletes the files node and the job concurrently, so only their operation writes are
+# sorted; the rest keeps request order.
+trace print_requests.py --dms --keep //api/2.0/bundle ^//operations/
+trace print_requests.py --dms --sort //operations/
 
 title "After failure, the service shows the operation failed"
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-failed-delete-${UNIQUE_NAME}/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')

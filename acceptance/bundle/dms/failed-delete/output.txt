@@ -171,33 +171,7 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
 
->>> print_requests.py --dms --sort //api/2.0/bundle
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/internal_files.bundle",
-  "q": {
-    "update_mask": "state,error_message,status"
-  },
-  "body": {
-    "error_message": "",
-    "sequence_id": 0,
-    "status": "OPERATION_STATUS_SUCCEEDED"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.stuck",
-  "q": {
-    "update_mask": "state,error_message,resource_id,status"
-  },
-  "body": {
-    "error_message": "deleting id=[STUCK_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
-    "resource_id": "[STUCK_ID]",
-    "sequence_id": 0,
-    "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-failed-delete-[UNIQUE_NAME]/default/state/metadata.json\",\"version_id\":\"1\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"stuck\",\"queue\":{\"enabled\":true}}}",
-    "status": "OPERATION_STATUS_FAILED"
-  }
-}
+>>> print_requests.py --dms --keep //api/2.0/bundle ^//operations/
 {
   "method": "POST",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions",
@@ -225,6 +199,34 @@ API message: Fault injected by test.
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete",
   "body": {
     "completion_reason": "VERSION_COMPLETE_FAILURE"
+  }
+}
+
+>>> print_requests.py --dms --sort //operations/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/internal_files.bundle",
+  "q": {
+    "update_mask": "state,error_message,status"
+  },
+  "body": {
+    "error_message": "",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.stuck",
+  "q": {
+    "update_mask": "state,error_message,resource_id,status"
+  },
+  "body": {
+    "error_message": "deleting id=[STUCK_ID]: Fault injected by test. (400 INVALID_PARAMETER_VALUE)",
+    "resource_id": "[STUCK_ID]",
+    "sequence_id": 0,
+    "state": "{\"state\":{\"deployment\":{\"deployment_id\":\"[DEPLOYMENT_ID]\",\"kind\":\"BUNDLE\",\"metadata_file_path\":\"/Workspace/Users/[USERNAME]/.bundle/dms-failed-delete-[UNIQUE_NAME]/default/state/metadata.json\",\"version_id\":\"1\"},\"edit_mode\":\"UI_LOCKED\",\"format\":\"MULTI_TASK\",\"max_concurrent_runs\":1,\"name\":\"stuck\",\"queue\":{\"enabled\":true}}}",
+    "status": "OPERATION_STATUS_FAILED"
   }
 }
 

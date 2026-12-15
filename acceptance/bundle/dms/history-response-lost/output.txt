@@ -3,7 +3,7 @@
 
 >>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions 504 0 1
 
->>> fault.py --after-handler PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 504 0 1
+>>> fault.py --after-handler PATCH /api/2.0/bundle/deployments/*/versions/*/operations/* 504 0 2
 
 >>> fault.py --after-handler POST /api/2.0/bundle/deployments/*/versions/*/complete 504 0 1
 
@@ -74,6 +74,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle","q":{"update_mask":"state,error_message,resource_id,status"}}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/internal_files.bundle","q":null}
 {"method":"PATCH","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":{"update_mask":"state,error_message,resource_id,status"}}
+{"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
 {"method":"POST","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/complete","q":null}
 {"method":"GET","path":"/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources","q":null}

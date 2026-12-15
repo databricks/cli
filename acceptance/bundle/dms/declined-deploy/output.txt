@@ -189,42 +189,14 @@ Destroy: 1 deleted
 >>> [CLI] bundle summary -o json
 false
 
->>> print_requests.py --dms --get --sort //api/2.0/bundle
-{
-  "method": "DELETE",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
-}
+>>> print_requests.py --dms --get --keep //api/2.0/bundle ^//operations/
 {
   "method": "GET",
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/resources"
 }
 {
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/internal_files.bundle",
-  "q": {
-    "update_mask": "state,error_message,status"
-  },
-  "body": {
-    "error_message": "",
-    "sequence_id": 0,
-    "status": "OPERATION_STATUS_SUCCEEDED"
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
-  "q": {
-    "update_mask": "state,error_message,status"
-  },
-  "body": {
-    "error_message": "",
-    "sequence_id": 0,
-    "status": "OPERATION_STATUS_SUCCEEDED"
-  }
+  "method": "GET",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
 }
 {
   "method": "POST",
@@ -253,5 +225,35 @@ false
   "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/complete",
   "body": {
     "completion_reason": "VERSION_COMPLETE_SUCCESS"
+  }
+}
+{
+  "method": "DELETE",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"
+}
+
+>>> print_requests.py --dms --get --sort //operations/
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/internal_files.bundle",
+  "q": {
+    "update_mask": "state,error_message,status"
+  },
+  "body": {
+    "error_message": "",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_SUCCEEDED"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/schemas.foo",
+  "q": {
+    "update_mask": "state,error_message,status"
+  },
+  "body": {
+    "error_message": "",
+    "sequence_id": 0,
+    "status": "OPERATION_STATUS_SUCCEEDED"
   }
 }
