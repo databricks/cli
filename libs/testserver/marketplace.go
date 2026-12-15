@@ -46,17 +46,22 @@ func parseMarketplaceRequest(req Request, out any) *Response {
 	return nil
 }
 
-// marketplacePage returns the page that the request selects of the items that keep holds,
-// in the order of their IDs, which is the order in which they were created, and the next
-// page's token.
-func marketplacePage[T any](req Request, items map[string]T, keep func(T) bool) ([]T, string, *Response) {
+// marketplaceWhere returns the items that keep holds, in the order of their IDs, which is
+// the order in which they were created.
+func marketplaceWhere[T any](items map[string]T, keep func(T) bool) []T {
 	var values []T
 	for _, id := range slices.Sorted(maps.Keys(items)) {
 		if keep(items[id]) {
 			values = append(values, items[id])
 		}
 	}
-	return pageByOffset(req, values, "page_size")
+	return values
+}
+
+// marketplacePage returns the page that the request selects of the items that keep holds,
+// in the order in which they were created, and the next page's token.
+func marketplacePage[T any](req Request, items map[string]T, keep func(T) bool) ([]T, string, *Response) {
+	return pageByOffset(req, marketplaceWhere(items, keep), "page_size")
 }
 
 func keepAll[T any](T) bool { return true }
