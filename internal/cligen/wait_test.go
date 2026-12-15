@@ -165,6 +165,14 @@ func TestPlanWaitReasons(t *testing.T) {
 			classic: "sdk-go's waiter doesn't return the start response, which --no-wait prints",
 		},
 		{
+			name: "a status message head that sdk-go holds by value",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Schemas["widgets/v1.Widget"].Fields["health"].Pointer = false
+			},
+			classic: "the wait's status message reads through Health, " +
+				"which sdk-go holds by value",
+		},
+		{
 			name: "a status message field that sdk-go lacks",
 			change: func(_ *modularPlanner, m *MethodJSON) {
 				m.Wait.MessagePath = []*FieldRef{{PascalName: "Health"}, {PascalName: "Note"}}

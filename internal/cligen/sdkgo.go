@@ -548,8 +548,17 @@ func (p *modularPlanner) planWait(
 		return nil, reason
 	}
 	if len(w.MessagePath) > 0 {
-		if _, reason := p.waitPath("status message", object, w.MessagePath); reason != "" {
+		message, reason := p.waitPath("status message", object, w.MessagePath)
+		if reason != "" {
 			return nil, reason
+		}
+		// A classic waiter shows no status message while the message at the head of a
+		// longer path is unset, which sdk-go tells apart from an empty one only for a
+		// message it holds by pointer.
+		if head := message[0]; len(message) > 1 && !head.Pointer {
+			return nil, classicOnlyf(
+				"the wait's status message reads through %s, which sdk-go holds by value",
+				head.Go)
 		}
 	}
 	if m.Response != nil && !m.Response.IsEmptyResponse {
