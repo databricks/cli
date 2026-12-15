@@ -18,6 +18,8 @@ resources:
 
       # Pause state is per target, set in config or by presets.trigger_pause_status. A pause or
       # resume in the UI on a development target would be written to the job every target shares.
+      # Not triggers[*].pause_status: presets set it in every element, so a replace of the list
+      # would always be skipped as config-only fields.
       - field: schedule.pause_status
         reason: managed
       - field: trigger.pause_status

@@ -1,1 +1,1 @@
-* `bundle config-remote-sync` no longer writes a job's `pause_status` back to the configuration, so pausing or resuming a job in a development target no longer changes other targets or replaces a variable reference.
+* `bundle config-remote-sync` no longer writes the `pause_status` of a job's `schedule`, `trigger` or `continuous` back to the configuration, so a pause or resume in a development target no longer changes other targets or replaces a variable reference. Such a pause or resume is not saved, on any target, and the next deploy restores the configured state.
