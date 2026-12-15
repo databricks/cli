@@ -3,8 +3,9 @@ trace $CLI consumer-listings list
 trace $CLI consumer-listings list --is-free
 trace $CLI consumer-listings list --is-private-exchange
 trace $CLI consumer-listings list --is-staff-pick
-# Four listings per page, so the second request carries the page token.
-trace $CLI consumer-listings list --page-size 4
+# One listing per page, so the second request carries the page token, and --limit stops
+# the list after it.
+trace $CLI consumer-listings list --page-size 1 --limit 2
 
 title "a page token that the API didn't issue"
 trace musterr $CLI consumer-listings list --page-token not-a-token

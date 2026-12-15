@@ -194,10 +194,11 @@ func (l marketplaceListing) apiListing() marketplace.Listing {
 	return listing
 }
 
-// publishedMarketplaceListing returns the caller's published listing with the ID in the form
-// of the catalog, which the other consumer APIs read. A consumer installs a standard listing
-// from its share or Git repo, and requests access to a personalized one. The fake has no
-// shares, so the listing has no content.
+// publishedMarketplaceListing returns the caller's listing with the ID as a catalog entry, so
+// the consumer APIs that read the catalog (installations, fulfillments, personalization
+// requests) serve it too, or false while it isn't published. A consumer installs a standard
+// listing from its share or Git repo, and requests access to a personalized one. The fake
+// has no shares, so the listing has no content.
 func (s *FakeWorkspace) publishedMarketplaceListing(id string) (marketplaceListing, bool) {
 	defer s.LockUnlock()()
 	listing, ok := s.MarketplaceListings[id]

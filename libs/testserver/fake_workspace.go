@@ -315,10 +315,12 @@ type FakeWorkspace struct {
 	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
-	// MarketplaceInstallations holds the caller's installations of marketplace listings, keyed by ID.
+	// MarketplaceInstallations holds the workspace's installations of marketplace listings,
+	// which every identity in the workspace lists, keyed by ID.
 	MarketplaceInstallations map[string]marketplace.InstallationDetail
-	// MarketplacePersonalizationRequests holds the personalization requests that consumers
-	// made for marketplace listings, which the listings' providers answer, keyed by ID.
+	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
+	// marketplace listings, keyed by ID. A consumer sees only its own, and the listing's
+	// provider answers them.
 	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
 	// MarketplaceListings holds the listings that the caller's provider profiles own, keyed by
 	// ID (see marketplace_listings.go).

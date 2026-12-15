@@ -676,8 +676,8 @@ func new{{.PascalName}}Modular() *cobra.Command {
 					return sdkgo.Page(response, err, func(r *{{$p.Response}}) []{{$p.Item}} { return r.{{$p.Items}} })
 					{{- end }}
 				}
-				name := func(item *{{$p.Item}}) *string {{template "modular-string" $p.NameValue}}
-				id := func(item *{{$p.Item}}) *string {{template "modular-string" $p.IDValue}}
+				name := func(item *{{$p.Item}}) *string {{template "modular-value" $p.NameValue}}
+				id := func(item *{{$p.Item}}) *{{$p.IDType}} {{template "modular-value" $p.IDValue}}
 				names, err := sdkgo.NameToIDMap(ctx, list, name, id, "{{$p.Name}}")
 				sp.Close()
 				if err != nil {
@@ -848,9 +848,9 @@ func new{{.PascalName}}Modular() *cobra.Command {
 	{{- end -}}
 {{- end -}}
 
-{{- /* modular-string is the body of a function that returns the value of a
-       ModularStringJSON, or nil when a message on the way to it is nil. */ -}}
-{{- define "modular-string" -}}
+{{- /* modular-value is the body of a function that returns the value of a
+       ModularValueJSON, or nil when a message on the way to it is nil. */ -}}
+{{- define "modular-value" -}}
 	{{- if .Nils -}}
 	{
 		{{- range .Nils }}

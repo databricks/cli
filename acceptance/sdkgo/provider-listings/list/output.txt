@@ -110,7 +110,33 @@
 === --limit caps the results
 
 >>> [CLI] provider-listings list --page-size 1 --limit 1
-["[UUID][0]"]
+[
+  {
+    "detail": {
+      "assets": [
+        "ASSET_TYPE_DATA_TABLE"
+      ]
+    },
+    "id": "[UUID][0]",
+    "summary": {
+      "created_at": [UNIX_TIME_MILLIS][0],
+      "created_by": "[USERNAME]",
+      "listingType": "STANDARD",
+      "name": "Daily Weather",
+      "provider_id": "[UUID][1]",
+      "setting": {
+        "visibility": "PUBLIC"
+      },
+      "share": {
+        "name": "marketplace_share",
+        "type": "FULL"
+      },
+      "status": "PUBLISHED",
+      "updated_at": [UNIX_TIME_MILLIS][0],
+      "updated_by": "[USERNAME]"
+    }
+  }
+]
 
 === a page token that the API didn't issue
 
