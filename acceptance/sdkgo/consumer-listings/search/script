@@ -1,0 +1,16 @@
+# A listing of the catalog, in any case.
+trace $CLI consumer-listings search WEATHER
+# "ce" matches only the two published listings that the test created.
+trace $CLI consumer-listings search ce --is-free
+trace $CLI consumer-listings search ce --is-private-exchange
+# One listing per page, so the second request carries the page token.
+trace $CLI consumer-listings search ce --page-size 1
+
+title "a page token that the API didn't issue"
+trace musterr $CLI consumer-listings search ce --page-token not-a-token
+
+title "without a query, the command loads the names for a prompt, which needs a terminal"
+trace musterr $CLI consumer-listings search
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

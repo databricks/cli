@@ -1,0 +1,10 @@
+# One request for each personalized listing.
+$CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Ada --last-name Lovelace --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}' > LOG.forecast
+$CLI consumer-personalization-requests create $FOOT_TRAFFIC_LISTING_ID --first-name Ada --last-name Lovelace --json '{"intended_use": "Store staffing", "accepted_consumer_terms": {"version": "1"}}' > LOG.foot-traffic
+rm -f "$OUT_REQUESTS"
+
+trace $CLI consumer-personalization-requests list
+trace $CLI consumer-personalization-requests list --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer

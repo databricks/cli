@@ -308,14 +308,21 @@ type FakeWorkspace struct {
 
 	// The Marketplace objects of the provider and exchange APIs, keyed by ID (see
 	// marketplace.go).
-	MarketplaceProviders               map[string]marketplace.ProviderInfo
-	MarketplaceFiles                   map[string]marketplace.FileInfo
-	MarketplaceExchanges               map[string]marketplace.Exchange
-	MarketplaceExchangeFilters         map[string]marketplace.ExchangeFilter
-	MarketplaceExchangeListings        map[string]marketplace.ExchangeListing
-	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+	MarketplaceProviders        map[string]marketplace.ProviderInfo
+	MarketplaceFiles            map[string]marketplace.FileInfo
+	MarketplaceExchanges        map[string]marketplace.Exchange
+	MarketplaceExchangeFilters  map[string]marketplace.ExchangeFilter
+	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
 	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
 	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
+	// MarketplaceInstallations holds the caller's installations of marketplace listings, keyed by ID.
+	MarketplaceInstallations map[string]marketplace.InstallationDetail
+	// MarketplacePersonalizationRequests holds the personalization requests that consumers
+	// made for marketplace listings, which the listings' providers answer, keyed by ID.
+	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+	// MarketplaceListings holds the listings that the caller's provider profiles own, keyed by
+	// ID (see marketplace_listings.go).
+	MarketplaceListings map[string]marketplace.Listing
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -701,6 +708,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
+		MarketplaceListings:       map[string]marketplace.Listing{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},
@@ -731,6 +739,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		MarketplaceExchanges:               map[string]marketplace.Exchange{},
 		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
 		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
+		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 	}
 }

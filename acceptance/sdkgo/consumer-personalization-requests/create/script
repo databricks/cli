@@ -1,0 +1,7 @@
+trace $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Ada --last-name Lovelace --company "Example Corp" --comment "Weekly store forecasts" --recipient-type DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
+
+title "A second request for the same listing"
+trace musterr $CLI consumer-personalization-requests create $FORECAST_LISTING_ID --json '{"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}'
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-consumer
