@@ -239,6 +239,11 @@ type Bundle struct {
 	// (bundle summary) so users can still inspect a bundle that pins the removed engine.
 	AllowTerraformEngineConfig bool
 
+	// AllowStarInResourceKey reports a resource key containing "*" as a warning instead
+	// of an error. Set by bundle destroy, bundle deployment unbind and bundle summary so
+	// a bundle that already has such a resource can still be removed, unbound or inspected.
+	AllowStarInResourceKey bool
+
 	// Quiet is the output verbosity reduction requested via -q/--quiet, which is
 	// repeatable: QuietSummary drops the per-resource lines, QuietAll additionally
 	// drops the summary and progress lines, leaving warnings and errors.
@@ -470,7 +475,8 @@ func (b *Bundle) GetSyncIncludePatterns(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	internalDirRel, err := filepath.Rel(b.BundleRootPath, internalDir)
+	// File sync matches include patterns against paths relative to the sync root.
+	internalDirRel, err := filepath.Rel(b.SyncRootPath, internalDir)
 	if err != nil {
 		return nil, err
 	}

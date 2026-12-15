@@ -9,6 +9,8 @@ resources:
     mywarehouse:
       name: $UNIQUE_NAME
       cluster_size: "2X-Small"
+      # Serverless: classic warehouses can wait over 20 minutes for VMs on Azure.
+      enable_serverless_compute: true
       auto_stop_mins: 10
       lifecycle:
         started: false

@@ -2,11 +2,14 @@ package auth
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -324,4 +327,40 @@ func TestAppendAccountHostHintComposesWithEnrichAuthError(t *testing.T) {
 	assert.Contains(t, msg, "Next steps:")
 	assert.Contains(t, msg, "Note: profile \"acc\" points to a Databricks account console host")
 	assert.Less(t, strings.Index(msg, "Next steps:"), strings.Index(msg, "Note:"))
+}
+
+func TestEnrichAuthError_SDKGo(t *testing.T) {
+	cfg := &config.Config{Host: "https://example.test", AuthType: AuthTypePat}
+
+	t.Run("401 adds reauth guidance", func(t *testing.T) {
+		original := sdkgoapierr.FromHTTPError(http.StatusUnauthorized, nil, []byte(`{"message": "Invalid token."}`))
+		got := EnrichAuthError(t.Context(), cfg, original)
+		assert.EqualError(t, got, "databricks-api error: Invalid token.\n"+
+			"\nHost:      https://example.test"+
+			"\nAuth type: Personal Access Token (pat)"+
+			"\n\nNext steps:"+
+			"\n  - Regenerate your access token"+
+			"\n  - Check your identity: databricks auth describe"+
+			"\n  - Consider setting up a profile: databricks auth login --profile <name>")
+		assert.ErrorIs(t, got, original)
+	})
+
+	t.Run("wrapped 403 adds permission guidance", func(t *testing.T) {
+		original := sdkgoapierr.FromHTTPError(http.StatusForbidden, nil, []byte(`{"message": "Denied."}`))
+		wrapped := fmt.Errorf("loading names: %w", original)
+		got := EnrichAuthError(t.Context(), cfg, wrapped)
+		assert.EqualError(t, got, "loading names: databricks-api error: Denied.\n"+
+			"\nHost:      https://example.test"+
+			"\nAuth type: Personal Access Token (pat)"+
+			"\n\nNext steps:"+
+			"\n  - Verify you have the required permissions for this operation"+
+			"\n  - Check your identity: databricks auth describe"+
+			"\n  - Consider setting up a profile: databricks auth login --profile <name>")
+		assert.ErrorIs(t, got, original)
+	})
+
+	t.Run("non-auth status is unchanged", func(t *testing.T) {
+		original := sdkgoapierr.FromHTTPError(http.StatusBadRequest, nil, []byte(`{"message": "Bad input."}`))
+		assert.Equal(t, original, EnrichAuthError(t.Context(), cfg, original))
+	})
 }

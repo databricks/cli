@@ -11,12 +11,12 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
-	"path"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/notebook"
+	"github.com/databricks/cli/libs/testserver/filesapi"
 	"github.com/databricks/cli/libs/testserver/testsql"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
@@ -240,18 +240,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.0/instance-pools/list", func(req Request) any {
-		return compute.ListInstancePools{
-			InstancePools: []compute.InstancePoolAndStats{
-				{
-					InstancePoolName: "DEFAULT Test Instance Pool",
-					InstancePoolId:   TestDefaultInstancePoolId,
-				},
-				{
-					InstancePoolName: "some-test-instance-pool",
-					InstancePoolId:   "1234",
-				},
-			},
-		}
+		return req.Workspace.InstancePoolsList(req)
 	})
 	server.Handle("POST", "/api/2.0/instance-pools/create", func(req Request) any { return req.Workspace.InstancePoolsCreate(req) })
 	server.Handle("POST", "/api/2.0/instance-pools/edit", func(req Request) any { return req.Workspace.InstancePoolsEdit(req) })
@@ -266,6 +255,8 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/policies/clusters/get", func(req Request) any {
 		return req.Workspace.ClusterPoliciesGet(req, req.URL.Query().Get("policy_id"))
 	})
+
+	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
 
 	server.Handle("GET", "/api/2.1/clusters/list", func(req Request) any {
 		return compute.ListClustersResponse{
@@ -427,89 +418,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.WorkspaceFilesExportFile(path)
 	})
 
-	server.Handle("HEAD", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := req.Vars["path"]
-
-		if req.Workspace.FileExists(dirPath) {
-			return Response{StatusCode: 404}
-		}
-		if req.Workspace.DirectoryExists(dirPath) {
-			return Response{StatusCode: 200}
-		}
-		return Response{StatusCode: 404}
-	})
-
-	server.Handle("GET", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		return req.Workspace.FsListDirectory(req.Vars["path"])
-	})
-
-	server.Handle("DELETE", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		return req.Workspace.FsDeleteDirectory(req.Vars["path"])
-	})
-
-	server.Handle("HEAD", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		if req.Workspace.FileExists(path) {
-			return Response{StatusCode: 200}
-		}
-		return Response{StatusCode: 404}
-	})
-
-	server.Handle("PUT", "/api/2.0/fs/directories/{path...}", func(req Request) any {
-		dirPath := cleanFilesPath(req.Vars["path"])
-
-		defer req.Workspace.LockUnlock()()
-
-		if resp, missing := req.Workspace.missingVolume(dirPath); missing && !isVolumeRoot(dirPath) {
-			return resp
-		}
-
-		// The API rejects creating a directory where a file already exists, at the
-		// path or above it; it is idempotent only over directories. Mirror that so
-		// callers observe the 409.
-		if req.Workspace.fileAtOrAbove(dirPath) {
-			return Response{
-				StatusCode: 409,
-				Body:       map[string]string{"message": "The given path points to an existing file. This API does not support operations on files."},
-			}
-		}
-
-		// Create directory and all parent directories.
-		for dir := dirPath; dir != "/" && dir != ""; dir = path.Dir(dir) {
-			if _, exists := req.Workspace.directories[dir]; !exists {
-				req.Workspace.directories[dir] = workspace.ObjectInfo{
-					ObjectType: "DIRECTORY",
-					Path:       dir,
-					ObjectId:   nextTreenodeID(),
-				}
-			}
-		}
-		return Response{}
-	})
-
-	server.Handle("PUT", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		overwrite := req.URL.Query().Get("overwrite") == "true"
-		return req.Workspace.FilesUpload(path, req.Body, overwrite)
-	})
-
-	server.Handle("DELETE", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		return req.Workspace.FsDeleteFile(req.Vars["path"])
-	})
-
-	server.Handle("GET", "/api/2.0/fs/files/{path...}", func(req Request) any {
-		path := req.Vars["path"]
-		data := req.Workspace.WorkspaceFilesExportFile(path)
-		if data == nil {
-			return Response{
-				StatusCode: 404,
-				Body: map[string]string{
-					"message": "file does not exist",
-				},
-			}
-		}
-		return data
-	})
+	filesapi.Register(server)
 
 	// Sandbox lifecycle APIs share state across requests and command invocations.
 	server.Handle("POST", "/api/2.0/sandboxes", func(req Request) any {
@@ -683,7 +592,7 @@ func AddDefaultHandlers(server *Server) {
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/list", func(req Request) any {
-		return req.Workspace.JobsList()
+		return req.Workspace.JobsList(req)
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/run-now", func(req Request) any {
@@ -700,6 +609,18 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(req Request) any {
 		return req.Workspace.JobsCancelRun(req)
+	})
+
+	server.Handle("POST", "/api/2.2/jobs/runs/cancel-all", func(req Request) any {
+		return req.Workspace.JobsCancelAllRuns(req)
+	})
+
+	server.Handle("GET", "/api/2.0/policies/jobs/get-compliance", func(req Request) any {
+		return req.Workspace.JobsGetPolicyCompliance(req)
+	})
+
+	server.Handle("GET", "/api/2.0/policies/jobs/list-compliance", func(req Request) any {
+		return req.Workspace.JobsListPolicyCompliance(req)
 	})
 
 	server.Handle("POST", "/api/2.2/jobs/runs/delete", func(req Request) any {
@@ -822,6 +743,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.PipelineGet(req.Vars["pipeline_id"])
 	})
 
+	server.Handle("GET", "/api/2.0/pipelines", func(req Request) any {
+		return req.Workspace.PipelineList(req)
+	})
+
 	server.Handle("POST", "/api/2.0/pipelines", func(req Request) any {
 		return req.Workspace.PipelineCreate(req)
 	})
@@ -848,6 +773,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/stop", func(req Request) any {
 		return req.Workspace.PipelineStop(req.Vars["pipeline_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/environment/apply", func(req Request) any {
+		return req.Workspace.PipelineApplyEnvironment(req.Vars["pipeline_id"])
 	})
 
 	// Quality monitors:
@@ -1324,7 +1253,7 @@ func AddDefaultHandlers(server *Server) {
 	// SQL Warehouses:
 
 	server.Handle("GET", "/api/2.0/sql/warehouses/{warehouse_id}", func(req Request) any {
-		return MapGet(req.Workspace, req.Workspace.SqlWarehouses, req.Vars["warehouse_id"])
+		return req.Workspace.SqlWarehousesGet(req, req.Vars["warehouse_id"])
 	})
 
 	server.Handle("GET", "/api/2.0/sql/warehouses", func(req Request) any {
@@ -1349,6 +1278,14 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("DELETE", "/api/2.0/sql/warehouses/{warehouse_id}", func(req Request) any {
 		return MapDelete(req.Workspace, req.Workspace.SqlWarehouses, req.Vars["warehouse_id"])
+	})
+
+	server.Handle("POST", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
+		return req.Workspace.DefaultWarehouseOverridesCreate(req)
+	})
+
+	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
+		return req.Workspace.DefaultWarehouseOverridesList(req)
 	})
 
 	// SQL Statement Execution lifecycle. Tests program these by registering

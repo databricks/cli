@@ -50,6 +50,8 @@ type Screen struct {
 	// Write.
 	held   []byte
 	closed bool
+	// boundary is the generation at the last frame boundary, see markBoundary.
+	boundary uint64
 
 	// insert, autoWrap and wrapPending mirror the x/vt state that insert mode
 	// needs, see modeChanged and openCells.
@@ -71,6 +73,10 @@ type Screen struct {
 	// lfMapping makes a line feed outside a control string reach the emulator as
 	// CR LF, see WithLFMapping.
 	lfMapping bool
+	// scratch is the emulator Preview projects the held run on. It is built on
+	// first use and reused, so a preview costs a copy of the grid, not an
+	// emulator.
+	scratch *vt.Emulator
 }
 
 // ScreenOption configures a Screen in NewScreen.
@@ -211,10 +217,22 @@ func (s *Screen) Write(p []byte) (int, error) {
 	}
 	s.writeLocked(p)
 	s.gen++
+	s.markBoundary()
 	// Queued under the lock, so Close cannot close done between the change and
 	// its notification, which would drop the notification.
 	s.notify()
 	return len(p), nil
+}
+
+// markBoundary makes the current generation a frame boundary when the stream ends
+// outside every escape sequence, control string and UTF-8 sequence. A held run is
+// complete text there, so it is a whole frame. It stays held: committing it here
+// would split a grapheme that the program's next write completes. The caller holds
+// s.mu.
+func (s *Screen) markBoundary() {
+	if len(s.esc) == 0 && s.tok.state == ansi.NormalState && completeUTF8Len(s.held) == len(s.held) {
+		s.boundary = s.gen
+	}
 }
 
 // escState is the escape decoder's state between writes. ansi.DecodeSequence
@@ -534,6 +552,7 @@ func (s *Screen) flushLocked() bool {
 		return false
 	}
 	s.gen++
+	s.markBoundary()
 	return true
 }
 
@@ -855,6 +874,7 @@ func (s *Screen) Resize(cols, rows int) {
 	s.emu.Resize(cols, rows)
 	s.cols, s.rows = cols, rows
 	s.gen++
+	s.markBoundary()
 	s.notify()
 	s.mu.Unlock()
 }
@@ -873,6 +893,17 @@ func (s *Screen) Generation() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.gen
+}
+
+// Boundary returns the generation at the last frame boundary: the state after the
+// last change that left the stream outside every escape sequence, control string and
+// UTF-8 sequence. A boundary can hold text that is not committed, so a reader that
+// shows a boundary commits it on a copy (see pipeterm.Session.BoundaryFrame). The
+// screen is at a boundary now when Generation equals Boundary.
+func (s *Screen) Boundary() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.boundary
 }
 
 // Progress returns the generation and the pending flag that Observe returns,
@@ -970,14 +1001,23 @@ func (s *Screen) snapshot(withScrollback bool) *Snapshot {
 
 // snapshotLocked is snapshot for a caller that holds s.mu.
 func (s *Screen) snapshotLocked(withScrollback bool) *Snapshot {
-	emu := s.emu
+	snap := s.gridSnapshot(s.emu)
+	snap.Generation = s.gen
+	snap.CursorVisible = !s.emu.CursorHidden()
+	snap.AltScreen = s.emu.IsAltScreen()
+	if withScrollback {
+		snap.Scrollback = scrollbackOf(s.emu)
+	}
+	return snap
+}
+
+// gridSnapshot copies the visible grid and cursor of emu, which has the screen's
+// size. The caller sets the generation and the mode flags.
+func (s *Screen) gridSnapshot(emu *vt.Emulator) *Snapshot {
 	snap := &Snapshot{
-		Generation:    s.gen,
-		Cols:          s.cols,
-		Rows:          s.rows,
-		Cells:         make([][]Cell, s.rows),
-		CursorVisible: !emu.CursorHidden(),
-		AltScreen:     emu.IsAltScreen(),
+		Cols:  s.cols,
+		Rows:  s.rows,
+		Cells: make([][]Cell, s.rows),
 	}
 	for y := range s.rows {
 		snap.Cells[y] = make([]Cell, s.cols)
@@ -987,14 +1027,117 @@ func (s *Screen) snapshotLocked(withScrollback bool) *Snapshot {
 	}
 	pos := emu.CursorPosition()
 	snap.Cursor = Position{Col: pos.X, Row: pos.Y}
+	return snap
+}
+
+// scrollbackOf copies the scrollback of emu, oldest line first.
+func scrollbackOf(emu *vt.Emulator) [][]Cell {
+	sb := emu.Scrollback()
+	if sb == nil {
+		return nil
+	}
+	var lines [][]Cell
+	for _, line := range sb.Lines() {
+		lines = append(lines, convertLine(line))
+	}
+	return lines
+}
+
+// Preview returns the screen as a commit of its held run would show it, and
+// whether the screen is at a frame boundary, read under the same lock. The run
+// is drawn on a copy, so the live screen keeps holding it: committing it here
+// would split a grapheme that the program's next write completes, such as a
+// base and the variation selector that follows it. The copy is taken as Flush
+// would commit it, with the same insert and wrap rules, so a reader sees one
+// result whichever it asks for.
+//
+// Preview changes nothing: it does not commit, notify subscribers, write the raw
+// log or the replies, or move the generation, which the snapshot reports as the
+// live generation. The held run is drawn with the default pen and the default
+// character set, since x/vt exposes neither to the screen; it commits with the
+// live ones. A held character in DEC line drawing (ESC ( 0) therefore shows as
+// its ASCII letter until it commits; nothing the CLI draws uses line drawing.
+// Scrolling inside a scroll region is not mirrored, so a run held at the bottom
+// of a region shows as if it had the whole screen.
+func (s *Screen) Preview(withScrollback bool) (*Snapshot, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	atBoundary := s.gen == s.boundary
+	if s.pendingLocked() {
+		return s.projectLocked(withScrollback), atBoundary
+	}
+	return s.snapshotLocked(withScrollback), atBoundary
+}
+
+// projectLocked is Preview for a run that is pending. The run goes through
+// commitCluster, the code Flush uses, on a Screen value that has no goroutines
+// and shares the emulator only for the duration of the call. The caller holds s.mu.
+func (s *Screen) projectLocked(withScrollback bool) *Snapshot {
+	emu := s.scratchLocked()
+	// The grid is copied onto a cleared screen, lead cells only. Setting a wide
+	// glyph's lead fills its placeholder cells, and setting a placeholder clears the
+	// lead it belongs to, so a placeholder copied after its lead would drop the glyph.
+	_, _ = emu.Write([]byte("\x1b[H\x1b[2J"))
+	for y := range s.rows {
+		for x := range s.cols {
+			if c := s.emu.CellAt(x, y); c != nil && c.Width != 0 {
+				emu.SetCell(x, y, c)
+			}
+		}
+	}
+	emu.ClearScrollback()
+	pos := s.emu.CursorPosition()
+	modes := ansi.ResetMode(ansi.ModeInsertReplace) + ansi.DECSET(ansi.ModeAutoWrap)
+	if s.insert {
+		modes += ansi.SetMode(ansi.ModeInsertReplace)
+	}
+	if !s.autoWrap {
+		modes += ansi.DECRST(ansi.ModeAutoWrap)
+	}
+	_, _ = emu.Write([]byte(modes + ansi.CursorPosition(pos.X+1, pos.Y+1)))
+
+	p := &Screen{
+		emu:         emu,
+		cols:        s.cols,
+		rows:        s.rows,
+		autoWrap:    s.autoWrap,
+		insert:      s.insert,
+		wrapPending: s.wrapPending,
+		repeatChar:  s.repeatChar,
+		held:        append([]byte(nil), s.held[:completeUTF8Len(s.held)]...),
+	}
+	p.flushHeld()
+
+	snap := p.gridSnapshot(emu)
+	snap.Generation = s.gen
+	snap.CursorVisible = !s.emu.CursorHidden()
+	snap.AltScreen = s.emu.IsAltScreen()
 	if withScrollback {
-		if sb := emu.Scrollback(); sb != nil {
-			for _, line := range sb.Lines() {
-				snap.Scrollback = append(snap.Scrollback, convertLine(line))
+		snap.Scrollback = scrollbackOf(s.emu)
+		// Scrolling on the alternate screen keeps no scrollback, so the projected
+		// lines count only when the live screen is the main one.
+		if !s.emu.IsAltScreen() {
+			snap.Scrollback = append(snap.Scrollback, scrollbackOf(emu)...)
+			// The live screen would evict the oldest rows to make room for the new ones.
+			if n := len(snap.Scrollback) - maxScrollback; n > 0 {
+				snap.Scrollback = snap.Scrollback[n:]
 			}
 		}
 	}
 	return snap
+}
+
+// scratchLocked returns the emulator projectLocked draws on, sized as the
+// screen and built on first use. The caller holds s.mu.
+func (s *Screen) scratchLocked() *vt.Emulator {
+	if s.scratch == nil || s.scratch.Width() != s.cols || s.scratch.Height() != s.rows {
+		if s.scratch != nil {
+			_ = s.scratch.Close()
+		}
+		s.scratch = vt.NewEmulator(s.cols, s.rows)
+		s.scratch.SetScrollbackSize(maxScrollback)
+	}
+	return s.scratch
 }
 
 // Close makes later Writes fail and writes out any held grapheme, so Snapshot
@@ -1018,12 +1161,17 @@ func (s *Screen) Close() error {
 		_, _ = s.emu.Write(s.held)
 		s.held = nil
 		s.gen++
+		s.markBoundary()
 		committed = true
 	}
 	// An escape sequence the program never finished changes nothing on the screen,
 	// so it is dropped with the rest of the stream.
 	s.esc = nil
 	s.closed = true
+	if s.scratch != nil {
+		_ = s.scratch.Close()
+		s.scratch = nil
+	}
 	if committed {
 		s.notify()
 	}

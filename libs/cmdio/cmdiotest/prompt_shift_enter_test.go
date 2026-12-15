@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,10 +18,10 @@ func TestPrompt_ShiftEnterSubmits(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tm := termtest.NewPrompt(t, cmdio.PromptOptions{Label: "Name"})
-			tm.WaitFor("Name")
+			tm := newPrompt(t, cmdio.PromptOptions{Label: "Name"})
+			tm.WaitForScreen("Name")
 			tm.Type("ab")
-			tm.WaitFor("ab")
+			tm.WaitForScreen("ab")
 			tm.Type(seq)
 			v, err := tm.Result()
 			require.NoError(t, err, "raw output: %q", tm.Raw())
@@ -32,12 +32,12 @@ func TestPrompt_ShiftEnterSubmits(t *testing.T) {
 
 func TestSelect_ShiftEnterSubmits(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSelectOrdered(t, []cmdio.Tuple{
+	tm := newSelectOrdered(t, []cmdio.Tuple{
 		{Name: "alpha", Id: "a"},
 		{Name: "beta", Id: "b"},
 	}, "Pick")
-	tm.WaitFor("alpha")
-	tm.Type(termtest.KeyDown)
+	tm.WaitForScreen("alpha")
+	tm.Type(termemu.KeyDown)
 	tm.Type("\x1b[13;2u")
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())

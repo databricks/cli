@@ -1,0 +1,16 @@
+
+=== The pipeline depends on the schema, not on the schema's grants
+
+>>> [CLI] bundle plan -o json
+json.plan.resources.pipelines.my_pipeline.depends_on[0].node = "resources.schemas.my_schema";
+json.plan.resources.pipelines.my_pipeline.depends_on[0].label = "${resources.schemas.my_schema.name}";
+json.plan.resources.schemas.my_schema.grants.depends_on[0].node = "resources.schemas.my_schema";
+json.plan.resources.schemas.my_schema.grants.depends_on[0].label = "${resources.schemas.my_schema.id}";
+
+=== Workaround: lifecycle.depends_on on the grants adds the edge
+
+>>> [CLI] bundle plan -o json
+json.depends_on[0].node = "resources.schemas.my_schema";
+json.depends_on[0].label = "${resources.schemas.my_schema.name}";
+json.depends_on[1].node = "resources.schemas.my_schema.grants";
+json.depends_on[1].label = "depends_on";

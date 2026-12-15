@@ -20,9 +20,14 @@ const HeartbeatIntervalMsVariable = "DATABRICKS_BUNDLE_DMS_HEARTBEAT_INTERVAL_MS
 
 // interval returns heartbeatInterval, or the override if it is set to a positive number.
 func interval(ctx context.Context) time.Duration {
-	ms, err := strconv.Atoi(env.Get(ctx, HeartbeatIntervalMsVariable))
+	return msOverride(ctx, HeartbeatIntervalMsVariable, heartbeatInterval)
+}
+
+// msOverride returns def, or the variable's value if it is set to a positive number of milliseconds.
+func msOverride(ctx context.Context, variable string, def time.Duration) time.Duration {
+	ms, err := strconv.Atoi(env.Get(ctx, variable))
 	if err != nil || ms <= 0 {
-		return heartbeatInterval
+		return def
 	}
 	return time.Duration(ms) * time.Millisecond
 }

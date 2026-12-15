@@ -1,0 +1,11 @@
+# Real hosts report account_id and workspace_id in host metadata; the
+# testserver's default handler reports only workspace_id.
+[[Server]]
+Pattern = "GET /.well-known/databricks-config"
+Response.Body = '''
+{
+  "oidc_endpoint": "localhost/oidc",
+  "account_id": "acc-123",
+  "workspace_id": "1001"
+}
+'''

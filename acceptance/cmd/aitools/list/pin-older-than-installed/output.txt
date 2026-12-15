@@ -116,3 +116,54 @@ Databricks skills and plugins:
   Skills (project): v0.5.0 (1 skill, up to date)
   Last updated: [DATE]
   Plugin (Codex CLI, project): v0.9.0
+
+=== In HOME, list --scope=project and version ignore the global state
+
+>>> [CLI] aitools list --output json
+{
+  "release": "0.9.0",
+  "skills": [
+    {
+      "name": "test-skill",
+      "latest_version": "1.0.0",
+      "experimental": false,
+      "installed": {
+        "global": "1.0.0"
+      }
+    }
+  ],
+  "summary": {
+    "global": {
+      "installed": 1,
+      "total": 1
+    },
+    "project": {
+      "installed": 0,
+      "total": 1
+    }
+  }
+}
+
+>>> [CLI] aitools list --scope=project --output json
+{
+  "release": "0.2.0",
+  "skills": [
+    {
+      "name": "test-skill",
+      "latest_version": "1.0.0",
+      "experimental": false,
+      "installed": {}
+    }
+  ],
+  "summary": {
+    "project": {
+      "installed": 0,
+      "total": 1
+    }
+  }
+}
+
+>>> [CLI] aitools version
+Databricks skills and plugins:
+  Skills (global): v0.9.0 (1 skill, up to date)
+  Last updated: [DATE]
