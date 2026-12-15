@@ -680,8 +680,19 @@ func TestPlanReasons(t *testing.T) {
 				offsetList(p, m)
 				m.Pagination.Limit = nil
 			},
-			list:    true,
-			classic: "sdk-go pages by startIndex, and cli.json gives no page size",
+			list: true,
+			classic: "sdk-go pages by startIndex, which the modular path pages like " +
+				"the classic SDK only for SCIM's startIndex and count",
+		},
+		{
+			name: "an offset list that isn't SCIM's",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				offsetList(p, m)
+				p.climod.Methods["widgets/v1.ListWidgets"].Pagination.Offset = "offset"
+			},
+			list: true,
+			classic: "sdk-go pages by offset, which the modular path pages like " +
+				"the classic SDK only for SCIM's startIndex and count",
 		},
 		{
 			name: "an offset that sdk-go doesn't hold in a pointer",

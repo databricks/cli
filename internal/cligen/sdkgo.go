@@ -590,9 +590,13 @@ func (p *modularPlanner) planList(
 	if cm.Pagination != nil {
 		list := &ListPlan{Iterator: cm.Pagination.Iterator, Item: cm.Pagination.Item}
 		if offset := cm.Pagination.Offset; offset != "" {
-			if pg.Limit == nil {
-				return nil, classicOnlyf(
-					"sdk-go pages by %s, and cli.json gives no page size", offset)
+			// sdkgo.SCIMFirstPage gives the first page of the classic SDK's SCIM List,
+			// which pages by a 1-based startIndex and a count, so another offset list
+			// stays on the classic SDK.
+			if offset != scimOffset || pg.Limit == nil || pg.Limit.Name != scimPageSize {
+				return nil, classicOnlyf("sdk-go pages by %s, "+
+					"which the modular path pages like the classic SDK only for SCIM's "+
+					"%s and %s", offset, scimOffset, scimPageSize)
 			}
 			var reason classicOnly
 			if list.StartIndex, reason = p.pageField(cm.Request, offset); reason != "" {
@@ -622,6 +626,13 @@ func (p *modularPlanner) planList(
 	return nil, "sdk-go's method has no iterator, " +
 		"and its response isn't one list of items"
 }
+
+// scimOffset and scimPageSize are the JSON names of the request fields that a SCIM list
+// pages by.
+const (
+	scimOffset   = "startIndex"
+	scimPageSize = "count"
+)
 
 // pageField returns the Go field of request field name of the request schema, which
 // sdkgo.SCIMFirstPage sets, or why it can't set it.
