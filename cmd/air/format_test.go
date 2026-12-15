@@ -304,7 +304,7 @@ func TestDisplayRunStatus(t *testing.T) {
 			{TaskKey: "other", State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}},
 		},
 	}))
-	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}))
+	assert.Equal(t, "PENDING", displayRunStatus(&jobs.Run{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}))
 	assert.Equal(t, "FAILED", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed},
 		Tasks: []jobs.RunTask{{State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}},
@@ -317,51 +317,155 @@ func TestDisplayRunStatus(t *testing.T) {
 			{TaskKey: "train", AttemptNumber: 1, AiRuntimeTask: &jobs.AiRuntimeTask{}, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateQueued}},
 		},
 	}
-	assert.Equal(t, "RUNNING", displayRunStatus(retried), "the generic Jobs projection remains unchanged")
-	assert.Equal(t, "PENDING", displayAirRunStatus(retried))
+	assert.Equal(t, "PENDING", displayRunStatus(retried))
 	retried.Tasks[1].State.LifeCycleState = jobs.RunLifeCycleStateRunning
-	assert.Equal(t, "RUNNING", displayAirRunStatus(retried))
+	assert.Equal(t, "RUNNING", displayRunStatus(retried))
 }
 
-func TestDisplayAirRunStatus(t *testing.T) {
-	assert.Equal(t, "PENDING", displayAirRunStatus(&jobs.Run{
+func TestDisplayRunStatusTaskStates(t *testing.T) {
+	assert.Equal(t, "PENDING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 	}))
-	assert.Equal(t, "PENDING", displayAirRunStatus(&jobs.Run{
+	assert.Equal(t, "PENDING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "train", AiRuntimeTask: &jobs.AiRuntimeTask{}}},
 	}))
-	assert.Equal(t, "PENDING", displayAirRunStatus(&jobs.Run{
+	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "train", State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
-	}), "a task without AIR metadata has not established that the accelerator workload started")
-	assert.Equal(t, "RUNNING", displayAirRunStatus(&jobs.Run{
+	}), "a task without metadata retains its running state")
+	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "notebook", NotebookTask: &jobs.NotebookTask{}, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
 	}), "a conclusively non-AIR task keeps its Jobs status")
-	assert.Equal(t, "PENDING", displayAirRunStatus(&jobs.Run{
+	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "legacy", GenAiComputeTask: &jobs.GenAiComputeTask{}, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
-	}), "an incomplete legacy AIR task remains uncertain")
-	assert.Equal(t, "PENDING", displayAirRunStatus(&jobs.Run{
+	}), "a legacy task retains its running state")
+	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "sweep", ForEachTask: &jobs.RunForEachTask{Task: jobs.Task{TaskKey: "train"}}, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
-	}), "an incomplete foreach task remains uncertain")
-	assert.Equal(t, "PENDING", displayAirRunStatus(&jobs.Run{
+	}), "a foreach task retains its running state")
+	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "train", AiRuntimeTask: &jobs.AiRuntimeTask{}, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateInternalError}}},
-	}), "an internal Jobs error does not establish that the accelerator workload started")
-	assert.Equal(t, "RUNNING", displayAirRunStatus(&jobs.Run{
+	}), "a task error must not invent a wait while the parent settles")
+	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "train", AiRuntimeTask: &jobs.AiRuntimeTask{}, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
 	}))
-	assert.Equal(t, "RUNNING", displayAirRunStatus(&jobs.Run{
+	assert.Equal(t, "RUNNING", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning},
 		Tasks: []jobs.RunTask{{TaskKey: "train", AiRuntimeTask: &jobs.AiRuntimeTask{}, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated}}},
 	}), "a completed task remains started while the parent terminal result catches up")
-	assert.Equal(t, "FAILED", displayAirRunStatus(&jobs.Run{
+	assert.Equal(t, "FAILED", displayRunStatus(&jobs.Run{
 		State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated, ResultState: jobs.RunResultStateFailed},
 	}))
+}
+
+func TestRunStatusConsistency(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		snapshot string
+		want     string
+	}{
+		{
+			name:     "task absent",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"}}`,
+			want:     "PENDING",
+		},
+		{
+			name:     "task state absent",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","ai_runtime_task":{}}]}`,
+			want:     "PENDING",
+		},
+		{
+			name:     "running task without metadata",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","state":{"life_cycle_state":"RUNNING"}}]}`,
+			want:     "RUNNING",
+		},
+		{
+			name:     "running legacy task",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","state":{"life_cycle_state":"RUNNING"},"gen_ai_compute_task":{"yaml_parameters":"command: echo hello"}}]}`,
+			want:     "RUNNING",
+		},
+		{
+			name:     "queued retry",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","attempt_number":0,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"},"ai_runtime_task":{}},{"task_key":"train","attempt_number":1,"state":{"life_cycle_state":"QUEUED"},"ai_runtime_task":{}}]}`,
+			want:     "PENDING",
+		},
+		{
+			name:     "shuffled queued retry with another task",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","attempt_number":1,"state":{"life_cycle_state":"QUEUED"},"ai_runtime_task":{}},{"task_key":"train","attempt_number":0,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"},"ai_runtime_task":{}},{"task_key":"prep","state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"notebook_task":{}}]}`,
+			want:     "PENDING",
+		},
+		{
+			name:     "shuffled successful retry with another task",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","attempt_number":1,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"ai_runtime_task":{}},{"task_key":"train","attempt_number":0,"state":{"life_cycle_state":"TERMINATED","result_state":"FAILED"},"ai_runtime_task":{}},{"task_key":"prep","state":{"life_cycle_state":"RUNNING"},"notebook_task":{}}]}`,
+			want:     "SUCCESS",
+		},
+		{
+			name:     "shuffled running retry",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","attempt_number":1,"state":{"life_cycle_state":"RUNNING"},"ai_runtime_task":{}},{"task_key":"train","attempt_number":0,"state":{"life_cycle_state":"QUEUED"},"ai_runtime_task":{}}]}`,
+			want:     "RUNNING",
+		},
+		{
+			name:     "task internal error before parent settles",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","state":{"life_cycle_state":"INTERNAL_ERROR"},"ai_runtime_task":{}}]}`,
+			want:     "RUNNING",
+		},
+		{
+			name:     "task skipped before parent settles",
+			snapshot: `{"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","state":{"life_cycle_state":"SKIPPED"},"ai_runtime_task":{}}]}`,
+			want:     "RUNNING",
+		},
+		{
+			name:     "parent terminal result wins",
+			snapshot: `{"state":{"life_cycle_state":"TERMINATED","result_state":"CANCELED"},"tasks":[{"task_key":"train","state":{"life_cycle_state":"QUEUED"},"ai_runtime_task":{}}]}`,
+			want:     "CANCELED",
+		},
+		{
+			name:     "parent terminating",
+			snapshot: `{"state":{"life_cycle_state":"TERMINATING"}}`,
+			want:     "TERMINATING",
+		},
+		{
+			name:     "parent queued",
+			snapshot: `{"state":{"life_cycle_state":"QUEUED"}}`,
+			want:     "QUEUED",
+		},
+		{
+			name:     "parent blocked",
+			snapshot: `{"state":{"life_cycle_state":"BLOCKED"}}`,
+			want:     "BLOCKED",
+		},
+		{
+			name:     "parent waiting to retry",
+			snapshot: `{"state":{"life_cycle_state":"WAITING_FOR_RETRY"}}`,
+			want:     "WAITING_FOR_RETRY",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var run jobs.Run
+			require.NoError(t, json.Unmarshal([]byte(tt.snapshot), &run))
+			selected, get, err := taskView(&run, "")
+			require.NoError(t, err)
+			entries := buildTaskEntries(&run, "https://workspace.test", 1)
+			require.Len(t, entries, 1)
+			watch := (logRequest{useAirTaskStatus: true}).projectRunStatus(t.Context(), &run)
+
+			assert.Equal(t, tt.want, get.Status, "get")
+			assert.Equal(t, tt.want, entries[0].entry.row.Status, "list")
+			assert.Equal(t, tt.want, watch.displayState(), "watch")
+			detailed := tt.want
+			if detailed == "PENDING" {
+				detailed = waitingForWorkloadStatus
+			}
+			assert.Equal(t, detailed, detailedDisplayRunStatus(selected, ""), "get text")
+			assert.Equal(t, string(run.State.LifeCycleState), watch.lifeCycleState, "stream lifecycle remains run-level")
+			assert.Equal(t, string(run.State.ResultState), watch.resultState, "stream result remains run-level")
+		})
+	}
 }
 
 func TestDetailedDisplayRunStatus(t *testing.T) {

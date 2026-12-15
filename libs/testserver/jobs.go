@@ -724,7 +724,6 @@ func (s *FakeWorkspace) JobsSubmit(req Request) Response {
 			TaskKey:          t.TaskKey,
 			AiRuntimeTask:    t.AiRuntimeTask,
 			GenAiComputeTask: t.GenAiComputeTask,
-			MaxRetries:       t.MaxRetries,
 			State: &jobs.RunState{
 				LifeCycleState: lifeCycleState,
 			},
@@ -1138,7 +1137,6 @@ func terminateRun(run *jobs.Run) {
 				LifeCycleState: jobs.RunLifeCycleStateTerminated,
 				ResultState:    jobs.RunResultStateSuccess,
 			}
-			run.Tasks[i].Status = &jobs.RunStatus{State: jobs.RunLifecycleStateV2StateTerminated}
 		}
 	}
 

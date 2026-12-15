@@ -34,57 +34,6 @@ func isAirTask(t *jobs.RunTask) bool {
 	return ai != nil || (genAI != nil && genAI.TrainingScriptPath != "")
 }
 
-// isKnownNonAirTask reports whether the response identifies a task type that
-// cannot run an AIR workload. A task with no specification may be an AIR task
-// whose metadata has not propagated yet.
-func isKnownNonAirTask(t *jobs.RunTask) bool {
-	if t.ForEachTask != nil {
-		return isKnownNonAirTaskDefinition(&t.ForEachTask.Task)
-	}
-	return t.AiFunctionTask != nil ||
-		t.AlertTask != nil ||
-		t.CleanRoomsNotebookTask != nil ||
-		t.ConditionTask != nil ||
-		t.DashboardTask != nil ||
-		t.DbtCloudTask != nil ||
-		t.DbtPlatformTask != nil ||
-		t.DbtTask != nil ||
-		t.NotebookTask != nil ||
-		t.PipelineTask != nil ||
-		t.PowerBiTask != nil ||
-		t.PythonOperatorTask != nil ||
-		t.PythonWheelTask != nil ||
-		t.RunJobTask != nil ||
-		t.SparkJarTask != nil ||
-		t.SparkPythonTask != nil ||
-		t.SparkSubmitTask != nil ||
-		t.SqlTask != nil
-}
-
-func isKnownNonAirTaskDefinition(t *jobs.Task) bool {
-	if t.ForEachTask != nil {
-		return isKnownNonAirTaskDefinition(&t.ForEachTask.Task)
-	}
-	return t.AiFunctionTask != nil ||
-		t.AlertTask != nil ||
-		t.CleanRoomsNotebookTask != nil ||
-		t.ConditionTask != nil ||
-		t.DashboardTask != nil ||
-		t.DbtCloudTask != nil ||
-		t.DbtPlatformTask != nil ||
-		t.DbtTask != nil ||
-		t.NotebookTask != nil ||
-		t.PipelineTask != nil ||
-		t.PowerBiTask != nil ||
-		t.PythonOperatorTask != nil ||
-		t.PythonWheelTask != nil ||
-		t.RunJobTask != nil ||
-		t.SparkJarTask != nil ||
-		t.SparkPythonTask != nil ||
-		t.SparkSubmitTask != nil ||
-		t.SqlTask != nil
-}
-
 // airTaskKeys returns the task keys of the run's AI runtime tasks in task
 // order, each once: a retried task appears in r.Tasks once per attempt. It is
 // the one scan for AI runtime tasks; everything after it reads a run narrowed
@@ -125,7 +74,7 @@ func taskRun(r *jobs.Run, key string) *jobs.Run {
 		}
 	}
 	if others {
-		latest := &narrowed.Tasks[len(narrowed.Tasks)-1]
+		latest := latestTaskAttempt(&narrowed)
 		if state := taskState(r, latest); state != r.State {
 			narrowed.State = state
 			narrowed.Status = latest.Status
@@ -200,13 +149,7 @@ func latestTaskAttempt(r *jobs.Run) *jobs.RunTask {
 	if lead == nil {
 		return nil
 	}
-	latest := lead
-	for i := 1; i < len(r.Tasks); i++ {
-		if r.Tasks[i].TaskKey == lead.TaskKey {
-			latest = &r.Tasks[i]
-		}
-	}
-	return latest
+	return latestTaskAttempts(r)[lead.TaskKey]
 }
 
 // firstTask returns the run's lead task (see leadTask), unwrapping a foreach

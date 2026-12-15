@@ -218,7 +218,7 @@ func TestRunWatchJSONUsesAirTaskStatus(t *testing.T) {
 		case 1:
 			return `{"run_id":777,"state":{"life_cycle_state":"PENDING"}}`
 		case 2:
-			return `{"run_id":777,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","run_id":778,"state":{"life_cycle_state":"RUNNING"}}]}`
+			return `{"run_id":777,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","run_id":778}]}`
 		case 3:
 			return `{"run_id":777,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"task_key":"train","run_id":778,"state":{"life_cycle_state":"QUEUED"},"ai_runtime_task":{"experiment":"exp"}}]}`
 		case 4:
