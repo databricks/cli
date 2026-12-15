@@ -306,10 +306,11 @@ type FakeWorkspace struct {
 	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
 	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
 
-	// MarketplaceInstallations holds the caller's installations of marketplace listings, keyed by ID.
+	// MarketplaceInstallations holds the workspace's installations of marketplace listings,
+	// which every identity in the workspace lists, keyed by ID.
 	MarketplaceInstallations map[string]marketplace.InstallationDetail
-	// MarketplacePersonalizationRequests holds the caller's personalization requests for
-	// marketplace listings, keyed by ID.
+	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
+	// marketplace listings, keyed by ID. A consumer sees only its own.
 	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
