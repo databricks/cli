@@ -1,11 +1,13 @@
 
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions 400 0 2 INVALID_PARAMETER_VALUE
+
 === Version creation fails, but file-backed deployment still succeeds
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
-Warn: Could not enable deployment history for this deploy: failed to create deployment version: Internal error
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created-[UNIQUE_NAME]/default/files...
+Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
 Created jobs.foo
-Files: 1 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan -o json
@@ -22,13 +24,13 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
->>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state/resources.deployment.json
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created-[UNIQUE_NAME]/default/state/resources.deployment.json
 {
   "object_type": "BUNDLE_DEPLOYMENT"
 }
 
 >>> print_requests.py --dms //api/2.0/bundle --get --oneline
-{"method": "POST", "path": "/api/2.0/bundle/deployments", "body": {"display_name": "dms-version-never-created", "initial_parent_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/state", "target_name": "default", "workspace_info": {"file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files", "root_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default"}}}
+{"method": "POST", "path": "/api/2.0/bundle/deployments", "body": {"display_name": "dms-version-never-created-[UNIQUE_NAME]", "initial_parent_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created-[UNIQUE_NAME]/default/state", "target_name": "default", "workspace_info": {"file_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created-[UNIQUE_NAME]/default/files", "root_path": "/Workspace/Users/[USERNAME]/.bundle/dms-version-never-created-[UNIQUE_NAME]/default"}}}
 {"method": "POST", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions", "q": {"version_id": "1"}, "body": {"cli_version": "[CLI_VERSION]", "operations": [{"action_type": "OPERATION_ACTION_TYPE_CREATE", "resource_key": "jobs.foo"}], "version_type": "VERSION_TYPE_DEPLOY"}}
 {"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
 {"method": "GET", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]"}
@@ -41,8 +43,8 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> update_file.py databricks.yml name: foo name: renamed
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created/default/files...
-Warn: Could not enable deployment history for this deploy: failed to create deployment version: Internal error
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-version-never-created-[UNIQUE_NAME]/default/files...
+Warn: Could not enable deployment history for this deploy: failed to create deployment version: Fault injected by test.
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted
 Resources: 0 created, 1 changed, 0 deleted, 0 unchanged

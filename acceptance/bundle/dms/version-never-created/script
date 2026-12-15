@@ -1,10 +1,18 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+state_node="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-version-never-created-${UNIQUE_NAME}/default/state/resources.deployment.json"
+
+# Both deploys' versions fail, so CreateDeployment's record never gets a version - only
+# its workspace node identifies it. The second deploy resolves the ID from that node and
+# has to cope with a deployment that has no version yet.
+trace fault.py "POST /api/2.0/bundle/deployments/*/versions" 400 0 2 INVALID_PARAMETER_VALUE
+
 title "Version creation fails, but file-backed deployment still succeeds"
 trace $CLI bundle deploy
 dms_plan
-trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-version-never-created/default/state/resources.deployment.json" | jq '{object_type}'
+trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "$state_node" | jq '{object_type}'
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
 
-deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-version-never-created/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "$state_node" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 
