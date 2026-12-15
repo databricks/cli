@@ -152,9 +152,10 @@ func (p *modularPlanner) planPathParam(
 // pathParamInJSON returns why the command stays classic-only when sdk-go renames path
 // parameter fp to path, such as name to name_arg, and the message that --json decodes,
 // jsonSchema, still has a field with the old name that the classic schema classicKey
-// lacks, or "". sdk-go would send that field, as a rename for example, while the classic
-// --json drops it. A field that is fp's own, as for policy.policy_id, is the one that
-// the positional argument sets, as planPathParam says.
+// lacks, or "". sdk-go would send that second field, as a rename for example, which the
+// classic command never sends. A field that is fp's own, as for policy.policy_id, passes:
+// it holds the path's value and the body's, so no plan can send the classic body, and the
+// positional argument wins in both, as planPathParam says.
 func (p *modularPlanner) pathParamInJSON(
 	fp FieldPlan, path, jsonSchema, classicKey string,
 ) classicOnly {
