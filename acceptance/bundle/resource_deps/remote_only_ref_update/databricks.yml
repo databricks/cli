@@ -1,0 +1,45 @@
+bundle:
+  name: remote-only-ref-update
+
+resources:
+  jobs:
+    other:
+      name: other-job
+      description: first
+
+    # creator_user_name is set by the backend and stays the same when other is updated.
+    unchanged_ref:
+      name: unchanged-ref
+      description: created by ${resources.jobs.other.creator_user_name}
+
+    # updated_at is set by the backend and changes on every update of the schema.
+    changed_ref:
+      name: changed-ref
+      description: schema updated at ${resources.schemas.referent.updated_at}
+
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test
+
+  job_runs:
+    # job_parameters recreate the run: the made-up change must not run the job again.
+    params_ref:
+      job_id: ${resources.jobs.my_job.id}
+      job_parameters:
+        p: ${resources.jobs.other.creator_user_name}
+
+  schemas:
+    referent:
+      catalog_name: main
+      name: referent
+      comment: first
+
+  pipelines:
+    # storage is immutable: the made-up change plans a recreate, and the real name change
+    # left over is an update.
+    recreate_to_update:
+      name: pipeline-first
+      storage: /tmp/${resources.jobs.other.creator_user_name}

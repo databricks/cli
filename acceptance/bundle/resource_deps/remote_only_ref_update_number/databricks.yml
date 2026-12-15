@@ -1,0 +1,13 @@
+bundle:
+  name: remote-only-ref-update-number
+
+resources:
+  jobs:
+    other:
+      name: other-job
+      description: first
+
+    # created_time is set by the backend and stays the same when other is updated.
+    number_ref:
+      name: number-ref
+      timeout_seconds: ${resources.jobs.other.created_time}
