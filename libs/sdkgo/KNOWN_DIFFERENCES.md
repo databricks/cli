@@ -9,7 +9,7 @@ A generated command that runs on the modular Go SDK (`github.com/databricks/sdk-
 - A PR that removes a difference deletes its row and the `# KD-<n>` line of its case: the tables keep no fixed differences.
 - The case of a difference keeps its `out.<name>.legacy.txt` / `out.<name>.modular.txt` pair while the difference is Open or Accepted, and gets a shared `output.txt` once a PR removes it.
 
-Next ID: KD-31.
+Next ID: KD-34.
 
 ## Open
 
