@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -252,8 +253,33 @@ func (w *FilesClient) downloadOver(ctx context.Context, absPath, localPath strin
 		return err
 	}
 	// On Windows, the rename replaces an existing file too (MoveFileEx with
-	// MOVEFILE_REPLACE_EXISTING), unless another process has it open.
-	return os.Rename(temp, target)
+	// MOVEFILE_REPLACE_EXISTING), unless another process has it open without
+	// delete sharing. The file is then written in place, as LocalClient.Write
+	// does, from the complete temp file.
+	err = os.Rename(temp, target)
+	if err != nil && renameBlocked(err) {
+		return copyInPlace(temp, target)
+	}
+	return err
+}
+
+// copyInPlace writes the contents of temp over the existing file at target,
+// which keeps its identity: a failure can leave it with partial contents.
+func copyInPlace(temp, target string) error {
+	src, err := os.Open(temp)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dst, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		return err
+	}
+	return dst.Close()
 }
 
 // downloadToTemp downloads absPath into the empty temp file.
