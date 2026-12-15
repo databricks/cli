@@ -145,6 +145,22 @@ func TestJsonLoaderTrailingContentLocation(t *testing.T) {
 			input:    `{"a": 1} {"b": 2}`,
 			location: "(inline):1:10",
 		},
+		{
+			input:    `1}`,
+			location: "(inline):1:2",
+		},
+		{
+			input:    `"x"]`,
+			location: "(inline):1:4",
+		},
+		{
+			input:    `{"a": 1},`,
+			location: "(inline):1:9",
+		},
+		{
+			input:    `[1]:`,
+			location: "(inline):1:4",
+		},
 	} {
 		_, err := LoadJSON([]byte(tc.input), "(inline)")
 		assert.EqualError(t, err, "error decoding JSON at "+tc.location+": unexpected additional content", tc.input)
