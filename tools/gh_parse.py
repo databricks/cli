@@ -58,30 +58,28 @@ class KnownFailuresConfig:
         self.rules = rules
 
     def matches(self, package_name, test_name):
+        # Prefer a direct match across all rules so an earlier ancestor-only
+        # rule cannot shadow a later direct one.
+        ancestor = None
         for rule in self.rules:
             match = rule.matches(package_name, test_name)
-            if match:
-                return match
-        return None
+            if match == "direct":
+                return "direct"
+            if match == "ancestor" and ancestor is None:
+                ancestor = "ancestor"
+        return ancestor
 
 
 class KnownFailuresRule:
-    def __init__(self, package_pattern, test_pattern, package_prefix, test_prefix, original_line):
+    def __init__(self, package_pattern, test_pattern, package_prefix, test_prefix):
         self.package_pattern = package_pattern
         self.test_pattern = test_pattern
         self.package_prefix = package_prefix
         self.test_prefix = test_prefix
-        self.original_line = original_line
 
     def matches(self, package_name, test_name):
-        """Return (original_line, ancestor_only) for a match, None otherwise.
-
-        ancestor_only marks an ancestor match: test_name is a parent of the
-        rule's test (e.g. TestAccept for a rule listing TestAccept/Deploy).
-        The caller may only remap such a test's FAIL: the parent's failure is
-        expected when the known-failing subtest fails, but its PASS or SKIP
-        means the subtest never ran, so nothing recovered.
-        """
+        """Return "direct" for a match on the test itself, "ancestor" if test_name
+        is a parent of the rule's test, None otherwise."""
         # Check package pattern
         if self.package_prefix:
             package_match = self._matches_path_prefix(package_name, self.package_pattern)
@@ -92,21 +90,17 @@ class KnownFailuresRule:
             return None
 
         # Direct match: the test itself, or a descendant of a prefix rule.
-        # This is what the Go testrunner's matchSegments does.
         if self.test_prefix:
             direct = self._matches_path_prefix(test_name, self.test_pattern)
         else:
             direct = test_name == self.test_pattern
         if direct:
-            return self.original_line, False
+            return "direct"
 
-        # Ancestor match: the mirror direction. The Go testrunner does not do
-        # this in its pattern matching; it allows a failing parent through a
-        # separate failed-subtest check instead, and never inspects passing or
-        # skipped tests. The report needs it so a parent's FAIL is not
-        # counted as unexpected.
+        # A parent of a listed test fails when that test fails, so only its
+        # FAIL is known; its PASS or SKIP says nothing about the listed test.
         if self._matches_path_prefix(self.test_pattern, test_name):
-            return self.original_line, True
+            return "ancestor"
 
         return None
 
@@ -117,7 +111,7 @@ class KnownFailuresRule:
         Matches if pattern is empty (wildcard), s equals pattern exactly,
         or s starts with pattern followed by a "/".
 
-        >>> rule = KnownFailuresRule("", "", False, False, "")
+        >>> rule = KnownFailuresRule("", "", False, False)
         >>> rule._matches_path_prefix("bundle", "")
         True
 
@@ -166,7 +160,7 @@ def parse_known_failures(content):
         package_pattern, package_prefix = _parse_pattern(package_pattern)
         test_pattern, test_prefix = _parse_pattern(test_pattern)
 
-        rule = KnownFailuresRule(package_pattern, test_pattern, package_prefix, test_prefix, line)
+        rule = KnownFailuresRule(package_pattern, test_pattern, package_prefix, test_prefix)
         rules.append(rule)
 
     return KnownFailuresConfig(rules)
@@ -200,95 +194,95 @@ def _parse_pattern(pattern):
 
 def _test_parse_known_failures():
     """Test cases from Go testrunner/main_test.go as table tests."""
-    # Table of test cases: (input, package_name, testcase, expected_match)
+    # Table of test cases: (input, package_name, testcase, expected) where
+    # expected is "direct", "ancestor" or None. Rows where the Go testrunner
+    # does not match a parent of the listed test expect "ancestor" here; the
+    # parent's cascading failure is handled separately (see TestCheckFailures).
     test_cases = [
         # Exact matches
-        ("bundle TestDeploy", "bundle", "TestDeploy", True),
-        ("bundle TestDeploy", "libs", "TestDeploy", False),
-        ("bundle TestDeploy", "bundle", "TestSomethingElse", False),
+        ("bundle TestDeploy", "bundle", "TestDeploy", "direct"),
+        ("bundle TestDeploy", "libs", "TestDeploy", None),
+        ("bundle TestDeploy", "bundle", "TestSomethingElse", None),
         # Package prefix matches
-        ("libs/ TestSomething", "libs/auth", "TestSomething", True),
-        ("libs/ TestSomething", "libs", "TestSomething", True),
-        ("libs/ TestSomething", "libsother", "TestSomething", False),
+        ("libs/ TestSomething", "libs/auth", "TestSomething", "direct"),
+        ("libs/ TestSomething", "libs", "TestSomething", "direct"),
+        ("libs/ TestSomething", "libsother", "TestSomething", None),
         # Test prefix matches
-        ("bundle TestAccept/", "bundle", "TestAcceptDeploy", False),
-        ("bundle TestAccept/", "bundle", "TestAccept", True),
-        ("bundle TestAccept/", "bundle", "TestAccept/Deploy", True),
+        ("bundle TestAccept/", "bundle", "TestAcceptDeploy", None),
+        ("bundle TestAccept/", "bundle", "TestAccept", "direct"),
+        ("bundle TestAccept/", "bundle", "TestAccept/Deploy", "direct"),
         # Wildcard matches
-        ("* *", "any/package", "AnyTest", True),
-        ("* TestAccept/", "any/package", "TestAcceptDeploy", False),
-        ("* TestAccept/", "any/package", "TestAccept/Deploy", True),
-        ("libs/ *", "libs/auth", "AnyTest", True),
+        ("* *", "any/package", "AnyTest", "direct"),
+        ("* TestAccept/", "any/package", "TestAcceptDeploy", None),
+        ("* TestAccept/", "any/package", "TestAccept/Deploy", "direct"),
+        ("libs/ *", "libs/auth", "AnyTest", "direct"),
         # Path prefix edge cases
-        ("TestAccept/ TestAccept/", "TestAccept", "TestAccept", True),
-        ("TestAccept/ TestAccept/", "TestAccept/bundle", "TestAccept/deploy", True),
-        ("TestAccept/ TestAccept/", "TestAcceptSomething", "TestAcceptSomething", False),
+        ("TestAccept/ TestAccept/", "TestAccept", "TestAccept", "direct"),
+        ("TestAccept/ TestAccept/", "TestAccept/bundle", "TestAccept/deploy", "direct"),
+        ("TestAccept/ TestAccept/", "TestAcceptSomething", "TestAcceptSomething", None),
         # Empty values cases
-        ("* TestDeploy", "", "TestDeploy", True),
-        ("bundle *", "bundle", "", True),
-        # Subtest failure results in parent test failure as well
+        ("* TestDeploy", "", "TestDeploy", "direct"),
+        ("bundle *", "bundle", "", "direct"),
+        # The rule matches a parent of the listed test only as an ancestor
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic",
             "acceptance",
             "TestAccept",
-            True,
+            "ancestor",
         ),
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic",
             "acceptance",
             "TestAnother",
-            False,
+            None,
         ),
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic",
             "acceptance",
             "TestAccept/bundle/templates/default-python/combinations/classic/x",
-            False,
+            None,
         ),
         # Pattern version
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic/",
             "acceptance",
             "TestAccept",
-            True,
+            "ancestor",
         ),
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic/",
             "acceptance",
             "TestAnother",
-            False,
+            None,
         ),
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic/",
             "acceptance",
             "TestAccept/bundle/templates/default-python/combinations/classic/x",
-            True,
+            "direct",
         ),
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic/",
             "acceptance",
             "TestAccept/bundle/templates/default-python/combinations/classic",
-            True,
+            "direct",
         ),
         (
             "acceptance TestAccept/bundle/templates/default-python/combinations/classic/",
             "acceptance",
             "TestAccept/bundle/templates/default-python/combinations",
-            True,
+            "ancestor",
         ),
     ]
 
-    for input_str, package_name, testcase, expected_match in test_cases:
+    for input_str, package_name, testcase, expected in test_cases:
         config = parse_known_failures(input_str)
         result = config.matches(package_name, testcase)
 
-        # Convert result to boolean for comparison
-        actual_match = bool(result)
-
-        if actual_match != expected_match:
+        if result != expected:
             raise AssertionError(
                 f"Test failed for input='{input_str}', package='{package_name}', test='{testcase}': "
-                f"expected {expected_match}, got {actual_match} (result: '{result}')"
+                f"expected {expected}, got {result}"
             )
 
 
@@ -402,15 +396,23 @@ def parse_file(path, filter):
     return results, outputs, durations, timestamps
 
 
+def _has_failed_subtest(results, package_name, testname):
+    """Report whether any failing test is a strict subtest of testname."""
+    prefix = testname + "/"
+    return any(
+        pkg == package_name and name.startswith(prefix) and action == FAIL for (pkg, name), action in results.items()
+    )
+
+
 def mark_known_failures(results, known_failures_config):
-    """Mark tests as KNOWN_FAILURE or RECOVERED based on known failures config.
+    r"""Mark tests as KNOWN_FAILURE, RECOVERED or KNOWN_SKIP per known failures config.
 
     A ``None`` config leaves every result unchanged:
 
     >>> mark_known_failures({("pkg", "TestA"): FAIL}, None) == {("pkg", "TestA"): FAIL}
     True
 
-    A matching rule remaps FAIL/PASS/SKIP to their known variants; non-matching
+    A direct match remaps FAIL/PASS/SKIP to their known variants; non-matching
     tests are left as-is:
 
     >>> cfg = parse_known_failures("pkg TestA")
@@ -422,43 +424,54 @@ def mark_known_failures(results, known_failures_config):
     >>> mark_known_failures({("pkg", "TestA"): PASS}, cfg) == {("pkg", "TestA"): RECOVERED}
     True
 
-    An ancestor-only match is a parent of the rule's test. Only its FAIL is a
-    known failure (a failing subtest fails the parent); its PASS or SKIP means
-    the known-failing subtest never ran, so nothing recovered and no known
-    skip:
+    An ancestor match (a parent of the listed test) keeps a PASS or SKIP, and
+    remaps a FAIL only when a subtest under it actually failed:
 
     >>> cfg = parse_known_failures("pkg TestA/sub")
     >>> mark_known_failures({("pkg", "TestA"): PASS}, cfg) == {("pkg", "TestA"): PASS}
     True
-    >>> mark_known_failures({("pkg", "TestA"): FAIL}, cfg) == {("pkg", "TestA"): KNOWN_FAILURE}
+    >>> mark_known_failures({("pkg", "TestA"): FAIL}, cfg) == {("pkg", "TestA"): FAIL}
     True
-    >>> mark_known_failures({("pkg", "TestA"): SKIP}, cfg) == {("pkg", "TestA"): SKIP}
+    >>> mark_known_failures({("pkg", "TestA"): FAIL, ("pkg", "TestA/sub"): FAIL}, cfg) == {
+    ...     ("pkg", "TestA"): KNOWN_FAILURE,
+    ...     ("pkg", "TestA/sub"): KNOWN_FAILURE,
+    ... }
     True
 
-    A prefix rule keeps treating its descendants as direct matches:
+    A direct match wins over an ancestor-only rule regardless of rule order:
+
+    >>> mark_known_failures(
+    ...     {("pkg", "TestA"): PASS}, parse_known_failures("pkg TestA/sub\npkg TestA")
+    ... ) == {("pkg", "TestA"): RECOVERED}
+    True
+    >>> mark_known_failures(
+    ...     {("pkg", "TestA"): PASS}, parse_known_failures("pkg TestA\npkg TestA/sub")
+    ... ) == {("pkg", "TestA"): RECOVERED}
+    True
+
+    Wildcard rules match every test directly:
+
+    >>> mark_known_failures({("pkg", "TestA"): PASS}, parse_known_failures("* *")) == {
+    ...     ("pkg", "TestA"): RECOVERED
+    ... }
+    True
+
+    A prefix rule keeps treating its descendants as direct matches, while a
+    parent of the prefix is only an ancestor match:
 
     >>> cfg = parse_known_failures("pkg TestA/")
     >>> mark_known_failures({("pkg", "TestA/sub"): PASS}, cfg) == {("pkg", "TestA/sub"): RECOVERED}
     True
-    >>> mark_known_failures({("pkg", "TestA/sub"): FAIL}, cfg) == {("pkg", "TestA/sub"): KNOWN_FAILURE}
+    >>> cfg = parse_known_failures("pkg TestA/sub/")
+    >>> mark_known_failures({("pkg", "TestA"): PASS}, cfg) == {("pkg", "TestA"): PASS}
     True
     """
     marked_results = {}
     for test_key, action in results.items():
         package_name, testname = test_key
-        if known_failures_config:
-            match = known_failures_config.matches(package_name, testname)
-        else:
-            match = None
-        if match:
-            _line, ancestor_only = match
-            # A known-failing test's parent is only interesting when it
-            # actually failed; its pass or skip says nothing about the child.
-            action = (
-                {FAIL: KNOWN_FAILURE}
-                if ancestor_only
-                else {FAIL: KNOWN_FAILURE, PASS: RECOVERED, SKIP: KNOWN_SKIP}
-            ).get(action, action)
+        match = known_failures_config and known_failures_config.matches(package_name, testname)
+        if match and (match != "ancestor" or (action == FAIL and _has_failed_subtest(results, package_name, testname))):
+            action = {FAIL: KNOWN_FAILURE, PASS: RECOVERED, SKIP: KNOWN_SKIP}.get(action, action)
         marked_results[test_key] = action
     return marked_results
 
