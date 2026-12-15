@@ -58,7 +58,7 @@ func ExistingKeysSecretScope(ctx context.Context, client *databricks.WorkspaceCl
 	}
 	err = checkKeysScope(ctx, client, secretScopeName, userName, scopeUseReconnect)
 	if errors.Is(err, errScopeNotFound) {
-		return "", fmt.Errorf("%w: the session's stored key pair is gone, so this client can't authenticate to its server: %w", err, ErrCannotReconnect)
+		return "", fmt.Errorf("%w: %w", err, errStoredKeyPairGone)
 	}
 	return secretScopeName, err
 }
@@ -120,9 +120,10 @@ func checkScopeOwnership(ctx context.Context, client *databricks.WorkspaceClient
 }
 
 // scopeNotOwnedError advises deleting the scope and connecting again once no server for the
-// session is running, except for a reconnect: see scopeRefusedError. The CLI reuses a running server, which keeps authorizing the client key
-// it read at startup, while the recreated scope gets a new client key pair and holds no host
-// key to pin, so connecting before that server shuts down fails.
+// session is running, except for a reconnect: see scopeRefusedError. The CLI reuses a running
+// server, which keeps authorizing the client key it read at startup, while the recreated scope
+// gets a new client key pair and holds no host key to pin, so connecting before that server shuts
+// down fails.
 func scopeNotOwnedError(scope, userName string, use scopeUse) error {
 	return scopeRefusedError(scope, fmt.Sprintf("is not exclusively owned by %s (the scope must grant MANAGE to %s and no access to other principals)", userName, userName), use)
 }
@@ -145,6 +146,9 @@ const (
 // started; the caller, which knows how its sessions are stopped, adds the commands.
 var ErrCannotReconnect = errors.New("this session cannot reconnect")
 
+// errStoredKeyPairGone is a reconnect whose session no longer holds the pair its server authorized.
+var errStoredKeyPairGone = fmt.Errorf("the session's stored key pair is gone, so this client can't authenticate to its server: %w", ErrCannotReconnect)
+
 // scopeRefusedError reports that an existing keys scope cannot be reused because of problem. For
 // `ssh connect` it gives the recovery advice described at scopeNotOwnedError. A reconnect's scope
 // must not be deleted while its server runs, so a reconnect is advised to stop the session and
@@ -153,8 +157,7 @@ func scopeRefusedError(scope, problem string, use scopeUse) error {
 	if use == scopeUseReconnect {
 		// Not "fix the scope": the running server keeps authorizing the pair the scope held at
 		// startup, which another principal may already have read, so only a new session is safe.
-		return fmt.Errorf("secret scope %s %s, so its stored key pair may have been read by someone else: %w. "+
-			"Stop the session and start a new one, which gets a new key pair", scope, problem, ErrCannotReconnect)
+		return fmt.Errorf("secret scope %s %s, so its stored key pair may have been read by someone else: %w", scope, problem, ErrCannotReconnect)
 	}
 	msg := fmt.Sprintf("secret scope %s already exists and %s. "+
 		"Delete the scope with `databricks secrets delete-scope %s` (this needs MANAGE permission on the scope; otherwise ask a workspace admin) "+

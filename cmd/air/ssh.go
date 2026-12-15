@@ -505,11 +505,11 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 		return root.ErrAlreadyPrinted
 	}
 	if sshcmd.IsCannotReconnect(err) {
-		err = fmt.Errorf("%w\nTo stop the session: %s\nThen start a new one with: %s", err,
+		err = fmt.Errorf("%w\nStop the session: %s\nThen start a new one, which gets a new key pair: %s", err,
 			airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)), airRunCommand(w.Config.Profile, "ssh", "-f", "FILE"))
 	}
-	// The hints are for a run a session reached; a reconnect that never connected (no key on this
-	// machine, a refused check) ends with its error alone.
+	// The hints are for a run a session reached; a reconnect that never connected (no key pair in
+	// the session's scope, a refused check) ends with its error alone.
 	if err == nil || !tunnel.NotConnected(err) {
 		if !reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet) && runKnownOver(ctx, w, runID) {
 			// The run is over, so this machine's copy of the session's key pair, known_hosts file
@@ -576,9 +576,14 @@ func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID i
 		return "", "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
 	}
 	// A run that is still starting has a first session waiting on it, which cancels the run if it
-	// doesn't connect. Joining it from here could see that session take the run away.
-	if run.State == nil || run.State.LifeCycleState != jobs.RunLifeCycleStateRunning {
-		return "", "", false, fmt.Errorf("cannot reconnect: run %d is still starting; connect from the session that started it", runID)
+	// doesn't connect. Joining it from here could see that session take the run away. This narrows
+	// that window but doesn't close it: a RUNNING run's server can still be starting.
+	if run.State == nil {
+		return "", "", false, fmt.Errorf("cannot reconnect: the state of run %d is unknown", runID)
+	}
+	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning {
+		return "", "", false, fmt.Errorf("cannot reconnect: run %d is %s, not running yet; connect from the session that started it, or stop the run: %s",
+			runID, run.State.LifeCycleState, airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
 	}
 	return sshSessionOfRun(ctx, w, run)
 }

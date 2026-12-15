@@ -332,7 +332,7 @@ func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 	// No "fix the ACL" advice: the server keeps authorizing the pair another principal may have read.
 	assert.Equal(t, "secret scope "+testScopeName+" is not exclusively owned by "+testUserName+
 		" (the scope must grant MANAGE to "+testUserName+" and no access to other principals), so its stored key pair may have been read by someone else: "+
-		"this session cannot reconnect. Stop the session and start a new one, which gets a new key pair", err.Error())
+		"this session cannot reconnect", err.Error())
 	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
 }
 

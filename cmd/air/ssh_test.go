@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/filer"
+	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
@@ -839,13 +840,13 @@ func TestReconnectTarget(t *testing.T) {
 			name:    "still starting",
 			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStatePending),
 			staged:  stagedEnv(t, session...),
-			wantErr: "cannot reconnect: run 42 is still starting; connect from the session that started it",
+			wantErr: "cannot reconnect: run 42 is PENDING, not running yet; connect from the session that started it, or stop the run: databricks air cancel 42",
 		},
 		{
 			name:    "queued",
 			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStateQueued),
 			staged:  stagedEnv(t, session...),
-			wantErr: "cannot reconnect: run 42 is still starting; connect from the session that started it",
+			wantErr: "cannot reconnect: run 42 is QUEUED, not running yet; connect from the session that started it, or stop the run: databricks air cancel 42",
 		},
 		{
 			name:    "terminating",
@@ -968,6 +969,29 @@ func TestReconnectRunInterruptedBeforeConnecting(t *testing.T) {
 	assert.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	assert.Contains(t, out.String(), interruptedBeforeConnect)
 	assert.Empty(t, canceled)
+}
+
+// A reconnect whose stored key pair can't be used says exactly how to stop the session and start
+// a new one, with the run ID and the profile.
+func TestReconnectRunGivesTheCommandsWhenItCannotReconnect(t *testing.T) {
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), nil)
+	w.Config.Profile = "staging"
+	gone := fmt.Errorf("secret scope s holds no SSH key pair: %w", keys.ErrCannotReconnect)
+	tunnel := SSHTunnel{
+		Check:        func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect:      func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return gone },
+		NotConnected: func(error) bool { return true },
+	}
+
+	err := reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{})
+
+	assert.EqualError(t, err, "secret scope s holds no SSH key pair: this session cannot reconnect\n"+
+		"Stop the session: databricks air cancel 42 -p staging\n"+
+		"Then start a new one, which gets a new key pair: databricks air ssh -f FILE -p staging")
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
 }
 
 func TestReconnectRunPrintsNoHintsWhenItNeverConnected(t *testing.T) {
