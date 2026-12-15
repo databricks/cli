@@ -50,9 +50,9 @@ SuppressLines.debug_telemetry_no_auth = '^(\d\d:\d\d:\d\d|HH:MM:SS) Debug: no au
 # >>> datetime.datetime.fromtimestamp(1900000000)
 # datetime.datetime(2030, 3, 17, 18, 46, 40)
 
-# The cli fixture replaces the version without build metadata. A dev build may embed a
-# +<git-sha> that the replacement leaves behind (e.g. "[CLI_VERSION]+abc123def456"), which
-# would otherwise bake into a regenerated golden.
+# A dev build may embed a +<git-sha> that the base-version replacement of the cli fixture
+# leaves behind (e.g. "[CLI_VERSION]+abc123def456"), which would otherwise bake into a
+# regenerated golden. Strip any such trailing suffix so goldens stay sha-independent.
 [[Repls]]
 Old = '\[CLI_VERSION\]\+[0-9a-f]{7,40}'
 New = '[CLI_VERSION]'

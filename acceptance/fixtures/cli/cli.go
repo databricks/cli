@@ -47,11 +47,8 @@ func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExpo
 		}
 	}
 	return internal.FixtureExports{
-		Env: []string{"CLI=" + cli},
-		// A dev build is "1.2.0-dev+<git sha>"; the [CLI_VERSION]+sha repl in
-		// acceptance/test.toml drops the sha, so fixture data that stores the bare version
-		// is normalized as well.
-		Repls: []internal.FixtureRepl{{Literal: strings.SplitN(version, "+", 2)[0], New: "[CLI_VERSION]"}},
+		Env:   []string{"CLI=" + cli},
+		Repls: versionRepls(version),
 	}, nil
 }
 
@@ -66,4 +63,15 @@ func cliVersion(ctx context.Context, fx *internal.FixtureContext, cli string) (s
 		return "", err
 	}
 	return strings.TrimPrefix(strings.TrimSpace(stdout.String()), "Databricks CLI v"), nil
+}
+
+func versionRepls(version string) []internal.FixtureRepl {
+	repls := []internal.FixtureRepl{{Literal: version, New: "[CLI_VERSION]"}}
+	// Also replace the base version without build metadata (e.g. "0.0.0-dev" when
+	// version is "0.0.0-dev+abc123"), so fixture data that stores a bare version
+	// string is also normalized.
+	if base, _, found := strings.Cut(version, "+"); found {
+		repls = append(repls, internal.FixtureRepl{Literal: base, New: "[CLI_VERSION]"})
+	}
+	return repls
 }
