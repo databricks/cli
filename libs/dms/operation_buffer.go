@@ -112,6 +112,11 @@ type OperationBuffer struct {
 	// resource. Unguarded, like sequenceIDs.
 	gaveUp bool
 
+	// readsFailed is set once a read-back of the batch being written ran out of attempts. Later
+	// read-backs of that batch, and of its updates resent one by one, get one attempt each.
+	// Unguarded, like sequenceIDs.
+	readsFailed bool
+
 	// batchNotServed is set once BatchUpdateOperations came back as not served, so the rest of
 	// the version's updates go out one per request without a batch that is known to fail.
 	// Unguarded, like sequenceIDs.
@@ -378,6 +383,7 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	// Renewed when the write starts, not when it succeeds, so a heartbeat only overlaps a write
 	// that has been in flight for a full interval. Both update the version row.
 	b.heartbeat.renew()
+	b.readsFailed = false
 
 	w := cmdctx.WorkspaceClient(ctx)
 	if b.batchNotServed {
@@ -385,7 +391,7 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 		return nil
 	}
 
-	check, readCheck := b.retryChecks()
+	check, _ := b.retryChecks()
 	// rest holds the updates not recorded yet. A read-back after a failed attempt takes out the
 	// ones the service holds, so a retry or resend carries only the others.
 	rest := batch
@@ -406,7 +412,7 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 		b.markRetrying()
 		// Read back before the pause between attempts: an update that was applied needs no retry.
 		if mayHaveApplied(ctx, err) || errors.Is(err, errBatchResponse) {
-			rest = b.recoverApplied(ctx, w, readCheck, rest)
+			rest = b.recoverApplied(ctx, w, rest)
 			if len(rest) == 0 {
 				return struct{}{}, nil
 			}
@@ -450,7 +456,7 @@ func (b *OperationBuffer) writeEach(ctx context.Context, w *databricks.Workspace
 func (b *OperationBuffer) writeOne(ctx context.Context, w *databricks.WorkspaceClient, e batchEntry) error {
 	// Each update is a write the service counts as a heartbeat, as in write.
 	b.heartbeat.renew()
-	check, readCheck := b.retryChecks()
+	check, _ := b.retryChecks()
 	result, err := retry.With(ctx, check, func(context.Context) (*bundledeployments.Operation, error) {
 		operation, err := w.BundleDeployments.UpdateOperation(ctx, e.request)
 		if err == nil {
@@ -461,7 +467,12 @@ func (b *OperationBuffer) writeOne(ctx context.Context, w *databricks.WorkspaceC
 		b.markRetrying()
 		// Read back before the pause between attempts: an update that was applied needs no retry.
 		if !b.failedKeys[e.key] && mayHaveApplied(ctx, err) {
-			if recovered, _ := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update); recovered != nil {
+			_, readCheck := b.retryChecks()
+			recovered, readErr := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update)
+			if readErr != nil {
+				b.readsFailed = true
+			}
+			if recovered != nil {
 				return recovered, nil
 			}
 		}
@@ -506,19 +517,18 @@ func (b *OperationBuffer) send(ctx context.Context, w *databricks.WorkspaceClien
 }
 
 // recoverApplied reads back each update of a failed batch, records those the service holds, and
-// returns the others. Keys with an earlier failed write are not read back, as in writeOne. Once a
-// read fails, the rest are not read in this attempt: each read retries on its own, so an outage
-// would hold the apply for every update in the batch in turn.
-func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.WorkspaceClient, readCheck func(context.Context, error) bool, entries []batchEntry) []batchEntry {
+// returns the others. Keys with an earlier failed write are not read back, as in writeOne.
+func (b *OperationBuffer) recoverApplied(ctx context.Context, w *databricks.WorkspaceClient, entries []batchEntry) []batchEntry {
 	var rest []batchEntry
-	for i, e := range entries {
+	for _, e := range entries {
 		if b.failedKeys[e.key] {
 			rest = append(rest, e)
 			continue
 		}
+		_, readCheck := b.retryChecks()
 		recovered, err := recoverAppliedUpdate(ctx, w, readCheck, e.request.Name, e.request.Operation.SequenceId, e.entry.update)
 		if err != nil {
-			return append(rest, entries[i:]...)
+			b.readsFailed = true
 		}
 		if recovered == nil {
 			rest = append(rest, e)
@@ -540,6 +550,11 @@ func (b *OperationBuffer) retryChecks() (check, readCheck func(context.Context, 
 		// The pause between attempts outlasts Drain's budget per operation, so a retry would
 		// never be sent: Drain would cancel it and report its deadline instead of the API error.
 		return neverRetry, neverRetry
+	}
+	if b.readsFailed {
+		// Another read-back of this write already ran out of attempts: each further one gets a
+		// single attempt, so an outage of reads doesn't hold the apply once per update.
+		return retry.IsTransient, neverRetry
 	}
 	return retry.IsTransient, retry.IsTransientRead
 }
