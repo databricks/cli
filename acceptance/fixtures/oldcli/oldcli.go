@@ -22,7 +22,9 @@ func Release(version, envVar string) internal.Fixture {
 	return internal.Fixture{
 		Uses: regexp.MustCompile(`\b` + envVar + `\b`),
 		Run: func(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
-			path, err := Download(ctx, version, fx.CacheDir)
+			// Under the version, so that a fixture moved to another version doesn't reuse
+			// the download of the old one.
+			path, err := Download(ctx, version, filepath.Join(fx.CacheDir, version))
 			if err != nil {
 				return internal.FixtureExports{}, err
 			}
