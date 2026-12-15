@@ -363,7 +363,7 @@ func TestServiceTemplateSendsAnEmptyRequiredMessage(t *testing.T) {
 	src := renderService(t, testService(create), p, map[string]bool{"widgets": true})
 	modular := funcSource(t, src, "func newCreateModular() *cobra.Command")
 	assert.Contains(t, modular, "\t\t// A required message gets an empty one, "+
-		"without its fields' zero values (KD-14).\n"+
+		"whose own fields stay unset.\n"+
 		"\t\tif createReq.Spec == nil {\n"+
 		"\t\t\tcreateReq.Spec = new(widgets.Part)\n\t\t}\n")
 }

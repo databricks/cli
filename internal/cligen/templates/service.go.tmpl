@@ -736,7 +736,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		// The classic SDK sends a required field that nothing sets as its zero value.
 		{{- range $mod.Required }}
 		{{- if .Message }}
-		// A required message gets an empty one, without its fields' zero values (KD-14).
+		// A required message gets an empty one, whose own fields stay unset.
 		{{- end }}
 		if {{.Target}} == nil {
 			{{.Target}} = new({{.GoType}})
