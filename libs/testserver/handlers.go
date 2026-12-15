@@ -768,6 +768,20 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.GenieAgentDelete(req)
 	})
 
+	// ZeroOps Agents:
+	server.Handle("POST", "/api/zero-ops/v1/agents", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentCreate(req)
+	})
+	server.Handle("GET", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentGet(req)
+	})
+	server.Handle("PATCH", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentUpdate(req)
+	})
+	server.Handle("DELETE", "/api/zero-ops/v1/agents/{zero_ops_agent_id}", func(req Request) any {
+		return req.Workspace.ZeroOpsAgentDelete(req)
+	})
+
 	// Pipelines:
 
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}", func(req Request) any {

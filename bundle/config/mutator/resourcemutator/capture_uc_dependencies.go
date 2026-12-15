@@ -99,6 +99,16 @@ func splitUCName(name string, n int) ([]string, bool) {
 	return parts, true
 }
 
+// resolveTwoPartName captures dependencies in a literal catalog.schema name.
+func resolveTwoPartName(b *bundle.Bundle, name string) string {
+	parts, ok := splitUCName(name, 2)
+	if !ok {
+		return name
+	}
+	catalogName, schemaName := parts[0], parts[1]
+	return resolveCatalog(b, catalogName) + "." + resolveSchema(b, catalogName, schemaName)
+}
+
 // resolveAiGatewayParent rewrites a `schemas/{catalog}.{schema}` parent reference so that
 // a catalog or schema defined in the same bundle becomes an explicit deploy-time
 // dependency. AI Gateway securables address their parent schema with this
@@ -108,12 +118,7 @@ func resolveAiGatewayParent(b *bundle.Bundle, parent string) string {
 	if !ok {
 		return parent
 	}
-	parts, ok := splitUCName(rest, 2)
-	if !ok {
-		return parent
-	}
-	catalogName, schemaName := parts[0], parts[1]
-	return "schemas/" + resolveCatalog(b, catalogName) + "." + resolveSchema(b, catalogName, schemaName)
+	return "schemas/" + resolveTwoPartName(b, rest)
 }
 
 // resolveThreePartName applies resolveCatalog and resolveSchema to the catalog and
@@ -223,15 +228,18 @@ func (m *captureUCDependencies) Apply(ctx context.Context, b *bundle.Bundle) dia
 		if dynvar.ContainsVariableReference(qm.OutputSchemaName) {
 			continue
 		}
-		// OutputSchemaName is a compound "catalog.schema" string.
-		parts, ok := splitUCName(qm.OutputSchemaName, 2)
-		if !ok {
+		qm.OutputSchemaName = resolveTwoPartName(b, qm.OutputSchemaName)
+	}
+	for _, agent := range b.Config.Resources.ZeroOpsAgents {
+		if agent == nil || agent.Scope == nil {
 			continue
 		}
-		catalogName, schemaName := parts[0], parts[1]
-		resolved := resolveCatalog(b, catalogName) + "." + resolveSchema(b, catalogName, schemaName)
-		if resolved != qm.OutputSchemaName {
-			qm.OutputSchemaName = resolved
+		for i := range agent.Scope.Include {
+			selector := &agent.Scope.Include[i]
+			if selector.Schema == "" || dynvar.ContainsVariableReference(selector.Schema) {
+				continue
+			}
+			selector.Schema = resolveTwoPartName(b, selector.Schema)
 		}
 	}
 	for _, idx := range b.Config.Resources.VectorSearchIndexes {
