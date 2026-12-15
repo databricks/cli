@@ -48,7 +48,7 @@ value = "b"
 >>> [CLI] bundle plan -o json
 json.action = "skip";
 
-=== Destroy deletes the files node and the bundle's files
+=== After destroy the bundle's files are gone
 
 >>> [CLI] bundle destroy --auto-approve
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default

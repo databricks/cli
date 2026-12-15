@@ -1,7 +1,7 @@
 envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-    title "Destroy deletes the files node and the bundle's files"
+    title "After destroy the bundle's files are gone"
     trace $CLI bundle destroy --auto-approve
     trace MSYS_NO_PATHCONV=1 musterr $CLI workspace get-status "$FILE_PATH"
 }
