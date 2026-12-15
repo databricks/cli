@@ -295,6 +295,8 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 		name             string
 		identityPrefix   string
 		changedWorkspace bool
+		releasesDir      string
+		profile          string
 		wantError        string
 	}{
 		{
@@ -309,12 +311,22 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 		{
 			name:           "legacy Ed25519 identity",
 			identityPrefix: "sandbox-",
-			wantError:      "your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.\nRerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with this explicit sandbox ID and the same --name and --profile",
+			profile:        "work",
+			wantError:      "--profile work --overwrite",
 		},
 		{
-			name:           "intermediate RSA identity",
-			identityPrefix: "sandbox-rsa-",
-			wantError:      "your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.\nRerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with this explicit sandbox ID and the same --name and --profile",
+			name:           "legacy identity with releases directory",
+			identityPrefix: "sandbox-",
+			profile:        "work",
+			releasesDir:    "/custom/releases",
+			wantError:      "--profile work --overwrite --releases-dir /custom/releases",
+		},
+		{
+			name:           "legacy identity with spaces in saved arguments",
+			identityPrefix: "sandbox-",
+			profile:        "my workspace",
+			releasesDir:    "/custom releases",
+			wantError:      "Rerun with your existing SSH alias",
 		},
 		{
 			name:             "changed workspace",
@@ -325,12 +337,6 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 		{
 			name:             "legacy identity from another workspace",
 			identityPrefix:   "sandbox-",
-			changedWorkspace: true,
-			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
-		},
-		{
-			name:             "intermediate RSA identity from another workspace",
-			identityPrefix:   "sandbox-rsa-",
 			changedWorkspace: true,
 			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
 		},
@@ -352,9 +358,13 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 			defer endpoint.Close()
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: endpoint.URL, Token: "test-token", WorkspaceID: "123"})
 			require.NoError(t, err)
+			w.Config.Profile = test.profile
 			cmd := newSSHCommand()
 			cmd.PreRunE = nil
 			args := []string{"test", "--proxy"}
+			if test.releasesDir != "" {
+				args = append(args, "--releases-dir", test.releasesDir)
+			}
 			if test.identityPrefix != "" {
 				workspace := endpoint.URL + "/123"
 				if test.changedWorkspace {
@@ -368,6 +378,21 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 			cmd.SetErr(io.Discard)
 			err = cmd.ExecuteContext(cmdctx.SetWorkspaceClient(ctx, w))
 			require.ErrorContains(t, err, test.wantError)
+			if test.identityPrefix == "sandbox-" && !test.changedWorkspace {
+				assert.Contains(t, err.Error(), "your saved SSH configuration uses an Ed25519 key; sandbox SSH now requires ECDSA P-384.")
+				alias, ok := shellquote.Arg(runtime.GOOS, "<alias>")
+				require.True(t, ok)
+				profile, ok := shellquote.Arg(runtime.GOOS, test.profile)
+				require.True(t, ok)
+				command := "databricks sandbox ssh-setup sandboxes/test --name " + alias + " --profile " + profile + " --overwrite"
+				if test.releasesDir != "" {
+					releases, ok := shellquote.Arg(runtime.GOOS, test.releasesDir)
+					require.True(t, ok)
+					command += " --releases-dir " + releases
+				}
+				assert.Contains(t, err.Error(), command)
+				assert.NotContains(t, err.Error(), "RSA")
+			}
 			if test.changedWorkspace {
 				assert.NotContains(t, err.Error(), "--overwrite")
 			}

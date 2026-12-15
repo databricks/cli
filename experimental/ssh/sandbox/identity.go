@@ -20,16 +20,18 @@ import (
 
 // Identity contains only paths and public material; private keys remain local.
 type Identity struct {
-	KeyPath        string
-	KnownHostsPath string
-	HostKeyAlias   string
-	PublicKey      []byte
+	KeyPath            string
+	KnownHostsPath     string
+	HostKeyAlias       string
+	PublicKey          []byte
+	legacyHostKeyAlias string
 }
 
 // LocalIdentity creates a reusable key scoped to the workspace, caller and sandbox.
 func LocalIdentity(ctx context.Context, workspace, caller, name string) (*Identity, error) {
-	// Separate P-384 identities and host pins from existing Ed25519 and RSA installations.
-	scope := fmt.Sprintf("sandbox-ecdsa-p384-%x", sha256.Sum256([]byte(workspace+"\x00"+caller+"\x00"+name)))
+	// Separate P-384 identities and host pins from existing Ed25519 installations.
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(workspace+"\x00"+caller+"\x00"+name)))
+	scope := "sandbox-ecdsa-p384-" + digest
 	directory, err := keys.GetLocalSSHKeyPath(ctx, scope, "")
 	if err != nil {
 		return nil, err
@@ -60,7 +62,7 @@ func LocalIdentity(ctx context.Context, workspace, caller, name string) (*Identi
 	if err != nil {
 		return nil, err
 	}
-	return &Identity{KeyPath: keyPath, KnownHostsPath: knownHosts, HostKeyAlias: scope, PublicKey: ssh.MarshalAuthorizedKey(signer.PublicKey())}, nil
+	return &Identity{KeyPath: keyPath, KnownHostsPath: knownHosts, HostKeyAlias: scope, PublicKey: ssh.MarshalAuthorizedKey(signer.PublicKey()), legacyHostKeyAlias: "sandbox-" + digest}, nil
 }
 
 func createLocalKey(directory string) error {

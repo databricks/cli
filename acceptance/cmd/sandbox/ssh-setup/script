@@ -21,16 +21,8 @@ update_file.py "$host_config" id_ecdsa id_ed25519
 legacy_identity=$(awk '/HostKeyAlias/ { print $2 }' "$host_config")
 trace cat "$host_config"
 
-trace musterr $CLI sandbox ssh sandboxes/test --proxy --profile sandbox-test --ssh-identity "$legacy_identity"
+trace musterr $CLI sandbox ssh sandboxes/test --proxy --profile sandbox-test --releases-dir "$TEST_TMP_DIR/releases" --ssh-identity "$legacy_identity" 2>&1 | tee LOG.migration
 trace musterr $CLI sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --releases-dir ./releases
-trace $CLI sandbox ssh-setup sandboxes/test --overwrite --name my-sandbox --profile sandbox-test --releases-dir ./releases
-trace cat "$host_config"
-
-title "Migrate an intermediate RSA alias without selecting the default sandbox"
-update_file.py "$host_config" sandbox-ecdsa-p384- sandbox-rsa-
-update_file.py "$host_config" id_ecdsa id_rsa
-rsa_identity=$(awk '/HostKeyAlias/ { print $2 }' "$host_config")
-trace musterr $CLI sandbox ssh sandboxes/test --proxy --profile sandbox-test --ssh-identity "$rsa_identity"
-trace musterr $CLI sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --releases-dir ./releases
-trace $CLI sandbox ssh-setup sandboxes/test --overwrite --name my-sandbox --profile sandbox-test --releases-dir ./releases
+migration=$(sed -n 's/^  databricks //p' LOG.migration | sed "s/'<alias>'/my-sandbox/; s/\"<alias>\"/my-sandbox/")
+trace eval '"$CLI" '"$migration"
 trace cat "$host_config"

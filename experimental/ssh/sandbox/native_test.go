@@ -57,12 +57,6 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	require.NoError(t, err, string(output))
 	legacyPrivate, err := os.ReadFile(legacyHostKey)
 	require.NoError(t, err)
-	rsaHostKey := filepath.Join(managed, "host_rsa")
-	previous := exec.CommandContext(t.Context(), "ssh-keygen", "-q", "-t", "rsa", "-b", "4096", "-N", "", "-f", rsaHostKey)
-	output, err = previous.CombinedOutput()
-	require.NoError(t, err, string(output))
-	rsaPrivate, err := os.ReadFile(rsaHostKey)
-	require.NoError(t, err)
 	for _, directory := range []string{filepath.Dir(managed), managed} {
 		require.NoError(t, os.Chmod(directory, 0o770))
 	}
@@ -85,11 +79,8 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	contents, err := os.ReadFile(legacyHostKey)
 	require.NoError(t, err)
 	assert.Equal(t, legacyPrivate, contents)
-	contents, err = os.ReadFile(rsaHostKey)
-	require.NoError(t, err)
-	assert.Equal(t, rsaPrivate, contents)
 	require.NoError(t, identity.PinHostKey([]byte(remote.HostKey)))
-	// Reconnecting reuses the P-384 host identity, even while Ed25519 and RSA keys remain.
+	// Reconnecting reuses the P-384 host identity, even while Ed25519 keys remain.
 	reconnect := exec.CommandContext(t.Context(), "python3", "-c", string(script), string(request))
 	reconnect.Env = setup.Env
 	output, err = reconnect.Output()

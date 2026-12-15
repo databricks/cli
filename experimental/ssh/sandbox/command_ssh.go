@@ -106,9 +106,19 @@ Examples:
 				return err
 			}
 			if expectedIdentity != "" && identity.HostKeyAlias != expectedIdentity {
-				identityDigest := strings.TrimPrefix(identity.HostKeyAlias, "sandbox-ecdsa-p384-")
-				if expectedIdentity == "sandbox-"+identityDigest || expectedIdentity == "sandbox-rsa-"+identityDigest {
-					return fmt.Errorf("your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.\nRerun 'databricks sandbox ssh-setup %s --overwrite' with this explicit sandbox ID and the same --name and --profile", name)
+				if expectedIdentity == identity.legacyHostKeyAlias {
+					migration := []string{"databricks", "sandbox", "ssh-setup", name, "--name", "<alias>", "--profile", w.Config.Profile, "--overwrite"}
+					if releasesDir != "" {
+						migration = append(migration, "--releases-dir", releasesDir)
+					}
+					for index, argument := range migration {
+						quoted, ok := shellquote.Arg(runtime.GOOS, argument)
+						if !ok {
+							return fmt.Errorf("unsupported SSH migration argument %q", argument)
+						}
+						migration[index] = quoted
+					}
+					return fmt.Errorf("your saved SSH configuration uses an Ed25519 key; sandbox SSH now requires ECDSA P-384.\nRerun with your existing SSH alias in place of <alias>:\n  %s", strings.Join(migration, " "))
 				}
 				return errors.New("SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile")
 			}

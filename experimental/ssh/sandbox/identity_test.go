@@ -5,9 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/pem"
 	"fmt"
 	"os"
@@ -100,48 +98,19 @@ func TestLocalIdentityMigratesLegacyKeysWithoutReplacingKeysOrPins(test *testing
 	require.NoError(test, err)
 	legacySigner, err := ssh.NewSignerFromKey(legacyPrivate)
 	require.NoError(test, err)
-	rsaPrivate, err := rsa.GenerateKey(rand.Reader, 4096)
+	scope := fmt.Sprintf("sandbox-%x", sha256.Sum256([]byte("https://workspace.test/123\x00caller\x00sandboxes/test")))
+	directory, err := keys.GetLocalSSHKeyPath(ctx, scope, "")
 	require.NoError(test, err)
-	rsaPublicKey, err := ssh.NewPublicKey(&rsaPrivate.PublicKey)
+	keyPath := filepath.Join(directory, "id_ed25519")
+	private := pem.EncodeToMemory(encoded)
+	public := ssh.MarshalAuthorizedKey(legacySigner.PublicKey())
+	require.NoError(test, keys.SaveSSHKeyPair(keyPath, private, public))
+	pinPath, err := sshconfig.GetKnownHostsPath(ctx, scope, "")
 	require.NoError(test, err)
-	rsaPublic := ssh.MarshalAuthorizedKey(rsaPublicKey)
-	preserved := map[string][]byte{}
-	for _, previous := range []struct {
-		prefix   string
-		filename string
-		private  []byte
-		public   []byte
-	}{
-		{
-			prefix:   "sandbox-",
-			filename: "id_ed25519",
-			private:  pem.EncodeToMemory(encoded),
-			public:   ssh.MarshalAuthorizedKey(legacySigner.PublicKey()),
-		},
-		{
-			prefix:   "sandbox-rsa-",
-			filename: "id_rsa",
-			private: pem.EncodeToMemory(&pem.Block{
-				Type:  "RSA PRIVATE KEY",
-				Bytes: x509.MarshalPKCS1PrivateKey(rsaPrivate),
-			}),
-			public: rsaPublic,
-		},
-	} {
-		scope := fmt.Sprintf("%s%x", previous.prefix, sha256.Sum256([]byte("https://workspace.test/123\x00caller\x00sandboxes/test")))
-		directory, err := keys.GetLocalSSHKeyPath(ctx, scope, "")
-		require.NoError(test, err)
-		keyPath := filepath.Join(directory, previous.filename)
-		require.NoError(test, keys.SaveSSHKeyPair(keyPath, previous.private, previous.public))
-		pinPath, err := sshconfig.GetKnownHostsPath(ctx, scope, "")
-		require.NoError(test, err)
-		require.NoError(test, sshconfig.PinHostKey(pinPath, scope, previous.public))
-		pin, err := os.ReadFile(pinPath)
-		require.NoError(test, err)
-		preserved[keyPath] = previous.private
-		preserved[keyPath+".pub"] = previous.public
-		preserved[pinPath] = pin
-	}
+	require.NoError(test, sshconfig.PinHostKey(pinPath, scope, public))
+	pin, err := os.ReadFile(pinPath)
+	require.NoError(test, err)
+	preserved := map[string][]byte{keyPath: private, keyPath + ".pub": public, pinPath: pin}
 	identity, err := sandbox.LocalIdentity(ctx, "https://workspace.test/123", "caller", "sandboxes/test")
 	require.NoError(test, err)
 	reused, err := sandbox.LocalIdentity(ctx, "https://workspace.test/123", "caller", "sandboxes/test")
@@ -157,7 +126,6 @@ func TestLocalIdentityMigratesLegacyKeysWithoutReplacingKeysOrPins(test *testing
 		assert.Equal(test, expected, contents, filename)
 	}
 	require.ErrorContains(test, identity.PinHostKey(ssh.MarshalAuthorizedKey(legacySigner.PublicKey())), "requires an ECDSA P-384 host key")
-	require.ErrorContains(test, identity.PinHostKey(rsaPublic), "requires an ECDSA P-384 host key")
 	require.ErrorContains(test, identity.PinHostKey([]byte("invalid key")), "parse sandbox SSH host key")
 }
 
