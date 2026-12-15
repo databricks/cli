@@ -268,6 +268,13 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		}
 		return value
 
+	case float64:
+		// Floats are never restored, so a pure ${var.X} on one always gives way.
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
+		return value
+
 	case map[string]any:
 		preMap, _ := preResolved.AsMap()
 		for key, val := range v {

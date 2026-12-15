@@ -88,6 +88,12 @@ func TestRestoreStatsCounters(t *testing.T) {
 	assert.Equal(t, "ap-south-1", result)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, literal)
 
+	// Floats are never restored, so their pure refs are replaced too.
+	var floatLiteral RestoreStats
+	result = restoreOriginalRefs(0.7, dyn.V("${var.bid}"), resolved, &floatLiteral)
+	assert.InDelta(t, 0.7, result, 1e-9)
+	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, floatLiteral)
+
 	// New sequence element leaf restored from a sibling reference.
 	siblings := []dyn.Value{
 		dyn.V(map[string]dyn.Value{"region": dyn.V("${var.region}")}),

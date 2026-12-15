@@ -79,8 +79,9 @@ type BundleConfigRemoteSyncEvent struct {
 	RefsRetargeted   int64 `json:"refs_retargeted,omitempty"`
 	RefsFromSiblings int64 `json:"refs_from_siblings,omitempty"`
 
-	// Number of pure ${var.X} fields written as a literal because the new value
-	// matches neither that variable nor exactly one other.
+	// Number of fields that held a pure ${var.X} and take the new value as a
+	// literal, because it matches neither that variable nor exactly one other.
+	// Counted without --save too, like the other counts.
 	RefsReplacedWithLiteral int64 `json:"refs_replaced_with_literal,omitempty"`
 
 	// Identity of the resource state this run read, so a selector that matched
