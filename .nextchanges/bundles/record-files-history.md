@@ -1,0 +1,1 @@
+* Record the bundle's files in deployment history when it is enabled, so each version and `bundle-deployments list-resources` list them as `internal_files.bundle`. ([#8975](https://github.com/databricks/cli/pull/8975))
