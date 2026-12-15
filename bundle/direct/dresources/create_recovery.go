@@ -223,12 +223,12 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 
 // isUncertainCreateError reports whether a create request failed in a way that leaves it unknown
 // whether the resource was created. Besides the transient errors retry.IsTransientRead covers,
-// including a response cut off after the request was handled, these are:
+// including a response cut off after the request was handled (observed on AI Gateway creates as
+// "response body: stream error: stream ID N; INTERNAL_ERROR", 2026-11), these are:
 //   - 499 CANCELLED: the backend canceled its own handling of the request (observed on model
 //     provider service creates, 2026-11), possibly after the resource was written;
 //   - an HTTP/2 stream reset before any response, e.g. `Post "https://...": stream error: stream
-//     ID N; INTERNAL_ERROR` (observed on AI Gateway creates, 2026-11). It may come before or
-//     after the request was handled.
+//     ID N; INTERNAL_ERROR`. It may come before or after the request was handled.
 //
 // Recovery looks the resource up right before repeating the request, so treating these as uncertain
 // makes a duplicate only when the earlier request lands after that lookup, and not at all for a
