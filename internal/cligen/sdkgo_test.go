@@ -328,6 +328,22 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Nil(t, plan.Prompt)
 }
 
+// addScore gives createWidget a float field, score, that sdk-go holds in an optional
+// float32, as it holds score_threshold of ai-search query-index.
+func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["score"] = &sdkgo.Field{
+		Go:      "Score",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeNumber,
+		Float32: true,
+	}
+	p.classic["compute.CreateWidget"].Fields["score"] = &clijson.SchemaFieldJSON{}
+	score := &FieldJSON{Name: "score", Entity: &EntityJSON{IsFloat64: true}}
+	m.AllFields = append(m.AllFields, score)
+	return score
+}
+
 func TestPlanSetsAnInt64FieldFromAnInt(t *testing.T) {
 	p := testPlanner()
 	size := int64Size(p)
@@ -390,26 +406,93 @@ func TestPlanListsNamesForThePrompt(t *testing.T) {
 		ListPlan{ItemsField: "Widgets", Item: "widgets/v1.Widget"},
 		plan.Prompt.List,
 	)
-	assert.Equal(t, "Name", plan.Prompt.Name.Go)
-	assert.Equal(t, "Id", plan.Prompt.ID.Go)
+	assert.Equal(t, FieldPath{str("Name")}, plan.Prompt.Name)
+	assert.Equal(t, FieldPath{str("Id")}, plan.Prompt.ID)
 }
 
-func TestPlanNeedsTopLevelPromptFields(t *testing.T) {
+// nestWidgetName puts the name of sdk-go's widget in a settings message, as a job has
+// it, and has the name prompt of s read it there.
+func nestWidgetName(p *modularPlanner, s *ServiceJSON) {
+	p.climod.Schemas["widgets/v1.Widget"].Fields["settings"] = &sdkgo.Field{
+		Go:      "Settings",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeObject,
+		Ref:     "widgets/v1.WidgetSettings",
+	}
+	p.climod.Schemas["widgets/v1.WidgetSettings"] = &sdkgo.Schema{
+		Fields: map[string]*sdkgo.Field{"name": str("Name")},
+	}
+	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+}
+
+func TestPlanReadsANestedPromptField(t *testing.T) {
+	p := testPlanner()
 	get := getWidget()
 	s := testService(listWidgets(), get)
-	s.List.NamedIDFields.NamePath = []string{"settings", "name"}
-	_, reason := testPlanner().plan(s, get)
-	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt reads settings.name "+
-		"from a nested message, which the modular path doesn't do yet"), reason)
+	nestWidgetName(p, s)
+
+	plan, reason := p.plan(s, get)
+	require.Empty(t, reason)
+	require.NotNil(t, plan.Prompt)
+	assert.Equal(t, "Settings.Name", plan.Prompt.Name.GoPath())
+	assert.Equal(t, "Id", plan.Prompt.ID.GoPath())
 }
 
 func TestPlanNeedsStringPromptFields(t *testing.T) {
-	p := testPlanner()
-	p.climod.Schemas["widgets/v1.Widget"].Fields["id"].Type = sdkgo.JSONTypeInteger
-	get := getWidget()
-	_, reason := p.plan(testService(listWidgets(), get), get)
-	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's name and id "+
-		"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
+	settings := func(p *modularPlanner) *sdkgo.Field {
+		return p.climod.Schemas["widgets/v1.Widget"].Fields["settings"]
+	}
+	testCases := []struct {
+		name   string
+		change func(*modularPlanner, *ServiceJSON)
+	}{
+		{
+			name: "an id that isn't a string",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				p.climod.Schemas["widgets/v1.Widget"].Fields["id"].Type = sdkgo.JSONTypeInteger
+			},
+		},
+		{
+			name: "a name in a message that sdk-go lacks",
+			change: func(_ *modularPlanner, s *ServiceJSON) {
+				s.List.NamedIDFields.NamePath = []string{"settings", "name"}
+			},
+		},
+		{
+			name: "a name in a list of messages",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				settings(p).Type = sdkgo.JSONTypeArray
+				settings(p).Items = sdkgo.JSONTypeObject
+			},
+		},
+		{
+			name: "a name in a member of a oneof",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				settings(p).Go = "Config.Settings"
+				settings(p).OneofVariant = "Widget_Config_Settings"
+			},
+		},
+		{
+			name: "a message for a name",
+			change: func(p *modularPlanner, s *ServiceJSON) {
+				nestWidgetName(p, s)
+				s.List.NamedIDFields.NamePath = []string{"settings"}
+			},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			get := getWidget()
+			s := testService(listWidgets(), get)
+			tc.change(p, s)
+			_, reason := p.plan(s, get)
+			assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's name and id "+
+				"aren't string fields of sdk-go's widgets/v1.Widget"), reason)
+		})
+	}
 }
 
 func TestResolveNeedsBothPromptPaths(t *testing.T) {
@@ -625,6 +708,33 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "positional argument size: request field size has type int64 " +
 				"in the classic SDK and int in sdk-go",
+		},
+		{
+			name: "a float flag that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m)
+			},
+			classic: "request field score is a float32 in sdk-go, which rounds or refuses " +
+				"some values that the classic float64 keeps, such as 0.30000001 and 1e39",
+		},
+		{
+			name: "a float positional argument that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				score := addScore(p, m)
+				score.Required = true
+				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, score)
+			},
+			classic: "positional argument score: request field score is a float32 in " +
+				"sdk-go, which rounds or refuses some values that the classic float64 " +
+				"keeps, such as 0.30000001 and 1e39",
+		},
+		{
+			name: "an integer flag that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m).Entity = &EntityJSON{IsInt: true}
+			},
+			classic: "request field score has type int in the classic SDK " +
+				"and float32 in sdk-go",
 		},
 		{
 			name: "a flag on a member of a oneof",
