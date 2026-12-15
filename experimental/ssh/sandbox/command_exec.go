@@ -216,10 +216,19 @@ func execSync(ctx context.Context, w *databricks.WorkspaceClient, name string, o
 	case sdk.ExecuteCommandStatusExecuteCommandStatusCompleted:
 		return remoteExitStatus(response.ExitCode)
 	case sdk.ExecuteCommandStatusExecuteCommandStatusTimedOut:
-		return execCLIError(fmt.Errorf("command %s timed out", response.CommandId))
+		return execCLIError(fmt.Errorf("%s timed out", describeCommand(response.CommandId)))
 	default:
-		return execCLIError(fmt.Errorf("command %s did not complete: %s", response.CommandId, response.Status))
+		return execCLIError(fmt.Errorf("%s did not complete: %s", describeCommand(response.CommandId), response.Status))
 	}
+}
+
+// describeCommand names a command in errors. The unary API returns no command
+// ID for a command that failed to start.
+func describeCommand(commandID string) string {
+	if commandID == "" {
+		return "command"
+	}
+	return "command " + commandID
 }
 
 func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string, options execOptions, stdout, stderr io.Writer) error {
@@ -247,6 +256,11 @@ func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string,
 		return execCLIError(err)
 	}
 	exitCode, err := copyCommandOutput(output, commandID, options.json, stdout, stderr)
+	if err == nil && exitCode == nil {
+		// The command failed to start or was killed by a signal; a spawn
+		// failure's diagnostic is already on stderr.
+		return execCLIError(fmt.Errorf("command %s did not complete", commandID))
+	}
 	if err != nil {
 		// An interrupt or a lost output stream must not leave the command running.
 		terminateCommand(ctx, client, commandID)
@@ -256,27 +270,31 @@ func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string,
 		}
 		return execCLIError(err)
 	}
-	return remoteExitStatus(exitCode)
+	return remoteExitStatus(*exitCode)
 }
 
 // copyCommandOutput follows output until the command exits and returns its exit
-// status. It writes the output to stdout and stderr as it arrives or, with
-// asJSON, prints one execResult to stdout once the command exits.
-func copyCommandOutput(output commandOutput, commandID string, asJSON bool, stdout, stderr io.Writer) (int, error) {
+// status, or nil if the command ended without one. It writes the output to
+// stdout and stderr as it arrives or, with asJSON, prints one execResult to
+// stdout once the command exits.
+func copyCommandOutput(output commandOutput, commandID string, asJSON bool, stdout, stderr io.Writer) (*int, error) {
 	if !asJSON {
 		return followCommand(output, false, stdout, stderr)
 	}
 	var capturedStdout, capturedStderr strings.Builder
 	exitCode, err := followCommand(output, false, &capturedStdout, &capturedStderr)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	result := execResult{
 		CommandID: commandID,
 		Status:    string(sdk.ExecuteCommandStatusExecuteCommandStatusCompleted),
-		ExitCode:  &exitCode,
+		ExitCode:  exitCode,
 		Stdout:    capturedStdout.String(),
 		Stderr:    capturedStderr.String(),
+	}
+	if exitCode == nil {
+		result.Status = string(sdk.ExecuteCommandStatusExecuteCommandStatusFailed)
 	}
 	return exitCode, writeExecJSON(stdout, result)
 }
@@ -287,26 +305,31 @@ type commandOutput interface {
 
 // followCommand copies the command's output until it exits and returns its exit
 // status. With detach it returns once the command has started.
-func followCommand(output commandOutput, detach bool, stdout, stderr io.Writer) (int, error) {
+func followCommand(output commandOutput, detach bool, stdout, stderr io.Writer) (*int, error) {
 	for {
 		response, err := output.Recv()
 		if errors.Is(err, io.EOF) {
-			return 0, errors.New("command output ended before the command exited")
+			return nil, errors.New("command output ended before the command exited")
 		}
 		if err != nil {
-			return 0, fmt.Errorf("read command output: %w", err)
+			return nil, fmt.Errorf("read command output: %w", err)
 		}
 		switch event := response.GetProcessEvent().GetEvent().(type) {
 		case *sandboxexec.ProcessEvent_Start:
 			if detach {
-				return 0, nil
+				return nil, nil
 			}
 		case *sandboxexec.ProcessEvent_Data:
 			if err := writeCommandData(event.Data, stdout, stderr); err != nil {
-				return 0, err
+				return nil, err
 			}
 		case *sandboxexec.ProcessEvent_End:
-			return int(event.End.GetExitCode()), nil
+			// The daemon omits the exit code for a command that failed to start
+			// or was killed by a signal.
+			if event.End.ExitCode == nil {
+				return nil, nil
+			}
+			return new(int(event.End.GetExitCode())), nil
 		}
 	}
 }

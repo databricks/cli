@@ -199,6 +199,31 @@ func TestExecTerminatesCommandWhenOutputIsLost(t *testing.T) {
 	assert.Equal(t, []string{server.requests[0].GetCommandId()}, server.terminated)
 }
 
+func TestExecFailsWhenCommandEndsWithoutExitCode(t *testing.T) {
+	// The daemon reports a command it could not spawn this way.
+	spawnFailed := []*sandboxexec.ProcessEvent{
+		dataEvent("stderr", "Failed to spawn: No such file or directory (os error 2)"),
+		{Event: &sandboxexec.ProcessEvent_End{End: &sandboxexec.EndEvent{}}},
+	}
+	t.Run("text", func(t *testing.T) {
+		server := &execTestServer{events: spawnFailed}
+		_, stderr, err := runExecCommand(t, newExecTestWorkspace(t, server), "--", "/no/such/binary")
+		assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
+		assert.EqualError(t, err, "command "+server.requests[0].GetCommandId()+" did not complete")
+		assert.Equal(t, "Failed to spawn: No such file or directory (os error 2)", stderr)
+		assert.Empty(t, server.terminated)
+	})
+	t.Run("json", func(t *testing.T) {
+		server := &execTestServer{events: spawnFailed}
+		stdout, _, err := runExecCommand(t, newExecTestWorkspace(t, server), "-o", "json", "--", "/no/such/binary")
+		assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
+		var result execResult
+		require.NoError(t, json.Unmarshal([]byte(stdout), &result))
+		assert.Equal(t, "EXECUTE_COMMAND_STATUS_FAILED", result.Status)
+		assert.Nil(t, result.ExitCode)
+	})
+}
+
 func TestExecInterruptStopsCommand(t *testing.T) {
 	// Canceling the context takes the same path as Ctrl-C.
 	ctx, cancel := context.WithCancel(t.Context())
@@ -240,6 +265,12 @@ func TestExecSync(t *testing.T) {
 			wantStatus: execCLIErrorStatus,
 			wantStdout: "{\n  \"command_id\": \"c1\",\n  \"status\": \"EXECUTE_COMMAND_STATUS_FAILED\"\n}\n",
 			wantError:  "did not complete",
+		},
+		{
+			name:       "failed to start without a command ID",
+			response:   `{"status":"EXECUTE_COMMAND_STATUS_FAILED","stderr":"Failed to spawn"}`,
+			wantStatus: execCLIErrorStatus,
+			wantError:  "command did not complete: EXECUTE_COMMAND_STATUS_FAILED",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
