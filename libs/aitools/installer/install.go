@@ -9,14 +9,156 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/libs/aitools/agents"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
 
-// AnyInstalled reports whether at least one agent was set up: installed, or
+// errInterrupted is why an install or a run stopped when it caught a signal.
+var errInterrupted = errors.New("interrupted")
+
+// Installer installs Databricks AI tools for coding agents. `databricks
+// aitools install`, the install after a "yes" at `auth login`, and the repair
+// of the auto-updater use it.
+//
+// A global install of `databricks aitools install` stores the user's consent
+// to keep the tools up to date once it set an agent up (an earlier opt-out
+// stays). The first installs that GlobalPlan.FirstInstaller returns record
+// themselves as in progress until every planned agent got its tools, so that
+// the auto-updater finishes an install that failed or stopped partway.
+type Installer struct {
+	// Caller is what asks for the install; it must be set. It decides the
+	// consent event and the install event that the install logs.
+	Caller Caller
+	// Plan is what the install does for each agent; see BuildPlan and
+	// PlanGlobal.
+	Plan []AgentPlanItem
+	// Options are the options of the skills install. Options.Scope must be
+	// ScopeGlobal or ScopeProject.
+	Options InstallOptions
+	// Rerun is the command that the recovery steps repeat.
+	Rerun InstallInvocation
+	// Quiet prints nothing; the caller reports the outcomes.
+	Quiet bool
+	// Source is where the skills come from; nil is the GitHub releases.
+	Source ManifestSource
+	// Deps are the operations that act on the machine; a nil operation is
+	// the real one.
+	Deps Deps
+
+	// first, when set, records the install as a first install of the global
+	// tools (see GlobalPlan.FirstInstaller).
+	first *firstInstall
+}
+
+// Result is what an install did.
+type Result struct {
+	// Outcomes holds one entry per agent of the plan, and one per skills agent
+	// whose plugin could not be installed.
+	Outcomes []AgentOutcome
+	// Unfinished is set when a first install (see GlobalPlan.FirstInstaller)
+	// did not finish: the auto-updater finishes it.
+	Unfinished bool
+}
+
+// Run installs the tools of the plan. A global install records in the
+// execution of ctx that it ran (see WithInstallRecord). A failure of an agent
+// that the user named, or a run that set up no agent, is an *AgentErrors.
+func (i Installer) Run(ctx context.Context) (Result, error) {
+	if !i.Caller.validRunCaller() {
+		return Result{}, fmt.Errorf("install: unknown caller %d", i.Caller)
+	}
+	switch i.Options.Scope {
+	case ScopeProject:
+		return i.install(ctx)
+	case ScopeGlobal:
+	default:
+		return Result{}, fmt.Errorf("install scope %q is neither %s nor %s", i.Options.Scope, ScopeGlobal, ScopeProject)
+	}
+	RecordGlobalInstall(ctx)
+	return i.install(ctx)
+}
+
+// install runs the plan.
+func (i Installer) install(ctx context.Context) (Result, error) {
+	i.Deps = i.Deps.withDefaults()
+	if i.Source == nil {
+		i.Source = &GitHubManifestSource{}
+	}
+	opts := i.Options
+	var beforePlugins func()
+	if i.first != nil {
+		if err := i.first.start(ctx); err != nil {
+			return Result{}, err
+		}
+		// The installer saves the install state after each skill, so the
+		// digest of that state is saved after each save too: a run killed
+		// partway through leaves install state that a later run still
+		// finishes as a first install, instead of updating it. An update of a
+		// pinned release would find the release up to date and never install
+		// the skills not reached.
+		//
+		// On Unix a signal caught while an agent CLI runs ends the CLI before
+		// executePlan returns (see process.BackgroundInGroup), so the digest
+		// of the install state the skills wrote is saved before the first
+		// agent CLI runs too. Only the install after a yes at login runs agent
+		// CLIs (see PlanGlobal). The CLI then also ends before it reports the
+		// install: that event is lost. The install is recorded in progress
+		// already, and the run that finishes it reports its own outcome.
+		saveDigest := func() { saveInstallStateDigest(ctx, i.first.dir) }
+		opts.AfterSave = saveDigest
+		beforePlugins = saveDigest
+	}
+	outcomes, err := executePlan(ctx, i.Deps, i.Source, i.Plan, opts, i.Rerun, i.Quiet, beforePlugins)
+	// Auto-install keeps only the global scope up to date, and a global install
+	// that set no agent up is no consent. The questions of `auth login` and
+	// `apps init` store their own answer, and the auto-updater runs only after
+	// a consent.
+	if occasion, ok := i.Caller.consentOccasion(); ok && opts.Scope == ScopeGlobal && anyInstalled(outcomes) {
+		storeConsent(ctx, occasion)
+	}
+	i.logEvent(ctx, outcomes, err)
+	if err == nil && errors.Is(ctx.Err(), context.Canceled) {
+		// Ctrl+C stopped the install. It reports a plugin install the signal
+		// stopped as that agent's failure, and the agents that got their tools
+		// before it as installed. The install did not finish all the same. The
+		// timeout of the auto-updater is no signal: its run takes the outcome
+		// the install returned.
+		err = WithErrorCategory(errInterrupted, protos.AitoolsErrorCategoryCommandInterrupted)
+	}
+	res := Result{Outcomes: outcomes}
+	if i.first != nil {
+		res.Unfinished, err = i.first.finish(ctx, err, outcomes)
+	}
+	return res, err
+}
+
+// logEvent logs the install event of a run that ended with err.
+func (i Installer) logEvent(ctx context.Context, outcomes []AgentOutcome, err error) {
+	trigger, logged := i.Caller.installEvent()
+	if !logged {
+		return
+	}
+	opts := installOpts{Scope: i.Options.Scope, Experimental: i.Options.IncludeExperimental, Trigger: trigger}
+	logInstallEvent(ctx, i.Plan, opts, ErrorCategory(TopLevelFailure(err)), outcomes)
+}
+
+// storeConsent records a global install as the user's consent to installing
+// the tools and keeping them up to date, unless the user answered before: an
+// earlier opt-out stays.
+func storeConsent(ctx context.Context, occasion protos.AitoolsConsentOccasion) {
+	previous, err := consent.GiveIfUnknown(ctx)
+	if err != nil {
+		log.Debugf(ctx, "Could not save the consent to install Databricks AI tools automatically: %v", err)
+		return
+	}
+	consent.Log(ctx, occasion, consent.Given, previous)
+}
+
+// anyInstalled reports whether at least one agent was set up: installed, or
 // left with the databricks plugin it already had.
-func AnyInstalled(outcomes []AgentOutcome) bool {
+func anyInstalled(outcomes []AgentOutcome) bool {
 	return slices.ContainsFunc(outcomes, func(o AgentOutcome) bool {
 		return o.Status == OutcomeInstalled || o.Status == OutcomeKept
 	})
@@ -167,7 +309,7 @@ func projectPluginActive(ctx context.Context, a *agents.Agent) bool {
 	return err == nil && active
 }
 
-// AgentOutcome is one agent's result after ExecutePlan: how the databricks
+// AgentOutcome is one agent's result after executePlan: how the databricks
 // tools were delivered (or attempted), and, when the agent did not succeed, the
 // failure category and a human-readable message for --output json. The category
 // is what telemetry records; the message is local-only and never sent.
@@ -275,7 +417,7 @@ func forgetStalePluginRecords(ctx context.Context, scope string, items []AgentPl
 	}
 }
 
-// ExecutePlan carries out the plan and returns each agent's outcome. Skills
+// executePlan carries out the plan and returns each agent's outcome. Skills
 // installs, including those of agents whose CLI is missing, go through the
 // existing skills path as one group. An agent whose plugin or skill files
 // could not be installed is a warning, unless the agent was explicitly named
@@ -283,7 +425,7 @@ func forgetStalePluginRecords(ctx context.Context, scope string, items []AgentPl
 // error too, so callers never mistake it for success. The per-agent recovery
 // steps repeat rerun for the agent at hand. beforePlugins, when set, runs once
 // before the first agent CLI does.
-func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []AgentPlanItem, opts InstallOptions, rerun InstallInvocation, quiet bool, beforePlugins func()) ([]AgentOutcome, error) {
+func executePlan(ctx context.Context, deps Deps, src ManifestSource, plan []AgentPlanItem, opts InstallOptions, rerun InstallInvocation, quiet bool, beforePlugins func()) ([]AgentOutcome, error) {
 	deps = deps.withDefaults()
 	var skillsAgents []*agents.Agent
 	var skillsItems, fallbackItems, staleRecordItems, keptItems, pluginItems, skipItems []AgentPlanItem
@@ -552,7 +694,7 @@ func ExecutePlan(ctx context.Context, deps Deps, src ManifestSource, plan []Agen
 	if len(explicitErrs) > 0 {
 		return outcomes, &AgentErrors{Err: errors.Join(explicitErrs...)}
 	}
-	if !AnyInstalled(outcomes) {
+	if !anyInstalled(outcomes) {
 		if partlySetUp {
 			return outcomes, &AgentErrors{Err: errAgentsPartlySetUp}
 		}

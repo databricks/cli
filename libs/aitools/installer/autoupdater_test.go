@@ -2,6 +2,7 @@ package installer
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -106,7 +107,14 @@ func TestRunDoesNothingAfterAGlobalInstallInTheSameExecution(t *testing.T) {
 	_, err := consent.Set(ctx, consent.Given)
 	require.NoError(t, err)
 	execution := WithInstallRecord(ctx)
-	RecordGlobalInstall(execution)
+	_, err = Installer{
+		Caller:  CallerAuthLogin,
+		Plan:    skillsPlan(),
+		Options: InstallOptions{Scope: ScopeGlobal},
+		Quiet:   true,
+		Deps:    fakeSkillsInstall(func(context.Context) error { return errors.New("disk full") }),
+	}.Run(execution)
+	require.Error(t, err)
 
 	lookups := 0
 	u := AutoUpdater{GateOn: func(context.Context, string) (bool, error) {
