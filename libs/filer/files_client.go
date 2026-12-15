@@ -556,7 +556,6 @@ func (w *FilesClient) Read(ctx context.Context, name string) (io.ReadCloser, err
 
 // readError describes the failure to read the file at name.
 func (w *FilesClient) readError(ctx context.Context, name, absPath string, err error) error {
-	err = redactURLQuery(err)
 	// This API returns a 404 if the specified path does not exist.
 	if httpStatus(err) == http.StatusNotFound {
 		// Check if the path is a directory. If so, return not a file error.
