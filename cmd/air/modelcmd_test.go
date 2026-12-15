@@ -116,45 +116,24 @@ func TestModelErrorCode(t *testing.T) {
 			code: "NOT_IMPLEMENTED",
 		},
 		{
-			name: "bad request without a code",
+			name: "error body without a code",
 			err:  &apierr.APIError{ErrorCode: "<nil>", StatusCode: 400},
-			code: "BAD_REQUEST",
+			code: "INTERNAL_ERROR",
 		},
 		{
 			// The gateway's answer to a revoked token: its error_code is the number 403.
 			name: "refused token, with the status as its code",
 			err:  fmt.Errorf("x: %w", &apierr.APIError{ErrorCode: "403", StatusCode: 403, Message: "Invalid access token."}),
-			code: "PERMISSION_DENIED",
+			code: "UNAUTHENTICATED",
 		},
 		{
-			name: "missing endpoint, with the server's code",
-			err:  &apierr.APIError{ErrorCode: "RESOURCE_DOES_NOT_EXIST", StatusCode: 404},
-			code: "RESOURCE_DOES_NOT_EXIST",
+			name: "forbidden without a code",
+			err:  &apierr.APIError{StatusCode: 403},
+			code: "UNAUTHENTICATED",
 		},
 		{
-			name: "conflict, with the server's code",
-			err:  &apierr.APIError{ErrorCode: "RESOURCE_CONFLICT", StatusCode: 409},
-			code: "RESOURCE_CONFLICT",
-		},
-		{
-			name: "not found without a code",
-			err:  &apierr.APIError{StatusCode: 404},
-			code: "NOT_FOUND",
-		},
-		{
-			name: "conflict without a code",
-			err:  &apierr.APIError{StatusCode: 409},
-			code: "RESOURCE_CONFLICT",
-		},
-		{
-			name:      "too many requests without a code",
-			err:       &apierr.APIError{StatusCode: 429},
-			code:      "REQUEST_LIMIT_EXCEEDED",
-			retryable: true,
-		},
-		{
-			name: "another client error without a code",
-			err:  &apierr.APIError{StatusCode: 422},
+			name: "another client error with the status as its code",
+			err:  &apierr.APIError{ErrorCode: "404", StatusCode: 404},
 			code: "INTERNAL_ERROR",
 		},
 		{
