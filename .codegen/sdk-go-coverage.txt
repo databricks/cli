@@ -741,14 +741,14 @@ ip-access-lists update: classic-only: path parameter ip_access_list_id is list_i
 jobs cancel-all-runs: modular
 jobs cancel-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs create: modular
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs delete-run: modular
+jobs delete: modular
+jobs export-run: modular
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
 jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
 jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
-jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs get: modular
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
 jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
@@ -757,7 +757,7 @@ jobs run-now: classic-only: polled object field iterations isn't in sdk-go's job
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
 jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs update: modular
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
