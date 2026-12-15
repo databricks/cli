@@ -5,7 +5,9 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/pem"
 	"fmt"
 	"os"
@@ -98,8 +100,11 @@ func TestLocalIdentityMigratesLegacyKeysWithoutReplacingKeysOrPins(test *testing
 	require.NoError(test, err)
 	legacySigner, err := ssh.NewSignerFromKey(legacyPrivate)
 	require.NoError(test, err)
-	rsaPrivate, rsaPublic, err := keys.GenerateSSHKeyPair()
+	rsaPrivate, err := rsa.GenerateKey(rand.Reader, 4096)
 	require.NoError(test, err)
+	rsaPublicKey, err := ssh.NewPublicKey(&rsaPrivate.PublicKey)
+	require.NoError(test, err)
+	rsaPublic := ssh.MarshalAuthorizedKey(rsaPublicKey)
 	preserved := map[string][]byte{}
 	for _, previous := range []struct {
 		prefix   string
@@ -116,8 +121,11 @@ func TestLocalIdentityMigratesLegacyKeysWithoutReplacingKeysOrPins(test *testing
 		{
 			prefix:   "sandbox-rsa-",
 			filename: "id_rsa",
-			private:  rsaPrivate,
-			public:   rsaPublic,
+			private: pem.EncodeToMemory(&pem.Block{
+				Type:  "RSA PRIVATE KEY",
+				Bytes: x509.MarshalPKCS1PrivateKey(rsaPrivate),
+			}),
+			public: rsaPublic,
 		},
 	} {
 		scope := fmt.Sprintf("%s%x", previous.prefix, sha256.Sum256([]byte("https://workspace.test/123\x00caller\x00sandboxes/test")))
