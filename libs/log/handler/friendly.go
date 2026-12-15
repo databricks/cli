@@ -197,8 +197,10 @@ func (h *friendlyHandler) Handle(ctx context.Context, r slog.Record) error {
 	// paths), and this handler writes to the terminal. Callers color parts of
 	// some messages themselves, so colors are kept in the message when the
 	// handler colors its output, and removed when it does not.
-	message := textutil.EscapeControlKeepColors(r.Message)
-	if !h.opts.Color {
+	var message string
+	if h.opts.Color {
+		message = textutil.EscapeControlKeepColors(r.Message)
+	} else {
 		message = textutil.EscapeControlStripColors(r.Message)
 	}
 	state.append(h.sprint(ttyColorMessage, message))
