@@ -106,9 +106,9 @@ Examples:
 				return err
 			}
 			if expectedIdentity != "" && identity.HostKeyAlias != expectedIdentity {
-				legacyIdentity := "sandbox-" + strings.TrimPrefix(identity.HostKeyAlias, "sandbox-rsa-")
-				if expectedIdentity == legacyIdentity {
-					return fmt.Errorf("your saved SSH configuration uses an Ed25519 key, which sandbox SSH no longer accepts.\nRerun 'databricks sandbox ssh-setup %s --overwrite' with the same --name and --profile", name)
+				identityDigest := strings.TrimPrefix(identity.HostKeyAlias, "sandbox-ecdsa-p384-")
+				if expectedIdentity == "sandbox-"+identityDigest || expectedIdentity == "sandbox-rsa-"+identityDigest {
+					return fmt.Errorf("your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.\nRerun 'databricks sandbox ssh-setup %s --overwrite' with this explicit sandbox ID and the same --name and --profile", name)
 				}
 				return errors.New("SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile")
 			}

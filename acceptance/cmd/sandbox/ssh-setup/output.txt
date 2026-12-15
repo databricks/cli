@@ -18,7 +18,7 @@ Host my-sandbox
     UserKnownHostsFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-known-hosts/[SSH_IDENTITY]"
     HostKeyAlias [SSH_IDENTITY]
     IdentitiesOnly yes
-    IdentityFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-keys/[SSH_IDENTITY]/id_rsa"
+    IdentityFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-keys/[SSH_IDENTITY]/id_ecdsa"
     ProxyCommand [CLI] sandbox ssh sandboxes/test --proxy --profile sandbox-test --releases-dir [TEST_TMP_DIR]/releases --ssh-identity [SSH_IDENTITY] --ssh-config-file [TEST_TMP_DIR]/databrickscfg
 
 >>> musterr [CLI] sandbox ssh-setup test --name ../escape
@@ -43,8 +43,8 @@ Host my-sandbox
     ProxyCommand [CLI] sandbox ssh sandboxes/test --proxy --profile sandbox-test --releases-dir [TEST_TMP_DIR]/releases --ssh-identity [LEGACY_SSH_IDENTITY] --ssh-config-file [TEST_TMP_DIR]/databrickscfg
 
 >>> musterr [CLI] sandbox ssh sandboxes/test --proxy --profile sandbox-test --ssh-identity [LEGACY_SSH_IDENTITY]
-Error: your saved SSH configuration uses an Ed25519 key, which sandbox SSH no longer accepts.
-Rerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with the same --name and --profile
+Error: your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.
+Rerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with this explicit sandbox ID and the same --name and --profile
 
 >>> musterr [CLI] sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --releases-dir ./releases
 Error: SSH host alias "my-sandbox" already exists; choose another --name or pass --overwrite
@@ -62,5 +62,30 @@ Host my-sandbox
     UserKnownHostsFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-known-hosts/[SSH_IDENTITY]"
     HostKeyAlias [SSH_IDENTITY]
     IdentitiesOnly yes
-    IdentityFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-keys/[SSH_IDENTITY]/id_rsa"
+    IdentityFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-keys/[SSH_IDENTITY]/id_ecdsa"
+    ProxyCommand [CLI] sandbox ssh sandboxes/test --proxy --profile sandbox-test --releases-dir [TEST_TMP_DIR]/releases --ssh-identity [SSH_IDENTITY] --ssh-config-file [TEST_TMP_DIR]/databrickscfg
+
+=== Migrate an intermediate RSA alias without selecting the default sandbox
+
+>>> musterr [CLI] sandbox ssh sandboxes/test --proxy --profile sandbox-test --ssh-identity [RSA_SSH_IDENTITY]
+Error: your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.
+Rerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with this explicit sandbox ID and the same --name and --profile
+
+>>> musterr [CLI] sandbox ssh-setup sandboxes/test --name my-sandbox --profile sandbox-test --releases-dir ./releases
+Error: SSH host alias "my-sandbox" already exists; choose another --name or pass --overwrite
+
+>>> [CLI] sandbox ssh-setup sandboxes/test --overwrite --name my-sandbox --profile sandbox-test --releases-dir ./releases
+Created SSH configuration at [TEST_TMP_DIR]/.databricks/ssh-tunnel-configs/my-sandbox. Connect with 'ssh my-sandbox' or 'scp ./file my-sandbox:/tmp/file'.
+
+>>> cat [TEST_TMP_DIR]/.databricks/ssh-tunnel-configs/my-sandbox
+
+Host my-sandbox
+    User sandbox-agent
+    ConnectTimeout 900
+    ServerAliveInterval 30
+    StrictHostKeyChecking yes
+    UserKnownHostsFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-known-hosts/[SSH_IDENTITY]"
+    HostKeyAlias [SSH_IDENTITY]
+    IdentitiesOnly yes
+    IdentityFile "[TEST_TMP_DIR]/.databricks/ssh-tunnel-keys/[SSH_IDENTITY]/id_ecdsa"
     ProxyCommand [CLI] sandbox ssh sandboxes/test --proxy --profile sandbox-test --releases-dir [TEST_TMP_DIR]/releases --ssh-identity [SSH_IDENTITY] --ssh-config-file [TEST_TMP_DIR]/databrickscfg

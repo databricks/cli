@@ -244,7 +244,7 @@ func TestConnectProxyCleansUpAfterCompletionFailureAndCancellation(t *testing.T)
 			}
 			identity, err := sandbox.LocalIdentity(ctx, "https://workspace.test", "caller", "sandboxes/test")
 			require.NoError(t, err)
-			// RSA key generation is fixture setup, outside the connection deadline.
+			// SSH key generation is fixture setup, outside the connection deadline.
 			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
 			fixture := &remoteFixture{mode: mode, terminateError: tc.terminateError, forwardStatus: tc.forwardStatus, forwardFailures: tc.forwardFailures, resumeVersion: tc.resumeVersion, publicKey: string(identity.PublicKey), connected: make(chan struct{}), outputEnded: make(chan struct{})}

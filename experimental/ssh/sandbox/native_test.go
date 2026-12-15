@@ -3,6 +3,9 @@ package sandbox_test
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net"
@@ -20,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
 )
 
 func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
@@ -53,6 +57,12 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	require.NoError(t, err, string(output))
 	legacyPrivate, err := os.ReadFile(legacyHostKey)
 	require.NoError(t, err)
+	rsaHostKey := filepath.Join(managed, "host_rsa")
+	previous := exec.CommandContext(t.Context(), "ssh-keygen", "-q", "-t", "rsa", "-b", "4096", "-N", "", "-f", rsaHostKey)
+	output, err = previous.CombinedOutput()
+	require.NoError(t, err, string(output))
+	rsaPrivate, err := os.ReadFile(rsaHostKey)
+	require.NoError(t, err)
 	for _, directory := range []string{filepath.Dir(managed), managed} {
 		require.NoError(t, os.Chmod(directory, 0o770))
 	}
@@ -67,16 +77,19 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 		HostKey            string `json:"host_key"`
 	}
 	require.NoError(t, json.Unmarshal(output, &remote))
-	assert.True(t, strings.HasPrefix(remote.HostKey, "ssh-rsa "), remote.HostKey)
-	fingerprint := exec.CommandContext(t.Context(), "ssh-keygen", "-lf", filepath.Join(managed, "host_rsa.pub"))
+	assert.True(t, strings.HasPrefix(remote.HostKey, "ecdsa-sha2-nistp384 "), remote.HostKey)
+	fingerprint := exec.CommandContext(t.Context(), "ssh-keygen", "-lf", filepath.Join(managed, "host_ecdsa_p384.pub"))
 	output, err = fingerprint.CombinedOutput()
 	require.NoError(t, err, string(output))
-	assert.True(t, strings.HasPrefix(string(output), "4096 "), string(output))
+	assert.True(t, strings.HasPrefix(string(output), "384 "), string(output))
 	contents, err := os.ReadFile(legacyHostKey)
 	require.NoError(t, err)
 	assert.Equal(t, legacyPrivate, contents)
+	contents, err = os.ReadFile(rsaHostKey)
+	require.NoError(t, err)
+	assert.Equal(t, rsaPrivate, contents)
 	require.NoError(t, identity.PinHostKey([]byte(remote.HostKey)))
-	// Reconnecting reuses the RSA host identity, even while an Ed25519 key remains.
+	// Reconnecting reuses the P-384 host identity, even while Ed25519 and RSA keys remain.
 	reconnect := exec.CommandContext(t.Context(), "python3", "-c", string(script), string(request))
 	reconnect.Env = setup.Env
 	output, err = reconnect.Output()
@@ -86,6 +99,25 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(output, &reused))
 	assert.Equal(t, remote.HostKey, reused.HostKey)
+	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P521()} {
+		t.Run("reject "+curve.Params().Name, func(test *testing.T) {
+			private, err := ecdsa.GenerateKey(curve, rand.Reader)
+			require.NoError(test, err)
+			public, err := ssh.NewPublicKey(&private.PublicKey)
+			require.NoError(test, err)
+			for _, key := range []string{
+				string(ssh.MarshalAuthorizedKey(public)),
+				"ecdsa-sha2-nistp384 " + strings.Fields(string(ssh.MarshalAuthorizedKey(public)))[1],
+			} {
+				request, err := json.Marshal(map[string]string{"public_key": key})
+				require.NoError(test, err)
+				invalid := exec.CommandContext(test.Context(), "python3", "-c", string(script), string(request))
+				invalid.Env = setup.Env
+				output, err := invalid.CombinedOutput()
+				require.Error(test, err, string(output))
+			}
+		})
+	}
 	t.Setenv("TZ", "UTC")
 	executable, err := os.Executable()
 	require.NoError(t, err)
@@ -100,7 +132,7 @@ func TestNativeSSHAndSCPThroughWebSocket(t *testing.T) {
 	require.ErrorAs(t, err, &exit, string(output))
 	assert.Equal(t, 17, exit.ExitCode(), string(output))
 	assert.Contains(t, string(output), "SSH-byte-stream")
-	assert.Contains(t, string(output), "kex: host key algorithm: rsa-sha2-512")
+	assert.Contains(t, string(output), "kex: host key algorithm: ecdsa-sha2-nistp384")
 	assert.Contains(t, string(output), "Authenticated to ")
 	pty := exec.CommandContext(t.Context(), "ssh", append(append([]string{}, options...), "-tt", destination, "test -t 0 && printf 'PTY-ready'")...)
 	t.Setenv("DATABRICKS_TEST_SANDBOX_PROXY_URL", startNativeRelay(t, remote.SSHD, remote.Config))

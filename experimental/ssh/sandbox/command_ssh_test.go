@@ -303,23 +303,34 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 		},
 		{
 			name:           "current identity",
-			identityPrefix: "sandbox-rsa-",
+			identityPrefix: "sandbox-ecdsa-p384-",
 			wantError:      "unsupported state",
 		},
 		{
-			name:           "legacy identity",
+			name:           "legacy Ed25519 identity",
 			identityPrefix: "sandbox-",
-			wantError:      "your saved SSH configuration uses an Ed25519 key, which sandbox SSH no longer accepts.\nRerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with the same --name and --profile",
+			wantError:      "your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.\nRerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with this explicit sandbox ID and the same --name and --profile",
+		},
+		{
+			name:           "intermediate RSA identity",
+			identityPrefix: "sandbox-rsa-",
+			wantError:      "your saved SSH configuration uses an Ed25519 or RSA key; sandbox SSH now requires ECDSA P-384.\nRerun 'databricks sandbox ssh-setup sandboxes/test --overwrite' with this explicit sandbox ID and the same --name and --profile",
 		},
 		{
 			name:             "changed workspace",
-			identityPrefix:   "sandbox-rsa-",
+			identityPrefix:   "sandbox-ecdsa-p384-",
 			changedWorkspace: true,
 			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
 		},
 		{
 			name:             "legacy identity from another workspace",
 			identityPrefix:   "sandbox-",
+			changedWorkspace: true,
+			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
+		},
+		{
+			name:             "intermediate RSA identity from another workspace",
+			identityPrefix:   "sandbox-rsa-",
 			changedWorkspace: true,
 			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
 		},
