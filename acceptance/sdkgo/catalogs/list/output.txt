@@ -1,0 +1,37 @@
+
+>>> [CLI] catalogs list --include-browse
+Name  Type             Comment
+main  MANAGED_CATALOG  Main catalog
+bare                   
+
+>>> [CLI] catalogs list -o json
+[
+  {
+    "catalog_type": "MANAGED_CATALOG",
+    "comment": "Main catalog",
+    "name": "main",
+    "owner": "someone@example.com"
+  },
+  {
+    "name": "bare"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/catalogs
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "q": {
+    "include_browse": "true",
+    "max_results": "0"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.1/unity-catalog/catalogs",
+  "q": {
+    "max_results": "0"
+  }
+}
