@@ -73,3 +73,22 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py --summary --sort //files-node/default/files
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true
+
+=== Without the local sync snapshot, as on a clean checkout, the deploy uploads every file again
+
+>>> rm -rf .databricks/bundle/default/sync-snapshots
+
+>>> [CLI] bundle plan
+update internal_files.bundle
+
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --summary --sort //files-node/default/files
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/databricks.yml overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/lib.py overwrite=true
+POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/notebook.py overwrite=true

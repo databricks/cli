@@ -38,12 +38,21 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 >>> print_requests.py --summary --sort //files-node/default/files
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/files/plan.json overwrite=true
 
+=== A plain deploy after it, with no edits, uploads nothing
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/files-node/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+
+>>> print_requests.py --summary --sort //files-node/default/files
+
 === A saved plan that skips the files node syncs the file edited after it
 
 >>> [CLI] bundle plan -o json
 
 >>> plan_filter.py resources.internal_files.bundle
-json.action = "update";
+json.action = "skip";
 
 >>> update_file.py lib.py "b" "c"
 
