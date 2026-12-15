@@ -1,49 +1,4 @@
 
-=== A feature materialized only by streaming has no batch jobs for notifications to apply to,
-
-=== so the create is rejected
-
->>> musterr [CLI] bundle deploy
-Error: Invalid notifications for feature '${resources.features.streamfeat.full_name}': Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'.
-  at resources.materialization_sets.set1.materialized_features[0].notifications
-  in databricks.yml:39:13
-
-
-=== Adding notifications to an existing streaming-only member is rejected too
-
->>> [CLI] bundle deploy
-Bundle "test-matset-notif-streaming-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default/files...
-Created features.streamfeat
-Created materialization_sets.set1
-Files: 3 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
-
->>> musterr [CLI] bundle plan -o json
-Error: Invalid notifications for feature '${resources.features.streamfeat.full_name}': Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'.
-  at resources.materialization_sets.set1.materialized_features[0].notifications
-  in databricks.yml:39:13
-
-
->>> musterr [CLI] bundle deploy
-Error: Invalid notifications for feature '${resources.features.streamfeat.full_name}': Notifications are not supported for streaming materialization of feature 'main.myschema.stream_[UNIQUE_NAME]'.
-  at resources.materialization_sets.set1.materialized_features[0].notifications
-  in databricks.yml:39:13
-
-
->>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.features.streamfeat
-  delete resources.materialization_sets.set1
-
-This action will result in the deletion of the following Feature Views.
-Deleting a Feature View that a FeatureSpec serves is not blocked, and leaves the FeatureSpec stale:
-  delete resources.features.streamfeat
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default
-
-Destroy: 2 deleted
-
 === A sawtooth feature's notifications apply to its batch materializations, so the create
 
 === succeeds and stores them on the batch members alone, stripping the streaming member's
@@ -53,21 +8,145 @@ Bundle "test-matset-notif-streaming-[UNIQUE_NAME]" path: /Workspace/Users/[USERN
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-matset-notif-streaming-[UNIQUE_NAME]/default/files...
 Created features.sawfeat
 Created materialization_sets.set1
-Files: 3 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Notifications omitted for a streaming member do not cause perpetual updates
 
 >>> [CLI] bundle plan -o json
 
->>> set_action
-skip
-
->>> notification_changes
+>>> plan_filter.py resources.materialization_sets.set1
 {
-  "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications": {
-    "action": "skip",
-    "reason": "streaming_notifications_not_returned"
+  "depends_on": [
+    {
+      "node": "resources.features.sawfeat",
+      "label": "${resources.features.sawfeat.full_name}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][0]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "saw_[UNIQUE_NAME]_off"
+      }
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][1]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "saw_[UNIQUE_NAME]",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications": {
+      "action": "skip",
+      "reason": "streaming_notifications_not_returned",
+      "new": {
+        "on_duration_warning": {
+          "email_addresses": [
+            "oncall@example.com"
+          ],
+          "threshold": "3600s"
+        },
+        "on_failure": {
+          "email_addresses": [
+            "oncall@example.com"
+          ]
+        }
+      }
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "saw_[UNIQUE_NAME]",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
   }
 }
 
@@ -78,8 +157,140 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
 
 >>> [CLI] bundle plan -o json
 
->>> set_action
-skip
+>>> plan_filter.py resources.materialization_sets.set1
+{
+  "depends_on": [
+    {
+      "node": "resources.features.sawfeat",
+      "label": "${resources.features.sawfeat.full_name}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][0]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "myschema",
+        "table_name_prefix": "saw_[UNIQUE_NAME]_off"
+      }
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][1]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "saw_[UNIQUE_NAME]",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].is_online": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": true
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID][2]"
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].notifications": {
+      "action": "skip",
+      "reason": "streaming_notifications_not_returned",
+      "new": {
+        "on_duration_warning": {
+          "email_addresses": [
+            "oncall@example.com"
+          ],
+          "threshold": "3600s"
+        },
+        "on_failure": {
+          "email_addresses": [
+            "oncall@example.com"
+          ]
+        }
+      }
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.catalog_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "main",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.schema_name": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "myschema",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].online_store_config.table_name_prefix": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": "saw_[UNIQUE_NAME]",
+      "remote": ""
+    },
+    "materialized_features[member='feature_name=main.myschema.saw_[UNIQUE_NAME]|online_store_name=my_online_store|is_streaming_mode=true'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
+}
 
 === Streaming recipients must agree with the batch members, even on redeploy
 

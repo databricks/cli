@@ -8,10 +8,6 @@ render() {
     printf "\nworkspace:\n  profile: %s\n" "$MATSET_PROFILE" >> databricks.yml
 }
 
-set_actions() {
-    jq '.plan | with_entries(select(.key | startswith("resources.materialization_sets"))) | map_values(.action)' out.plan.json
-}
-
 member_notifications() {
     $CLI feature-engineering get-materialization-set "$(read_id.py set1)" -o json | member_notification_fields
 }
@@ -32,26 +28,26 @@ title "A member's notifications are created with the set, and a redeploy plans n
 trace $CLI bundle deploy
 trace member_notifications
 trace $CLI bundle plan -o json > out.plan.json
-trace set_actions
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
 
 title "Changing a member's notifications updates the set in place rather than recreating it"
 update_file.py databricks.yml 'oncall@example.com # FAILURE_EMAIL' 'feature-team@example.com # FAILURE_EMAIL'
 update_file.py databricks.yml 'oncall@example.com # DURATION_EMAIL' 'feature-team@example.com # DURATION_EMAIL'
 update_file.py databricks.yml '3600s # DURATION_THRESHOLD' '7200s # DURATION_THRESHOLD'
 trace $CLI bundle plan -o json > out.plan.json
-trace set_actions
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
 trace $CLI bundle deploy --auto-approve
 trace member_notifications
 trace $CLI bundle plan -o json > out.plan.json
-trace set_actions
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
 
 title "Removing them is an update too, and clears them"
 grep -v 'REMOVE_NOTIFICATIONS' databricks.yml > out.config.yml
 mv out.config.yml databricks.yml
 trace $CLI bundle plan -o json > out.plan.json
-trace set_actions
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
 trace $CLI bundle deploy --auto-approve
 trace member_notifications
 trace $CLI bundle plan -o json > out.plan.json
-trace set_actions
+trace plan_filter.py resources.materialization_sets.set1 < out.plan.json
 rm out.plan.json

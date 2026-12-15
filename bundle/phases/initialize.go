@@ -162,6 +162,9 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// After PythonMutator, mutators must not change bundle resources, or such changes are not
 		// going to be visible in Python code.
 
+		// Validate after Python has added or modified resources so feature references can be compared.
+		resourcemutator.ValidateMaterializationSetNotifications(),
+
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),

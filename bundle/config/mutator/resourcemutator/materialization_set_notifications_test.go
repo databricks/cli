@@ -30,7 +30,7 @@ func TestMaterializationSetNotificationsResolveFeatureNames(t *testing.T) {
 			}},
 		},
 	}}}
-	diags := bundle.Apply(t.Context(), b, resourcemutator.NormalizeMaterializationSetMaterializedFeatureMembers())
+	diags := bundle.Apply(t.Context(), b, resourcemutator.ValidateMaterializationSetNotifications())
 	require.NoError(t, diags.Error())
 	assert.Equal(t, reference, b.Config.Resources.MaterializationSets["set1"].MaterializedFeatures[1].FeatureName)
 }
@@ -100,9 +100,12 @@ func TestMaterializationSetMemberNotifications(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, diags := normalizeSetDiags(t, &resources.MaterializationSet{
-				MaterializedFeatures: test.members,
-			})
+			b := &bundle.Bundle{Config: config.Root{Resources: config.Resources{
+				MaterializationSets: map[string]*resources.MaterializationSet{
+					"set1": {MaterializedFeatures: test.members},
+				},
+			}}}
+			diags := bundle.Apply(t.Context(), b, resourcemutator.ValidateMaterializationSetNotifications())
 			if test.wantErr == "" {
 				assert.NoError(t, diags.Error())
 				return

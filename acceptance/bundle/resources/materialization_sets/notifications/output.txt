@@ -38,18 +38,141 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan -o json
 
->>> set_actions
+>>> plan_filter.py resources.materialization_sets.set1
 {
-  "resources.materialization_sets.set1": "skip"
+  "depends_on": [
+    {
+      "node": "resources.features.batchfeat",
+      "label": "${resources.features.batchfeat.full_name}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "matset_[UNIQUE_NAME]",
+        "table_name_prefix": "batch_[UNIQUE_NAME]_off"
+      }
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
 }
 
 === Changing a member's notifications updates the set in place rather than recreating it
 
 >>> [CLI] bundle plan -o json
 
->>> set_actions
+>>> plan_filter.py resources.materialization_sets.set1
 {
-  "resources.materialization_sets.set1": "update"
+  "depends_on": [
+    {
+      "node": "resources.features.batchfeat",
+      "label": "${resources.features.batchfeat.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]",
+          "notifications": {
+            "on_duration_warning": {
+              "email_addresses": [
+                "feature-team@example.com"
+              ],
+              "threshold": "7200s"
+            },
+            "on_failure": {
+              "email_addresses": [
+                "feature-team@example.com"
+              ]
+            }
+          },
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "matset_[UNIQUE_NAME]",
+            "table_name_prefix": "batch_[UNIQUE_NAME]_off"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].notifications.on_duration_warning.email_addresses[0]": {
+      "action": "update",
+      "old": "oncall@example.com",
+      "new": "feature-team@example.com",
+      "remote": "oncall@example.com"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].notifications.on_duration_warning.threshold": {
+      "action": "update",
+      "old": "3600s",
+      "new": "7200s",
+      "remote": "3600s"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].notifications.on_failure.email_addresses[0]": {
+      "action": "update",
+      "old": "oncall@example.com",
+      "new": "feature-team@example.com",
+      "remote": "oncall@example.com"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "matset_[UNIQUE_NAME]",
+        "table_name_prefix": "batch_[UNIQUE_NAME]_off"
+      }
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
 }
 
 >>> [CLI] bundle deploy --auto-approve
@@ -77,18 +200,139 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan -o json
 
->>> set_actions
+>>> plan_filter.py resources.materialization_sets.set1
 {
-  "resources.materialization_sets.set1": "skip"
+  "depends_on": [
+    {
+      "node": "resources.features.batchfeat",
+      "label": "${resources.features.batchfeat.full_name}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "matset_[UNIQUE_NAME]",
+        "table_name_prefix": "batch_[UNIQUE_NAME]_off"
+      }
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
 }
 
 === Removing them is an update too, and clears them
 
 >>> [CLI] bundle plan -o json
 
->>> set_actions
+>>> plan_filter.py resources.materialization_sets.set1
 {
-  "resources.materialization_sets.set1": "update"
+  "depends_on": [
+    {
+      "node": "resources.features.batchfeat",
+      "label": "${resources.features.batchfeat.full_name}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "materialized_features": [
+        {
+          "cron_schedule_trigger": {
+            "cron_expression": "0 0 * * * ?",
+            "mode": "MANUAL"
+          },
+          "feature_name": "main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]",
+          "offline_store_config": {
+            "catalog_name": "main",
+            "schema_name": "matset_[UNIQUE_NAME]",
+            "table_name_prefix": "batch_[UNIQUE_NAME]_off"
+          }
+        }
+      ]
+    }
+  },
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].notifications": {
+      "action": "update",
+      "old": {
+        "on_duration_warning": {
+          "email_addresses": [
+            "feature-team@example.com"
+          ],
+          "threshold": "7200s"
+        },
+        "on_failure": {
+          "email_addresses": [
+            "feature-team@example.com"
+          ]
+        }
+      },
+      "remote": {
+        "on_duration_warning": {
+          "email_addresses": [
+            "feature-team@example.com"
+          ],
+          "threshold": "7200s"
+        },
+        "on_failure": {
+          "email_addresses": [
+            "feature-team@example.com"
+          ]
+        }
+      }
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "matset_[UNIQUE_NAME]",
+        "table_name_prefix": "batch_[UNIQUE_NAME]_off"
+      }
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
 }
 
 >>> [CLI] bundle deploy --auto-approve
@@ -104,7 +348,44 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan -o json
 
->>> set_actions
+>>> plan_filter.py resources.materialization_sets.set1
 {
-  "resources.materialization_sets.set1": "skip"
+  "depends_on": [
+    {
+      "node": "resources.features.batchfeat",
+      "label": "${resources.features.batchfeat.full_name}"
+    }
+  ],
+  "action": "skip",
+  "changes": {
+    "materialization_set_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialization_set_id": {
+      "action": "skip",
+      "reason": "spec:output_only",
+      "remote": "[SET1_ID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].materialized_feature_id": {
+      "action": "skip",
+      "reason": "immutable_backend_value",
+      "remote": "[UUID]"
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].offline_store_config": {
+      "action": "skip",
+      "reason": "input_only_not_returned",
+      "new": {
+        "catalog_name": "main",
+        "schema_name": "matset_[UNIQUE_NAME]",
+        "table_name_prefix": "batch_[UNIQUE_NAME]_off"
+      }
+    },
+    "materialized_features[member='feature_name=main.matset_[UNIQUE_NAME].batch_[UNIQUE_NAME]|is_streaming_mode=false'].pipeline_schedule_state": {
+      "action": "skip",
+      "reason": "backend_default",
+      "remote": "ACTIVE"
+    }
+  }
 }
