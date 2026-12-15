@@ -315,7 +315,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 }
 
 // MarketplaceInstallationsDelete looks up the listing before the installation, as the API
-// does, which words the installation's not-found unlike its update.
+// does, so it can't delete an installation of a listing that no longer reaches the consumer.
+// The API's update skips that lookup unless it rotates the token, which the fake ignores.
 func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID string) Response {
 	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return marketplaceListingRemoved(listingID)

@@ -6,3 +6,8 @@ add_repl "$MISSING_ID" MISSING_ID
 installation_id() {
     jq -r .installation.id
 }
+
+# listing_id reads the ID of the listing that a provider-listings create printed.
+listing_id() {
+    jq -r .listing_id
+}
