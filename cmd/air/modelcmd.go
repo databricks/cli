@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf16"
 
@@ -122,9 +124,10 @@ func modelErrorCode(err error) (code string, retryable bool) {
 // transientModelRequest reports whether a request that is safe to repeat failed in
 // a way worth repeating. It differs from retry.IsTransientRead in two ways. A 501
 // isn't repeated: the server sends it where it doesn't implement the API. A
-// response whose connection or HTTP/2 stream closes while its body is read is:
-// the SDK reads the body after the round trip, so the error isn't the *url.Error
-// that predicate looks for.
+// connection or HTTP/2 stream that closes before the whole response arrives is,
+// unless the SDK repeats that round trip itself (see sdkRepeats). The SDK reads
+// the body after the round trip, so a cut-off body isn't the *url.Error that
+// predicate looks for.
 func transientModelRequest(ctx context.Context, err error) bool {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusNotImplemented {
 		return false
@@ -132,10 +135,19 @@ func transientModelRequest(ctx context.Context, err error) bool {
 	if retry.IsTransientRead(ctx, err) {
 		return true
 	}
-	// A failed round trip is a *url.Error. The SDK has already repeated the ones it
-	// recognizes for its whole retry timeout, so those are left to IsTransientRead.
-	_, roundTrip := errors.AsType[*url.Error](err)
-	return !roundTrip && httptransport.IsClosedConnection(err)
+	// Repeating a round trip the SDK already repeats would restart its retry loop.
+	return !sdkRepeats(err) && httptransport.IsClosedConnection(err)
+}
+
+// sdkRepeats reports whether err is a failed round trip that the SDK repeats for
+// its whole retry timeout: the connection was reset or timed out. The SDK matches
+// the error text (urlErrorTransientErrorMessages in httpclient/errors.go); the
+// checks here match the same errors by type.
+func sdkRepeats(err error) bool {
+	if _, ok := errors.AsType[*url.Error](err); !ok {
+		return false
+	}
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 // serveCommandPath is the command air models register's output points to for serving

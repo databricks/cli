@@ -33,6 +33,16 @@ func TestIsClosedConnection(t *testing.T) {
 			closed: true,
 		},
 		{
+			name:   "connection lost to the HTTP/2 health check",
+			err:    fmt.Errorf("response body: %w", errors.New("http2: client connection lost")),
+			closed: true,
+		},
+		{
+			name:   "server sent GOAWAY, then closed",
+			err:    fmt.Errorf("response body: %w", errors.New(`http2: server sent GOAWAY and closed the connection; LastStreamID=1, ErrCode=NO_ERROR, debug=""`)),
+			closed: true,
+		},
+		{
 			name:   "reset while reading",
 			err:    fmt.Errorf("response body: %w", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}),
 			closed: true,
