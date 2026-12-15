@@ -1,0 +1,14 @@
+PIPELINE_ID=$($CLI pipelines create --json '{"name": "updates"}' | jq -r .pipeline_id)
+rm -f "$OUT_REQUESTS"
+
+title "flags"
+trace $CLI pipelines start-update $PIPELINE_ID --full-refresh --cause USER_ACTION --validate-only
+
+title "--json sets its keys over the flags, a zero value included"
+trace $CLI pipelines start-update $PIPELINE_ID --full-refresh --json '{"full_refresh": false, "refresh_selection": ["sales"]}'
+
+title "a pipeline that doesn't exist"
+trace musterr $CLI pipelines start-update 00000000-0000-0000-0000-000000000000
+
+title "Recorded requests"
+trace print_requests.py //pipelines

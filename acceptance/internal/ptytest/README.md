@@ -39,6 +39,8 @@ Any change behind `cmdio.IsPromptSupported`, `cmdio.IsPagerSupported`, `cmdio.Su
 Place the test beside the feature it covers, in the acceptance directory that owns the command. A test is a quoted heredoc, so the tape reaches ptytest unexpanded:
 
 ```bash
+# The scope labels hold full paths, so the terminal is wider than the default to
+# keep them on one row. Most tapes use the default size (see Size below).
 trace ptytest --size 160x40 -- $CLI aitools install <<'TAPE'
 wait "Where should"
 snapshot scope
@@ -49,7 +51,7 @@ TAPE
 
 - **Raw text.** A wait matches what the program drew, before the harness replaces it in the golden. Wait for the raw value, such as `wait "/tmp/..."`, and let the golden show the placeholder.
 - **Evidence.** Wait only for text you have seen on the screen: a wait that matches the wrong text moves the tape past the state the test is about. The golden shows a value's placeholder, so look at the raw screen for the text to wait on. Take `snapshot` before `expect-exit` when the final screen is the claim, because nothing is captured at the end of the tape. Use `key Ctrl-C` to test what a user does and `signal INT` to test what the process receives.
-- **Size.** Start the terminal at the size the test needs, with `--size COLSxROWS` on the ptytest call, or with `Env.PTYTEST_SIZE` in `test.toml` for every tape in a directory. Do not `resize` after the first draw: a first draw at the default width can wrap a path before the resize, and the wrapped draw can stay on screen beside the redrawn row. A wrapped path also escapes the `[TEST_TMP_DIR]` replacement. A label that the program builds from a full path and wraps itself, such as the scope select, needs this too; say why in a comment.
+- **Size.** Use the default size (120x40) unless the test needs another. When the tapes in a directory need another size, set `Env.PTYTEST_SIZE` in its `test.toml`; a directory's `test.toml` sets it for the directories below it too. Pass `--size COLSxROWS` on a ptytest call only when that tape needs a size the rest of its directory does not, and say why in a comment above it. Do not `resize` after the first draw: a first draw at the default width can wrap a path before the resize, and the wrapped draw can stay on screen beside the redrawn row. A wrapped path also escapes the `[TEST_TMP_DIR]` replacement. A label that the program builds from a full path and wraps itself, such as the scope select, needs this too; say why in a comment.
 - **Typed-ahead input.** At a prompt that discards typed-ahead input, put a `settle` longer than the program's discard window between `wait` and `type`. The consent prompt discards for 300 ms (`typedAheadWindow` in `cmd/aitools`), so use `settle 1s`. A plain `settle` has a 300 ms window and can return inside the discard window. Settle waits for quiet, not readiness (principles 4 and 5).
 - **Spinners.** A spinner that is still drawing does not settle (principle 4). Wait for the spinner's text, then take `snapshot --now` with the glyphs mapped in `test.toml`:
 
@@ -137,7 +139,7 @@ acceptance/selftest/ptytest    acceptance test: every tape command and every pty
 
 ## Known quirks
 
-- A machine-specific value that crosses a row break is not replaced, because the harness matches the text of one row and the break splits the value. Give the terminal enough columns with `--size` so the value stays on one row, and say in a comment why the size is what it is.
+- A machine-specific value that crosses a row break is not replaced, because the harness matches the text of one row and the break splits the value. Give the terminal enough columns, with `Env.PTYTEST_SIZE` or `--size` (see Size above), so the value stays on one row, and say in a comment why the size is what it is.
 - A machine-specific value that crosses a style change is not replaced in an SVG golden, since the image puts each style in its own span (SVG images and the replay).
 - A variation selector that arrives after a flush of its base joins it only when the base's width is unchanged. Test the exact bytes.
 - The profile name derived from a loopback host is `http://127`, which the harness does not replace, so a test that shows it adds a `[[Repls]]` entry.
