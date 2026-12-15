@@ -392,8 +392,8 @@ func (b *OperationBuffer) write(ctx context.Context, batch []batchEntry) error {
 	}
 
 	check, _ := b.retryChecks()
-	// rest holds the updates not recorded yet. A read-back after a failed attempt takes out the
-	// ones the service holds, so a retry or resend carries only the others.
+	// rest holds the updates not recorded yet. A read-back after a failed attempt empties it when
+	// the service holds the batch; otherwise the retry or resend carries the whole batch.
 	rest := batch
 	_, err := retry.With(ctx, func(ctx context.Context, err error) bool {
 		// A 501 is transient by status, but resending to an endpoint that is not served cannot help.

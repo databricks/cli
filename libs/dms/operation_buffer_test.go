@@ -305,24 +305,26 @@ func TestBatchRecoversAnAppliedBatchWhoseResponseWasLost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, b, s := statefulBuffer(t, func(call int, _ testserver.Request, apply func() testserver.Response) any {
 				resp := apply()
-				if call == 1 {
+				if call == 2 {
 					// A zero status is a 200.
 					assert.Zero(t, resp.StatusCode, "the batch must apply")
 					return tc.lost
 				}
 				return resp
 			}, nil)
+			// Foo is written first, so the lost batch sends each resource at its own sequence id.
+			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo)))
 
 			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
 			require.NoError(t, b.Err())
-			assert.Equal(t, map[string]int64{batchFoo: 1, batchBar: 1}, b.sequenceIDs)
+			assert.Equal(t, map[string]int64{batchFoo: 2, batchBar: 1}, b.sequenceIDs)
 			assert.Empty(t, b.failedKeys)
 
 			// The next write for foo echoes the recovered sequence id, so the service takes it.
 			require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo)))
-			assert.Equal(t, int64(2), b.sequenceIDs[batchFoo])
+			assert.Equal(t, int64(3), b.sequenceIDs[batchFoo])
 			batches, patches := s.requests()
-			assert.Len(t, batches, 2)
+			assert.Len(t, batches, 3)
 			assert.Empty(t, patches)
 		})
 	}
@@ -414,6 +416,7 @@ func TestIsRejectedLeavesOutErrorsEveryUpdateShares(t *testing.T) {
 	for status, want := range map[int]bool{400: true, 404: true, 409: true, 401: false, 403: false, 408: false, 429: false} {
 		assert.Equal(t, want, isRejected(t.Context(), &apierr.APIError{StatusCode: status}), status)
 	}
+	assert.False(t, isRejected(t.Context(), &apierr.APIError{StatusCode: 400, Message: "deadline exceeded"}), "the SDK retried it")
 }
 
 // A batch response that doesn't hold the updates sent, in order, may still mean the batch was
