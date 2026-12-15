@@ -1,0 +1,4 @@
+# The stub answers both calls with the values that the first call sets.
+[[Server]]
+Pattern = "PATCH /api/2.1/unity-catalog/storage-credentials/{name}"
+Response.Body = '{"name": "mycred", "id": "1234", "aws_iam_role": {"role_arn": "arn:aws:iam::123456789012:role/uc", "external_id": "abc"}, "comment": "updated", "isolation_mode": "ISOLATION_MODE_OPEN", "read_only": true, "owner": "someone@example.com"}'
