@@ -657,3 +657,19 @@ func TestRecreateDeleteOutcome(t *testing.T) {
 		})
 	}
 }
+
+func TestDeployRefusesAnEntryWhoseResourceLeftTheState(t *testing.T) {
+	adapter, err := dresources.NewAdapter((*emptyIDResource)(nil), "fake", nil)
+	require.NoError(t, err)
+	db := newEmptyIDDeploymentState(t)
+	defer finalizeEmptyIDState(t, db)
+	d := &DeploymentUnit{ResourceKey: "resources.fakes.foo", Adapter: adapter}
+
+	// A saved plan's entry carries the ID a rename moved the resource to, but an unbind removed
+	// the resource from the state since: applying it must not update or recreate that ID.
+	for _, action := range []deployplan.ActionType{deployplan.Update, deployplan.UpdateWithID, deployplan.Recreate} {
+		entry := &deployplan.PlanEntry{Action: action, ID: "123"}
+		err := d.Deploy(t.Context(), db, &emptyIDState{Name: "foo"}, action, entry)
+		require.EqualError(t, err, "state entry not found", action)
+	}
+}
