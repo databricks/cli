@@ -101,13 +101,25 @@ type ModularListJSON struct {
 type ModularPromptJSON struct {
 	ModularListJSON
 
-	// Request is the list method's request type, Name is the Go field of an item that the
-	// prompt shows, and NameValue and IDValue are the *string values of the name and the id
-	// of an item named item.
-	Request   string
-	Name      string
-	NameValue string
-	IDValue   string
+	// Request is the list method's request type, and Name is the Go path of the field of
+	// an item that the prompt shows, such as "Settings.Name".
+	Request string
+	Name    string
+
+	// NameValue and IDValue read the name and the id of an item named item.
+	NameValue ModularStringJSON
+	IDValue   ModularStringJSON
+}
+
+// ModularStringJSON reads a string field of a message as a *string.
+type ModularStringJSON struct {
+	// Nils are the pointer messages on the way to the field, outermost first, such as
+	// "item.Settings". The value is nil when one of them is, since a response can leave
+	// a message out.
+	Nils []string
+
+	// Value is the field's *string value, such as "item.Settings.Name".
+	Value string
 }
 
 // planModularGroups sets the modular constructors of the commands of groups, the request
@@ -223,9 +235,9 @@ func newModularJSON(
 		mod.Prompt = &ModularPromptJSON{
 			ModularListJSON: *listJSON(pr.Method, pr.List, imports),
 			Request:         imports.qualify(pr.Method.Request),
-			Name:            pr.Name.Go,
-			NameValue:       stringPointer("item", pr.Name),
-			IDValue:         stringPointer("item", pr.ID),
+			Name:            pr.Name.GoPath(),
+			NameValue:       readString("item", pr.Name),
+			IDValue:         readString("item", pr.ID),
 		}
 	}
 	return mod
@@ -248,6 +260,20 @@ var flagMethods = map[string]string{
 	"int":     "IntVar",
 	"int64":   "Int64Var",
 	"float64": "Float64Var",
+}
+
+// readString returns how to read the string field at the end of path from the message
+// named v.
+func readString(v string, path FieldPath) ModularStringJSON {
+	var r ModularStringJSON
+	for _, f := range path[:len(path)-1] {
+		v += "." + f.Go
+		if f.Pointer {
+			r.Nils = append(r.Nils, v)
+		}
+	}
+	r.Value = stringPointer(v, path[len(path)-1])
+	return r
 }
 
 // stringPointer returns the *string value of string field f of the message named v.
