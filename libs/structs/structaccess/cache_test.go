@@ -123,16 +123,15 @@ func TestCachedLookupsMatchUncached(t *testing.T) {
 }
 
 func TestGetSameWithColdAndWarmCache(t *testing.T) {
+	middle := &cacheEmbeddedMiddle{Middle: "m"}
+	middle.Shared = "deep"
+	middle.ForceSendFields = []string{"Leaf"}
 	obj := cacheTagged{
-		cacheEmbeddedMiddle: &cacheEmbeddedMiddle{
-			Shared:          "deep",
-			ForceSendFields: []string{"Leaf"},
-			Middle:          "m",
-		},
-		Shared:   "shallow",
-		Plain:    "p",
-		Readonly: "r",
-		Internal: "i",
+		cacheEmbeddedMiddle: middle,
+		Shared:              "shallow",
+		Plain:               "p",
+		Readonly:            "r",
+		Internal:            "i",
 	}
 	paths := []string{
 		"leaf", "shared", "middle", "plain", "omit", "-", "readonly", "internal",
