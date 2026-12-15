@@ -306,9 +306,27 @@ func (s *FakeWorkspace) ServingEndpointGet(name string) Response {
 			Ready:        endpoint.State.Ready,
 		}
 		s.ServingEndpoints[name] = settled
+		endpoint.PendingConfig = deployingPendingConfig(endpoint.Config)
 	}
 
 	return Response{Body: endpoint}
+}
+
+// deployingPendingConfig reports the entities of an update still in progress,
+// each with the deployment state the backend shows while it builds them.
+func deployingPendingConfig(config *serving.EndpointCoreConfigOutput) *serving.EndpointPendingConfig {
+	if config == nil {
+		return nil
+	}
+	pending := &serving.EndpointPendingConfig{}
+	for _, entity := range config.ServedEntities {
+		entity.State = &serving.ServedModelState{
+			Deployment:             serving.ServedModelStateDeploymentDeploymentCreating,
+			DeploymentStateMessage: "Container image creation in progress",
+		}
+		pending.ServedEntities = append(pending.ServedEntities, entity)
+	}
+	return pending
 }
 
 // endpointUpdating reports whether a config update is in progress.
