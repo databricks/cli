@@ -777,7 +777,7 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeBytes {
 		fp.Decoder = p.base64Decoders[fp.Schema+"."+fp.Field.Name]
 		if fp.Decoder == "" {
-			return classicOnlyf("request field %s is a base64 string in the classic SDK, "+
+			return classicOnlyf("request field %s is a string in the classic SDK, "+
 				"which sends the text as given, and bytes in sdk-go, "+
 				"which sends them as canonical base64, %s", fp.Field.Name, base64Unknown)
 		}
