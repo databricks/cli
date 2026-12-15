@@ -323,6 +323,8 @@ func loadInvariantDataFiles(t *testing.T) []invariantDataFile {
 		if err != nil {
 			return err
 		}
+		// Forward slashes, so the top-level name below is found on Windows too.
+		rel = filepath.ToSlash(rel)
 		info, err := d.Info()
 		if err != nil {
 			return err
