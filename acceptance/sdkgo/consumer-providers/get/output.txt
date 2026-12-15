@@ -15,8 +15,8 @@
 
 === A missing provider
 
->>> musterr [CLI] consumer-providers get [MISSING_PROVIDER_ID]
-Error: Provider id [MISSING_PROVIDER_ID] is not found
+>>> musterr [CLI] consumer-providers get [MISSING_ID]
+Error: Provider id [MISSING_ID] is not found
 
 === Recorded requests
 
@@ -27,5 +27,5 @@ Error: Provider id [MISSING_PROVIDER_ID] is not found
 }
 {
   "method": "GET",
-  "path": "/api/2.1/marketplace-consumer/providers/[MISSING_PROVIDER_ID]"
+  "path": "/api/2.1/marketplace-consumer/providers/[MISSING_ID]"
 }

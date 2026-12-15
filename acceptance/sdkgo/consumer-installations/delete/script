@@ -1,13 +1,7 @@
 $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi > LOG.kept
 $CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi_copy > LOG.deleted
 INSTALLATION_ID=$(installation_id < LOG.deleted)
-# An installation of the caller's own listing, which its provider then deletes. The fake keeps
-# no provider profiles, so the listing takes any provider ID.
-OCEAN_LISTING_ID=$($CLI provider-listings create --json '{"listing": {"summary": {"name": "Ocean Temperatures", "provider_id": "5b7e2d9c-4a1f-4c3e-8d6b-0f1e2a3b4c5d", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "ocean", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}}' | listing_id)
-add_repl "$OCEAN_LISTING_ID" OCEAN_LISTING_ID
-OCEAN_INSTALLATION_ID=$($CLI consumer-installations create $OCEAN_LISTING_ID --catalog-name ocean | installation_id)
-add_repl "$OCEAN_INSTALLATION_ID" OCEAN_INSTALLATION_ID
-$CLI provider-listings delete $OCEAN_LISTING_ID
+orphan_installation
 rm -f "$OUT_REQUESTS"
 
 trace $CLI consumer-installations delete $TAXI_LISTING_ID $INSTALLATION_ID

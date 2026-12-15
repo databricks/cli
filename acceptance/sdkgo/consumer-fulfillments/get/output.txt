@@ -25,8 +25,8 @@
 
 === A missing listing
 
->>> musterr [CLI] consumer-fulfillments get [MISSING_LISTING_ID]
-Error: Listing [MISSING_LISTING_ID] not found
+>>> musterr [CLI] consumer-fulfillments get [MISSING_ID]
+Error: Listing [MISSING_ID] not found
 
 === Recorded requests
 
@@ -52,5 +52,5 @@ Error: Listing [MISSING_LISTING_ID] not found
 }
 {
   "method": "GET",
-  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_LISTING_ID]/content"
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/content"
 }

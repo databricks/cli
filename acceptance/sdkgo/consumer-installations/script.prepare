@@ -1,7 +1,3 @@
-# An ID that names no listing or installation.
-MISSING_ID=00000000-0000-4000-8000-000000000000
-add_repl "$MISSING_ID" MISSING_ID
-
 # installation_id reads the ID of the installation that a create printed.
 installation_id() {
     jq -r .installation.id
@@ -10,4 +6,15 @@ installation_id() {
 # listing_id reads the ID of the listing that a provider-listings create printed.
 listing_id() {
     jq -r .listing_id
+}
+
+# orphan_installation installs a published listing of the caller's own provider profile,
+# which then deletes it, and sets OCEAN_LISTING_ID and OCEAN_INSTALLATION_ID. The fake keeps
+# no provider profiles, so the listing takes any provider ID.
+orphan_installation() {
+    OCEAN_LISTING_ID=$($CLI provider-listings create --json '{"listing": {"summary": {"name": "Ocean Temperatures", "provider_id": "5b7e2d9c-4a1f-4c3e-8d6b-0f1e2a3b4c5d", "listingType": "STANDARD", "status": "PUBLISHED", "setting": {"visibility": "PUBLIC"}, "share": {"name": "ocean", "type": "FULL"}}, "detail": {"assets": ["ASSET_TYPE_DATA_TABLE"]}}}' | listing_id)
+    add_repl "$OCEAN_LISTING_ID" OCEAN_LISTING_ID
+    OCEAN_INSTALLATION_ID=$($CLI consumer-installations create $OCEAN_LISTING_ID --catalog-name ocean | installation_id)
+    add_repl "$OCEAN_INSTALLATION_ID" OCEAN_INSTALLATION_ID
+    $CLI provider-listings delete $OCEAN_LISTING_ID
 }

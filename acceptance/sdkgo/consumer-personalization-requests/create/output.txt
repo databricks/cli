@@ -11,8 +11,8 @@ Error: User [USERID] has an outstanding request with status NEW for listing [UUI
 
 === A missing listing
 
->>> musterr [CLI] consumer-personalization-requests create [MISSING_LISTING_ID] --json {"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}
-Error: Listing [MISSING_LISTING_ID] has been removed by the provider. This operation cannot be performed.
+>>> musterr [CLI] consumer-personalization-requests create [MISSING_ID] --json {"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
 
 === A request whose --json leaves out the required consumer terms
 

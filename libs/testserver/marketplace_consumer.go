@@ -287,9 +287,9 @@ func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listing
 	return Response{Body: marketplace.ListInstallationsResponse{Installations: page, NextPageToken: nextPageToken}}
 }
 
-// MarketplaceInstallationsUpdate never looks up the listing. The API looks it up only to
-// rotate the token, so the fake, which ignores rotate_token, also updates an installation
-// whose listing no longer reaches the consumer, where a rotation through the API fails.
+// MarketplaceInstallationsUpdate looks up the installation, and then, as the API does, the
+// listing only to rotate the token. So it updates an installation whose listing no longer
+// reaches the consumer, unless it rotates the token.
 func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, installationID string) Response {
 	var request marketplace.UpdateInstallationRequest
 	var named struct {
@@ -298,11 +298,16 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 	if err := errors.Join(json.Unmarshal(req.Body, &request), json.Unmarshal(req.Body, &named)); err != nil {
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("request parsing error: %s", err)}
 	}
+	// Looked up before the lock, which the lookup of a provider's own listing takes.
+	_, listingFound := s.findMarketplaceListing(listingID)
 
 	defer s.LockUnlock()()
 	installation, ok := s.MarketplaceInstallations[installationID]
 	if !ok || installation.ListingId != listingID {
 		return marketplaceNotFound(fmt.Sprintf("Installation id %s is not found", installationID))
+	}
+	if request.RotateToken && !listingFound {
+		return marketplaceListingRemoved(listingID)
 	}
 
 	// The server sets the ID, the listing, the install time and the status, so an update

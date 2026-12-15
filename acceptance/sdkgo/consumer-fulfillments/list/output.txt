@@ -45,8 +45,8 @@
 
 === A missing listing
 
->>> musterr [CLI] consumer-fulfillments list [MISSING_LISTING_ID]
-Error: Listing [MISSING_LISTING_ID] has been removed by the provider. This operation cannot be performed.
+>>> musterr [CLI] consumer-fulfillments list [MISSING_ID]
+Error: Listing [MISSING_ID] has been removed by the provider. This operation cannot be performed.
 
 === Recorded requests
 
@@ -72,5 +72,5 @@ Error: Listing [MISSING_LISTING_ID] has been removed by the provider. This opera
 }
 {
   "method": "GET",
-  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_LISTING_ID]/fulfillments"
+  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_ID]/fulfillments"
 }
