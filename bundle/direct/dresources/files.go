@@ -172,13 +172,17 @@ func runSyncedHook(ctx context.Context) error {
 	return nil
 }
 
-// DoUpdate runs only for a ContentHash change, since a RemotePath change recreates the resource.
+// DoUpdate runs for a ContentHash change, since a RemotePath change recreates the resource, and
+// for an update the deploy adds while the hash still matches: when the local sync snapshot has
+// changes left (after "bundle sync" or a failed sync) or is missing, or when a saved plan has no
+// files entry. The incremental sync then uploads what the snapshot finds changed, or every file
+// without one.
 //
 // The incremental sync uploads a file only when its modification time moved, while the hash covers
-// its bytes. When the hash changed but the incremental sync found nothing to do, as for a file
-// rewritten with its old modification time, a full sync uploads every file, so the hash the state
-// records matches the workspace. That is skipped when a sync outside the deploy uploaded files
-// since it (see WithFilesSyncedSinceDeploy), which is why the incremental sync then found nothing.
+// its bytes. When it found nothing to do, as for a file rewritten with its old modification time,
+// a full sync uploads every file, so the hash the state records matches the workspace. That is
+// skipped when a sync outside the deploy uploaded files since it (see WithFilesSyncedSinceDeploy),
+// which is why the incremental sync then found nothing.
 func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, _ *PlanEntry) (*FilesRemote, error) {
 	counts, err := r.sync(ctx, id, false)
 	if err != nil {

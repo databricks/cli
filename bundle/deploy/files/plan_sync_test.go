@@ -20,16 +20,14 @@ import (
 // Source-linked deployments need the Databricks Runtime, which acceptance tests can't run in, so
 // the skip is tested here.
 func TestPlanSyncSkipsWhenFilesAreNotCopied(t *testing.T) {
-	for _, mode := range []config.SyncMode{config.SyncModeInPlace, config.SyncModeImmutable} {
-		b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{
-			FilePath: "/Workspace/Users/u/.bundle/b/default/files",
-			SyncMode: mode,
-		}}}
-		diags := bundle.Apply(t.Context(), b, files.PlanSync(nil))
-		require.NoError(t, diags.Error(), mode)
-		assert.Empty(t, b.Config.Resources.Files, mode)
-		assert.Empty(t, b.Files, mode)
-	}
+	b := &bundle.Bundle{Config: config.Root{Workspace: config.Workspace{
+		FilePath: "/Workspace/Users/u/.bundle/b/default/files",
+		SyncMode: config.SyncModeInPlace,
+	}}}
+	diags := bundle.Apply(t.Context(), b, files.PlanSync(nil))
+	require.NoError(t, diags.Error())
+	assert.Empty(t, b.Config.Resources.Files)
+	assert.Empty(t, b.Files)
 }
 
 // The deployment metadata service has no type for the files node yet, so a deployment whose

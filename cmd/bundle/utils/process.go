@@ -582,10 +582,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 		}
 
-		// LoadPlanFromFile read it above, so a failed stat only leaves the file in the synced files.
 		var planFile os.FileInfo
 		if opts.ReadPlanPath != "" {
-			planFile, _ = os.Stat(opts.ReadPlanPath)
+			var err error
+			planFile, err = os.Stat(opts.ReadPlanPath)
+			if err != nil {
+				logdiag.LogError(ctx, err)
+				return b, stateDesc, root.ErrAlreadyPrinted
+			}
 		}
 
 		t3 := time.Now()
