@@ -1,9 +1,9 @@
 $CLI groups-v2 create --display-name alpha --external-id ext-alpha > LOG.alpha
 $CLI groups-v2 create --display-name beta > LOG.beta
 $CLI groups-v2 create --display-name gamma > LOG.gamma
-for name in alpha beta gamma; do
-  add_repl "$(jq -r .id LOG.$name)" ${name^^}_ID
-done
+add_repl "$(jq -r .id LOG.alpha)" ALPHA_ID
+add_repl "$(jq -r .id LOG.beta)" BETA_ID
+add_repl "$(jq -r .id LOG.gamma)" GAMMA_ID
 rm -f "$OUT_REQUESTS"
 
 # The SDK asks for the next page until a page has no groups.
