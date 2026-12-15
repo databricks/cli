@@ -44,6 +44,12 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 	}
 
 	oldID := db.GetResourceID(d.ResourceKey)
+	// Only an adoption or a bind's state-only update addresses a resource the state does not have
+	// yet. Any other entry whose resource left the state since planning (an unbind) is refused.
+	recordsBound := actionType == deployplan.Update && planEntry.StateOnly && planEntry.ID != ""
+	if oldID == "" && !recordsBound && !planEntry.Import {
+		return errors.New("state entry not found")
+	}
 	if planEntry.ID != "" {
 		// The entry carries the ID to address: where adoption found the resource, where a rename moved
 		// it, or the ID a bind records it at.
