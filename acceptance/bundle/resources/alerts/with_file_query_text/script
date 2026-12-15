@@ -1,0 +1,12 @@
+# The alert file sets query_text and custom_description directly rather than
+# as query_lines and custom_description_lines.
+trace $CLI bundle validate -o json | gron.py | grep -E 'query_text|custom_description'
+trace $CLI bundle plan -o json | plan_filter.py resources.alerts.myalert
+
+title "The file sets both query_text and query_lines"
+update_file.py alert.dbalert.json '"query_text": "select 2",' '"query_text": "select 2", "query_lines": ["select 3"],'
+trace $CLI bundle validate -o json | gron.py | grep -E 'query_text|custom_description'
+
+title "The file sets both custom_description and custom_description_lines"
+update_file.py alert.dbalert.json '"query_lines": ["select 3"],' '"custom_description_lines": ["other"],'
+trace $CLI bundle validate -o json | gron.py | grep -E 'query_text|custom_description'

@@ -1,0 +1,45 @@
+
+>>> [CLI] bundle validate -o json
+json.resources.alerts.myalert.query_text = "";
+
+>>> [CLI] bundle plan -o json
+{
+  "action": "create",
+  "new_state": {
+    "value": {
+      "custom_summary": "My alert from file",
+      "display_name": "My alert",
+      "evaluation": {
+        "comparison_operator": "EQUAL",
+        "source": {
+          "aggregation": "MAX",
+          "display": "1",
+          "name": "1"
+        },
+        "threshold": {
+          "value": {
+            "double_value": 2
+          }
+        }
+      },
+      "parent_path": "/Workspace/Users/[USERNAME]/.bundle/alerts-with-file-query-text/default/resources",
+      "query_text": "",
+      "schedule": {
+        "quartz_cron_schedule": "44 19 */1 * * ?",
+        "timezone_id": "Europe/Amsterdam"
+      },
+      "warehouse_id": "0123456789012345"
+    }
+  }
+}
+
+=== The file sets both query_text and query_lines
+
+>>> [CLI] bundle validate -o json
+json.resources.alerts.myalert.query_text = "select 3\n";
+
+=== The file sets both custom_description and custom_description_lines
+
+>>> [CLI] bundle validate -o json
+json.resources.alerts.myalert.custom_description = "other\n";
+json.resources.alerts.myalert.query_text = "";
