@@ -59,22 +59,22 @@ func decodeSCIM(body []byte, v any) *Response {
 	return nil
 }
 
-// newSCIMStore is the SCIM store that a workspace starts with: the caller that /Me returns
-// for the token that created the workspace, as a user or as a service principal.
-func newSCIMStore(token string) map[string]map[string]scimResource {
-	caller := userForToken(token)
-	if strings.HasPrefix(token, ServicePrincipalTokenPrefix) || isGuestToken(token) {
-		return map[string]map[string]scimResource{"ServicePrincipals": {caller.Id: {
-			"id":            caller.Id,
-			"applicationId": caller.UserName,
+// newSCIMStore is the SCIM store that a workspace starts with: each identity that /Me can
+// return, since a workspace serves the tokens of both. They share an ID, which is unique
+// within each resource type.
+func newSCIMStore() map[string]map[string]scimResource {
+	return map[string]map[string]scimResource{
+		"Users": {TestUser.Id: {
+			"id":       TestUser.Id,
+			"userName": TestUser.UserName,
+			"schemas":  []any{scimResourceTypes["Users"].schema},
+		}},
+		"ServicePrincipals": {TestUserSP.Id: {
+			"id":            TestUserSP.Id,
+			"applicationId": TestUserSP.UserName,
 			"schemas":       []any{scimResourceTypes["ServicePrincipals"].schema},
-		}}}
+		}},
 	}
-	return map[string]map[string]scimResource{"Users": {caller.Id: {
-		"id":       caller.Id,
-		"userName": caller.UserName,
-		"schemas":  []any{scimResourceTypes["Users"].schema},
-	}}}
 }
 
 // scimResources returns the resources of a type, keyed by ID. Call with s.mu held.
