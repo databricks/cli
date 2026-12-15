@@ -144,3 +144,16 @@ func TestCleanupEndedSessionsDeletesNothingWithoutTheScopeList(t *testing.T) {
 		assert.FileExists(t, p)
 	}
 }
+
+// The recorded version becomes a path element of a recursive delete, so anything that isn't a CLI
+// version deletes nothing.
+func TestDeleteSessionWorkspaceFolderRefusesAVersionThatIsNoVersion(t *testing.T) {
+	for _, version := range []string{"", "..", "../..", "0.300.0/../..", "latest"} {
+		t.Run(version, func(t *testing.T) {
+			// No Me or Delete expectation: either call fails the test.
+			m := mocks.NewMockWorkspaceClient(t)
+
+			deleteSessionWorkspaceFolder(t.Context(), m.WorkspaceClient, version, "air-ssh-1")
+		})
+	}
+}

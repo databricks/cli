@@ -457,8 +457,14 @@ func RemoveConnectionSettings(ctx context.Context, connectionName string) {
 		}
 		var ops []patchOp
 		for _, key := range []string{serverPickPortsKey, remotePlatformKey} {
-			if ptr := jsonPtr(key, connectionName); v.Find(ptr) != nil {
-				ops = append(ops, patchOp{Op: "remove", Path: ptr})
+			if v.Find(jsonPtr(key, connectionName)) == nil {
+				continue
+			}
+			// A key whose only host is this one goes entirely, rather than staying as {}.
+			if obj, ok := v.Find(jsonPtr(key)).Value.(*hujson.Object); ok && len(obj.Members) == 1 {
+				ops = append(ops, patchOp{Op: "remove", Path: jsonPtr(key)})
+			} else {
+				ops = append(ops, patchOp{Op: "remove", Path: jsonPtr(key, connectionName)})
 			}
 		}
 		if len(ops) == 0 {

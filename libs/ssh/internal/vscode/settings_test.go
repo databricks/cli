@@ -741,3 +741,20 @@ func TestRemoveConnectionSettings(t *testing.T) {
 	assert.Contains(t, string(after), "// kept")
 	assert.Contains(t, string(after), `"other": "29500-29505"`)
 }
+
+// A key whose only host was the session's goes entirely instead of staying as an empty object.
+func TestRemoveConnectionSettingsDropsAnEmptiedKey(t *testing.T) {
+	ctx := env.Set(t.Context(), env.HomeEnvVar(), t.TempDir())
+	ctx = env.Set(ctx, "APPDATA", "")
+	path, err := getDefaultSettingsPath(ctx, VSCodeOption)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte(`{"remote.SSH.remotePlatform": {"air-ssh-ended": "linux"}, "editor.fontSize": 14}`), 0o600))
+
+	RemoveConnectionSettings(ctx, "air-ssh-ended")
+
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.NotContains(t, string(after), "remote.SSH.remotePlatform")
+	assert.Contains(t, string(after), `"editor.fontSize": 14`)
+}

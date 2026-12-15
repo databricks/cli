@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"golang.org/x/mod/semver"
 )
 
 // The secrets, in a session's scope, that name the run serving the session and the CLI version its
@@ -84,7 +86,12 @@ func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, pr
 // deleteSessionWorkspaceFolder deletes the folder the session's server writes its metadata to,
 // under the CLI version recorded in scope. Read before the scope is deleted. Best effort.
 func deleteSessionWorkspaceFolder(ctx context.Context, w *databricks.WorkspaceClient, version, session string) {
-	if version == "" {
+	// The version becomes a path element of a recursive delete, so only a version string is
+	// accepted: anything else, such as "..", could reach outside the session's folder.
+	if !semver.IsValid("v"+version) || path.Base(version) != version {
+		if version != "" {
+			log.Debugf(ctx, "Not deleting the workspace folder of session %s: %q is not a CLI version", session, version)
+		}
 		return
 	}
 	dir, err := sshWorkspace.GetWorkspaceContentDir(ctx, w, version, session)
@@ -113,6 +120,8 @@ func recordedCLIVersion(ctx context.Context, w *databricks.WorkspaceClient, scop
 //
 //deadcode:allow called by `air ssh` in cmd/air
 func DeleteSessionLocalFiles(ctx context.Context, session string) {
+	// The IDE settings first: they don't depend on the local paths below.
+	vscode.RemoveConnectionSettings(ctx, session)
 	paths, err := sessionLocalPaths(ctx, session)
 	if err != nil {
 		log.Debugf(ctx, "Failed to find the local files of session %s: %v", session, err)
@@ -123,7 +132,6 @@ func DeleteSessionLocalFiles(ctx context.Context, session string) {
 			log.Debugf(ctx, "Failed to remove %s of session %s: %v", p, session, err)
 		}
 	}
-	vscode.RemoveConnectionSettings(ctx, session)
 }
 
 // sessionEnded reports whether the session of scope is over: the run it recorded has ended, or it
