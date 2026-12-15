@@ -163,6 +163,10 @@ type handlerTransport struct {
 }
 
 func (h handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	// A RoundTripper closes the request body, as net/http's transport does.
+	if r.Body != nil {
+		defer r.Body.Close()
+	}
 	rec := httptest.NewRecorder()
 	h.handler.ServeHTTP(rec, r)
 	resp := rec.Result()
