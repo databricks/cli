@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/flags"
@@ -113,7 +114,7 @@ const autoInstallNoticeCommands = "Turn off: databricks aitools auto-install dis
 // AutoInstall installs Databricks AI tools for the coding agents on this
 // machine, or updates an existing installation, at most once a day or on the
 // first run of a new CLI version, once the user agreed to it (see
-// autoinstall.Consent). It asks
+// consent.Status). It asks
 // nothing. The root command runs it after a command succeeded. It never fails
 // the command and never writes to stdout. On stderr it prints one line on what
 // it did; why it skipped or failed goes only to the debug log.
@@ -188,7 +189,7 @@ func autoInstallInputs(ctx context.Context, skippedCommand bool) autoinstall.Inp
 		RootInUserHome: rootInUserHome(ctx),
 		CI:             agents.InCI(ctx),
 		// A "no" earlier in this process counts even if storing it failed.
-		EnvOptOut: autoinstall.EnvOptedOut(ctx) || autoinstall.Declined(),
+		EnvOptOut: consent.EnvOptedOut(ctx) || consent.Declined(),
 		AgreedNow: loginAnswerOf(ctx).agreed(),
 		Now:       now(),
 	}
@@ -230,7 +231,7 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		return nil, false
 	}
 	var err error
-	in.State, err = autoinstall.Load(ctx)
+	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
 		return nil, false
@@ -254,14 +255,14 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 		}
 	}
 
-	unlock, ok := autoinstall.TryLock(ctx)
+	unlock, ok := consent.TryLock(ctx)
 	if !ok {
 		log.Debugf(ctx, "auto-install: skipped: another CLI process is running it")
 		return nil, false
 	}
 	defer unlock()
 	// Another process may have finished a run since the state was read.
-	in.State, err = autoinstall.Load(ctx)
+	in.State, err = consent.Load(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: skipped: %v", err)
 		return nil, false
@@ -272,7 +273,7 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 	if id == "" {
 		// Saved before it decides anything, so the bucket the run decides
 		// with is the stored one.
-		id, err = autoinstall.SaveID(ctx, autoinstall.NewID())
+		id, err = consent.EnsureID(ctx, autoinstall.NewID())
 		if err != nil {
 			log.Debugf(ctx, "auto-install: skipped: could not save the state: %v", err)
 			return nil, false
@@ -345,7 +346,7 @@ func autoInstallOnce(ctx context.Context, skippedCommand bool) (os.Signal, bool)
 // state the run was decided on. It returns the signal that stopped the
 // install, if one did, and whether it installed or updated the
 // tools for some agent.
-func (r autoInstallRun) attempt(ctx context.Context, prior autoinstall.State) (os.Signal, bool) {
+func (r autoInstallRun) attempt(ctx context.Context, prior consent.State) (os.Signal, bool) {
 	attempt := autoinstall.NextAttempt(prior, r.version, r.now)
 	// The event reports the latest release that the install's own lookup
 	// resolved (see releasesAfter).
@@ -594,15 +595,15 @@ func consentExistingInstall(ctx context.Context, in *autoinstall.Inputs) {
 	if !existingInstallConsents(ctx, *in) {
 		return
 	}
-	previous, err := autoinstall.GiveConsentIfUnknown(ctx)
+	previous, err := consent.GiveIfUnknown(ctx)
 	if err != nil {
 		log.Debugf(ctx, "auto-install: could not save the state: %v", err)
 		return
 	}
-	autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionExistingInstall, autoinstall.ConsentGiven, previous)
+	consent.Log(ctx, protos.AitoolsConsentOccasionExistingInstall, consent.Given, previous)
 	// An opt-out stored since the state was read stays, and the run settles
 	// the version for it.
-	if previous == autoinstall.ConsentOptedOut {
+	if previous == consent.OptedOut {
 		in.State.OptedOut = true
 	} else {
 		in.State.Consented = true
@@ -617,7 +618,7 @@ func consentExistingInstall(ctx context.Context, in *autoinstall.Inputs) {
 // in CI or with auto-install turned off in the environment does not count it.
 // It only reads.
 func existingInstallConsents(ctx context.Context, in autoinstall.Inputs) bool {
-	if in.CI || in.EnvOptOut || in.State.Consent() != autoinstall.ConsentUnknown {
+	if in.CI || in.EnvOptOut || in.State.Consent() != consent.Unknown {
 		return false
 	}
 	globalDir, err := installer.GlobalSkillsDir(ctx)
@@ -761,7 +762,7 @@ type toolsPlan struct {
 	plan      []agentPlanItem
 	// pluginAgents names the agents that the install after a yes at login
 	// gives their plugin, or that a later run finishing it leaves for their
-	// plugin (see autoinstall.State.PluginAgents).
+	// plugin (see consent.State.PluginAgents).
 	pluginAgents []string
 	// skip, when set, is the outcome of a plan that changes nothing, and
 	// skipWhy says why.
@@ -798,15 +799,15 @@ func (t toolsPlan) fresh() bool {
 // not update the recorded plugins (see updateFlags.keepModified).
 // A first install of auto-install that did not finish is planned again as a
 // first install, even when it saved install state, as long as nothing else
-// rewrote that state since (see autoinstall.State.InstallStateDigest): update
+// rewrote that state since (see consent.State.InstallStateDigest): update
 // reinstalls only the skills whose version changed, so it would never give the
 // skills to an agent that did not get them. A later run finishes it without
 // plugins, as every run but the one after a yes does. When it was the install after a yes, the
 // agents that install planned to give their plugin are left out (see
-// autoinstall.State.PluginAgents): they keep that choice, and get no skill
+// consent.State.PluginAgents): they keep that choice, and get no skill
 // files in place of the plugin. Planning reads only local state; prior is the
 // auto-install state.
-func planTools(ctx context.Context, prior autoinstall.State, plugins bool) (toolsPlan, error) {
+func planTools(ctx context.Context, prior consent.State, plugins bool) (toolsPlan, error) {
 	globalDir, err := installer.GlobalSkillsDir(ctx)
 	if err != nil {
 		return toolsPlan{}, err
