@@ -1,13 +1,20 @@
 package aircmd
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/stretchr/testify/assert"
@@ -121,22 +128,6 @@ func TestModelErrorCode(t *testing.T) {
 			code: "INTERNAL_ERROR",
 		},
 		{
-			// The gateway's answer to a revoked token: its error_code is the number 403.
-			name: "refused token, with the status as its code",
-			err:  fmt.Errorf("x: %w", &apierr.APIError{ErrorCode: "403", StatusCode: 403, Message: "Invalid access token."}),
-			code: "UNAUTHENTICATED",
-		},
-		{
-			name: "forbidden without a code",
-			err:  &apierr.APIError{StatusCode: 403},
-			code: "UNAUTHENTICATED",
-		},
-		{
-			name: "another client error with the status as its code",
-			err:  &apierr.APIError{ErrorCode: "404", StatusCode: 404},
-			code: "INTERNAL_ERROR",
-		},
-		{
 			name:      "lost connection",
 			err:       errors.New("connection reset by peer"),
 			code:      "INTERNAL_ERROR",
@@ -151,6 +142,64 @@ func TestModelErrorCode(t *testing.T) {
 		code, retryable := modelErrorCode(tt.err)
 		assert.Equal(t, tt.code, code, tt.name)
 		assert.Equal(t, tt.retryable, retryable, tt.name)
+	}
+}
+
+// refusingServer answers every API request as the gateway answers a revoked token:
+// a 403 whose error_code is the number 403. With validLogin, the current-user
+// lookup succeeds, as for a caller whose login is fine.
+func refusingServer(t *testing.T, validLogin bool) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/.well-known/"):
+			w.WriteHeader(http.StatusNotFound)
+		case validLogin && strings.HasSuffix(r.URL.Path, "/scim/v2/Me"):
+			_, _ = w.Write([]byte(`{"userName": "someone@example.com"}`))
+		default:
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error_code": 403, "message": "Invalid access token."}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestModelCommandsReportARefusedLogin(t *testing.T) {
+	tests := []struct {
+		name string
+		run  func(t *testing.T, buf *bytes.Buffer, srvURL string) error
+	}{
+		{
+			name: "serve",
+			run: func(t *testing.T, buf *bytes.Buffer, srvURL string) error {
+				return runServeCmd(t, flags.OutputJSON, buf, srvURL, minimalServeConfig)
+			},
+		},
+		{
+			name: "register",
+			run: func(t *testing.T, buf *bytes.Buffer, srvURL string) error {
+				return runRegisterCmd(t, flags.OutputJSON, buf, srvURL, commandRegisterConfig)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			require.ErrorIs(t, tt.run(t, &buf, refusingServer(t, false).URL), root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "UNAUTHENTICATED", got.Error.Code)
+			assert.False(t, got.Error.Retryable)
+			assert.Contains(t, got.Error.Message, "authentication was not successful: Invalid access token.")
+
+			// The same answer isn't a bad login for a caller the workspace knows.
+			buf.Reset()
+			require.ErrorIs(t, tt.run(t, &buf, refusingServer(t, true).URL), root.ErrAlreadyPrinted)
+			got = errorEnvelope{}
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INTERNAL_ERROR", got.Error.Code)
+			assert.Contains(t, got.Error.Message, "Invalid access token.")
+		})
 	}
 }
 

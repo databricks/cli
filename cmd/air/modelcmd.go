@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -44,9 +45,8 @@ const (
 	codeUnauthenticated = "UNAUTHENTICATED"
 )
 
-// apiErrorCodeRe matches an error code the server sent. Where the response body
-// has none, the SDK's ErrorCode is "", "<nil>" or whatever stood in its place,
-// such as a status number.
+// apiErrorCodeRe matches an error code the server sent. The SDK fills ErrorCode
+// with "" or "<nil>" when the response body has none.
 var apiErrorCodeRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Z][A-Z_]*$`) })
 
 // modelError carries the JSON error code and retryability of a failure whose
@@ -106,18 +106,12 @@ func modelErrorCode(err error) (code string, retryable bool) {
 		// which the server sends where it doesn't implement the API.
 		retryable = apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout ||
 			(apiErr.StatusCode >= http.StatusInternalServerError && apiErr.StatusCode != http.StatusNotImplemented)
-		// A 403 with the server's code isn't a bad login for these commands: it's
-		// usually a missing privilege on the model, the volume or the endpoint, so
-		// it keeps that code. A 403 that carries no code is a bad login: the gateway
-		// answers a revoked token that way, with the number 403 in the code's place,
-		// before the request reaches the API.
+		// A 403 keeps the server's code: for these commands it's usually a missing
+		// privilege on the model, the volume or the endpoint, not a bad login.
 		if apiErr.StatusCode == http.StatusUnauthorized {
 			return codeUnauthenticated, false
 		}
 		if !apiErrorCodeRe().MatchString(apiErr.ErrorCode) {
-			if apiErr.StatusCode == http.StatusForbidden {
-				return codeUnauthenticated, false
-			}
 			return codeInternalError, retryable
 		}
 		return apiErr.ErrorCode, retryable
@@ -158,11 +152,27 @@ func changedFlags(cmd *cobra.Command, names ...string) map[string]bool {
 	return changed
 }
 
+// loginRefused returns the error of a current-user lookup that fails after err, a
+// 403 that carries no error code, or nil. A 403 with the server's code is a missing
+// privilege on the model, the volume or the endpoint. One without is ambiguous: the
+// gateway answers a revoked token that way, with the number 403 in the code's
+// place. As in air get, the lookup tells a bad login from anything else.
+func loginRefused(ctx context.Context, err error) error {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusForbidden || apiErrorCodeRe().MatchString(apiErr.ErrorCode) {
+		return nil
+	}
+	return credentialError(ctx, cmdctx.WorkspaceClient(ctx), err)
+}
+
 // renderModelError renders a model command's failure, if any, with its JSON error
 // code and whether retrying can help.
 func renderModelError(cmd *cobra.Command, err error) error {
 	if err == nil {
 		return nil
+	}
+	if credErr := loginRefused(cmd.Context(), err); credErr != nil {
+		return authError(cmd.Context(), cmd, credErr)
 	}
 	code, retryable := modelErrorCode(err)
 	kind := "PERMANENT"
