@@ -1,5 +1,13 @@
 export DATABRICKS_BUNDLE_ENGINE=
 
+# The replayed fixtures fix the bundle root at test-bundle, and Litebox keeps it across tests,
+# so destroy even when a step fails.
+cleanup() {
+    title "Destroy"
+    trace DATABRICKS_BUNDLE_ENGINE=direct DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle destroy --auto-approve
+}
+trap cleanup EXIT
+
 title "Replay a prior terraform deployment (captured from a real terraform run)"
 trace replay_tfstate.py terraform-requests.json terraform.tfstate
 read_id.py test_job > /dev/null
@@ -10,7 +18,3 @@ trace DATABRICKS_BUNDLE_ENGINE=direct DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true 
 trace jq '{features, job_id: .state["resources.jobs.test_job"].__id__}' .databricks/bundle/default/resources.json
 trace find.py '\.databricks/.*(\.tfstate|resources.*\.json|\.wal)'
 trace MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/test-bundle/default/state/terraform.tfstate.backup" -o json | jq '{object_type}'
-
-# Litebox keeps the fixed bundle root across tests, so leave nothing behind for a rerun.
-title "Destroy"
-trace DATABRICKS_BUNDLE_ENGINE=direct DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=true $CLI bundle destroy --auto-approve

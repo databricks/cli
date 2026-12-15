@@ -749,10 +749,18 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 					return envFilterSkipReason(buildTestEnv(config.Env, envset), envFilters)
 				}
 				// A plain variant is left out on Litebox only when its DMS=true sibling really
-				// runs in its place.
-				runnable := slices.DeleteFunc(slices.Clone(expanded), func(envset []string) bool {
-					return variantSkipReason(envset) != ""
-				})
+				// runs in its place. Go's -run and -skip drop subtests without the harness seeing
+				// them, so the variants that run are the ones Go started that no gate skips. A
+				// parallel subtest resumes only after this loop has started all of them.
+				var startedMu sync.Mutex
+				var started [][]string
+				runnable := func() [][]string {
+					startedMu.Lock()
+					defer startedMu.Unlock()
+					return slices.DeleteFunc(slices.Clone(started), func(envset []string) bool {
+						return variantSkipReason(envset) != ""
+					})
+				}
 				matched := false
 				for ind, envset := range expanded {
 					if !variantSelected(envset) {
@@ -761,15 +769,18 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 					matched = true
 					envname := strings.Join(envset, "/")
 					t.Run(envname, func(t *testing.T) {
+						startedMu.Lock()
+						started = append(started, envset)
+						startedMu.Unlock()
 						if runParallel {
 							t.Parallel()
 						}
 						if reason := variantSkipReason(envset); reason != "" {
 							t.Skip(reason)
 						}
-						// A -run that names a variant keeps it, as -forcerun does, since -run
-						// filters out the DMS=true sibling that runnable still lists.
-						if liteboxConfigured && !Forcerun && !hasRunFilter() && hasDMSSibling(runnable, envset) {
+						// Without parallel subtests the sibling may not have started yet, so
+						// both variants run.
+						if liteboxConfigured && runParallel && !Forcerun && hasDMSSibling(runnable(), envset) {
 							t.Skip("Disabled on Litebox, which runs the DMS=true variant of this test instead")
 						}
 						runTest(t, dir, ind, coverDir, repls.Clone(), config, envset, envFilters, sandboxProxyURL)

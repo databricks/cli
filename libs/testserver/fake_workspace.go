@@ -1652,7 +1652,8 @@ func (s *FakeWorkspace) DirectoryExists(path string) bool {
 	return exists
 }
 
-// DirectoryHasChildren reports whether any file or directory lives under the directory at path.
+// DirectoryHasChildren reports whether any file, directory or Git folder lives under the
+// directory at path. It cleans path the way WorkspaceDelete does, so that the two agree.
 func (s *FakeWorkspace) DirectoryHasChildren(path string) bool {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
@@ -1660,7 +1661,7 @@ func (s *FakeWorkspace) DirectoryHasChildren(path string) bool {
 
 	defer s.LockUnlock()()
 
-	return s.hasChildren(path)
+	return s.hasChildren(cleanWorkspacePath(path))
 }
 
 // clusterEnv represents a cached Python venv for an existing cluster.
