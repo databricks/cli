@@ -875,8 +875,8 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 }
 
 // promptPath returns the fields that the JSON names of path name from a message of
-// schema down, or nil unless each but the last is a message field and leaf takes the
-// last.
+// schema down, or nil unless each field but the last is a message field and leaf
+// accepts the last.
 func (p *modularPlanner) promptPath(
 	schema string, path []string, leaf func(*sdkgo.Field) bool,
 ) FieldPath {
