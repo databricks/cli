@@ -189,8 +189,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    and the `script` titles, and grep the API or helper names it mentions
    in the code and the pinned SDK. List the removed lines too
    (`^-.*(#|Badness)`): a change can delete a note while the output still
-   has the bug, so check that the golden output at `TARGET` no longer
-   shows what each removed note described.
+   has the bug. Check that the golden output at `TARGET` no longer shows
+   what each removed note described. A removed note is fine when the same
+   change says why the behavior is expected instead: a replacing comment,
+   a linked issue or the description. Ask only when a note is gone with
+   neither a fix in the output nor a reason.
    Each comment above a new top-level declaration goes in the table. It
    should say what is decided, from which input, and where the result comes
    from. Flag comments that are wrong, that blur similar nouns, or that
