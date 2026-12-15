@@ -164,7 +164,7 @@ func findMarketplaceProvider(id string) (marketplace.ProviderInfo, bool) {
 func MarketplaceProvidersGet(id string) Response {
 	provider, ok := findMarketplaceProvider(id)
 	if !ok {
-		return marketplaceNotFound(fmt.Sprintf("Provider id %s is not found", id))
+		return marketplaceProviderNotFound(id)
 	}
 	return Response{Body: marketplace.GetProviderResponse{Provider: &provider}}
 }
@@ -287,6 +287,9 @@ func (s *FakeWorkspace) MarketplaceListingInstallationsList(req Request, listing
 	return Response{Body: marketplace.ListInstallationsResponse{Installations: page, NextPageToken: nextPageToken}}
 }
 
+// MarketplaceInstallationsUpdate never looks up the listing. The API looks it up only to
+// rotate the token, so the fake, which ignores rotate_token, also updates an installation
+// whose listing no longer reaches the consumer, where a rotation through the API fails.
 func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, installationID string) Response {
 	var request marketplace.UpdateInstallationRequest
 	var named struct {
@@ -316,7 +319,6 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 
 // MarketplaceInstallationsDelete looks up the listing before the installation, as the API
 // does, so it can't delete an installation of a listing that no longer reaches the consumer.
-// The API's update skips that lookup unless it rotates the token, which the fake ignores.
 func (s *FakeWorkspace) MarketplaceInstallationsDelete(listingID, installationID string) Response {
 	if _, ok := s.findMarketplaceListing(listingID); !ok {
 		return marketplaceListingRemoved(listingID)
