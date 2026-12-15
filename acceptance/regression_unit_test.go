@@ -48,6 +48,8 @@ func TestClassifyRegression(t *testing.T) {
 		{statusPass, []string{statusFail, statusFail}, catRegression},
 		{statusPass, []string{statusPass, statusFail}, catUnreleased},
 		{statusPass, []string{statusSkip, statusSkip}, catCoverage},
+		{statusSkip, []string{statusSkip, statusSkip}, catSkipped},
+		{statusSkip, []string{statusFail, statusFail}, catSkipped},
 		{statusPass, []string{"", statusPass}, catRegression},
 	}
 	for _, tt := range tests {
@@ -62,7 +64,7 @@ func TestRenderRegressionReport(t *testing.T) {
 	}}
 
 	report := renderRegressionReport("Selected 2", []regrColumn{branch, main})
-	assert.Contains(t, report, "<details>\n<summary>2 tests: regression=1 unreleased=0 coverage=0 failing=1</summary>\n\n| test | branch | main (abc) |")
+	assert.Contains(t, report, "<details>\n<summary>2 tests: regression=1 unreleased=0 coverage=0 skipped=0 failing=1</summary>\n\n| test | branch | main (abc) |")
 	assert.Contains(t, report, "| TestAccept/bundle/a | ❌ | ❌ |")
 	assert.Contains(t, report, "| TestAccept/bundle/inv/DMS=true/INPUT_CONFIG=x.yml.tmpl | ✅ | ➖ |\n\n</details>\n")
 	assert.Contains(t, report, "**main (abc):**\n````\nmain failure\n````")
