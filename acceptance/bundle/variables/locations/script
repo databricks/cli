@@ -3,14 +3,8 @@ export BUNDLE_VAR_flag_and_env=same-value
 export BUNDLE_VAR_api_token=dummy-secret-value
 VARS="--var from_cli=cli-value --var flag_and_env=same-value"
 
-title "Resolved variable values"
-trace $CLI bundle summary -o json --include-locations $VARS | jq '.variables | map_values(.value)'
-
-title "Variable locations as file:line:column"
-trace $CLI bundle summary -o json --include-locations $VARS | jq '.__locations as $l | $l.locations | with_entries(select(.key | startswith("variables"))) | map_values(map("\($l.files[.[0]]):\(.[1]):\(.[2])"))'
-
-title "Variable origins"
-trace $CLI bundle summary -o json --include-locations $VARS | contains.py '!dummy-secret-value' | jq '.__variable_origins'
+title "Summary with locations and variable origins"
+trace $CLI bundle summary -o json --include-locations $VARS | contains.py '!dummy-secret-value' > out.locations.json
 
 title "--include-locations only adds __locations and __variable_origins to summary"
 $CLI bundle summary -o json $VARS | jq . > without-flag.json
