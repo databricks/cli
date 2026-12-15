@@ -19,6 +19,8 @@ import (
 // caller is a member of every exchange. The fake has no provider profiles or shares, so the
 // provider ID and the share that a listing names are not checked.
 
+// listingInvalid is the 400 of a listing that the API refuses. The messages are the fake's
+// own, not checked against the real API.
 func listingInvalid(message string) Response {
 	return Response{
 		StatusCode: http.StatusBadRequest,
@@ -35,6 +37,8 @@ func validateListing(listing marketplace.Listing) *Response {
 		message = "Listing summary.name is required"
 	case summary.ProviderId == "":
 		message = "Listing summary.provider_id is required"
+	case summary.ListingType == "":
+		message = "Listing summary.listingType is required"
 	case summary.Setting == nil || summary.Setting.Visibility == "":
 		message = "Listing summary.setting.visibility is required"
 	case summary.Status != marketplace.ListingStatusDraft && (listing.Detail == nil || len(listing.Detail.Assets) == 0):
@@ -127,7 +131,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingList(req Request) Response {
 }
 
 // MarketplaceProviderListingUpdate replaces the stored listing with the request's, which
-// holds the fields that don't change too.
+// holds the fields that don't change too, and keeps the fields that the server sets.
 func (s *FakeWorkspace) MarketplaceProviderListingUpdate(req Request, id string) Response {
 	var request marketplace.UpdateListingRequest
 	if errResponse := parseListingRequest(req, &request); errResponse != nil {
@@ -147,6 +151,7 @@ func (s *FakeWorkspace) MarketplaceProviderListingUpdate(req Request, id string)
 		return listingInvalid("Listing type cannot be changed after the listing is created")
 	}
 	listing.Id = id
+	listing.Summary.ProviderRegion = stored.Summary.ProviderRegion
 	listing.Summary.CreatedAt, listing.Summary.CreatedBy = stored.Summary.CreatedAt, stored.Summary.CreatedBy
 	listing.Summary.UpdatedAt, listing.Summary.UpdatedBy = req.nowMilli(), userForToken(req.Token).UserName
 	s.MarketplaceListings[id] = listing

@@ -41,7 +41,7 @@
       "created_by": "[USERNAME]",
       "listingType": "STANDARD",
       "name": "Ocean Temperatures",
-      "provider_id": "[UUID][1]",
+      "provider_id": "[UUID][3]",
       "setting": {
         "visibility": "PUBLIC"
       },
@@ -58,8 +58,8 @@
 
 === a draft
 
->>> musterr [CLI] consumer-listings get [UUID][3]
-Error: Resource marketplace.Listing not found: [UUID][3]
+>>> musterr [CLI] consumer-listings get [UUID][4]
+Error: Resource marketplace.Listing not found: [UUID][4]
 
 === without an ID, the command loads the names for a prompt, which needs a terminal
 
@@ -79,7 +79,7 @@ Error: expected to have
 }
 {
   "method": "GET",
-  "path": "/api/2.1/marketplace-consumer/listings/[UUID][3]"
+  "path": "/api/2.1/marketplace-consumer/listings/[UUID][4]"
 }
 {
   "method": "GET",

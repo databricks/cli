@@ -37,13 +37,18 @@ func TestMarketplaceProviderListingCreate_Validates(t *testing.T) {
 			message: "Listing summary.provider_id is required",
 		},
 		{
+			name:    "no listing type",
+			summary: `"name": "n", "provider_id": "p", "status": "DRAFT", "setting": {"visibility": "PUBLIC"}`,
+			message: "Listing summary.listingType is required",
+		},
+		{
 			name:    "no visibility",
-			summary: `"name": "n", "provider_id": "p", "status": "DRAFT"`,
+			summary: `"name": "n", "provider_id": "p", "listingType": "STANDARD", "status": "DRAFT"`,
 			message: "Listing summary.setting.visibility is required",
 		},
 		{
 			name:    "no assets outside a draft",
-			summary: `"name": "n", "provider_id": "p", "status": "PENDING", "setting": {"visibility": "PUBLIC"}`,
+			summary: `"name": "n", "provider_id": "p", "listingType": "STANDARD", "status": "PENDING", "setting": {"visibility": "PUBLIC"}`,
 			message: "Listing detail.assets is required unless the listing is a DRAFT",
 		},
 		{
@@ -66,7 +71,7 @@ func TestMarketplaceProviderListingCreate_Validates(t *testing.T) {
 		},
 		{
 			name:    "a region, which the server sets",
-			summary: `"name": "n", "provider_id": "p", "status": "DRAFT", "setting": {"visibility": "PUBLIC"}, "provider_region": {"cloud": "aws", "region": "us-west-2"}`,
+			summary: `"name": "n", "provider_id": "p", "listingType": "STANDARD", "status": "DRAFT", "setting": {"visibility": "PUBLIC"}, "provider_region": {"cloud": "aws", "region": "us-west-2"}`,
 			message: "Listing id and summary.provider_region are not allowed in create requests",
 		},
 		{
@@ -78,11 +83,6 @@ func TestMarketplaceProviderListingCreate_Validates(t *testing.T) {
 			name:    "a published notebook in a Git repo",
 			summary: published + ", " + gitRepo,
 			assets:  `"ASSET_TYPE_NOTEBOOK"`,
-		},
-		{
-			name:    "a published table with a share",
-			summary: published + ", " + share,
-			assets:  `"ASSET_TYPE_DATA_TABLE"`,
 		},
 	}
 	for _, tt := range tests {

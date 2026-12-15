@@ -90,7 +90,7 @@
       "created_by": "[USERNAME]",
       "listingType": "STANDARD",
       "name": "Ocean Temperatures",
-      "provider_id": "[UUID][1]",
+      "provider_id": "[UUID][7]",
       "setting": {
         "visibility": "PUBLIC"
       },
@@ -110,13 +110,13 @@
       ],
       "cost": "PAID"
     },
-    "id": "[UUID][7]",
+    "id": "[UUID][8]",
     "summary": {
       "created_at": [UNIX_TIME_MILLIS][1],
       "created_by": "[USERNAME]",
       "listingType": "STANDARD",
       "name": "Partner Prices",
-      "provider_id": "[UUID][1]",
+      "provider_id": "[UUID][7]",
       "setting": {
         "visibility": "PRIVATE"
       },
@@ -146,7 +146,7 @@
       "created_by": "[USERNAME]",
       "listingType": "STANDARD",
       "name": "Ocean Temperatures",
-      "provider_id": "[UUID][1]",
+      "provider_id": "[UUID][7]",
       "setting": {
         "visibility": "PUBLIC"
       },
@@ -170,13 +170,13 @@
       ],
       "cost": "PAID"
     },
-    "id": "[UUID][7]",
+    "id": "[UUID][8]",
     "summary": {
       "created_at": [UNIX_TIME_MILLIS][1],
       "created_by": "[USERNAME]",
       "listingType": "STANDARD",
       "name": "Partner Prices",
-      "provider_id": "[UUID][1]",
+      "provider_id": "[UUID][7]",
       "setting": {
         "visibility": "PRIVATE"
       },
@@ -287,7 +287,7 @@
       "created_by": "[USERNAME]",
       "listingType": "STANDARD",
       "name": "Ocean Temperatures",
-      "provider_id": "[UUID][1]",
+      "provider_id": "[UUID][7]",
       "setting": {
         "visibility": "PUBLIC"
       },
@@ -307,13 +307,13 @@
       ],
       "cost": "PAID"
     },
-    "id": "[UUID][7]",
+    "id": "[UUID][8]",
     "summary": {
       "created_at": [UNIX_TIME_MILLIS][1],
       "created_by": "[USERNAME]",
       "listingType": "STANDARD",
       "name": "Partner Prices",
-      "provider_id": "[UUID][1]",
+      "provider_id": "[UUID][7]",
       "setting": {
         "visibility": "PRIVATE"
       },

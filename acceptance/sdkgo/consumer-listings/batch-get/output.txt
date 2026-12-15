@@ -43,7 +43,7 @@
       "summary": {
         "listingType": "STANDARD",
         "name": "NYC Taxi Trips",
-        "provider_id": "[UUID][3]",
+        "provider_id": "[UUID][4]",
         "setting": {
           "visibility": "PUBLIC"
         },
