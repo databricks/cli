@@ -1000,8 +1000,33 @@ func TestReconnectRunHintsAfterASession(t *testing.T) {
 
 	// The reconnect connected, and says how to stop the run and reconnect again.
 	assert.True(t, connected)
-	assert.Contains(t, out.String(), "The run keeps its compute until its time limit. To stop it now: databricks air cancel 42")
+	assert.Contains(t, out.String(), "The run stays up until its time limit, or until no client has been connected for its idle delay. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
+}
+
+// A reconnect, perhaps from another machine, removes that machine's copy of the session's files
+// once the run is over: a later cleanup there finds no scope to match them with.
+func TestReconnectRunDeletesLocalFilesOnceTheRunEnded(t *testing.T) {
+	run := sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning)
+	w := reconnectServer(t, run, stagedEnv(t,
+		envVarEntry{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"},
+		envVarEntry{Name: sshCLIVersionEnvVar, Value: "0.290.0"},
+	), nil)
+	var deleted []string
+	tunnel := SSHTunnel{
+		Check: func(context.Context, *databricks.WorkspaceClient, SSHServer) error { return nil },
+		Connect: func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+			// The run ends during the session, for example at its time limit.
+			run.State = &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated}
+			return nil
+		},
+		NotConnected: func(error) bool { return false },
+		DeleteLocal:  func(_ context.Context, session string) { deleted = append(deleted, session) },
+	}
+
+	require.NoError(t, reconnectRun(cmdio.MockDiscard(t.Context()), w, tunnel, 42, SSHServer{}))
+
+	assert.Equal(t, []string{"air-ssh-0123456789abcdef"}, deleted)
 }
 
 func TestRunSSHSessionHintsReconnect(t *testing.T) {
@@ -1013,7 +1038,7 @@ func TestRunSSHSessionHintsReconnect(t *testing.T) {
 	// The run outlives the session, so there is something to reconnect to.
 	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil)))
 
-	assert.Contains(t, out.String(), "The run keeps its compute until its time limit. To stop it now: databricks air cancel 42")
+	assert.Contains(t, out.String(), "The run stays up until its time limit, or until no client has been connected for its idle delay. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
 	assert.Empty(t, calls.canceled)
 }

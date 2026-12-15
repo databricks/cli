@@ -433,17 +433,17 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	// As with `ssh connect`, leaving cancels nothing: the run ends at its time limit or, with no
 	// --time-limit, when its server has had no client for the idle delay.
-	// --time-limit, when its server has had no client for the idle delay.
 	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
 	return err
 }
 
-// reportRunStillUp says how to stop a run that is still up, and how to reconnect to it. As with
-// `ssh connect`, the run outlives the session. Only worth saying while it is up.
+// reportRunStillUp says how to stop a run that is still up, and how to reconnect to it, and
+// reports whether the run is up. As with `ssh connect`, the run outlives the session. Only worth
+// saying while it is up.
 // ide is the session's IDE, or empty for a terminal.
-func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
+func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) bool {
 	if !runStillUp(ctx, w, runID) {
-		return
+		return false
 	}
 	id := strconv.FormatInt(runID, 10)
 	cmdio.LogString(ctx, runStaysUpHint(timeLimitSet)+" To stop it now: "+airCancelCommand(w.Config.Profile, id))
@@ -453,6 +453,7 @@ func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID 
 		reconnect = "To reconnect, open the IDE again. For a terminal: " + airRunCommand(w.Config.Profile, "ssh", "--run", id)
 	}
 	cmdio.LogString(ctx, reconnect)
+	return true
 }
 
 // checkReconnectFlags rejects the flags that shape a new run, which --run starts none of, and an
@@ -505,7 +506,12 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	// The hints are for a run a session reached; a reconnect that never connected (no key on this
 	// machine, a refused check) ends with its error alone.
 	if err == nil || !tunnel.NotConnected(err) {
-		reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
+		if !reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet) && runKnownEnded(ctx, w, runID) {
+			// The run is over, so this machine's copy of the session's key pair, known_hosts file
+			// and SSH config host serves nothing. A later cleanup can't find them: the session's
+			// scope is usually deleted from the machine that started it.
+			tunnel.DeleteLocal(ctx, session)
+		}
 	}
 	return err
 }
@@ -606,9 +612,9 @@ func sshSessionOfRun(ctx context.Context, w *databricks.WorkspaceClient, run *jo
 	return session, version, nil
 }
 
-// checkSSHRunEnv refuses a session name or CLI version that this CLI does not start. Both become
-// path elements of the local key folder and the workspace folder, so anything else could reach
-// outside them.
+// checkSSHRunEnv refuses a session name that this CLI does not start, and a CLI version that is
+// not a semver string. Both become path elements of the local key folder and the workspace folder,
+// so anything else could reach outside them.
 func checkSSHRunEnv(runID int64, session, version string) error {
 	if !validSSHSessionName(session) {
 		return fmt.Errorf("run %d names an invalid session %q in its env vars: it must be %s followed by %d lowercase hex digits", runID, session, sshSessionPrefix, 2*sshSessionRandomBytes)
@@ -685,7 +691,8 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 }
 
 // sshSessionPrefix and sshSessionRandomBytes shape a session name, which newSSHSessionName
-// generates and validSSHSessionName checks against.
+// generates and validSSHSessionName checks against. The prefix also marks what CleanupEnded may
+// delete.
 const (
 	sshSessionPrefix      = "air-ssh-"
 	sshSessionRandomBytes = 8
