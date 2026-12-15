@@ -79,7 +79,7 @@ func perTestBlock(c change) string {
 	} else if c.removed {
 		status = "removed"
 	}
-	return details(fmt.Sprintf("<code>TestAccept/%s</code> (%s)", c.dir, status), fence("diff", diff(c.before, c.after)))
+	return details(fmt.Sprintf("<code>TestAccept/%s</code> (%s)", htmlEscape(c.dir), status), fence("diff", diff(c.before, c.after)))
 }
 
 func groupBlock(g *group, all []string) string {

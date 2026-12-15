@@ -13,9 +13,7 @@ import (
 
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
-	"github.com/hexops/gotextdiff"
-	"github.com/hexops/gotextdiff/myers"
-	"github.com/hexops/gotextdiff/span"
+	"github.com/databricks/cli/libs/testdiff"
 )
 
 // Configs maps a test dir, relative to the acceptance dir with forward slashes, to its
@@ -201,8 +199,7 @@ func kindOrder(kind string) int {
 // diff returns the lines of a unified diff between before and after, without the file headers
 // and hunk markers: the inputs are a few lines each, so the markers would only add noise.
 func diff(before, after string) string {
-	edits := myers.ComputeEdits(span.URIFromPath("config"), before, after)
-	unified := fmt.Sprint(gotextdiff.ToUnified("before", "after", before, edits))
+	unified := testdiff.UnifiedDiff("before", "after", before, after)
 	var out strings.Builder
 	for line := range strings.Lines(unified) {
 		if strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") || strings.HasPrefix(line, "@@") {

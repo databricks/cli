@@ -6,6 +6,12 @@ name: Test config report
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+    # The configs come from test.toml files and the code under acceptance/ that reads them. The
+    # filter applies to the whole PR, so a commit that reverts a change still runs and deletes
+    # the comment.
+    paths:
+      - acceptance/**
+      - .github/workflows/test-config-report.yml
 
 # A newer commit supersedes the run in progress, so an old report never overwrites a new one.
 concurrency:
@@ -39,6 +45,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+          # The job runs the PR's code, which should not get the token.
+          persist-credentials: false
 
       - name: Setup JFrog
         uses: ./.github/actions/setup-jfrog
@@ -52,18 +60,24 @@ jobs:
       # Each side is dumped by its own code, so a change to how configs are read shows up too. A
       # base without the command (a branch cut before it) has nothing to compare against.
       - name: Write the report
+        id: report
         run: |
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          go run ./acceptance/internal/configdiff/cmd dump > "$RUNNER_TEMP/head.json"
           if [ ! -d "$RUNNER_TEMP/base/acceptance/internal/configdiff/cmd" ]; then
             echo "::notice::The base has no acceptance/internal/configdiff/cmd to dump its configs with."
             exit 0
           fi
+          go run ./acceptance/internal/configdiff/cmd dump > "$RUNNER_TEMP/head.json"
           (cd "$RUNNER_TEMP/base" && go run ./acceptance/internal/configdiff/cmd dump) > "$RUNNER_TEMP/base.json"
           go run ./acceptance/internal/configdiff/cmd report "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" > test_config_report.md
           cat test_config_report.md >> "$GITHUB_STEP_SUMMARY"
 
+      # A failed report deletes the comment too, so that a report of an older commit does not
+      # look current.
       - name: Post, update or delete PR comment
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |-
@@ -80,7 +94,8 @@ jobs:
             const existing = comments.find(c =>
               c.user.login === 'github-actions[bot]' && c.body && c.body.startsWith(HEADING));
 
-            const report = fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : '';
+            const ok = process.env.REPORT_OUTCOME === 'success';
+            const report = ok && fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : '';
             if (report === '') {
               if (existing) {
                 await github.rest.issues.deleteComment({ owner, repo, comment_id: existing.id });

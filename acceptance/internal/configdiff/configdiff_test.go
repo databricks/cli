@@ -174,7 +174,7 @@ func TestDumpReportsBadConfigs(t *testing.T) {
 	writeFile(t, "bad/test.toml", "NoSuchSetting = true\n")
 
 	_, err := Dump()
-	require.ErrorContains(t, err, "Undecoded key in bad/test.toml")
+	require.ErrorContains(t, err, "Undecoded key in "+filepath.Join("bad", "test.toml"))
 
 	require.NoError(t, os.Remove("bad/test.toml"))
 	configs, err := Dump()
