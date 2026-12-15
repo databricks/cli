@@ -153,16 +153,12 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// catalogExists reports whether a UC or database catalog holds name in any case, since UC
-// lowercases the catalog names that the fake keeps as given. A UC catalog delete leaves a
-// database catalog behind, which still holds its name. The caller must hold the lock.
+// catalogExists reports whether a catalog holds name in any case, since UC lowercases the
+// catalog names that the fake keeps as given. Every database catalog has a UC catalog of its
+// name, so the UC catalogs hold the database catalogs' names too. The caller must hold the
+// lock.
 func (s *FakeWorkspace) catalogExists(name string) bool {
 	for key := range s.Catalogs {
-		if strings.EqualFold(key, name) {
-			return true
-		}
-	}
-	for key := range s.DatabaseCatalogs {
 		if strings.EqualFold(key, name) {
 			return true
 		}
@@ -236,6 +232,17 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 
 	if _, ok := s.Catalogs[name]; !ok {
 		return Response{StatusCode: http.StatusNotFound}
+	}
+	// UC refuses to delete a database catalog's catalog, with or without force: only the
+	// Database API's delete removes it.
+	if _, ok := s.DatabaseCatalogs[name]; ok {
+		return Response{
+			StatusCode: http.StatusForbidden,
+			Body: map[string]string{
+				"error_code": "PERMISSION_DENIED",
+				"message":    "CATALOG/CATALOG_MANAGED_POSTGRESQL cannot be deleted.",
+			},
+		}
 	}
 	delete(s.Catalogs, name)
 	delete(s.Grants, grantsKey("catalog", name))
