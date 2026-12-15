@@ -63,9 +63,9 @@ func waitPlanner() *modularPlanner {
 	return p
 }
 
-// startWidget is a command that starts a widget and waits until it runs, showing its
+// runWidget is a command that starts a widget and waits until it runs, showing its
 // health's summary, as the classic waiter of a warehouse does.
-func startWidget() *MethodJSON {
+func runWidget() *MethodJSON {
 	id := idField()
 	return &MethodJSON{
 		Name: "Start",
@@ -184,7 +184,7 @@ func TestPlanWaitReasons(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := waitPlanner()
-			m := startWidget()
+			m := runWidget()
 			tc.change(p, m)
 			plan, reason := p.plan(testService(listWidgets(), m), m)
 			assert.Nil(t, plan)
@@ -197,13 +197,13 @@ func TestPlanWaitAcceptsAStatusWithoutAnEnum(t *testing.T) {
 	p := waitPlanner()
 	p.climod.Schemas["widgets/v1.Widget"].Fields["state"].Enum = ""
 	p.classic["compute.Widget"].Fields["state"] = &clijson.SchemaFieldJSON{}
-	m := startWidget()
+	m := runWidget()
 	m.Wait.MessagePath = nil
 	_, reason := p.plan(testService(listWidgets(), m), m)
 	assert.Equal(t, classicOnly("cli.json gives no failure states or poll binding for the wait"), reason)
 }
 
-// startWidgetWait is the wait plan of startWidget with what cli.json doesn't give yet:
+// startWidgetWait is the wait plan of runWidget with what cli.json doesn't give yet:
 // the failure states, the poll method and its binding.
 func startWidgetWait(p *modularPlanner) *WaitPlan {
 	widget := p.climod.Schemas["widgets/v1.Widget"].Fields
@@ -223,7 +223,7 @@ func startWidgetWait(p *modularPlanner) *WaitPlan {
 
 func TestServiceTemplateRendersAWait(t *testing.T) {
 	p := waitPlanner()
-	start := startWidget()
+	start := runWidget()
 	s := testService(listWidgets(), start)
 
 	// The planner stops before a wait plan, so the test plans the command without its
