@@ -83,3 +83,30 @@
     }
   }
 }
+{
+  "method": "PUT",
+  "path": "/api/2.0/marketplace-provider/listings/missing-listing",
+  "body": {
+    "id": "missing-listing",
+    "listing": {
+      "detail": {
+        "assets": [
+          "ASSET_TYPE_DATA_TABLE"
+        ]
+      },
+      "summary": {
+        "listingType": "STANDARD",
+        "name": "Daily Weather",
+        "provider_id": "[UUID][1]",
+        "setting": {
+          "visibility": "PUBLIC"
+        },
+        "share": {
+          "name": "marketplace_share",
+          "type": "FULL"
+        },
+        "status": "PUBLISHED"
+      }
+    }
+  }
+}
