@@ -123,11 +123,11 @@ func TestOutputRecoversFromLongOutputOnlyOutage(t *testing.T) {
 	t.Parallel()
 	// The outage ends after a number of attaches, not after a duration: on a slow
 	// runner, an attach can hit its 200ms lifetime before the handler counts it,
-	// and a duration then fits one counted attach fewer. The client backs off at
-	// least 250ms, 500ms, 1s, 2s and 2s between the failed attaches, so the outage
-	// lasts 5.75s or more.
+	// and a duration then fits one counted attach fewer. After each failed attach
+	// the client backs off at least 250ms, 500ms, 1s, 2s and 2s (Output.reattach),
+	// so recovery takes at least their sum; update it if that schedule changes.
 	const failedAttaches = 5
-	const outage = 5 * time.Second
+	const outage = 250*time.Millisecond + 500*time.Millisecond + time.Second + 2*time.Second + 2*time.Second
 	started := sync.OnceValue(time.Now)
 	var attaches atomic.Int32
 	output, starts, _ := newOutputForAttachTest(t, codes.Unavailable, func(_ any, stream grpc.ServerStream) error {
