@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -93,6 +94,31 @@ func TestFilesCreateAfterRemoteDirectoryDeleted(t *testing.T) {
 
 	_, _, err = r.DoCreate(ctx, state)
 	require.NoError(t, err)
+	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
+}
+
+// A create over an existing directory, such as a deployment's first after files.Upload, syncs from
+// the snapshot, so it removes the remote copy of a file deleted locally. A full sync would keep it,
+// since it starts from no snapshot.
+func TestFilesCreateOverExistingDirectoryRemovesDeletedFiles(t *testing.T) {
+	_, client := setupTestServerClient(t)
+	ctx, root := withTestFilesSyncOptions(t, t.Context())
+	r := (*ResourceFiles)(nil).New(client)
+	state := r.PrepareState(&resources.Files{RemotePath: testFilesRemotePath, ContentHash: "hash1"})
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o600))
+	_, _, err := r.DoCreate(ctx, state)
+	require.NoError(t, err)
+	require.Equal(t, "b", readRemoteFile(t, client, "b.txt"))
+
+	require.NoError(t, os.Remove(filepath.Join(root, "b.txt")))
+	_, _, err = r.DoCreate(ctx, state)
+	require.NoError(t, err)
+
+	f, err := filer.NewWorkspaceFilesClient(client, testFilesRemotePath)
+	require.NoError(t, err)
+	_, err = f.Stat(t.Context(), "b.txt")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
 }
 
