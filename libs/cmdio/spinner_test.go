@@ -234,8 +234,15 @@ func TestSpinnerShowsAStyledBarWithoutColor(t *testing.T) {
 		opts    TestOptions
 		colored bool
 	}{
-		{"color terminal", TestOptions{StderrTTY: true}, true},
-		{"no color", TestOptions{StderrTTY: true, NoColor: true}, false},
+		{
+			name:    "color terminal",
+			opts:    TestOptions{StderrTTY: true},
+			colored: true,
+		},
+		{
+			name: "no color",
+			opts: TestOptions{StderrTTY: true, NoColor: true},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := tc.opts.capabilities()

@@ -194,10 +194,23 @@ func TestLogStringKeepsColorsOnlyOnAColorStderr(t *testing.T) {
 		capabilities Capabilities
 		colored      bool
 	}{
-		{"stderr", TestOptions{StderrTTY: true}.capabilities(), true},
-		{"stdout", TestOptions{StdoutTTY: true}.capabilities(), false},
-		{"neither", TestOptions{}.capabilities(), false},
-		{"NO_COLOR", TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true}.capabilities(), false},
+		{
+			name:         "stderr",
+			capabilities: TestOptions{StderrTTY: true}.capabilities(),
+			colored:      true,
+		},
+		{
+			name:         "stdout",
+			capabilities: TestOptions{StdoutTTY: true}.capabilities(),
+		},
+		{
+			name:         "neither",
+			capabilities: TestOptions{}.capabilities(),
+		},
+		{
+			name:         "NO_COLOR",
+			capabilities: TestOptions{StdoutTTY: true, StderrTTY: true, NoColor: true}.capabilities(),
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

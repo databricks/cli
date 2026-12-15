@@ -435,9 +435,18 @@ func TestJobRunnerLogsFailedTaskTraceWithItsColorsOnlyOnAColorStderr(t *testing.
 		opts    cmdio.TestOptions
 		colored bool
 	}{
-		{"color terminal", cmdio.TestOptions{StderrTTY: true}, true},
-		{"no color", cmdio.TestOptions{StderrTTY: true, NoColor: true}, false},
-		{"redirected", cmdio.TestOptions{}, false},
+		{
+			name:    "color terminal",
+			opts:    cmdio.TestOptions{StderrTTY: true},
+			colored: true,
+		},
+		{
+			name: "no color",
+			opts: cmdio.TestOptions{StderrTTY: true, NoColor: true},
+		},
+		{
+			name: "redirected",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stderr bytes.Buffer
