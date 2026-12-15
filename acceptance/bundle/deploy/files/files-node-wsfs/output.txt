@@ -54,3 +54,6 @@ json.action = "skip";
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default
 
 Destroy: 0 deleted
+
+>>> MSYS_NO_PATHCONV=1 musterr [CLI] workspace get-status /Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files
+Error: Path (/Workspace/Users/[USERNAME]/.bundle/files-node-wsfs-[UNIQUE_NAME]/default/files) doesn't exist.

@@ -3,6 +3,7 @@ envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
 cleanup() {
     title "Destroy deletes the files node and the bundle's files"
     trace $CLI bundle destroy --auto-approve
+    trace MSYS_NO_PATHCONV=1 musterr $CLI workspace get-status "$FILE_PATH"
 }
 trap cleanup EXIT
 
@@ -13,7 +14,7 @@ title "The deploy creates the files node and uploads the files to workspace.file
 trace $CLI bundle deploy
 # jq on Windows ends lines with CRLF; strip the CR so it does not end up in the path.
 FILE_PATH=$($CLI bundle summary -o json | jq -r .workspace.file_path | tr -d '\r')
-trace MSYS_NO_PATHCONV=1 $CLI workspace list "$FILE_PATH" -o json | jq -c '.[] | {path, object_type}' | sort
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "$FILE_PATH" -o json | workspace_list_fields | sort
 
 title "With no edits the plan shows no files change"
 trace $CLI bundle plan
