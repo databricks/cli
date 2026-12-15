@@ -1,0 +1,47 @@
+
+=== flags
+
+>>> [CLI] pipelines start-update [UUID][0] --full-refresh --cause USER_ACTION --validate-only
+{
+  "update_id": "[UUID][1]"
+}
+
+=== --json sets its keys over the flags, a zero value included
+
+>>> [CLI] pipelines start-update [UUID][0] --full-refresh --json {"full_refresh": false, "refresh_selection": ["sales"]}
+{
+  "update_id": "[UUID][2]"
+}
+
+=== a pipeline that doesn't exist
+
+>>> musterr [CLI] pipelines start-update [UUID][3]
+Error: The specified pipeline [UUID][3] was not found.
+
+=== Recorded requests
+
+>>> print_requests.py //pipelines
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {
+    "cause": "USER_ACTION",
+    "full_refresh": true,
+    "validate_only": true
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {
+    "full_refresh": false,
+    "refresh_selection": [
+      "sales"
+    ]
+  }
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][3]/updates",
+  "body": {}
+}

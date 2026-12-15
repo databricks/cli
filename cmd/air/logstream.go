@@ -448,6 +448,8 @@ func streamBricklensLogsWithLatestStatus(ctx context.Context, w *databricks.Work
 		req:       req,
 		status:    status,
 		seen:      newSeenSet(seenRecordsCap),
+
+		waitingLineAttempt: -1,
 	}
 	success, err := st.run()
 	return success, st.status, err
@@ -477,14 +479,22 @@ type bricklensStreamer struct {
 	onFirstLog func()
 	// updateSpinner, when set, refreshes the waiting-spinner text each poll.
 	updateSpinner func(string)
-	// summary tracks whether the stream ends with the latest attempt's
-	// execution summary; summarySeenAt is when that summary ended it.
+	// summary tracks whether the last emitted lines are an execution summary,
+	// from any attempt; tailComplete limits the rule to single-attempt runs.
+	// summarySeenAt is when that summary ended the stream.
 	summary       summaryTracker
 	summarySeenAt time.Time
 	// quietPollsAfterSummary counts consecutive polls that emitted nothing; the
 	// poll that emits the summary resets it, so with summary.ended it counts the
 	// quiet polls after the summary.
 	quietPollsAfterSummary int
+	// summaryNano is the record time of the closing rule that set summary.ended,
+	// or 0 when the record has none. summaryFailed is whether that summary
+	// reports a failed script. waitingLineAttempt is the attempt the waiting
+	// line was printed for, -1 before the first.
+	summaryNano        int64
+	summaryFailed      bool
+	waitingLineAttempt int
 }
 
 // tailEvidence names what showed a terminal run's log stream is complete.
@@ -542,6 +552,57 @@ func (st *bricklensStreamer) tailComplete(terminalPolls, terminalEmptyPolls int,
 	default:
 		return tailIncomplete
 	}
+}
+
+// waitingForFinalStatus is printed once per attempt when that attempt's
+// summary has printed, as many later polls as the tail waits for were quiet
+// and the run is still active, so the wait for Jobs to report the final status
+// doesn't look hung.
+const waitingForFinalStatus = "Output ended. Waiting for the run's final status..."
+
+// maybeLogWaitingForFinalStatus prints waitingForFinalStatus on stderr once for
+// the latest attempt. Called at each non-terminal follow poll after the first.
+// It waits for as many quiet polls as the tail does, so a record indexed late
+// still lands before the line. It is skipped while the latest task waits for a
+// retry or a preemption requeue, and after a failure summary that may still be
+// retried: a new attempt comes next, not the final status.
+func (st *bricklensStreamer) maybeLogWaitingForFinalStatus() {
+	attempt := st.status.latestAttempt
+	if st.req.jsonOutput ||
+		!st.summary.ended ||
+		st.quietPollsAfterSummary < bricklensTerminalEmptyPolls ||
+		st.status.latestTaskLifeCycleState == string(jobs.RunLifeCycleStateWaitingForRetry) ||
+		st.status.preemptionPending ||
+		(st.summaryFailed && st.retriesMayRemain()) ||
+		st.waitingLineAttempt == attempt ||
+		!st.summaryIsFromAttempt(attempt) {
+		return
+	}
+	st.waitingLineAttempt = attempt
+	cmdio.LogProgress(st.ctx, waitingForFinalStatus)
+}
+
+// retriesMayRemain reports whether Jobs may still retry the latest attempt
+// after it fails. Without a known max_retries (air logs --follow) it may.
+func (st *bricklensStreamer) retriesMayRemain() bool {
+	return st.req.maxRetries == nil || st.status.retries < *st.req.maxRetries
+}
+
+// summaryIsFromAttempt reports whether the summary that ended the stream can
+// be attributed to attempt. The first attempt's summary always counts. Log
+// records do not name their attempt, so a later attempt's summary counts only
+// when its record time is after every earlier attempt's Jobs end time; the
+// entry script prints it before the container exits. Without a record time
+// (summaryNano 0) or an earlier attempt's end time, a later attempt's summary
+// is not attributed, and no line is printed.
+func (st *bricklensStreamer) summaryIsFromAttempt(attempt int) bool {
+	for earlier := range attempt {
+		endMs, ok := st.status.attemptEndTimeMs[earlier]
+		if !ok || st.summaryNano <= endMs*int64(time.Millisecond) {
+			return false
+		}
+	}
+	return true
 }
 
 // waitingSpinnerText returns the waiting-spinner text: the server-set STATUS
@@ -693,6 +754,9 @@ func (st *bricklensStreamer) run() (bool, error) {
 			} else {
 				st.quietPollsAfterSummary = 0
 			}
+			if !terminal {
+				st.maybeLogWaitingForFinalStatus()
+			}
 		}
 
 		if terminal {
@@ -811,6 +875,7 @@ func (st *bricklensStreamer) drainTail(toSec int64, remember bool) error {
 	// collected is newest first; print oldest -> newest.
 	for _, c := range slices.Backward(collected) {
 		st.emit(c.Body)
+		st.noteSummaryTime(c)
 		if remember {
 			st.seen.add(c)
 			st.lastNano = max(st.lastNano, c.nano())
@@ -890,6 +955,7 @@ func (st *bricklensStreamer) drainPages(toSec int64, suppressInitialHistory bool
 			}
 			if !suppressInitialHistory || (nano != 0 && nano > initialTailNano) {
 				st.emit(rec.Body)
+				st.noteSummaryTime(rec)
 				emitted++
 			}
 			maximumEvictedNano = max(maximumEvictedNano, st.seen.add(rec))
@@ -979,6 +1045,16 @@ func (st *bricklensStreamer) emit(body string) {
 		st.summarySeenAt = bricklensNow()
 	}
 	emitLogLine(st.out, st.req, body)
+}
+
+// noteSummaryTime records rec's time when the line just emitted from rec ended
+// an execution summary.
+func (st *bricklensStreamer) noteSummaryTime(rec logRecord) {
+	if st.summary.ended {
+		st.summaryNano = rec.nano()
+		// After observe, previous holds the result line and the closing rule.
+		st.summaryFailed = strings.HasPrefix(st.summary.previous[0], summaryFailedPrefix)
+	}
 }
 
 // displayState is the result state, else the lifecycle state, else "UNKNOWN".
