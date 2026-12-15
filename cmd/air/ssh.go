@@ -480,12 +480,13 @@ func checkReconnectFlags(cmd *cobra.Command, runID int64, startupTimeout time.Du
 // reconnectRun attaches to the session of run runID, which is still up, and starts no run. The
 // session's stored key pair is the one the server authorized, which this machine reads.
 func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, runID int64, server SSHServer) error {
-	session, version, err := reconnectTarget(ctx, w, runID)
+	session, version, timeLimitSet, err := reconnectTarget(ctx, w, runID)
 	if err != nil {
 		return err
 	}
 	server.Session = session
 	server.Version = version
+	server.TimeLimitSet = timeLimitSet
 	server.Check = runAliveCheck(w, runID)
 	cmdio.LogString(ctx, fmt.Sprintf("Reconnecting to run %d...", runID))
 	if err := tunnel.Check(ctx, w, server); err != nil {
@@ -503,10 +504,14 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
+	if sshcmd.IsReconnectScopeRefused(err) {
+		err = fmt.Errorf("%w\nTo stop the session: %s\nThen start a new one with: %s", err,
+			airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)), airRunCommand(w.Config.Profile, "ssh", "-f", "FILE"))
+	}
 	// The hints are for a run a session reached; a reconnect that never connected (no key on this
 	// machine, a refused check) ends with its error alone.
 	if err == nil || !tunnel.NotConnected(err) {
-		if !reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet) && runKnownEnded(ctx, w, runID) {
+		if !reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet) && runKnownOver(ctx, w, runID) {
 			// The run is over, so this machine's copy of the session's key pair, known_hosts file
 			// and SSH config host serves nothing. A later cleanup can't find them: the session's
 			// scope is usually deleted from the machine that started it.
@@ -543,60 +548,60 @@ func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel
 	return tunnel.RecordRun(recordCtx, w, scope, runID)
 }
 
-// reconnectTarget checks that run runID can be reconnected to and returns its session and the CLI
-// version its server runs. Each refusal says what is wrong.
-func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (string, string, error) {
+// reconnectTarget checks that run runID can be reconnected to and returns its session, the CLI
+// version its server runs and whether it was started with --time-limit. Each refusal says what is wrong.
+func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (string, string, bool, error) {
 	run, err := fetchJobRun(ctx, w, runID)
 	if errors.Is(err, apierr.ErrNotFound) {
-		return "", "", fmt.Errorf("run %d does not exist", runID)
+		return "", "", false, fmt.Errorf("run %d does not exist", runID)
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	if !isAirRun(run) {
-		return "", "", fmt.Errorf("run %d is not an AI Runtime run", runID)
+		return "", "", false, fmt.Errorf("run %d is not an AI Runtime run", runID)
 	}
 	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
 	if err != nil {
-		return "", "", fmt.Errorf("failed to get current user: %w", err)
+		return "", "", false, fmt.Errorf("failed to get current user: %w", err)
 	}
 	if !strings.EqualFold(run.CreatorUserName, me.UserName) {
-		return "", "", fmt.Errorf("run %d was started by %s, not by you", runID, run.CreatorUserName)
+		return "", "", false, fmt.Errorf("run %d was started by %s, not by you", runID, run.CreatorUserName)
 	}
 	if err := runEndedError(run); err != nil {
-		return "", "", fmt.Errorf("cannot reconnect: %w", err)
+		return "", "", false, fmt.Errorf("cannot reconnect: %w", err)
 	}
 	// A terminating run is on its way out: its server stops with it, so it is refused as ended.
 	if runTerminating(run) {
-		return "", "", fmt.Errorf("cannot reconnect: run %d is terminating", runID)
+		return "", "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
 	}
 	return sshSessionOfRun(ctx, w, run)
 }
 
 // sshSessionOfRun returns the session name and CLI version the run's launcher starts its server
-// with. They are the run's staged env vars, next to its command.sh. A run without them is not an
+// with, and whether the run was started with --time-limit. They are the run's staged env vars, next to its command.sh. A run without them is not an
 // air ssh session.
-func sshSessionOfRun(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, string, error) {
+func sshSessionOfRun(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, string, bool, error) {
 	notSSH := fmt.Errorf("run %d is not an air ssh session", run.RunId)
 	task := aiRuntimeTaskOf(run)
 	if task == nil || len(task.Deployments) == 0 || task.Deployments[0].CommandPath == "" {
-		return "", "", notSSH
+		return "", "", false, notSSH
 	}
 	fc, err := filer.NewWorkspaceFilesClient(w, path.Dir(task.Deployments[0].CommandPath))
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	reader, err := fc.Read(ctx, envVarsName)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", "", notSSH
+		return "", "", false, notSSH
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("failed to read the env vars of run %d: %w", run.RunId, err)
+		return "", "", false, fmt.Errorf("failed to read the env vars of run %d: %w", run.RunId, err)
 	}
 	defer reader.Close()
 	var entries []envVarEntry
 	if err := json.NewDecoder(reader).Decode(&entries); err != nil {
-		return "", "", fmt.Errorf("failed to read the env vars of run %d: %w", run.RunId, err)
+		return "", "", false, fmt.Errorf("failed to read the env vars of run %d: %w", run.RunId, err)
 	}
 	env := map[string]string{}
 	for _, e := range entries {
@@ -604,12 +609,14 @@ func sshSessionOfRun(ctx context.Context, w *databricks.WorkspaceClient, run *jo
 	}
 	session, version := env[sshSessionIDEnvVar], env[sshCLIVersionEnvVar]
 	if session == "" || version == "" {
-		return "", "", notSSH
+		return "", "", false, notSSH
 	}
 	if err := checkSSHRunEnv(run.RunId, session, version); err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
-	return session, version, nil
+	// The first session sends the idle delay only without --time-limit.
+	_, idles := env[sshShutdownDelayEnvVar]
+	return session, version, !idles, nil
 }
 
 // checkSSHRunEnv refuses a session name that this CLI does not start, and a CLI version that is
@@ -751,6 +758,18 @@ func runStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64)
 // runEndedError does not report it.
 func runTerminating(run *jobs.Run) bool {
 	return run.State != nil && run.State.LifeCycleState == jobs.RunLifeCycleStateTerminating
+}
+
+// runKnownOver reports whether the run is known to have ended or to be terminating. A failed read
+// counts as not known. It reads on its own bounded context, like runStillUp.
+func runKnownOver(ctx context.Context, w *databricks.WorkspaceClient, runID int64) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
+	defer cancel()
+	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
+	if errors.Is(err, apierr.ErrNotFound) {
+		return true
+	}
+	return err == nil && (runEndedError(run) != nil || runTerminating(run))
 }
 
 // runKnownEnded is runEnded on its own bounded context, like runStillUp, for use after a Ctrl-C.

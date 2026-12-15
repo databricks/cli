@@ -327,10 +327,11 @@ func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 
 	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
 	require.Error(t, err)
-	assert.Equal(t, "secret scope "+testScopeName+" already exists and is not exclusively owned by "+testUserName+
+	assert.Equal(t, "secret scope "+testScopeName+" is not exclusively owned by "+testUserName+
 		" (the scope must grant MANAGE to "+testUserName+" and no access to other principals), so this session cannot reconnect to its server. "+
 		"Fix the scope so the check passes (for an access problem, remove the extra entries from its ACL), "+
-		"or stop the session with `databricks air cancel RUN_ID` and start a new one with `databricks air ssh -f FILE`", err.Error())
+		"or stop the session and start a new one: the session's secret scope was refused", err.Error())
+	assert.ErrorIs(t, err, keys.ErrReconnectScopeRefused)
 }
 
 // A reconnect reads the pair the session stored, and generates and writes nothing.

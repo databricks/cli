@@ -114,6 +114,14 @@ func Attach(ctx context.Context, w *databricks.WorkspaceClient, a AttachOptions)
 	return client.Run(ctx, w, opts)
 }
 
+// IsReconnectScopeRefused reports whether an Attach error is a reconnect whose session scope
+// failed the checks.
+//
+//deadcode:allow called by `air ssh` in cmd/air
+func IsReconnectScopeRefused(err error) bool {
+	return errors.Is(err, keys.ErrReconnectScopeRefused)
+}
+
 // IsNotConnected reports whether an Attach error came before a session started.
 //
 //deadcode:allow called by `air ssh` in cmd/air

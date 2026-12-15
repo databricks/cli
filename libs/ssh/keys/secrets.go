@@ -140,13 +140,17 @@ const (
 	scopeUseReconnect
 )
 
+// ErrReconnectScopeRefused marks a reconnect whose session scope fails the checks. The caller,
+// which knows how its sessions are stopped, adds the commands.
+var ErrReconnectScopeRefused = errors.New("the session's secret scope was refused")
+
 // scopeRefusedError reports that an existing keys scope cannot be reused because of problem,
 // with the recovery advice described at scopeNotOwnedError.
 func scopeRefusedError(scope, problem string, use scopeUse) error {
 	if use == scopeUseReconnect {
-		return fmt.Errorf("secret scope %s already exists and %s, so this session cannot reconnect to its server. "+
+		return fmt.Errorf("secret scope %s %s, so this session cannot reconnect to its server. "+
 			"Fix the scope so the check passes (for an access problem, remove the extra entries from its ACL), "+
-			"or stop the session with `databricks air cancel RUN_ID` and start a new one with `databricks air ssh -f FILE`", scope, problem)
+			"or stop the session and start a new one: %w", scope, problem, ErrReconnectScopeRefused)
 	}
 	msg := fmt.Sprintf("secret scope %s already exists and %s. "+
 		"Delete the scope with `databricks secrets delete-scope %s` (this needs MANAGE permission on the scope; otherwise ask a workspace admin) "+

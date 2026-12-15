@@ -866,7 +866,7 @@ func TestReconnectTarget(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := reconnectServer(t, tc.run, tc.staged, nil)
 
-			gotSession, gotVersion, err := reconnectTarget(t.Context(), w, 42)
+			gotSession, gotVersion, _, err := reconnectTarget(t.Context(), w, 42)
 
 			if tc.wantErr != "" {
 				assert.EqualError(t, err, tc.wantErr)
@@ -896,7 +896,7 @@ func TestReconnectReadsTheSessionTheFirstSessionStaged(t *testing.T) {
 	require.NotNil(t, staged)
 	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), staged, nil)
 
-	session, version, err := reconnectTarget(t.Context(), w, 42)
+	session, version, _, err := reconnectTarget(t.Context(), w, 42)
 
 	require.NoError(t, err)
 	assert.Equal(t, "air-ssh-fedcba9876543210", session)
@@ -973,7 +973,8 @@ func TestReconnectRunPrintsNoHintsWhenItNeverConnected(t *testing.T) {
 	err := reconnectRun(ctx, w, tunnel, 42, SSHServer{})
 
 	assert.EqualError(t, err, "no SSH key")
-	assert.NotContains(t, out.String(), "keeps its compute")
+	assert.NotContains(t, out.String(), "The run stays up until its time limit")
+	assert.NotContains(t, out.String(), "The run ends once no client")
 	assert.NotContains(t, out.String(), "To reconnect")
 	assert.Empty(t, canceled)
 }
@@ -998,9 +999,10 @@ func TestReconnectRunHintsAfterASession(t *testing.T) {
 
 	require.NoError(t, reconnectRun(ctx, w, tunnel, 42, SSHServer{}))
 
-	// The reconnect connected, and says how to stop the run and reconnect again.
+	// The reconnect connected, and says how to stop the run and reconnect again. The staged env has
+	// no idle delay, so the run was started with --time-limit.
 	assert.True(t, connected)
-	assert.Contains(t, out.String(), "The run stays up until its time limit, or until no client has been connected for its idle delay. To stop it now: databricks air cancel 42")
+	assert.Contains(t, out.String(), "The run stays up until its time limit. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
 }
 
@@ -1038,7 +1040,23 @@ func TestRunSSHSessionHintsReconnect(t *testing.T) {
 	// The run outlives the session, so there is something to reconnect to.
 	require.NoError(t, runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-0123456789abcdef"}, submitting(&calls, nil)))
 
-	assert.Contains(t, out.String(), "The run stays up until its time limit, or until no client has been connected for its idle delay. To stop it now: databricks air cancel 42")
+	assert.Contains(t, out.String(), "The run ends once no client has been connected for 10 minutes, or at its time limit. To stop it now: databricks air cancel 42")
 	assert.Contains(t, out.String(), "To reconnect: databricks air ssh --run 42")
 	assert.Empty(t, calls.canceled)
+}
+
+// The first session sends the idle delay only without --time-limit, so its presence in the staged
+// env says how long the run outlives a reconnect.
+func TestReconnectTargetReadsWhetherTheRunHasATimeLimit(t *testing.T) {
+	base := []envVarEntry{{Name: sshSessionIDEnvVar, Value: "air-ssh-0123456789abcdef"}, {Name: sshCLIVersionEnvVar, Value: "0.290.0"}}
+
+	w := reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t, append(base, envVarEntry{Name: sshShutdownDelayEnvVar, Value: "600"})...), nil)
+	_, _, timeLimitSet, err := reconnectTarget(t.Context(), w, 42)
+	require.NoError(t, err)
+	assert.False(t, timeLimitSet)
+
+	w = reconnectServer(t, sshRunOf("me@example.com", jobs.RunLifeCycleStateRunning), stagedEnv(t, base...), nil)
+	_, _, timeLimitSet, err = reconnectTarget(t.Context(), w, 42)
+	require.NoError(t, err)
+	assert.True(t, timeLimitSet)
 }
