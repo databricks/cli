@@ -20,6 +20,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/databricks-sdk-go/service/billing"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
@@ -342,6 +343,10 @@ type FakeWorkspace struct {
 	FailoverGroups            map[string]disasterrecovery.FailoverGroup
 	StableUrls                map[string]disasterrecovery.StableUrl
 
+	// LogDeliveryConfigurations have no name, so they are keyed by their path,
+	// accounts/{account_id}/log-delivery/{config_id}.
+	LogDeliveryConfigurations map[string]billing.LogDeliveryConfiguration
+
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
 
@@ -529,11 +534,17 @@ func listChildren[T any](collection map[string]T, prefix string) []T {
 // item as its token, and the next page's token, which is empty on the last page. An
 // invalid token gets a 400 response.
 func pageByOffset[T any](req Request, items []T, pageSizeParam string) ([]T, string, *Response) {
-	query := req.URL.Query()
-	pageSize, _ := strconv.Atoi(query.Get(pageSizeParam))
+	pageSize, _ := strconv.Atoi(req.URL.Query().Get(pageSizeParam))
 	if pageSize <= 0 || pageSize > 1000 {
 		pageSize = 1000
 	}
+	return pageOfSize(req, items, pageSize)
+}
+
+// pageOfSize is pageByOffset for an API that takes no page size, with pageSize as the
+// size of every page.
+func pageOfSize[T any](req Request, items []T, pageSize int) ([]T, string, *Response) {
+	query := req.URL.Query()
 	offset, err := strconv.Atoi(query.Get("page_token"))
 	if query.Get("page_token") != "" && (err != nil || offset < 0 || offset > len(items)) {
 		return nil, "", &Response{
@@ -699,6 +710,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		AccountFederationPolicies: map[string]oauth2.FederationPolicy{},
 		FailoverGroups:            map[string]disasterrecovery.FailoverGroup{},
 		StableUrls:                map[string]disasterrecovery.StableUrl{},
+		LogDeliveryConfigurations: map[string]billing.LogDeliveryConfiguration{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		Groups:                    map[string]iam.Group{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
