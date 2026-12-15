@@ -38,6 +38,7 @@ trace print_requests.py --dms //api/2.0/bundle
 title "A completion failure does not block destroy or remote file cleanup"
 trace fault.py "POST /api/2.0/bundle/deployments/${deployment_id}/versions/3/complete" 400 0 1
 trace $CLI bundle destroy --auto-approve
-trace print_requests.py --dms //versions/3 --oneline
+# Destroy deletes the files node and the schema concurrently, so their writes come in either order.
+trace print_requests.py --dms //versions/3 --sort --oneline
 trace musterr env MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-upload-fails-once-${UNIQUE_NAME}/default/state/resources.json"
 rm -f "$OUT_REQUESTS"

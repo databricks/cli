@@ -294,7 +294,7 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 // RecordFailure records that a resource did not apply, so the history says why rather than
 // leaving the resource out. resourceID is the id it had before the failure.
 func (db *DeploymentState) RecordFailure(resourceKey, resourceID string, cause error) {
-	if !db.RecordsHistory() || !dms.IsRecorded(resourceKey) {
+	if !db.RecordsHistory() {
 		return
 	}
 
@@ -358,7 +358,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 	case WritingDeploymentHistoryOnly:
 		db.Data.State[key] = entry
 		db.stateIDs[key] = newID
-		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
+		if buf := db.operationBuffer; buf != nil {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -373,8 +373,7 @@ func (db *DeploymentState) SaveState(ctx context.Context, key, newID string, sta
 			return err
 		}
 		db.stateIDs[key] = newID
-		// The state file alone keeps an entry the service can't record (see dms.IsRecorded).
-		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
+		if buf := db.operationBuffer; buf != nil {
 			recorded, err := json.Marshal(RecordedState{State: entry.State, DependsOn: dependsOn})
 			if err != nil {
 				return err
@@ -411,7 +410,7 @@ func (db *DeploymentState) DeleteState(ctx context.Context, key string, inProgre
 		return nil
 	case WritingDeploymentHistoryOnly:
 		delete(db.Data.State, key)
-		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
+		if buf := db.operationBuffer; buf != nil {
 			buf.RecordOperation(ctx, key, inProgress, deletedID, nil)
 		}
 		delete(db.stateIDs, key)
@@ -421,7 +420,7 @@ func (db *DeploymentState) DeleteState(ctx context.Context, key string, inProgre
 		if err := appendJSONLine(db.walFile, WALEntry{Key: key}); err != nil {
 			return err
 		}
-		if buf := db.operationBuffer; buf != nil && dms.IsRecorded(key) {
+		if buf := db.operationBuffer; buf != nil {
 			buf.RecordOperation(ctx, key, inProgress, deletedID, nil)
 		}
 		delete(db.stateIDs, key)
@@ -1023,16 +1022,7 @@ func (db *DeploymentState) setupWal() error {
 	default:
 		// Other modes preserve the existing markers.
 	}
-	// The marker follows the node: a state that already holds it keeps it through writes that
-	// don't touch the node, such as bind.
-	if _, inState := db.Data.State[deployplan.FilesKey]; inState || db.filesNode {
-		if walHead.Features == nil {
-			walHead.Features = make(map[string]struct{})
-		}
-		walHead.Features[FeatureInternalFiles] = struct{}{}
-	} else {
-		delete(walHead.Features, FeatureInternalFiles)
-	}
+	walHead.Features = db.withFilesNodeMarker(walHead.Features)
 	if err := appendJSONLine(db.walFile, walHead); err != nil {
 		// Remove the WAL created just above: O_EXCL means it is ours, and
 		// without a header it carries nothing to recover. Leaving it makes
@@ -1172,6 +1162,21 @@ func (db *DeploymentState) unlockedSave() error {
 	return nil
 }
 
+// withFilesNodeMarker sets or clears FeatureInternalFiles in features. The marker follows the
+// node: a state that already holds it keeps it through writes that don't touch the node, such as
+// bind. Callers must hold db.mu.
+func (db *DeploymentState) withFilesNodeMarker(features map[string]struct{}) map[string]struct{} {
+	if _, inState := db.Data.State[deployplan.FilesKey]; inState || db.filesNode {
+		if features == nil {
+			features = make(map[string]struct{})
+		}
+		features[FeatureInternalFiles] = struct{}{}
+	} else {
+		delete(features, FeatureInternalFiles)
+	}
+	return features
+}
+
 // Data to persist in the remote resources.json file.
 func (db *DeploymentState) dataForFile() Database {
 	if db.isDeploymentMetadataService() {
@@ -1180,6 +1185,9 @@ func (db *DeploymentState) dataForFile() Database {
 			header.Features = make(map[string]struct{})
 		}
 		header.Features[FeatureDeploymentHistory] = struct{}{}
+		// The service holds the files node, but the file is what an older CLI checks the
+		// features of.
+		header.Features = db.withFilesNodeMarker(header.Features)
 		// Store a copy of the current version to ensure outdated resource state is not read.
 		// Open still takes the authoritative version from the service.
 		header.Serial = db.VersionID

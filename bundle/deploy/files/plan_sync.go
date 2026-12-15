@@ -31,12 +31,6 @@ func (m *planSync) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics
 	if b.IsImmutableFolder() || b.IsSourceLinkedDeployment() {
 		return nil
 	}
-	// The deployment metadata service has no type for the node yet (see dms.FilesStateKey), so
-	// where it holds the state, the node would be planned as a create on every deploy. The deploy
-	// uploads the files with files.Upload instead.
-	if b.DeploymentBundle.StateDB.IsDeploymentMetadataService() {
-		return nil
-	}
 
 	opts, err := GetSyncOptions(ctx, b)
 	if err != nil {

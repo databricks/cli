@@ -425,9 +425,9 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			return
 		}
 		b.DeploymentBundle.StateDB.SetFilesNodeMarker(hasFilesNode(b))
-		// Without the node (source-linked deployments, which copy no files, and deployments
-		// whose state the service holds), the files are uploaded before the plan, as before the
-		// node existed. files.Upload logs the source-linked notice itself.
+		// Without the node (source-linked deployments, which copy no files), the files are
+		// uploaded before the plan, as before the node existed. files.Upload logs the
+		// source-linked notice itself.
 		if !hasFilesNode(b) {
 			bundle.ApplySeqContext(ctx, b, files.Upload(outputHandler))
 			if logdiag.HasError(ctx) {

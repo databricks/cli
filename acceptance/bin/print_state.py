@@ -65,7 +65,6 @@ def get_state_file(target, backup):
 
 CLI = os.environ.get("CLI", "databricks")
 DEPLOYMENT_NODE_NAME = "resources.deployment.json"  # Must match dms.DeploymentNodeName
-UNRECORDED_FILES_KEY = "resources.internal_files.bundle"  # Must match dms.FilesStateKey
 
 
 def run_json(cmd, allow_failure=False):
@@ -219,13 +218,6 @@ def print_recorded_state(filename, target):
     # Recording stamps each resource payload with the deployment and version; drop it here so the
     # printed state matches a non-recording run without every caller piping through nostamp.
     recorded = get_recorded_state(target)
-    # The service has no type for the bundle's files node yet, so it records everything but that
-    # (see dms.FilesStateKey); resources.json alone keeps it. Add it from there, so the printed
-    # state matches a non-recording run's.
-    files_node = (data.get("state") or {}).get(UNRECORDED_FILES_KEY)
-    if files_node is not None:
-        recorded[UNRECORDED_FILES_KEY] = files_node
-        recorded = dict(sorted(recorded.items()))
     data["state"] = scrub(recorded)
 
     # Pair DMS resources with the DMS version. The file serial can advance independently.

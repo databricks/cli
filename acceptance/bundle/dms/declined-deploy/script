@@ -31,4 +31,5 @@ trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${d
 trace $CLI bundle destroy --auto-approve
 title "After the destroy the deployment is gone, so the summary reports no history rather than a dangling id"
 trace $CLI bundle summary -o json | jq '.bundle.deployment | has("history")'
-trace print_requests.py --dms --get //api/2.0/bundle
+# Destroy deletes the files node and the schema concurrently, so their writes come in either order.
+trace print_requests.py --dms --get --sort //api/2.0/bundle
