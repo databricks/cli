@@ -2,7 +2,7 @@
 # Reading state from the service finds nothing; adopting pre-DMS resources is a separate story.
 EnvMatrix.DMS = [""]
 
-# Universe's DMS Litebox runner puts a failing stand-in where the v0.293.0 seed CLI goes.
+# Skip on Litebox: the seed deploy runs released CLI v0.293.0, which the Litebox runner can't provide.
 Litebox = false
 
 # $resources references to permissions and grants are not supported on v0.293.0
