@@ -314,7 +314,9 @@ func TestExistingKeysSecretScopeFailsWhenScopeIsMissing(t *testing.T) {
 	}, nil)
 
 	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
-	assert.ErrorContains(t, err, "secret scope "+testScopeName+" is missing from the list of secret scopes: the session's SSH keys are gone")
+	assert.ErrorContains(t, err, "secret scope "+testScopeName+" is missing from the list of secret scopes: the session's stored key pair is gone")
+	// The caller then tells the user how to stop the session and start a new one.
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
 }
 
 // The scope checks CreateKeysSecretScope applies to an adopted scope apply to a reconnect too.
@@ -327,11 +329,11 @@ func TestExistingKeysSecretScopeRejectsScopeNotExclusivelyOwned(t *testing.T) {
 
 	_, err := keys.ExistingKeysSecretScope(t.Context(), m.WorkspaceClient, testSessionID)
 	require.Error(t, err)
+	// No "fix the ACL" advice: the server keeps authorizing the pair another principal may have read.
 	assert.Equal(t, "secret scope "+testScopeName+" is not exclusively owned by "+testUserName+
-		" (the scope must grant MANAGE to "+testUserName+" and no access to other principals), so this session cannot reconnect to its server. "+
-		"Fix the scope so the check passes (for an access problem, remove the extra entries from its ACL), "+
-		"or stop the session and start a new one: the session's secret scope was refused", err.Error())
-	assert.ErrorIs(t, err, keys.ErrReconnectScopeRefused)
+		" (the scope must grant MANAGE to "+testUserName+" and no access to other principals), so its stored key pair may have been read by someone else: "+
+		"this session cannot reconnect. Stop the session and start a new one, which gets a new key pair", err.Error())
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
 }
 
 // A reconnect reads the pair the session stored, and generates and writes nothing.
@@ -356,5 +358,6 @@ func TestExistingSSHKeyPairFromSecretsFailsWithoutGenerating(t *testing.T) {
 		Return(nil, apierr.ErrResourceDoesNotExist)
 
 	_, _, err := keys.ExistingSSHKeyPairFromSecrets(t.Context(), m.WorkspaceClient, testScopeName, "client-private-key", "client-public-key")
-	assert.ErrorContains(t, err, "holds no SSH key pair")
+	assert.ErrorContains(t, err, "holds no SSH key pair: the session's stored key pair is gone")
+	assert.ErrorIs(t, err, keys.ErrCannotReconnect)
 }

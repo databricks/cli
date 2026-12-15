@@ -504,7 +504,7 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
-	if sshcmd.IsReconnectScopeRefused(err) {
+	if sshcmd.IsCannotReconnect(err) {
 		err = fmt.Errorf("%w\nTo stop the session: %s\nThen start a new one with: %s", err,
 			airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)), airRunCommand(w.Config.Profile, "ssh", "-f", "FILE"))
 	}
@@ -574,6 +574,11 @@ func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID i
 	// A terminating run is on its way out: its server stops with it, so it is refused as ended.
 	if runTerminating(run) {
 		return "", "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
+	}
+	// A run that is still starting has a first session waiting on it, which cancels the run if it
+	// doesn't connect. Joining it from here could see that session take the run away.
+	if run.State == nil || run.State.LifeCycleState != jobs.RunLifeCycleStateRunning {
+		return "", "", false, fmt.Errorf("cannot reconnect: run %d is still starting; connect from the session that started it", runID)
 	}
 	return sshSessionOfRun(ctx, w, run)
 }

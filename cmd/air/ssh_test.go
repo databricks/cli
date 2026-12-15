@@ -834,6 +834,20 @@ func TestReconnectTarget(t *testing.T) {
 			wantErr: "run 42 is not an AI Runtime run",
 		},
 		{
+			// Its first session is still waiting on it and cancels it if that session doesn't
+			// connect.
+			name:    "still starting",
+			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStatePending),
+			staged:  stagedEnv(t, session...),
+			wantErr: "cannot reconnect: run 42 is still starting; connect from the session that started it",
+		},
+		{
+			name:    "queued",
+			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStateQueued),
+			staged:  stagedEnv(t, session...),
+			wantErr: "cannot reconnect: run 42 is still starting; connect from the session that started it",
+		},
+		{
 			name:    "terminating",
 			run:     sshRunOf("me@example.com", jobs.RunLifeCycleStateTerminating),
 			staged:  stagedEnv(t, session...),
