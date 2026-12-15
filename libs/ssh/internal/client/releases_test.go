@@ -555,6 +555,26 @@ func TestUploadReleasesReportsFailedStep(t *testing.T) {
 			wantErr:    "failed to upload file databricks_cli_1.12.0_linux_amd64/databricks.zip to workspace: access denied: " + versionedDir + "/databricks_cli_1.12.0_linux_amd64/databricks.zip",
 		},
 		{
+			// Before any download, as the folder always was: a workspace that refuses it fails
+			// without waiting on GitHub.
+			name: "folder refused",
+			handlers: func(server *testserver.Server) {
+				server.Handle("POST", "/api/2.0/workspace/mkdirs", func(req testserver.Request) any {
+					return testserver.Response{
+						StatusCode: http.StatusInternalServerError,
+						Body:       map[string]string{"error_code": "INTERNAL_ERROR", "message": "internal error"},
+					}
+				})
+			},
+			getRelease: func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+				t.Error("the archive is fetched before its folder exists")
+				return nil, errors.New("unexpected")
+			},
+			wantStep:  protos.SshTunnelBinaryUploadStepMkdir,
+			wantClass: protos.SshTunnelBinaryUploadErrorServerError,
+			wantErr:   "failed to create directory databricks_cli_1.12.0_linux_amd64 in workspace: internal error",
+		},
+		{
 			name: "download failed",
 			getRelease: func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
 				return nil, errors.New("failed to download: HTTP 404")

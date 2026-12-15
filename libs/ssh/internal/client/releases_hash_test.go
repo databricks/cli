@@ -27,6 +27,7 @@ type recordingFiler struct {
 	failArchive   bool
 	statErr       error
 	hashReadErr   error
+	deleteErr     error
 	archiveWrites []string
 	deletes       []string
 }
@@ -57,6 +58,9 @@ func (f *recordingFiler) Write(ctx context.Context, name string, reader io.Reade
 
 func (f *recordingFiler) Delete(ctx context.Context, name string, mode ...filer.DeleteMode) error {
 	f.deletes = append(f.deletes, name)
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
 	return f.Filer.Delete(ctx, name, mode...)
 }
 
@@ -319,4 +323,42 @@ func TestUploadReleaseVersionIgnoresHash(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64"} {
 		assert.Equal(t, "stale", readHashFile(t, local, arch, version), arch)
 	}
+}
+
+// The development path reports its failed step for telemetry: an archive that can't be read is a
+// download failure, and a recorded hash that can't be cleared is an upload failure, since the
+// proto has no step of its own for it.
+func TestUploadDevReleaseReportsFailedStep(t *testing.T) {
+	const version = "1.12.1-dev+abcdef123456"
+	t.Run("archive unreadable", func(t *testing.T) {
+		local, err := filer.NewLocalClient(t.TempDir())
+		require.NoError(t, err)
+		getRelease := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+			return nil, errors.New("no such file")
+		}
+
+		err = uploadReleases(t.Context(), local, getRelease, version, "", func() {})
+
+		step, _ := binaryUploadFailure(err)
+		assert.Equal(t, protos.SshTunnelBinaryUploadStepDownload, step)
+	})
+	t.Run("hash can't be cleared", func(t *testing.T) {
+		local, err := filer.NewLocalClient(t.TempDir())
+		require.NoError(t, err)
+		for _, arch := range []string{"amd64", "arm64"} {
+			folder := strings.TrimSuffix(getReleaseName(arch, version), ".zip")
+			require.NoError(t, local.Write(t.Context(), path.Join(folder, binaryHashFileName), strings.NewReader("stale\n"), filer.CreateParentDirectories))
+		}
+		recorder := &recordingFiler{Filer: local, deleteErr: errors.New("permission denied")}
+		getRelease := func(ctx context.Context, architecture, version, releasesDir string) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader("new")), nil
+		}
+
+		err = uploadReleases(t.Context(), recorder, getRelease, version, "", func() {})
+
+		require.ErrorContains(t, err, "failed to clear")
+		step, _ := binaryUploadFailure(err)
+		assert.Equal(t, protos.SshTunnelBinaryUploadStepUpload, step)
+		assert.Empty(t, recorder.archiveWrites)
+	})
 }

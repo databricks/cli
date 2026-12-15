@@ -188,6 +188,10 @@ func uploadReleases(ctx context.Context, workspaceFiler filer.Filer, getRelease 
 		}
 
 		onUpload()
+		// The folder first, as before: a workspace that can't take it fails before a download.
+		if err := makeReleaseFolder(ctx, workspaceFiler, fileName); err != nil {
+			return err
+		}
 		releaseReader, err := getRelease(ctx, arch, version, releasesDir)
 		if err != nil {
 			return &binaryUploadError{protos.SshTunnelBinaryUploadStepDownload, fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)}
@@ -249,9 +253,9 @@ func uploadDevelopmentArchive(ctx context.Context, workspaceFiler filer.Filer, g
 	return nil
 }
 
-// hashArchive returns the hex sha256 of the release archive for arch. It streams the archive and
-// holds no copy of it. Development archives come from --releases-dir, so reading the file here and
-// again in uploadArchive costs a second local file read.
+// hashArchive returns the hex sha256 of the release archive for arch. Development archives come
+// from --releases-dir, which it streams without a copy, so reading the file here and again in
+// uploadArchive costs a second local file read. A download provider may buffer the archive itself.
 func hashArchive(ctx context.Context, getRelease releaseProvider, arch, version, releasesDir string) (string, error) {
 	archive, err := getRelease(ctx, arch, version, releasesDir)
 	if err != nil {
@@ -268,6 +272,10 @@ func hashArchive(ctx context.Context, getRelease releaseProvider, arch, version,
 // uploadArchive gets the release archive for arch again and uploads it, returning the hex sha256
 // of the bytes it sent.
 func uploadArchive(ctx context.Context, workspaceFiler filer.Filer, getRelease releaseProvider, arch, version, releasesDir, fileName string) (string, error) {
+	log.Infof(ctx, "Development version %s, uploading %s to the workspace", version, fileName)
+	if err := makeReleaseFolder(ctx, workspaceFiler, fileName); err != nil {
+		return "", err
+	}
 	archive, err := getRelease(ctx, arch, version, releasesDir)
 	if err != nil {
 		return "", &binaryUploadError{protos.SshTunnelBinaryUploadStepDownload, fmt.Errorf("failed to get archive for architecture %s: %w", arch, err)}
@@ -280,22 +288,26 @@ func uploadArchive(ctx context.Context, workspaceFiler filer.Filer, getRelease r
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
-// writeArchive uploads one release archive into its own folder. The import unpacks it, which
-// leaves the databricks binary in that folder.
+// makeReleaseFolder creates the folder a release archive is unpacked into.
+func makeReleaseFolder(ctx context.Context, workspaceFiler filer.Filer, fileName string) error {
+	remoteSubFolder := strings.TrimSuffix(fileName, ".zip")
+	if err := workspaceFiler.Mkdir(ctx, remoteSubFolder); err != nil {
+		return &binaryUploadError{protos.SshTunnelBinaryUploadStepMkdir, fmt.Errorf("failed to create directory %s in workspace: %w", remoteSubFolder, err)}
+	}
+	return nil
+}
+
+// writeArchive uploads one release archive into its folder, which makeReleaseFolder created. The
+// import unpacks it, which leaves the databricks binary in that folder.
 func writeArchive(ctx context.Context, workspaceFiler filer.Filer, fileName string, archive io.Reader) error {
 	remoteSubFolder := strings.TrimSuffix(fileName, ".zip")
 	remoteArchivePath := filepath.ToSlash(filepath.Join(remoteSubFolder, "databricks.zip"))
 	remoteBinaryPath := filepath.ToSlash(filepath.Join(remoteSubFolder, "databricks"))
 
-	err := workspaceFiler.Mkdir(ctx, remoteSubFolder)
-	if err != nil {
-		return &binaryUploadError{protos.SshTunnelBinaryUploadStepMkdir, fmt.Errorf("failed to create directory %s in workspace: %w", remoteSubFolder, err)}
-	}
-
 	log.Infof(ctx, "Uploading %s to the workspace", fileName)
 	// workspace-files/import-file API will automatically unzip the payload,
 	// producing the filerRoot/remoteSubFolder/*archive-contents* structure, with 'databricks' binary inside.
-	err = workspaceFiler.Write(ctx, remoteArchivePath, archive, filer.OverwriteIfExists, filer.CreateParentDirectories)
+	err := workspaceFiler.Write(ctx, remoteArchivePath, archive, filer.OverwriteIfExists, filer.CreateParentDirectories)
 	if err != nil {
 		if isProxyUploadError(err) {
 			return &binaryUploadError{protos.SshTunnelBinaryUploadStepUpload, fmt.Errorf("failed to upload file %s to workspace: %w\n\n"+
