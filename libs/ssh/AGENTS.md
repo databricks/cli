@@ -37,9 +37,11 @@ unzip -p ./dist/databricks_cli_linux_amd64.zip databricks | strings | grep <a-st
 **RULE: Start a fresh server after rebuilding.** `uploadDevelopmentArchive`
 (`internal/client/releases.go`) re-uploads a dev or snapshot build unless the
 workspace already has the binary and a recorded sha256 that matches the
-archive. But `connect` reuses a server that is already running for the same
-version, and that server still runs the previous binary. Connect with a fresh
-`--name` on serverless, or a fresh cluster on dedicated.
+archive. Two overlapping launches of different builds with the same version can
+still leave one build's hash beside the other's binary, so a skipped upload is
+not proof the workspace has your build. And `connect` reuses a server that is
+already running for the same version, which still runs the previous binary.
+Connect with a fresh `--name` on serverless, or a fresh cluster on dedicated.
 
 ## Server vs. session
 
