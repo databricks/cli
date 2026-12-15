@@ -20,7 +20,6 @@ Resource: resources.jobs.my_job
   tags['team']: add
   tasks[task_key='inline_cluster_task'].new_cluster.num_workers: replace
   tasks[task_key='main'].job_cluster_key: replace
-  trigger.pause_status: add
   trigger.periodic: remove
   trigger.table_update: add
 
@@ -44,7 +43,7 @@ Resource: resources.jobs.my_job
 +          - failure@example.com
        parameters:
          - name: catalog
-@@ -14,8 +17,11 @@
+@@ -14,8 +17,10 @@
          - name: env
            default: dev
 +        - default: us-east-1
@@ -53,27 +52,26 @@ Resource: resources.jobs.my_job
 -        periodic:
 -          interval: 1
 -          unit: DAYS
-+        pause_status: UNPAUSED
 +        table_update:
 +          table_names:
 +            - samples.nyctaxi.trips
        environments:
          - environment_key: default
-@@ -25,5 +31,5 @@
+@@ -25,5 +30,5 @@
                - ./*.whl
        job_clusters:
 -        - job_cluster_key: test_cluster
 +        - job_cluster_key: test_cluster_renamed
            new_cluster:
              spark_version: [DEFAULT_SPARK_VERSION]
-@@ -34,5 +40,5 @@
+@@ -34,5 +39,5 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/notebook
 -          job_cluster_key: test_cluster
 +          job_cluster_key: test_cluster_renamed
          - task_key: inline_cluster_task
            notebook_task:
-@@ -41,5 +47,7 @@
+@@ -41,5 +46,7 @@
              spark_version: [DEFAULT_SPARK_VERSION]
              node_type_id: [NODE_TYPE_ID]
 -            num_workers: 1
@@ -88,16 +86,16 @@ Resource: resources.jobs.my_job
 >>> cat [OUTPUT_DIR]/out.requests.txt
 {
   "save": true,
-  "changes_total": 12,
+  "changes_total": 11,
   "add_count": 6,
-  "replace_count": 4,
+  "replace_count": 3,
   "remove_count": 2,
   "resource_changes": [
     {
       "resource_type": "jobs",
-      "changes_count": 12,
+      "changes_count": 11,
       "add_count": 6,
-      "replace_count": 4,
+      "replace_count": 3,
       "remove_count": 2
     }
   ],

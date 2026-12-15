@@ -1,0 +1,59 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.override_job
+Created jobs.ui_schedule_job
+Created jobs.unset_job
+Created jobs.var_job
+Files: 2 uploaded, 0 deleted
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Resume all jobs in the UI and save
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.ui_schedule_job
+  schedule: add
+
+
+
+=== Pause all jobs in the UI again and save
+No changes detected.
+
+
+=== Configuration changes
+
+>>> diff.py databricks.yml.backup databricks.yml
+--- databricks.yml.backup
++++ databricks.yml
+@@ -40,4 +40,7 @@
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/notebook
++      schedule:
++        quartz_cron_expression: 0 0 0 1 1 ?
++        timezone_id: UTC
+
+ targets:
+
+=== Resolved pause_status per target
+
+>>> [CLI] bundle validate -t dev -o json
+override_job: PAUSED
+ui_schedule_job: PAUSED
+unset_job: PAUSED
+var_job: PAUSED
+
+>>> [CLI] bundle validate -t prod -o json
+override_job: UNPAUSED
+ui_schedule_job: UNPAUSED
+unset_job: UNPAUSED
+var_job: UNPAUSED
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.override_job
+  delete resources.jobs.ui_schedule_job
+  delete resources.jobs.unset_job
+  delete resources.jobs.var_job
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
+
+Destroy: 4 deleted

@@ -1,0 +1,1 @@
+* `bundle config-remote-sync` no longer writes a job's `pause_status` back to the configuration, so pausing or resuming a job in a development target no longer changes other targets or replaces a variable reference.
