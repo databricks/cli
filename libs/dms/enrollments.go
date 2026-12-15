@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/databrickscfg/profile"
 	"github.com/databricks/databricks-sdk-go"
 	databricksclient "github.com/databricks/databricks-sdk-go/client"
@@ -14,6 +15,8 @@ import (
 // FeatureRecordHistoryAuto is the enrollment under which deploys record deployment history
 // without the bundle asking for it.
 const FeatureRecordHistoryAuto = "record_history_auto"
+
+const checkEnrollmentsPath = "/api/2.0/bundle/enrollments:check"
 
 // CheckEnrollments reports which of the given rollout features the workspace is enrolled in.
 // The service leaves out a feature it does not know, so a missing key reads as not enrolled.
@@ -36,12 +39,12 @@ func checkEnrollments(ctx context.Context, w *databricks.WorkspaceClient, req bu
 	// The generated method sends any non-empty WorkspaceID as X-Databricks-Workspace-Id, so it
 	// would send the CLI-only "none" sentinel as a routing identifier. The SDK has no per-call
 	// way to leave the header out, and the client's config is shared and must not be copied,
-	// so this case makes the same call without the header.
+	// so this case makes the same call with the CLI's own workspace headers.
 	client, err := databricksclient.New(w.Config)
 	if err != nil {
 		return nil, err
 	}
 	var resp bundledeployments.CheckEnrollmentsResponse
-	err = client.Do(ctx, http.MethodGet, "/api/2.0/bundle/enrollments:check", nil, nil, req, &resp)
+	err = client.Do(ctx, http.MethodGet, checkEnrollmentsPath, auth.WorkspaceIDHeaders(client.Config), nil, req, &resp)
 	return &resp, err
 }

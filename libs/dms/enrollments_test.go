@@ -31,7 +31,7 @@ func TestCheckEnrollmentsOmitsUnknownFeatures(t *testing.T) {
 func TestCheckEnrollmentsSendsEachFeatureAsItsOwnParameter(t *testing.T) {
 	server := testserver.New(t)
 	var features []string
-	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req testserver.Request) any {
+	server.Handle("GET", checkEnrollmentsPath, func(req testserver.Request) any {
 		features = req.URL.Query()["features"]
 		return map[string]any{"enrollments": map[string]bool{FeatureRecordHistoryAuto: true}}
 	})
@@ -44,7 +44,7 @@ func TestCheckEnrollmentsSendsEachFeatureAsItsOwnParameter(t *testing.T) {
 
 func TestCheckEnrollmentsWithNoFeaturesMakesNoRequest(t *testing.T) {
 	server := testserver.New(t)
-	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(testserver.Request) any {
+	server.Handle("GET", checkEnrollmentsPath, func(testserver.Request) any {
 		t.Error("unexpected request")
 		return nil
 	})
@@ -58,7 +58,7 @@ func checkEnrollmentsWorkspaceIDHeader(t *testing.T, workspaceID string) []strin
 	t.Helper()
 	server := testserver.New(t)
 	var header []string
-	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(req testserver.Request) any {
+	server.Handle("GET", checkEnrollmentsPath, func(req testserver.Request) any {
 		header = req.Headers.Values("X-Databricks-Workspace-Id")
 		return map[string]any{"enrollments": map[string]bool{FeatureRecordHistoryAuto: true}}
 	})
@@ -81,7 +81,7 @@ func TestCheckEnrollmentsLeavesOutTheNoneWorkspaceID(t *testing.T) {
 
 func TestCheckEnrollmentsReturnsTheServiceError(t *testing.T) {
 	server := testserver.New(t)
-	server.Handle("GET", "/api/2.0/bundle/enrollments:check", func(testserver.Request) any {
+	server.Handle("GET", checkEnrollmentsPath, func(testserver.Request) any {
 		return testserver.Response{
 			StatusCode: http.StatusForbidden,
 			Headers:    map[string][]string{"Content-Type": {"application/json"}},
