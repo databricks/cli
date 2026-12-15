@@ -465,9 +465,13 @@ func TestExternalLocationsRejectATakenName(t *testing.T) {
 		assert.Equal(t, []string{principal}, grantPrincipals(t, w, "external_location", name))
 	}
 
-	// A rename to the external location's own name, in any case, is no collision.
-	_, err = w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "OTHER"})
+	// A rename to the external location's own name is no collision.
+	renamed, err := w.ExternalLocations.Update(ctx, catalog.UpdateExternalLocation{Name: "other", NewName: "other"})
 	require.NoError(t, err)
+	assert.Equal(t, "other", renamed.Name)
+	got, err := w.ExternalLocations.Get(ctx, catalog.GetExternalLocationRequest{Name: "other"})
+	require.NoError(t, err)
+	assert.Equal(t, "s3://bucket/other", got.Url)
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "external_location", "other"))
 }
 

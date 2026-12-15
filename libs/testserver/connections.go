@@ -30,13 +30,7 @@ func (s *FakeWorkspace) ConnectionsCreate(req Request) Response {
 		fullName = strings.TrimPrefix(createRequest.Parent, "schemas/") + "." + createRequest.Name
 	}
 	if _, exists := s.Connections[strings.ToLower(fullName)]; exists {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Connection '%s' already exists", fullName),
-			},
-		}
+		return ucAlreadyExists("RESOURCE_ALREADY_EXISTS", "Connection", fullName)
 	}
 
 	connection := catalog.ConnectionInfo{
@@ -119,13 +113,7 @@ func (s *FakeWorkspace) ConnectionsUpdate(req Request, name string) Response {
 	if updateRequest.NewName != "" {
 		fullName := strings.TrimSuffix(connection.FullName, connection.Name) + updateRequest.NewName
 		if _, exists := s.Connections[strings.ToLower(fullName)]; exists && strings.ToLower(fullName) != key {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "RESOURCE_ALREADY_EXISTS",
-					"message":    fmt.Sprintf("Connection '%s' already exists", fullName),
-				},
-			}
+			return ucAlreadyExists("RESOURCE_ALREADY_EXISTS", "Connection", fullName)
 		}
 		delete(s.Connections, key)
 		s.moveGrants("connection", connection.FullName, fullName)
