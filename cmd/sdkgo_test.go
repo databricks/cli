@@ -181,6 +181,8 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"policy-compliance-for-clusters enforce-compliance",
 		"policy-compliance-for-clusters get-compliance",
 		"policy-compliance-for-clusters list-compliance",
+		"policy-families get",
+		"policy-families list",
 		"recipient-activation get-activation-url-info",
 		"recipient-activation retrieve-token",
 		"recipient-federation-policies create",

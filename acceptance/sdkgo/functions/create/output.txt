@@ -1,0 +1,63 @@
+
+>>> [CLI] functions create --json {"function_info": {"name": "add_one", "catalog_name": "main", "schema_name": "default", "data_type": "INT", "full_data_type": "INT", "routine_body": "SQL", "routine_definition": "x + 1", "parameter_style": "S", "is_deterministic": true, "sql_data_access": "CONTAINS_SQL", "is_null_call": false, "security_type": "DEFINER", "specific_name": "add_one", "input_params": {"parameters": [{"name": "x", "type_name": "INT", "type_text": "int", "position": 0}]}}}
+{
+  "catalog_name": "main",
+  "data_type": "INT",
+  "full_data_type": "INT",
+  "full_name": "main.default.add_one",
+  "input_params": {
+    "parameters": [
+      {
+        "name": "x",
+        "position": 0,
+        "type_name": "INT",
+        "type_text": "int"
+      }
+    ]
+  },
+  "is_deterministic": true,
+  "is_null_call": false,
+  "name": "add_one",
+  "parameter_style": "S",
+  "routine_body": "SQL",
+  "routine_definition": "x + 1",
+  "schema_name": "default",
+  "security_type": "DEFINER",
+  "specific_name": "add_one",
+  "sql_data_access": "CONTAINS_SQL"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/functions
+{
+  "method": "POST",
+  "path": "/api/2.1/unity-catalog/functions",
+  "body": {
+    "function_info": {
+      "catalog_name": "main",
+      "data_type": "INT",
+      "full_data_type": "INT",
+      "input_params": {
+        "parameters": [
+          {
+            "name": "x",
+            "position": 0,
+            "type_name": "INT",
+            "type_text": "int"
+          }
+        ]
+      },
+      "is_deterministic": true,
+      "is_null_call": false,
+      "name": "add_one",
+      "parameter_style": "S",
+      "routine_body": "SQL",
+      "routine_definition": "x + 1",
+      "schema_name": "default",
+      "security_type": "DEFINER",
+      "specific_name": "add_one",
+      "sql_data_access": "CONTAINS_SQL"
+    }
+  }
+}

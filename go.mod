@@ -26,6 +26,7 @@ require (
 	github.com/databricks/sdk-go/notificationdestinations v0.9.0 // Apache-2.0
 	github.com/databricks/sdk-go/oauth v0.10.0 // Apache-2.0
 	github.com/databricks/sdk-go/options v0.4.0 // Apache-2.0
+	github.com/databricks/sdk-go/policyfamilies v0.7.0 // Apache-2.0
 	github.com/databricks/sdk-go/postgres v0.18.0 // Apache-2.0
 	github.com/databricks/sdk-go/settings v0.9.0 // Apache-2.0
 	github.com/databricks/sdk-go/sharing v0.12.0 // Apache-2.0
