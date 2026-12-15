@@ -208,10 +208,16 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      but `TestAccept/(a/b|c/d)` matches `(a/b|c/d)` against `a` alone.
      That selects nothing, prints `ok ... [no tests to run]` and exits 0, so
      it looks green.
-     Run one `-run 'TestAccept/<dir>$'` per changed directory with `-v`.
-     Look for `--- PASS: TestAccept/<dir>` (or a nonzero first count in the
-     `Summary (dirs)` line) before trusting the run: `--- PASS: TestAccept`
-     alone is printed even when every directory was filtered out.
+     Take the patterns from `go run ./acceptance/internal/selection/cmd`,
+     which anchors every element and prints one per changed test. The output
+     omits the `TestAccept/` prefix, so add it to each line and run it with
+     `-v`. `./task local-select` runs the same selection in one go.
+     Before trusting the run, find each changed test's own subtest:
+     `--- PASS: TestAccept/<dir> (`, and for an EnvMatrix dir a `--- PASS`
+     line for each variant the selection printed. A `--- SKIP` line is not a
+     run. A bare `--- PASS: TestAccept` is printed even when every directory
+     was filtered out, and the `Summary (dirs)` line counts skips as runs,
+     so neither proves that a change ran.
    - Does each new or changed test show the effect it claims? The output
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
