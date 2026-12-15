@@ -8,3 +8,6 @@ resources:
   jobs:
     foo:
       name: foo
+  pipelines:
+    bar:
+      name: foo-pipeline

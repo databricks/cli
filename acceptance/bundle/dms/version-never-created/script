@@ -1,3 +1,14 @@
+# CreateVersion is rejected, so the version stamped onto resources at plan time never exists.
+# The deployed job and pipeline must not point at it.
+show_deployment_stamps() {
+    job_id=$(jq -r '.state["resources.jobs.foo"].__id__' .databricks/bundle/default/resources.json)
+    add_repl "$job_id" JOB_ID
+    trace $CLI jobs get "$job_id" | jq '.settings.deployment'
+    pipeline_id=$(jq -r '.state["resources.pipelines.bar"].__id__' .databricks/bundle/default/resources.json)
+    add_repl "$pipeline_id" PIPELINE_ID
+    trace $CLI pipelines get "$pipeline_id" | jq '.spec.deployment'
+}
+
 title "Version creation fails, but file-backed deployment still succeeds"
 trace $CLI bundle deploy
 dms_plan
@@ -8,7 +19,20 @@ deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/$
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 
+title "The deployed resources carry no version stamp"
+show_deployment_stamps
+
 title "The next resource update also succeeds while history version creation fails"
 trace update_file.py databricks.yml 'name: foo' 'name: renamed'
 trace $CLI bundle deploy
 trace print_requests.py --dms //api/2.0/bundle --get --oneline
+
+title "The updated resources still carry no version stamp"
+show_deployment_stamps
+dms_plan
+
+title "A deploy from a saved plan also leaves no version stamp"
+trace update_file.py databricks.yml 'name: renamed' 'name: saved'
+trace $CLI bundle plan -o json > .databricks/plan.json
+trace $CLI bundle deploy --plan .databricks/plan.json
+show_deployment_stamps

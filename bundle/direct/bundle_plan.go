@@ -160,6 +160,50 @@ func (b *DeploymentBundle) StampDeploymentIdForFirstVersion(deploymentID string)
 	return nil
 }
 
+// DropDeploymentVersionStamp clears the version_id stamped at plan time from the plan's jobs and
+// pipelines, in both the state cache the apply reads and the plan JSON. It is called when the
+// deploy goes ahead without the version it stamped, such as a CreateVersion that history-shadow
+// mode only warns about, so no resource points at a version the service doesn't have.
+func (b *DeploymentBundle) DropDeploymentVersionStamp() error {
+	for resourceKey, entry := range b.Plan.Plan {
+		if entry.NewState == nil || len(entry.NewState.Value) == 0 {
+			continue
+		}
+		sv, ok := b.StateCache.Load(resourceKey)
+		if !ok {
+			continue
+		}
+		// A plan read from a file lists every field it holds in ForceSendFields, which would still
+		// send the cleared field as an empty version_id.
+		var dropped bool
+		switch v := sv.Value.(type) {
+		case *jobs.JobSettings:
+			// A saved plan is user input and may leave out the deployment block.
+			if v.Deployment != nil && v.Deployment.VersionId != "" {
+				v.Deployment.VersionId = ""
+				v.Deployment.ForceSendFields = withoutField(v.Deployment.ForceSendFields, "VersionId")
+				dropped = true
+			}
+		case *dresources.PipelineState:
+			if v.Deployment != nil && v.Deployment.VersionId != "" {
+				v.Deployment.VersionId = ""
+				v.Deployment.ForceSendFields = withoutField(v.Deployment.ForceSendFields, "VersionId")
+				dropped = true
+			}
+		}
+		if dropped {
+			if err := sv.SyncToJSON(entry.NewState); err != nil {
+				return fmt.Errorf("%s: dropping deployment version from plan: %w", resourceKey, err)
+			}
+		}
+	}
+	return nil
+}
+
+func withoutField(fields []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(fields), func(f string) bool { return f == name })
+}
+
 // CalculatePlan computes the deployment plan by comparing local config against remote state.
 // StateDB must already be open for read before calling this function.
 func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root) (*deployplan.Plan, error) {
