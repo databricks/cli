@@ -1655,10 +1655,6 @@ func (s *FakeWorkspace) DirectoryExists(path string) bool {
 // DirectoryHasChildren reports whether any file, directory or Git folder lives under the
 // directory at path. It cleans path the way WorkspaceDelete does, so that the two agree.
 func (s *FakeWorkspace) DirectoryHasChildren(path string) bool {
-	if !strings.HasPrefix(path, "/") {
-		path = "/" + path
-	}
-
 	defer s.LockUnlock()()
 
 	return s.hasChildren(cleanWorkspacePath(path))
