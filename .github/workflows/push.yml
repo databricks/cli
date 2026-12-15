@@ -114,6 +114,8 @@ jobs:
           name: go-modules
           path: ${{ steps.download.outputs.dir }}
           if-no-files-found: error
+          # About 435 MB on each of the several hundred runs a day, so it stays only as long
+          # as a run needs it. Re-running a macOS cell after a day takes "Re-run all jobs".
           retention-days: 1
           # Module zips are already compressed.
           compression-level: 0
