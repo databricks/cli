@@ -115,8 +115,9 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	}
 }
 
-// externalLocationKey is the name UC builds for an external location, which the fake stores it
-// under. UC lowercases every external location name, so it finds one under any case of its name.
+// externalLocationKey is the key the fake stores an external location under: its name
+// lowercased, as UC stores it. The handlers lowercase the requested name too, so a location is
+// found under any case of its name.
 func externalLocationKey(name string) string {
 	return strings.ToLower(name)
 }
