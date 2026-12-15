@@ -16,14 +16,34 @@ import (
 func newDatabaseWorkspace(t *testing.T) *databricks.WorkspaceClient {
 	t.Helper()
 	w := newUCWorkspace(t)
-	_, err := w.Database.CreateDatabaseInstance(t.Context(), database.CreateDatabaseInstanceRequest{DatabaseInstance: database.DatabaseInstance{Name: "instance", Capacity: "CU_1"}})
+	_, err := w.Database.CreateDatabaseInstance(t.Context(),
+		database.CreateDatabaseInstanceRequest{
+			DatabaseInstance: database.DatabaseInstance{Name: "instance", Capacity: "CU_1"},
+		})
 	require.NoError(t, err)
 	return w
 }
 
-func createDatabaseCatalog(t *testing.T, w *databricks.WorkspaceClient, name string) (*database.DatabaseCatalog, error) {
+func createDatabaseCatalog(
+	t *testing.T, w *databricks.WorkspaceClient, name string,
+) (*database.DatabaseCatalog, error) {
 	t.Helper()
-	return w.Database.CreateDatabaseCatalog(t.Context(), database.CreateDatabaseCatalogRequest{Catalog: database.DatabaseCatalog{Name: name, DatabaseInstanceName: "instance", DatabaseName: "db"}})
+	return w.Database.CreateDatabaseCatalog(t.Context(),
+		database.CreateDatabaseCatalogRequest{
+			Catalog: database.DatabaseCatalog{
+				Name:                 name,
+				DatabaseInstanceName: "instance",
+				DatabaseName:         "db",
+			},
+		})
+}
+
+func getDatabaseCatalog(
+	t *testing.T, w *databricks.WorkspaceClient, name string,
+) (*database.DatabaseCatalog, error) {
+	t.Helper()
+	return w.Database.GetDatabaseCatalog(t.Context(),
+		database.GetDatabaseCatalogRequest{Name: name})
 }
 
 func TestDatabaseCatalogCreateRejectsACatalogNameTakenInAnotherCase(t *testing.T) {
@@ -41,11 +61,11 @@ func TestDatabaseCatalogCreateRejectsACatalogNameTakenInAnotherCase(t *testing.T
 	assert.Equal(t, "taken", catalogs[0].Name)
 	assert.Equal(t, "first", catalogs[0].Comment)
 
-	_, err = w.Database.GetDatabaseCatalog(ctx, database.GetDatabaseCatalogRequest{Name: "Taken"})
+	_, err = getDatabaseCatalog(t, w, "Taken")
 	assert.ErrorIs(t, err, apierr.ErrNotFound)
 }
 
-func TestDatabaseCatalogCreateRejectsADatabaseCatalogNameTakenInAnotherCase(t *testing.T) {
+func TestDatabaseCatalogCreateRejectsADatabaseCatalogNameInAnotherCase(t *testing.T) {
 	w := newDatabaseWorkspace(t)
 	ctx := t.Context()
 	created, err := createDatabaseCatalog(t, w, "taken")
@@ -61,9 +81,9 @@ func TestDatabaseCatalogCreateRejectsADatabaseCatalogNameTakenInAnotherCase(t *t
 	require.NoError(t, err)
 	assert.Empty(t, catalogs)
 
-	got, err := w.Database.GetDatabaseCatalog(ctx, database.GetDatabaseCatalogRequest{Name: "taken"})
+	got, err := getDatabaseCatalog(t, w, "taken")
 	require.NoError(t, err)
 	assert.Equal(t, created.Uid, got.Uid)
-	_, err = w.Database.GetDatabaseCatalog(ctx, database.GetDatabaseCatalogRequest{Name: "Taken"})
+	_, err = getDatabaseCatalog(t, w, "Taken")
 	assert.ErrorIs(t, err, apierr.ErrNotFound)
 }
