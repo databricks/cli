@@ -30,7 +30,7 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 	// UC lowercases external location names.
 	createRequest.Name = strings.ToLower(createRequest.Name)
 
-	if _, exists := s.ExternalLocations[externalLocationKey(createRequest.Name)]; exists {
+	if _, exists := s.ExternalLocations[createRequest.Name]; exists {
 		return externalLocationAlreadyExists(createRequest.Name)
 	}
 
@@ -52,7 +52,7 @@ func (s *FakeWorkspace) ExternalLocationsCreate(req Request) Response {
 	}
 	locationInfo.UpdatedAt = locationInfo.CreatedAt
 
-	s.ExternalLocations[externalLocationKey(createRequest.Name)] = locationInfo
+	s.ExternalLocations[createRequest.Name] = locationInfo
 	return Response{
 		Body: locationInfo,
 	}
@@ -98,7 +98,7 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 		// UC lowercases the new name, as on create.
 		newName := strings.ToLower(updateRequest.NewName)
 		// A rename to the location's own name, in any case, takes no other location's name.
-		if _, taken := s.ExternalLocations[externalLocationKey(newName)]; taken && externalLocationKey(newName) != name {
+		if _, taken := s.ExternalLocations[newName]; taken && newName != name {
 			return externalLocationAlreadyExists(newName)
 		}
 		existing.Name = newName
@@ -111,14 +111,15 @@ func (s *FakeWorkspace) ExternalLocationsUpdate(req Request, name string) Respon
 	existing.UpdatedAt = nowMilli()
 	existing.UpdatedBy = s.CurrentUser().UserName
 
-	s.ExternalLocations[externalLocationKey(existing.Name)] = existing
+	s.ExternalLocations[existing.Name] = existing
 	return Response{
 		Body: existing,
 	}
 }
 
-// externalLocationKey is the key an external location is stored under. UC builds every external
-// location name lowercased, so it finds one under any case of its name.
+// externalLocationKey is the key that a name in a request finds an external location under. A
+// location is stored under its name, which UC builds lowercased, so it finds one under any case
+// of its name.
 func externalLocationKey(name string) string {
 	return strings.ToLower(name)
 }
