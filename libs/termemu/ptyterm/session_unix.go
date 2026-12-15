@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -75,8 +76,11 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	}
 	env := opts.Env
 	if env == nil {
-		// The inherited TERM must not win over Term, so it is dropped here.
+		// The inherited TERM must not win over Term, so it is dropped here. A
+		// shell exports COLUMNS and LINES with its own window's size, so they are
+		// set to the PTY's, after the inherited values so that they win.
 		env = slices.DeleteFunc(os.Environ(), isTermVar)
+		env = append(env, "COLUMNS="+strconv.Itoa(cols), "LINES="+strconv.Itoa(rows))
 	}
 	if !slices.ContainsFunc(env, isTermVar) {
 		// Clip keeps the append from writing into the caller's spare capacity.

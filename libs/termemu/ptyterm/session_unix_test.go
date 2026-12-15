@@ -77,6 +77,16 @@ func TestStartDefaultSizeAndTerm(t *testing.T) {
 	assert.Equal(t, 40, rows)
 }
 
+// With no Env, the child sees the PTY's size in COLUMNS and LINES, not the
+// size the shell exported for its own window.
+func TestStartSetsColumnsAndLinesToTheSize(t *testing.T) {
+	t.Setenv("COLUMNS", "80")
+	t.Setenv("LINES", "24")
+	s := startSession(t, []string{"/bin/sh", "-c", "echo size=$COLUMNS:$LINES"}, ptyterm.Options{Cols: 100, Rows: 30})
+
+	waitForText(t, s, "size=100:30")
+}
+
 // Start appends TERM to the caller's Env. The caller's slice may have room after
 // its length, and that room is the caller's, so Start must not write into it.
 func TestStartDoesNotWriteIntoCallerEnvCapacity(t *testing.T) {
