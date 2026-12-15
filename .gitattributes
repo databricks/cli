@@ -149,6 +149,7 @@ cmd/workspace/provider-exchanges/climod.go linguist-generated=true
 cmd/workspace/provider-exchanges/provider-exchanges.go linguist-generated=true
 cmd/workspace/provider-files/climod.go linguist-generated=true
 cmd/workspace/provider-files/provider-files.go linguist-generated=true
+cmd/workspace/provider-listings/climod.go linguist-generated=true
 cmd/workspace/provider-listings/provider-listings.go linguist-generated=true
 cmd/workspace/provider-personalization-requests/climod.go linguist-generated=true
 cmd/workspace/provider-personalization-requests/provider-personalization-requests.go linguist-generated=true

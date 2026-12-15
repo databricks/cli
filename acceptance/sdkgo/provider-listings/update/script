@@ -14,5 +14,6 @@ trace musterr $CLI provider-listings update $ID --json "$(listing_json 'Daily We
 title "without --json"
 trace musterr $CLI provider-listings update $ID
 
+# KD-20: a request body that is the whole request also holds the path parameters.
 title "Recorded requests"
-trace print_requests.py //marketplace-provider
+print_requests.py //marketplace-provider &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

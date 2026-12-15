@@ -1,0 +1,1 @@
+* Support the modular Go SDK (`github.com/databricks/sdk-go`) in the `consumer-listings` and `provider-listings` commands with `DATABRICKS_CLI_GO_SDK=modular` (experimental). With it, `provider-listings update` also sends the listing ID from the URL in the request body. Unset or `legacy`, they keep the classic SDK and their output.
