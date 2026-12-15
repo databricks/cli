@@ -208,9 +208,22 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Name and ID are the fields of an item that the prompt shows and returns.
-	Name *sdkgo.Field
-	ID   *sdkgo.Field
+	// Name and ID are the string fields of an item that the prompt shows and returns.
+	Name FieldPath
+	ID   FieldPath
+}
+
+// FieldPath is a field of a message and the message fields that lead to it, outermost
+// first, such as the settings of a job and then the name of the settings.
+type FieldPath []*sdkgo.Field
+
+// GoPath returns the path's Go selector, such as "Settings.Name".
+func (path FieldPath) GoPath() string {
+	names := make([]string, len(path))
+	for i, f := range path {
+		names[i] = f.Go
+	}
+	return strings.Join(names, ".")
 }
 
 // classicOnly is the reason that a command can't use the modular Go SDK.
@@ -567,6 +580,20 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 			"which sends the text as given, and a timestamp in sdk-go, "+
 			"which sends it in UTC with 0, 3, 6 or 9 fractional digits", fp.Field.Name)
 	}
+	if classic == "float64" && sdkGo == "float32" {
+		// sdk-go's float32 rounds some values that the classic float64 keeps, such as
+		// 0.30000001 to 0.3, and refuses others, such as 1e39.
+		// libs/sdkgo/KNOWN_DIFFERENCES.md records that only with an acceptance case,
+		// which needs a group that runs on sdk-go, so a flag or positional argument that
+		// sets the field stays classic-only until then. --json decodes the field at 32
+		// bits too, but walk compares only messages and enums, so it doesn't catch that.
+		// To plan the field, parse the text with strconv.ParseFloat(s, 32), not
+		// float32(strconv.ParseFloat(s, 64)): for 7.038531e-26, that double rounding
+		// gives another float32 than parsing at 32 bits does.
+		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds or "+
+			"refuses some values that the classic float64 keeps, such as 0.30000001 "+
+			"and 1e39", fp.Field.Name)
+	}
 	// The CLI is built only for 64-bit platforms, where an int holds each int64.
 	intToInt64 := classic == "int" && sdkGo == "int64"
 	if classic == "" || (classic != sdkGo && !intToInt64) {
@@ -648,15 +675,6 @@ func (p *modularPlanner) planList(
 // planPrompt returns how the name prompt of a command of s lists names through sdk-go.
 func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	mapName := s.List.NamedIdMap.PascalName
-	fields := s.List.NamedIDFields
-	for _, path := range [][]string{fields.NamePath, fields.IDPath} {
-		if len(path) != 1 {
-			return nil, classicOnlyf(
-				"the %s prompt reads %s from a nested message, "+
-					"which the modular path doesn't do yet",
-				mapName, strings.Join(path, "."))
-		}
-	}
 	i := slices.IndexFunc(s.Methods, func(m *MethodJSON) bool {
 		return m.Request != nil && s.List.Request != nil &&
 			m.Request.PascalName == s.List.Request.PascalName
@@ -673,9 +691,10 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if list == nil {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
-	name := p.field(list.Item, fields.NamePath[0])
-	id := p.field(list.Item, fields.IDPath[0])
-	if !isPromptString(name) || !isPromptString(id) {
+	fields := s.List.NamedIDFields
+	name := p.stringPath(list.Item, fields.NamePath)
+	id := p.stringPath(list.Item, fields.IDPath)
+	if name == nil || id == nil {
 		return nil, classicOnlyf(
 			"the %s prompt's name and id aren't string fields of sdk-go's %s",
 			mapName, list.Item)
@@ -683,8 +702,30 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
+// stringPath returns the fields that the JSON names of path name from a message of
+// schema down, or nil unless each but the last is a message field and the last a string
+// field.
+func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
+	var fields FieldPath
+	for i, name := range path {
+		f := p.field(schema, name)
+		last := i == len(path)-1
+		if last && !isPromptString(f) || !last && !isPromptMessage(f) {
+			return nil
+		}
+		fields = append(fields, f)
+		schema = f.Ref
+	}
+	return fields
+}
+
 func isPromptString(f *sdkgo.Field) bool {
 	return f != nil && f.Type == sdkgo.JSONTypeString && f.Enum == "" &&
+		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+}
+
+func isPromptMessage(f *sdkgo.Field) bool {
+	return f != nil && f.Type == sdkgo.JSONTypeObject && f.Ref != "" &&
 		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
 }
 
