@@ -1,9 +1,16 @@
 package utils
 
 import (
+	"encoding/json"
 	"testing"
 
+	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/bundle/direct/dstate"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -70,4 +77,45 @@ func TestParseLastVersionID(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestKeepRecordedDeploymentID(t *testing.T) {
+	saved := func(id string) dstate.ResourceEntry {
+		return dstate.ResourceEntry{State: json.RawMessage(`{"deployment":{"kind":"BUNDLE","deployment_id":"` + id + `"}}`)}
+	}
+	newBundle := func(state map[string]dstate.ResourceEntry) *bundle.Bundle {
+		b := &bundle.Bundle{Config: config.Root{Resources: config.Resources{
+			Jobs: map[string]*resources.Job{
+				"a": {JobSettings: jobs.JobSettings{Deployment: &jobs.JobDeployment{}}},
+				"b": {JobSettings: jobs.JobSettings{Deployment: &jobs.JobDeployment{}}},
+			},
+			Pipelines: map[string]*resources.Pipeline{
+				"p": {CreatePipeline: pipelines.CreatePipeline{Deployment: &pipelines.PipelineDeployment{}}},
+			},
+		}}}
+		b.DeploymentBundle.StateDB.Data.State = state
+		return b
+	}
+
+	t.Run("each resource keeps its own id; an unrecorded one takes the shared id", func(t *testing.T) {
+		b := newBundle(map[string]dstate.ResourceEntry{
+			"resources.jobs.a":      saved("one"),
+			"resources.pipelines.p": saved("one"),
+		})
+		keepRecordedDeploymentID(t.Context(), b)
+		assert.Equal(t, "one", b.Config.Resources.Jobs["a"].Deployment.DeploymentId)
+		assert.Equal(t, "one", b.Config.Resources.Jobs["b"].Deployment.DeploymentId)
+		assert.Equal(t, "one", b.Config.Resources.Pipelines["p"].Deployment.DeploymentId)
+	})
+
+	t.Run("distinct ids stay per resource and leave an unrecorded one empty", func(t *testing.T) {
+		b := newBundle(map[string]dstate.ResourceEntry{
+			"resources.jobs.a":      saved("one"),
+			"resources.pipelines.p": saved("two"),
+		})
+		keepRecordedDeploymentID(t.Context(), b)
+		assert.Equal(t, "one", b.Config.Resources.Jobs["a"].Deployment.DeploymentId)
+		assert.Empty(t, b.Config.Resources.Jobs["b"].Deployment.DeploymentId)
+		assert.Equal(t, "two", b.Config.Resources.Pipelines["p"].Deployment.DeploymentId)
+	})
 }

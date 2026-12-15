@@ -411,8 +411,10 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			}
 			if decision.Records {
 				stateMode = dstate.WritingDeploymentHistoryShadow
-				b.DeploymentBundle.HistoryAutoEnrolled = decision.Auto
 			}
+			// A failed check is only ever an auto decision (an explicit setting never asks), so
+			// the ids keepRecordedDeploymentID stamps follow the same rule as an enrolled deploy.
+			b.DeploymentBundle.HistoryAutoEnrolled = decision.Auto && (decision.Records || decision.Err != nil)
 			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
 			// Other operations, including destroy, follow loaded state instead of configuration.
