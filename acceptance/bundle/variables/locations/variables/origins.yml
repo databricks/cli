@@ -34,3 +34,8 @@ targets:
       complex_later_null:
         default:
           key: first-file
+      complex_empty_leaf:
+        default:
+          tags: []
+      sequence_later_null:
+        default: []

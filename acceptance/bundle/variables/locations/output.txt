@@ -5,6 +5,9 @@
 {
   "api_token": "[redacted]",
   "cluster_id": "4321",
+  "complex_empty_leaf": {
+    "tags": []
+  },
   "complex_later_empty": {
     "key": "first-file"
   },
@@ -28,6 +31,7 @@
   "overridden_twice": "second-file",
   "override_full": "dev-full",
   "override_short": "dev-short",
+  "sequence_later_null": [],
   "simple": "simple-default",
   "split": "split-default",
   "target_only": "dev-target-only",
@@ -41,7 +45,7 @@
   "variables": [
     "databricks.yml:9:3",
     "variables/origins.yml:2:3",
-    "variables/origins_override.yml:15:3",
+    "variables/origins_override.yml:19:3",
     "variables/shared.yml:2:3"
   ],
   "variables.api_token": [
@@ -50,15 +54,22 @@
   "variables.cluster_id": [
     "variables/origins.yml:12:5"
   ],
+  "variables.complex_empty_leaf": [
+    "variables/origins_override.yml:28:5"
+  ],
+  "variables.complex_empty_leaf.value": [
+    "variables/origins.yml:39:11",
+    "variables/origins_override.yml:14:18"
+  ],
   "variables.complex_later_empty": [
-    "variables/origins_override.yml:16:5"
+    "variables/origins_override.yml:20:5"
   ],
   "variables.complex_later_empty.value": [
     "variables/origins.yml:33:11",
     "variables/origins_override.yml:10:18"
   ],
   "variables.complex_later_null": [
-    "variables/origins_override.yml:20:5"
+    "variables/origins_override.yml:24:5"
   ],
   "variables.complex_later_null.value": [
     "variables/origins.yml:36:11",
@@ -132,6 +143,13 @@
   "variables.override_short.value": [
     "databricks.yml:39:23"
   ],
+  "variables.sequence_later_null": [
+    "variables/origins_override.yml:32:5"
+  ],
+  "variables.sequence_later_null.value": [
+    "variables/origins.yml:41:18",
+    "variables/origins_override.yml:16:18"
+  ],
   "variables.simple": [
     "databricks.yml:10:5"
   ],
@@ -176,6 +194,19 @@
       "column": 7
     }
   },
+  "complex_empty_leaf": {
+    "winner": {
+      "kind": "target_override",
+      "file": "variables/origins.yml",
+      "line": 39,
+      "column": 11
+    },
+    "replaced_default": {
+      "file": "variables/origins_override.yml",
+      "line": 30,
+      "column": 7
+    }
+  },
   "complex_later_empty": {
     "winner": {
       "kind": "target_override",
@@ -185,7 +216,7 @@
     },
     "replaced_default": {
       "file": "variables/origins_override.yml",
-      "line": 18,
+      "line": 22,
       "column": 7
     }
   },
@@ -198,7 +229,7 @@
     },
     "replaced_default": {
       "file": "variables/origins_override.yml",
-      "line": 22,
+      "line": 26,
       "column": 7
     }
   },
@@ -329,6 +360,19 @@
     "replaced_default": {
       "file": "databricks.yml",
       "line": 24,
+      "column": 14
+    }
+  },
+  "sequence_later_null": {
+    "winner": {
+      "kind": "target_override",
+      "file": "variables/origins.yml",
+      "line": 41,
+      "column": 18
+    },
+    "replaced_default": {
+      "file": "variables/origins_override.yml",
+      "line": 33,
       "column": 14
     }
   },

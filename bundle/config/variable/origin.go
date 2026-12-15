@@ -50,9 +50,9 @@ type OriginLocation struct {
 
 // OriginAt returns an origin of the given kind at the location of v. When several files
 // define a scalar, that is the definition whose value wins. A map or sequence merges the
-// definitions of all files, so it gets the last definition that sets one of its scalars,
-// which may hold only part of the value. Values without a file location get no file
-// coordinates.
+// definitions of all files, so it gets the last definition that sets one of its leaves (a
+// scalar, or an empty map or sequence), which may hold only part of the value. Values
+// without a file location get no file coordinates.
 func OriginAt(kind OriginKind, v dyn.Value) Origin {
 	o := Origin{Kind: kind}
 	locs := v.Locations()
@@ -73,11 +73,11 @@ func OriginAt(kind OriginKind, v dyn.Value) Origin {
 	return o
 }
 
-// lastContributingLocation returns the last of locs in a file that set a scalar of v, or
+// lastContributingLocation returns the last of locs in a file that set a leaf of v, or
 // the last of locs when no such file is known.
 func lastContributingLocation(v dyn.Value, locs []diag.Location) diag.Location {
 	files := map[string]bool{}
-	addScalarFiles(v, files)
+	addLeafFiles(v, files)
 	for _, loc := range slices.Backward(locs) {
 		if files[loc.File] {
 			return loc
@@ -86,16 +86,18 @@ func lastContributingLocation(v dyn.Value, locs []diag.Location) diag.Location {
 	return locs[len(locs)-1]
 }
 
-// addScalarFiles adds to files the file whose definition set each scalar in v.
-func addScalarFiles(v dyn.Value, files map[string]bool) {
-	switch v.Kind() {
-	case dyn.KindMap:
+// addLeafFiles adds to files the file whose definition set each leaf of v. An empty map or
+// sequence is a leaf too: merging keeps its first definition's location first, and a later
+// empty or null definition adds nothing to it.
+func addLeafFiles(v dyn.Value, files map[string]bool) {
+	switch {
+	case v.Kind() == dyn.KindMap && v.MustMap().Len() > 0:
 		for _, pair := range v.MustMap().Pairs() {
-			addScalarFiles(pair.Value, files)
+			addLeafFiles(pair.Value, files)
 		}
-	case dyn.KindSequence:
+	case v.Kind() == dyn.KindSequence && len(v.MustSequence()) > 0:
 		for _, item := range v.MustSequence() {
-			addScalarFiles(item, files)
+			addLeafFiles(item, files)
 		}
 	default:
 		if locs := v.Locations(); len(locs) > 0 {
