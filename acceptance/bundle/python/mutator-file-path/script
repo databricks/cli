@@ -1,7 +1,10 @@
 cleanup() {
     for dir in dashboard genie_space alert; do
-        (cd $dir && uv run $UV_ARGS -q $CLI bundle destroy --auto-approve &> ../LOG.destroy.$dir) || true
+        # These bundles have separate roots and names; wait for every destroy before exiting.
+        (cd $dir && uv run $UV_ARGS -q $CLI bundle destroy --auto-approve &> ../LOG.destroy.$dir) &
     done
+    # No-argument wait waits for all jobs and preserves best-effort cleanup.
+    wait
 }
 trap cleanup EXIT
 
