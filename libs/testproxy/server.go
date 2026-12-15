@@ -9,8 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"testing"
 
-	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -23,7 +23,7 @@ import (
 type ProxyServer struct {
 	*httptest.Server
 
-	t testutil.TestingT
+	t testing.TB
 
 	apiClient        *httpclient.ApiClient
 	RequestCallback  func(request *testserver.Request)
@@ -44,7 +44,7 @@ type ProxyServer struct {
 //
 // An upstream with no fields set resolves a real workspace and its auth from the
 // environment; an explicit host and token point at a testserver instead.
-func New(t testutil.TestingT, upstream *config.Config) *ProxyServer {
+func New(t testing.TB, upstream *config.Config) *ProxyServer {
 	s := &ProxyServer{
 		t: t,
 	}

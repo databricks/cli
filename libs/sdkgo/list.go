@@ -36,9 +36,9 @@ func WithPaginationUserAgent(ctx context.Context) context.Context {
 // NameToIDMap returns the map from the name to the id of each item that list yields,
 // which a command's prompt selects from, as the classic SDK's <Item>NameTo<Id>Map methods
 // build it: list's requests carry the same User-Agent segment, a missing name or id reads
-// as "", two items with one name are an error that names nameField, the name's Go field,
-// and an error of list has the classic SDK's text (see classicError), since the prompt
-// wraps it in its own text.
+// as "", two items with one name are an error that names nameField, the Go path of the
+// name, such as "Settings.Name", and an error of list has the classic SDK's text (see
+// classicError), since the prompt wraps it in its own text.
 func NameToIDMap[T any](
 	ctx context.Context,
 	list func(context.Context) iter.Seq2[*T, error],
