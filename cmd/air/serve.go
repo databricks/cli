@@ -412,8 +412,9 @@ func stoppedBeforeServing(ctx context.Context, cfg *serveConfig, err error) erro
 // serveResumeCommand is the command that waits for this update: the same config
 // (by absolute path, so it runs from any directory), overrides, flags, output
 // format and profile, with the version served, so a newer one registered
-// meanwhile isn't picked. The timeout is the same too, unless the run stopped
-// because it ran out: see resumeTimeoutArgs.
+// meanwhile isn't picked. The timeout is repeated too, except one that ran out
+// while shorter than the default, which the default replaces: see
+// resumeTimeoutArgs.
 func serveResumeCommand(profile string, opts serveOptions, version string, jsonOut bool, stopped error) string {
 	args := []string{serveCommandPath}
 	if opts.file != "" {

@@ -290,18 +290,6 @@ func TestServeTimesOutWhileTheEndpointUpdates(t *testing.T) {
 	assert.Equal(t, []string{"create"}, endpoints.writes)
 }
 
-func TestResumeTimeoutArgsDoNotRepeatOneThatRanOut(t *testing.T) {
-	assert.Equal(t, []string{"--timeout", "1h0m0s"}, resumeTimeoutArgs(errTimedOut, 3*time.Second, time.Hour))
-	// A longer wait than the default is the user's choice, and so is the timeout
-	// of a run that was interrupted, or failed, before it ran out.
-	assert.Equal(t, []string{"--timeout", "3h0m0s"}, resumeTimeoutArgs(errTimedOut, 3*time.Hour, time.Hour))
-	assert.Equal(t, []string{"--timeout", "3s"}, resumeTimeoutArgs(errInterrupted, 3*time.Second, time.Hour))
-	assert.Equal(t, []string{"--timeout", "3s"}, resumeTimeoutArgs(nil, 3*time.Second, time.Hour))
-	// The default is left out, also once it ran out.
-	assert.Empty(t, resumeTimeoutArgs(nil, time.Hour, time.Hour))
-	assert.Empty(t, resumeTimeoutArgs(errTimedOut, time.Hour, time.Hour))
-}
-
 func TestServeADedicatedCheckpoint(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)

@@ -349,8 +349,8 @@ func registrationProgress(cfg *registerConfig, resp *registerModelPackageRespons
 // config (by absolute path, so it runs from any directory), overrides, flags,
 // output format and profile, with the registration's key. The inputs are part of
 // the request the key was first used with, so they must be repeated. The timeout
-// is the same too, unless the run stopped because it ran out: see
-// resumeTimeoutArgs.
+// is repeated too, except one that ran out while shorter than the default, which
+// the default replaces: see resumeTimeoutArgs.
 func registerResumeCommand(profile string, opts registerOptions, key string, jsonOut bool, stopped error) string {
 	args := []string{registerCommandPath}
 	if opts.file != "" {
