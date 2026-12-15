@@ -4,8 +4,8 @@ trace $CLI consumer-listings search WEATHER
 # search leaves out the draft.
 trace $CLI consumer-listings search es --is-free
 trace $CLI consumer-listings search es --is-private-exchange
-# One listing per page, so the second request carries the page token, and --limit stops
-# the search after it.
+# One listing per page, so the second request carries the page token. --limit caps what
+# is printed at two listings, while the iterator still fetches the next page.
 trace $CLI consumer-listings search es --page-size 1 --limit 2
 
 title "a page token that the API didn't issue"
