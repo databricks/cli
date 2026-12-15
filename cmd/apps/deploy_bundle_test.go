@@ -249,22 +249,74 @@ func TestDeployStepDeployedApp(t *testing.T) {
 		action    deployplan.ActionType
 		applied   bool
 		notWaited bool
+		noPlan    bool
+		noEntry   bool
 		want      bool
 	}{
-		{name: "create", action: deployplan.Create, applied: true, want: true},
-		{name: "update", action: deployplan.Update, applied: true, want: true},
-		{name: "create not waited", action: deployplan.Create, applied: true, notWaited: true},
-		{name: "create failed", action: deployplan.Create},
-		{name: "skip", action: deployplan.Skip},
-		// A saved plan can delete an app that the current config still defines.
-		{name: "delete", action: deployplan.Delete, applied: true},
+		{
+			name:    "create",
+			action:  deployplan.Create,
+			applied: true,
+			want:    true,
+		},
+		{
+			name:    "update",
+			action:  deployplan.Update,
+			applied: true,
+			want:    true,
+		},
+		{
+			name:    "recreate",
+			action:  deployplan.Recreate,
+			applied: true,
+			want:    true,
+		},
+		{
+			name:      "create not waited",
+			action:    deployplan.Create,
+			applied:   true,
+			notWaited: true,
+		},
+		{
+			name:      "recreate not waited",
+			action:    deployplan.Recreate,
+			applied:   true,
+			notWaited: true,
+		},
+		{
+			name:   "create failed",
+			action: deployplan.Create,
+		},
+		{
+			name:   "skip",
+			action: deployplan.Skip,
+		},
+		{
+			// A saved plan can delete an app that the current config still defines.
+			name:    "delete",
+			action:  deployplan.Delete,
+			applied: true,
+		},
+		{
+			name:    "no plan",
+			applied: true,
+			noPlan:  true,
+		},
+		{
+			name:    "no plan entry",
+			applied: true,
+			noEntry: true,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &bundle.Bundle{}
-			b.DeploymentBundle.Plan = &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
-				key: {Action: tc.action},
-			}}
+			if !tc.noPlan {
+				b.DeploymentBundle.Plan = &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{}}
+				if !tc.noEntry {
+					b.DeploymentBundle.Plan.Plan[key] = &deployplan.PlanEntry{Action: tc.action}
+				}
+			}
 			if tc.applied {
 				b.DeploymentBundle.DeployDurations.Store(key, time.Second)
 			}
