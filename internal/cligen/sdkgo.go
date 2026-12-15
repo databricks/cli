@@ -155,6 +155,10 @@ const (
 
 	// FlagEnum sets an enum field through flags.EnumVar.
 	FlagEnum
+
+	// FlagIntPtr sets an int64 pointer field that cli_v1 holds in an int through
+	// flags.IntPtrVar.
+	FlagIntPtr
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -501,12 +505,21 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if mf.Pointer {
 			flag.Kind = FlagPtr
 		}
+		if flag.GoType != classicGoType(e) {
+			// pflag's Int64Var would name the flag's type int64, unlike the classic flag.
+			if !mf.Pointer {
+				return flag, classicOnlyf("flag --%s is an int that sets an int64 value "+
+					"field, which the modular path doesn't do yet", f.Name)
+			}
+			flag.Kind = FlagIntPtr
+		}
 	}
 	return flag, ""
 }
 
-// planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field:
-// a flag of pflag, flags.PtrVar and fmt.Sscan then parse it as the classic command does.
+// planScalar sets fp's Go type, when its sdk-go field has the Go type of cli_v1's field,
+// or is the int64 of an int: a flag of pflag, flags.PtrVar, flags.IntPtrVar and fmt.Sscan
+// then parse it as the classic command does.
 func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	e := fp.Field.Entity
 	if e.IsTimestamp || e.IsDuration || e.IsFieldMask {
@@ -538,7 +551,9 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 			"refuses some values that the classic float64 keeps, such as 0.30000001 "+
 			"and 1e39", fp.Field.Name)
 	}
-	if classic == "" || classic != sdkGo {
+	// The CLI is built only for 64-bit platforms, where an int holds each int64.
+	intToInt64 := classic == "int" && sdkGo == "int64"
+	if classic == "" || (classic != sdkGo && !intToInt64) {
 		if classic == "" {
 			classic = "non-scalar"
 		}
