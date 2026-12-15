@@ -750,42 +750,15 @@ parameters:
 	assert.False(t, has(root, "resources.jobs."+name+".tasks[0].environment_variables_key"))
 }
 
-// jobs_api delivery also sends the plain env vars through the job, keyed by the
-// task's environment_variables_key, as `air run` does on runs/submit.
-func TestConvertToDabsJobsAPIEnvDelivery(t *testing.T) {
-	cfg := minimalConfig + `
-env_variables:
-  ENABLE_AIR_MODEL_SERVER: "true"
-  FOO: bar
-  OUT: ${bundle.name}/out
-env_variables_delivery: jobs_api
-`
-	path := writeConfigFile(t, "run.yaml", cfg)
-	loaded, err := loadRunConfig(path)
-	require.NoError(t, err)
-
-	root, artifacts, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
-	require.NoError(t, err)
-
-	job := "resources.jobs." + loaded.ExperimentName
-	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".tasks[0].environment_variables_key").MustString())
-	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".environment_variables[0].environment_variables_key").MustString())
-	vars := job + ".environment_variables[0].spec.variables"
-	assert.Equal(t, "true", get(t, root, vars+".ENABLE_AIR_MODEL_SERVER").MustString())
-	assert.Equal(t, "bar", get(t, root, vars+".FOO").MustString())
-	// Escaped, so bundle variable resolution doesn't rewrite the value.
-	assert.Equal(t, "$${bundle.name}/out", get(t, root, vars+".OUT").MustString())
-	// The sidecar is still staged, matching what `air run` uploads.
-	assert.Contains(t, itemNames(artifacts), envVarsName)
-}
-
-// Strings that YAML would read as another type stay strings once the bundle is
-// loaded, and the file holding the env var values is private.
-func TestConvertToDabsJobsAPIEnvValuesRoundTrip(t *testing.T) {
+// The written bundle loads with the values `air run` sends: strings YAML would
+// read as another type stay strings, "${" stays escaped for bundle resolution,
+// and the file holding the env var values is private.
+func TestConvertToDabsJobsAPIBundleLoads(t *testing.T) {
 	cfg := minimalConfig + `
 env_variables:
   "TRUE": "null"
   FLAG: "yes"
+  OUT: ${bundle.name}/out
 env_variables_delivery: jobs_api
 usage_policy_name: "null"
 `
@@ -798,16 +771,70 @@ usage_policy_name: "null"
 	require.NoError(t, err)
 
 	bundlePath := filepath.Join(dir, bundleFileName)
-	data, err := os.ReadFile(bundlePath)
-	require.NoError(t, err)
-	assert.Contains(t, string(data), `"TRUE": "null"`)
-	assert.Contains(t, string(data), `"FLAG": "yes"`)
-	assert.Contains(t, string(data), `"usage_policy": "null"`)
+	root, diags := config.Load(bundlePath)
+	require.NoError(t, diags.Error())
+
+	assert.Equal(t, 1000, root.Presets.JobsMaxConcurrentRuns)
+	require.Contains(t, root.Variables, "usage_policy_id")
+	require.NotNil(t, root.Variables["usage_policy_id"].Lookup)
+	assert.Equal(t, "null", root.Variables["usage_policy_id"].Lookup.UsagePolicy)
+
+	require.Contains(t, root.Resources.Jobs, loaded.ExperimentName)
+	job := root.Resources.Jobs[loaded.ExperimentName]
+	assert.Equal(t, "${var.usage_policy_id}", job.BudgetPolicyId)
+	assert.Zero(t, job.MaxConcurrentRuns)
+	require.Len(t, job.Tasks, 1)
+	assert.Equal(t, aiRuntimeEnvironmentKey, job.Tasks[0].EnvironmentVariablesKey)
+	require.Len(t, job.EnvironmentVariables, 1)
+	assert.Equal(t, aiRuntimeEnvironmentKey, job.EnvironmentVariables[0].EnvironmentVariablesKey)
+	require.NotNil(t, job.EnvironmentVariables[0].Spec)
+	assert.Equal(t, map[string]string{
+		"TRUE": "null",
+		"FLAG": "yes",
+		"OUT":  "$${bundle.name}/out",
+	}, job.EnvironmentVariables[0].Spec.Variables)
+
 	if runtime.GOOS != "windows" {
 		info, err := os.Stat(bundlePath)
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	}
+}
+
+// --force onto a bundle written without jobs_api delivery makes the file private
+// before the env var values are written into it.
+func TestConvertToDabsForceMakesJobsAPIBundlePrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes are not enforced on Windows")
+	}
+	path := writeConfigFile(t, "run.yaml", minimalConfig)
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+	dir := filepath.Dir(path)
+	_, err = writeBundle(t.Context(), loaded, path, dir, false)
+	require.NoError(t, err)
+	bundlePath := filepath.Join(dir, bundleFileName)
+	require.NoError(t, os.Chmod(bundlePath, 0o644))
+
+	require.NoError(t, os.WriteFile(path, []byte(minimalConfig+"env_variables: {FOO: bar}\nenv_variables_delivery: jobs_api\n"), 0o600))
+	loaded, err = loadRunConfig(path)
+	require.NoError(t, err)
+	_, err = writeBundle(t.Context(), loaded, path, dir, true)
+	require.NoError(t, err)
+
+	info, err := os.Stat(bundlePath)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
+
+// A bundle reference in usage_policy_name can't reach the lookup literally, so
+// it is rejected rather than resolved to another policy name.
+func TestConvertToDabsRejectsReferenceInUsagePolicyName(t *testing.T) {
+	path := writeConfigFile(t, "run.yaml", minimalConfig+"usage_policy_name: team-${bundle.target}\n")
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+	_, _, err = convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
+	require.ErrorContains(t, err, "set usage_policy_id instead")
 }
 
 // Like runs/submit, jobs_api delivery without plain env vars sends the key and
@@ -824,18 +851,6 @@ func TestConvertToDabsJobsAPIEnvDeliveryWithoutVariables(t *testing.T) {
 	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".tasks[0].environment_variables_key").MustString())
 	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".environment_variables[0].environment_variables_key").MustString())
 	assert.False(t, has(root, job+".environment_variables[0].spec.variables"))
-}
-
-// Each `air run` is a separate run, so the converted job must not cap concurrent
-// launches at the bundle's default.
-func TestConvertToDabsAllowsConcurrentRuns(t *testing.T) {
-	path := writeConfigFile(t, "run.yaml", minimalConfig)
-	loaded, err := loadRunConfig(path)
-	require.NoError(t, err)
-
-	root, _, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
-	require.NoError(t, err)
-	assert.Equal(t, int64(1000), get(t, root, "resources.jobs."+loaded.ExperimentName+".max_concurrent_runs").MustInt())
 }
 
 // code_source_path points at the built `tgz` artifact and no code is copied — the
@@ -1155,20 +1170,6 @@ func TestConvertToDabsCommandPrintsRetryNoteOnlyWhenUnset(t *testing.T) {
 			assert.Equal(t, tc.wantNote, strings.Contains(stderr.String(), "does not set max_retries"))
 		})
 	}
-}
-
-// usage_policy_name resolves at deploy through a usage_policy lookup variable
-// that feeds the job's budget_policy_id.
-func TestConvertToDabsMapsUsagePolicyName(t *testing.T) {
-	cfg := minimalConfig + "usage_policy_name: my-policy\n"
-	path := writeConfigFile(t, "run.yaml", cfg)
-	loaded, err := loadRunConfig(path)
-	require.NoError(t, err)
-
-	root, _, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
-	require.NoError(t, err)
-	assert.Equal(t, "my-policy", get(t, root, "variables.usage_policy_id.lookup.usage_policy").MustString())
-	assert.Equal(t, "${var.usage_policy_id}", get(t, root, "resources.jobs."+loaded.ExperimentName+".budget_policy_id").MustString())
 }
 
 // rayLayoutConfig writes ray/<recipe>/workload.yaml under dir, snapshotting its parent

@@ -8,7 +8,7 @@ RecordRequests = true
 Old = 'TEST_TMP_DIR]\\src'
 New = 'TEST_TMP_DIR]/src'
 
-# The testserver doesn't model this endpoint; the CLI matches the name exactly.
+# The testserver doesn't model this endpoint; the CLI keeps the case-insensitive exact match from the filtered list.
 [[Server]]
 Pattern = "GET /api/2.0/serverless-policies"
 Response.Body = '{"policies":[{"policy_id":"11111111-2222-3333-4444-555555555555","policy_name":"ml-team"}]}'

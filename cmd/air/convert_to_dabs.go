@@ -138,6 +138,12 @@ does not contact the workspace.`,
 func convertToDabs(ctx context.Context, cfg *runConfig, configPath, bundleDir string) (map[string]dyn.Value, []uploadItem, error) {
 	// idempotency_token is intentionally not mapped: it dedups a single runs/submit
 	// call, which has no analog for a persistent, repeatedly-runnable bundle job.
+
+	// A lookup name is resolved for bundle references and then looked up as is, so
+	// neither "${" nor an escaped "$${" reaches the policy lookup as `air run` sends it.
+	if cfg.UsagePolicyName != nil && strings.Contains(*cfg.UsagePolicyName, "${") {
+		return nil, nil, errors.New("usage_policy_name contains \"${\", which the bundle would resolve as a variable reference; set usage_policy_id instead")
+	}
 	if len(cfg.Containers) > 0 {
 		return nil, nil, errors.New("containers are not yet supported by convert-to-dabs; run this config with 'databricks air run'")
 	}
@@ -478,13 +484,9 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 	}
 
 	job := map[string]dyn.Value{
-		"name": nv(name, 1),
-		// Each `air run` is its own runs/submit run, so launches never wait on each
-		// other. Without this the bundle defaults the job to 1 concurrent run (4 in
-		// development mode) and further launches queue behind the running ones.
-		"max_concurrent_runs": nv(jobsMaxConcurrentRunsLimit, 2),
-		"tasks":               nv([]dyn.Value{dyn.V(task)}, 3),
-		"environments":        nv([]dyn.Value{dyn.V(environment)}, 4),
+		"name":         nv(name, 1),
+		"tasks":        nv([]dyn.Value{dyn.V(task)}, 3),
+		"environments": nv([]dyn.Value{dyn.V(environment)}, 4),
 	}
 	if cfg.deliversEnvVariablesInline() {
 		job["environment_variables"] = nv([]dyn.Value{buildEnvironmentVariablesValue(cfg.EnvVariables)}, 5)
@@ -505,23 +507,30 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 		"bundle": nv(map[string]dyn.Value{
 			"name": nv(name, 1),
 		}, 1),
+		// Each `air run` is its own runs/submit run, so launches never wait on each
+		// other. Without this preset a bundle job runs 4 at a time in development
+		// mode and 1 otherwise, and further launches queue behind the running ones.
+		// A preset, unlike a job field, still lets each target set a lower limit.
+		"presets": nv(map[string]dyn.Value{
+			"jobs_max_concurrent_runs": nv(jobsMaxConcurrentRunsLimit, 1),
+		}, 3),
 		// sync.paths replaces the default of syncing the whole bundle root. The code
 		// directory is omitted deliberately: the `tgz` artifact packages it, so syncing
 		// it too would upload the tree twice.
 		"sync": nv(map[string]dyn.Value{
 			"paths": nv([]dyn.Value{nv(generatedArtifactsDir, 1)}, 1),
-		}, 3),
+		}, 4),
 		"targets": nv(map[string]dyn.Value{
 			dabsTargetName: nv(map[string]dyn.Value{
 				"mode":    nv("development", 1),
 				"default": nv(true, 2),
 			}, 1),
-		}, 5),
+		}, 6),
 		"resources": nv(map[string]dyn.Value{
 			"jobs": nv(map[string]dyn.Value{
 				bundleResourceKey(name): nv(job, 1),
 			}, 1),
-		}, 6),
+		}, 7),
 	}
 	if cfg.UsagePolicyName != nil {
 		rootValue["variables"] = nv(map[string]dyn.Value{
@@ -534,9 +543,27 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 	}
 	// The `tgz` artifact that packages the code_source (nil only when there is none).
 	if art != nil {
-		rootValue["artifacts"] = nv(buildArtifactsValue(art), 4)
+		rootValue["artifacts"] = nv(buildArtifactsValue(art), 5)
 	}
 	return rootValue
+}
+
+// createPrivateFile makes path an owner-only file before content is written to
+// it: a new file is created with mode 0600 (failing if it appeared since the
+// preflight, unless force), and an existing one is restricted to 0600.
+func createPrivateFile(path string, force bool) error {
+	flags := os.O_WRONLY | os.O_CREATE
+	if !force {
+		flags |= os.O_EXCL
+	}
+	f, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
 }
 
 // buildEnvironmentVariablesValue builds the job's environment_variables entry for
@@ -809,14 +836,16 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
 		"variables": yaml.DoubleQuotedStyle,
 	})
-	if err := saver.SaveAsYAML(root, bundlePath, force); err != nil {
-		return nil, err
-	}
-	// Under jobs_api delivery the bundle carries the env var values too.
+	// Under jobs_api delivery the bundle carries the env var values too, so it is
+	// made private before any value is written (the saver keeps an existing mode).
 	if cfg.deliversEnvVariablesInline() {
-		if err := os.Chmod(bundlePath, 0o600); err != nil {
+		if err := createPrivateFile(bundlePath, force); err != nil {
 			return nil, err
 		}
+		force = true
+	}
+	if err := saver.SaveAsYAML(root, bundlePath, force); err != nil {
+		return nil, err
 	}
 	if err := quoteJobKey(bundlePath, bundleResourceKey(cfg.ExperimentName)); err != nil {
 		return nil, err

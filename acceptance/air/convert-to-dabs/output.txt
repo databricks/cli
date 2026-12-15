@@ -33,6 +33,8 @@ Note: the YAML does not set max_retries, so the job uses the `air run` default
 >>> cat databricks.yml
 bundle:
   name: torchrun-a10-smoke-test
+presets:
+  jobs_max_concurrent_runs: 1000
 sync:
   paths:
     - generated_artifacts
@@ -52,7 +54,6 @@ resources:
   jobs:
     torchrun-a10-smoke-test:
       name: torchrun-a10-smoke-test
-      max_concurrent_runs: 1000
       tasks:
         - task_key: torchrun-a10-smoke-test
           environment_key: default
@@ -156,6 +157,8 @@ Note: the YAML does not set max_retries, so the job uses the `air run` default
 >>> cat generated-b300/databricks.yml
 bundle:
   name: b300-smoke-test
+presets:
+  jobs_max_concurrent_runs: 1000
 sync:
   paths:
     - generated_artifacts
@@ -167,7 +170,6 @@ resources:
   jobs:
     b300-smoke-test:
       name: b300-smoke-test
-      max_concurrent_runs: 1000
       tasks:
         - task_key: b300-smoke-test
           environment_key: default
@@ -272,6 +274,8 @@ variables:
   "usage_policy_id":
     "lookup":
       "usage_policy": "ml-team"
+presets:
+  jobs_max_concurrent_runs: 1000
 sync:
   paths:
     - generated_artifacts
@@ -291,7 +295,6 @@ resources:
   jobs:
     jobs-api-smoke-test:
       name: jobs-api-smoke-test
-      max_concurrent_runs: 1000
       tasks:
         - task_key: jobs-api-smoke-test
           environment_key: default
