@@ -766,13 +766,22 @@ func TestPlanReasons(t *testing.T) {
 			classic: "path parameter id is id_arg in sdk-go",
 		},
 		{
-			name: "an enum that sdk-go holds as a string",
+			name: "a flag's enum that sdk-go holds as a string",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["kind"].Enum = ""
 			},
-			classic: "request field kind is an enum in the classic SDK " +
+			classic: "request field kind has type enum in the classic SDK " +
 				"and string in sdk-go",
+		},
+		{
+			name: "an enum that sdk-go holds as a number",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["kind"] = &sdkgo.Field{Go: "Kind", Type: sdkgo.JSONTypeInteger}
+			},
+			classic: "request field kind is an enum in the classic SDK " +
+				"and int in sdk-go",
 		},
 		{
 			name: "a message that sdk-go holds as a string",
@@ -820,6 +829,22 @@ func TestPlanReasons(t *testing.T) {
 			assert.Equal(t, tc.classic, reason)
 		})
 	}
+}
+
+// A classic enum and a string of sdk-go carry the same JSON, in --json and in the output.
+func TestPlanTakesAClassicEnumThatSdkGoHoldsAsAString(t *testing.T) {
+	p := testPlanner()
+	p.classic["compute.Shape"] = &clijson.SchemaJSON{Enum: []string{"ROUND"}}
+	p.classic["compute.Part"].Fields["shape"] = &clijson.SchemaFieldJSON{Ref: "compute.Shape"}
+	p.climod.Schemas["widgets/v1.Part"].Fields["shape"] = str("Shape")
+	p.classic["compute.Widget"].Fields["shape"] = &clijson.SchemaFieldJSON{Ref: "compute.Shape"}
+	p.climod.Schemas["widgets/v1.Widget"].Fields["shape"] = str("Shape")
+
+	_, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	assert.Empty(t, reason)
+	get := getWidget()
+	_, reason = p.plan(testService(listWidgets(), get), get)
+	assert.Empty(t, reason)
 }
 
 func TestCoverageLines(t *testing.T) {

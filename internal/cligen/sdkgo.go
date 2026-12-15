@@ -756,7 +756,10 @@ func (p *modularPlanner) walk(
 		classicRef := p.classic[cf.Ref]
 		switch {
 		case classicRef != nil && classicRef.Enum != nil:
-			if mf.Enum == "" {
+			// A classic enum is a Go string type without JSON methods, so --json and the
+			// output carry any string in it as they do in a string field of sdk-go, such
+			// as one that the proto declares as a string and the OpenAPI spec as an enum.
+			if mf.Type != sdkgo.JSONTypeString {
 				return classicOnlyf(
 					"%s field %s%s is an enum in the classic SDK and %s in sdk-go",
 					kind, prefix, name, describe(mf))
