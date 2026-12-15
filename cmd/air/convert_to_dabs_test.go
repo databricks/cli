@@ -757,6 +757,7 @@ func TestConvertToDabsJobsAPIEnvDelivery(t *testing.T) {
 env_variables:
   ENABLE_AIR_MODEL_SERVER: "true"
   FOO: bar
+  OUT: ${bundle.name}/out
 env_variables_delivery: jobs_api
 `
 	path := writeConfigFile(t, "run.yaml", cfg)
@@ -772,8 +773,57 @@ env_variables_delivery: jobs_api
 	vars := job + ".environment_variables[0].spec.variables"
 	assert.Equal(t, "true", get(t, root, vars+".ENABLE_AIR_MODEL_SERVER").MustString())
 	assert.Equal(t, "bar", get(t, root, vars+".FOO").MustString())
+	// Escaped, so bundle variable resolution doesn't rewrite the value.
+	assert.Equal(t, "$${bundle.name}/out", get(t, root, vars+".OUT").MustString())
 	// The sidecar is still staged, matching what `air run` uploads.
 	assert.Contains(t, itemNames(artifacts), envVarsName)
+}
+
+// Strings that YAML would read as another type stay strings once the bundle is
+// loaded, and the file holding the env var values is private.
+func TestConvertToDabsJobsAPIEnvValuesRoundTrip(t *testing.T) {
+	cfg := minimalConfig + `
+env_variables:
+  "TRUE": "null"
+  FLAG: "yes"
+env_variables_delivery: jobs_api
+usage_policy_name: "null"
+`
+	path := writeConfigFile(t, "run.yaml", cfg)
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+
+	dir := filepath.Dir(path)
+	_, err = writeBundle(t.Context(), loaded, path, dir, false)
+	require.NoError(t, err)
+
+	bundlePath := filepath.Join(dir, bundleFileName)
+	data, err := os.ReadFile(bundlePath)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"TRUE": "null"`)
+	assert.Contains(t, string(data), `"FLAG": "yes"`)
+	assert.Contains(t, string(data), `"usage_policy": "null"`)
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(bundlePath)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
+}
+
+// Like runs/submit, jobs_api delivery without plain env vars sends the key and
+// an entry without a variables map.
+func TestConvertToDabsJobsAPIEnvDeliveryWithoutVariables(t *testing.T) {
+	path := writeConfigFile(t, "run.yaml", minimalConfig+"env_variables_delivery: jobs_api\n")
+	loaded, err := loadRunConfig(path)
+	require.NoError(t, err)
+
+	root, _, err := convertToDabs(t.Context(), loaded, path, filepath.Dir(path))
+	require.NoError(t, err)
+
+	job := "resources.jobs." + loaded.ExperimentName
+	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".tasks[0].environment_variables_key").MustString())
+	assert.Equal(t, aiRuntimeEnvironmentKey, get(t, root, job+".environment_variables[0].environment_variables_key").MustString())
+	assert.False(t, has(root, job+".environment_variables[0].spec.variables"))
 }
 
 // Each `air run` is a separate run, so the converted job must not cap concurrent

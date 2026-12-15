@@ -269,9 +269,9 @@ Note: the YAML does not set max_retries, so the job uses the `air run` default
 bundle:
   name: jobs-api-smoke-test
 variables:
-  usage_policy_id:
-    lookup:
-      usage_policy: ml-team
+  "usage_policy_id":
+    "lookup":
+      "usage_policy": "ml-team"
 sync:
   paths:
     - generated_artifacts
@@ -315,8 +315,9 @@ resources:
         - environment_variables_key: default
           spec:
             variables:
-              ENABLE_AIR_MODEL_SERVER: "true"
-              FOO: bar
+              "ENABLE_AIR_MODEL_SERVER": "true"
+              "FOO": "bar"
+              "OUT_DIR": "$${bundle.name}/out"
       budget_policy_id: ${var.usage_policy_id}
 
 === bundle deploy resolves the usage policy; jobs/create carries the env vars, the policy id, the pool and the concurrency limit
@@ -331,7 +332,8 @@ resources:
       "spec": {
         "variables": {
           "ENABLE_AIR_MODEL_SERVER": "true",
-          "FOO": "bar"
+          "FOO": "bar",
+          "OUT_DIR": "${bundle.name}/out"
         }
       }
     }

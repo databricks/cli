@@ -23,6 +23,7 @@ import (
 	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 )
 
 // convert_to_dabs turns an AIR CLI run YAML into a Databricks Asset Bundle so a
@@ -542,15 +543,20 @@ func buildBundleValue(ctx context.Context, cfg *runConfig, configPath, codeSourc
 // jobs_api delivery, keyed like the task's environment_variables_key. Keys are
 // sorted so the emitted YAML is stable.
 func buildEnvironmentVariablesValue(vars map[string]string) dyn.Value {
-	variables := map[string]dyn.Value{}
-	for i, k := range slices.Sorted(maps.Keys(vars)) {
-		variables[k] = nv(vars[k], i+1)
+	spec := map[string]dyn.Value{}
+	// runs/submit omits an empty variables map; so does the bundle.
+	if len(vars) > 0 {
+		variables := map[string]dyn.Value{}
+		for i, k := range slices.Sorted(maps.Keys(vars)) {
+			// Escape "${" so bundle variable resolution leaves the value as `air run`
+			// sends it; deploy turns "$${" back into "${".
+			variables[k] = nv(strings.ReplaceAll(vars[k], "${", "$${"), i+1)
+		}
+		spec["variables"] = nv(variables, 1)
 	}
 	return dyn.V(map[string]dyn.Value{
 		"environment_variables_key": nv(aiRuntimeEnvironmentKey, 1),
-		"spec": nv(map[string]dyn.Value{
-			"variables": nv(variables, 1),
-		}, 2),
+		"spec":                      nv(spec, 2),
 	})
 }
 
@@ -798,8 +804,19 @@ func writeBundle(ctx context.Context, cfg *runConfig, configPath, dir string, fo
 		return nil, err
 	}
 	bundlePath := filepath.Join(dir, bundleFileName)
-	if err := yamlsaver.NewSaver().SaveAsYAML(root, bundlePath, force); err != nil {
+	// Quote everything under the variables maps (bundle variables and jobs_api env
+	// vars): an unquoted "null" or "TRUE" would no longer load as the string it was.
+	saver := yamlsaver.NewSaverWithStyle(map[string]yaml.Style{
+		"variables": yaml.DoubleQuotedStyle,
+	})
+	if err := saver.SaveAsYAML(root, bundlePath, force); err != nil {
 		return nil, err
+	}
+	// Under jobs_api delivery the bundle carries the env var values too.
+	if cfg.deliversEnvVariablesInline() {
+		if err := os.Chmod(bundlePath, 0o600); err != nil {
+			return nil, err
+		}
 	}
 	if err := quoteJobKey(bundlePath, bundleResourceKey(cfg.ExperimentName)); err != nil {
 		return nil, err

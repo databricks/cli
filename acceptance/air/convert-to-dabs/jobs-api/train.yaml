@@ -7,6 +7,7 @@ compute:
 env_variables:
   ENABLE_AIR_MODEL_SERVER: "true"
   FOO: bar
+  OUT_DIR: ${bundle.name}/out
 env_variables_delivery: jobs_api
 usage_policy_name: ml-team
 code_source:
