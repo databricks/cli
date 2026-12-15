@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"syscall"
 	"testing"
@@ -42,12 +41,14 @@ func TestMakeInteractive(t *testing.T) {
 	assert.Equal(t, map[string]any{"time_limit_minutes": int64(2)}, cfg.interactive.body())
 }
 
+// With no --time-limit, the server shuts down, which ends the run, after ssh connect's idle delay.
 func TestMakeInteractiveLeavesDefaultTimeLimitToServer(t *testing.T) {
 	cfg := &runConfig{}
 
 	require.NoError(t, makeInteractive(cfg, "air-ssh-1", "0.290.0", 0, time.Hour))
 
 	assert.Equal(t, map[string]any{}, cfg.interactive.body())
+	assert.Equal(t, "600", cfg.EnvVariables["DATABRICKS_AIR_SSH_SHUTDOWN_DELAY_SECONDS"])
 }
 
 func TestMakeInteractiveRejects(t *testing.T) {
@@ -350,20 +351,6 @@ func exitError(t *testing.T, code int) error {
 	return err
 }
 
-// signalError returns the error exec reports for a process a real sig killed. Unix only.
-func signalError(t *testing.T, sig syscall.Signal) error {
-	if runtime.GOOS == "windows" {
-		t.Skip("signals can't end a process on Windows")
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperExit$")
-	cmd.Env = append(os.Environ(), "AIR_SSH_TEST_SIGNAL="+strconv.Itoa(int(sig)))
-	err := cmd.Run()
-	got, ok := sshKilledBy(err)
-	require.True(t, ok, "want a process killed by a signal, got %v", err)
-	require.Equal(t, sig, got)
-	return err
-}
-
 // TestHelperExit is the process exitError and signalError run; it does nothing in a normal test
 // run.
 func TestHelperExit(t *testing.T) {
@@ -377,55 +364,6 @@ func TestHelperExit(t *testing.T) {
 		_ = p.Signal(syscall.Signal(n))
 		time.Sleep(time.Minute)
 	}
-}
-
-// ssh can die of a closed terminal's SIGHUP before this process cancels its context. That still
-// keeps the run; ssh dying of a Ctrl-C (SIGINT, a remote command with no tty) is leaving.
-func TestRunSSHSessionSSHKilledBySignal(t *testing.T) {
-	kept := sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}}
-	ended := sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}}
-	for _, tc := range []struct {
-		name string
-		sig  syscall.Signal
-		want sessionCalls
-	}{
-		{name: "hangup", sig: syscall.SIGHUP, want: kept},
-		{name: "terminate", sig: syscall.SIGTERM, want: kept},
-		{name: "kill", sig: syscall.SIGKILL, want: kept},
-		{name: "interrupt", sig: syscall.SIGINT, want: ended},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			killed := signalError(t, tc.sig)
-			var calls sessionCalls
-			// ctx is not canceled: ssh died before this process saw the signal.
-			w, tunnel := sessionFixture(t, &calls, killed, false)
-
-			err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
-
-			assert.Equal(t, killed, err)
-			assert.Equal(t, tc.want, calls)
-		})
-	}
-}
-
-// A run that couldn't be canceled stays up, so it keeps its scope and local files.
-func TestRunSSHSessionFailedCancelKeepsTheScope(t *testing.T) {
-	server := testserver.New(t)
-	t.Cleanup(server.Close)
-	server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(testserver.Request) any {
-		return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "unavailable"}}
-	})
-	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
-		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}
-	})
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
-	require.NoError(t, err)
-	var calls sessionCalls
-	_, tunnel := sessionFixture(t, &calls, nil, false)
-
-	require.NoError(t, runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil)))
-
-	assert.Equal(t, sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}}, calls)
 }
 
 func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
@@ -442,34 +380,24 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 		want         sessionCalls
 	}{
 		{
-			// The user left a terminal session with no time limit of their own: nothing else will
-			// use the run.
-			name:       "user left the session",
-			connectErr: sessionEnded,
-			wantErr:    sessionEnded,
-			want:       sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
-		},
-		{
-			name: "user left cleanly",
-			want: sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}},
-		},
-		{
-			// --time-limit keeps the run, for the work the user left in it.
-			name:       "user left a session with a time limit",
-			server:     SSHServer{TimeLimitSet: true},
+			// As with ssh connect, leaving cancels nothing: the server's idle shutdown or the
+			// time limit ends the run, and the user can connect again until then.
+			name:       "session ran",
 			connectErr: sessionEnded,
 			wantErr:    sessionEnded,
 			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
 		},
 		{
-			// A dropped connection keeps the run, whose work may still be there.
+			name: "session ran cleanly",
+			want: sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
+		},
+		{
 			name:       "connection dropped",
 			connectErr: dropped,
 			wantErr:    dropped,
 			want:       sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
 		},
 		{
-			// An IDE reconnects through its own ProxyCommand, so its run stays.
 			name:   "IDE session",
 			server: SSHServer{IDE: "vscode"},
 			want:   sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}},
@@ -550,39 +478,6 @@ func TestRunSSHSessionDisabledWorkspaceCreatesNothing(t *testing.T) {
 	assert.Equal(t, sessionCalls{}, calls)
 }
 
-// Closing the terminal (SIGHUP) or a kill (SIGTERM) ends ssh with a signal, not 255, but the user
-// didn't choose to leave: the run's work may still be there, so it stays. A Ctrl-C that reaches
-// the CLI, as with a remote command and no tty, is the user leaving.
-func TestRunSSHSessionSignalAfterConnecting(t *testing.T) {
-	kept := sessionCalls{submitted: []string{"42"}, recorded: []string{"scope-1=42"}}
-	ended := sessionCalls{submitted: []string{"42"}, canceled: []string{"42"}, deleted: []string{"scope-1"}, deletedLocal: []string{"air-ssh-1"}, recorded: []string{"scope-1=42"}}
-	for _, tc := range []struct {
-		name string
-		sig  os.Signal
-		want sessionCalls
-	}{
-		{name: "closed terminal", sig: syscall.SIGHUP, want: kept},
-		{name: "killed", sig: syscall.SIGTERM, want: kept},
-		{name: "ctrl-c", sig: os.Interrupt, want: ended},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var calls sessionCalls
-			ctx, cancel := context.WithCancelCause(cmdio.MockDiscard(t.Context()))
-			w, tunnel := sessionFixture(t, &calls, nil, false)
-			killed := exitError(t, 1)
-			tunnel.Connect = func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
-				cancel(signalCause{tc.sig})
-				return killed
-			}
-
-			err := runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
-
-			assert.Equal(t, killed, err)
-			assert.Equal(t, tc.want, calls)
-		})
-	}
-}
-
 func TestRunSSHSessionInterrupted(t *testing.T) {
 	t.Run("after prepare", func(t *testing.T) {
 		var calls sessionCalls
@@ -612,6 +507,29 @@ func TestRunSSHSessionInterrupted(t *testing.T) {
 
 		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 		assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
+	})
+	t.Run("after submit, and the cancel fails", func(t *testing.T) {
+		// The run stays up, so it keeps its scope, and the scope records the run for the cleanup.
+		server := testserver.New(t)
+		t.Cleanup(server.Close)
+		server.Handle("POST", "/api/2.2/jobs/runs/cancel", func(testserver.Request) any {
+			return testserver.Response{StatusCode: 403, Body: map[string]string{"error_code": "PERMISSION_DENIED", "message": "denied"}}
+		})
+		w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
+		require.NoError(t, err)
+		var calls sessionCalls
+		ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
+		_, tunnel := sessionFixture(t, &calls, nil, false)
+		sub := submitting(&calls, nil)
+		sub.submit = func(context.Context) (int64, string, error) {
+			cancel()
+			return 42, "", nil
+		}
+
+		err = runSSHSession(ctx, w, tunnel, SSHServer{Session: "air-ssh-1"}, sub)
+
+		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+		assert.Equal(t, sessionCalls{recorded: []string{"scope-1=42"}}, calls)
 	})
 }
 

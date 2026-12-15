@@ -48,14 +48,23 @@ func validateRunConfig(cfg *runConfig, sshSession bool) error {
 // The `_bases_` composition feature is not yet supported and is rejected as an
 // unknown field.
 func loadRunConfig(path string) (*runConfig, error) {
-	document, raw, err := readRunConfigDocument(path)
+	document, raw, err := readNonEmptyRunConfig(path)
 	if err != nil {
 		return nil, err
 	}
-	if len(document.Content) == 0 {
-		return nil, fmt.Errorf("config %s is empty", path)
-	}
 	return finishRunConfigLoad(path, document, raw, false)
+}
+
+// readNonEmptyRunConfig reads a run YAML config file and rejects an empty one.
+func readNonEmptyRunConfig(path string) (*yaml.Node, []byte, error) {
+	document, raw, err := readRunConfigDocument(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(document.Content) == 0 {
+		return nil, nil, fmt.Errorf("config %s is empty", path)
+	}
+	return document, raw, nil
 }
 
 // loadRunConfigWithOverrides decodes a run YAML config, applies any --override
@@ -77,10 +86,7 @@ func loadRunConfigFor(ctx context.Context, path string, overrides []string, sshS
 	var validationYAML []byte
 	var err error
 	if len(overrides) == 0 {
-		document, validationYAML, err = readRunConfigDocument(path)
-		if err == nil && len(document.Content) == 0 {
-			err = fmt.Errorf("config %s is empty", path)
-		}
+		document, validationYAML, err = readNonEmptyRunConfig(path)
 	} else {
 		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, configSchema())
 	}

@@ -22,6 +22,10 @@ import (
 
 const scopeCleanupTimeout = 30 * time.Second
 
+// DefaultShutdownDelay is how long `ssh connect`'s server waits after its last client disconnects
+// before it shuts down. An `air ssh` session with no time limit of its own asks for the same.
+const DefaultShutdownDelay = defaultShutdownDelay
+
 // AttachOptions is a connection to an SSH server the caller starts.
 type AttachOptions struct {
 	// Must be new: the first server found under the name is used.

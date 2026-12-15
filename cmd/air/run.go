@@ -445,38 +445,22 @@ func printPostSubmitGuidance(out io.Writer, profile, runID string) {
 // and dropped, leaving no way to abort a hung teardown. Calling signal.Stop
 // before cancel restores SIG_DFL first, so the cancellation is only observable
 // once a second signal is guaranteed to terminate the process.
-//
-// The context's cause names the signal; see interruptSignal.
 func notifyInterrupt(parent context.Context, extra ...os.Signal) (context.Context, context.CancelFunc) {
-	ctx, cancelCause := context.WithCancelCause(parent)
-	cancel := func() { cancelCause(nil) }
+	ctx, cancel := context.WithCancel(parent)
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, append([]os.Signal{os.Interrupt}, extra...)...)
 	go func() {
 		// Selecting on ctx.Done() too lets the goroutine exit on the normal (no
 		// signal) path rather than parking on sigCh for the life of the process.
 		select {
-		case sig := <-sigCh:
+		case <-sigCh:
 			signal.Stop(sigCh)
-			cancelCause(signalCause{sig})
+			cancel()
 		case <-ctx.Done():
 			signal.Stop(sigCh)
 		}
 	}()
 	return ctx, cancel
-}
-
-// signalCause is the cause notifyInterrupt cancels its context with.
-type signalCause struct{ sig os.Signal }
-
-func (c signalCause) Error() string { return "interrupted by " + c.sig.String() }
-
-// interruptSignal returns the signal that canceled a notifyInterrupt context, or nil.
-func interruptSignal(ctx context.Context) os.Signal {
-	if c, ok := errors.AsType[signalCause](context.Cause(ctx)); ok {
-		return c.sig
-	}
-	return nil
 }
 
 func handleWatchResult(out io.Writer, profile, runID string, err error) error {
