@@ -388,7 +388,7 @@ func installStateSaved(globalDir string) bool {
 // install saved, before it runs an agent CLI or when it did not finish, so
 // that a later run can tell it from install state that anything else wrote.
 // Without the digest, a later run updates that state instead of finishing the
-// install.
+// install. It saves the digest also after Ctrl+C canceled ctx.
 func saveInstallStateDigest(ctx context.Context, globalDir string) {
 	existing, err := LoadState(globalDir)
 	if err == nil && existing == nil {
@@ -399,7 +399,7 @@ func saveInstallStateDigest(ctx context.Context, globalDir string) {
 		digest, err = installStateDigest(existing)
 	}
 	if err == nil {
-		err = consent.UpdateState(ctx, func(s *consent.State) {
+		err = consent.UpdateState(context.WithoutCancel(ctx), func(s *consent.State) {
 			s.InstallStateDigest = digest
 		})
 	}

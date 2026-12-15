@@ -38,7 +38,13 @@ func main() {
 			if aitools.IsAutoUpdateExempt(c) {
 				return nil
 			}
-			return installer.AutoUpdater{}.Run(ctx)
+			// Ctrl+C, a request to terminate or the terminal closing stops the
+			// run where it is, and the root command then ends the CLI by the
+			// signal, once it uploaded the telemetry. Non-signal failures are
+			// logged at debug level and reported to telemetry by Run.
+			sigCtx, stop := process.NotifyInterrupt(ctx, process.InterruptSignals()...)
+			_ = installer.AutoUpdater{}.Run(sigCtx)
+			return stop()
 		}),
 		root.WithAfterLogin(aitools.AskAtLogin),
 	).Execute(ctx, os.Args[1:])

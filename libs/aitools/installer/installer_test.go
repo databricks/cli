@@ -2485,9 +2485,9 @@ func TestInstallAfterAppsInitYesRecordsTheInstall(t *testing.T) {
 		lookups++
 		return false, nil
 	}}
-	assert.Nil(t, u.Run(execution))
+	assert.NoError(t, u.Run(execution))
 	assert.Equal(t, 0, lookups, "the run after apps init looked the gate up")
-	assert.Nil(t, u.Run(WithInstallRecord(ctx)))
+	assert.NoError(t, u.Run(WithInstallRecord(ctx)))
 	assert.Equal(t, 1, lookups, "the run after the next command did not look the gate up")
 }
 
