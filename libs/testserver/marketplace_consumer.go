@@ -163,7 +163,8 @@ func MarketplaceProvidersGet(id string) Response {
 }
 
 // MarketplaceProvidersBatchGet returns the providers that the ids query parameters name, in
-// their order, and leaves out an ID that names no provider.
+// their order, and leaves out an ID that names no provider. `consumer-providers batch-get`
+// has no flag for ids yet, so only a raw request, such as `databricks api get`, sends them.
 func MarketplaceProvidersBatchGet(req Request) Response {
 	var response marketplace.BatchGetProvidersResponse
 	for _, id := range req.URL.Query()["ids"] {
