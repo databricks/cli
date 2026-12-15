@@ -272,6 +272,24 @@ func TestServeWithoutWatchReturnsWhileTheEndpointUpdates(t *testing.T) {
 	assert.Contains(t, buf.String(), " --model-version 4 --watch\n")
 }
 
+func TestServeTimesOutWhileTheEndpointUpdates(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true", "timeout", "1s")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ")
+	// The timeout that ran out isn't repeated: it would run out again.
+	assert.Contains(t, got.Error.Message, " --model-version 4 --watch --timeout 1h0m0s -o json")
+	assert.Equal(t, []string{"create"}, endpoints.writes)
+}
+
 func TestServeADedicatedCheckpoint(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
@@ -515,15 +533,15 @@ func TestServeResumeCommand(t *testing.T) {
 	opts := serveOptions{file: "my serve.yaml", overrides: []string{"compute.gpu.max_replicas=4"}, endpoint: "other"}
 	assert.Equal(t,
 		"databricks air serve -f "+shellquote.BashArg(filepath.ToSlash(abs))+" --override 'compute.gpu.max_replicas=4' --endpoint-name other --model-version 4 --watch -p dev",
-		serveResumeCommand("dev", opts, "4", false))
+		serveResumeCommand("dev", opts, "4", false, nil))
 
 	assert.Equal(t,
 		"databricks air serve --uc-model a.b.c --endpoint-name ep --model-version 2 --watch",
-		serveResumeCommand("", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: defaultServeTimeout}, "2", false))
+		serveResumeCommand("", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: defaultServeTimeout}, "2", false, nil))
 
 	assert.Equal(t,
 		"databricks air serve --uc-model a.b.c --endpoint-name ep --model-version 2 --watch --timeout 3h0m0s -o json -p dev",
-		serveResumeCommand("dev", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: 3 * time.Hour}, "2", true))
+		serveResumeCommand("dev", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: 3 * time.Hour}, "2", true, nil))
 }
 
 func TestServeHelpSaysAnUpdateReplacesTheConfiguration(t *testing.T) {
