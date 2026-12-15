@@ -43,6 +43,9 @@ func DownloadEngineEnabled(ctx context.Context) bool {
 // file.
 const newFilePerm fs.FileMode = 0o644
 
+// linkFile is os.Link, replaced in tests by a filesystem without hard links.
+var linkFile = os.Link
+
 // LocalPath returns the path on the local filesystem of the file at name.
 func (w *LocalClient) LocalPath(name string) (string, error) {
 	return w.root.Join(name)
@@ -144,7 +147,7 @@ func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, mo
 	case err == nil:
 		err = w.downloadOver(ctx, absPath, localPath)
 	case errors.Is(err, fs.ErrNotExist):
-		err = w.downloadToNew(ctx, absPath, localPath)
+		err = w.downloadToNew(ctx, absPath, localPath, slices.Contains(mode, OverwriteIfExists))
 	}
 	if err != nil {
 		return w.readError(ctx, name, absPath, err)
@@ -154,8 +157,11 @@ func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, mo
 
 // downloadToNew downloads absPath to a temp file and links it at localPath,
 // which fails if a file appeared there meanwhile, as an O_EXCL open would.
-// Where hard links aren't supported, the temp file is renamed instead.
-func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath string) error {
+// Where hard links aren't supported, the temp file is renamed instead: with
+// overwrite, over whatever is at localPath; without it, over a file claimed at
+// localPath with O_EXCL first, so that a file that appeared meanwhile isn't
+// replaced.
+func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath string, overwrite bool) error {
 	temp, err := createDownloadTemp(localPath, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return noSuchDirectoryError{path: localPath}
@@ -167,14 +173,38 @@ func (w *FilesClient) downloadToNew(ctx context.Context, absPath, localPath stri
 	if err := w.downloadToTemp(ctx, absPath, temp); err != nil {
 		return err
 	}
-	err = os.Link(temp, localPath)
+	err = linkFile(temp, localPath)
+	if errors.Is(err, fs.ErrExist) {
+		return fileAlreadyExistsError{path: localPath}
+	}
+	if err == nil {
+		return nil
+	}
+	if overwrite {
+		return os.Rename(temp, localPath)
+	}
+	if err := claimNewFile(localPath); err != nil {
+		return err
+	}
+	if err := os.Rename(temp, localPath); err != nil {
+		// Leave localPath missing, as it was.
+		_ = os.Remove(localPath)
+		return err
+	}
+	return nil
+}
+
+// claimNewFile creates an empty file at localPath, failing as LocalClient.Write
+// does if one is there.
+func claimNewFile(localPath string) error {
+	f, err := os.OpenFile(localPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, newFilePerm)
 	if errors.Is(err, fs.ErrExist) {
 		return fileAlreadyExistsError{path: localPath}
 	}
 	if err != nil {
-		return os.Rename(temp, localPath)
+		return err
 	}
-	return nil
+	return f.Close()
 }
 
 // downloadOver downloads absPath over the existing file at localPath: to a

@@ -170,6 +170,79 @@ func TestFilesClientDownloadToKeepsFileCreatedMeanwhile(t *testing.T) {
 	assert.Len(t, entries, 1, "no temp file is left behind")
 }
 
+// withoutHardLinks makes linkFile fail as on a filesystem without hard links,
+// such as FAT or some network mounts.
+func withoutHardLinks(t *testing.T) {
+	t.Cleanup(func() { linkFile = os.Link })
+	linkFile = func(oldname, newname string) error {
+		return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: errors.ErrUnsupported}
+	}
+}
+
+func TestFilesClientDownloadToNewFileWithoutHardLinks(t *testing.T) {
+	withoutHardLinks(t)
+	f, _ := newDownloadFiler(t)
+	require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+	dir := t.TempDir()
+	local := filepath.Join(dir, "hello")
+
+	require.NoError(t, f.DownloadTo(t.Context(), "hello", local))
+	data, err := os.ReadFile(local)
+	require.NoError(t, err)
+	assert.Equal(t, "abc", string(data))
+	info, err := os.Stat(local)
+	require.NoError(t, err)
+	assert.Equal(t, newFileMode(t), info.Mode().Perm())
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "no temp file is left behind")
+}
+
+// Without hard links, the temp file is renamed into place, which replaces a
+// file another process created meanwhile only with OverwriteIfExists.
+func TestFilesClientDownloadToWithoutHardLinksKeepsFileCreatedMeanwhile(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode []WriteMode
+		want string
+	}{
+		{
+			name: "without OverwriteIfExists",
+			want: "theirs",
+		},
+		{
+			name: "with OverwriteIfExists",
+			mode: []WriteMode{OverwriteIfExists},
+			want: "abc",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withoutHardLinks(t)
+			dir := t.TempDir()
+			local := filepath.Join(dir, "hello")
+			f, _ := newDownloadFiler(t)
+			require.NoError(t, f.Write(t.Context(), "hello", strings.NewReader("abc")))
+			interceptPresignedGETs(f, func(*http.Request) *http.Response {
+				_ = os.WriteFile(local, []byte("theirs"), 0o644)
+				return nil
+			})
+
+			err := f.DownloadTo(t.Context(), "hello", local, tc.mode...)
+			if tc.mode == nil {
+				assert.ErrorIs(t, err, fs.ErrExist)
+			} else {
+				require.NoError(t, err)
+			}
+			data, err := os.ReadFile(local)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(data))
+			entries, err := os.ReadDir(dir)
+			require.NoError(t, err)
+			assert.Len(t, entries, 1, "no temp file is left behind")
+		})
+	}
+}
+
 // The temp file is created with the mode the downloaded file gets, so it is
 // never more permissive than that, and the umask doesn't narrow it.
 func TestCreateDownloadTempMode(t *testing.T) {
