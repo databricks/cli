@@ -1,7 +1,10 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 # Create ordinary file state, then force the next command to pull it from the workspace.
-$CLI bundle deploy &> LOG.setup
+# History is off explicitly: on a workspace enrolled in deployment history, an unset variable
+# records, stamping deployment.deployment_id on the job, which the history-off deploy below
+# would then clear as an update.
+DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false $CLI bundle deploy &> LOG.setup
 read_id.py one > /dev/null
 rm -rf .databricks
 
