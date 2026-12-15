@@ -1,0 +1,3 @@
+# The standard listing that the marketplace of every workspace lists, which shares two tables
+# (libs/testserver/marketplace_consumer.go).
+TAXI_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01

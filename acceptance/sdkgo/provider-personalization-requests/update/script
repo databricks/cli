@@ -1,10 +1,10 @@
-$CLI consumer-personalization-requests create weather-listing --first-name Ada --last-name Lovelace --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}' > LOG.request
+$CLI consumer-personalization-requests create $FORECAST_LISTING_ID --first-name Ada --last-name Lovelace --json '{"intended_use": "Forecasting", "accepted_consumer_terms": {"version": "1"}}' > LOG.request
 ID=$(jq -r .id LOG.request)
 rm -f "$OUT_REQUESTS"
 
 # With --json, the status goes in the JSON, since the share has no flag.
-trace $CLI provider-personalization-requests update weather-listing $ID --reason "Shared the full data set" --json '{"status": "FULFILLED", "share": {"name": "weather_share", "type": "FULL"}}'
-trace $CLI provider-personalization-requests update weather-listing $ID DENIED --reason "Contract ended"
+trace $CLI provider-personalization-requests update $FORECAST_LISTING_ID $ID --reason "Shared the full data set" --json '{"status": "FULFILLED", "share": {"name": "forecast_share", "type": "FULL"}}'
+trace $CLI provider-personalization-requests update $FORECAST_LISTING_ID $ID DENIED --reason "Contract ended"
 
 title "Recorded requests"
 trace print_requests.py --get //marketplace-provider
