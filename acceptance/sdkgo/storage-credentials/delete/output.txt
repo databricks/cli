@@ -1,0 +1,13 @@
+
+>>> [CLI] storage-credentials delete mycred --force
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/storage-credentials
+{
+  "method": "DELETE",
+  "path": "/api/2.1/unity-catalog/storage-credentials/mycred",
+  "q": {
+    "force": "true"
+  }
+}

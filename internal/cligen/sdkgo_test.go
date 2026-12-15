@@ -328,6 +328,22 @@ func TestPlanBindsEachInput(t *testing.T) {
 	assert.Nil(t, plan.Prompt)
 }
 
+// addScore gives createWidget a float field, score, that sdk-go holds in an optional
+// float32, as it holds score_threshold of ai-search query-index.
+func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["score"] = &sdkgo.Field{
+		Go:      "Score",
+		Pointer: true,
+		Type:    sdkgo.JSONTypeNumber,
+		Float32: true,
+	}
+	p.classic["compute.CreateWidget"].Fields["score"] = &clijson.SchemaFieldJSON{}
+	score := &FieldJSON{Name: "score", Entity: &EntityJSON{IsFloat64: true}}
+	m.AllFields = append(m.AllFields, score)
+	return score
+}
+
 func TestPlanSetsAnInt64FieldFromAnInt(t *testing.T) {
 	p := testPlanner()
 	size := int64Size(p)
@@ -653,10 +669,9 @@ func TestPlanReasons(t *testing.T) {
 			classic: "no sdk-go method for POST /api/2.0/gadgets/{}",
 		},
 		{
-			name:   "a waiter",
-			change: func(_ *modularPlanner, m *MethodJSON) { m.Wait = &WaitJSON{} },
-			classic: "the command waits for a state, " +
-				"which the modular path doesn't do yet",
+			name:    "a wait that sdk-go's method doesn't have",
+			change:  func(_ *modularPlanner, m *MethodJSON) { m.Wait = &WaitJSON{} },
+			classic: "the command waits for a state, which sdk-go's method doesn't",
 		},
 		{
 			name: "a request field that sdk-go lacks",
@@ -760,6 +775,33 @@ func TestPlanReasons(t *testing.T) {
 				"in the classic SDK and int in sdk-go",
 		},
 		{
+			name: "a float flag that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m)
+			},
+			classic: "request field score is a float32 in sdk-go, which rounds or refuses " +
+				"some values that the classic float64 keeps, such as 0.30000001 and 1e39",
+		},
+		{
+			name: "a float positional argument that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				score := addScore(p, m)
+				score.Required = true
+				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, score)
+			},
+			classic: "positional argument score: request field score is a float32 in " +
+				"sdk-go, which rounds or refuses some values that the classic float64 " +
+				"keeps, such as 0.30000001 and 1e39",
+		},
+		{
+			name: "an integer flag that sdk-go holds in a float32",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m).Entity = &EntityJSON{IsInt: true}
+			},
+			classic: "request field score has type int in the classic SDK " +
+				"and float32 in sdk-go",
+		},
+		{
 			name: "a flag on a member of a oneof",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
@@ -789,13 +831,22 @@ func TestPlanReasons(t *testing.T) {
 			classic: "path parameter id is id_arg in sdk-go",
 		},
 		{
-			name: "an enum that sdk-go holds as a string",
+			name: "a flag's enum that sdk-go holds as a string",
 			change: func(p *modularPlanner, _ *MethodJSON) {
 				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 				fields["kind"].Enum = ""
 			},
-			classic: "request field kind is an enum in the classic SDK " +
+			classic: "request field kind has type enum in the classic SDK " +
 				"and string in sdk-go",
+		},
+		{
+			name: "an enum that sdk-go holds as a number",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["kind"] = &sdkgo.Field{Go: "Kind", Type: sdkgo.JSONTypeInteger}
+			},
+			classic: "request field kind is an enum in the classic SDK " +
+				"and int in sdk-go",
 		},
 		{
 			name: "a message that sdk-go holds as a string",
@@ -843,6 +894,22 @@ func TestPlanReasons(t *testing.T) {
 			assert.Equal(t, tc.classic, reason)
 		})
 	}
+}
+
+// A classic enum and a string of sdk-go carry the same JSON, in --json and in the output.
+func TestPlanTakesAClassicEnumThatSdkGoHoldsAsAString(t *testing.T) {
+	p := testPlanner()
+	p.classic["compute.Shape"] = &clijson.SchemaJSON{Enum: []string{"ROUND"}}
+	p.classic["compute.Part"].Fields["shape"] = &clijson.SchemaFieldJSON{Ref: "compute.Shape"}
+	p.climod.Schemas["widgets/v1.Part"].Fields["shape"] = str("Shape")
+	p.classic["compute.Widget"].Fields["shape"] = &clijson.SchemaFieldJSON{Ref: "compute.Shape"}
+	p.climod.Schemas["widgets/v1.Widget"].Fields["shape"] = str("Shape")
+
+	_, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	assert.Empty(t, reason)
+	get := getWidget()
+	_, reason = p.plan(testService(listWidgets(), get), get)
+	assert.Empty(t, reason)
 }
 
 func TestCoverageLines(t *testing.T) {
@@ -924,4 +991,105 @@ func TestPlanChecksThePromptsListMethod(t *testing.T) {
 	_, reason := p.plan(testService(listWidgets(), get), get)
 	assert.Equal(t, classicOnly("the WidgetNameToIdMap prompt's list method: "+
 		"sdk-go's widgets/v1.ListWidgetsResponse has no JSON methods"), reason)
+}
+
+// startWidget makes createWidget start a long-running operation that returns the widget
+// once it completes, on both SDKs, as postgres create-project does.
+func startWidget(p *modularPlanner, m *MethodJSON) {
+	m.Response = &EntityJSON{PascalName: "Operation"}
+	m.LongRunningOperation = &LROJSON{ResponseType: &EntityRef{}}
+	cm := p.climod.Methods["widgets/v1.CreateWidget"]
+	cm.Response = "widgets/v1.Operation"
+	cm.LongRunningOperation = &climodOperation{Result: "widgets/v1.Widget"}
+}
+
+func TestPlanReasonsOfALongRunningOperation(t *testing.T) {
+	const noWait = classicOnly("sdk-go exports no operation for --no-wait to print")
+	testCases := []struct {
+		name    string
+		change  func(*modularPlanner, *MethodJSON)
+		classic classicOnly
+	}{
+		{
+			name:    "an operation that returns a message",
+			change:  func(*modularPlanner, *MethodJSON) {},
+			classic: noWait,
+		},
+		{
+			name: "an operation that returns nothing",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				m.LongRunningOperation.ResponseType.IsEmptyResponse = true
+				p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation.Result = ""
+			},
+			classic: noWait,
+		},
+		{
+			name: "an operation that only the classic SDK waits for",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation = nil
+			},
+			classic: "the classic SDK waits for a long-running operation, " +
+				"which sdk-go's method doesn't start",
+		},
+		{
+			name: "an operation that only sdk-go starts",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.LongRunningOperation = nil
+			},
+			classic: "sdk-go's method starts a long-running operation, " +
+				"which the classic SDK doesn't wait for",
+		},
+		{
+			name: "an operation that returns nothing only in the classic SDK",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.LongRunningOperation.ResponseType.IsEmptyResponse = true
+			},
+			classic: "the operation returns nothing in the classic SDK " +
+				"and widgets/v1.Widget in sdk-go",
+		},
+		{
+			name: "an operation that returns nothing only in sdk-go",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation.Result = ""
+			},
+			classic: "the operation returns a message in the classic SDK and nothing in sdk-go",
+		},
+		{
+			name: "a result field that sdk-go lacks",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.classic["compute.Widget"].Fields["state"] = &clijson.SchemaFieldJSON{}
+			},
+			classic: "result field state isn't in sdk-go's widgets/v1.Widget",
+		},
+		{
+			name: "a result without a classic message of its name",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Schemas["widgets/v1.Gadget"] = p.climod.Schemas["widgets/v1.Widget"]
+				p.climod.Methods["widgets/v1.CreateWidget"].LongRunningOperation.Result = "widgets/v1.Gadget"
+			},
+			classic: "cli.json has no schema compute.Gadget for the result",
+		},
+		{
+			// A command's inputs are planned before its operation, so the next reason
+			// that holds it back is theirs.
+			name: "a flag of another Go type",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["size"].Type = sdkgo.JSONTypeNumber
+			},
+			classic: "request field size has type int in the classic SDK " +
+				"and float64 in sdk-go",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidgetWithoutTimestamp()
+			startWidget(p, m)
+			tc.change(p, m)
+			plan, reason := p.plan(testService(), m)
+			assert.Nil(t, plan)
+			assert.Equal(t, tc.classic, reason)
+		})
+	}
 }
