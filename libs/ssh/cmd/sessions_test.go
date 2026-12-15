@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -48,7 +50,8 @@ func TestCleanupEndedSessions(t *testing.T) {
 	otherFiles := writeSessionFiles(t, home, "my-cluster")
 
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: user}, nil)
+	// Once for the scopes, once for the ended session's workspace folder.
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: user}, nil).Twice()
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().ListScopesAll(mock.Anything).Return([]workspace.SecretScope{
 		{Name: user + "-air-ssh-ended-ssh-tunnel-keys"},
@@ -76,6 +79,11 @@ func TestCleanupEndedSessions(t *testing.T) {
 	}
 	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-ended-ssh-tunnel-keys", Key: "run-id"}).Return(runID("1"), nil)
 	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-live-ssh-tunnel-keys", Key: "run-id"}).Return(runID("2"), nil)
+	// The ended session recorded the CLI version whose workspace folder its server wrote; the
+	// abandoned one recorded nothing.
+	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-ended-ssh-tunnel-keys", Key: "cli-version"}).Return(&workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte("0.300.0"))}, nil)
+	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-abandoned-ssh-tunnel-keys", Key: "cli-version"}).Return(nil, databricks.ErrResourceDoesNotExist)
+	m.GetMockWorkspaceAPI().EXPECT().Delete(mock.Anything, workspace.Delete{Path: "/Workspace/Users/" + user + "/.databricks/ssh-tunnel/0.300.0/air-ssh-ended", Recursive: true}).Return(nil)
 	// Only the ended and the abandoned sessions' scopes are deleted.
 	secrets.EXPECT().DeleteScope(mock.Anything, workspace.DeleteScope{Scope: user + "-air-ssh-ended-ssh-tunnel-keys"}).Return(nil)
 	secrets.EXPECT().DeleteScope(mock.Anything, workspace.DeleteScope{Scope: user + "-air-ssh-abandoned-ssh-tunnel-keys"}).Return(nil)
@@ -92,7 +100,10 @@ func TestCleanupEndedSessions(t *testing.T) {
 
 func TestRecordSessionRun(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockSecretsAPI().EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "run-id", StringValue: "42"}).Return(nil)
+	secrets := m.GetMockSecretsAPI()
+	version := secrets.EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "cli-version", StringValue: build.GetInfo().Version}).Return(nil).Call
+	// The run ID goes last, so a scope the cleanup can delete has everything recorded.
+	secrets.EXPECT().PutSecret(mock.Anything, workspace.PutSecret{Scope: "s", Key: "run-id", StringValue: "42"}).Return(nil).NotBefore(version)
 
 	require.NoError(t, RecordSessionRun(t.Context(), m.WorkspaceClient, "s", 42))
 }

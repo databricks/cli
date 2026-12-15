@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -154,7 +153,7 @@ func TestCancelSessionRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	cancel()
 
-	cancelSessionRun(ctx, w, 42, "which no session connected to")
+	cancelSessionRun(ctx, w, 42, "which no session connected to", false)
 
 	assert.Equal(t, int64(42), canceled)
 }
@@ -666,10 +665,4 @@ func TestSSHSubmitErrorExplainsInteractiveSessionsOff(t *testing.T) {
 		assert.Same(t, plain, sshSubmitError(plain))
 		assert.NoError(t, sshSubmitError(nil))
 	})
-}
-
-func TestPreflightValidateReturnsTheServersFieldErrors(t *testing.T) {
-	srv := validateServer(t, http.StatusOK, `{"errors":[{"path":"interactive","message":"Interactive sessions are not enabled for this workspace.","code":"UNSUPPORTED"}]}`, nil)
-	_, err := preflightValidate(t.Context(), validationTestWorkspaceClient(t, srv.URL), baseRunConfig(), "/Workspace/Users/me/cmd.sh", nil, "token")
-	assert.EqualError(t, sshSubmitError(err), sshNotEnabledMessage)
 }

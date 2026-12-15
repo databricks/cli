@@ -8,7 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/ssh/internal/vscode"
+	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/databricks-sdk-go"
@@ -16,16 +19,25 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 )
 
-// sessionRunIDKey is the secret, in a session's scope, that names the run serving the session.
-const sessionRunIDKey = "run-id"
+// The secrets, in a session's scope, that name the run serving the session and the CLI version its
+// server runs, which names the session's workspace folder.
+const (
+	sessionRunIDKey      = "run-id"
+	sessionCLIVersionKey = "cli-version"
+)
 
 const sessionCleanupTimeout = 30 * time.Second
 
 // RecordSessionRun stores the ID of the run that serves the session in the session's scope, so
-// CleanupEndedSessions can tell, from any machine, when the session is over.
+// CleanupEndedSessions can tell, from any machine, when the session is over, and the CLI version
+// its server runs, so the cleanup can find the session's workspace folder.
 //
 //deadcode:allow called by `air ssh` in cmd/air
 func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error {
+	if err := keys.PutSecret(ctx, w, scope, sessionCLIVersionKey, build.GetInfo().Version); err != nil {
+		return err
+	}
+	// Last: a scope with a run ID is one the cleanup may delete, so it holds everything recorded.
 	return keys.PutSecret(ctx, w, scope, sessionRunIDKey, strconv.FormatInt(runID, 10))
 }
 
@@ -58,16 +70,46 @@ func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, pr
 		if !ok || !sessionEnded(ctx, w, scope.Name, unrecordedAfter, ended) {
 			continue
 		}
+		// Read before the scope goes: the folder is named by the version the scope records.
+		version := recordedCLIVersion(ctx, w, scope.Name)
 		if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope.Name}); err != nil {
 			log.Debugf(ctx, "Failed to delete secret scope %s of an ended session: %v", scope.Name, err)
 			continue
 		}
+		deleteSessionWorkspaceFolder(ctx, w, version, session)
 		DeleteSessionLocalFiles(ctx, session)
 	}
 }
 
+// deleteSessionWorkspaceFolder deletes the folder the session's server writes its metadata to,
+// under the CLI version recorded in scope. Read before the scope is deleted. Best effort.
+func deleteSessionWorkspaceFolder(ctx context.Context, w *databricks.WorkspaceClient, version, session string) {
+	if version == "" {
+		return
+	}
+	dir, err := sshWorkspace.GetWorkspaceContentDir(ctx, w, version, session)
+	if err != nil {
+		log.Debugf(ctx, "Failed to find the workspace folder of session %s: %v", session, err)
+		return
+	}
+	err = w.Workspace.Delete(ctx, workspace.Delete{Path: dir, Recursive: true})
+	if err != nil && !errors.Is(err, databricks.ErrResourceDoesNotExist) {
+		log.Debugf(ctx, "Failed to delete the workspace folder %s of session %s: %v", dir, session, err)
+	}
+}
+
+// recordedCLIVersion returns the CLI version recorded in scope, or "" for a session that recorded
+// none.
+func recordedCLIVersion(ctx context.Context, w *databricks.WorkspaceClient, scope string) string {
+	value, err := keys.GetSecret(ctx, w, scope, sessionCLIVersionKey)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(value))
+}
+
 // DeleteSessionLocalFiles deletes the key pair, known_hosts file and SSH config host this machine
-// wrote for session. Best effort: a file that can't be removed is logged.
+// wrote for session, and its IDE settings. Best effort: a file that can't be removed is logged.
 //
 //deadcode:allow called by `air ssh` in cmd/air
 func DeleteSessionLocalFiles(ctx context.Context, session string) {
@@ -81,6 +123,7 @@ func DeleteSessionLocalFiles(ctx context.Context, session string) {
 			log.Debugf(ctx, "Failed to remove %s of session %s: %v", p, session, err)
 		}
 	}
+	vscode.RemoveConnectionSettings(ctx, session)
 }
 
 // sessionEnded reports whether the session of scope is over: the run it recorded has ended, or it

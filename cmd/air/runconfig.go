@@ -118,6 +118,13 @@ func (c *runConfig) validateFor(sshSession bool) error {
 	if sshSession && len(c.Containers) > 0 {
 		return errors.New("containers cannot be used with air ssh: the run starts no command, and you run commands over SSH")
 	}
+	// Before the range checks below, so an air ssh config gets the refusal rather than a range
+	// error for a field it can't use at all.
+	if sshSession {
+		if err := refuseSSHRunFields(c); err != nil {
+			return err
+		}
+	}
 	if !sshSession && c.Command == nil && len(c.Containers) == 0 {
 		return errors.New("command is required when containers is not set")
 	}

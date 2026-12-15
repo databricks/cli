@@ -1283,7 +1283,7 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 			t.Cleanup(func() { runSSHClient = orig })
 			runSSHClient = func(cmd *exec.Cmd) error {
 				gotArgs = cmd.Args
-				return nil
+				return runInPlaceOfSSH(t, cmd)
 			}
 
 			ctx := cmdio.MockDiscard(t.Context())
@@ -1310,15 +1310,33 @@ func TestSpawnSSHClientStartsShellInFolder(t *testing.T) {
 
 // A closed terminal hangs up both the CLI and ssh. When ssh then exits cleanly after the signal
 // canceled ctx, Wait reports ctx's error rather than an exit status, and the session still ran.
+// runInPlaceOfSSH runs a real process that exits 0 in place of ssh, so cmd gets a ProcessState.
+func runInPlaceOfSSH(t *testing.T, cmd *exec.Cmd) error {
+	cmd.Path = os.Args[0]
+	cmd.Args = []string{os.Args[0], "-test.run=^$"}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
+	require.NoError(t, cmd.Run())
+	return nil
+}
+
+// ssh that never started, for example not on PATH, ran no session.
+func TestSpawnSSHClientDidNotRunWhenSSHNeverStarted(t *testing.T) {
+	orig := runSSHClient
+	t.Cleanup(func() { runSSHClient = orig })
+	runSSHClient = func(*exec.Cmd) error { return &exec.Error{Name: "ssh", Err: exec.ErrNotFound} }
+	m := mocks.NewMockWorkspaceClient(t)
+
+	ran, err := spawnSSHClient(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, "spark-user", "key", "known_hosts", 2222, "cluster-123", ClientOptions{ConnectionName: "my-conn", AdditionalArgs: []string{"true"}})
+
+	require.ErrorIs(t, err, exec.ErrNotFound)
+	assert.False(t, ran)
+}
+
 func TestSpawnSSHClientRanWhenWaitReportsTheCanceledContext(t *testing.T) {
 	orig := runSSHClient
 	t.Cleanup(func() { runSSHClient = orig })
 	runSSHClient = func(cmd *exec.Cmd) error {
-		// A real process that exits 0, in place of ssh, so the command gets a ProcessState.
-		cmd.Path = os.Args[0]
-		cmd.Args = []string{os.Args[0], "-test.run=^$"}
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
-		require.NoError(t, cmd.Run())
+		require.NoError(t, runInPlaceOfSSH(t, cmd))
 		return context.Canceled
 	}
 	ctx := cmdio.MockDiscard(t.Context())

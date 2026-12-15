@@ -1326,7 +1326,7 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	// A process that ran has a ProcessState even when Wait reports ctx's error instead of the exit
 	// status, which it does when ssh exits cleanly after a signal canceled ctx (a closed terminal
 	// hangs up both). The error alone would then read as ssh never having run.
-	ran := sshCmd.ProcessState != nil || sshRan(err)
+	ran := sshCmd.ProcessState != nil
 	if tunnelOpenedFile != "" {
 		_, statErr := os.Stat(tunnelOpenedFile)
 		ran = statErr == nil
@@ -2164,14 +2164,6 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 		lastErr = context.DeadlineExceeded
 	}
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
-}
-
-// sshRan reports whether ssh ran, judged from its error alone: for a run whose ProcessState can't
-// be seen, as with a test's fake. Then its exit status is the session's, even 255: ssh also exits
-// 255 when a session that ran drops, and that run may hold the user's work.
-func sshRan(err error) bool {
-	_, exited := errors.AsType[*exec.ExitError](err)
-	return err == nil || exited
 }
 
 // notConnectedError marks a failure before the IDE launched or ssh started.

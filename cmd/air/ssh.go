@@ -285,6 +285,8 @@ A run that stays up ends at its time limit; cancel it sooner with:
 				// To stderr: stdout is the session's, so `-- cmd > file` captures the command's
 				// output alone.
 				printSubmitResult(ctx, cmd.ErrOrStderr(), strconv.FormatInt(runID, 10), dashboardURL)
+				// Said before SSH opens, so a user knows the run outlives the session.
+				fmt.Fprintln(cmd.ErrOrStderr(), reservationHint(w.Config.Profile, runID, server.TimeLimitSet))
 				grantSubmittedPermissions(ctx, w, runID, cfg.Permissions, true)
 			},
 		})
@@ -359,7 +361,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	if ctx.Err() != nil {
 		// A run that couldn't be canceled keeps its scope, so its server can still start, and the
 		// scope records the run, so a later cleanup finds it once the run ends.
-		if cancelSessionRun(ctx, w, runID, "which no session connected to") {
+		if cancelSessionRun(ctx, w, runID, "which no session connected to", server.TimeLimitSet) {
 			tunnel.DeleteScope(ctx, w, scope)
 		} else if err := recordSessionRun(ctx, w, tunnel, scope, runID); err != nil {
 			log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
@@ -370,7 +372,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	// A session the cleanup can't see would keep its scope past its run, or lose it to the age rule
 	// while it still runs, so a run that can't be recorded is stopped before anyone connects.
 	if err := recordSessionRun(ctx, w, tunnel, scope, runID); err != nil {
-		if cancelSessionRun(ctx, w, runID, "whose session could not be recorded") {
+		if cancelSessionRun(ctx, w, runID, "whose session could not be recorded", server.TimeLimitSet) {
 			tunnel.DeleteScope(ctx, w, scope)
 		}
 		return fmt.Errorf("failed to record run %d in secret scope %s: %w", runID, scope, err)
@@ -383,7 +385,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		// scope behind. A run that already ended, for example one whose server could not start,
 		// has nothing to cancel. The connect may have ended on Ctrl-C; these calls detach from
 		// ctx's cancellation.
-		if runKnownEnded(ctx, w, runID) || cancelSessionRun(ctx, w, runID, "which no session connected to") {
+		if runKnownEnded(ctx, w, runID) || cancelSessionRun(ctx, w, runID, "which no session connected to", server.TimeLimitSet) {
 			tunnel.DeleteScope(ctx, w, scope)
 			tunnel.DeleteLocal(ctx, server.Session)
 		}
@@ -411,6 +413,16 @@ func runStaysUpHint(timeLimitSet bool) string {
 	return fmt.Sprintf("The run ends once no client has been connected for %d minutes, or at its time limit.", int(sshcmd.DefaultShutdownDelay.Minutes()))
 }
 
+// reservationHint says, before a session opens, how long its run stays allocated and how to stop
+// it sooner.
+func reservationHint(profile string, runID int64, timeLimitSet bool) string {
+	stays := fmt.Sprintf("This workload stays allocated until no client has been connected for %d minutes, or until its time limit, even after you disconnect.", int(sshcmd.DefaultShutdownDelay.Minutes()))
+	if timeLimitSet {
+		stays = "This workload stays allocated until its time limit, even after you disconnect."
+	}
+	return stays + " To stop it sooner: " + airCancelCommand(profile, strconv.FormatInt(runID, 10))
+}
+
 // recordSessionRun stores runID in the session's scope for a later cleanup. It runs on its own
 // bounded context, so a Ctrl-C right after submit doesn't lose it.
 func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, scope string, runID int64) error {
@@ -432,16 +444,8 @@ func prepareSSHServer(ctx context.Context, w *databricks.WorkspaceClient, tunnel
 	return tunnel.CreateKeys(ctx, w, server)
 }
 
-// makeInteractive turns cfg into an `air ssh` run: the interactive block, the env vars that tell
-// the in-job launcher which session and CLI version to start the server with, and the no-op setup
-// command that the run's env vars and secrets are staged beside.
-func makeInteractive(cfg *runConfig, session, version string, timeLimit, startupTimeout time.Duration) error {
-	if timeLimit < 0 {
-		return fmt.Errorf("--time-limit cannot be negative, got %s", timeLimit)
-	}
-	if startupTimeout <= 0 {
-		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
-	}
+// refuseSSHRunFields refuses the run fields an air ssh session can't use.
+func refuseSSHRunFields(cfg *runConfig) error {
 	// Jobs returns the existing run for a repeated token, and that run waits under its own,
 	// older session name, so this client would never find its server.
 	if cfg.IdempotencyToken != nil {
@@ -454,6 +458,19 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	}
 	if cfg.TimeoutMinutes != nil {
 		return errors.New("timeout_minutes cannot be used with air ssh: use --time-limit")
+	}
+	return nil
+}
+
+// makeInteractive turns cfg into an `air ssh` run: the interactive block, the env vars that tell
+// the in-job launcher which session and CLI version to start the server with, and the no-op setup
+// command that the run's env vars and secrets are staged beside.
+func makeInteractive(cfg *runConfig, session, version string, timeLimit, startupTimeout time.Duration) error {
+	if timeLimit < 0 {
+		return fmt.Errorf("--time-limit cannot be negative, got %s", timeLimit)
+	}
+	if startupTimeout <= 0 {
+		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
 	}
 	for _, name := range []string{sshSessionIDEnvVar, sshCLIVersionEnvVar, sshShutdownDelayEnvVar} {
 		if _, ok := cfg.EnvVariables[name]; ok {
@@ -540,11 +557,11 @@ func runEnded(ctx context.Context, w *databricks.WorkspaceClient, runID int64) b
 // cancelSessionRun cancels a run that nothing will use and reports whether the cancel was
 // accepted. which says why, for example "which no session connected to". It is best effort, and
 // since it often follows a Ctrl-C, it detaches from ctx's cancellation and bounds itself.
-func cancelSessionRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64, which string) bool {
+func cancelSessionRun(ctx context.Context, w *databricks.WorkspaceClient, runID int64, which string, timeLimitSet bool) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
 	if err := cancelRun(ctx, w, strconv.FormatInt(runID, 10), true); err != nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, %s: %v\nIts compute stays up until its time limit. To stop it: %s", runID, which, err, airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10))))
+		cmdio.LogString(ctx, fmt.Sprintf("Failed to cancel run %d, %s: %v\n%s To stop it: %s", runID, which, err, runStaysUpHint(timeLimitSet), airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10))))
 		return false
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Requested cancellation of run %d, %s.", runID, which))

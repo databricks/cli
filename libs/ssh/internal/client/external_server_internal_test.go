@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -187,21 +185,4 @@ func TestValidateExternalServer(t *testing.T) {
 			assert.ErrorContains(t, opts.Validate(), tt.wantErr)
 		})
 	}
-}
-
-func TestSSHRan(t *testing.T) {
-	// This test binary, rerun to exit 255 as ssh does when a session that ran drops.
-	if os.Getenv("SSH_RAN_TEST_EXIT") != "" {
-		os.Exit(255)
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestSSHRan$")
-	cmd.Env = append(os.Environ(), "SSH_RAN_TEST_EXIT=1")
-	exited := cmd.Run()
-	require.Error(t, exited)
-
-	assert.True(t, sshRan(nil))
-	assert.True(t, sshRan(exited))
-	// ssh never started (not on PATH), or the ProxyCommand couldn't be built: nobody connected.
-	assert.False(t, sshRan(&exec.Error{Name: "ssh", Err: exec.ErrNotFound}))
-	assert.False(t, sshRan(errors.New("failed to generate ProxyCommand")))
 }
