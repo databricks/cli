@@ -117,26 +117,12 @@ func (s *FakeWorkspace) JobsEnforcePolicyCompliance(req Request) Response {
 // keyed as jobPolicyViolations keys a violation.
 func (s *FakeWorkspace) enforceJobPolicies(settings *jobs.JobSettings) []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange {
 	var changes []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange
-	enforce := func(prefix string, spec *compute.ClusterSpec) {
-		if spec == nil {
-			return
-		}
+	forEachJobClusterSpec(settings, func(prefix string, spec *compute.ClusterSpec) {
 		for _, change := range s.enforceClusterPolicy(spec) {
 			change.Field = prefix + change.Field
 			changes = append(changes, change)
 		}
-	}
-	for i := range settings.JobClusters {
-		cluster := &settings.JobClusters[i]
-		enforce("job_clusters["+cluster.JobClusterKey+"].new_cluster.", cluster.NewCluster)
-	}
-	for i := range settings.Tasks {
-		task := &settings.Tasks[i]
-		enforce("tasks["+task.TaskKey+"].new_cluster.", task.NewCluster)
-		if task.ForEachTask != nil {
-			enforce("tasks["+task.TaskKey+"].for_each_task.task.new_cluster.", task.ForEachTask.Task.NewCluster)
-		}
-	}
+	})
 	return changes
 }
 
@@ -149,12 +135,8 @@ func (s *FakeWorkspace) enforceJobPolicies(settings *jobs.JobSettings) []jobs.En
 // enforced: a wildcard, an array index such as init_scripts.0, or a log-delivery alias such
 // as cluster_log_conf.path.
 func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange {
-	policy, ok := s.ClusterPolicies[spec.PolicyId]
+	definition, ok := s.currentPolicyDefinition(spec)
 	if !ok {
-		return nil
-	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	if err != nil {
 		return nil
 	}
 	before := clusterSpecDocument(spec)
@@ -171,17 +153,20 @@ func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.E
 		if hadPrevious && clusterpolicy.ValueEquals(element.Value, previous) {
 			continue
 		}
-		// Unmarshal each attribute onto spec on its own, so one that spec can't take leaves
-		// the others to apply, and only the changed attributes join its ForceSendFields, as
-		// in applyClusterPolicy.
 		patch := map[string]any{}
 		setPatch(patch, keys, element.Value)
 		raw, _ := json.Marshal(patch)
-		_ = json.Unmarshal(raw, spec)
-		// An attribute that spec has no field for, such as cluster_type, isn't set.
-		if applied, ok := lookup(clusterSpecDocument(spec), keys); !ok || !clusterpolicy.ValueEquals(element.Value, applied) {
+		// Try the patch on an empty spec first: one that names no field of a cluster spec,
+		// such as cluster_type or cluster_log_conf.path, would still leave an empty object
+		// behind, such as cluster_log_conf: {}.
+		var probe compute.ClusterSpec
+		_ = json.Unmarshal(raw, &probe)
+		if applied, ok := lookup(clusterSpecDocument(&probe), keys); !ok || !clusterpolicy.ValueEquals(element.Value, applied) {
 			continue
 		}
+		// Unmarshal only the changed attribute onto spec, as applyClusterPolicy does, so the
+		// fields that spec leaves out stay out of its ForceSendFields.
+		_ = json.Unmarshal(raw, spec)
 		change := jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange{
 			Field:    path,
 			NewValue: fmt.Sprint(element.Value),
@@ -203,6 +188,17 @@ func clusterSpecDocument(spec *compute.ClusterSpec) map[string]any {
 	return doc
 }
 
+// currentPolicyDefinition returns the current definition of the policy that spec uses, and
+// false when the policy doesn't exist or its definition doesn't parse.
+func (s *FakeWorkspace) currentPolicyDefinition(spec *compute.ClusterSpec) (clusterpolicy.Definition, bool) {
+	policy, ok := s.ClusterPolicies[spec.PolicyId]
+	if !ok {
+		return nil, false
+	}
+	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
+	return definition, err == nil
+}
+
 // jobPolicyViolations checks the clusters of a job that use policyID, or any policy when
 // policyID is empty, and reports whether the job has one. Each key is the path of the
 // cluster spec in the job settings, then the attribute's path, as in the API reference's
@@ -210,8 +206,8 @@ func clusterSpecDocument(spec *compute.ClusterSpec) map[string]any {
 func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID string) (map[string]string, bool) {
 	var violations map[string]string
 	usesPolicy := false
-	check := func(prefix string, spec *compute.ClusterSpec) {
-		if spec == nil || spec.PolicyId == "" || (policyID != "" && spec.PolicyId != policyID) {
+	forEachJobClusterSpec(settings, func(prefix string, spec *compute.ClusterSpec) {
+		if spec.PolicyId == "" || (policyID != "" && spec.PolicyId != policyID) {
 			return
 		}
 		usesPolicy = true
@@ -221,34 +217,18 @@ func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID
 			}
 			violations[prefix+path] = message
 		}
-	}
-	for _, cluster := range settings.JobClusters {
-		check("job_clusters["+cluster.JobClusterKey+"].new_cluster.", cluster.NewCluster)
-	}
-	for _, task := range settings.Tasks {
-		check("tasks["+task.TaskKey+"].new_cluster.", task.NewCluster)
-		if task.ForEachTask != nil {
-			check("tasks["+task.TaskKey+"].for_each_task.task.new_cluster.", task.ForEachTask.Task.NewCluster)
-		}
-	}
+	})
 	return violations, usesPolicy
 }
 
 // clusterPolicyViolations returns the attributes of spec that applyClusterPolicy rejects
 // against the current definition of its policy, keyed by their path.
 func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[string]string {
-	policy, ok := s.ClusterPolicies[spec.PolicyId]
+	definition, ok := s.currentPolicyDefinition(spec)
 	if !ok {
 		return nil
 	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	if err != nil {
-		return nil
-	}
-	// spec was decoded from a request, so re-encoding it cannot fail.
-	raw, _ := json.Marshal(spec)
-	var doc map[string]any
-	_ = json.Unmarshal(raw, &doc)
+	doc := clusterSpecDocument(spec)
 
 	violations := fixedValueMismatches(definition, doc)
 	for _, path := range missingFixedAutoscale(definition, doc) {

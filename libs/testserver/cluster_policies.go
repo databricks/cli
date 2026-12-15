@@ -369,23 +369,32 @@ func applyPolicyDefaultValues(body []byte) bool {
 // acceptance/bundle/resources/pipelines/cluster_policy. So there is
 // deliberately no pipeline equivalent.
 func (s *FakeWorkspace) applyJobClusterPolicies(settings *jobs.JobSettings) string {
-	for i := range settings.JobClusters {
-		if msg := s.applyClusterSpecPolicy(settings.JobClusters[i].NewCluster); msg != "" {
-			return msg
+	msg := ""
+	forEachJobClusterSpec(settings, func(_ string, spec *compute.ClusterSpec) {
+		if msg == "" {
+			msg = s.applyClusterSpecPolicy(spec)
+		}
+	})
+	return msg
+}
+
+// forEachJobClusterSpec calls fn with each new cluster that settings hold, in order, and with
+// its path in the settings, such as job_clusters[main].new_cluster., which the compliance
+// routes put before the path of each of its attributes.
+func forEachJobClusterSpec(settings *jobs.JobSettings, fn func(prefix string, spec *compute.ClusterSpec)) {
+	for _, cluster := range settings.JobClusters {
+		if cluster.NewCluster != nil {
+			fn("job_clusters["+cluster.JobClusterKey+"].new_cluster.", cluster.NewCluster)
 		}
 	}
-	for i := range settings.Tasks {
-		task := &settings.Tasks[i]
-		if msg := s.applyClusterSpecPolicy(task.NewCluster); msg != "" {
-			return msg
+	for _, task := range settings.Tasks {
+		if task.NewCluster != nil {
+			fn("tasks["+task.TaskKey+"].new_cluster.", task.NewCluster)
 		}
-		if task.ForEachTask != nil {
-			if msg := s.applyClusterSpecPolicy(task.ForEachTask.Task.NewCluster); msg != "" {
-				return msg
-			}
+		if task.ForEachTask != nil && task.ForEachTask.Task.NewCluster != nil {
+			fn("tasks["+task.TaskKey+"].for_each_task.task.new_cluster.", task.ForEachTask.Task.NewCluster)
 		}
 	}
-	return ""
 }
 
 func (s *FakeWorkspace) applyClusterSpecPolicy(spec *compute.ClusterSpec) string {

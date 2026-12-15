@@ -14,7 +14,8 @@ import (
 // enforcementWorkspace holds job 1, whose job cluster and task clusters break policy p1's
 // fixed spark_version and custom tag, or leave the tag out, a fixed Spark conf whose key
 // holds dots, and fixed autoscale bounds, and whose existing cluster the API leaves alone.
-// The conf policy also fixes paths that name no key of a cluster spec, which change nothing.
+// The conf policy also fixes paths that name no key of a cluster spec, which change nothing,
+// such as a log-delivery alias for a cluster without a log conf.
 func enforcementWorkspace() *FakeWorkspace {
 	workspace := policyWorkspace()
 	workspace.ClusterPolicies["conf"] = compute.Policy{
@@ -22,6 +23,7 @@ func enforcementWorkspace() *FakeWorkspace {
 		Definition: `{
 			"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": "7"},
 			"cluster_type": {"type": "fixed", "value": "job"},
+			"cluster_log_conf.path": {"type": "fixed", "value": "dbfs:/logs"},
 			"init_scripts.0.volumes.destination": {"type": "fixed", "value": "/Volumes/a/b/c/init.sh"},
 			"spark_conf.*": {"type": "fixed", "value": "any"}
 		}`,
@@ -101,7 +103,9 @@ func TestJobsEnforcePolicyCompliance(t *testing.T) {
 			assert.Equal(t, map[string]string{"Fixed": "f"}, own.CustomTags)
 			assert.Equal(t, 2, own.NumWorkers)
 			assert.Equal(t, "abc", body.Settings.Tasks[1].ExistingClusterId)
-			assert.Equal(t, map[string]string{"spark.sql.shuffle.partitions": "7"}, body.Settings.Tasks[2].NewCluster.SparkConf)
+			conf := body.Settings.Tasks[2].NewCluster
+			assert.Equal(t, map[string]string{"spark.sql.shuffle.partitions": "7"}, conf.SparkConf)
+			assert.Nil(t, conf.ClusterLogConf)
 			sized := body.Settings.Tasks[3].NewCluster
 			require.NotNil(t, sized.Autoscale)
 			assert.Equal(t, 1, sized.Autoscale.MinWorkers)

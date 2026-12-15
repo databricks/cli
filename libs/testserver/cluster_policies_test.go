@@ -25,10 +25,17 @@ const testAutoscalePolicyDefinition = `{
 	"autoscale.min_workers": {"type": "fixed", "value": 1}
 }`
 
+// A policy path names a Spark conf key whole, though the key holds dots.
+const testSparkConfPolicyDefinition = `{
+	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": "7"},
+	"spark_version": {"type": "fixed", "value": "policy-version"}
+}`
+
 func policyWorkspace() *FakeWorkspace {
 	return &FakeWorkspace{ClusterPolicies: map[string]compute.Policy{
-		"p1":        {PolicyId: "p1", Definition: testPolicyDefinition},
-		"autoscale": {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
+		"p1":         {PolicyId: "p1", Definition: testPolicyDefinition},
+		"autoscale":  {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
+		"spark-conf": {PolicyId: "spark-conf", Definition: testSparkConfPolicyDefinition},
 	}}
 }
 
@@ -67,6 +74,13 @@ func TestApplyClusterPolicy(t *testing.T) {
 			policyID:      "p1",
 			spec:          compute.ClusterSpec{PolicyId: "p1", CustomTags: map[string]string{"Mine": "yes"}},
 			want:          `{"custom_tags":{"Fixed":"f","Mine":"yes"},"policy_id":"p1","spark_version":"policy-version"}`,
+			wantForceSend: []string{"SparkVersion"},
+		},
+		{
+			name:          "a Spark conf key that holds dots fills in next to the request's keys",
+			policyID:      "spark-conf",
+			spec:          compute.ClusterSpec{PolicyId: "spark-conf", SparkConf: map[string]string{"spark.speculation": "true"}},
+			want:          `{"policy_id":"spark-conf","spark_conf":{"spark.speculation":"true","spark.sql.shuffle.partitions":"7"},"spark_version":"policy-version"}`,
 			wantForceSend: []string{"SparkVersion"},
 		},
 		{
