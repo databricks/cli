@@ -108,6 +108,14 @@ func TestRegisterRefusesAnEmptySourceFolder(t *testing.T) {
 	assert.False(t, got.Error.Retryable)
 	assert.Equal(t, "model_source /Volumes/main/models/weights/qwen3_8b is empty: copy the checkpoint's files into it, then register", got.Error.Message)
 	assert.Empty(t, fake.requests())
+
+	// A folder the flag gave is named by the flag.
+	buf.Reset()
+	err = runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "model-source", "/Volumes/main/models/weights/other")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "--model-source /Volumes/main/models/weights/other is empty: copy the checkpoint's files into it, then register", got.Error.Message)
+	assert.Empty(t, fake.requests())
 }
 
 // A folder the caller may not list is left to the server, which reads it itself.
@@ -133,7 +141,7 @@ func TestRegisterWarnsAboutAnEmptySourceFolderWhenGivenAKey(t *testing.T) {
 	assert.Len(t, fake.requests(), 1)
 }
 
-// A folder that doesn't exist is the server's to report, in its own words.
+// A folder that doesn't exist isn't an empty one: the CLI registers anyway.
 func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)
 	fake.sourceListing = notFoundResponse
@@ -142,6 +150,7 @@ func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
 	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
 	assert.NotContains(t, buf.String(), "is empty")
 	assert.Len(t, fake.requests(), 1)
+	assert.Equal(t, 1, fake.listings())
 }
 
 // The dry run needs no workspace, so it doesn't look at the folder.

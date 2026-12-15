@@ -229,7 +229,12 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	defer stop()
 
 	if sourceIsEmpty(ctx, w, cfg.ModelSource) {
-		empty := "model_source " + cfg.ModelSource + " is empty"
+		// Named as the user wrote it: the flag when it gave the folder.
+		field := "model_source"
+		if opts.modelSource != "" {
+			field = "--" + modelSourceFlag
+		}
+		empty := field + " " + cfg.ModelSource + " is empty"
 		// A registration continued with its key may have copied its weights already,
 		// after which the folder is free to change. A new key can't be told from
 		// one that is continued, so with a key this only warns.
