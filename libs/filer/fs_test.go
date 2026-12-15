@@ -1,9 +1,13 @@
 package filer
 
 import (
+	"context"
+	"errors"
 	"io"
 	"io/fs"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/databricks/cli/libs/fakefs"
 	"github.com/stretchr/testify/assert"
@@ -80,6 +84,96 @@ func TestFsOpenFile(t *testing.T) {
 	// Close again.
 	err = fakeFile.Close()
 	assert.ErrorIs(t, err, fs.ErrClosed)
+}
+
+type trackingReadCloser struct {
+	io.Reader
+	closed int
+}
+
+func (r *trackingReadCloser) Close() error {
+	r.closed++
+	return nil
+}
+
+// trackingFiler hands out readers that record whether they were closed.
+type trackingFiler struct {
+	*FakeFiler
+	readErr error
+	readers []*trackingReadCloser
+}
+
+func (f *trackingFiler) Read(ctx context.Context, p string) (io.ReadCloser, error) {
+	if _, err := f.FakeFiler.Read(ctx, p); err != nil {
+		return nil, err
+	}
+	r := &trackingReadCloser{Reader: strings.NewReader("foo")}
+	if f.readErr != nil {
+		r.Reader = iotest.ErrReader(f.readErr)
+	}
+	f.readers = append(f.readers, r)
+	return r, nil
+}
+
+func TestFsFileCloseClosesReader(t *testing.T) {
+	filer := &trackingFiler{FakeFiler: NewFakeFiler(map[string]fakefs.FileInfo{
+		"fileA": {FakeSize: 3},
+	})}
+	file, err := NewFS(t.Context(), filer).Open("fileA")
+	require.NoError(t, err)
+
+	b, err := io.ReadAll(file)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("foo"), b)
+	require.Len(t, filer.readers, 1)
+	assert.Equal(t, 0, filer.readers[0].closed)
+
+	require.NoError(t, file.Close())
+	assert.Equal(t, 1, filer.readers[0].closed)
+
+	assert.ErrorIs(t, file.Close(), fs.ErrClosed)
+	assert.Equal(t, 1, filer.readers[0].closed)
+}
+
+func TestFsFileCloseClosesReaderAfterReadError(t *testing.T) {
+	readErr := errors.New("read failed")
+	filer := &trackingFiler{
+		FakeFiler: NewFakeFiler(map[string]fakefs.FileInfo{
+			"fileA": {FakeSize: 3},
+		}),
+		readErr: readErr,
+	}
+	file, err := NewFS(t.Context(), filer).Open("fileA")
+	require.NoError(t, err)
+
+	_, err = file.Read(make([]byte, 3))
+	assert.ErrorIs(t, err, readErr)
+	require.Len(t, filer.readers, 1)
+
+	require.NoError(t, file.Close())
+	assert.Equal(t, 1, filer.readers[0].closed)
+}
+
+func TestFsReadFileClosesReader(t *testing.T) {
+	filer := &trackingFiler{FakeFiler: NewFakeFiler(map[string]fakefs.FileInfo{
+		"fileA": {FakeSize: 3},
+	})}
+	b, err := fs.ReadFile(NewFS(t.Context(), filer), "fileA")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("foo"), b)
+	require.Len(t, filer.readers, 1)
+	assert.Equal(t, 1, filer.readers[0].closed)
+}
+
+func TestFsFileCloseWithoutReadOpensNoDownload(t *testing.T) {
+	filer := &trackingFiler{FakeFiler: NewFakeFiler(map[string]fakefs.FileInfo{
+		"fileA": {FakeSize: 3},
+	})}
+	file, err := NewFS(t.Context(), filer).Open("fileA")
+	require.NoError(t, err)
+
+	_ = file.Close()
+	assert.Empty(t, filer.readers)
 }
 
 func TestFsOpenDir(t *testing.T) {

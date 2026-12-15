@@ -19,7 +19,7 @@
               }
             }
           ],
-          "name": "nyc taxi loader",
+          "name": "nyc taxi loader t_user_name",
           "run_as": {
             "user_name": "[USERNAME]"
           }
