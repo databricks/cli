@@ -358,17 +358,61 @@ func TestDownloadRetrier(t *testing.T) {
 		err     error
 		retries int
 	}{
-		{name: "500, as reads before the engine", err: serverError(http.StatusInternalServerError), retries: 3},
-		{name: "502", err: serverError(http.StatusBadGateway), retries: 2},
-		{name: "429, as reads before the engine", err: serverError(http.StatusTooManyRequests), retries: 10},
-		{name: "408", err: serverError(http.StatusRequestTimeout), retries: 10},
-		{name: "501", err: serverError(http.StatusNotImplemented), retries: 0},
-		{name: "no answer", err: transport, retries: 2},
-		{name: "body broke off", err: fmt.Errorf("range: %w", io.ErrUnexpectedEOF), retries: 2},
-		{name: "404", err: serverError(http.StatusNotFound), retries: 0},
-		{name: "403", err: serverError(http.StatusForbidden), retries: 0},
-		{name: "canceled", err: &url.Error{Op: "Get", URL: "https://x", Err: context.Canceled}, retries: 0},
-		{name: "local error", err: errors.New("disk full"), retries: 0},
+		{
+			name:    "500, as reads before the engine",
+			err:     serverError(http.StatusInternalServerError),
+			retries: 3,
+		},
+		{
+			name:    "502",
+			err:     serverError(http.StatusBadGateway),
+			retries: 2,
+		},
+		{
+			name:    "429, as reads before the engine",
+			err:     serverError(http.StatusTooManyRequests),
+			retries: 10,
+		},
+		{
+			name:    "408",
+			err:     serverError(http.StatusRequestTimeout),
+			retries: 10,
+		},
+		{
+			name:    "501",
+			err:     serverError(http.StatusNotImplemented),
+			retries: 0,
+		},
+		{
+			name:    "no answer",
+			err:     transport,
+			retries: 2,
+		},
+		{
+			name:    "body broke off",
+			err:     fmt.Errorf("range: %w", io.ErrUnexpectedEOF),
+			retries: 2,
+		},
+		{
+			name:    "404",
+			err:     serverError(http.StatusNotFound),
+			retries: 0,
+		},
+		{
+			name:    "403",
+			err:     serverError(http.StatusForbidden),
+			retries: 0,
+		},
+		{
+			name:    "canceled",
+			err:     &url.Error{Op: "Get", URL: "https://x", Err: context.Canceled},
+			retries: 0,
+		},
+		{
+			name:    "local error",
+			err:     errors.New("disk full"),
+			retries: 0,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := &downloadRetrier{ctx: t.Context(), untouched: func() bool { return true }}
@@ -425,9 +469,24 @@ func TestFilesClientDownloadToRetriesWhenNoByteArrived(t *testing.T) {
 		calls  int32
 		ok     bool
 	}{
-		{name: "the engine retries on its own", resets: 2, calls: 3, ok: true},
-		{name: "one retry of the download", resets: 5, calls: 6, ok: true},
-		{name: "two retries, then it fails", resets: 9, calls: 9, ok: false},
+		{
+			name:   "the engine retries on its own",
+			resets: 2,
+			calls:  3,
+			ok:     true,
+		},
+		{
+			name:   "one retry of the download",
+			resets: 5,
+			calls:  6,
+			ok:     true,
+		},
+		{
+			name:   "two retries, then it fails",
+			resets: 9,
+			calls:  9,
+			ok:     false,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, server := newDownloadServerFiler(t)
