@@ -47,16 +47,16 @@ func NewMappingFromPairs(pairs []Pair) Mapping {
 	}
 }
 
-// NewMappingWithSize creates a new Mapping preallocated to the specified size.
+// newMappingWithSize creates a new Mapping preallocated to the specified size.
 // The index is built once the mapping grows past smallMappingLimit, as with [NewMapping], so
 // equal mappings compare equal however they were built.
-func NewMappingWithSize(size int) Mapping {
+func newMappingWithSize(size int) Mapping {
 	return Mapping{pairs: make([]Pair, 0, size)}
 }
 
 // newMappingFromGoMap creates a new Mapping from a Go map of string keys and dynamic values.
 func newMappingFromGoMap(vin map[string]Value) Mapping {
-	m := NewMappingWithSize(len(vin))
+	m := newMappingWithSize(len(vin))
 	for k, v := range vin {
 		m.SetLoc(k, nil, v)
 	}
@@ -149,18 +149,6 @@ func (m *Mapping) SetLoc(skey string, loc []diag.Location, value Value) {
 
 	// Otherwise, add a new pair.
 	m.pairs = append(m.pairs, Pair{NewValue(skey, loc), value})
-	m.index[skey] = len(m.pairs) - 1
-}
-
-// SetNewLoc appends a new key-value pair when the caller guarantees skey is not already present.
-func (m *Mapping) SetNewLoc(skey string, loc []diag.Location, value Value) {
-	m.pairs = append(m.pairs, Pair{NewValue(skey, loc), value})
-	if m.index == nil {
-		if len(m.pairs) > smallMappingLimit {
-			m.buildIndex()
-		}
-		return
-	}
 	m.index[skey] = len(m.pairs) - 1
 }
 

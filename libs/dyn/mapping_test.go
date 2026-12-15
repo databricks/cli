@@ -201,3 +201,22 @@ func TestMappingDuplicateKeyResolvesToLastPair(t *testing.T) {
 		assert.Equal(t, "set", v.MustString(), "n=%d", n)
 	}
 }
+
+func TestMappingGrowsPastSmallLimit(t *testing.T) {
+	var m dyn.Mapping
+	for i := range 10 {
+		m.SetLoc(fmt.Sprintf("k%d", i), nil, dyn.V(i))
+	}
+	fromPairs := dyn.NewMappingFromPairs(m.Pairs())
+	for i := range 10 {
+		for _, mm := range []dyn.Mapping{m, fromPairs} {
+			v, ok := mm.GetByString(fmt.Sprintf("k%d", i))
+			require.True(t, ok)
+			assert.Equal(t, int64(i), v.MustInt())
+		}
+	}
+	m.SetLoc("k3", nil, dyn.V("updated"))
+	v, _ := m.GetByString("k3")
+	assert.Equal(t, "updated", v.MustString())
+	assert.Equal(t, 10, m.Len())
+}

@@ -102,8 +102,7 @@ func fromTypedStruct(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 	refm, _ := ref.AsMap()
 	refLen := refm.Len()
 	matchedRef := 0
-	var out dyn.Mapping
-	hasOut := false
+	var pairs []dyn.Pair
 	info := getStructInfo(src.Type())
 
 	var directFSF []string
@@ -182,11 +181,10 @@ func fromTypedStruct(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 				}
 			}
 
-			if !hasOut {
-				out = dyn.NewMappingWithSize(max(refm.Len(), 4))
-				hasOut = true
+			if pairs == nil {
+				pairs = make([]dyn.Pair, 0, max(refm.Len(), 4))
 			}
-			out.SetNewLoc(f.key, refloc, nv)
+			pairs = append(pairs, dyn.Pair{Key: dyn.NewValue(f.key, refloc), Value: nv})
 		}
 	}
 
@@ -194,8 +192,8 @@ func fromTypedStruct(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Va
 	// 1. The mapping has entries (i.e. the struct was not empty).
 	// 2. The reference is a map (i.e. the struct was and still is empty).
 	// 3. includeZero is set (i.e. the struct is a non-nil pointer).
-	if hasOut {
-		return dyn.V(out), nil
+	if pairs != nil {
+		return dyn.V(dyn.NewMappingFromPairs(pairs)), nil
 	}
 	if ref.Kind() == dyn.KindMap || includeZero {
 		return dyn.V(dyn.NewMapping()), nil
@@ -224,7 +222,7 @@ func fromTypedMap(src reflect.Value, ref dyn.Value) (dyn.Value, error) {
 	}
 
 	refm, _ := ref.AsMap()
-	out := dyn.NewMappingWithSize(src.Len())
+	pairs := make([]dyn.Pair, 0, src.Len())
 	iter := src.MapRange()
 	for iter.Next() {
 		k := iter.Key().String()
@@ -247,10 +245,10 @@ func fromTypedMap(src reflect.Value, ref dyn.Value) (dyn.Value, error) {
 
 		// Every entry is represented, even if it is a nil.
 		// Otherwise, a map with zero-valued structs would yield a nil as well.
-		out.SetNewLoc(k, refloc, nv)
+		pairs = append(pairs, dyn.Pair{Key: dyn.NewValue(k, refloc), Value: nv})
 	}
 
-	return dyn.V(out), nil
+	return dyn.V(dyn.NewMappingFromPairs(pairs)), nil
 }
 
 func fromTypedSlice(src reflect.Value, ref dyn.Value) (dyn.Value, error) {
