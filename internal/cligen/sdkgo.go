@@ -412,9 +412,24 @@ func isAppend(e ast.Expr) bool {
 // otherwise that is "".
 func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, string, classicOnly) {
 	key := joinKey(m.Verb, m.Path)
-	if cm := p.byKey[key]; cm != nil {
-		return cm, "", ""
+	cm, objectType := p.byKey[key], ""
+	if cm == nil {
+		cm, objectType = p.joinObjectType(m)
 	}
+	if cm == nil {
+		return nil, "", classicOnlyf("no sdk-go method for %s", key)
+	}
+	// The modular constructor calls the method from the command's package, outside
+	// sdk-go's.
+	if !token.IsExported(cm.Method) {
+		return nil, "", classicOnlyf("sdk-go's method %s is unexported", cm.Method)
+	}
+	return cm, objectType, ""
+}
+
+// joinObjectType returns the generic permissions method whose path matches m's with the
+// segment of m's path in place of its objectTypeParam, and that segment, or nil.
+func (p *modularPlanner) joinObjectType(m *MethodJSON) (*climodMethod, string) {
 	segments := strings.Split(m.Path, "/")
 	for _, cm := range p.objectTypeMethods {
 		i := slices.Index(strings.Split(cm.Path, "/"), "{"+objectTypeParam+"}")
@@ -424,10 +439,10 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, string, classicOnly
 		generic := slices.Clone(segments)
 		generic[i] = "{" + objectTypeParam + "}"
 		if joinKey(m.Verb, strings.Join(generic, "/")) == cm.JoinKey {
-			return cm, segments[i], ""
+			return cm, segments[i]
 		}
 	}
-	return nil, "", classicOnlyf("no sdk-go method for %s", key)
+	return nil, ""
 }
 
 // plan returns how method m of service s calls the modular Go SDK, or why it can't.

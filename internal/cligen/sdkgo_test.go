@@ -603,6 +603,13 @@ func TestPlanReasons(t *testing.T) {
 			classic: "no sdk-go method for POST /api/2.0/gadgets/{}",
 		},
 		{
+			name: "an unexported sdk-go method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.CreateWidget"].Method = "createWidget"
+			},
+			classic: "sdk-go's method createWidget is unexported",
+		},
+		{
 			name:    "a wait that sdk-go's method doesn't have",
 			change:  func(_ *modularPlanner, m *MethodJSON) { m.Wait = &WaitJSON{} },
 			classic: "the command waits for a state, which sdk-go's method doesn't",
@@ -1031,6 +1038,14 @@ func TestPlanReasonsOfAGenericPermissionsMethod(t *testing.T) {
 			},
 			classic: "request field request_object_id " +
 				"isn't in sdk-go's access/v1.GetObjectPermissionsRequest",
+		},
+		{
+			name: "an unexported generic method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				method := p.climod.Methods["access/v1.GetObjectPermissions"]
+				method.Method = "getObjectPermissions"
+			},
+			classic: "sdk-go's method getObjectPermissions is unexported",
 		},
 	}
 	for _, tc := range testCases {
