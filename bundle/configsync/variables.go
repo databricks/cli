@@ -268,14 +268,11 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		}
 		return value
 
-	case float64:
-		// Floats are never restored, so a pure ${var.X} on one always gives way.
+	case map[string]any:
+		// A complex variable written as a pure ${var.X} takes the remote map whole.
 		if isPureVarRef(preResolved) {
 			stats.incReplacedWithLiteral()
 		}
-		return value
-
-	case map[string]any:
 		preMap, _ := preResolved.AsMap()
 		for key, val := range v {
 			var childPre dyn.Value
@@ -289,6 +286,9 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		return v
 
 	case []any:
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		preSeq, _ := preResolved.AsSequence()
 		for i, val := range v {
 			var childPre dyn.Value
@@ -300,6 +300,10 @@ func restoreOriginalRefs(value any, preResolved, resolved dyn.Value, stats *Rest
 		return v
 
 	default:
+		// Floats are never restored, so a pure ${var.X} on one always gives way.
+		if isPureVarRef(preResolved) {
+			stats.incReplacedWithLiteral()
+		}
 		return value
 	}
 }

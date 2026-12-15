@@ -88,6 +88,23 @@ func TestRestoreStatsCounters(t *testing.T) {
 	assert.Equal(t, "ap-south-1", result)
 	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, literal)
 
+	// Pure ref whose new value matches two other variables: ambiguous, so the literal stays.
+	var ambiguous RestoreStats
+	result = restoreOriginalRefs("x", dyn.V("${var.region}"), dyn.V(map[string]dyn.Value{
+		"variables": dyn.V(map[string]dyn.Value{
+			"region": dyn.V(map[string]dyn.Value{"value": dyn.V("us-east-1")}),
+			"a":      dyn.V(map[string]dyn.Value{"value": dyn.V("x")}),
+			"b":      dyn.V(map[string]dyn.Value{"value": dyn.V("x")}),
+		}),
+	}), &ambiguous)
+	assert.Equal(t, "x", result)
+	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, ambiguous)
+
+	// A complex variable takes the remote list whole.
+	var complexVar RestoreStats
+	restoreOriginalRefs([]any{"a", "b"}, dyn.V("${var.deps}"), resolved, &complexVar)
+	assert.Equal(t, RestoreStats{ReplacedWithLiteral: 1}, complexVar)
+
 	// Floats are never restored, so their pure refs are replaced too.
 	var floatLiteral RestoreStats
 	result = restoreOriginalRefs(0.7, dyn.V("${var.bid}"), resolved, &floatLiteral)
