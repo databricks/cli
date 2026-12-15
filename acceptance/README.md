@@ -10,7 +10,7 @@ A test can *additionally* opt into running against a real workspace by setting `
 - `CloudEnvs` only narrows the cloud run further. It is ignored locally.
 - `RunsOnDbr` only applies to DBR runs (`-workspace-tmp-dir`, see `acceptance/dbr_test.go`). There, cloud runs are opt-in (`RunsOnDbr = true`) and local runs are opt-out (`RunsOnDbr = false`).
 - `Cloud` is inherited from parent `test.toml` files, so a whole subtree can be opted in at once. The root `acceptance/test.toml` defaults it to `Cloud = false`, i.e. local only.
-- Each test's effective settings are visible in its generated `out.test.toml`.
+- Each test's effective settings are visible in its generated `out.test.toml`. A PR that changes them gets a comment that groups the changes (`.github/workflows/test-config-report.yml`); `go run ./acceptance/internal/configdiff/cmd dump` prints them for every test.
 
 The cloud run is keyed off `CLOUD_ENV`; see `getSkipReason` in `acceptance/acceptance_test.go` for the exact gating. What skips a test *locally* is a different set of settings entirely: `GOOS`, `RunsOnDbr`, `Litebox` (only when local DMS connection settings are found), and `DATABRICKS_TEST_SELECT_CHANGED` (used by cloud PR runs to cover only the tests the branch touches).
 
