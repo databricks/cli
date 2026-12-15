@@ -105,6 +105,8 @@ func (s *FakeWorkspace) JobsEnforcePolicyCompliance(req Request) Response {
 		job.Settings = &settings
 		s.Jobs[request.JobId] = job
 	}
+	// The API reference shows has_changes only as true, so whether the API sends it as false,
+	// as get-compliance does with is_compliant, hasn't been observed: it's left out.
 	return Response{Body: jobs.EnforcePolicyComplianceResponse{
 		HasChanges:        len(changes) > 0,
 		JobClusterChanges: changes,
@@ -135,13 +137,14 @@ func (s *FakeWorkspace) enforceJobPolicies(settings *jobs.JobSettings) []jobs.En
 // enforced: a wildcard, an array index such as init_scripts.0, or a log-delivery alias such
 // as cluster_log_conf.path.
 func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange {
-	definition, ok := s.currentPolicyDefinition(spec)
+	definition, ok := s.currentPolicyDefinition(spec.PolicyId)
 	if !ok {
 		return nil
 	}
 	before := clusterSpecDocument(spec)
 
 	var changes []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange
+	patch := map[string]any{}
 	for _, path := range slices.Sorted(maps.Keys(definition)) {
 		element := definition[path]
 		keys := policyAttributeKeys(path)
@@ -152,16 +155,9 @@ func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.E
 		if hadPrevious && clusterpolicy.ValueEquals(element.Value, previous) {
 			continue
 		}
-		value := policyPatchValue(keys, element.Value)
-		if !settablePolicyPath(keys, value) {
+		if !addPolicyPatch(patch, keys, element.Value) {
 			continue
 		}
-		patch := map[string]any{}
-		setPatch(patch, keys, value)
-		raw, _ := json.Marshal(patch)
-		// Unmarshal only the changed attribute onto spec, as applyClusterPolicy does, so the
-		// fields that spec leaves out stay out of its ForceSendFields.
-		_ = json.Unmarshal(raw, spec)
 		change := jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange{
 			Field:    path,
 			NewValue: fmt.Sprint(element.Value),
@@ -171,27 +167,13 @@ func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.E
 		}
 		changes = append(changes, change)
 	}
-	return changes
-}
-
-// clusterSpecDocument returns the JSON shape of spec, which was decoded from a request, so
-// re-encoding it cannot fail.
-func clusterSpecDocument(spec *compute.ClusterSpec) map[string]any {
-	raw, _ := json.Marshal(spec)
-	var doc map[string]any
-	_ = json.Unmarshal(raw, &doc)
-	return doc
-}
-
-// currentPolicyDefinition returns the current definition of the policy that spec uses, and
-// false when the policy doesn't exist or its definition doesn't parse.
-func (s *FakeWorkspace) currentPolicyDefinition(spec *compute.ClusterSpec) (clusterpolicy.Definition, bool) {
-	policy, ok := s.ClusterPolicies[spec.PolicyId]
-	if !ok {
-		return nil, false
+	// Unmarshal only the changed attributes onto spec, as applyClusterPolicy does, so the
+	// fields that spec leaves out stay out of its ForceSendFields.
+	if len(patch) > 0 {
+		raw, _ := json.Marshal(patch)
+		_ = json.Unmarshal(raw, spec)
 	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	return definition, err == nil
+	return changes
 }
 
 // jobPolicyViolations checks the clusters of a job that use policyID, or any policy when
@@ -219,7 +201,7 @@ func (s *FakeWorkspace) jobPolicyViolations(settings *jobs.JobSettings, policyID
 // clusterPolicyViolations returns the attributes of spec that applyClusterPolicy rejects
 // against the current definition of its policy, keyed by their path.
 func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[string]string {
-	definition, ok := s.currentPolicyDefinition(spec)
+	definition, ok := s.currentPolicyDefinition(spec.PolicyId)
 	if !ok {
 		return nil
 	}

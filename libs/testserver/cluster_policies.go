@@ -183,29 +183,14 @@ func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {
 // compute.ClusterSpec); the policy's attribute paths are applied against its JSON shape so
 // one implementation covers both.
 func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefaults bool) string {
-	if policyID == "" {
-		return ""
-	}
-	policy, ok := s.ClusterPolicies[policyID]
-	if !ok {
-		return ""
-	}
-	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
-	if err != nil || len(definition) == 0 {
+	definition, ok := s.currentPolicyDefinition(policyID)
+	if !ok || len(definition) == 0 {
 		return ""
 	}
 
-	// spec came from a successful decode of the request, so re-encoding it cannot fail.
-	raw, err := json.Marshal(spec)
-	if err != nil {
-		return ""
-	}
 	// doc is only read, to test whether an attribute is already present; the spec itself is
 	// updated from patch below, so decoded numbers are never written back.
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return ""
-	}
+	doc := clusterSpecDocument(spec)
 
 	// A "fixed" element enforces its value as well as supplying it; anything else only
 	// supplies a default, which the request is free to override.
@@ -239,20 +224,44 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
-		value = policyPatchValue(segments, value)
-		if !settablePolicyPath(segments, value) {
-			continue
-		}
-		setPatch(patch, segments, value)
+		addPolicyPatch(patch, segments, value)
 	}
-	if len(patch) == 0 {
-		return ""
-	}
-
-	if raw, err = json.Marshal(patch); err == nil {
+	if len(patch) > 0 {
+		raw, _ := json.Marshal(patch)
 		_ = json.Unmarshal(raw, spec)
 	}
 	return ""
+}
+
+// currentPolicyDefinition returns the current definition of the policy policyID, and false
+// when no such policy exists or its definition doesn't parse.
+func (s *FakeWorkspace) currentPolicyDefinition(policyID string) (clusterpolicy.Definition, bool) {
+	policy, ok := s.ClusterPolicies[policyID]
+	if !ok {
+		return nil, false
+	}
+	definition, err := clusterpolicy.ParseDefinition(policy.Definition)
+	return definition, err == nil
+}
+
+// clusterSpecDocument returns the JSON shape of spec, a pointer to a struct with cluster-spec
+// JSON tags that was decoded from a request, so re-encoding it cannot fail.
+func clusterSpecDocument(spec any) map[string]any {
+	raw, _ := json.Marshal(spec)
+	var doc map[string]any
+	_ = json.Unmarshal(raw, &doc)
+	return doc
+}
+
+// addPolicyPatch records a policy's value in patch at keys, as a cluster spec holds it, and
+// reports whether it did, which it doesn't when keys name no key of a cluster spec.
+func addPolicyPatch(patch map[string]any, keys []string, value any) bool {
+	value = policyPatchValue(keys, value)
+	if !settablePolicyPath(keys, value) {
+		return false
+	}
+	setPatch(patch, keys, value)
+	return true
 }
 
 // fixedValueMismatches returns the backend's validation message for each attribute of doc, the
