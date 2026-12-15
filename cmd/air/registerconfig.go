@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,11 +45,11 @@ const (
 )
 
 // volumeDirectoryRe matches a volume, or a path in one: the names of the volume's
-// catalog and schema and its own, in the characters Unity Catalog accepts in a
-// name, as registeredModelRe has them. An empty part, a blank one and "." or ".."
-// are no names.
+// catalog and schema and its own, which hold no space, control character, ".", "/"
+// or backtick. An empty part, a blank one and "." or ".." are no names.
 var volumeDirectoryRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile("^/Volumes/[^\\s./`]+/[^\\s./`]+/[^\\s./`]+(/|$)")
+	const name = "[^\\s\\x00-\\x1f\\x7f./`]+"
+	return regexp.MustCompile("^/Volumes/" + name + "/" + name + "/" + name + "(/|$)")
 })
 
 // registrationKeyRe matches the registration keys the server records.
@@ -135,12 +134,19 @@ func validateVolumeDirectory(field, v string) error {
 	// A path that ends before the volume names a catalog or a schema, which holds no
 	// files to copy. The server is only asked on a real run, so a dry run would pass it.
 	if !volumeDirectoryRe().MatchString(v) {
-		return fmt.Errorf("%s must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, got %q", field, v)
+		return fmt.Errorf("%s must name a volume, as /Volumes/<catalog>/<schema>/<volume>/<path>, whose catalog, schema and volume names hold no space, \".\", \"/\" or backtick, got %q", field, v)
 	}
-	// A ".." further down can climb back out of the volume, to the schema or the
-	// catalog, so the path is taken only as written.
-	if slices.ContainsFunc(strings.Split(v, "/"), func(part string) bool { return part == "." || part == ".." }) {
-		return fmt.Errorf("%s can't have a \".\" or \"..\" part: write the folder's path in full, got %q", field, v)
+	// Further down, an empty or blank part is a typo, and a ".." can climb back out
+	// of the volume, to the schema or the catalog, so the path is taken only as
+	// written. The first five parts are what the pattern matched; one "/" may end
+	// the path.
+	for _, part := range strings.Split(strings.TrimSuffix(v, "/"), "/")[5:] {
+		switch {
+		case strings.TrimSpace(part) == "":
+			return fmt.Errorf("%s can't have an empty or blank part: remove the extra \"/\" or space, got %q", field, v)
+		case part == "." || part == "..":
+			return fmt.Errorf("%s can't have a \".\" or \"..\" part: write the folder's path in full, got %q", field, v)
+		}
 	}
 	return nil
 }
