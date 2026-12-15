@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -1285,60 +1284,6 @@ func (s *FakeWorkspace) JobsGetRunOutput(req Request) Response {
 	}
 
 	return Response{Body: jobs.RunOutput{}}
-}
-
-// JobsExportRun exports a task run of a job's notebook task as one NOTEBOOK view, named after
-// the notebook, for views_to_export CODE, its default, or ALL. It exports no DASHBOARD view,
-// since the fake keeps no notebook dashboards, and no content, since it doesn't render the
-// notebook's HTML. It reads the task from the job's current settings.
-func (s *FakeWorkspace) JobsExportRun(req Request) Response {
-	query := req.URL.Query()
-	runId := query.Get("run_id")
-	runIdInt, err := strconv.ParseInt(runId, 10, 64)
-	if err != nil {
-		return Response{
-			StatusCode: 400,
-			Body:       fmt.Sprintf("Failed to parse run id: %s: %v", err, runId),
-		}
-	}
-
-	defer s.LockUnlock()()
-
-	task, ok := s.jobTaskOfTaskRun(runIdInt)
-	if !ok {
-		return Response{StatusCode: 404}
-	}
-	var output jobs.ExportRunOutput
-	if task.NotebookTask != nil && jobs.ViewsToExport(query.Get("views_to_export")) != jobs.ViewsToExportDashboards {
-		output.Views = []jobs.ViewItem{{
-			Name: path.Base(task.NotebookTask.NotebookPath),
-			Type: jobs.ViewTypeNotebook,
-		}}
-	}
-	return Response{Body: output}
-}
-
-// jobTaskOfTaskRun returns the job's settings of the task that the task run runID ran.
-// Callers must hold the workspace lock.
-func (s *FakeWorkspace) jobTaskOfTaskRun(runID int64) (jobs.Task, bool) {
-	for _, run := range s.JobRuns {
-		for _, taskRun := range run.Tasks {
-			if taskRun.RunId != runID {
-				continue
-			}
-			job, ok := s.Jobs[run.JobId]
-			if !ok || job.Settings == nil {
-				return jobs.Task{}, false
-			}
-			for _, task := range job.Settings.Tasks {
-				if task.TaskKey == taskRun.TaskKey {
-					return task, true
-				}
-			}
-			return jobs.Task{}, false
-		}
-	}
-	return jobs.Task{}, false
 }
 
 func setSourceIfNotSet(job jobs.Job) jobs.Job {

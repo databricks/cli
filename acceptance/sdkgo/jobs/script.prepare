@@ -2,20 +2,3 @@
 run_fields() {
     jq '.state | {life_cycle_state, result_state} | with_entries(select(.value != null))'
 }
-
-# create_git_jobs creates the jobs listed and unlisted, whose git sources name a provider
-# that the classic enum lists (gitHub) and one that it doesn't (github), which the API takes
-# in any case, so the jobs list of a name prompt carries both. It sets LISTED and UNLISTED
-# and masks their IDs.
-create_git_jobs() {
-    LISTED=$(create_git_job listed gitHub)
-    UNLISTED=$(create_git_job unlisted github)
-    add_repl "$LISTED" LISTED_JOB_ID
-    add_repl "$UNLISTED" UNLISTED_JOB_ID
-}
-
-# create_git_job creates a job named $1 with one notebook task, whose git source names the
-# provider $2, and prints its ID.
-create_git_job() {
-    $CLI jobs create --json '{"name": "'"$1"'", "git_source": {"git_url": "https://github.com/databricks/cli", "git_provider": "'"$2"'", "git_branch": "main"}, "tasks": [{"task_key": "main", "notebook_task": {"notebook_path": "notebooks/main"}}]}' | jq -r .job_id
-}

@@ -635,10 +635,6 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsGetRunOutput(req)
 	})
 
-	server.Handle("GET", "/api/2.2/jobs/runs/export", func(req Request) any {
-		return req.Workspace.JobsExportRun(req)
-	})
-
 	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req Request) any {
 		return MapList(req.Workspace, req.Workspace.JobRuns, "runs")
 	})
