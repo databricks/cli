@@ -10,7 +10,7 @@ title "The create request times out but the location was created, and the first 
 fault.py --after-handler "POST /api/2.1/unity-catalog/external-locations" 504 0 1 DEADLINE_EXCEEDED
 fault.py "GET /api/2.1/unity-catalog/external-locations/myloc" 404 0 1 EXTERNAL_LOCATION_DOES_NOT_EXIST
 trace $CLI bundle deploy
-trace print_requests.py --get //unity-catalog/external-locations | jq -r '.method + " " + .path'
+trace print_requests.py --get --summary //unity-catalog/external-locations
 
 title "The location is tracked, so the next plan is empty"
 trace $CLI bundle plan
