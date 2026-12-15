@@ -48,31 +48,39 @@ func render(ctx context.Context, code, msg string) string {
 	return styleLines(code, msg)
 }
 
-// styleLines wraps each line of msg in the SGR code and a reset.
+// styleLines wraps each line and each tab-separated cell of msg in the SGR code
+// and a reset.
 func styleLines(code, msg string) string {
-	if !strings.Contains(msg, "\n") {
+	if !strings.ContainsAny(msg, "\n\t") {
 		return code + msg + ansiReset
 	}
-	// Each line is styled by itself: text written to the terminal has a style
-	// that is still on at the end of a line reset there (see
-	// textutil.EscapeControlKeepColors), which would leave the following
-	// lines unstyled.
-	lines := strings.Split(msg, "\n")
-	for i, line := range lines {
+	// Each line and cell is styled by itself: text written to the terminal has
+	// a style that is still on at a newline or tab reset there (see
+	// textutil.EscapeControlKeepColors), which would leave the rest unstyled.
+	var b strings.Builder
+	for {
+		i := strings.IndexAny(msg, "\n\t")
+		if i < 0 {
+			if msg != "" {
+				b.WriteString(code + msg + ansiReset)
+			}
+			return b.String()
+		}
+		segment, sep := msg[:i], msg[i:i+1]
 		// The carriage return of a CRLF stays next to its newline.
 		cr := false
-		if i < len(lines)-1 {
-			line, cr = strings.CutSuffix(line, "\r")
+		if sep == "\n" {
+			segment, cr = strings.CutSuffix(segment, "\r")
 		}
-		if line != "" {
-			line = code + line + ansiReset
+		if segment != "" {
+			b.WriteString(code + segment + ansiReset)
 		}
 		if cr {
-			line += "\r"
+			b.WriteString("\r")
 		}
-		lines[i] = line
+		b.WriteString(sep)
+		msg = msg[i+1:]
 	}
-	return strings.Join(lines, "\n")
 }
 
 // Bold renders msg with increased intensity (bold).

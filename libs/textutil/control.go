@@ -40,8 +40,8 @@ func EscapeControlOneLine(s string) string {
 // text styles, ESC [ ... m) are kept, because the CLI's own styling is already
 // part of the string. A style that is still on at the end of a line or a
 // tab-separated table cell is reset there, so that a value cannot hide what is
-// printed after it; the CLI's own styling ends on the line it starts on (see
-// cmdio's color helpers). Prefer EscapeControl on the individual values where
+// printed after it; the CLI's own styling ends on the line or cell it starts on
+// (see cmdio's color helpers). Prefer EscapeControl on the individual values where
 // the caller has them, and where the CLI adds no colors.
 func EscapeControlKeepColors(s string) string {
 	return escapeControl(s, true)
