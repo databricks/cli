@@ -1,0 +1,84 @@
+
+=== Deploy under the first name
+
+>>> [CLI] bundle deploy
+Bundle "rename-a-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/rename-a-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/rename-a-[UNIQUE_NAME]/default/files...
+Created jobs.job1
+Created schemas.schema1
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Rename the bundle, keeping the uuid and the local .databricks cache
+
+>>> update_file.py databricks.yml rename-a- rename-b-
+
+>>> [CLI] bundle deploy
+Bundle "rename-b-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/rename-b-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/rename-b-[UNIQUE_NAME]/default/files...
+Updated jobs.job1
+Files: 2 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
+
+>>> requests
+{"method":"POST","path":"/api/2.2/jobs/reset","name":"rename-bundle-job-[UNIQUE_NAME]","metadata_file_path":"/Workspace/Users/[USERNAME]/.bundle/rename-b-[UNIQUE_NAME]/default/state/metadata.json"}
+
+>>> job_count
+1
+
+>>> state_ids
+first name: {"resources.jobs.job1":"[JOB1_ID]","resources.schemas.schema1":"[SCHEMA1_ID]"}
+renamed:    {"resources.jobs.job1":"[JOB1_ID]","resources.schemas.schema1":"[SCHEMA1_ID]"}
+
+=== Rename again, without the local cache (a CI runner that does not keep .databricks)
+
+>>> update_file.py databricks.yml rename-b- rename-c-
+
+>>> rm -rf .databricks
+
+>>> musterr [CLI] bundle deploy
+Bundle "rename-c-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/rename-c-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/rename-c-[UNIQUE_NAME]/default/files...
+Created jobs.job1
+Error: cannot create resources.schemas.schema1: Schema 'rename-bundle-schema-[UNIQUE_NAME]' already exists (400 SCHEMA_ALREADY_EXISTS)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.1/unity-catalog/schemas
+HTTP Status: 400 Bad Request
+API error_code: SCHEMA_ALREADY_EXISTS
+API message: Schema 'rename-bundle-schema-[UNIQUE_NAME]' already exists
+
+Files: 2 uploaded, 0 deleted
+
+>>> requests
+{"method":"POST","path":"/api/2.2/jobs/create","name":"rename-bundle-job-[UNIQUE_NAME]","metadata_file_path":"/Workspace/Users/[USERNAME]/.bundle/rename-c-[UNIQUE_NAME]/default/state/metadata.json"}
+{"method":"POST","path":"/api/2.1/unity-catalog/schemas","name":"rename-bundle-schema-[UNIQUE_NAME]","metadata_file_path":null}
+
+>>> job_count
+2
+
+=== Cleanup: destroy each deployment from its own remote state
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/rename-c-[UNIQUE_NAME]/default
+
+Destroy: 1 deleted
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job1
+  delete resources.schemas.schema1
+
+This action will result in the deletion of the following UC schemas. Any underlying data may be lost:
+  delete resources.schemas.schema1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/rename-b-[UNIQUE_NAME]/default
+
+Destroy: 2 deleted
+
+>>> [CLI] bundle destroy --auto-approve
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/rename-a-[UNIQUE_NAME]/default
+
+Destroy: 0 deleted

@@ -1,0 +1,16 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+home="${USERPROFILE:-$HOME}"
+mkdir -p "$home/.claude/plugins" "$home/.databricks/aitools/skills"
+# Claude Code installed the plugin from claude-plugins-official, which pins an
+# older release than the one the CLI recorded at install time (state.json).
+cp installed_plugins.json "$home/.claude/plugins/installed_plugins.json"
+cp state.json "$home/.databricks/aitools/skills/.state.json"
+
+title "version and update --check show the version Claude Code installed"
+trace $CLI aitools version
+trace $CLI aitools update --check --scope=global
+
+title "list shows the version the CLI recorded, not the one Claude Code installed"
+trace $CLI aitools list
+trace $CLI aitools list --output json | claude_plugin_installed

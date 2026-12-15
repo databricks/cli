@@ -1,0 +1,128 @@
+package sdkgo
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"testing"
+
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestDescribeAPIError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "not an API error",
+			err:  errors.New("boom"),
+			want: "boom",
+		},
+		{
+			name: "has a message",
+			err:  sdkgoapierr.FromHTTPError(403, nil, []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`)),
+			want: "no access",
+		},
+		{
+			name: "empty message",
+			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"error_code": "INTERNAL_ERROR"}`)),
+			want: "API request failed with 500 Internal Server Error (INTERNAL_ERROR)",
+		},
+		{
+			name: "legacy integer error code",
+			err:  sdkgoapierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`)),
+			want: "API request failed with 400 Bad Request (400)",
+		},
+		{
+			name: "no error code",
+			err:  sdkgoapierr.FromHTTPError(499, nil, []byte(`{}`)),
+			want: "API request failed with 499",
+		},
+		{
+			name: "whitespace message",
+			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`)),
+			want: "API request failed with 500 Internal Server Error",
+		},
+		{
+			name: "not an HTTP error",
+			err:  &sdkgoapierr.APIError{},
+			want: (&sdkgoapierr.APIError{}).Error(),
+		},
+		{
+			name: "body isn't JSON",
+			err:  sdkgoapierr.FromHTTPError(502, nil, []byte(`<html></html>`)),
+			want: "API request failed with 502 Bad Gateway",
+		},
+		{
+			name: "wrapped with own text",
+			err:  fmt.Errorf("creating thing: %w", sdkgoapierr.FromHTTPError(500, nil, nil)),
+			want: "creating thing: " + sdkgoapierr.FromHTTPError(500, nil, nil).Error(),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DescribeAPIError(tc.err)
+			assert.Equal(t, tc.want, got.Error())
+			assert.ErrorIs(t, got, tc.err)
+		})
+	}
+}
+
+func TestUnwrapTransportError(t *testing.T) {
+	truncated := &url.Error{
+		Op:  "Get",
+		URL: "https://example.test/api/2.0/policies/clusters/get",
+		Err: transportError{err: fmt.Errorf("response body: %w", io.ErrUnexpectedEOF)},
+	}
+	connErr := &url.Error{
+		Op:  "Get",
+		URL: "https://example.test/api/2.0/policies/clusters/list",
+		Err: errors.New("connection refused"),
+	}
+
+	for _, tc := range []struct {
+		name      string
+		err       error
+		want      string
+		wantChain error
+	}{
+		{
+			name:      "bare transport error drops URL prefix",
+			err:       truncated,
+			want:      "response body: unexpected EOF",
+			wantChain: io.ErrUnexpectedEOF,
+		},
+		{
+			name: "wrapped transport error keeps wrapper text",
+			err:  fmt.Errorf("loading names: %w", truncated),
+			want: `loading names: Get "https://example.test/api/2.0/policies/clusters/get": response body: unexpected EOF`,
+		},
+		{
+			name: "non-transport url error keeps URL prefix",
+			err:  connErr,
+			want: `Get "https://example.test/api/2.0/policies/clusters/list": connection refused`,
+		},
+		{
+			name: "non-url error is returned unchanged",
+			err:  errors.New("boom"),
+			want: "boom",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := UnwrapTransportError(tc.err)
+			require.Error(t, got)
+			assert.Equal(t, tc.want, got.Error())
+			wantChain := tc.wantChain
+			if wantChain == nil {
+				wantChain = tc.err
+			}
+			assert.ErrorIs(t, got, wantChain)
+		})
+	}
+
+	assert.NoError(t, UnwrapTransportError(nil))
+}

@@ -1,2 +1,2 @@
-# pty_run.py gives the CLI a terminal with Python's pty module, which Windows lacks.
+# ptytest gives the CLI a terminal, which Windows lacks here: ptytest has no ConPTY session yet.
 GOOS.windows = false

@@ -1,6 +1,8 @@
 package sandbox
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -290,8 +291,57 @@ func TestSSHProxyCommandQuotesArguments(t *testing.T) {
 }
 
 func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
-	for _, mismatch := range []bool{false, true} {
-		t.Run(strconv.FormatBool(mismatch), func(t *testing.T) {
+	for _, test := range []struct {
+		name             string
+		identityPrefix   string
+		changedWorkspace bool
+		releasesDir      string
+		profile          string
+		wantError        string
+	}{
+		{
+			name:      "no saved identity",
+			wantError: "unsupported state",
+		},
+		{
+			name:           "current identity",
+			identityPrefix: "sandbox-ecdsa-p384-",
+			wantError:      "unsupported state",
+		},
+		{
+			name:           "legacy Ed25519 identity",
+			identityPrefix: "sandbox-",
+			profile:        "work",
+			wantError:      "--profile work --overwrite",
+		},
+		{
+			name:           "legacy identity with releases directory",
+			identityPrefix: "sandbox-",
+			profile:        "work",
+			releasesDir:    "/custom/releases",
+			wantError:      "--profile work --overwrite --releases-dir /custom/releases",
+		},
+		{
+			name:           "legacy identity with spaces in saved arguments",
+			identityPrefix: "sandbox-",
+			profile:        "my workspace",
+			releasesDir:    "/custom releases",
+			wantError:      "Rerun with your existing SSH alias",
+		},
+		{
+			name:             "changed workspace",
+			identityPrefix:   "sandbox-ecdsa-p384-",
+			changedWorkspace: true,
+			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
+		},
+		{
+			name:             "legacy identity from another workspace",
+			identityPrefix:   "sandbox-",
+			changedWorkspace: true,
+			wantError:        "SSH workspace or caller changed; rerun ssh-setup with the intended Databricks profile",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
 			var paths []string
 			endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -308,20 +358,43 @@ func TestSSHProxyCommandDispatchAndIdentityMismatch(t *testing.T) {
 			defer endpoint.Close()
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: endpoint.URL, Token: "test-token", WorkspaceID: "123"})
 			require.NoError(t, err)
+			w.Config.Profile = test.profile
 			cmd := newSSHCommand()
 			cmd.PreRunE = nil
 			args := []string{"test", "--proxy"}
-			if mismatch {
-				args = append(args, "--ssh-identity", "different-workspace")
+			if test.releasesDir != "" {
+				args = append(args, "--releases-dir", test.releasesDir)
+			}
+			if test.identityPrefix != "" {
+				workspace := endpoint.URL + "/123"
+				if test.changedWorkspace {
+					workspace = "https://other.test/123"
+				}
+				scope := fmt.Sprintf("%s%x", test.identityPrefix, sha256.Sum256([]byte(workspace+"\x00caller\x00sandboxes/test")))
+				args = append(args, "--ssh-identity", scope)
 			}
 			cmd.SetArgs(args)
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			err = cmd.ExecuteContext(cmdctx.SetWorkspaceClient(ctx, w))
-			if mismatch {
-				require.ErrorContains(t, err, "workspace or caller changed")
-			} else {
-				require.ErrorContains(t, err, "unsupported state")
+			require.ErrorContains(t, err, test.wantError)
+			if test.identityPrefix == "sandbox-" && !test.changedWorkspace {
+				assert.Contains(t, err.Error(), "your saved SSH configuration uses an Ed25519 key; sandbox SSH now requires ECDSA P-384.")
+				alias, ok := shellquote.Arg(runtime.GOOS, "<alias>")
+				require.True(t, ok)
+				profile, ok := shellquote.Arg(runtime.GOOS, test.profile)
+				require.True(t, ok)
+				command := "databricks sandbox ssh-setup sandboxes/test --name " + alias + " --profile " + profile + " --overwrite"
+				if test.releasesDir != "" {
+					releases, ok := shellquote.Arg(runtime.GOOS, test.releasesDir)
+					require.True(t, ok)
+					command += " --releases-dir " + releases
+				}
+				assert.Contains(t, err.Error(), command)
+				assert.NotContains(t, err.Error(), "RSA")
+			}
+			if test.changedWorkspace {
+				assert.NotContains(t, err.Error(), "--overwrite")
 			}
 			assert.Contains(t, paths, "/api/2.0/sandboxes/test")
 			assert.Contains(t, paths, "/api/2.0/preview/scim/v2/Me")

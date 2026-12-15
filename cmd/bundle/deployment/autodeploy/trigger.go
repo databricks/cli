@@ -151,20 +151,31 @@ func loadTrigger(cmd *cobra.Command) (trigger, *gitwebhooks.API, error) {
 	if err != nil {
 		return trigger{}, nil, err
 	}
-	if f := cmd.Flag("profile"); f != nil && f.Changed {
-		t.profile = f.Value.String()
-	}
+	t.profile = profileFlag(cmd)
 	api, err := gitwebhooks.New(b.WorkspaceClient(cmd.Context()))
 	return t, api, err
 }
 
+// profileFlag returns the -p flag if it is set.
+func profileFlag(cmd *cobra.Command) string {
+	if f := cmd.Flag("profile"); f != nil && f.Changed {
+		return f.Value.String()
+	}
+	return ""
+}
+
+// workspaceFlags are the -t and -p flags that make a suggested command use this command's workspace.
+func (t trigger) workspaceFlags() string {
+	flags := "-t " + shellquote.BashArg(t.target)
+	if t.profile != "" {
+		flags += " -p " + shellquote.BashArg(t.profile)
+	}
+	return flags
+}
+
 // createCommand is the command that creates the trigger of the bundle's target.
 func (t trigger) createCommand() string {
-	command := "databricks bundle deployment auto-deploy create -t " + shellquote.BashArg(t.target)
-	if t.profile != "" {
-		command += " -p " + shellquote.BashArg(t.profile)
-	}
-	return command
+	return "databricks bundle deployment auto-deploy create " + t.workspaceFlags()
 }
 
 // bundleFilter matches the triggers of every target of the bundle.

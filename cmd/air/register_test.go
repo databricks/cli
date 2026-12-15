@@ -93,6 +93,94 @@ func TestRegisterCommandText(t *testing.T) {
 	assert.NotContains(t, out, "Warning")
 }
 
+// An empty folder is refused before anything is registered: the server would accept
+// it and fail only when it copies the weights.
+func TestRegisterRefusesAnEmptySourceFolder(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = emptyListing
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, "model_source /Volumes/main/models/weights/qwen3_8b is empty: copy the checkpoint's files into it, then register", got.Error.Message)
+	assert.Empty(t, fake.requests())
+
+	// A folder the flag gave is named by the flag.
+	buf.Reset()
+	err = runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "model-source", "/Volumes/main/models/weights/other")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "--model-source /Volumes/main/models/weights/other is empty: copy the checkpoint's files into it, then register", got.Error.Message)
+	assert.Empty(t, fake.requests())
+}
+
+// A folder the caller may not list is left to the server, which reads it itself.
+func TestRegisterLeavesAFolderItCannotListToTheServer(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = forbiddenResponse
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+	assert.Len(t, fake.requests(), 1)
+	assert.Equal(t, 1, fake.listings())
+}
+
+// A registration continued with its key may have copied its weights already, and a
+// new key can't be told from one that is continued, so with a key this only warns.
+func TestRegisterWarnsAboutAnEmptySourceFolderWhenGivenAKey(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = emptyListing
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1"))
+	assert.Contains(t, buf.String(), "Warning: model_source /Volumes/main/models/weights/qwen3_8b is empty. Unless this registration has copied its weights already, it fails when it copies them.")
+	assert.Len(t, fake.requests(), 1)
+}
+
+// A folder that doesn't exist isn't an empty one: the CLI registers anyway.
+func TestRegisterLeavesAMissingFolderToTheServer(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = notFoundResponse
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig))
+	assert.NotContains(t, buf.String(), "is empty")
+	assert.Len(t, fake.requests(), 1)
+	assert.Equal(t, 1, fake.listings())
+}
+
+// A listing that outlasts --timeout ends the command before it registers anything,
+// so there is nothing to continue.
+func TestRegisterStopsBeforeRegisteringWhenTheListingOutlastsTheTimeout(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = hangingResponse
+
+	var buf bytes.Buffer
+	err := runRegisterCmd(t, flags.OutputJSON, &buf, srv.URL, commandRegisterConfig, "timeout", "300ms")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.Equal(t, "air models register timed out before it registered anything", got.Error.Message)
+	assert.Empty(t, fake.requests())
+	assert.Equal(t, 1, fake.listings())
+}
+
+// The dry run needs no workspace, so it doesn't look at the folder.
+func TestRegisterDryRunDoesNotListTheFolder(t *testing.T) {
+	srv, fake := registerServer(t, stagingReady)
+	fake.sourceListing = emptyListing
+
+	var buf bytes.Buffer
+	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "dry-run", "true"))
+	assert.Zero(t, fake.listings())
+	assert.Empty(t, fake.requests())
+}
+
 func TestRegisterDedicatedFromFlags(t *testing.T) {
 	srv, fake := registerServer(t, stagingReady)
 
@@ -172,7 +260,16 @@ func TestRegisterFailedStagingSaysHowToRetry(t *testing.T) {
 	err := runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "copying the weights in /Volumes/main/models/weights/qwen3_8b into version 3 of main.models.qwen failed")
+	assert.Contains(t, err.Error(), "failed. To copy them again, run:\n  databricks air models register ")
 	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
+	assert.Contains(t, err.Error(), "\nIf that fails too, check that you can read every file in /Volumes/main/models/weights/qwen3_8b")
+
+	// A retry that fails too says to check the files before the next one.
+	err = runRegisterCmd(t, flags.OutputText, &buf, srv.URL, commandRegisterConfig, "idempotency-key", "key-1", "retry-failed-staging", "true")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "into version 3 of main.models.qwen failed. Check that you can read every file in /Volumes/main/models/weights/qwen3_8b, then run:\n  databricks air models register ")
+	assert.Contains(t, err.Error(), " --idempotency-key key-1 --retry-failed-staging")
+	assert.NotContains(t, err.Error(), "If that fails too")
 }
 
 func TestRegisterReportsRegistrationErrors(t *testing.T) {
@@ -222,7 +319,8 @@ func TestRegisterTimesOutWhileCopyingTheWeights(t *testing.T) {
 	assert.Equal(t, "TIMEOUT", got.Error.Code)
 	assert.True(t, got.Error.Retryable)
 	assert.Contains(t, got.Error.Message, "air models register timed out while registering a version of main.models.qwen. Copying the weights continues")
-	assert.Contains(t, got.Error.Message, " --idempotency-key key-1")
+	// The timeout that ran out isn't repeated: it would run out again.
+	assert.Contains(t, got.Error.Message, " --idempotency-key key-1 --timeout 1h0m0s -o json")
 	assert.Len(t, fake.requests(), 1)
 	assert.Empty(t, fake.finalizeRequests)
 }
@@ -320,18 +418,18 @@ func TestRegisterResumeCommand(t *testing.T) {
 	opts := registerOptions{file: "my register.yaml", overrides: []string{"engine.task=llm/v1/chat"}, ucModel: "main.models.other"}
 	assert.Equal(t,
 		"databricks air models register -f "+shellquote.BashArg(filepath.ToSlash(abs))+" --override 'engine.task=llm/v1/chat' --uc-model main.models.other --idempotency-key k-1 -p dev",
-		registerResumeCommand("dev", opts, "k-1", false))
+		registerResumeCommand("dev", opts, "k-1", false, nil))
 
 	assert.Equal(t,
 		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-2",
-		registerResumeCommand("", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", timeout: defaultRegisterTimeout}, "k-2", false))
+		registerResumeCommand("", registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", timeout: defaultRegisterTimeout}, "k-2", false, nil))
 }
 
 func TestRegisterResumeCommandKeepsRetryTimeoutAndOutput(t *testing.T) {
 	opts := registerOptions{modelSource: "/Volumes/a/b/c/w", ucModel: "a.b.c", retryFailedStaging: true, timeout: 3 * time.Hour}
 	assert.Equal(t,
 		"databricks air models register --model-source /Volumes/a/b/c/w --uc-model a.b.c --idempotency-key k-3 --retry-failed-staging --timeout 3h0m0s -o json -p dev",
-		registerResumeCommand("dev", opts, "k-3", true))
+		registerResumeCommand("dev", opts, "k-3", true, nil))
 }
 
 func TestRegisterDryRunShowsTheKeyAndRetry(t *testing.T) {

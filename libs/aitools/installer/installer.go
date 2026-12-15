@@ -265,6 +265,16 @@ func installedSkillsRelease(state *InstallState) (ref string, allowFallback bool
 	return ref, allowFallback
 }
 
+// RecordedSkillsRelease returns the raw-skills release that state records, as
+// install and update compare it (see installedSkillsRelease): "v"-prefixed, or
+// "" when state is nil, has no skills, or records no release. A scope with
+// only plugins has no skills release: the release in its state is the
+// plugins'.
+func RecordedSkillsRelease(state *InstallState) string {
+	ref, _ := installedSkillsRelease(state)
+	return ref
+}
+
 func checkSkillsDowngrade(installedRef, ref string, explicit bool) error {
 	if !explicit && semver.Compare(ref, installedRef) < 0 {
 		return &RefusedError{Err: fmt.Errorf("refusing to downgrade skills from %s to %s; retry when the latest release is available or set DATABRICKS_SKILLS_REF=%s to select this version explicitly", DisplaySkillsVersion(installedRef), DisplaySkillsVersion(ref), ref)}
