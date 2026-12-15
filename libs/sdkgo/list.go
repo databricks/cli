@@ -36,12 +36,15 @@ func WithPaginationUserAgent(ctx context.Context) context.Context {
 // NameToIDMap returns the map from the name to the id of each item that list yields,
 // which a command's prompt selects from, as the classic SDK's <Item>NameTo<Id>Map methods
 // build it: list's requests carry the same User-Agent segment, a missing name or id reads
-// as "", and two items with one name are an error that names nameField, the Go path of
-// the name, such as "Settings.Name".
-func NameToIDMap[T any](
+// as its zero value, and two items with one name are an error that names nameField, the
+// Go path of the name, such as "Settings.Name". Each id is the text that fmt.Sprint
+// writes, which is how cmdio.Select shows the id of a classic map, such as a
+// map[string]int64.
+func NameToIDMap[T any, ID string | int64](
 	ctx context.Context,
 	list func(context.Context) iter.Seq2[*T, error],
-	name, id func(*T) *string,
+	name func(*T) *string,
+	id func(*T) *ID,
 	nameField string,
 ) (map[string]string, error) {
 	ctx = useragent.InContext(ctx, "sdk-feature", "name-to-id")
@@ -50,18 +53,20 @@ func NameToIDMap[T any](
 		if err != nil {
 			return nil, err
 		}
-		key := stringValue(name(item))
+		key := valueOf(name(item))
 		if _, duplicate := mapping[key]; duplicate {
 			return nil, fmt.Errorf("duplicate .%s: %s", nameField, key)
 		}
-		mapping[key] = stringValue(id(item))
+		mapping[key] = fmt.Sprint(valueOf(id(item)))
 	}
 	return mapping, nil
 }
 
-func stringValue(s *string) string {
-	if s == nil {
-		return ""
+// valueOf returns *p, or the zero value of V when p is nil.
+func valueOf[V any](p *V) V {
+	if p == nil {
+		var zero V
+		return zero
 	}
-	return *s
+	return *p
 }

@@ -257,7 +257,8 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Name and ID are the string fields of an item that the prompt shows and returns.
+	// Name is the string field of an item that the prompt shows, and ID the string or
+	// int64 field whose text it returns.
 	Name FieldPath
 	ID   FieldPath
 }
@@ -933,25 +934,31 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
 	fields := s.List.NamedIDFields
-	name := p.stringPath(list.Item, fields.NamePath)
-	id := p.stringPath(list.Item, fields.IDPath)
-	if name == nil || id == nil {
+	name := p.promptPath(list.Item, fields.NamePath, isPromptString)
+	if name == nil {
+		return nil, classicOnlyf("the %s prompt's name isn't a string field of sdk-go's %s",
+			mapName, list.Item)
+	}
+	id := p.promptPath(list.Item, fields.IDPath, isPromptID)
+	if id == nil {
 		return nil, classicOnlyf(
-			"the %s prompt's name and id aren't string fields of sdk-go's %s",
+			"the %s prompt's id isn't a string or int64 field of sdk-go's %s",
 			mapName, list.Item)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
-// stringPath returns the fields that the JSON names of path name from a message of
-// schema down, or nil unless each but the last is a message field and the last a string
-// field.
-func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
+// promptPath returns the fields that the JSON names of path name from a message of
+// schema down, or nil unless each field but the last is a message field and leaf
+// accepts the last.
+func (p *modularPlanner) promptPath(
+	schema string, path []string, leaf func(*sdkgo.Field) bool,
+) FieldPath {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
 		last := i == len(path)-1
-		if last && !isPromptString(f) || !last && !isPromptMessage(f) {
+		if last && !leaf(f) || !last && !isPromptMessage(f) {
 			return nil
 		}
 		fields = append(fields, f)
@@ -961,8 +968,17 @@ func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
 }
 
 func isPromptString(f *sdkgo.Field) bool {
-	return f != nil && f.Type == sdkgo.JSONTypeString && f.Enum == "" &&
-		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+	return isPromptScalar(f) && goType(f) == "string"
+}
+
+// isPromptID reports whether f can be the id of a prompt: a string, or an int64, whose
+// text sdkgo.NameToIDMap writes as cmdio.Select writes the int64 of a classic map.
+func isPromptID(f *sdkgo.Field) bool {
+	return isPromptScalar(f) && (goType(f) == "string" || goType(f) == "int64")
+}
+
+func isPromptScalar(f *sdkgo.Field) bool {
+	return f != nil && f.OneofVariant == "" && !strings.Contains(f.Go, ".")
 }
 
 func isPromptMessage(f *sdkgo.Field) bool {
