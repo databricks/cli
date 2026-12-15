@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
@@ -177,10 +178,18 @@ type ClientOptions struct {
 	KeepDetachedProcesses bool
 	// ExternalServerCheck makes the client wait for a server it did not start (an AIR interactive
 	// run) instead of submitting one; an error means that server will never come up. The first
-	// metadata under the connection name is accepted, so the name must be new. Serverless only.
+	// metadata under the connection name is accepted, so a name is reused only for a name read
+	// back from a run that is still up and was started by the caller. Serverless only.
 	ExternalServerCheck func(ctx context.Context) error
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
+	// The CLI version the external server runs, which names its metadata folder. Empty means this
+	// CLI's version. A reconnect's server runs the version that submitted it, so it sets this.
+	ServerVersion string
+	// The external server was started by an earlier session, which stored the key pair the server
+	// authorized: Run reads that scope and pair and creates neither, and telemetry counts the
+	// attach as a reconnect. A first session leaves it unset and adopts the scope it just created.
+	Reconnect bool
 	// In proxy mode, the time until which startup steps that fail because the network is
 	// unreachable are retried. Zero disables the retries. Not part of the ProxyCommand.
 	StartupDeadline time.Time
@@ -447,7 +456,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	// preconditions, which fail fast on a permanent per-machine condition and are the failures
 	// most worth measuring. Each failing step sets outcome.errorCategory; the returned error is
 	// picked up here via the named return.
-	outcome := connectOutcome{isReconnect: opts.ServerMetadata != ""}
+	outcome := connectOutcome{isReconnect: isReconnectAttach(opts)}
 	// Whether a session started: the IDE launched or the ssh process started.
 	sessionStarted := false
 	collectLocalSSHClient := startLocalSSHClientProbe(ctx)
@@ -513,22 +522,38 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var secretScopeName string
 	err := RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
+		// A reconnect's server authorized the pair its session stored, so the reconnect adopts the
+		// scope and reads that pair: a scope or pair made here would be refused by the server.
+		if reattachesExternalServer(opts) {
+			secretScopeName, err = keys.ExistingKeysSecretScope(ctx, client, sessionID)
+		} else {
+			secretScopeName, err = keys.CreateKeysSecretScope(ctx, client, sessionID, opts.IsServerlessMode())
+		}
 		return err
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategorySecretScopeFailed
+		if reattachesExternalServer(opts) {
+			return fmt.Errorf("failed to read the session's secret scope: %w", err)
+		}
 		return fmt.Errorf("failed to create secret scope: %w", err)
 	}
 
 	var privateKeyBytes, publicKeyBytes []byte
 	err = RetryWhileOffline(ctx, opts.StartupDeadline, func(ctx context.Context) error {
 		var err error
-		privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		if reattachesExternalServer(opts) {
+			privateKeyBytes, publicKeyBytes, err = keys.ExistingSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		} else {
+			privateKeyBytes, publicKeyBytes, err = keys.CheckAndGenerateSSHKeyPairFromSecrets(ctx, client, secretScopeName, opts.ClientPrivateKeyName, opts.ClientPublicKeyName)
+		}
 		return err
 	})
 	if err != nil {
 		outcome.errorCategory = protos.SshTunnelErrorCategoryKeyGenerationFailed
+		if reattachesExternalServer(opts) {
+			return fmt.Errorf("failed to read the session's SSH key pair from secrets: %w", err)
+		}
 		return fmt.Errorf("failed to get or generate SSH key pair from secrets: %w", err)
 	}
 
@@ -550,7 +575,7 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 	var serverPort int
 	var clusterID string
 
-	version := build.GetInfo().Version
+	version := serverVersion(opts)
 
 	if opts.ServerMetadata == "" {
 		// An external server's caller uploaded the binaries before it started the server.
@@ -650,8 +675,8 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ClientOpt
 		return runIDE(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
 	} else {
 		log.Infof(ctx, "Additional SSH arguments: %v", opts.AdditionalArgs)
-		err := spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
-		sessionStarted = sshRan(err)
+		ran, err := spawnSSHClient(ctx, client, userName, keyPath, knownHostsPath, serverPort, clusterID, opts)
+		sessionStarted = ran
 		return err
 	}
 }
@@ -1276,14 +1301,15 @@ func buildSSHArgs(userName, privateKeyPath, knownHostsPath, proxyCommand, hostNa
 // spawnSSHClient builds instead of running a real ssh.
 var runSSHClient = (*exec.Cmd).Run
 
-func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) error {
+// spawnSSHClient runs ssh and reports whether it ran, with its error.
+func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, userName, privateKeyPath, knownHostsPath string, serverPort int, clusterID string, opts ClientOptions) (bool, error) {
 	// Create a copy with metadata for the ProxyCommand
 	optsWithMetadata := opts
 	optsWithMetadata.ServerMetadata = FormatMetadata(userName, serverPort, clusterID)
 
 	proxyCommand, err := optsWithMetadata.ToProxyCommand()
 	if err != nil {
-		return fmt.Errorf("failed to generate ProxyCommand: %w", err)
+		return false, fmt.Errorf("failed to generate ProxyCommand: %w", err)
 	}
 
 	hostName := opts.SessionIdentifier()
@@ -1308,6 +1334,19 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	log.Debugf(ctx, "Launching SSH client: ssh %s", strings.Join(sshArgs, " "))
 	sshCmd := exec.CommandContext(ctx, "ssh", sshArgs...)
 
+	// For a server a caller started, a session counts as started only once its ProxyCommand opened
+	// the tunnel, which the caller needs to know to stop a server nobody reached.
+	var tunnelOpenedFile string
+	if opts.ExternalServerCheck != nil {
+		dir, err := os.MkdirTemp("", "databricks-ssh-tunnel-")
+		if err != nil {
+			return false, fmt.Errorf("failed to create a temporary directory: %w", err)
+		}
+		defer os.RemoveAll(dir)
+		tunnelOpenedFile = filepath.Join(dir, "opened")
+		sshCmd.Env = append(os.Environ(), tunnelOpenedFileEnvVar+"="+tunnelOpenedFile)
+	}
+
 	sshCmd.Stdin = os.Stdin
 	sshCmd.Stdout = os.Stdout
 	// Tee ssh's stderr so the user still sees it while we retain the tail to inspect after exit.
@@ -1316,6 +1355,14 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	sshCmd.Stderr = io.MultiWriter(os.Stderr, stderrTail)
 
 	err = runSSHClient(sshCmd)
+	// A process that ran has a ProcessState even when Wait reports ctx's error instead of the exit
+	// status, which it does when ssh exits cleanly after a signal canceled ctx (a closed terminal
+	// hangs up both). The error alone would then read as ssh never having run.
+	ran := sshCmd.ProcessState != nil
+	if tunnelOpenedFile != "" {
+		_, statErr := os.Stat(tunnelOpenedFile)
+		ran = statErr == nil
+	}
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
@@ -1333,7 +1380,42 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 				"is installed (it provides /usr/sbin/sshd), then check the SSH server job run logs."))
 		}
 	}
-	return err
+	return ran, err
+}
+
+// tunnelOpenedFileEnvVar names a file the ProxyCommand creates once the server's first byte arrives. ssh passes its environment to the ProxyCommand, so the client that started ssh learns from
+// the file whether a tunnel ever opened: ssh's own exit status can't tell a session that dropped
+// from a ProxyCommand that never connected, which both exit 255.
+const tunnelOpenedFileEnvVar = "DATABRICKS_SSH_TUNNEL_OPENED_FILE"
+
+// tunnelOpenedWriter passes the server's bytes to ssh, and creates path before the first of them:
+// the first byte back is the SSH server's banner, so a websocket that opened onto no sshd never
+// counts as a session. If path can't be created, the bytes are not passed on either, so a session
+// that runs is always one the caller counts.
+type tunnelOpenedWriter struct {
+	w      io.Writer
+	path   string
+	marked bool
+}
+
+func (t *tunnelOpenedWriter) Write(p []byte) (int, error) {
+	if !t.marked && len(p) > 0 {
+		if err := os.WriteFile(t.path, nil, 0o600); err != nil {
+			return 0, fmt.Errorf("failed to record that the tunnel opened: %w", err)
+		}
+		t.marked = true
+	}
+	return t.w.Write(p)
+}
+
+// serverOutput is where the ProxyCommand writes the server's bytes: stdout, through a
+// tunnelOpenedWriter when the client that started ssh named a file for it.
+func serverOutput(ctx context.Context) io.Writer {
+	path := env.Get(ctx, tunnelOpenedFileEnvVar)
+	if path == "" {
+		return os.Stdout
+	}
+	return &tunnelOpenedWriter{w: os.Stdout, path: path}
 }
 
 func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, serverPort int, clusterID string, opts ClientOptions) error {
@@ -1360,7 +1442,7 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 	requestHandoverTick := func() <-chan time.Time {
 		return time.After(opts.HandoverTimeout)
 	}
-	return proxy.RunClientProxy(ctx, os.Stdin, os.Stdout, requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
+	return proxy.RunClientProxy(ctx, os.Stdin, serverOutput(ctx), requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
 }
 
 // capabilitiesProbeTimeout caps the pre-connect capabilities probe. The endpoint returns a small,
@@ -1978,6 +2060,28 @@ func waitForSubmittedServer(ctx context.Context, client *databricks.WorkspaceCli
 	return serverMetadata{}, errors.New("failed to start the ssh server")
 }
 
+// isReconnectAttach reports whether Run attaches to a server a session already started, rather
+// than starting the first one: a proxy reconnect passes the server's metadata, and an air ssh
+// --run reconnect sets Reconnect.
+func isReconnectAttach(opts ClientOptions) bool {
+	return opts.ServerMetadata != "" || opts.Reconnect
+}
+
+// reattachesExternalServer reports whether Run reconnects to a server a caller's earlier session
+// started, as `air ssh --run` does, and so reads that session's scope and key pair.
+func reattachesExternalServer(opts ClientOptions) bool {
+	return opts.ExternalServerCheck != nil && opts.Reconnect
+}
+
+// serverVersion is the CLI version whose folder holds the server's metadata: the one the external
+// server runs, which for a reconnect can differ from this CLI's.
+func serverVersion(opts ClientOptions) string {
+	if opts.ServerVersion != "" {
+		return opts.ServerVersion
+	}
+	return build.GetInfo().Version
+}
+
 // connectOutcome is the observed result of a connection attempt, collected by Run for telemetry.
 type connectOutcome struct {
 	// isSuccess reports whether the tunnel was established. It stays true when the SSH client
@@ -2198,15 +2302,6 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	return serverMetadata{}, fmt.Errorf("the SSH server did not start within %s: %w", timeout, lastErr)
 }
 
-// sshRan reports whether ssh ran. Then its exit status is the session's, even 255: ssh also exits
-// 255 when a session that ran drops, and that run may hold the user's work.
-// TODO (v.chen): a ProxyCommand failure also exits 255 with no session, so its caller keeps the
-// compute run up until its time limit; have the proxy report whether the tunnel opened.
-func sshRan(err error) bool {
-	_, exited := errors.AsType[*exec.ExitError](err)
-	return err == nil || exited
-}
-
 // notConnectedError marks a failure before the IDE launched or ssh started.
 type notConnectedError struct{ error }
 
@@ -2244,6 +2339,7 @@ func CheckExternalServerPreconditions(ctx context.Context, client *databricks.Wo
 // SERVER_START_TIMEOUT, a missing ssh has none, and the start time includes compute queueing.
 func LogExternalServerFailure(ctx context.Context, opts ClientOptions, category protos.SshTunnelErrorCategory, err error) {
 	logSshTunnelEvent(ctx, opts, connectOutcome{
+		isReconnect:                isReconnectAttach(opts),
 		errorCategory:              category,
 		sshExtensionInstallFailure: sshExtensionInstallFailureOf(err),
 		err:                        err,
