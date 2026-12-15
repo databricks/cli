@@ -53,6 +53,13 @@ type configFieldError struct {
 	Code    string `json:"code"`
 }
 
+// configValidationError is the server's field errors for a config, kept so a caller can act on one.
+type configValidationError struct {
+	fieldErrors []configFieldError
+}
+
+func (e *configValidationError) Error() string { return formatConfigErrors(e.fieldErrors) }
+
 type validateConfigResponse struct {
 	Errors []configFieldError `json:"errors"`
 }
@@ -180,7 +187,7 @@ func validateConfigOnce(ctx context.Context, w *databricks.WorkspaceClient, cfg 
 	if len(result.Errors) == 0 {
 		return nil
 	}
-	return errors.New(formatConfigErrors(result.Errors))
+	return &configValidationError{fieldErrors: result.Errors}
 }
 
 func newDryRunValidationClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
@@ -231,7 +238,7 @@ func validateConfig(ctx context.Context, apiClient *client.DatabricksClient, cfg
 	if len(resp.Errors) == 0 {
 		return nil
 	}
-	return errors.New(formatConfigErrors(resp.Errors))
+	return &configValidationError{fieldErrors: resp.Errors}
 }
 
 // classifyValidationFailure separates service failures from caller errors and
@@ -283,9 +290,9 @@ func validateConfigRequest(ctx context.Context, cfg *runConfig, commandPath stri
 		putOpt(compute, "accelerator_pool_id", cfg.Compute.AcceleratorPoolID)
 	}
 	deployment := map[string]any{"compute": compute}
-	if len(containers) == 0 {
+	if cfg.Command != nil {
 		deployment["command_path"] = commandPath
-	} else {
+	} else if len(containers) > 0 {
 		raw := make([]any, 0, len(containers))
 		for _, container := range containers {
 			raw = append(raw, map[string]any{
@@ -305,6 +312,11 @@ func validateConfigRequest(ctx context.Context, cfg *runConfig, commandPath stri
 		// priority_class rides on the ai_runtime_task (task-level), not the deployment
 		// compute where accelerator_pool_id lives.
 		putOpt(task, "priority_class", cfg.Compute.PriorityClass)
+	}
+	// As in the submit request: the backend validates the task as an interactive session only
+	// when this is present.
+	if cfg.interactive != nil {
+		task["interactive"] = cfg.interactive.body()
 	}
 	putOpt(task, "mlflow_run", cfg.MLflowRunName)
 	putOpt(task, "mlflow_experiment_directory", cfg.MLflowExperimentDirectory)
