@@ -638,6 +638,20 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	sdkGo := goType(fp.Climod)
+	if classic == "float64" && sdkGo == "float32" {
+		// sdk-go's float32 rounds some values that the classic float64 keeps, such as
+		// 0.30000001 to 0.3, and refuses others, such as 1e39.
+		// libs/sdkgo/KNOWN_DIFFERENCES.md records that only with an acceptance case,
+		// which needs a group that runs on sdk-go, so a flag or positional argument that
+		// sets the field stays classic-only until then. --json decodes the field at 32
+		// bits too, but walk compares only messages and enums, so it doesn't catch that.
+		// To plan the field, parse the text with strconv.ParseFloat(s, 32), not
+		// float32(strconv.ParseFloat(s, 64)): for 7.038531e-26, that double rounding
+		// gives another float32 than parsing at 32 bits does.
+		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds or "+
+			"refuses some values that the classic float64 keeps, such as 0.30000001 "+
+			"and 1e39", fp.Field.Name)
+	}
 	// The CLI is built only for 64-bit platforms, where an int holds each int64.
 	intToInt64 := classic == "int" && sdkGo == "int64"
 	if classic == "" || (classic != sdkGo && !intToInt64) {
