@@ -2,8 +2,8 @@
 # A consumer installs the standard ones without requesting access first.
 TAXI_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01
 WEATHER_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c03
-# The personalized one can't be installed, since the fake has no provider to fulfill a
-# personalization request for it.
+# The personalized one installs only once its provider fulfilled the consumer's
+# personalization request for it, which these tests don't make.
 FORECAST_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02
 
 # installation_id reads the ID of the installation that a create printed.

@@ -27,6 +27,20 @@
   }
 }
 
+=== Once the request is fulfilled, the consumer installs the personalized listing
+
+>>> [CLI] consumer-installations create [UUID][0] --catalog-name retail_forecasts
+{
+  "installation": {
+    "catalog_name": "retail_forecasts",
+    "id": "[UUID][4]",
+    "installed_on": [UNIX_TIME_MILLIS][2],
+    "listing_id": "[UUID][0]",
+    "listing_name": "Retail Sales Forecasts",
+    "status": "INSTALLED"
+  }
+}
+
 >>> [CLI] provider-personalization-requests update [UUID][0] [UUID][1] DENIED --reason Contract ended
 {
   "request": {
@@ -51,7 +65,7 @@
     },
     "status": "DENIED",
     "status_message": "Contract ended",
-    "updated_at": [UNIX_TIME_MILLIS][2]
+    "updated_at": [UNIX_TIME_MILLIS][3]
   }
 }
 
