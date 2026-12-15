@@ -122,7 +122,9 @@ func TestCachedLookupsMatchUncached(t *testing.T) {
 	}
 }
 
-func TestGetSameWithColdAndWarmCache(t *testing.T) {
+// The expected values are what Get returned before the cache. Comparing cold and warm calls
+// alone would not catch a filtering bug, since both read the same per-type table.
+func TestGetWithColdAndWarmCache(t *testing.T) {
 	middle := &cacheEmbeddedMiddle{Middle: "m"}
 	middle.Shared = "deep"
 	middle.ForceSendFields = []string{"Leaf"}
@@ -133,20 +135,73 @@ func TestGetSameWithColdAndWarmCache(t *testing.T) {
 		Readonly:            "r",
 		Internal:            "i",
 	}
-	paths := []string{
-		"leaf", "shared", "middle", "plain", "omit", "-", "readonly", "internal",
-		"NoTag", "embedded_slice", "missing",
+	tests := []struct {
+		path    string
+		want    any
+		wantErr string
+	}{
+		{
+			// Empty and omitempty, but forced by the declaring struct's ForceSendFields.
+			path: "leaf",
+			want: "",
+		},
+		{
+			// The shallower of two fields with the same key wins.
+			path: "shared",
+			want: "shallow",
+		},
+		{
+			path: "middle",
+			want: "m",
+		},
+		{
+			path: "plain",
+			want: "p",
+		},
+		{
+			// Empty and omitempty, and the owner has no ForceSendFields.
+			path: "omit",
+		},
+		{
+			path:    "-",
+			wantErr: `-: field "-" not found in structaccess.cacheTagged`,
+		},
+		{
+			path:    "readonly",
+			wantErr: `readonly: field "readonly" not found in structaccess.cacheTagged`,
+		},
+		{
+			path:    "internal",
+			wantErr: `internal: field "internal" not found in structaccess.cacheTagged`,
+		},
+		{
+			path:    "NoTag",
+			wantErr: `NoTag: field "NoTag" not found in structaccess.cacheTagged`,
+		},
+		{
+			path:    "embedded_slice",
+			wantErr: `embedded_slice: field "embedded_slice" not found in structaccess.cacheTagged`,
+		},
+		{
+			path:    "missing",
+			wantErr: `missing: field "missing" not found in structaccess.cacheTagged`,
+		},
 	}
-	for _, path := range paths {
-		clearLookupCaches()
-		coldValue, coldErr := GetByString(obj, path)
-		// Fill the cache with every other lookup first, so the warm call reads cached entries.
-		for _, other := range paths {
-			_, _ = GetByString(obj, other)
+	for _, cache := range []string{"cold", "warm"} {
+		for _, tt := range tests {
+			t.Run(cache+"/"+tt.path, func(t *testing.T) {
+				if cache == "cold" {
+					clearLookupCaches()
+				}
+				got, err := GetByString(obj, tt.path)
+				if tt.wantErr != "" {
+					assert.EqualError(t, err, tt.wantErr)
+					return
+				}
+				assert.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+			})
 		}
-		warmValue, warmErr := GetByString(obj, path)
-		assert.Equal(t, coldValue, warmValue, "path %q", path)
-		assert.Equal(t, fmt.Sprint(coldErr), fmt.Sprint(warmErr), "path %q", path)
 	}
 }
 
