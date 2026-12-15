@@ -1,0 +1,57 @@
+
+>>> [CLI] bundle deploy
+Bundle "plan-text-remote" path: /Workspace/Users/[USERNAME]/.bundle/plan-text-remote/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-remote/default/files...
+Created jobs.etl
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Someone edits the job in the workspace; the config is as deployed
+
+>>> ptytest --svg --size 80x13 -- [CLI] bundle plan
+--- snapshot: workspace (80x13) ---
+update jobs.etl
+  ~ description:
+      = "… deduplicates them by order_id, joins them with …"
+      @ "… deduplicates them by customer_id, joins them with …"
+  ~ max_concurrent_runs: 1 (remote: 5)
+  - tags['added_in_workspace']: (remote: "yes")
+  + tags['env']: "dev" (remote: not set)
+  ~ tags['owner']: "alice" (remote: "bob")
+  ~ tasks[task_key='ingest'].timeout_seconds: 600 (remote: 50)
+  ~ trigger.periodic.interval: 6 (remote: 4)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+--- end snapshot ---
+exit code: 0
+
+=== The config changes fields that also changed in the workspace
+
+>>> ptytest --svg --size 120x14 -- [CLI] bundle plan
+--- snapshot: config_and_workspace (120x14) ---
+update jobs.etl
+  ~ description:
+      - "… deduplicates them by order_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
+      + "… deduplicates them by order_id, joins them with … table every hour. Owned by the data …"
+      @ "… deduplicates them by customer_id, joins them with … table every night at 02:00 UTC. Owned by the data …"
+  ~ max_concurrent_runs: 1 → 2 (remote: 5)
+  - tags['added_in_workspace']: (remote: "yes")
+  + tags['env']: "dev" (remote: not set)
+  ~ tags['owner']: "alice" → "carol" (remote: "bob")
+  ~ tasks[task_key='ingest'].timeout_seconds: 600 → 3600 (remote: 50)
+  ~ trigger.periodic.interval: 6 (remote: 4)
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+--- end snapshot ---
+exit code: 0
+
+=== The deploy brings the job back to the config
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/plan-text-remote/default/files...
+Updated jobs.etl
+Files: 3 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

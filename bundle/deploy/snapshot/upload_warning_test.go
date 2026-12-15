@@ -48,6 +48,7 @@ func makeBundle(t *testing.T, nFiles int) *bundle.Bundle {
 	root := vfs.MustNew(dir)
 	b := &bundle.Bundle{
 		BundleRootPath: dir,
+		SyncRootPath:   dir,
 		SyncRoot:       root,
 		WorktreeRoot:   root,
 		Config: config.Root{

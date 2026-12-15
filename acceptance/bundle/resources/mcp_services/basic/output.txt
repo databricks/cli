@@ -15,6 +15,7 @@
 Error: Resource catalog.McpService not found: main.myschema.myservice
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created mcp_services.mcp1
 Files: 1 uploaded, 0 deleted
@@ -80,6 +81,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 recreate mcp_services.mcp1
+  ~ mcp_service_id: "myservice" → "myservice-renamed" (forces recreate)
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged
 

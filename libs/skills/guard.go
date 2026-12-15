@@ -19,6 +19,12 @@ const (
 	// previewEnv is set. Unset, the compatibility manifest decides.
 	hintsEnv = "DATABRICKS_SKILLS_HINTS"
 
+	// contextualHintEnv turns the smart first-use hint off when set to a false
+	// value: the generic skills list line prints instead. Unset, the smart hint
+	// names the skills to read. It only has an effect while skill hints are on,
+	// and it lets evals run the two lines as two arms.
+	contextualHintEnv = "DATABRICKS_SKILLS_HINTS_CONTEXTUAL"
+
 	// AgentFeaturesDisabledEnv turns the agent features off: the skills feature
 	// and the aitools hints and auto-install. It wins over previewEnv and hintsEnv.
 	AgentFeaturesDisabledEnv = "DATABRICKS_CLI_DISABLE_AGENT_FEATURES"
@@ -27,11 +33,15 @@ const (
 // hintsMemoKey is the context key of the *hintsMemo that WithHintsMemo sets.
 type hintsMemoKey struct{}
 
-// hintsMemo holds the hints value resolved for one command run.
+// hintsMemo holds the hints value resolved for one command run, and the local
+// catalog that the hints of the run read (see hintCatalog).
 type hintsMemo struct {
 	mu       sync.Mutex
 	resolved bool
 	on       bool
+
+	catalogRead bool
+	catalog     *Catalog
 }
 
 // AgentFeaturesDisabled reports whether DATABRICKS_CLI_DISABLE_AGENT_FEATURES is
@@ -81,6 +91,19 @@ func HintsEnabled(ctx context.Context) bool {
 		memo.resolved = true
 	}
 	return memo.on
+}
+
+// ContextualHintEnabled reports whether the first-use hint is the smart one: a
+// MUST line that names the skills for the command, and a session's later
+// commands are hinted again when they reach a new skill. It needs skill hints
+// on. It is on by default, and DATABRICKS_SKILLS_HINTS_CONTEXTUAL set to a
+// false value turns it off.
+func ContextualHintEnabled(ctx context.Context) bool {
+	if !HintsEnabled(ctx) {
+		return false
+	}
+	on, set := env.GetBool(ctx, contextualHintEnv)
+	return on || !set
 }
 
 // resolveHints reads the hints value with the feature on: the environment

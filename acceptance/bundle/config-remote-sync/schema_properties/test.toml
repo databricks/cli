@@ -1,0 +1,6 @@
+# Local only: UC adds unity.catalog.managed.*.defaults.* properties on some clouds, which would
+# make the saved properties differ between clouds.
+RecordRequests = false
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", "databricks.yml.backup2"]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

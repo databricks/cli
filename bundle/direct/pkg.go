@@ -41,6 +41,9 @@ type DeploymentUnit struct {
 	// to maxWaitUnset to fall back to the resource's own timeout: the zero value is a valid
 	// cap meaning "do not wait at all". See resourceMaxWait and unitMaxWait.
 	MaxWait time.Duration
+
+	// createNotWaited is set by Create when MaxWait skipped or cut short WaitAfterCreate.
+	createNotWaited bool
 }
 
 // DeploymentBundle holds everything needed to deploy a bundle
@@ -59,6 +62,11 @@ type DeploymentBundle struct {
 	// recreate took. Only successfully deployed resources are recorded; Apply runs
 	// nodes in parallel, hence the sync.Map.
 	DeployDurations sync.Map
+
+	// CreatedNotWaited holds the keys of the resources in DeployDurations whose create or
+	// recreate returned without WaitAfterCreate completing, because
+	// DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT skipped or cut it short.
+	CreatedNotWaited sync.Map
 }
 
 // SetRemoteState updates the remote state with type validation and marks as fresh.

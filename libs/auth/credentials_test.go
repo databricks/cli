@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/config/experimental/auth"
 	"github.com/stretchr/testify/assert"
@@ -278,6 +279,75 @@ func TestCLICredentialsConfigure_ThreadsResolvedTokenStore(t *testing.T) {
 	// check is the most resilient way to assert both were passed without
 	// poking at u2m's unexported state.
 	assert.Len(t, receivedOpts, 2)
+}
+
+// TestCLICredentialsConfigure_ThreadsConfiguredTransport checks that Configure
+// passes u2m.WithHTTPTransport for a transport the config's owner set, and not
+// for the read retries and DELETE rewrite alone that the CLI adds to a config
+// without one.
+func TestCLICredentialsConfigure_ThreadsConfiguredTransport(t *testing.T) {
+	tests := []struct {
+		name      string
+		transport func(cfg *config.Config)
+		wantOpts  int
+	}{
+		{
+			name:      "owner transport",
+			transport: func(cfg *config.Config) { cfg.HTTPTransport = &http.Transport{} },
+			wantOpts:  3,
+		},
+		{
+			name: "owner transport with read retries",
+			transport: func(cfg *config.Config) {
+				cfg.HTTPTransport = &http.Transport{}
+				httptransport.RetryReads(cfg)
+			},
+			wantOpts: 3,
+		},
+		{
+			name: "owner transport with DELETE rewrite and read retries",
+			transport: func(cfg *config.Config) {
+				cfg.HTTPTransport = httptransport.RetriedDelete(&http.Transport{}, func() bool { return false })
+				httptransport.RetryReads(cfg)
+			},
+			wantOpts: 3,
+		},
+		{
+			name:      "read retries only",
+			transport: httptransport.RetryReads,
+			wantOpts:  2,
+		},
+		{
+			name: "DELETE rewrite and read retries only",
+			transport: func(cfg *config.Config) {
+				cfg.HTTPTransport = httptransport.RetriedDelete(nil, func() bool { return false })
+				httptransport.RetryReads(cfg)
+			},
+			wantOpts: 2,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hermeticAuthStorage(t)
+
+			var receivedOpts []u2m.PersistentAuthOption
+			c := CLICredentials{
+				persistentAuthFn: func(_ context.Context, opts ...u2m.PersistentAuthOption) (auth.TokenSource, error) {
+					receivedOpts = opts
+					return auth.TokenSourceFn(func(_ context.Context) (*oauth2.Token, error) {
+						return &oauth2.Token{AccessToken: "tok"}, nil
+					}), nil
+				},
+			}
+
+			cfg := &config.Config{Host: "https://x.cloud.databricks.test"}
+			tt.transport(cfg)
+			_, err := c.Configure(t.Context(), cfg)
+			require.NoError(t, err)
+			assert.Len(t, receivedOpts, tt.wantOpts)
+		})
+	}
 }
 
 func TestCLICredentialsConfigure_ClientID(t *testing.T) {

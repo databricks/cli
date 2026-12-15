@@ -42,7 +42,9 @@ const indexHeaderSize = 12
 // both are read correctly from a linked worktree. The fields are read
 // independently, so on error the ones that could be read are still set.
 // Sizing the object store stats every loose object, so it stops when ctx is
-// done.
+// done. A context cannot interrupt a blocked file call, so on a hung
+// filesystem this does not return. Callers that must not wait for that run it
+// on their own goroutine.
 func FetchRepositorySize(ctx context.Context, root vfs.Path) (RepositorySize, error) {
 	var size RepositorySize
 
@@ -58,16 +60,26 @@ func FetchRepositorySize(ctx context.Context, root vfs.Path) (RepositorySize, er
 }
 
 func indexEntryCount(ctx context.Context, gitDir, gitCommonDir vfs.Path) (*int64, error) {
-	f, err := gitDir.Open("index")
+	info, err := gitDir.Stat("index")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	// Opening a FIFO blocks until a writer opens it, and reading a device may
+	// never end. Git always writes the index as a regular file.
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("git index is not a regular file")
+	}
+
+	f, err := gitDir.Open("index")
+	if err != nil {
+		return nil, err
+	}
 	defer f.Close()
 
-	partial, err := indexHeaderIsPartial(ctx, gitDir, gitCommonDir)
+	partial, err := indexHeaderIsPartial(ctx, gitDir, gitCommonDir, info)
 	if err != nil || partial {
 		return nil, err
 	}
@@ -89,8 +101,8 @@ func indexEntryCount(ctx context.Context, gitDir, gitCommonDir vfs.Path) (*int64
 // A plain sparse checkout keeps an entry per file, so its count is complete.
 // Detecting either from the index itself needs a full parse, so this checks
 // the files and config git keeps next to it.
-func indexHeaderIsPartial(ctx context.Context, gitDir, gitCommonDir vfs.Path) (bool, error) {
-	split, err := splitIndexIsActive(gitDir)
+func indexHeaderIsPartial(ctx context.Context, gitDir, gitCommonDir vfs.Path, index fs.FileInfo) (bool, error) {
+	split, err := splitIndexIsActive(gitDir, index)
 	if err != nil || split {
 		return split, err
 	}
@@ -102,11 +114,7 @@ func indexHeaderIsPartial(ctx context.Context, gitDir, gitCommonDir vfs.Path) (b
 // write. After split index is turned off the old shared index files stay
 // (splitIndex.sharedIndexExpire, two weeks by default) but are no longer
 // touched, so they are older than the index.
-func splitIndexIsActive(gitDir vfs.Path) (bool, error) {
-	index, err := gitDir.Stat("index")
-	if err != nil {
-		return false, err
-	}
+func splitIndexIsActive(gitDir vfs.Path, index fs.FileInfo) (bool, error) {
 	entries, err := gitDir.ReadDir(".")
 	if err != nil {
 		return false, err

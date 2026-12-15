@@ -1,0 +1,19 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+# Known bug: migrate records the hash of the config's thumbnail in state, but the terraform deployment
+# (from before thumbnail_path) never uploaded one, and no later deploy uploads it. With a fix, the
+# deploy after migrate sends PATCH .../thumbnail and thumbnail_url is set after it.
+
+replay_tfstate.py terraform-requests.json terraform.tfstate &> LOG.replay
+# thumbnail_url is null on the fake server, so print whether it is set.
+trace $CLI apps get app-$UNIQUE_NAME | jq '.thumbnail_url // "" | length > 0'
+
+title "Migrate the terraform deployment, which has no thumbnail"
+trace $CLI bundle deployment migrate &> LOG.migrate
+trace jq '.state["resources.apps.foo"].state.thumbnail' .databricks/bundle/default/resources.json
+
+title "Deploy after migrate"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py --oneline //apps/app-$UNIQUE_NAME/thumbnail
+trace $CLI apps get app-$UNIQUE_NAME | jq '.thumbnail_url // "" | length > 0'

@@ -203,11 +203,13 @@ func newCreateCleanRoomAssetReview() *cobra.Command {
 
 Create a review (e.g. approval) for an asset.
 
-  Submit an asset review
+  Submit a review of the latest asset version on behalf of the caller's
+  collaborator. The caller must have the MODIFY CLEAN ROOM privilege. The review
+  etag must match the latest version; reviews of earlier versions are rejected.
 
   Arguments:
-    CLEAN_ROOM_NAME: Name of the clean room
-    ASSET_TYPE: Asset type. Can either be NOTEBOOK_FILE or JAR_ANALYSIS.
+    CLEAN_ROOM_NAME: The name identifies the clean room containing the asset.
+    ASSET_TYPE: Reviews support NOTEBOOK_FILE and JAR_ANALYSIS assets.
       Supported values: [
         FOREIGN_TABLE,
         JAR_ANALYSIS,
@@ -216,7 +218,8 @@ Create a review (e.g. approval) for an asset.
         VIEW,
         VOLUME,
       ]
-    NAME: Name of the asset`
+    NAME: The name identifies the asset within the clean room. For notebooks, this
+      is the notebook file name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

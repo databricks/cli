@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
@@ -69,7 +68,11 @@ type BindResult struct {
 // 5. Calculate plan again - this is the plan presented to the user
 //
 // Call Finalize to commit the state or Cancel to discard.
-func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, statePath, resourceKey, resourceID string) (*BindResult, error) {
+//
+// recordsHistory decides whether the bound state carries the history marker; the caller derives
+// it from the bundle's setting or the workspace's enrollment, as deploy does. nil keeps the
+// marker the state already has, for when the enrollment check failed.
+func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.WorkspaceClient, configRoot *config.Root, statePath, resourceKey, resourceID string, recordsHistory *bool) (*BindResult, error) {
 	// Check if the resource is already managed (bound to a different ID)
 	var checkStateDB dstate.DeploymentState
 	if err := checkStateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true)); err != nil {
@@ -106,26 +109,10 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 		os.Remove(tmpStatePath)
 		return nil, err
 	}
-	var configured *bool
-	if configRoot.Experimental != nil {
-		configured = configRoot.Experimental.DeploymentHistory
-	}
-	// An explicit setting wins; otherwise bind follows the loaded state, like other non-deploy
-	// commands. Only deploy and plan consult the workspace's enrollment.
-	recordsHistory, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured)
-	if !explicit {
-		recordsHistory = b.StateDB.RecordsHistory()
-	}
-	if recordsHistory {
-		if b.StateDB.Data.Features == nil {
-			b.StateDB.Data.Features = make(map[string]struct{})
-		}
-		// Keep the history marker, but leave the recorder detached until approval.
-		b.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
-	} else {
-		// An explicit false stops recording, as it does for deploy; the marker alone would
-		// keep this bind recording history.
-		delete(b.StateDB.Data.Features, dstate.FeatureDeploymentHistoryShadow)
+	// The marker follows the caller's decision, not the loaded state; the recorder stays
+	// detached until approval.
+	if recordsHistory != nil {
+		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
 		os.Remove(tmpStatePath)
@@ -185,13 +172,22 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 			}
 		}
 
-		// Compact hashed_fields fields so the persisted state stays small. Not needed for
-		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
 		adapter, err := b.getAdapterForKey(resourceKey)
 		if err != nil {
 			os.Remove(tmpStatePath)
 			return nil, err
 		}
+
+		// Record the internal ID from the remote state, as every save during deploy does.
+		if entry != nil {
+			if err := adapter.RecordInternalID(sv.Value, entry.RemoteState); err != nil {
+				os.Remove(tmpStatePath)
+				return nil, fmt.Errorf("recording internal id: %w", err)
+			}
+		}
+
+		// Compact hashed_fields fields so the persisted state stays small. Not needed for
+		// correctness — the next plan (CalculatePlan) compacts the saved state on read.
 		compacted, err := dresources.CompactState(adapter.ResourceConfig(), sv.Value)
 		if err != nil {
 			os.Remove(tmpStatePath)
@@ -254,8 +250,8 @@ func (b *DeploymentBundle) Bind(ctx context.Context, client *databricks.Workspac
 	entry = plan.Plan[resourceKey]
 	if entry != nil {
 		result.Action = entry.Action
-		// A state-only entry only records something in the state (such as an internal ID a bind
-		// does not write), so it changes nothing remotely.
+		// A state-only entry changes only the state, nothing remotely. The internal ID needs none:
+		// bind recorded it above.
 		result.HasChanges = result.Action != deployplan.Skip && result.Action != deployplan.Undefined && !entry.IsStateOnly()
 	}
 
@@ -279,37 +275,57 @@ func (result *BindResult) Cancel() {
 
 // Unbind removes a resource from direct engine state without deleting
 // the workspace resource. Also removes associated permissions/grants entries.
-func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string) error {
+// recordsHistory decides whether the unbind records history, as for Bind.
+func (b *DeploymentBundle) Unbind(ctx context.Context, statePath, resourceKey string, recordsHistory *bool) (*DMSUnbindMetadata, error) {
 	if err := b.StateDB.Open(ctx, statePath, dstate.ReadingFile, dstate.WithRecovery(true)); err != nil {
-		return err
+		return nil, err
+	}
+	if recordsHistory != nil {
+		b.StateDB.SetHistoryMarker(*recordsHistory)
 	}
 	if err := b.StateDB.UpgradeToWrite(); err != nil {
-		return err
+		return nil, err
 	}
 
-	// Delete the main resource
-	err := b.StateDB.DeleteState(ctx, resourceKey, false)
-	if err != nil {
-		return err
+	// Delete the main resource. An already unbound resource is still deleted so the serial moves,
+	// as it always has, but only entries the state held are recorded as removed.
+	_, held := b.StateDB.Data.State[resourceKey]
+	if err := b.StateDB.DeleteState(ctx, resourceKey, false); err != nil {
+		return nil, err
 	}
-
 	log.Infof(ctx, "Unbound %s", resourceKey)
+	var removed []string
+	if held {
+		removed = append(removed, resourceKey)
+	}
 
 	// Also delete associated permissions/grants if they exist
 	// These are stored as "resources.jobs.foo.permissions" or "resources.schemas.bar.grants"
-	permissionsKey := resourceKey + ".permissions"
-	grantsKey := resourceKey + ".grants"
-
-	for key := range b.StateDB.Data.State {
-		if key == permissionsKey || key == grantsKey || strings.HasPrefix(key, resourceKey+".") {
-			err = b.StateDB.DeleteState(ctx, key, false)
-			if err != nil {
-				return err
-			}
-			log.Infof(ctx, "Unbound %s", key)
+	for _, key := range []string{resourceKey + ".permissions", resourceKey + ".grants"} {
+		if _, ok := b.StateDB.Data.State[key]; !ok {
+			continue
 		}
+		if err := b.StateDB.DeleteState(ctx, key, false); err != nil {
+			return nil, err
+		}
+		log.Infof(ctx, "Unbound %s", key)
+		removed = append(removed, key)
 	}
 
-	_, err = b.StateDB.Finalize(ctx)
-	return err
+	// Finalize commits the WAL under the next serial and then clears Data, so take it now.
+	serial := b.StateDB.Data.Serial + 1
+	if _, err := b.StateDB.Finalize(ctx); err != nil {
+		return nil, err
+	}
+	if !b.StateDB.RecordsHistory() || len(removed) == 0 {
+		return nil, nil
+	}
+	return &DMSUnbindMetadata{Serial: serial, Removed: removed}, nil
+}
+
+// DMSUnbindMetadata holds unbinding data to publish after the unbind commits. It is nil when
+// deployment history is disabled or nothing was removed. Removed lists the dropped state keys.
+type DMSUnbindMetadata struct {
+	Serial  int
+	Removed []string
 }

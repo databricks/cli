@@ -33,25 +33,25 @@ User-Agent carries the agent (`agent/<name>`), its Databricks tooling (`aitools-
 `cmd-exec-id` that every event of the run shares. It uploads at exit only when the command resolved
 auth. `list` and `version` upload only if auth has already resolved when they finish; they never
 wait for it. Neither does a run of `install`, `update` or `uninstall` that ends before its plan or
-confirmation step (a flag error, a cancelled prompt, no agent detected, a `--path` dump), nor an
+confirmation step (a flag error, a canceled prompt, no agent detected, a `--path` dump), nor an
 `update` or `uninstall` that finds nothing installed. A run that does not wait still uploads,
 within the upload timeout, when auth has already resolved.
 
-On the first run of a new CLI version, the CLI can install Databricks AI tools for the coding agents
-on the machine (see `databricks aitools auto-install --help`). It logs an `aitools_auto_install_event`
-with the outcome (`INSTALLED`, `UP_TO_DATE`, `KEPT`, `SKIPPED_CI`, `SKIPPED_OPTOUT`,
-`SKIPPED_HOLDOUT`, `SKIPPED_NO_AGENTS`, `FAILED`, `RETRIES_EXHAUSTED`), the
-machine's holdout arm and, for a failure, its error category: once per version and machine, plus
-once per retry of a failed attempt. `DECLINED` and `UNANSWERED` are no longer sent: auto-install
-no longer asks. Nothing is logged for a version whose outcome is settled, on Databricks Runtime, or
-while the feature is turned off remotely (the CI and opt-out checks come first and are logged
-either way). A run on a machine whose user has not agreed to auto-install logs nothing and leaves
-the version to a later run. An install with no tools installed yet also logs an
-`aitools_install_event` with `trigger` `AUTO_FIRST_RUN`; installs by `databricks aitools install`
-leave `trigger` unset. The holdout arm comes from a random machine id kept in
-`~/.databricks/aitools/auto-install.json`; the id itself is never sent. Like the other aitools
-events, these upload at exit only when the command resolved auth, or after the `auth login`
-question (see below).
+At most once a day, or on the first run of a new CLI version, the CLI can install or update
+Databricks AI tools for the coding agents on the machine (see `databricks aitools auto-install --help`).
+It logs an `aitools_auto_install_event` with the outcome (`INSTALLED`, `UP_TO_DATE`, `KEPT`,
+`SKIPPED_CI`, `SKIPPED_OPTOUT`, `SKIPPED_HOLDOUT`, `SKIPPED_NO_AGENTS`, `FAILED`, `RETRIES_EXHAUSTED`),
+the machine's holdout arm and, for a failure, its error category: at most once per day and machine (or
+on a CLI upgrade), plus once per retry of a failed attempt; terminal CI and opt-out skips are settled
+once per CLI version. `DECLINED` and `UNANSWERED` are no longer sent: auto-install no longer asks.
+Nothing is logged within the daily cooldown of a settled run, on Databricks Runtime, or while the
+feature is turned off remotely (the CI and opt-out checks come first and are logged either way). A run
+on a machine whose user has not agreed to auto-install logs nothing and leaves the version to a later
+run. An install with no tools installed yet also logs an `aitools_install_event` with `trigger`
+`AUTO_FIRST_RUN`; installs by `databricks aitools install` leave `trigger` unset. The holdout arm comes
+from a random machine id kept in `~/.databricks/aitools/auto-install.json`; the id itself is never sent.
+Like the other aitools events, these upload at exit only when the command resolved auth, or after the
+`auth login` question (see below).
 
 Auto-install runs only on a machine whose user agreed to it. The CLI logs an `aitools_consent_event`
 whenever it puts that question to the user or stores a different answer, with the `occasion`

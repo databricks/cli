@@ -174,6 +174,18 @@ func (f listFilters) matches(run *jobs.Run) bool {
 	return f.matchesFields(filterFieldsFromRun(run))
 }
 
+// matchesAnyTask reports whether some AI runtime task of an AI run passes the
+// filters, the test matchingGroup applies per task. Filter fields come from the
+// run's config, not its state, so preemption marking cannot change the result.
+func (f listFilters) matchesAnyTask(run *jobs.Run) bool {
+	for _, key := range airTaskKeys(run) {
+		if f.matchesFields(filterFieldsFromRun(taskRun(run, key))) {
+			return true
+		}
+	}
+	return false
+}
+
 // matchesFields is the shared comparator for live runs and cached rows, so the
 // two paths can't drift.
 func (f listFilters) matchesFields(fields filterFields) bool {

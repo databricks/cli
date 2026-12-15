@@ -10,6 +10,7 @@
 
 >>> [CLI] bundle deploy
 Notice: migrating your bundle to direct deployment engine (https://github.com/databricks/cli/issues/6765).
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Migrated 1 resource to direct deployment engine.
 Files: 1 uploaded, 0 deleted
@@ -50,6 +51,9 @@ Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] bundle plan
 update jobs.test_job
+  ~ name:
+      - "Test Auto-Migrate Job"
+      + "Test Auto-Migrate Job (renamed)"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 

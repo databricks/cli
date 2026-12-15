@@ -1,0 +1,5 @@
+
+>>> [CLI] bundle validate -o json -t dev
+{
+  "k": 1
+}

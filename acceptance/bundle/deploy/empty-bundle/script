@@ -1,7 +1,39 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 cleanup() {
+    trace $CLI bundle destroy --auto-approve -t custom
+    trace $CLI bundle destroy --auto-approve -t fixed-state
+    envsubst < databricks.yml.tmpl > databricks.yml
+    trace $CLI bundle destroy --auto-approve -t custom
+    trace $CLI bundle destroy --auto-approve -t fixed-state
     trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
+title "First deploy shows the bundle path"
+trace $CLI bundle deploy
+
+title "An existing empty deployment does not repeat the note"
+trace $CLI bundle deploy
+
+title "Remote state prevents a first-deploy note in a fresh local cache"
+trace rm -rf .databricks
+trace $CLI bundle deploy
+
+title "First deploy at a custom root shows that path"
+trace $CLI bundle deploy -t custom
+trace $CLI bundle deploy -t custom
+
+title "A root change with default state paths shows the new path"
+trace update_file.py databricks.yml "custom-$UNIQUE_NAME" "moved-$UNIQUE_NAME"
+trace $CLI bundle deploy -t custom
+trace $CLI bundle deploy -t custom
+
+title "An explicit state path preserves the note cadence when only the root changes"
+trace $CLI bundle deploy -t fixed-state
+trace update_file.py databricks.yml "root_path: /Workspace/Users/$CURRENT_USER_NAME/.bundle/fixed-$UNIQUE_NAME" "root_path: /Workspace/Users/$CURRENT_USER_NAME/.bundle/fixed-moved-$UNIQUE_NAME"
+trace $CLI bundle deploy -t fixed-state
+trace $CLI bundle deploy -t fixed-state
+
+title "Deploying after destroy shows the bundle path again"
+trace $CLI bundle destroy --auto-approve
 trace $CLI bundle deploy

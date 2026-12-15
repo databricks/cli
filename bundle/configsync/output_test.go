@@ -1,12 +1,14 @@
 package configsync
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/libs/telemetry/protos"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -93,6 +95,7 @@ func TestWriteResultTextReportsSkippedResources(t *testing.T) {
 		{ResourceKey: "resources.jobs.a", Reason: SkipReasonClusterPolicyNotFound, PolicyID: "p1"},
 		{ResourceKey: "resources.jobs.b", Reason: SkipReasonClusterPolicyPermissionDenied, PolicyID: "p2", Error: "denied"},
 		{ResourceKey: "resources.jobs.c", Reason: SkipReasonClusterPolicyReadFailed, PolicyID: "p3", Error: "boom"},
+		{ResourceKey: "resources.jobs.d", Reason: SkipReasonConfigOnlyFields},
 	}
 	var out strings.Builder
 	require.NoError(t, WriteResult(&out, false, &Stats{}, nil, nil, skipped, nil))
@@ -100,6 +103,7 @@ func TestWriteResultTextReportsSkippedResources(t *testing.T) {
 Left resources.jobs.a unchanged: cluster policy p1 was not found.
 Left resources.jobs.b unchanged: no permission to read cluster policy p2.
 Left resources.jobs.c unchanged: cluster policy p3 could not be read: boom
+Left some changes to resources.jobs.d unapplied: replacing them as a whole would drop fields only the config sets.
 No changes could be synced.
 `, out.String())
 
@@ -108,4 +112,53 @@ No changes could be synced.
 	assert.Contains(t, out.String(), `"status": "partial"`)
 	assert.Contains(t, out.String(), `"reason": "cluster_policy_not_found"`)
 	assert.NotContains(t, out.String(), `"error"`)
+
+	out.Reset()
+	require.NoError(t, WriteResult(&out, true, &Stats{}, nil, nil, skipped[3:], nil))
+	assert.Contains(t, out.String(), `"status": "partial"`)
+	assert.Contains(t, out.String(), `"reason": "config_only_fields"`)
+
+	// The changes left unapplied are still listed, so the fields to fix can be found.
+	out.Reset()
+	changes := Changes{"resources.jobs.d": {"triggers": {Operation: OperationSkip, Reason: errConfigOnlyFields.Error()}}}
+	require.NoError(t, WriteResult(&out, false, &Stats{}, nil, changes, skipped[3:], nil))
+	assert.Equal(t, `Sync is incomplete: some remote changes were skipped.
+Left some changes to resources.jobs.d unapplied: replacing them as a whole would drop fields only the config sets.
+No changes could be synced.
+Detected changes in 1 resource(s):
+
+Resource: resources.jobs.d
+  triggers: skip (replacing it as a whole would drop fields only the config sets)
+
+
+`, out.String())
+}
+
+// The workspace UI branches on the payload, never on the exit code: a YAML edit that fails is
+// reported there, and only text mode fails the command. The category is the one the command
+// sets for an ApplyChangesToYAML error, wrapped as the command wraps it.
+func TestWriteResultReportsAFailedYAMLEditInThePayload(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("databricks.yml", []byte("tasks:\n  - a\n"), 0o644))
+	_, applyErr := ApplyChangesToYAML(t.Context(), nil, []FieldChange{{
+		FilePath:  "databricks.yml",
+		WritePath: "tasks[2]",
+		Change:    &ConfigChangeDesc{Operation: OperationAdd, Value: "b"},
+	}})
+	require.Error(t, applyErr)
+	err := fmt.Errorf("failed to generate YAML files: %w", applyErr)
+	stats := &Stats{ErrorCategory: protos.BundleConfigRemoteSyncErrorCategoryYamlApplyFailed}
+
+	var out strings.Builder
+	require.NoError(t, WriteResult(&out, true, stats, nil, nil, nil, err))
+	assert.JSONEq(t, `{
+		"status": "failed",
+		"error": "failed to generate YAML files: failed to apply change to file databricks.yml for a field tasks[2]: failed to apply change: op add tasks[2]: add index key out of bounds (idx 2, len 1)",
+		"errorCode": "YAML_APPLY_FAILED",
+		"files": null,
+		"changes": {}
+	}`, out.String())
+
+	out.Reset()
+	assert.ErrorIs(t, WriteResult(&out, false, stats, nil, nil, nil, err), err)
 }

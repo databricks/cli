@@ -199,7 +199,8 @@ func (db *DeploymentState) OperationBufferStats() *dms.OperationBufferStats {
 }
 
 // RecordingError reports whether recording state writes to the service has failed, so the apply
-// stops touching resources once the service is no longer keeping up. File-backed history modes
+// stops touching resources once the service is no longer keeping up. While a failed write is
+// being retried it waits for the outcome, so no resource changes while its record may be lost. File-backed history modes
 // always return nil so history recording errors do not block the deployment; resource state
 // remains recoverable from the WAL.
 func (db *DeploymentState) RecordingError() error {
@@ -211,7 +212,7 @@ func (db *DeploymentState) RecordingError() error {
 	if buf == nil {
 		return nil
 	}
-	return buf.Err()
+	return buf.WaitErr()
 }
 
 // CompleteVersion marks the recorded version done, reporting whether it completed here. A no-op
@@ -250,9 +251,13 @@ func (db *DeploymentState) CompleteVersion(ctx context.Context, success bool) (b
 		reason = bundledeployments.VersionCompleteVersionCompleteFailure
 	}
 	w := cmdctx.WorkspaceClient(ctx)
-	_, err := w.BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
-		Name:             dms.VersionName(deploymentID, versionID),
-		CompletionReason: reason,
+	// The service accepts completing a version again with the same reason, so a completion whose
+	// response was lost can be retried.
+	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		return w.BundleDeployments.CompleteVersion(ctx, bundledeployments.CompleteVersionRequest{
+			Name:             dms.VersionName(deploymentID, versionID),
+			CompletionReason: reason,
+		})
 	})
 	if err != nil {
 		return false, err
@@ -492,6 +497,21 @@ func (db *DeploymentState) RecordsHistory() bool {
 	}
 }
 
+// SetHistoryMarker makes the state carry the shadow history marker, or not, so UpgradeToWrite
+// picks the matching mode.
+func (db *DeploymentState) SetHistoryMarker(on bool) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if !on {
+		delete(db.Data.Features, FeatureDeploymentHistoryShadow)
+		return
+	}
+	if db.Data.Features == nil {
+		db.Data.Features = make(map[string]struct{})
+	}
+	db.Data.Features[FeatureDeploymentHistoryShadow] = struct{}{}
+}
+
 // GetOrInitLineage returns the deployment lineage, generating and storing a new
 // one if the state does not have one yet. It is the single place the lineage is
 // initialized, shared so the direct deployment engine (when it writes state, via
@@ -677,7 +697,7 @@ Run "databricks bundle destroy" first, then deploy again with deployment history
 		// carrying only the marker, and applyDMSState loads the resources the service holds.
 		if deploymentID != "" {
 			w := cmdctx.WorkspaceClient(ctx)
-			recorded, err := retry.With(ctx, retry.IsTransientRead, func() ([]bundledeployments.Resource, error) {
+			recorded, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]bundledeployments.Resource, error) {
 				return w.BundleDeployments.ListResourcesAll(ctx, bundledeployments.ListResourcesRequest{
 					Parent: dms.DeploymentName(deploymentID),
 				})
@@ -1078,10 +1098,22 @@ func ExportStateFromData(data Database) resourcestate.ExportedResourcesMap {
 			}
 		}
 
+		// Persist a postgres project's uid so read-only commands can build its URL.
+		var uid string
+		if resourceType == "postgres_projects" && len(entry.State) > 0 {
+			var holder struct {
+				Uid string `json:"uid"`
+			}
+			if err := json.Unmarshal(entry.State, &holder); err == nil {
+				uid = holder.Uid
+			}
+		}
+
 		result[key] = resourcestate.ResourceState{
 			ID:             entry.ID,
 			ETag:           etag,
 			JobID:          jobID,
+			Uid:            uid,
 			StateSizeBytes: len(entry.State),
 		}
 	}

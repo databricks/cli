@@ -1,0 +1,16 @@
+{
+  "year": 2026,
+  "user_display_name": "Alan Turing",
+  "total_runs": 12,
+  "total_gpu_hours": 38.5,
+  "distinct_gpu_types": 1,
+  "favorite_gpu": {"gpu_type": "A10", "gpu_hours_share": 1},
+  "longest_run": {
+    "name": "my-first-finetune",
+    "duration_seconds": 9300,
+    "gpu_type": "A10",
+    "gpu_count": 1
+  },
+  "peak_concurrent_gpus": 1,
+  "busiest_month": {"month": 11, "runs": 7}
+}

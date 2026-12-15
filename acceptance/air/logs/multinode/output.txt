@@ -1,0 +1,14 @@
+
+=== logs (multinode snapshot)
+
+>>> [CLI] air logs 123
+Showing logs from node 0 of 2...
+step 1
+step 2
+CUDA out of memory
+
+=== logs with --tail (multinode snapshot)
+
+>>> [CLI] air logs 123 --tail 1
+Showing logs from node 0 of 2...
+CUDA out of memory

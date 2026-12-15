@@ -43,12 +43,12 @@ type CollectOptions struct {
 //
 // Order is files-first, then positionals. Cobra/pflag does not preserve the
 // user's interleaved CLI spelling: it collects all --file flags into one
-// slice and all positionals into another, so callers cannot honour
+// slice and all positionals into another, so callers cannot honor
 // `--file q1.sql "SELECT 1" --file q2.sql` as written.
 //
 // Stdin is read only when neither --file nor positional input was provided,
 // and only when stdin is not a prompt-capable TTY (otherwise we'd block
-// waiting for input the user did not realise they had to type).
+// waiting for input the user did not realize they had to type).
 //
 // Errors when:
 //   - A --file path can't be read or cleans to empty.

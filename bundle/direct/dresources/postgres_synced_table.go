@@ -190,7 +190,7 @@ func (r *ResourcePostgresSyncedTable) DoDelete(ctx context.Context, id string, _
 //
 // The poll surfaces the terminal read error: the framework maps a NotFound to
 // success (the table is finally gone — see Adapter.WaitAfterDelete) and propagates
-// anything else. So a poll timeout, an unexpected backend error, or a cancelled
+// anything else. So a poll timeout, an unexpected backend error, or a canceled
 // deploy fails the recreate rather than racing the create into a 409.
 //
 // The poll runs up to deleteSyncedTableTimeout, shortened to RESOURCE_MAX_WAIT when
