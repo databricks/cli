@@ -156,8 +156,9 @@ func (s *FakeWorkspace) GrantsGet(_ Request, securableType, fullName string) Res
 
 // GrantsListEffective mirrors UC, where a securable's effective privileges are the ones
 // granted on it and the ones it inherits from the schema and catalog it sits in, each
-// inherited one naming the securable that grants it. UC answers 404 for a catalog or
-// schema that doesn't exist.
+// inherited one naming the securable that grants it. It answers UC's 404 only for a
+// catalog or schema that doesn't exist: the test server doesn't store every kind of
+// securable, such as tables, so it looks up neither the others nor a securable's parents.
 func (s *FakeWorkspace) GrantsListEffective(req Request, securableType, fullName string) Response {
 	switch strings.ToUpper(securableType) {
 	case "CATALOG":

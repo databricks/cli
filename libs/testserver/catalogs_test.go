@@ -123,9 +123,9 @@ func TestCatalogsUpdate_AppliesUpdatableFields(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 	require.Equal(t, 0, workspace.CatalogsCreate(Request{Body: []byte(createCatalogRequest)}).StatusCode)
 
-	// UpdateCatalog also accepts enable_predictive_optimization, which DABs
-	// deliberately leaves unset (see dresources.ResourceCatalog.DoUpdate), so
-	// TestCatalogsUpdate_SetsEffectivePredictiveOptimization covers it.
+	// This test sends only the fields DABs sets (see dresources.ResourceCatalog.DoUpdate);
+	// TestCatalogsUpdate_SetsEffectivePredictiveOptimization covers
+	// enable_predictive_optimization.
 	response := workspace.CatalogsUpdate(Request{Body: []byte(`{
 		"comment": "updated",
 		"custom_max_retention_hours": 72,
