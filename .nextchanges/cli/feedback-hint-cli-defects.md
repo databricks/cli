@@ -1,0 +1,1 @@
+* Point coding agents at `databricks feedback --help`, with a reminder to ask the user first, when the CLI panics or the API returns a server error (5xx), and reword the command's description in `databricks --help`. ([#8787](https://github.com/databricks/cli/pull/8787))

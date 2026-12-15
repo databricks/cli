@@ -1,0 +1,4 @@
+# The number of pipelines named ingest_raw.
+pipelines_named_ingest_raw() {
+    $CLI pipelines list-pipelines --filter "name LIKE 'ingest_raw'" -o json | jq -c 'map(select(.name == "ingest_raw")) | length'
+}
