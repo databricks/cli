@@ -5,6 +5,11 @@ Warning: unknown field: file_parent
 
 Error: file_parent is required
 
+=== a list that names the parent in the query
+
+>>> [CLI] api get /api/2.0/marketplace-provider/files?file_parent.file_parent_type=PROVIDER&file_parent.parent_id=[UUID]
+["[FILE_ID]"]
+
 === Recorded requests
 
 >>> print_requests.py --get //marketplace-provider
@@ -13,5 +18,13 @@ Error: file_parent is required
   "path": "/api/2.0/marketplace-provider/files",
   "q": {
     "page_size": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/marketplace-provider/files",
+  "q": {
+    "file_parent.file_parent_type": "PROVIDER",
+    "file_parent.parent_id": "[UUID]"
   }
 }
