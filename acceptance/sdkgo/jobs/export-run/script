@@ -1,0 +1,31 @@
+create_git_jobs
+RUN_ID=$($CLI jobs run-now $LISTED --no-wait | jq -r .run_id)
+# The API exports a task run, so the cases pass the run of the job's one task.
+TASK_RUN_ID=$($CLI jobs get-run $RUN_ID | jq -r '.tasks[0].run_id')
+add_repl "$RUN_ID" RUN_ID
+add_repl "$TASK_RUN_ID" TASK_RUN_ID
+rm -f "$OUT_REQUESTS"
+
+title "without the argument, the name prompt lists the jobs but can't ask outside a terminal"
+trace musterr $CLI jobs export-run
+
+title "export a task run, with its ID as the argument"
+trace $CLI jobs export-run $TASK_RUN_ID
+
+title "with flags"
+trace $CLI jobs export-run $TASK_RUN_ID --views-to-export ALL
+
+title "a view that has nothing to export"
+trace $CLI jobs export-run $TASK_RUN_ID --views-to-export DASHBOARDS
+
+title "a flag value that is not in the enum"
+trace musterr $CLI jobs export-run $TASK_RUN_ID --views-to-export NOTEBOOK
+
+title "a job's run rather than its task's"
+trace musterr $CLI jobs export-run $RUN_ID
+
+title "a run ID that isn't an integer"
+trace musterr $CLI jobs export-run abc
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/list //jobs/runs/export

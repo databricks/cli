@@ -1,0 +1,32 @@
+create_git_jobs
+RUN_A=$($CLI jobs run-now $LISTED --no-wait | jq -r .run_id)
+RUN_B=$($CLI jobs run-now $UNLISTED --no-wait | jq -r .run_id)
+RUN_C=$($CLI jobs run-now $LISTED --no-wait | jq -r .run_id)
+add_repl "$RUN_A" RUN_A_ID
+add_repl "$RUN_B" RUN_B_ID
+add_repl "$RUN_C" RUN_C_ID
+rm -f "$OUT_REQUESTS"
+
+title "without the argument, the name prompt lists the jobs but can't ask outside a terminal"
+trace musterr $CLI jobs delete-run
+
+title "delete a run, with its ID as the argument"
+trace $CLI jobs delete-run $RUN_A
+
+title "the run is gone"
+trace musterr $CLI jobs get-run $RUN_A
+
+title "--json with a quoted integer"
+trace $CLI jobs delete-run --json '{"run_id": "'$RUN_B'"}'
+
+title "an unknown field in --json warns"
+trace $CLI jobs delete-run --json '{"run_id": '$RUN_C', "not_a_field": true}'
+
+title "a run that doesn't exist"
+trace musterr $CLI jobs delete-run 1
+
+title "a run ID that isn't an integer"
+trace musterr $CLI jobs delete-run abc
+
+title "Recorded requests"
+trace print_requests.py --get //jobs/list //jobs/runs/delete
