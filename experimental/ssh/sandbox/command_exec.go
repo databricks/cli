@@ -250,6 +250,10 @@ func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string,
 	if err != nil {
 		// An interrupt or a lost output stream must not leave the command running.
 		terminateCommand(ctx, client, commandID)
+		if ctx.Err() != nil {
+			// The canceled RPC error says nothing about why the output stopped.
+			err = fmt.Errorf("interrupted command %s", commandID)
+		}
 		return execCLIError(err)
 	}
 	return remoteExitStatus(exitCode)

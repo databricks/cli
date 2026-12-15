@@ -34,6 +34,9 @@ type execTestServer struct {
 	events       []*sandboxexec.ProcessEvent
 	streamErr    error
 	syncResponse string
+	// sent, when set, is called after the events are sent; the stream then stays
+	// open until the client goes away.
+	sent func()
 }
 
 func (s *execTestServer) execute(_ any, stream grpc.ServerStream) error {
@@ -49,6 +52,10 @@ func (s *execTestServer) execute(_ any, stream grpc.ServerStream) error {
 		if err := stream.SendMsg(&sandboxexec.ExecuteCommandResponse{ProcessEvent: event, SequenceNumber: new(int64(i + 1))}); err != nil {
 			return err
 		}
+	}
+	if s.sent != nil {
+		s.sent()
+		<-stream.Context().Done()
 	}
 	return s.streamErr
 }
@@ -107,6 +114,10 @@ func newExecTestWorkspace(t *testing.T, server *execTestServer) *databricks.Work
 // runExecCommand runs `exec` with args and returns its stdout, stderr and error.
 func runExecCommand(t *testing.T, w *databricks.WorkspaceClient, args ...string) (string, string, error) {
 	t.Helper()
+	return runExecCommandContext(t.Context(), w, args...)
+}
+
+func runExecCommandContext(ctx context.Context, w *databricks.WorkspaceClient, args ...string) (string, string, error) {
 	deps := CommandDependencies{ResolveName: func(context.Context, *databricks.WorkspaceClient, string) (string, error) {
 		return "sandboxes/test", nil
 	}}
@@ -119,7 +130,7 @@ func runExecCommand(t *testing.T, w *databricks.WorkspaceClient, args ...string)
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	cmd.SetArgs(args)
-	err := cmd.ExecuteContext(cmdctx.SetWorkspaceClient(t.Context(), w))
+	err := cmd.ExecuteContext(cmdctx.SetWorkspaceClient(ctx, w))
 	return stdout.String(), stderr.String(), err
 }
 
@@ -186,6 +197,18 @@ func TestExecTerminatesCommandWhenOutputIsLost(t *testing.T) {
 	assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
 	assert.ErrorContains(t, err, "output gone")
 	assert.Equal(t, []string{server.requests[0].GetCommandId()}, server.terminated)
+}
+
+func TestExecInterruptStopsCommand(t *testing.T) {
+	// Canceling the context takes the same path as Ctrl-C.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	server := &execTestServer{events: []*sandboxexec.ProcessEvent{dataEvent("stdout", "started\n")}, sent: cancel}
+	_, _, err := runExecCommandContext(ctx, newExecTestWorkspace(t, server), "--", "sleep", "60")
+	commandID := server.requests[0].GetCommandId()
+	assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
+	assert.EqualError(t, err, "interrupted command "+commandID)
+	assert.Equal(t, []string{commandID}, server.terminated)
 }
 
 func TestExecSync(t *testing.T) {
