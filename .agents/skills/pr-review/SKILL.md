@@ -311,7 +311,8 @@ short list if there are several.
 4. Raise each issue once. When the same problem appears in several places,
    comment on the first and list the other locations in that comment. The
    review body doesn't repeat inline comments; use it for cross-cutting asks
-   (missing tests, a design question that spans files).
+   (missing tests, a design question that spans files) and for findings with
+   no added or context line to sit on.
 5. If the PR already has review threads, yours or another reviewer's, read
    them now. Drop a comment that repeats a point already raised there or
    that the author already answered (verification evidence often lives in a
@@ -329,7 +330,8 @@ Print, do not post:
 <comment>
 
 ## Review body
-<cross-cutting asks and grouped nits, or nothing>
+<cross-cutting asks, findings with no line in the diff, and grouped nits,
+or nothing>
 
 ## Evidence (not for posting)
 - path/to/file.go:LINE: <what in the code backs each comment>
