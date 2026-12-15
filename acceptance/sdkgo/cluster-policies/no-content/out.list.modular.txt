@@ -1,7 +1,3 @@
 
 >>> musterr [CLI] cluster-policies list -o json
-[
-  
-]
-
-Unexpected success
+Error: unexpected end of JSON input
