@@ -1,9 +1,14 @@
+// Package autoinstall decides when the CLI installs and updates Databricks AI
+// tools automatically (at most once a day, or on the first run of a new CLI
+// version), and records each run in the state of
+// libs/aitools/installer/consent.
 package autoinstall
 
 import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"golang.org/x/mod/semver"
 )
 
@@ -90,7 +95,7 @@ type Inputs struct {
 
 	// State is the persisted state: last version, attempts and the user's
 	// consent.
-	State State
+	State consent.State
 
 	// Now is the time of the run.
 	Now time.Time
@@ -136,9 +141,9 @@ func Decide(in Inputs) Reason {
 	// change in the user's home.
 	case in.RootInUserHome:
 		return ReasonRootInUserHome
-	case in.State.inCycle(in.Version, in.Now) && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !in.State.gateLookupFailed(in.Version)):
+	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts >= MaxAttempts && (!in.AgreedNow || !gateLookupFailed(in.State, in.Version)):
 		return ReasonRetriesExhausted
-	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (in.State.inCycle(in.Version, in.Now) || in.CI || in.EnvOptOut || in.State.Consent() == ConsentOptedOut):
+	case in.State.LastVersion == in.Version && in.State.Attempts == 0 && !in.AgreedNow && (inCycle(in.State, in.Version, in.Now) || in.CI || in.EnvOptOut || in.State.Consent() == consent.OptedOut):
 		return ReasonAlreadyRan
 	// A newer CLI already ran here, e.g. an IDE ships its own older CLI next
 	// to the user's: alternating between the two must not run on every
@@ -147,11 +152,11 @@ func Decide(in Inputs) Reason {
 		return ReasonAlreadyRan
 	case in.CI:
 		return ReasonSkippedCI
-	case in.EnvOptOut, in.State.Consent() == ConsentOptedOut:
+	case in.EnvOptOut, in.State.Consent() == consent.OptedOut:
 		return ReasonSkippedOptOut
 	// Without the user's yes nothing is installed. CI and the opt-out come
 	// first, so they settle the version and are reported whatever the consent.
-	case in.State.Consent() == ConsentUnknown:
+	case in.State.Consent() == consent.Unknown:
 		return ReasonNoConsent
 	// A source or agent CLI that stays broken would otherwise make every
 	// following command wait for a failing attempt. The wait is for the
@@ -159,7 +164,7 @@ func Decide(in Inputs) Reason {
 	// Attempts > 0 is load-bearing: with AgreedNow, a settled version
 	// (Attempts == 0) gets past ReasonAlreadyRan, and retryDue shifts by
 	// Attempts-1, which panics when negative.
-	case in.State.inCycle(in.Version, in.Now) && in.State.Attempts > 0 && !retryDue(in.State, in.Now):
+	case inCycle(in.State, in.Version, in.Now) && in.State.Attempts > 0 && !retryDue(in.State, in.Now):
 		return ReasonRetryNotDue
 	case !in.GateOn:
 		return ReasonGateOff
@@ -171,12 +176,12 @@ func Decide(in Inputs) Reason {
 
 // inCycle reports whether s records an active or settled cycle for version
 // whose daily cooldown has not elapsed at now.
-func (s State) inCycle(version string, now time.Time) bool {
-	return s.LastVersion == version && !waited(s.lastActivity(), now, CheckInterval)
+func inCycle(s consent.State, version string, now time.Time) bool {
+	return s.LastVersion == version && !waited(lastActivity(s), now, CheckInterval)
 }
 
 // lastActivity returns when the last failed attempt or settled run occurred.
-func (s State) lastActivity() time.Time {
+func lastActivity(s consent.State) time.Time {
 	if !s.LastAttempt.IsZero() {
 		return s.LastAttempt
 	}
@@ -194,14 +199,14 @@ func waited(ref, now time.Time, d time.Duration) bool {
 
 // retryDue reports whether the wait after the failed attempts of s is over at
 // now: firstRetryDelay after the first, doubling with each one after it.
-func retryDue(s State, now time.Time) bool {
+func retryDue(s consent.State, now time.Time) bool {
 	return waited(s.LastAttempt, now, firstRetryDelay<<(s.Attempts-1))
 }
 
 // gateLookupFailed reports whether s records a run for version whose gate
 // lookup failed: it used up the attempts of version without starting an
 // install, so it has no State.LastAttempt.
-func (s State) gateLookupFailed(version string) bool {
+func gateLookupFailed(s consent.State, version string) bool {
 	return s.LastVersion == version && s.Attempts >= MaxAttempts && s.LastAttempt.IsZero()
 }
 
@@ -212,7 +217,7 @@ func (s State) gateLookupFailed(version string) bool {
 func Eligible(in Inputs) bool {
 	// Without a state, Decide stops at the first of these checks that rules
 	// the run out, or else at the consent that nobody gave.
-	in.State = State{}
+	in.State = consent.State{}
 	return Decide(in) == ReasonNoConsent
 }
 

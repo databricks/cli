@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/testutil"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
+	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/env"
@@ -199,7 +199,7 @@ func TestPrintSkillsTipNotAnAgent(t *testing.T) {
 }
 
 func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
-	t.Cleanup(autoinstall.ResetDeclined)
+	t.Cleanup(consent.ResetDeclined)
 	tmpDir := t.TempDir()
 	t.Setenv("HOME", tmpDir)
 	t.Setenv("USERPROFILE", tmpDir)
@@ -246,10 +246,10 @@ func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
 		}},
 	}, telemetry.BufferedEvents(ctx))
 	// The "no" also keeps the automatic install from installing.
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
 	assert.True(t, state.OptedOut)
-	assert.True(t, autoinstall.Declined())
+	assert.True(t, consent.Declined())
 	// The user is told that the answer also holds for later installs.
 	testIO.Done()
 	assert.Contains(t, <-stderr, "databricks aitools auto-install enable")
@@ -260,11 +260,11 @@ func TestRecommendSkillsInstallInteractiveDecline(t *testing.T) {
 func TestRecommendSkillsInstallInteractiveYesStoresTheConsent(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		prior autoinstall.Consent
-		want  autoinstall.Consent
+		prior consent.Status
+		want  consent.Status
 	}{
-		{name: "unknown", prior: autoinstall.ConsentUnknown, want: autoinstall.ConsentGiven},
-		{name: "an opt-out stays", prior: autoinstall.ConsentOptedOut, want: autoinstall.ConsentOptedOut},
+		{name: "unknown", prior: consent.Unknown, want: consent.Given},
+		{name: "an opt-out stays", prior: consent.OptedOut, want: consent.OptedOut},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tmpDir := t.TempDir()
@@ -284,8 +284,8 @@ func TestRecommendSkillsInstallInteractiveYesStoresTheConsent(t *testing.T) {
 			ctx, testIO := cmdio.SetupTest(t.Context(), cmdio.TestOptions{PromptSupported: true})
 			defer testIO.Done()
 			ctx = telemetry.WithNewLogger(ctx)
-			if tc.prior != autoinstall.ConsentUnknown {
-				_, err := autoinstall.SetConsent(ctx, tc.prior)
+			if tc.prior != consent.Unknown {
+				_, err := consent.Set(ctx, tc.prior)
 				require.NoError(t, err)
 			}
 
@@ -307,7 +307,7 @@ func TestRecommendSkillsInstallInteractiveYesStoresTheConsent(t *testing.T) {
 
 			require.NoError(t, <-errc)
 			assert.True(t, installed)
-			state, err := autoinstall.Load(ctx)
+			state, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, state.Consent())
 		})
@@ -320,23 +320,23 @@ func TestRecommendSkillsInstallInteractiveYesStoresTheConsent(t *testing.T) {
 func TestRecommendSkillsInstallLogsTheConsentEvent(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		prior autoinstall.Consent
+		prior consent.Status
 		// input is what the user types; empty closes stdin unanswered.
 		input        string
 		wantAnswer   protos.AitoolsConsentAnswer
 		wantPrevious protos.AitoolsStoredConsent
-		wantStored   autoinstall.Consent
+		wantStored   consent.Status
 	}{
-		{name: "yes", input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentGiven},
-		{name: "yes after a yes", prior: autoinstall.ConsentGiven, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentGiven},
-		{name: "yes keeps an opt-out", prior: autoinstall.ConsentOptedOut, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentOptedOut, wantStored: autoinstall.ConsentOptedOut},
-		{name: "no", input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentOptedOut},
-		{name: "no after a yes", prior: autoinstall.ConsentGiven, input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentOptedOut},
-		{name: "closed stdin", input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: autoinstall.ConsentUnknown},
-		{name: "closed stdin after a yes", prior: autoinstall.ConsentGiven, input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: autoinstall.ConsentGiven},
+		{name: "yes", input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: consent.Given},
+		{name: "yes after a yes", prior: consent.Given, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: consent.Given},
+		{name: "yes keeps an opt-out", prior: consent.OptedOut, input: "y\n", wantAnswer: protos.AitoolsConsentAnswerConsented, wantPrevious: protos.AitoolsStoredConsentOptedOut, wantStored: consent.OptedOut},
+		{name: "no", input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: consent.OptedOut},
+		{name: "no after a yes", prior: consent.Given, input: "n\n", wantAnswer: protos.AitoolsConsentAnswerOptedOut, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: consent.OptedOut},
+		{name: "closed stdin", input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentUnknown, wantStored: consent.Unknown},
+		{name: "closed stdin after a yes", prior: consent.Given, input: "", wantAnswer: protos.AitoolsConsentAnswerUnanswered, wantPrevious: protos.AitoolsStoredConsentConsented, wantStored: consent.Given},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Cleanup(autoinstall.ResetDeclined)
+			t.Cleanup(consent.ResetDeclined)
 			tmpDir := t.TempDir()
 			t.Setenv("HOME", tmpDir)
 			t.Setenv("USERPROFILE", tmpDir)
@@ -350,8 +350,8 @@ func TestRecommendSkillsInstallLogsTheConsentEvent(t *testing.T) {
 			var stderr strings.Builder
 			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, cmdio.FakeTTYReader(strings.NewReader(tc.input)), cmdio.FakeTTY(io.Discard), cmdio.FakeTTY(&stderr), "", ""))
 			ctx = telemetry.WithNewLogger(ctx)
-			if tc.prior != autoinstall.ConsentUnknown {
-				_, err := autoinstall.SetConsent(ctx, tc.prior)
+			if tc.prior != consent.Unknown {
+				_, err := consent.Set(ctx, tc.prior)
 				require.NoError(t, err)
 			}
 
@@ -367,7 +367,7 @@ func TestRecommendSkillsInstallLogsTheConsentEvent(t *testing.T) {
 					Previous: tc.wantPrevious,
 				}},
 			}, telemetry.BufferedEvents(ctx))
-			state, err := autoinstall.Load(ctx)
+			state, err := consent.Load(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantStored, state.Consent())
 		})
@@ -552,9 +552,9 @@ func TestRecommendSkillsInstallAgentFeaturesDisabledDoesNotPrompt(t *testing.T) 
 	assert.Empty(t, <-stderr)
 	assert.False(t, installed)
 	assert.Empty(t, hintKinds(t, ctx))
-	state, err := autoinstall.Load(ctx)
+	state, err := consent.Load(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, autoinstall.ConsentUnknown, state.Consent())
+	assert.Equal(t, consent.Unknown, state.Consent())
 	assert.False(t, state.OptedOut)
 }
 
