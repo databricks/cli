@@ -139,11 +139,17 @@ func (r *ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, er
 // every file. A failed sync is not repeated: the sync already retried each file, and the next
 // deploy syncs what this one left out.
 func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string, *FilesRemote, error) {
-	_, err := r.client.Workspace.GetStatusByPath(ctx, state.RemotePath)
+	obj, err := r.client.Workspace.GetStatusByPath(ctx, state.RemotePath)
 	if err != nil && !apierr.IsMissing(err) {
 		return "", nil, retrySafe(err)
 	}
-	if _, err := r.sync(ctx, state.RemotePath, apierr.IsMissing(err)); err != nil {
+	missing := apierr.IsMissing(err)
+	// The sync checks its remote path with a request of its own, which this one already answers
+	// for an existing path. A missing one is left to the sync, which creates it.
+	if !missing && obj.ObjectType != workspace.ObjectTypeDirectory && obj.ObjectType != workspace.ObjectTypeRepo {
+		return "", nil, fmt.Errorf("%s is a %s, not a directory", state.RemotePath, obj.ObjectType)
+	}
+	if _, err := r.syncChecked(ctx, state.RemotePath, missing, !missing); err != nil {
 		return "", nil, err
 	}
 	if err := runSyncedHook(ctx); err != nil {
@@ -187,6 +193,12 @@ func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, 
 // snapshot, as files.Upload did. With full set, it starts from no snapshot and uploads every file.
 // It returns what the sync uploaded and deleted.
 func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) (sync.FileCounts, error) {
+	return r.syncChecked(ctx, remotePath, full, false)
+}
+
+// syncChecked is sync, which skips the sync's check of the remote path when the caller already
+// checked it.
+func (r *ResourceFiles) syncChecked(ctx context.Context, remotePath string, full, remoteChecked bool) (sync.FileCounts, error) {
 	opts, ok := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	if !ok {
 		return sync.FileCounts{}, errors.New("internal error: no sync options attached to the context")
@@ -196,6 +208,7 @@ func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) 
 	}
 	opts.WorkspaceClient = r.client
 	opts.Full = full
+	opts.NoValidateRemotePath = remoteChecked
 
 	if full {
 		// Without the stale snapshot, a retry after a partial upload, which finds the directory and
