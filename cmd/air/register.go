@@ -308,9 +308,9 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		retry := opts
 		retry.retryFailedStaging = true
 		command := registerResumeCommand(w.Config.Profile, retry, key, !show)
-		copying, files := fmt.Sprintf("copying the weights in %s", cfg.ModelSource), "every file in "+cfg.ModelSource
+		copying, files := "copying the weights in "+cfg.ModelSource, "every file in "+cfg.ModelSource
 		if cfg.isLoggedModel() {
-			copying, files = fmt.Sprintf("copying the files of %s", cfg.ModelSource), "the logged model's files"
+			copying, files = "copying the files of "+cfg.ModelSource, "the logged model's files"
 		}
 		failed := fmt.Sprintf("%s into version %s of %s failed", copying, stripControl(resp.ModelVersion), cfg.UCModel)
 		// The server doesn't say why a copy failed, and it can fail for reasons that
