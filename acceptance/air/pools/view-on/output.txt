@@ -5,11 +5,11 @@
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  8         8     0     3
 
-POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
+POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS
 -    8841    job       bob@team.test    NORMAL       8     RUNNING
-1    8850    job       alice@team.test  HIGH         8     QUEUED   Waiting for GPU Pool capacity
-2    nb-41c  notebook  cara@team.test   NORMAL       8     QUEUED   Waiting for GPU Pool capacity
-3    8846    job       dan@team.test    PREEMPTABLE  8     QUEUED   Waiting for GPU Pool capacity
+1    8850    job       alice@team.test  HIGH         8     QUEUED
+2    nb-41c  notebook  cara@team.test   NORMAL       8     QUEUED
+3    8846    job       dan@team.test    PREEMPTABLE  8     QUEUED
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/pool-8xh100-alpha/workloads"}
@@ -37,8 +37,7 @@ POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
         "owner": "bob@team.test",
         "priority": "NORMAL",
         "accelerators": 8,
-        "status": "RUNNING",
-        "message": ""
+        "status": "RUNNING"
       },
       {
         "position": 1,
@@ -47,8 +46,7 @@ POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
         "owner": "alice@team.test",
         "priority": "HIGH",
         "accelerators": 8,
-        "status": "QUEUED",
-        "message": "Waiting for GPU Pool capacity"
+        "status": "QUEUED"
       },
       {
         "position": 2,
@@ -57,8 +55,7 @@ POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
         "owner": "cara@team.test",
         "priority": "NORMAL",
         "accelerators": 8,
-        "status": "QUEUED",
-        "message": "Waiting for GPU Pool capacity"
+        "status": "QUEUED"
       },
       {
         "position": 3,
@@ -67,8 +64,7 @@ POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
         "owner": "dan@team.test",
         "priority": "PREEMPTABLE",
         "accelerators": 8,
-        "status": "QUEUED",
-        "message": "Waiting for GPU Pool capacity"
+        "status": "QUEUED"
       }
     ]
   }
@@ -83,16 +79,16 @@ POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
 POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-alpha  GPU_8xH100  8         8     0     3
 
-POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS   MESSAGE
+POS  RUN     KIND      OWNER            PRIORITY     GPUS  STATUS
 -    8841    job       bob@team.test    NORMAL       8     RUNNING
-1    8850    job       alice@team.test  HIGH         8     QUEUED   Waiting for GPU Pool capacity
-2    nb-41c  notebook  cara@team.test   NORMAL       8     QUEUED   Waiting for GPU Pool capacity
-3    8846    job       dan@team.test    PREEMPTABLE  8     QUEUED   Waiting for GPU Pool capacity
+1    8850    job       alice@team.test  HIGH         8     QUEUED
+2    nb-41c  notebook  cara@team.test   NORMAL       8     QUEUED
+3    8846    job       dan@team.test    PREEMPTABLE  8     QUEUED
 
 POOL             TYPE       RESERVED  USED  IDLE  QUEUED
 pool-1xa10-beta  GPU_1xA10  4         3     1     0
 
-POS  RUN     KIND      OWNER            PRIORITY  GPUS  STATUS    MESSAGE
+POS  RUN     KIND      OWNER            PRIORITY  GPUS  STATUS
 -    8790    job       alice@team.test  NORMAL    1     RUNNING
 -    8851    job       bob@team.test    HIGH      1     STARTING
 -    nb-7f2  notebook  cara@team.test   NORMAL    1     STOPPING
@@ -106,9 +102,16 @@ POOL               TYPE        RESERVED  USED  IDLE  QUEUED
 pool-8xh100-delta  GPU_8xH100  800       -     -     -
 
 2 of 1240 workloads shown, in no order, without positions.
-POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
--    9001  job   dan@team.test  NORMAL    8     QUEUED   Waiting for GPU Pool capacity
+POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS
+-    9001  job   dan@team.test  NORMAL    8     QUEUED
 -    8123  job   bob@team.test  NORMAL    8     RUNNING
+
+POOL                TYPE       RESERVED  USED  IDLE  QUEUED
+pool-1xa10-epsilon  GPU_1xA10  600       -     -     -
+
+Not all workloads are shown. The rows are in no order, without positions.
+POS  RUN   KIND  OWNER            PRIORITY     GPUS  STATUS
+-    8456  job   alice@team.test  PREEMPTABLE  1     RUNNING
 
 >>> print_requests.py --get --oneline //api/2.0/ai-training
 {"method": "GET", "path": "/api/2.0/ai-training/accelerator-pools/-/workloads"}
@@ -138,8 +141,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "bob@team.test",
             "priority": "NORMAL",
             "accelerators": 8,
-            "status": "RUNNING",
-            "message": ""
+            "status": "RUNNING"
           },
           {
             "position": 1,
@@ -148,8 +150,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "alice@team.test",
             "priority": "HIGH",
             "accelerators": 8,
-            "status": "QUEUED",
-            "message": "Waiting for GPU Pool capacity"
+            "status": "QUEUED"
           },
           {
             "position": 2,
@@ -158,8 +159,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "cara@team.test",
             "priority": "NORMAL",
             "accelerators": 8,
-            "status": "QUEUED",
-            "message": "Waiting for GPU Pool capacity"
+            "status": "QUEUED"
           },
           {
             "position": 3,
@@ -168,8 +168,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "dan@team.test",
             "priority": "PREEMPTABLE",
             "accelerators": 8,
-            "status": "QUEUED",
-            "message": "Waiting for GPU Pool capacity"
+            "status": "QUEUED"
           }
         ]
       },
@@ -190,8 +189,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "alice@team.test",
             "priority": "NORMAL",
             "accelerators": 1,
-            "status": "RUNNING",
-            "message": ""
+            "status": "RUNNING"
           },
           {
             "position": null,
@@ -200,8 +198,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "bob@team.test",
             "priority": "HIGH",
             "accelerators": 1,
-            "status": "STARTING",
-            "message": ""
+            "status": "STARTING"
           },
           {
             "position": null,
@@ -210,8 +207,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "cara@team.test",
             "priority": "NORMAL",
             "accelerators": 1,
-            "status": "STOPPING",
-            "message": ""
+            "status": "STOPPING"
           }
         ]
       },
@@ -243,8 +239,7 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "dan@team.test",
             "priority": "NORMAL",
             "accelerators": 8,
-            "status": "QUEUED",
-            "message": "Waiting for GPU Pool capacity"
+            "status": "QUEUED"
           },
           {
             "position": null,
@@ -253,8 +248,28 @@ POS  RUN   KIND  OWNER          PRIORITY  GPUS  STATUS   MESSAGE
             "owner": "bob@team.test",
             "priority": "NORMAL",
             "accelerators": 8,
-            "status": "RUNNING",
-            "message": ""
+            "status": "RUNNING"
+          }
+        ]
+      },
+      {
+        "pool_id": "pool-1xa10-epsilon",
+        "accelerator_type": "GPU_1xA10",
+        "reserved_accelerators": 600,
+        "used_accelerators": null,
+        "idle_accelerators": null,
+        "total_workloads": null,
+        "queued_workloads": null,
+        "more_not_shown": true,
+        "workloads": [
+          {
+            "position": null,
+            "run_id": "8456",
+            "kind": "job",
+            "owner": "alice@team.test",
+            "priority": "PREEMPTABLE",
+            "accelerators": 1,
+            "status": "RUNNING"
           }
         ]
       }

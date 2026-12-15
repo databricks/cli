@@ -17,12 +17,12 @@ Response.Body = '''
       "accelerator_pool_id": "pool-8xh100-alpha",
       "accelerator_type": "GPU_8xH100", "accelerator_count": 8,
       "used_accelerator_count": 8, "idle_accelerator_count": 0,
-      "workload_count": 4, "queued_count": 3, "truncated": false,
+      "workload_count": 4, "truncated": false,
       "workloads": [
         {"state": "RUNNING", "kind": "JOB", "job_run_id": "8841", "owner": "bob@team.test", "priority": "NORMAL", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 1, "kind": "JOB", "job_run_id": "8850", "owner": "alice@team.test", "priority": "HIGH", "accelerator_count": 8, "message": "Waiting for GPU Pool capacity"},
-        {"state": "QUEUED", "position": 2, "kind": "NOTEBOOK", "notebook_id": "nb-41c", "owner": "cara@team.test", "priority": "NORMAL", "accelerator_count": 8, "message": "Waiting for GPU Pool capacity"},
-        {"state": "QUEUED", "position": 3, "kind": "JOB", "job_run_id": "8846", "owner": "dan@team.test", "priority": "PREEMPTABLE", "accelerator_count": 8, "message": "Waiting for GPU Pool capacity"}
+        {"state": "QUEUED", "position": 1, "kind": "JOB", "job_run_id": "8850", "owner": "alice@team.test", "priority": "HIGH", "accelerator_count": 8},
+        {"state": "QUEUED", "position": 2, "kind": "NOTEBOOK", "notebook_id": "nb-41c", "owner": "cara@team.test", "priority": "NORMAL", "accelerator_count": 8},
+        {"state": "QUEUED", "position": 3, "kind": "JOB", "job_run_id": "8846", "owner": "dan@team.test", "priority": "PREEMPTABLE", "accelerator_count": 8}
       ]
     }
   ]
@@ -30,9 +30,10 @@ Response.Body = '''
 '''
 
 # "-" in place of a pool id: every pool the caller may use. The second pool has
-# no queue, the third is idle, and the fourth did not fit in the server's read
-# budget (truncated): its rows are a subset without positions, and its queued
-# count and usage are unknown.
+# no queue and the third is idle. The fourth and fifth did not fit in the
+# server's read budget (truncated): their rows are a subset without positions,
+# so their queue size is unknown, as is their usage. The fifth does not report
+# its workload count either.
 [[Server]]
 Pattern = "GET /api/2.0/ai-training/accelerator-pools/-/workloads"
 Response.Body = '''
@@ -42,19 +43,19 @@ Response.Body = '''
       "accelerator_pool_id": "pool-8xh100-alpha",
       "accelerator_type": "GPU_8xH100", "accelerator_count": 8,
       "used_accelerator_count": 8, "idle_accelerator_count": 0,
-      "workload_count": 4, "queued_count": 3, "truncated": false,
+      "workload_count": 4, "truncated": false,
       "workloads": [
         {"state": "RUNNING", "kind": "JOB", "job_run_id": "8841", "owner": "bob@team.test", "priority": "NORMAL", "accelerator_count": 8},
-        {"state": "QUEUED", "position": 1, "kind": "JOB", "job_run_id": "8850", "owner": "alice@team.test", "priority": "HIGH", "accelerator_count": 8, "message": "Waiting for GPU Pool capacity"},
-        {"state": "QUEUED", "position": 2, "kind": "NOTEBOOK", "notebook_id": "nb-41c", "owner": "cara@team.test", "priority": "NORMAL", "accelerator_count": 8, "message": "Waiting for GPU Pool capacity"},
-        {"state": "QUEUED", "position": 3, "kind": "JOB", "job_run_id": "8846", "owner": "dan@team.test", "priority": "PREEMPTABLE", "accelerator_count": 8, "message": "Waiting for GPU Pool capacity"}
+        {"state": "QUEUED", "position": 1, "kind": "JOB", "job_run_id": "8850", "owner": "alice@team.test", "priority": "HIGH", "accelerator_count": 8},
+        {"state": "QUEUED", "position": 2, "kind": "NOTEBOOK", "notebook_id": "nb-41c", "owner": "cara@team.test", "priority": "NORMAL", "accelerator_count": 8},
+        {"state": "QUEUED", "position": 3, "kind": "JOB", "job_run_id": "8846", "owner": "dan@team.test", "priority": "PREEMPTABLE", "accelerator_count": 8}
       ]
     },
     {
       "accelerator_pool_id": "pool-1xa10-beta",
       "accelerator_type": "GPU_1xA10", "accelerator_count": 4,
       "used_accelerator_count": 3, "idle_accelerator_count": 1,
-      "workload_count": 3, "queued_count": 0, "truncated": false,
+      "workload_count": 3, "truncated": false,
       "workloads": [
         {"state": "RUNNING", "kind": "JOB", "job_run_id": "8790", "owner": "alice@team.test", "priority": "NORMAL", "accelerator_count": 1},
         {"state": "STARTING", "kind": "JOB", "job_run_id": "8851", "owner": "bob@team.test", "priority": "HIGH", "accelerator_count": 1},
@@ -65,7 +66,7 @@ Response.Body = '''
       "accelerator_pool_id": "pool-1xh100-gamma",
       "accelerator_type": "GPU_1xH100", "accelerator_count": 2,
       "used_accelerator_count": 0, "idle_accelerator_count": 2,
-      "workload_count": 0, "queued_count": 0, "truncated": false,
+      "workload_count": 0, "truncated": false,
       "workloads": []
     },
     {
@@ -73,8 +74,16 @@ Response.Body = '''
       "accelerator_type": "GPU_8xH100", "accelerator_count": 800,
       "workload_count": 1240, "truncated": true,
       "workloads": [
-        {"state": "QUEUED", "kind": "JOB", "job_run_id": "9001", "owner": "dan@team.test", "priority": "NORMAL", "accelerator_count": 8, "message": "Waiting for GPU Pool capacity"},
+        {"state": "QUEUED", "kind": "JOB", "job_run_id": "9001", "owner": "dan@team.test", "priority": "NORMAL", "accelerator_count": 8},
         {"state": "RUNNING", "kind": "JOB", "job_run_id": "8123", "owner": "bob@team.test", "priority": "NORMAL", "accelerator_count": 8}
+      ]
+    },
+    {
+      "accelerator_pool_id": "pool-1xa10-epsilon",
+      "accelerator_type": "GPU_1xA10", "accelerator_count": 600,
+      "truncated": true,
+      "workloads": [
+        {"state": "RUNNING", "kind": "JOB", "job_run_id": "8456", "owner": "alice@team.test", "priority": "PREEMPTABLE", "accelerator_count": 1}
       ]
     }
   ]

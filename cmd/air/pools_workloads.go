@@ -49,18 +49,18 @@ type acceleratorPoolWorkloads struct {
 	AcceleratorCount     apiInt64  `json:"accelerator_count"`
 	UsedAcceleratorCount *apiInt64 `json:"used_accelerator_count"`
 	IdleAcceleratorCount *apiInt64 `json:"idle_accelerator_count"`
-	// WorkloadCount is every running and queued workload of the pool, exact even
-	// when Truncated.
-	WorkloadCount apiInt64  `json:"workload_count"`
-	QueuedCount   *apiInt64 `json:"queued_count"`
+	// WorkloadCount is every running and queued workload of the pool, the ones
+	// left out of a Truncated pool's Workloads included.
+	WorkloadCount *apiInt64 `json:"workload_count"`
 	// Truncated marks a pool that did not fit in the server's read budget. Its
-	// Workloads are an arbitrary subset without positions, and its queued count,
-	// and possibly its usage, are unknown.
+	// Workloads are an arbitrary subset without positions, so its queue size is
+	// unknown, as its usage and WorkloadCount may be.
 	Truncated bool                      `json:"truncated"`
 	Workloads []acceleratorPoolWorkload `json:"workloads"`
 }
 
 type acceleratorPoolWorkload struct {
+	// State is RUNNING, STARTING, STOPPING or QUEUED.
 	State string `json:"state"`
 	// Position is set on queued workloads only.
 	Position *apiInt64 `json:"position"`
@@ -71,15 +71,16 @@ type acceleratorPoolWorkload struct {
 	Owner            string   `json:"owner"`
 	Priority         string   `json:"priority"`
 	AcceleratorCount apiInt64 `json:"accelerator_count"`
-	Message          string   `json:"message"`
 }
 
 // poolWorkloadsData is the `air pools get POOL_ID` payload when the workload
 // view is on: the fields of poolDetailData, then the workloads.
 type poolWorkloadsData struct {
 	poolDetailData
-	TotalWorkloads int64 `json:"total_workloads"`
-	// QueuedWorkloads is null when MoreNotShown.
+	// TotalWorkloads is null when a MoreNotShown pool did not report it.
+	TotalWorkloads *int64 `json:"total_workloads"`
+	// QueuedWorkloads is the number of Workloads with a position, the M of
+	// "position N of M". It is null when MoreNotShown.
 	QueuedWorkloads *int64            `json:"queued_workloads"`
 	MoreNotShown    bool              `json:"more_not_shown"`
 	Workloads       []poolWorkloadRow `json:"workloads"`
@@ -93,7 +94,6 @@ type poolWorkloadRow struct {
 	Priority     string `json:"priority"`
 	Accelerators int64  `json:"accelerators"`
 	Status       string `json:"status"`
-	Message      string `json:"message"`
 }
 
 // poolWorkloadsListData is the `air pools get` payload with no argument when
@@ -152,11 +152,11 @@ func poolWorkloadsFrom(p acceleratorPoolWorkloads) poolWorkloadsData {
 		ReservedAccelerators: int64(p.AcceleratorCount),
 		UsedAccelerators:     poolCount(p.UsedAcceleratorCount, p.Truncated),
 		IdleAccelerators:     poolCount(p.IdleAcceleratorCount, p.Truncated),
-		TotalWorkloads:       int64(p.WorkloadCount),
-		QueuedWorkloads:      poolCount(p.QueuedCount, p.Truncated),
+		TotalWorkloads:       poolCount(p.WorkloadCount, p.Truncated),
 		MoreNotShown:         p.Truncated,
 		Workloads:            make([]poolWorkloadRow, 0, len(p.Workloads)),
 	}
+	var queued int64
 	for _, w := range p.Workloads {
 		row := poolWorkloadRow{
 			RunID:        string(w.JobRunID),
@@ -165,7 +165,6 @@ func poolWorkloadsFrom(p acceleratorPoolWorkloads) poolWorkloadsData {
 			Priority:     w.Priority,
 			Accelerators: int64(w.AcceleratorCount),
 			Status:       w.State,
-			Message:      w.Message,
 		}
 		if row.RunID == "" {
 			row.RunID = string(w.NotebookID)
@@ -173,8 +172,14 @@ func poolWorkloadsFrom(p acceleratorPoolWorkloads) poolWorkloadsData {
 		if w.Position != nil {
 			position := int64(*w.Position)
 			row.Position = &position
+			queued++
 		}
 		data.Workloads = append(data.Workloads, row)
+	}
+	// The server sends no queue size. On a truncated pool the rows carry no
+	// positions, so counting them would wrongly say that nothing is queued.
+	if !p.Truncated {
+		data.QueuedWorkloads = &queued
 	}
 	return data
 }
@@ -210,7 +215,7 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 		fmt.Fprintln(out)
 
 		if p.MoreNotShown {
-			fmt.Fprintf(out, "%d of %d workloads shown, in no order, without positions.\n", len(p.Workloads), p.TotalWorkloads)
+			fmt.Fprintln(out, moreNotShownNote(p))
 		}
 		if len(p.Workloads) == 0 {
 			if !p.MoreNotShown {
@@ -218,15 +223,24 @@ func renderPoolWorkloads(out io.Writer, pools []poolWorkloadsData) {
 			}
 			continue
 		}
-		rows := [][]string{{"POS", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATUS", "MESSAGE"}}
+		rows := [][]string{{"POS", "RUN", "KIND", "OWNER", "PRIORITY", "GPUS", "STATUS"}}
 		for _, w := range p.Workloads {
 			rows = append(rows, []string{
 				countCell(w.Position), w.RunID, w.Kind, w.Owner, w.Priority,
-				strconv.FormatInt(w.Accelerators, 10), w.Status, w.Message,
+				strconv.FormatInt(w.Accelerators, 10), w.Status,
 			})
 		}
 		writeColumns(out, rows)
 	}
+}
+
+// moreNotShownNote says that the rows of a pool are an incomplete subset. It
+// gives the counts only when the pool reported how many workloads it has.
+func moreNotShownNote(p poolWorkloadsData) string {
+	if p.TotalWorkloads == nil {
+		return "Not all workloads are shown. The rows are in no order, without positions."
+	}
+	return fmt.Sprintf("%d of %d workloads shown, in no order, without positions.", len(p.Workloads), *p.TotalWorkloads)
 }
 
 // countCell renders an optional number of the workload view, showing "-" when
