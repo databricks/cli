@@ -61,10 +61,10 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	}
 	cols, rows := opts.Cols, opts.Rows
 	if cols == 0 {
-		cols = defaultCols
+		cols = DefaultCols
 	}
 	if rows == 0 {
-		rows = defaultRows
+		rows = DefaultRows
 	}
 	if err := checkSize(cols, rows); err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	env := opts.Env
 	if env == nil {
 		// The inherited TERM must not win over Term, so it is dropped here.
-		env = slices.DeleteFunc(ScrubEnv(os.Environ()), isTermVar)
+		env = slices.DeleteFunc(os.Environ(), isTermVar)
 	}
 	if !slices.ContainsFunc(env, isTermVar) {
 		// Clip keeps the append from writing into the caller's spare capacity.

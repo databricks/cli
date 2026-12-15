@@ -319,6 +319,21 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string, skipTo
 		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
 	}
 
+	// The developer's terminal and the CI provider would change what commands
+	// print: termenv reads the color and terminal variables to pick a color
+	// profile, Bubble Tea reads WT_SESSION and TERM_PROGRAM, and the SDK's user
+	// agent and the agent hints read the CI providers (useragent/cicd.go). A test
+	// that needs one sets it in test.toml, or with ptytest --env.
+	for _, v := range []string{
+		"COLORTERM", "COLORFGBG", "NO_COLOR", "TERM_PROGRAM", "WT_SESSION",
+		"GOOGLE_CLOUD_SHELL", "ConEmuANSI", "ANSICON", "ANSICON_VER",
+		"CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "TRAVIS",
+		"BITBUCKET_BUILD_NUMBER", "PROJECT_ID", "BUILD_ID", "PROJECT_NUMBER", "LOCATION",
+		"CODEBUILD_BUILD_ARN", "TFC_RUN_ID",
+	} {
+		os.Unsetenv(v) //nolint:usetesting // t.Setenv cannot unset
+	}
+
 	if WorkspaceTmpDir != (WorkspaceTmpRoot != "") {
 		t.Fatal("-workspace-tmp-dir and -workspace-tmp-root must be set together")
 	}

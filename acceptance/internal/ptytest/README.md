@@ -24,7 +24,7 @@ Each principle gives its rule, its bound, a check that would falsify it, and the
 
 8. **The emulator answers the queries a program waits on.** It answers DSR 6 and OSC 10 and 11 itself, so termenv and huh do not wait for a reply that never comes. Replies are best effort: the queue holds 64 KiB, drops its oldest whole replies beyond that, and does not report a dropped reply. *Falsified by* a program that stalls on a query the emulator should answer. Code: `libs/termemu/screen.go` (`WithReplies`).
 
-9. **The child runs in one canonical environment, and `--env` changes it.** `ptyterm.ScrubEnv` removes the 24 agent-detection variables in `agentEnvVars`, plus `COLUMNS` and `LINES`. The binary's `canonicalEnv` removes `TERM` and the color and CI variables in `pinnedEnvVars`, and its own `ACC_REPLAY_DIR` and `PTYTEST_SIZE`; `--term` then sets `TERM`. `--env K=V` applies last. The maps are the authority, and the CI names must match the `unset CI` line in `acceptance/cmd/aitools/auto-install/script.prepare`, which the non-terminal runs use; `TestPinnedCIVarsMatchHarnessScript` checks that. Probes of installed agents still read `PATH`, so a pin does not make detection machine-independent. The acceptance harness sets `LC_ALL=C`. Signal dispositions are reset at start (`libs/termemu/ptyterm/doc.go`, Signal dispositions). *Falsified by* a shell-exported `NO_COLOR` or `CI` that reaches the child. Code: `libs/termemu/ptyterm/env.go`, `acceptance/internal/ptytest/main.go`.
+9. **The child inherits one environment, and `--env` changes it.** The acceptance harness clears the agent, color, terminal and CI variables for every test, terminal or not (`acceptance/acceptance_test.go`); a run outside the harness sees the shell's. ptytest adds `TERM` from `--term` and `COLUMNS` and `LINES` from the size, after the inherited environment so that they win (`childEnvironment`). A `resize` does not change them, so a program that prefers them over the terminal sees the starting size. `--env K=V` applies last. Probes of installed agents still read `PATH`, so a pin does not make detection machine-independent. The acceptance harness sets `LC_ALL=C`. Signal dispositions are reset at start (`libs/termemu/ptyterm/doc.go`, Signal dispositions). *Falsified by* a shell-exported `NO_COLOR` or `CI` that reaches a child under the harness. Code: `acceptance/acceptance_test.go`, `acceptance/internal/ptytest/main.go`.
 
 10. **A failure leaves evidence in the test log.** A failed run prints the failing line, the screen and the raw tail to stderr, and the harness keeps stderr in `output.txt`. The tape is parsed before the program starts, so a tape that does not parse starts nothing. *Falsified by* a failed run that prints no failure block on stderr. Code: `acceptance/internal/ptytest/main.go`.
 
@@ -131,7 +131,7 @@ libs/termemu                   screen model: Screen, Snapshot, Cell, Style, Colo
 libs/termemu/driver            the Terminal interface, the Driver and its frame, settle and exit rules, the Recording
 libs/termemu/svg               SVG images of a snapshot and an animated replay of a recording
 libs/termemu/tape              tape parser, Runner, Sink interface, text sink
-libs/termemu/ptyterm           PTY session: Start, Write, Resize, Signal, Wait, Drain, ScrubEnv
+libs/termemu/ptyterm           PTY session: Start, Write, Resize, Signal, Wait, Drain
 acceptance/selftest/ptytest    acceptance test: every tape command and every ptytest flag
 ```
 

@@ -15,9 +15,14 @@ import (
 	"github.com/databricks/cli/libs/termemu"
 )
 
+// DefaultCols and DefaultRows are the size a session starts at when Options
+// leaves it zero.
 const (
-	defaultCols = 120
-	defaultRows = 40
+	DefaultCols = 120
+	DefaultRows = 40
+)
+
+const (
 	defaultTerm = "xterm-256color"
 	// defaultHoldGap is the silence after which the pump flushes the grapheme
 	// the screen still holds, so a prompt without a newline shows up.
@@ -53,7 +58,7 @@ type Options struct {
 	// Term is the TERM the child sees, unless Env sets TERM. Empty means
 	// xterm-256color.
 	Term string
-	// Env is the child environment. Nil means ScrubEnv(os.Environ()) without its
+	// Env is the child environment. Nil means os.Environ() without its
 	// TERM. If Env has no TERM, Term is appended to it; a TERM in Env wins.
 	Env []string
 	// Dir is the working directory of the child. Empty means the current one.

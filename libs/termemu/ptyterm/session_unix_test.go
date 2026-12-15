@@ -77,13 +77,6 @@ func TestStartDefaultSizeAndTerm(t *testing.T) {
 	assert.Equal(t, 40, rows)
 }
 
-func TestStartScrubsAgentVariables(t *testing.T) {
-	t.Setenv("CLAUDECODE", "1")
-	s := startSession(t, []string{"/bin/sh", "-c", `echo agent=[${CLAUDECODE-unset}]`}, ptyterm.Options{})
-
-	waitForText(t, s, "agent=[unset]")
-}
-
 // Start appends TERM to the caller's Env. The caller's slice may have room after
 // its length, and that room is the caller's, so Start must not write into it.
 func TestStartDoesNotWriteIntoCallerEnvCapacity(t *testing.T) {
