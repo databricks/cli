@@ -5,57 +5,7 @@
 === A raw request with ids gets the listings they name that reach a consumer, in their order
 
 >>> [CLI] api get /api/2.1/marketplace-consumer/listings:batchGet?ids=[UUID][0]&ids=[UUID][1]&ids=missing&ids=[UUID][2]
-{
-  "listings": [
-    {
-      "detail": {
-        "assets": [
-          "ASSET_TYPE_DATA_TABLE"
-        ],
-        "cost": "PAID"
-      },
-      "id": "[UUID][0]",
-      "summary": {
-        "created_at": [UNIX_TIME_MILLIS],
-        "created_by": "[USERNAME]",
-        "listingType": "STANDARD",
-        "name": "Partner Prices",
-        "provider_id": "[UUID][3]",
-        "setting": {
-          "visibility": "PRIVATE"
-        },
-        "share": {
-          "name": "marketplace_share",
-          "type": "FULL"
-        },
-        "status": "PUBLISHED",
-        "updated_at": [UNIX_TIME_MILLIS],
-        "updated_by": "[USERNAME]"
-      }
-    },
-    {
-      "detail": {
-        "assets": [
-          "ASSET_TYPE_DATA_TABLE"
-        ]
-      },
-      "id": "[UUID][2]",
-      "summary": {
-        "listingType": "STANDARD",
-        "name": "NYC Taxi Trips",
-        "provider_id": "[UUID][4]",
-        "setting": {
-          "visibility": "PUBLIC"
-        },
-        "share": {
-          "name": "nyc_taxi_trips",
-          "type": "FULL"
-        },
-        "status": "PUBLISHED"
-      }
-    }
-  ]
-}
+["[UUID][0]","[UUID][2]"]
 
 === the command takes no argument
 
