@@ -197,5 +197,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"compute-migrations list",
 		"compute-migrations reject-migration-execution",
 		"compute-migrations reject-migration-translation",
+		"policy-families get",
+		"policy-families list",
 	}, built)
 }

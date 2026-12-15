@@ -1,0 +1,11 @@
+# The second catalog leaves out the fields that the text template prints.
+[[Server]]
+Pattern = "GET /api/2.1/unity-catalog/catalogs"
+Response.Body = '''
+{
+  "catalogs": [
+    {"name": "main", "catalog_type": "MANAGED_CATALOG", "comment": "Main catalog", "owner": "someone@example.com"},
+    {"name": "bare"}
+  ]
+}
+'''

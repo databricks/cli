@@ -611,6 +611,18 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsCancelRun(req)
 	})
 
+	server.Handle("POST", "/api/2.2/jobs/runs/cancel-all", func(req Request) any {
+		return req.Workspace.JobsCancelAllRuns(req)
+	})
+
+	server.Handle("GET", "/api/2.0/policies/jobs/get-compliance", func(req Request) any {
+		return req.Workspace.JobsGetPolicyCompliance(req)
+	})
+
+	server.Handle("GET", "/api/2.0/policies/jobs/list-compliance", func(req Request) any {
+		return req.Workspace.JobsListPolicyCompliance(req)
+	})
+
 	server.Handle("POST", "/api/2.2/jobs/runs/delete", func(req Request) any {
 		return req.Workspace.JobsDeleteRun(req)
 	})
@@ -761,6 +773,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/stop", func(req Request) any {
 		return req.Workspace.PipelineStop(req.Vars["pipeline_id"])
+	})
+
+	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/environment/apply", func(req Request) any {
+		return req.Workspace.PipelineApplyEnvironment(req.Vars["pipeline_id"])
 	})
 
 	// Quality monitors:
@@ -1270,6 +1286,48 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/warehouses/v1/default-warehouse-overrides", func(req Request) any {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
+	})
+
+	// Marketplace, as a consumer sees it.
+	const marketplaceConsumer = "/api/2.1/marketplace-consumer"
+	server.Handle("GET", marketplaceConsumer+"/providers", func(req Request) any {
+		return MarketplaceProvidersList(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/providers:batchGet", func(req Request) any {
+		return MarketplaceProvidersBatchGet(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/providers/{id}", func(req Request) any {
+		return MarketplaceProvidersGet(req.Vars["id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/fulfillments", func(req Request) any {
+		return MarketplaceFulfillmentsList(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/content", func(req Request) any {
+		return MarketplaceListingContentGet(req, req.Vars["listing_id"])
+	})
+	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsCreate(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
+		return req.Workspace.MarketplaceListingInstallationsList(req, req.Vars["listing_id"])
+	})
+	server.Handle("PUT", marketplaceConsumer+"/listings/{listing_id}/installations/{installation_id}", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsUpdate(req, req.Vars["listing_id"], req.Vars["installation_id"])
+	})
+	server.Handle("DELETE", marketplaceConsumer+"/listings/{listing_id}/installations/{installation_id}", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsDelete(req.Vars["listing_id"], req.Vars["installation_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/installations", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsList(req)
+	})
+	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsCreate(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsGet(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsList(req)
 	})
 
 	// Agent Bricks custom LLMs:

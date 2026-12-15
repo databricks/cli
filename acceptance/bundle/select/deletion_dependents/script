@@ -23,7 +23,13 @@ musterr trace $CLI bundle plan -q --select jobs.producer
 # bundle deploy --select also errors before sending any delete request.
 musterr trace $CLI bundle deploy --select jobs.producer
 
-# No delete request was sent by either command.
+# So does --select on a saved full plan. (The plan JSON embeds remote state that
+# differs between local and cloud, so it is kept out of the recorded output.)
+$CLI bundle plan -o json > plan.json
+musterr trace $CLI bundle deploy --plan plan.json --select jobs.producer
+rm plan.json
+
+# No delete request was sent by any of these commands.
 trace print_requests.py --sort //jobs/delete --keep
 
 # A full plan still works and shows producer as a pending delete.

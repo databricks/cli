@@ -192,6 +192,74 @@ func TestPtrFloat64(t *testing.T) {
 	})
 }
 
+// TestIntPtr checks that IntPtrVar's flag has the help and the type of pflag's int flag,
+// and that it parses each case's args as that flag does.
+func TestIntPtr(t *testing.T) {
+	classicUsage := pflag.NewFlagSet("classic", pflag.ContinueOnError)
+	valueFlag[int](classicUsage, "field", "Usage of the field.")
+	var unused *int64
+	modularUsage := pflag.NewFlagSet("modular", pflag.ContinueOnError)
+	IntPtrVar(modularUsage, &unused, "field", "Usage of the field.")
+	assert.Equal(t, classicUsage.FlagUsages(), modularUsage.FlagUsages())
+	assert.Equal(t, "int", modularUsage.Lookup("field").Value.Type())
+
+	for _, tc := range []ptrCase{
+		{
+			name: "value",
+			args: []string{"--field", "3"},
+			want: int64(3),
+		},
+		{
+			name: "value above the int32 range",
+			args: []string{"--field", "3000000000"},
+			want: int64(3000000000),
+		},
+		{
+			name: "hexadecimal",
+			args: []string{"--field", "0x10"},
+			want: int64(16),
+		},
+		{
+			name: "zero",
+			args: []string{"--field", "0"},
+		},
+		{
+			name:    "invalid",
+			args:    []string{"--field", "three"},
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			classic := pflag.NewFlagSet("classic", pflag.ContinueOnError)
+			value := valueFlag[int](classic, "field", "")
+			classicErr := classic.Parse(tc.args)
+
+			var field *int64
+			modular := pflag.NewFlagSet("modular", pflag.ContinueOnError)
+			IntPtrVar(modular, &field, "field", "")
+			modularErr := modular.Parse(tc.args)
+
+			if tc.wantErr {
+				require.Error(t, classicErr)
+				assert.EqualError(t, modularErr, classicErr.Error())
+				return
+			}
+			require.NoError(t, classicErr)
+			require.NoError(t, modularErr)
+			classicString := classic.Lookup("field").Value.String()
+			assert.Equal(t, classicString, modular.Lookup("field").Value.String())
+			if tc.want == nil {
+				assert.Equal(t, 0, *value)
+				assert.Nil(t, field)
+				return
+			}
+			assert.Equal(t, tc.want, int64(*value))
+			require.NotNil(t, field)
+			assert.Equal(t, tc.want, *field)
+		})
+	}
+}
+
 func TestPtrKeepsTheFieldForTheDefault(t *testing.T) {
 	value := "preset"
 	field := &value
