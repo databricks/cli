@@ -39,6 +39,20 @@ resources:
         - task_key: main
           notebook_task:
             notebook_path: /Users/{{workspace_user_name}}/notebook
+    continuous_to_schedule_job:
+      continuous: {}
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
+    schedule_to_continuous_job:
+      schedule:
+        quartz_cron_expression: "0 0 0 1 1 ?"
+        timezone_id: UTC
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook
 
 targets:
   dev:

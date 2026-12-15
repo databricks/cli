@@ -50,10 +50,11 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 	}
 
 	var f nestedFieldFilter
+	sync := syncRules(resourceType, gitSource)
 	for _, rc := range []*dresources.ResourceLifecycleConfig{
 		dresources.GetResourceConfig(resourceType),
 		dresources.GetGeneratedResourceConfig(resourceType),
-		syncRules(resourceType, gitSource),
+		sync,
 	} {
 		for _, rule := range rc.IgnoreRemoteChanges {
 			if path.HasPatternPrefix(rule.Field) {
@@ -61,6 +62,9 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 			}
 			if isNestedPattern(path, rule.Field) {
 				f.ignored = append(f.ignored, rule.Field)
+				if rc != sync {
+					f.ignoredByResource = append(f.ignoredByResource, rule.Field)
+				}
 			}
 		}
 		if backendDefault && remoteValue != nil && rc.IsBackendDefault(path, remoteValue) {
@@ -82,8 +86,15 @@ func applyLifecycle(resourceKey, fieldPath string, cd *deployplan.ChangeDesc, gi
 	configOnly := remoteValue != nil && setsField(path, newValue, f.dropFromConfig)
 	f.configFields = map[string]bool{}
 	addFieldPaths(f.configFields, path, newValue)
+	keepNew, keepRemote := f.keepsObject(path, newValue), f.keepsObject(path, remoteValue)
 	newValue = stripFields(path, newValue, f.dropFromConfig)
 	remoteValue = stripFields(path, remoteValue, f.dropFromRemote)
+	if keepNew {
+		newValue = map[string]any{}
+	}
+	if keepRemote {
+		remoteValue = map[string]any{}
+	}
 	if !configOnly && reflect.DeepEqual(newValue, remoteValue) {
 		return nil, nil
 	}
@@ -165,14 +176,27 @@ func isNestedPattern(path *structpath.PathNode, pattern *structpath.PatternNode)
 
 // nestedFieldFilter holds the lifecycle rules that name fields inside a whole-object change.
 type nestedFieldFilter struct {
-	ignored  []*structpath.PatternNode
-	defaults dresources.ResourceLifecycleConfig
+	ignored []*structpath.PatternNode
+	// ignoredByResource holds the ignored fields the resource configs name, not defaults.yml.
+	ignoredByResource []*structpath.PatternNode
+	defaults          dresources.ResourceLifecycleConfig
 	// configFields holds the paths of the fields the config sets in the object.
 	configFields map[string]bool
 }
 
 func (f *nestedFieldFilter) dropFromConfig(path *structpath.PathNode, _ any) bool {
 	return slices.ContainsFunc(f.ignored, path.HasPatternPrefix)
+}
+
+// keepsObject reports whether value is an object that only the ignored fields of defaults.yml
+// empty. The API returns those, so the object itself, such as a continuous trigger that holds
+// only pause_status, is still added or removed. An object of fields the API leaves out, such as
+// an input-only telemetry_config, is not.
+func (f *nestedFieldFilter) keepsObject(path *structpath.PathNode, value any) bool {
+	return value != nil && stripFields(path, value, f.dropFromConfig) == nil &&
+		stripFields(path, value, func(p *structpath.PathNode, _ any) bool {
+			return slices.ContainsFunc(f.ignoredByResource, p.HasPatternPrefix)
+		}) != nil
 }
 
 // dropFromRemote keeps a pinned default the config sets, so a config that sets it to another

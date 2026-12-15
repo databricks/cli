@@ -24,8 +24,6 @@ resources:
         reason: managed
       - field: continuous.pause_status
         reason: managed
-      - field: triggers[*].pause_status
-        reason: managed
 
       # The backend fills in a user name for a single-user cluster.
       - field: tasks[*].new_cluster.single_user_name
