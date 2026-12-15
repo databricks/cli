@@ -60,7 +60,7 @@
           }
         }
       ],
-      "name": "Test Migrated Pipeline",
+      "name": "Test Migrated Pipeline prod",
       "tags": {
         "myjob_id": "8790615649482281000",
         "myjob_name": "Test Migrated Job",
