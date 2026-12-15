@@ -115,8 +115,9 @@ type ModularPlan struct {
 	JSONSchema string
 
 	// Flags, Args and Required are the request fields that the flags and the positional
-	// arguments set, and the required scalar fields that the request sends as their zero
-	// value when nothing sets them, as the classic SDK sends them.
+	// arguments set, except an Unscannable argument, which sets nothing, and the required
+	// scalar fields that the request sends as their zero value when nothing sets them, as
+	// the classic SDK sends them.
 	Flags    []FlagPlan
 	Args     []FieldPlan
 	Required []FieldPlan

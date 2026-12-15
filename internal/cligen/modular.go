@@ -64,7 +64,8 @@ type ModularFieldJSON struct {
 	Pointer bool
 	GoType  string
 
-	// Unscannable is FieldPlan's.
+	// Unscannable reports a message or a list argument that the constructor doesn't set:
+	// without --json, it returns the error that the legacy command's fmt.Sscan returns.
 	Unscannable bool
 }
 
