@@ -52,6 +52,9 @@ updates:
       - "acceptance/**"
       - "cmd/labs/project/testdata/**"
       - "python/codegen/**"
+  # tools/requirements.txt is a plain pip requirements file with no pyproject.toml
+  # or uv.lock, so pip owns it. Both updaters otherwise open the same bump (e.g.
+  # #8887 from pip and #8888 from uv, both packaging 25.0 -> 26.4).
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
@@ -62,6 +65,7 @@ updates:
       - "acceptance/**"
       - "cmd/labs/project/testdata/**"
       - "python/codegen/**"
+      - "tools/**"
   # https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file#directories
   - package-ecosystem: "github-actions"
     directories:

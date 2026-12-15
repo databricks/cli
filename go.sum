@@ -77,6 +77,8 @@ github.com/databricks/sdk-go/files v0.14.0 h1:UILEIOGd93i5AsG5vnG/YGf1KDq9xI0rdR
 github.com/databricks/sdk-go/files v0.14.0/go.mod h1:aIxXboafyn+mVuTHV5WScsEYZ40xr9u9oAOU8AoVDVw=
 github.com/databricks/sdk-go/options v0.5.0 h1:KuORHBuGidjG20hIRdA3epJ+Qan1VZSWrCTDgeI4hYU=
 github.com/databricks/sdk-go/options v0.5.0/go.mod h1:gUnd8SmZYVyFswBINhD2WdFa8nYkc1TudYDnyJAN/hs=
+github.com/databricks/sdk-go/policyfamilies v0.7.0 h1:itgQVvCWmUm9z3mqRcjZdJMwmwQF7uqhMPXAAEYY7r4=
+github.com/databricks/sdk-go/policyfamilies v0.7.0/go.mod h1:YTdgSief3RCsVoYYsylDICAy2/vfwoE3f9LMo63OsnY=
 github.com/databricks/sdk-go/postgres v0.20.0 h1:tVFmV6gyWva8SvysCBSqOg9B5I7uuciwKfQXrW6xOoo=
 github.com/databricks/sdk-go/postgres v0.20.0/go.mod h1:5aN3TyqTIIFs3Gfsb9EtFsiSgxGnFaYRD68JDfos7U8=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
