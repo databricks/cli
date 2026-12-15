@@ -223,6 +223,7 @@ func invalidAlertFileDiag(alertKey, filePath string, alertV dyn.Value, err error
 			Detail:    "",
 			Paths:     structpath.NewPathSlice("resources", "alerts", alertKey, "file_path"),
 			Locations: alertV.Get("file_path").Locations(),
+			Safe:      "",
 		},
 	}
 }
