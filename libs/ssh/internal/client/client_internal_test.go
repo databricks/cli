@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
@@ -1048,6 +1049,48 @@ func TestBuildSshTunnelEvent(t *testing.T) {
 	}
 }
 
+// An air ssh --run reconnect sets ServerVersion but no metadata, so it must not count as a first
+// start: a first session's external attach sets neither.
+func TestIsReconnectAttach(t *testing.T) {
+	tests := []struct {
+		name string
+		opts ClientOptions
+		want bool
+	}{
+		{
+			name: "first air ssh session",
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }},
+		},
+		{
+			name: "air ssh --run reconnect",
+			opts: ClientOptions{Reconnect: true, ServerVersion: "1.31.0"},
+			want: true,
+		},
+		{
+			// The version only names the metadata folder; a first session that sets it is still a
+			// first session.
+			name: "first session with an explicit server version",
+			opts: ClientOptions{ExternalServerCheck: func(context.Context) error { return nil }, ServerVersion: "1.31.0"},
+		},
+		{
+			name: "proxy reconnect with metadata",
+			opts: ClientOptions{ServerMetadata: "user,7772,cluster"},
+			want: true,
+		},
+		{
+			name: "plain connect",
+			opts: ClientOptions{ClusterID: "abc-123"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, isReconnectAttach(tt.opts))
+			got := buildSshTunnelEvent(tt.opts, connectOutcome{isReconnect: isReconnectAttach(tt.opts)})
+			assert.Equal(t, tt.want, got.IsReconnect)
+		})
+	}
+}
+
 func TestBuildSshTunnelEventReportsLocalSSHClient(t *testing.T) {
 	outcome := connectOutcome{localClient: openssh.Client{Version: "9.6p1", Kex: []string{openssh.KexSNTRUP761X25519}}}
 	got := buildSshTunnelEvent(ClientOptions{ClusterID: "abc"}, outcome)
@@ -1792,4 +1835,11 @@ func TestTunnelOpenedWriterPassesNothingWhenItCantRecord(t *testing.T) {
 
 	require.ErrorContains(t, err, "failed to record that the tunnel opened")
 	assert.Empty(t, out.String())
+}
+
+// A reconnect looks up the server's metadata under the version its server runs, which can differ
+// from this CLI's when the session was started by another CLI version.
+func TestServerVersion(t *testing.T) {
+	assert.Equal(t, "0.290.0", serverVersion(ClientOptions{ServerVersion: "0.290.0"}))
+	assert.Equal(t, build.GetInfo().Version, serverVersion(ClientOptions{}))
 }
