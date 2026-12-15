@@ -210,10 +210,11 @@ const multipartUploadEnvVar = "DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD"
 // MultipartUploadEnabled reports whether files written to UC Volumes go through
 // the files/v2 upload engine: unless DATABRICKS_EXPERIMENTAL_MULTIPART_UPLOAD is
 // set to a value that isn't true. The engine asks the workspace which hosts to
-// use for every file and splits large ones into parts; turned off, every file
-// goes in a single-shot PUT to the workspace host. Both paths use the files/v2
-// client. A set value is read as it was while the engine
-// was off by default, so an empty or unparsable value still turns it off.
+// use once per command (the SDK keeps the list for 30 minutes per client) and
+// splits large files into parts; turned off, every file goes in a single-shot
+// PUT to the workspace host. Both paths use the files/v2 client. A set value is
+// read as it was while the engine was off by default, so an empty or
+// unparsable value still turns it off.
 func MultipartUploadEnabled(ctx context.Context) bool {
 	enabled, set := env.GetBool(ctx, multipartUploadEnvVar)
 	return enabled || !set

@@ -29,7 +29,7 @@ const downloadEngineEnvVar = "DATABRICKS_FILES_DOWNLOAD_ENGINE"
 
 // DownloadEngineEnabled reports whether fs cp downloads a UC Volume file to a
 // local path through the download engine ([LocalDownloader]). It is on unless
-// DATABRICKS_FILES_DOWNLOAD_ENGINE is set to a false value.
+// DATABRICKS_FILES_DOWNLOAD_ENGINE is set to a value that isn't true.
 //
 // Reads through [Filer.Read] (fs cat, remote-to-remote copies, a bundle's
 // state and lock files) keep the single GET: the engine tries every endpoint
