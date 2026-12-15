@@ -1,0 +1,165 @@
+
+=== the group completes its commands and its flag names
+
+>>> [CLI] __complete cluster-policies 
+create	Create a new policy.
+delete	Delete a cluster policy.
+edit	Update a cluster policy.
+get	Get a cluster policy.
+get-permission-levels	Get cluster policy permission levels.
+get-permissions	Get cluster policy permissions.
+list	List cluster policies.
+set-permissions	Set cluster policy permissions.
+update-permissions	Update cluster policy permissions.
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for cluster-policies
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+=== each command completes no argument
+
+>>> [CLI] __complete cluster-policies create 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies delete 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies edit 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies get 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies get-permission-levels 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies get-permissions 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies list 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies set-permissions 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies update-permissions 
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+=== each command completes its flag names
+
+>>> [CLI] __complete cluster-policies create --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--definition	Policy definition document expressed in [Databricks Cluster Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
+--description	Additional human-readable description of the cluster policy.
+--help	help for create
+--json	either inline JSON string or @path/to/file.json with request body
+--max-clusters-per-user	Max number of clusters per user that can be active using this policy.
+--name	Cluster Policy name requested by the user.
+--policy-family-definition-overrides	Policy definition JSON document expressed in [Databricks Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
+--policy-family-id	ID of the policy family.
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies delete --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for delete
+--json	either inline JSON string or @path/to/file.json with request body
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies edit --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--definition	Policy definition document expressed in [Databricks Cluster Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
+--description	Additional human-readable description of the cluster policy.
+--help	help for edit
+--json	either inline JSON string or @path/to/file.json with request body
+--max-clusters-per-user	Max number of clusters per user that can be active using this policy.
+--name	Cluster Policy name requested by the user.
+--policy-family-definition-overrides	Policy definition JSON document expressed in [Databricks Policy Definition Language](https://docs.databricks.com/administration-guide/clusters/policy-definition.html).
+--policy-family-id	ID of the policy family.
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies get --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for get
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies get-permission-levels --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for get-permission-levels
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies get-permissions --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for get-permissions
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies list --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for list
+--limit	Maximum number of results to return.
+--sort-column	The cluster policy attribute to sort by. Supported values: [POLICY_CREATION_TIME, POLICY_NAME]
+--sort-order	The order in which the policies get listed. Supported values: [ASC, DESC]
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies set-permissions --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for set-permissions
+--json	either inline JSON string or @path/to/file.json with request body
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp
+
+>>> [CLI] __complete cluster-policies update-permissions --
+--debug	enable debug logging
+--output	output type: text or json
+--profile	~/.databrickscfg profile
+--target	bundle target to use (if applicable)
+--help	help for update-permissions
+--json	either inline JSON string or @path/to/file.json with request body
+:4
+Completion ended with directive: ShellCompDirectiveNoFileComp

@@ -20,6 +20,7 @@ databricks-kept
 >>> auto_install_state
 {
   "last_version": "1.30.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }
@@ -51,6 +52,7 @@ my notes
 >>> auto_install_state
 {
   "last_version": "1.31.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }
@@ -68,6 +70,7 @@ kept 2.0.0
 >>> auto_install_state
 {
   "last_version": "1.32.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }
@@ -81,6 +84,7 @@ kept 2.0.0
 >>> auto_install_state
 {
   "last_version": "1.32.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }
@@ -108,6 +112,7 @@ kept 2.0.0
 >>> auto_install_state
 {
   "last_version": "1.33.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }
@@ -134,6 +139,33 @@ databricks-kept
 >>> auto_install_state
 {
   "last_version": "1.31.0",
+  "last_run": "[LAST_RUN]",
+  "consented": true,
+  "id": "treatment-machine"
+}
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+=== same version 1.30.0 updates again after 24 hours without a CLI upgrade
+
+>>> [CLI] jobs list
+Installed Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> DATABRICKS_SKILLS_BASE_URL=[DATABRICKS_URL]/newer [CLI] jobs list
+Updated Databricks AI tools for Cursor. Turn off: databricks aitools auto-install disable. Remove: databricks aitools uninstall
+
+>>> print_telemetry
+{"command":"jobs_list","exit_code":0,"aitools_auto_install_event":{"outcome":"INSTALLED","holdout_arm":"TREATMENT","interactive":false}}
+
+>>> cursor_skills
+databricks-edited
+databricks-kept
+
+>>> auto_install_state
+{
+  "last_version": "1.30.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }

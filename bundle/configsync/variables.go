@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/dyn/merge"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
@@ -25,7 +26,8 @@ var varPrefix = dyn.NewPath(dyn.Key("var"))
 // config's dyn.Value tree.
 //
 // For Replace operations, restoration consults the pre-resolved YAML at the
-// exact field position and tries three steps in order:
+// field position, its lists aligned by source location (see alignBySource), and
+// tries three steps in order:
 //  1. If the YAML had a pure ref (${var.X}, ${bundle.X}, ${resources.X.Y.id})
 //     and its resolved value equals the new value, the original ref is kept.
 //  2. If the YAML had a compound string (e.g., "/mnt/${var.account}/raw/X"),
@@ -127,10 +129,10 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 // LoadPreResolvedConfig loads the bundle's configuration through the standard
 // loader mutators (entry point, includes, target overrides) but without
 // variable resolution. The resulting dyn.Value is fully merged across files
-// and targets, yet retains ${...} references as literal strings. unselected is
-// the same configuration before target selection, which still holds every
-// target's overrides. Returns InvalidValue if loading fails (restoration is then
-// skipped).
+// and targets, yet retains ${...} references as literal strings, with its lists
+// in the order of b's (see alignBySource). unselected is the same configuration
+// before target selection, which still holds every target's overrides. Returns
+// InvalidValue if loading fails (restoration is then skipped).
 func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unselected dyn.Value) {
 	fresh := &bundle.Bundle{
 		BundleRootPath: b.BundleRootPath,
@@ -145,8 +147,7 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 	}
 
 	// Keyed sequences merge in the initialize phase, which this reload skips. Without
-	// them the sequences here stay in file order while the change paths address the
-	// merged, key-sorted order, so a lookup would read a different element.
+	// them an element merged from several definitions there would be split here.
 	bundle.ApplySeqContext(ctx, fresh,
 		resourcemutator.MergeJobClusters(),
 		resourcemutator.MergeJobParameters(),
@@ -154,7 +155,7 @@ func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unsel
 		resourcemutator.MergePipelineClusters(),
 		resourcemutator.MergeApps(),
 	)
-	return fresh.Config.Value(), unselected
+	return alignBySource(b.Config.Value(), fresh.Config.Value()), unselected
 }
 
 // resourceIDLookup returns a function that resolves resource keys to their
@@ -583,6 +584,71 @@ func preResolvedValueAt(preResolved dyn.Value, fieldPath string) (dyn.Value, boo
 		return dyn.InvalidValue, false
 	}
 	return v, true
+}
+
+// alignBySource returns preResolved with the elements of each list in the order of
+// the same list in config, the resolved config, each matched to the element of config
+// defined at the same source location. Tasks are sorted by key, and a key written as a
+// reference sorts elsewhere once it is resolved, so the same position can hold another
+// task in each. An element of config that matches none, or several, is left invalid.
+func alignBySource(config, preResolved dyn.Value) dyn.Value {
+	switch preResolved.Kind() {
+	case dyn.KindMap:
+		out := dyn.NewMapping()
+		for _, pair := range preResolved.MustMap().Pairs() {
+			key := pair.Key.MustString()
+			out.SetLoc(key, pair.Key.Locations(), alignBySource(config.Get(key), pair.Value))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	case dyn.KindSequence:
+		configElems, ok := config.AsSequence()
+		if !ok {
+			return preResolved
+		}
+		elems, _ := preResolved.AsSequence()
+		out := make([]dyn.Value, len(configElems))
+		for i, configElem := range configElems {
+			out[i] = alignBySource(configElem, sameSource(elems, configElem))
+		}
+		return dyn.NewValue(out, preResolved.Locations())
+	default:
+		return preResolved
+	}
+}
+
+// sameSource returns the element of elems defined where elem is, or an invalid value. An
+// element merged from several definitions has the locations of each, in merge order. Keys
+// that only became equal once resolved, such as k and ${var.x} with x set to k, leave those
+// definitions apart in elems, so they are merged here in that order.
+func sameSource(elems []dyn.Value, elem dyn.Value) dyn.Value {
+	locations := elem.Locations()
+	merged := dyn.InvalidValue
+	for len(locations) > 0 {
+		part := dyn.InvalidValue
+		for _, e := range elems {
+			n := len(e.Locations())
+			if n == 0 || n > len(locations) || !slices.Equal(e.Locations(), locations[:n]) {
+				continue
+			}
+			if part.IsValid() {
+				return dyn.InvalidValue
+			}
+			part = e
+		}
+		if !part.IsValid() {
+			return dyn.InvalidValue
+		}
+		locations = locations[len(part.Locations()):]
+		if !merged.IsValid() {
+			merged = part
+			continue
+		}
+		var err error
+		if merged, err = merge.Merge(merged, part); err != nil {
+			return dyn.InvalidValue
+		}
+	}
+	return merged
 }
 
 // ancestorIsVariableReference reports whether an ancestor of fieldPath resolves to a

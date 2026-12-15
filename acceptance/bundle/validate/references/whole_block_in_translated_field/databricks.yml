@@ -1,0 +1,20 @@
+# A task's notebook_task is a pure reference to another job's notebook_task, whose path
+# is relative.
+bundle:
+  name: whole-block-reference
+
+resources:
+  jobs:
+    base:
+      name: base
+      tasks:
+        - task_key: a
+          existing_cluster_id: "0101-120000-aaaaaaaa"
+          notebook_task:
+            notebook_path: ./notebook.py
+    other:
+      name: other
+      tasks:
+        - task_key: b
+          existing_cluster_id: "0101-120000-aaaaaaaa"
+          notebook_task: ${resources.jobs.base.tasks[0].notebook_task}

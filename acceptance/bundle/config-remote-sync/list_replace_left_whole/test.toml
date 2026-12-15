@@ -1,0 +1,5 @@
+# Local only: the multi-trigger list is in private preview and not enabled in every workspace.
+RecordRequests = false
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", "tmp.json"]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

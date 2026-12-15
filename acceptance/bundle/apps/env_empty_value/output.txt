@@ -30,6 +30,7 @@ Validation OK!
 === Deploy with the override
 
 >>> [CLI] bundle deploy --var warehouse_id=abc
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created apps.base
 Created apps.config_ref

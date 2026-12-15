@@ -410,6 +410,48 @@ resources:
 	})
 }
 
+func TestResolveChanges_ListLeftWholeKeepsInheritedRunAsCount(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	yamlContent := `bundle:
+  name: test
+run_as:
+  user_name: user@example.com
+resources:
+  jobs:
+    my_job:
+      name: My Job
+`
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
+
+	b, err := bundle.Load(ctx, tmpDir)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.NoError(t, b.Config.MarkMutatorEntry(ctx))
+	b.Config.Workspace.CurrentUser = &config.User{User: &iam.User{UserName: "user@example.com"}}
+	require.NoError(t, b.Config.MarkMutatorExit(ctx))
+	bundle.ApplySeqContext(ctx, b, resourcemutator.SetRunAs())
+	require.False(t, logdiag.HasError(ctx))
+
+	resourceKey := "resources.jobs.my_job"
+	changes := Changes{
+		resourceKey: ResourceChanges{
+			"run_as": {Operation: OperationRemove},
+			"triggers": {Operation: OperationReplace, elements: []elementChange{
+				{path: "triggers[0]", change: &ConfigChangeDesc{Operation: OperationRemove, dropsConfigOnlyFields: true}},
+			}},
+		},
+	}
+
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+	assert.Empty(t, fieldChanges)
+	assert.Equal(t, 2, skipped)
+	assert.Equal(t, OperationSkip, changes[resourceKey]["run_as"].Operation)
+	assert.Equal(t, OperationSkip, changes[resourceKey]["triggers"].Operation)
+}
+
 func TestResolveChanges_RemovedDefaultReportedAsUnapplied(t *testing.T) {
 	ctx := logdiag.InitContext(t.Context())
 	tmpDir := t.TempDir()

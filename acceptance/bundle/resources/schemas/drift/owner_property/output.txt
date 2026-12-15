@@ -24,14 +24,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle plan --output json
 {
-  "action": "update",
-  "state_only": true,
-  "new_state": {
-    "value": {
-      "catalog_name": "main",
-      "name": "schema_sql_owner_[UNIQUE_NAME]"
-    }
-  },
+  "action": "skip",
   "changes": {
     "properties": {
       "action": "skip",
@@ -43,6 +36,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
     "schema_id": {
       "action": "skip",
       "reason": "internal_id",
+      "old": "[UUID]",
       "remote": "[UUID]"
     }
   }
@@ -51,6 +45,7 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 === Deploying twice changes nothing
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Files: 3 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 1 unchanged

@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "empty-id-in-state" path: /Workspace/Users/[USERNAME]/.bundle/empty-id-in-state/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/empty-id-in-state/default/files...
 Created jobs.bar
 Created jobs.baz

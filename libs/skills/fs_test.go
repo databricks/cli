@@ -53,6 +53,16 @@ func TestCatalogFromFixture(t *testing.T) {
 	}, catalog.Skills[1])
 }
 
+func TestCatalogCarriesProjectFiles(t *testing.T) {
+	catalog, err := mapSource(`{"version": "1.0.0", "skills": {
+		"alpha": {"version": "1.0.0", "files": ["SKILL.md"], "project_files": ["databricks.yml", "resources/*.yml"]},
+		"beta": {"version": "1.0.0", "files": ["SKILL.md"]}}}`).Catalog(t.Context())
+	require.NoError(t, err)
+	require.Len(t, catalog.Skills, 2)
+	assert.Equal(t, []string{"databricks.yml", "resources/*.yml"}, catalog.Skills[0].ProjectFiles)
+	assert.Empty(t, catalog.Skills[1].ProjectFiles, "a release without project_files declares none")
+}
+
 func TestCatalogLeavesOutSkillNamesTheInstallerRejects(t *testing.T) {
 	src := mapSource(`{"version": "1.0.0", "skills": {
 		"alpha": {"version": "1.0.0", "files": ["SKILL.md"]},

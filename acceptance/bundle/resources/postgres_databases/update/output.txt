@@ -21,6 +21,7 @@ Plan: 4 to add, 0 to change, 0 to delete, 0 unchanged
 >>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy
+Bundle "update-postgres-database-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-postgres-database-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-database-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_databases.my_database
@@ -97,6 +98,7 @@ resources:
 
 >>> [CLI] bundle plan
 update postgres_databases.my_database
+  ~ postgres_database: "initial_db_name" → "renamed_db_name"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 
@@ -128,6 +130,7 @@ Resources: 0 created, 1 changed, 0 deleted, 3 unchanged
 
 >>> [CLI] bundle plan
 update postgres_databases.my_database
+  ~ postgres_database: "renamed_db_name" → "initial_db_name"
 
 Plan: 0 to add, 1 to change, 0 to delete, 3 unchanged
 

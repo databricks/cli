@@ -19,7 +19,9 @@ import (
 // Go SDK (github.com/databricks/sdk-go), which sdkgo.NewCommand picks when
 // DATABRICKS_CLI_GO_SDK selects it. A command of such a group without a plan keeps only
 // its legacy constructor.
-var modularGroups = map[string]bool{}
+var modularGroups = map[string]bool{
+	"cluster-policies": true,
+}
 
 // ModularJSON is the render context of a command's modular constructor: its plan, with
 // the Go expressions that service.go.tmpl writes.

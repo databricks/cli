@@ -23,6 +23,8 @@ const (
 	conflictResponse       = "conflict"
 	serverErrorResponse    = "server error"
 	notFinalizableResponse = "not finalizable"
+	notImplementedResponse = "not implemented"
+	cutOffResponse         = "cut off"
 )
 
 // fakeModelServing serves registerModelPackage with responses, the staging status
@@ -115,6 +117,14 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case notFinalizableResponse:
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error_code": "BAD_REQUEST", "message": "Version 3 of model main.models.qwen can't be finalized yet: the checkpoint's weights haven't been copied into it."}`))
+	case notImplementedResponse:
+		w.WriteHeader(http.StatusNotImplemented)
+		_, _ = w.Write([]byte(`{"error_code": "NOT_IMPLEMENTED", "message": "This API isn't available in this workspace."}`))
+	case cutOffResponse:
+		// The server closes a connection whose handler wrote less than it declared,
+		// so the client's read of the body ends early.
+		w.Header().Set("Content-Length", "1000")
+		_, _ = w.Write([]byte(`{"model_id": "m-1"`))
 	default:
 		_, _ = w.Write([]byte(body))
 	}
@@ -405,6 +415,30 @@ func TestRegisterAndFinalizeRetriesTransientErrors(t *testing.T) {
 	assert.Len(t, fake.requests(), 2)
 	assert.Len(t, fake.statusRequests, 2)
 	assert.Len(t, fake.finalizeRequests, 2)
+}
+
+func TestRegisterAndFinalizeRetriesACutOffResponse(t *testing.T) {
+	fake := newFakeModelServing(t, cutOffResponse, stagingInProgress)
+	fake.statuses = []string{cutOffResponse, statusSucceeded}
+	fake.finalizations = []string{cutOffResponse, finalizedResponse}
+
+	resp, _, err := registerTestCheckpoint(t, fake, checkpointRequest())
+	require.NoError(t, err)
+	assert.True(t, resp.Ready)
+	assert.Len(t, fake.requests(), 2)
+	assert.Len(t, fake.statusRequests, 2)
+	assert.Len(t, fake.finalizeRequests, 2)
+}
+
+func TestRegisterAndFinalizeDoesNotRepeatAnUnimplementedRequest(t *testing.T) {
+	fake := newFakeModelServing(t, notImplementedResponse)
+
+	_, _, err := registerTestCheckpoint(t, fake, checkpointRequest())
+	assert.ErrorContains(t, err, "This API isn't available in this workspace.")
+	assert.Len(t, fake.requests(), 1)
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "NOT_IMPLEMENTED", code)
+	assert.False(t, retryable)
 }
 
 func TestRegisterAndFinalizeGivesUpOnPersistentErrors(t *testing.T) {

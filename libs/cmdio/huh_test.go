@@ -90,3 +90,37 @@ func TestRunHuhFieldShiftKeysActAsPlainKeys(t *testing.T) {
 		})
 	}
 }
+
+// Without a terminal there is no answer to the form's background query, so
+// the theme stays the dark one the form assumes until an answer arrives, and
+// the form still completes.
+func TestRunHuhFieldWithoutTerminalAssumesDarkTheme(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader("\r"), &stdout, &stderr))
+
+	var calls int
+	var dark bool
+	theme := huh.ThemeFunc(func(isDark bool) *huh.Styles {
+		calls++
+		dark = isDark
+		return huh.ThemeBase(isDark)
+	})
+	// Enter picks the button for the current value, so it starts on Yes.
+	yes := true
+	err := cmdio.RunHuhField(ctx, huh.NewConfirm().Title("Continue?").Value(&yes).WithTheme(theme))
+	require.NoError(t, err)
+	assert.True(t, yes)
+	assert.Positive(t, calls)
+	assert.True(t, dark)
+}
+
+// Ctrl+C is huh's quit key; the form reports it as huh.ErrUserAborted, as
+// Form.Run does.
+func TestRunHuhFieldCtrlCAborts(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader("\x03"), &stdout, &stderr))
+
+	var value string
+	err := cmdio.RunHuhField(ctx, huh.NewInput().Title("Name").Value(&value))
+	assert.ErrorIs(t, err, huh.ErrUserAborted)
+}

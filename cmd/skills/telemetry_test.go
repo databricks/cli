@@ -69,6 +69,45 @@ func TestErrorCategory(t *testing.T) {
 	}
 }
 
+func TestEventCommand(t *testing.T) {
+	tests := []struct {
+		name string
+		cmd  string
+		args []string
+		want protos.SkillsCommand
+	}{
+		{
+			name: "read a skill",
+			cmd:  "read",
+			args: []string{"alpha"},
+			want: protos.SkillsCommandRead,
+		},
+		{
+			name: "read a file by name and path",
+			cmd:  "read",
+			args: []string{"alpha", "references/guide.md"},
+			want: protos.SkillsCommandReadFile,
+		},
+		{
+			name: "read a file by name slash path",
+			cmd:  "read",
+			args: []string{"alpha/references/guide.md"},
+			want: protos.SkillsCommandReadFile,
+		},
+		{
+			name: "read-file",
+			cmd:  "read-file",
+			args: []string{"alpha", "references/guide.md"},
+			want: protos.SkillsCommandReadFile,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, eventCommand(tt.cmd, tt.args))
+		})
+	}
+}
+
 // Every subcommand of the group has a command value, so a new or renamed subcommand cannot silently report
 // TYPE_UNSPECIFIED.
 func TestEverySubcommandHasCommandType(t *testing.T) {

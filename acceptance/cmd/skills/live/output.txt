@@ -27,6 +27,9 @@ description: A skill for tests.
 
 # Demo skill
 
+Links in this skill are relative to the skill root, or to the file that holds them: read one with `databricks skills read-file <skill> <path>`.
+A reference marked (skill X, file Y) is in another skill: read it with `databricks skills read-file X Y`, or the whole skill with `databricks skills read X`.
+
 >>> grep -c manifest.json server.log
 2
 

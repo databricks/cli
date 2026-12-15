@@ -35,3 +35,9 @@ title "Copying a directory onto a file fails and leaves the file alone"
 musterr $CLI fs cp -r $SRC_DIR $DST_DIR/my_target 2>&1 | contains.py "my_target" >LOG.my_target
 trace $CLI fs cat $DST_DIR/my_target
 same_bytes $DST_DIR/my_target target/my_target
+
+# The files are copied in parallel, so the JSON events are compacted to one line each and sorted.
+title "-o json reports copied and skipped files"
+trace $CLI fs cp -r -o json $SRC_DIR $DST_DIR/json | jq -c . | sort
+same_bytes $DST_DIR/json/pyNb.py src/pyNb.py
+same_bytes $DST_DIR/json/a/b/c/hello.txt target/json/a/b/c/hello.txt

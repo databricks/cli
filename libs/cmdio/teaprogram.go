@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/databricks/cli/libs/env"
 	"github.com/mattn/go-isatty"
+	"golang.org/x/term"
 )
 
 // Bubble Tea sizes a program only from a real terminal output. Anywhere else
@@ -287,14 +288,46 @@ func fallbackWindowSize(ctx context.Context, w io.Writer) *tea.WindowSizeMsg {
 	if !isTTY(w) || isBubbleTeaTerminal(w) {
 		return nil
 	}
-	width, height := fallbackColumns, fallbackLines
-	if n, err := strconv.Atoi(env.Get(ctx, "COLUMNS")); err == nil && n > 0 {
-		width = n
-	}
-	if n, err := strconv.Atoi(env.Get(ctx, "LINES")); err == nil && n > 0 {
-		height = n
-	}
+	width, height := orFallbackSize(ctx, 0, 0)
 	return &tea.WindowSizeMsg{Width: width, Height: height}
+}
+
+// orFallbackSize replaces a width or height that is not positive with COLUMNS
+// or LINES from ctx's environment, or 80x24, as Bubble Tea does for a terminal
+// that reports no size.
+func orFallbackSize(ctx context.Context, width, height int) (int, int) {
+	if width <= 0 {
+		width = fallbackColumns
+		if n, err := strconv.Atoi(env.Get(ctx, "COLUMNS")); err == nil && n > 0 {
+			width = n
+		}
+	}
+	if height <= 0 {
+		height = fallbackLines
+		if n, err := strconv.Atoi(env.Get(ctx, "LINES")); err == nil && n > 0 {
+			height = n
+		}
+	}
+	return width, height
+}
+
+// teaStartSize returns the window size a program drawing to w starts with. The
+// caller resolves size as teaContextOptions does, with fallbackWindowSize applied,
+// and passes the same value to both. A set size is the start size. Without one it
+// is the terminal's size as Bubble Tea reads it, with a dimension the terminal
+// reports as zero filled in as Bubble Tea does, and 0, 0 when w is not a terminal.
+func teaStartSize(ctx context.Context, w io.Writer, size *tea.WindowSizeMsg) (width, height int) {
+	if size != nil {
+		return size.Width, size.Height
+	}
+	if !isBubbleTeaTerminal(w) {
+		return 0, 0
+	}
+	width, height, err := term.GetSize(int(w.(*os.File).Fd()))
+	if err != nil {
+		return 0, 0
+	}
+	return orFallbackSize(ctx, width, height)
 }
 
 // isBubbleTeaTerminal reports whether Bubble Tea can size w: it must be an

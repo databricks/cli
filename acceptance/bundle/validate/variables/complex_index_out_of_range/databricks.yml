@@ -1,0 +1,15 @@
+# An index past the end of a list in a complex variable.
+bundle:
+  name: complex-index-out-of-range
+
+variables:
+  c:
+    type: complex
+    default:
+      l: [a]
+
+resources:
+  jobs:
+    my_job:
+      name: my job
+      description: ${var.c.l[5]}

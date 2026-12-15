@@ -1,0 +1,27 @@
+bundle:
+  name: test-bundle
+
+resources:
+  schemas:
+    my_schema:
+      catalog_name: main
+      name: my_schema
+      grants:
+        - principal: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee
+          privileges:
+            - USE_SCHEMA
+            - CREATE_TABLE
+  pipelines:
+    my_pipeline:
+      name: my_pipeline
+      catalog: main
+      schema: ${resources.schemas.my_schema.name}
+      # The pipeline runs as a service principal that gets CREATE TABLE on the schema only through the grants above.
+      run_as:
+        service_principal_name: aaaaaaaa-bbbb-4ccc-dddd-eeeeeeeeeeee
+      #ADD_DEPENDS_ON#lifecycle:
+      #ADD_DEPENDS_ON#  depends_on:
+      #ADD_DEPENDS_ON#    - resource: schemas.my_schema.grants
+      libraries:
+        - file:
+            path: ./transformations.py

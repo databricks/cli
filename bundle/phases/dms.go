@@ -2,16 +2,19 @@ package phases
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dms"
@@ -23,6 +26,52 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
 )
+
+// HistoryDecision is whether a command records deployment history. Err is set when the
+// enrollment check failed or timed out: Records is then false, and the caller decides what an
+// unknown answer means.
+type HistoryDecision struct {
+	Records bool
+	Err     error
+}
+
+// RecordsDeploymentHistory delivers whether this command records history: the bundle's own
+// setting when it has one, otherwise the workspace's enrollment, asked in the background.
+func RecordsDeploymentHistory(ctx context.Context, b *bundle.Bundle) <-chan HistoryDecision {
+	var configured *bool
+	if b.Config.Experimental != nil {
+		configured = b.Config.Experimental.DeploymentHistory
+	}
+	if enabled, explicit := bundleenv.DeploymentHistoryChoice(ctx, configured); explicit {
+		result := make(chan HistoryDecision, 1)
+		result <- HistoryDecision{Records: enabled}
+		return result
+	}
+	return checkAutoEnrollment(ctx, b.WorkspaceClient(ctx), enrollmentCheckTimeout)
+}
+
+// enrollmentCheckTimeout caps the wait for the enrollment answer, so a slow service cannot
+// hold up a deploy, bind or unbind.
+const enrollmentCheckTimeout = 5 * time.Second
+
+// checkAutoEnrollment asks, in the background, whether the workspace records deployment history
+// by default. A workspace the service does not serve reads as not enrolled; any other failure is
+// reported for the caller to handle.
+func checkAutoEnrollment(ctx context.Context, w *databricks.WorkspaceClient, timeout time.Duration) <-chan HistoryDecision {
+	result := make(chan HistoryDecision, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		enrollments, err := dms.CheckEnrollments(ctx, w, dms.FeatureRecordHistoryAuto)
+		if errors.Is(err, apierr.ErrPermissionDenied) || errors.Is(err, apierr.ErrNotFound) {
+			// The service does not serve this workspace, or predates the API.
+			log.Debugf(ctx, "Deployment history enrollment: %s", err)
+			err = nil
+		}
+		result <- HistoryDecision{Records: enrollments[dms.FeatureRecordHistoryAuto], Err: err}
+	}()
+	return result
+}
 
 // stagedOperations lists the resources the plan will touch, for CreateVersion to stage an
 // operation each. Skipped and undefined actions are left out: nothing is applied for them, so
@@ -210,7 +259,7 @@ func startVersion(ctx context.Context, b *bundle.Bundle, versionType dms.Version
 // have created it, so a failed create looks the deployment up before giving up.
 func createDeployment(ctx context.Context, b *bundle.Bundle, metadata dms.Metadata) (string, error) {
 	dep := metadata.Deployment()
-	dep.InitialParentPath = b.Config.Workspace.StatePath
+	dep.InitialParentPath = dms.CleanPath(b.Config.Workspace.StatePath)
 	created, err := b.WorkspaceClient(ctx).BundleDeployments.CreateDeployment(ctx, bundledeployments.CreateDeploymentRequest{Deployment: dep})
 	if err != nil {
 		if deploymentID := recoverCreatedDeployment(ctx, b, err); deploymentID != "" {
@@ -238,7 +287,8 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			OriginUrl: git.OriginURL,
 		}
 	}
-	version, err := b.WorkspaceClient(ctx).BundleDeployments.CreateVersion(ctx, bundledeployments.CreateVersionRequest{
+	w := b.WorkspaceClient(ctx)
+	req := bundledeployments.CreateVersionRequest{
 		Parent:    dms.DeploymentName(deploymentID),
 		VersionId: strconv.Itoa(versionID),
 		Version: bundledeployments.Version{
@@ -248,11 +298,110 @@ func createHistoryVersion(ctx context.Context, b *bundle.Bundle, deploymentID st
 			GitInfo:           gitInfo,
 			Operations:        staged,
 		},
+	}
+	// A transient server or transport error (a 504, a response cut short) leaves open whether
+	// that attempt was applied.
+	mayHaveApplied := false
+	// A version created before this run first sent the create is not this run's.
+	firstAttempt := time.Now()
+	version, err := retry.With(ctx, retry.IsTransient, func(context.Context) (*bundledeployments.Version, error) {
+		version, err := w.BundleDeployments.CreateVersion(ctx, req)
+		mayHaveApplied = mayHaveApplied || retry.IsTransientRead(ctx, err)
+		return version, err
 	})
 	if err != nil {
+		// Without the deploy lock (development mode, lock disabled, --force-lock), a concurrent run
+		// may have claimed versionID with the same fields; a plain rejection is then the race the
+		// version claim exists to report, so only a lost response is worth looking up.
+		if mayHaveApplied || holdsDeployLock(ctx, b) {
+			if version := recoverCreatedVersion(ctx, w, deploymentID, versionID, req.Version, firstAttempt, err); version != nil {
+				return version, nil
+			}
+		}
 		return nil, fmt.Errorf("failed to create deployment version: %w", err)
 	}
 	return version, nil
+}
+
+// holdsDeployLock reports whether this run holds the deploy lock without having forced it, so no
+// other run of the bundle can be creating versions under the deployment. It reads the lock back,
+// since another run may have forced it away since this run took it.
+func holdsDeployLock(ctx context.Context, b *bundle.Bundle) bool {
+	if b.Locker == nil || !b.Locker.Active || config.IsExplicitlyEnabled(b.Config.Bundle.Deployment.Lock.Force) {
+		return false
+	}
+	if err := b.Locker.AssertLockHeld(ctx); err != nil {
+		log.Debugf(ctx, "Not recovering the deployment version: %s", err)
+		return false
+	}
+	return true
+}
+
+// recoverCreatedVersion returns the version a failed CreateVersion may still have made, or nil.
+// As with CreateDeployment, the server can apply the create and lose the response; the retry is
+// then rejected because versionID is taken. The deploy lock, or an attempt of this run that may
+// have been applied, makes an in-progress version at versionID that continues the same chain the
+// one this run sent. Under the lock the lookup runs after any error, since the SDK retries a reset
+// connection without saying so.
+//
+// The lock alone does not rule out a version another run left behind: one that created versionID
+// and failed to complete it, or an earlier command whose create landed after it gave up. Those
+// were created before firstAttempt, or stage a different plan, so both are checked. A client clock
+// ahead of the server's makes the time check reject this run's own version, which reports the
+// create error as before. One behind it can let through another run's version created just before
+// firstAttempt; the plan check still rejects that version unless it stages the same plan.
+func recoverCreatedVersion(ctx context.Context, w *databricks.WorkspaceClient, deploymentID string, versionID int, sent bundledeployments.Version, firstAttempt time.Time, createErr error) *bundledeployments.Version {
+	name := dms.VersionName(deploymentID, versionID)
+	version, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (*bundledeployments.Version, error) {
+		return w.BundleDeployments.GetVersion(ctx, bundledeployments.GetVersionRequest{Name: name})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not look up the deployment version after a failed create: %s", err)
+		return nil
+	}
+	if version.Status != bundledeployments.VersionStatusVersionStatusInProgress ||
+		version.PreviousVersionId != sent.PreviousVersionId ||
+		version.VersionType != sent.VersionType ||
+		version.CliVersion != sent.CliVersion {
+		return nil
+	}
+	if version.CreateTime.AsTime().Before(firstAttempt) {
+		log.Debugf(ctx, "Not using deployment version %d: it was created before this run first sent the create", versionID)
+		return nil
+	}
+	// GetVersion never returns the staged operations; they are read back as operations.
+	operations, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) ([]bundledeployments.Operation, error) {
+		return w.BundleDeployments.ListOperationsAll(ctx, bundledeployments.ListOperationsRequest{Parent: name})
+	})
+	if err != nil {
+		log.Debugf(ctx, "Could not list the operations of deployment version %d after a failed create: %s", versionID, err)
+		return nil
+	}
+	if !stagesSameOperations(sent.Operations, operations) {
+		log.Debugf(ctx, "Not using deployment version %d: it stages other operations than this run sent", versionID)
+		return nil
+	}
+	log.Debugf(ctx, "Deployment version create failed (%s), but version %d exists; using it", createErr, versionID)
+	return version
+}
+
+// stagesSameOperations reports whether operations are the ones staged: the same resources with
+// the same actions.
+func stagesSameOperations(staged []bundledeployments.StagedOperation, operations []bundledeployments.Operation) bool {
+	if len(staged) != len(operations) {
+		return false
+	}
+	actions := make(map[string]bundledeployments.OperationActionType, len(staged))
+	for _, op := range staged {
+		actions[op.ResourceKey] = op.ActionType
+	}
+	for _, op := range operations {
+		action, ok := actions[op.ResourceKey]
+		if !ok || action != op.ActionType {
+			return false
+		}
+	}
+	return true
 }
 
 // logDeploymentVersion logs the deployment version URL. Workspace ID is omitted

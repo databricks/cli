@@ -98,13 +98,6 @@ func pathParamsMismatch(m *MethodJSON, cm *climodMethod) classicOnly {
 	return ""
 }
 
-// namedIDFields gives the JSON names of the name and the id of the list item that a name
-// prompt selects from, keyed by the prompt's map in cli_v1. cli_v1 writes only the map's
-// name, so a command whose prompt is not listed here has no plan.
-var namedIDFields = map[string]struct{ name, id string }{
-	"PolicyNameToPolicyIdMap": {name: "name", id: "policy_id"},
-}
-
 // ModularPlan is how a command calls the modular Go SDK.
 type ModularPlan struct {
 	// Group is the command's group as sdkgo.NewCommand names it.
@@ -609,12 +602,14 @@ func (p *modularPlanner) planList(
 // planPrompt returns how the name prompt of a command of s lists names through sdk-go.
 func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	mapName := s.List.NamedIdMap.PascalName
-	fields, ok := namedIDFields[mapName]
-	if !ok {
-		return nil, classicOnlyf(
-			"cli.json gives no name and id fields of the %s prompt",
-			mapName,
-		)
+	fields := s.List.NamedIDFields
+	for _, path := range [][]string{fields.NamePath, fields.IDPath} {
+		if len(path) != 1 {
+			return nil, classicOnlyf(
+				"the %s prompt reads %s from a nested message, "+
+					"which the modular path doesn't do yet",
+				mapName, strings.Join(path, "."))
+		}
 	}
 	i := slices.IndexFunc(s.Methods, func(m *MethodJSON) bool {
 		return m.Request != nil && s.List.Request != nil &&
@@ -632,8 +627,8 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 	if list == nil {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
-	name := p.field(list.Item, fields.name)
-	id := p.field(list.Item, fields.id)
+	name := p.field(list.Item, fields.NamePath[0])
+	id := p.field(list.Item, fields.IDPath[0])
 	if !isPromptString(name) || !isPromptString(id) {
 		return nil, classicOnlyf(
 			"the %s prompt's name and id aren't string fields of sdk-go's %s",
@@ -717,6 +712,13 @@ func (p *modularPlanner) walk(
 					"%s field %s%s is a message in the classic SDK and %s in sdk-go",
 					kind, prefix, name, describe(mf))
 			}
+		case cf.ItemsRef != "":
+			if mf.Items != sdkgo.JSONTypeObject || mf.Ref == "" {
+				return classicOnlyf(
+					"the items of %s field %s%s are messages in the classic SDK "+
+						"and not in sdk-go",
+					kind, prefix, name)
+			}
 		}
 		if mf.Ref == "" || p.climod.Schemas[mf.Ref] == nil {
 			continue
@@ -732,24 +734,14 @@ func (p *modularPlanner) walk(
 			}
 		case (mf.Type == sdkgo.JSONTypeArray || mf.Type == sdkgo.JSONTypeMap) &&
 			mf.Items == sdkgo.JSONTypeObject:
-			// cli.json names no schema for the items of a list or a map, so they are
-			// paired by the name of sdk-go's type in the classic package. That misses
-			// a classic type of another package or name, such as a nested proto
-			// message, whose classic name drops the underscores.
-			typeName := mf.Ref[strings.LastIndex(mf.Ref, ".")+1:]
-			classicPkg, _, _ := strings.Cut(classicKey, ".")
-			item := classicPkg + "." + typeName
-			if p.classic[item] == nil {
+			// cli.json gives no items_ref here, so sdk-go's message items have no classic
+			// schema to compare with.
+			if cf.ItemsRef == "" {
 				return classicOnlyf(
-					"the items of %s field %s%s pair with no classic schema, "+
-						"since cli.json names none and has no %s",
-					kind,
-					prefix,
-					name,
-					item,
-				)
+					"cli.json names no schema for the items of %s field %s%s",
+					kind, prefix, name)
 			}
-			reason := p.walk(kind, item, mf.Ref, prefix+name+"[*].", seen)
+			reason := p.walk(kind, cf.ItemsRef, mf.Ref, prefix+name+"[*].", seen)
 			if reason != "" {
 				return reason
 			}
