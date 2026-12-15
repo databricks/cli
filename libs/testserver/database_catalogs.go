@@ -3,7 +3,6 @@ package testserver
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/database"
@@ -37,10 +36,8 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 	}
 
 	// The catalog name is unique in the metastore in any case, whichever API created the
-	// catalog. Only this route checks both maps: the UC catalog create and rename check
-	// s.Catalogs alone, so they miss a database catalog whose UC catalog was deleted.
-	if s.databaseCatalogExists(databaseCatalog.Name) ||
-		s.catalogExists(databaseCatalog.Name, "") {
+	// catalog.
+	if s.catalogExists(databaseCatalog.Name) {
 		return Response{
 			StatusCode: 400,
 			Body: map[string]string{
@@ -72,19 +69,6 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 	return Response{
 		Body: databaseCatalog,
 	}
-}
-
-// databaseCatalogExists reports whether a database catalog holds name in any case, as
-// catalogExists does for UC catalogs. A UC catalog delete leaves the database catalog
-// behind, so this can find a name that catalogExists misses. The caller must hold the
-// lock.
-func (s *FakeWorkspace) databaseCatalogExists(name string) bool {
-	for key := range s.DatabaseCatalogs {
-		if strings.EqualFold(key, name) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *FakeWorkspace) DatabaseCatalogGet(name string) Response {

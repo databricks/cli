@@ -87,3 +87,80 @@ func TestDatabaseCatalogCreateRejectsADatabaseCatalogNameInAnotherCase(t *testin
 	_, err = getDatabaseCatalog(t, w, "Taken")
 	assert.ErrorIs(t, err, apierr.ErrNotFound)
 }
+
+// createLeftoverDatabaseCatalog creates database catalog name and deletes its UC catalog,
+// which leaves the database catalog behind, so only the database catalogs hold the name.
+func createLeftoverDatabaseCatalog(
+	t *testing.T, w *databricks.WorkspaceClient, name string,
+) *database.DatabaseCatalog {
+	t.Helper()
+	created, err := createDatabaseCatalog(t, w, name)
+	require.NoError(t, err)
+	require.NoError(t, w.Catalogs.Delete(t.Context(), catalog.DeleteCatalogRequest{Name: name}))
+	return created
+}
+
+func TestCatalogsCreateRejectsADatabaseCatalogNameInAnyCase(t *testing.T) {
+	w := newDatabaseWorkspace(t)
+	ctx := t.Context()
+	created := createLeftoverDatabaseCatalog(t, w, "taken")
+
+	// UC's create error names the catalog as given.
+	for _, name := range []string{"taken", "Taken"} {
+		_, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: name})
+		requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog '"+name+"' already exists")
+	}
+
+	catalogs, err := w.Catalogs.ListAll(ctx, catalog.ListCatalogsRequest{})
+	require.NoError(t, err)
+	assert.Empty(t, catalogs)
+
+	got, err := getDatabaseCatalog(t, w, "taken")
+	require.NoError(t, err)
+	assert.Equal(t, created.Uid, got.Uid)
+}
+
+func TestCatalogsUpdateRejectsARenameOntoADatabaseCatalogNameInAnyCase(t *testing.T) {
+	w := newDatabaseWorkspace(t)
+	ctx := t.Context()
+	created := createLeftoverDatabaseCatalog(t, w, "taken")
+	_, err := w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: "other", Comment: "other"})
+	require.NoError(t, err)
+
+	// UC's rename error names the catalog lowercased.
+	for _, name := range []string{"taken", "Taken"} {
+		_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "other", NewName: name})
+		requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'taken' already exists")
+	}
+
+	catalogs, err := w.Catalogs.ListAll(ctx, catalog.ListCatalogsRequest{})
+	require.NoError(t, err)
+	require.Len(t, catalogs, 1)
+	assert.Equal(t, "other", catalogs[0].Name)
+	assert.Equal(t, "other", catalogs[0].Comment)
+
+	got, err := getDatabaseCatalog(t, w, "taken")
+	require.NoError(t, err)
+	assert.Equal(t, created.Uid, got.Uid)
+}
+
+func TestCatalogsUpdateRenamesADatabaseCatalogsCatalogToItsOwnNameInAnyCase(t *testing.T) {
+	w := newDatabaseWorkspace(t)
+	ctx := t.Context()
+	created, err := createDatabaseCatalog(t, w, "own")
+	require.NoError(t, err)
+
+	renamed, err := w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "own", NewName: "OWN"})
+	require.NoError(t, err)
+	assert.Equal(t, "OWN", renamed.Name)
+
+	// The fake now keeps the UC catalog under OWN and its database catalog under own, and a
+	// rename back is still one to the catalog's own name.
+	renamed, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "OWN", NewName: "own"})
+	require.NoError(t, err)
+	assert.Equal(t, "own", renamed.Name)
+
+	got, err := getDatabaseCatalog(t, w, "own")
+	require.NoError(t, err)
+	assert.Equal(t, created.Uid, got.Uid)
+}

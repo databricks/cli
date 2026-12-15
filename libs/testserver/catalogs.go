@@ -37,7 +37,7 @@ func (s *FakeWorkspace) CatalogsCreate(req Request) Response {
 		}
 	}
 
-	if s.catalogExists(createRequest.Name, "") {
+	if s.catalogExists(createRequest.Name) {
 		return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", createRequest.Name)
 	}
 
@@ -123,7 +123,7 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	if updateRequest.NewName != "" {
 		// UC's error names the catalog lowercased. A rename to the catalog's own name, in any
 		// case, takes no other catalog's name.
-		if s.catalogExists(updateRequest.NewName, name) {
+		if !strings.EqualFold(updateRequest.NewName, name) && s.catalogExists(updateRequest.NewName) {
 			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
 		}
 		existing.Name = updateRequest.NewName
@@ -145,12 +145,17 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 	}
 }
 
-// catalogExists reports whether a catalog other than the one under ownKey holds name in any
-// case, since UC lowercases the catalog names that the fake keeps as given. ownKey is the
-// key of the catalog being renamed, and empty for a create. The caller must hold the lock.
-func (s *FakeWorkspace) catalogExists(name, ownKey string) bool {
+// catalogExists reports whether a UC or database catalog holds name in any case, since UC
+// lowercases the catalog names that the fake keeps as given. A UC catalog delete leaves a
+// database catalog behind, which still holds its name. The caller must hold the lock.
+func (s *FakeWorkspace) catalogExists(name string) bool {
 	for key := range s.Catalogs {
-		if key != ownKey && strings.EqualFold(key, name) {
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	for key := range s.DatabaseCatalogs {
+		if strings.EqualFold(key, name) {
 			return true
 		}
 	}
