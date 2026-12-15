@@ -1,9 +1,0 @@
-# trace_fails_on_legacy traces a command of a known difference that fails on the legacy
-# SDK and succeeds on the modular one, asserting each outcome.
-trace_fails_on_legacy() {
-    if [ "$DATABRICKS_CLI_GO_SDK" = legacy ]; then
-        trace musterr "$@"
-    else
-        trace "$@"
-    fi
-}
