@@ -105,7 +105,7 @@ func newRootCommand(ctx context.Context) *cobra.Command {
 		// when it drives the CLI without the tooling installed (best-effort: a
 		// stderr line and a telemetry event that is uploaded at exit). Only the
 		// global install state is read, as for the calling-agent User-Agent.
-		slot, _ := ctx.Value(deferredHintKey{}).(*func(failed bool))
+		slot, _ := ctx.Value(deferredHintKey{}).(*func())
 		startAgentHint(ctx, cmd, slot)
 		return nil
 	}
@@ -153,7 +153,7 @@ func globalPluginRecorded(ctx context.Context, agentName string) bool {
 // the context. It holds the signal that stopped auto-install, if one did.
 type caughtSignalKey struct{}
 
-// deferredHintKey is the context key of the *func(failed bool) that execute puts
+// deferredHintKey is the context key of the *func() that execute puts
 // in the context. It holds an install hint withheld until the command ends
 // (see startAgentHint and agents.MaybeHint).
 type deferredHintKey struct{}
@@ -236,7 +236,7 @@ Stack Trace:
 	ctx = context.WithValue(ctx, logFileKey{}, &logFile)
 	var caught os.Signal
 	ctx = context.WithValue(ctx, caughtSignalKey{}, &caught)
-	var deferredHint func(failed bool)
+	var deferredHint func()
 	ctx = context.WithValue(ctx, deferredHintKey{}, &deferredHint)
 	// A command that hands the process to another program through execv never
 	// returns here, so its hint prints before the hand-off instead.
@@ -244,7 +244,7 @@ Stack Trace:
 		if deferredHint != nil {
 			hint := deferredHint
 			deferredHint = nil
-			hint(false)
+			hint()
 		}
 	})
 	// One skills hints value per run; see skills.WithHintsMemo.
@@ -289,8 +289,7 @@ Stack Trace:
 	}
 
 	// A coding agent that hits a CLI defect or a server error gets the pointer to `databricks
-	// feedback` after the diagnostic. It drops the skills hint that is still deferred;
-	// a hint printed before the command ran stays.
+	// feedback` after the diagnostic, instead of the skills hint.
 	if failure && agents.ClaimFeedbackNotice(cmd.Context(), cmd) {
 		fmt.Fprintln(cmd.ErrOrStderr(), agents.FeedbackNoticeText)
 		deferredHint = nil
@@ -299,7 +298,7 @@ Stack Trace:
 	// After auto-install, which runs only when the command succeeded, and
 	// before the telemetry upload, which sends its hint-shown event.
 	if deferredHint != nil {
-		deferredHint(err != nil)
+		deferredHint()
 	}
 
 	exitCode := ExitStatus(err)
@@ -383,11 +382,14 @@ func skillsHelp(c *cobra.Command) (footer, stderr string, ok bool) {
 
 // startAgentHint decides the agent hint of cmd (see agents.MaybeHint). Given a
 // slot (see deferredHintKey), it stores the hint to print once the command has
-// ended. Without one, it prints the hint now, unless it is withheld for auto-install.
-func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func(failed bool)) {
+// ended. A command run without execute (tests only) has no slot, so its hint
+// prints now.
+func startAgentHint(ctx context.Context, cmd *cobra.Command, slot *func()) {
 	deferred := agents.MaybeHint(ctx, cmd, globalPluginRecorded)
-	// A hint withheld for auto-install is dropped when there is no slot.
-	if slot != nil {
+	switch {
+	case slot != nil:
 		*slot = deferred
+	case deferred != nil:
+		deferred()
 	}
 }
