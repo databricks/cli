@@ -191,8 +191,10 @@ func (m *loadDBAlertFiles) Apply(ctx context.Context, b *bundle.Bundle) diag.Dia
 	return nil
 }
 
-// joinAlertFileLines returns the value of a field that an alert file can set
-// either as one string or split into lines.
+// joinAlertFileLines returns an alert file field that is set either as text or
+// as lines. Each line is followed by a newline, so ["select 2"] gives
+// "select 2\n" while the text "select 2" is kept as is. An empty text or an
+// empty list counts as unset; setting both is an error.
 func joinAlertFileLines(text string, lines []string, textField, linesField string) (string, error) {
 	if len(lines) == 0 {
 		return text, nil
