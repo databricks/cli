@@ -44,7 +44,6 @@ exclude_patterns = ["_build", "_output", "Thumbs.db", ".DS_Store", "__generated_
 html_theme = "alabaster"
 html_static_path = ["images", "_static"]
 html_css_files = ["pydabs.css"]
-html_favicon = "images/favicon.svg"
 html_title = "Bundle configuration in Python"
 html_sidebars = {"**": ["sidebar.html"]}
 html_theme_options = {"fixed_sidebar": "true"}

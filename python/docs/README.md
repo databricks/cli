@@ -26,7 +26,7 @@ in `docs/_build`, outside the directory uploaded or published by CI.
 The existing Python docs CI job uploads a `pydabs-docs-preview` artifact after a
 successful pull request build. Download it from the PR's Python build workflow,
 extract it, and serve the extracted directory with `python -m http.server`. It includes the
-whole site, search index, and favicon, not just screenshots. No PR build publishes
+whole site and search index, not just screenshots. No PR build publishes
 to the live site.
 
 To check external links, from `python/` run:
@@ -76,7 +76,7 @@ committing YAML does not create a hosted project or webhook:
    site does not display a package version; the project owner controls version
    activation and retention in RTD.
 4. Check the home page, both guides, resource reference, search, nested-page
-   assets, keyboard/mobile navigation, and favicon at the actual RTD URL. Compare
+   assets and keyboard/mobile navigation at the actual RTD URL. Compare
    against the CI artifact from the same commit before changing public links.
 5. Only after approval and successful hosted validation, point the package README
    and other published entry points at the RTD hostname. Keep the existing
