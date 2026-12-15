@@ -6,5 +6,6 @@ trace musterr $CLI consumer-installations create $FORECAST_LISTING_ID --catalog-
 title "A missing listing"
 trace musterr $CLI consumer-installations create $MISSING_ID --catalog-name missing
 
+# KD-20: the request body also holds the path parameter listing_id.
 title "Recorded requests"
-trace print_requests.py --get //marketplace-consumer
+trace print_requests.py --get //marketplace-consumer &> out.requests.$DATABRICKS_CLI_GO_SDK.txt

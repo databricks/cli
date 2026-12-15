@@ -1,10 +1,3 @@
-# Listings that the marketplace of every workspace lists (libs/testserver/marketplace_consumer.go).
-# A consumer installs the standard ones without requesting access first.
-TAXI_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c01
-WEATHER_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c03
-# The personalized one can't be installed, since the fake has no provider to fulfill a
-# personalization request for it.
-FORECAST_LISTING_ID=8d2b4f6a-1c3e-4a5b-8c7d-9e0f1a2b3c02
 # An ID that names no listing or installation.
 MISSING_ID=00000000-0000-4000-8000-000000000000
 add_repl "$MISSING_ID" MISSING_ID
@@ -12,9 +5,4 @@ add_repl "$MISSING_ID" MISSING_ID
 # installation_id reads the ID of the installation that a create printed.
 installation_id() {
     jq -r .installation.id
-}
-
-# installation_ids projects a list of installations to their IDs.
-installation_ids() {
-    jq -c '[.[].id]'
 }

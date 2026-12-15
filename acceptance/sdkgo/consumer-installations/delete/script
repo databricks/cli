@@ -13,7 +13,7 @@ rm -f "$OUT_REQUESTS"
 trace $CLI consumer-installations delete $TAXI_LISTING_ID $INSTALLATION_ID
 
 title "only the other installation of the listing is left"
-trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID | installation_ids
+trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID | marketplace_ids
 
 title "A missing installation"
 trace musterr $CLI consumer-installations delete $TAXI_LISTING_ID $INSTALLATION_ID

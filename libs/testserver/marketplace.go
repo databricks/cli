@@ -12,7 +12,8 @@ import (
 )
 
 // The Marketplace provider and exchange APIs. An exchange's link to a listing doesn't check
-// the listing ID that it names, and the listing's name stays empty.
+// the listing ID that it names, and the listing's name stays empty. The error codes and
+// messages follow the Marketplace service, but no cloud run checks them.
 
 // marketplaceAnalyticsDashboardTemplateVersion is the version of the template that a new
 // provider analytics dashboard is created from, which is also the latest version.
@@ -57,8 +58,8 @@ func marketplaceWhere[T any](items map[string]T, keep func(T) bool) []T {
 	return values
 }
 
-// marketplacePage returns the page that the request selects of marketplaceWhere's items,
-// and the next page's token.
+// marketplacePage returns the page that the request selects of the items that keep holds,
+// in the order in which they were created, and the next page's token.
 func marketplacePage[T any](req Request, items map[string]T, keep func(T) bool) ([]T, string, *Response) {
 	return pageByOffset(req, marketplaceWhere(items, keep), "page_size")
 }
@@ -566,15 +567,9 @@ func (s *FakeWorkspace) MarketplaceExchangesForListing(req Request) Response {
 func (s *FakeWorkspace) MarketplaceListingsForExchange(req Request) Response {
 	defer s.LockUnlock()()
 
-	exchangeID := req.URL.Query().Get("exchange_id")
-	page, nextPageToken, errResponse := marketplacePage(req, s.MarketplaceExchangeListings, func(link marketplace.ExchangeListing) bool {
-		return link.ExchangeId == exchangeID
-	})
+	page, nextPageToken, errResponse := pageByOffset(req, s.exchangeListings(req.URL.Query().Get("exchange_id")), "page_size")
 	if errResponse != nil {
 		return *errResponse
-	}
-	for i := range page {
-		page[i] = s.withExchangeName(page[i])
 	}
 	return Response{Body: marketplace.ListListingsForExchangeResponse{ExchangeListings: page, NextPageToken: nextPageToken}}
 }
@@ -652,7 +647,7 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestUpdate(req Request, lis
 	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
 		return *errResponse
 	}
-	// The lookup takes the lock itself.
+	// Looked up before the lock, which the lookup of a provider's own listing takes.
 	listing, _ := s.findMarketplaceListing(listingID)
 
 	defer s.LockUnlock()()

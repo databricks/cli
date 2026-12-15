@@ -14,10 +14,11 @@ import (
 // that the marketplace of every workspace lists (marketplace_consumer.go), and then each of
 // the caller's listings once it is published, public or private, since the fake's one
 // caller is a member of every exchange. The fake has no provider profiles or shares, so the
-// provider ID and the share that a listing names are not checked. The messages of the 400s
-// of a listing that the API refuses are the fake's own, not checked against the real API.
+// provider ID and the share that a listing names are not checked.
 
-// validateListing returns the 400 of a listing that lacks a field the API requires.
+// validateListing returns the 400 of a listing that lacks a field the API requires. The
+// messages of the listing handlers' 400s are the fake's own, not checked against the real
+// API.
 func validateListing(listing marketplace.Listing) *Response {
 	summary := listing.Summary
 	var message string

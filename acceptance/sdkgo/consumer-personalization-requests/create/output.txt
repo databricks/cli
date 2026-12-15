@@ -7,48 +7,18 @@
 === A second request for the same listing
 
 >>> musterr [CLI] consumer-personalization-requests create [UUID][0] --json {"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}
-Error: A personalization request for listing [UUID][0] already exists.
+Error: User [USERID] has an outstanding request with status NEW for listing [UUID][0]
 
 === A missing listing
 
 >>> musterr [CLI] consumer-personalization-requests create [MISSING_LISTING_ID] --json {"intended_use": "Demand planning", "accepted_consumer_terms": {"version": "1"}}
 Error: Listing [MISSING_LISTING_ID] has been removed by the provider. This operation cannot be performed.
 
-=== Recorded requests
+=== A request whose --json leaves out the required consumer terms
 
->>> print_requests.py --get //marketplace-consumer
+>>> [CLI] consumer-personalization-requests create [UUID][2] --json {"intended_use": "Store planning"}
 {
-  "method": "POST",
-  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/personalization-requests",
-  "body": {
-    "accepted_consumer_terms": {
-      "version": "1"
-    },
-    "comment": "Weekly store forecasts",
-    "company": "Example Corp",
-    "first_name": "Ada",
-    "intended_use": "Demand planning",
-    "last_name": "Lovelace",
-    "recipient_type": "DELTA_SHARING_RECIPIENT_TYPE_DATABRICKS"
-  }
+  "id": "[UUID][3]"
 }
-{
-  "method": "POST",
-  "path": "/api/2.1/marketplace-consumer/listings/[UUID][0]/personalization-requests",
-  "body": {
-    "accepted_consumer_terms": {
-      "version": "1"
-    },
-    "intended_use": "Demand planning"
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.1/marketplace-consumer/listings/[MISSING_LISTING_ID]/personalization-requests",
-  "body": {
-    "accepted_consumer_terms": {
-      "version": "1"
-    },
-    "intended_use": "Demand planning"
-  }
-}
+
+=== Recorded requests
