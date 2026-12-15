@@ -751,3 +751,44 @@ before=$(wc -l < "$OUT_REQUESTS")
 musterr trace $CLI bundle deploy --plan .databricks/plan-alias.json
 tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
 cp .databricks/base.yml databricks.yml
+
+# A saved plan with a sensitive secret and a schema. The secret's variable is assigned empty at
+# deploy --plan: the full plan is refused before approval with the missing-value error, but a
+# --select that leaves the secret out deploys the schema alone; the value of a resource the deploy
+# does not apply must not block it. The request windows show the refusal creates nothing and the
+# --select creates no secret.
+cat > .databricks/select-both.yml <<'EOF2'
+bundle:
+  name: sensitive-variables
+
+variables:
+  u_value:
+    description: Sensitive value of secret u, supplied with BUNDLE_VAR_u_value.
+    sensitive: true
+
+resources:
+  schemas:
+    s:
+      name: MySelectSchema
+      catalog_name: main
+  secrets:
+    u:
+      name: u
+      catalog_name: main
+      schema_name: default
+      value: ${var.u_value}
+EOF2
+
+title "a --select that leaves the sensitive secret out: its missing value does not block the deploy"
+trace $CLI bundle destroy --auto-approve | contains.py "${SECRETS[@]}"
+cp .databricks/select-both.yml databricks.yml
+trace env BUNDLE_VAR_u_value=select-secret-value $CLI bundle plan -o json | contains.py "${SECRETS[@]}" '!select-secret-value' > .databricks/plan-select.json
+before=$(wc -l < "$OUT_REQUESTS")
+musterr trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json
+# The refusal happens before approval: any request that changes state would be listed here.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c 'select(.method != "GET" and .path != "/telemetry-ext") | {method, path}'
+before=$(wc -l < "$OUT_REQUESTS")
+trace env BUNDLE_VAR_u_value= $CLI bundle deploy --plan .databricks/plan-select.json --select schemas.s
+# Only the schema is created; the secret the selection leaves out is not sent.
+tail -n +$((before+1)) "$OUT_REQUESTS" | jq -c "$CREATES"
+cp .databricks/base.yml databricks.yml
