@@ -38,6 +38,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
@@ -308,6 +309,13 @@ type FakeWorkspace struct {
 
 	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
 	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
+
+	// MarketplaceInstallations holds the workspace's installations of marketplace listings,
+	// which every identity in the workspace lists, keyed by ID.
+	MarketplaceInstallations map[string]marketplace.InstallationDetail
+	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
+	// marketplace listings, keyed by ID. A consumer sees only its own.
+	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
 
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm
@@ -750,6 +758,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
 		RegisteredModelVersions:            map[string]int{},
+		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
+		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 	}
 }
 
