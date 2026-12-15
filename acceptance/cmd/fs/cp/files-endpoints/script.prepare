@@ -24,12 +24,9 @@ transfers() {
 	trace $CLI fs cat ${DIR}/small.txt
 	trace print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
 
-	# fs cp to a local path downloads through the engine: in ranges, except on
-	# Windows, where it is one GET. So its requests go to a log; ../download
-	# records them on each endpoint.
-	title "fs cp downloads the large file to a local path"
+	title "fs cp downloads the large file to a local path in ranges"
 	mkdir -p local
 	trace $CLI fs cp ${DIR}/big.bin local/big.bin
 	cmp local/big.bin big.bin
-	print_requests.py --get > LOG.download-requests
+	trace print_requests.py --get --sort //api/2.0/fs/files //api/3.0/fs/files //api/2.0/fs/create-download-url //testserver/presigned-download --oneline
 }
