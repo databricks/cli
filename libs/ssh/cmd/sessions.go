@@ -33,7 +33,8 @@ func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope 
 // their runs have ended: the secret scope, and the key pair, known_hosts file and SSH config host
 // this machine wrote for it. ended reports whether a run has ended. A scope with no recorded run
 // is kept while its session may still be starting, and counts as ended once its keys are older
-// than unrecordedAfter: its launch was cut short before it recorded a run. Local files are deleted only with a scope
+// than unrecordedAfter: its launch was cut short before it recorded a run, since a launch that
+// can't record its run stops it. Local files are deleted only with a scope
 // found here: the local paths name no workspace or user, so a file with no scope in this
 // workspace may belong to a live session elsewhere. Best effort, and bounded in time; a file that
 // can't be removed (on Windows, one a running ssh holds open) is logged.

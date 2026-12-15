@@ -1351,27 +1351,39 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	return ran, err
 }
 
-// tunnelOpenedFileEnvVar names a file the ProxyCommand creates once its websocket to the server is
-// open. ssh passes its environment to the ProxyCommand, so the client that started ssh learns from
+// tunnelOpenedFileEnvVar names a file the ProxyCommand creates once the server's first byte arrives. ssh passes its environment to the ProxyCommand, so the client that started ssh learns from
 // the file whether a tunnel ever opened: ssh's own exit status can't tell a session that dropped
 // from a ProxyCommand that never connected, which both exit 255.
 const tunnelOpenedFileEnvVar = "DATABRICKS_SSH_TUNNEL_OPENED_FILE"
 
-// markTunnelOpened wraps dial so that its first successful dial creates path. An empty path leaves
-// dial as it is.
-func markTunnelOpened(ctx context.Context, path string, dial func(context.Context, proxy.DialRequest) (*websocket.Conn, error)) func(context.Context, proxy.DialRequest) (*websocket.Conn, error) {
-	if path == "" {
-		return dial
-	}
-	return func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
-		conn, err := dial(ctx, req)
-		if err == nil {
-			if writeErr := os.WriteFile(path, nil, 0o600); writeErr != nil {
-				log.Debugf(ctx, "Failed to record that the tunnel opened in %s: %v", path, writeErr)
-			}
+// tunnelOpenedWriter passes the server's bytes to ssh, and creates path before the first of them:
+// the first byte back is the SSH server's banner, so a websocket that opened onto no sshd never
+// counts as a session. If path can't be created, the bytes are not passed on either, so a session
+// that runs is always one the caller counts.
+type tunnelOpenedWriter struct {
+	w      io.Writer
+	path   string
+	marked bool
+}
+
+func (t *tunnelOpenedWriter) Write(p []byte) (int, error) {
+	if !t.marked && len(p) > 0 {
+		if err := os.WriteFile(t.path, nil, 0o600); err != nil {
+			return 0, fmt.Errorf("failed to record that the tunnel opened: %w", err)
 		}
-		return conn, err
+		t.marked = true
 	}
+	return t.w.Write(p)
+}
+
+// serverOutput is where the ProxyCommand writes the server's bytes: stdout, through a
+// tunnelOpenedWriter when the client that started ssh named a file for it.
+func serverOutput(ctx context.Context) io.Writer {
+	path := env.Get(ctx, tunnelOpenedFileEnvVar)
+	if path == "" {
+		return os.Stdout
+	}
+	return &tunnelOpenedWriter{w: os.Stdout, path: path}
 }
 
 func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, serverPort int, clusterID string, opts ClientOptions) error {
@@ -1391,14 +1403,14 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 		log.Infof(ctx, "The SSH server does not support session resume, a dropped connection will end the session")
 	}
 	// Nothing has been read from stdin before the initial dial completes, so redialing it is safe.
-	createConn := markTunnelOpened(ctx, env.Get(ctx, tunnelOpenedFileEnvVar), retryInitialDialWhileOffline(opts.StartupDeadline, func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
+	createConn := retryInitialDialWhileOffline(opts.StartupDeadline, func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
 		req.ResumeCapable = resumable
 		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Liteswap)
-	}))
+	})
 	requestHandoverTick := func() <-chan time.Time {
 		return time.After(opts.HandoverTimeout)
 	}
-	return proxy.RunClientProxy(ctx, os.Stdin, os.Stdout, requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
+	return proxy.RunClientProxy(ctx, os.Stdin, serverOutput(ctx), requestHandoverTick, opts.KeepaliveInterval, resumable, createConn)
 }
 
 // capabilitiesProbeTimeout caps the pre-connect capabilities probe. The endpoint returns a small,

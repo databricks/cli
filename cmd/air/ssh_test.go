@@ -439,6 +439,27 @@ func TestRunSSHSessionCleansUpWhatNoSessionUses(t *testing.T) {
 	}
 }
 
+// A run that can't be recorded is stopped before anyone connects, so no live session is ever one
+// the cleanup can't see.
+func TestRunSSHSessionStopsARunItCannotRecord(t *testing.T) {
+	var calls sessionCalls
+	w, tunnel := sessionFixture(t, &calls, nil, false)
+	tunnel.RecordRun = func(context.Context, *databricks.WorkspaceClient, string, int64) error {
+		return errors.New("secrets unavailable")
+	}
+	connected := false
+	tunnel.Connect = func(context.Context, *databricks.WorkspaceClient, SSHServer) error {
+		connected = true
+		return nil
+	}
+
+	err := runSSHSession(cmdio.MockDiscard(t.Context()), w, tunnel, SSHServer{Session: "air-ssh-1"}, submitting(&calls, nil))
+
+	assert.ErrorContains(t, err, "failed to record run 42 in secret scope scope-1: secrets unavailable")
+	assert.False(t, connected)
+	assert.Equal(t, sessionCalls{canceled: []string{"42"}, deleted: []string{"scope-1"}}, calls)
+}
+
 // A workspace where interactive sessions are off fails at the preflight, before anything is
 // uploaded or created, and before earlier sessions are cleaned up.
 func TestRunSSHSessionDisabledWorkspaceCreatesNothing(t *testing.T) {

@@ -361,13 +361,20 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		// scope records the run, so a later cleanup finds it once the run ends.
 		if cancelSessionRun(ctx, w, runID, "which no session connected to") {
 			tunnel.DeleteScope(ctx, w, scope)
-		} else {
-			recordSessionRun(ctx, w, tunnel, scope, runID)
+		} else if err := recordSessionRun(ctx, w, tunnel, scope, runID); err != nil {
+			log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
 		}
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
-	recordSessionRun(ctx, w, tunnel, scope, runID)
+	// A session the cleanup can't see would keep its scope past its run, or lose it to the age rule
+	// while it still runs, so a run that can't be recorded is stopped before anyone connects.
+	if err := recordSessionRun(ctx, w, tunnel, scope, runID); err != nil {
+		if cancelSessionRun(ctx, w, runID, "whose session could not be recorded") {
+			tunnel.DeleteScope(ctx, w, scope)
+		}
+		return fmt.Errorf("failed to record run %d in secret scope %s: %w", runID, scope, err)
+	}
 	sub.submitted(ctx, runID, dashboardURL)
 
 	err = tunnel.Connect(ctx, w, server)
@@ -405,14 +412,11 @@ func runStaysUpHint(timeLimitSet bool) string {
 }
 
 // recordSessionRun stores runID in the session's scope for a later cleanup. It runs on its own
-// bounded context, so a Ctrl-C right after submit doesn't lose it. Without the record, the cleanup
-// still deletes the scope once it is older than a startup timeout.
-func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, scope string, runID int64) {
+// bounded context, so a Ctrl-C right after submit doesn't lose it.
+func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, scope string, runID int64) error {
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
-	if err := tunnel.RecordRun(recordCtx, w, scope, runID); err != nil {
-		log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
-	}
+	return tunnel.RecordRun(recordCtx, w, scope, runID)
 }
 
 // prepareSSHServer readies what the server needs before its run starts: the checks first, so a

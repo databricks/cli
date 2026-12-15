@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,7 +34,6 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
-	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -1360,7 +1360,7 @@ func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *te
 				if tc.opened {
 					require.NoError(t, os.WriteFile(marker, nil, 0o600))
 				}
-				// ssh's own exit status for a connection-level failure.
+				// An exit error, as ssh reports a connection-level failure.
 				return &exec.ExitError{}
 			}
 			ctx := cmdio.MockDiscard(t.Context())
@@ -1375,19 +1375,31 @@ func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *te
 	}
 }
 
-func TestMarkTunnelOpened(t *testing.T) {
+func TestTunnelOpenedWriter(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "opened")
-	failed := markTunnelOpened(t.Context(), path, func(context.Context, proxy.DialRequest) (*websocket.Conn, error) {
-		return nil, errors.New("bad handshake")
-	})
-	_, err := failed(t.Context(), proxy.DialRequest{})
-	require.Error(t, err)
+	var out bytes.Buffer
+	w := &tunnelOpenedWriter{w: &out, path: path}
+
+	// Nothing from the server yet: a websocket that opened onto no sshd sends nothing.
+	_, err := w.Write(nil)
+	require.NoError(t, err)
 	assert.NoFileExists(t, path)
 
-	opened := markTunnelOpened(t.Context(), path, func(context.Context, proxy.DialRequest) (*websocket.Conn, error) {
-		return &websocket.Conn{}, nil
-	})
-	_, err = opened(t.Context(), proxy.DialRequest{})
+	n, err := w.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n"))
 	require.NoError(t, err)
+	assert.Equal(t, 21, n)
 	assert.FileExists(t, path)
+	assert.Equal(t, "SSH-2.0-OpenSSH_9.6\r\n", out.String())
+}
+
+// A session whose start can't be recorded doesn't run, so no live session is ever counted as
+// never connected.
+func TestTunnelOpenedWriterPassesNothingWhenItCantRecord(t *testing.T) {
+	var out bytes.Buffer
+	w := &tunnelOpenedWriter{w: &out, path: filepath.Join(t.TempDir(), "missing-dir", "opened")}
+
+	_, err := w.Write([]byte("SSH-2.0-OpenSSH_9.6\r\n"))
+
+	require.ErrorContains(t, err, "failed to record that the tunnel opened")
+	assert.Empty(t, out.String())
 }
