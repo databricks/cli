@@ -1,14 +1,18 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.anchor_job
 Created jobs.override_job
 Created jobs.ui_schedule_job
 Created jobs.unset_job
 Created jobs.var_job
 Files: 2 uploaded, 0 deleted
-Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 
 === Resume all jobs in the UI and save
-Detected changes in 4 resource(s):
+Detected changes in 5 resource(s):
+
+Resource: resources.jobs.anchor_job
+  schedule.pause_status: replace
 
 Resource: resources.jobs.override_job
   schedule.pause_status: replace
@@ -25,7 +29,10 @@ Resource: resources.jobs.var_job
 
 
 === Pause all jobs in the UI again and save
-Detected changes in 4 resource(s):
+Detected changes in 5 resource(s):
+
+Resource: resources.jobs.anchor_job
+  schedule.pause_status: replace
 
 Resource: resources.jobs.override_job
   schedule.pause_status: replace
@@ -52,7 +59,14 @@ Resource: resources.jobs.var_job
 +        pause_status: PAUSED
        tasks:
          - task_key: main
-@@ -40,4 +41,8 @@
+@@ -38,5 +39,5 @@
+       schedule:
+         quartz_cron_expression: "0 0 0 1 1 ?"
+-        pause_status: ${var.pause_status}
++        pause_status: PAUSED
+       tasks:
+         - task_key: main
+@@ -48,4 +49,8 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/notebook
 +      schedule:
@@ -61,23 +75,26 @@ Resource: resources.jobs.var_job
 +        timezone_id: UTC
 
  targets:
-@@ -52,3 +57,6 @@
-           schedule:
-             pause_status: PAUSED
+@@ -63,4 +68,7 @@
+           schedule: &anchor_schedule
+             timezone_id: UTC
 +        var_job:
 +          schedule:
 +            pause_status: PAUSED
    prod:
+     resources:
 
 === Resolved pause_status per target
 
 >>> [CLI] bundle validate -t dev -o json
+anchor_job: schedule PAUSED
 override_job: schedule PAUSED
 ui_schedule_job: schedule PAUSED
 unset_job: trigger PAUSED
 var_job: schedule PAUSED
 
 >>> [CLI] bundle validate -t prod -o json
+anchor_job: schedule PAUSED
 override_job: schedule UNPAUSED
 ui_schedule_job: schedule PAUSED
 unset_job: trigger PAUSED
@@ -85,6 +102,7 @@ var_job: schedule UNPAUSED
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.jobs.anchor_job
   delete resources.jobs.override_job
   delete resources.jobs.ui_schedule_job
   delete resources.jobs.unset_job
@@ -92,4 +110,4 @@ The following resources will be deleted:
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 4 deleted
+Destroy: 5 deleted

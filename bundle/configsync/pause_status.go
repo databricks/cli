@@ -11,11 +11,13 @@ import (
 // replace the reference every target resolves with a literal.
 //
 // unselected is the config before target selection (see LoadPreResolvedConfig). A
-// pause_status the target already overrides is left as routed, since it is written there.
+// pause_status the target already overrides is left as routed, since it is written there, and
+// so is one whose override would be added to a mapping shared through a YAML anchor.
 func RouteVariablePauseStatus(target string, fieldChanges []FieldChange, preResolved, unselected dyn.Value) {
 	if target == "" {
 		return
 	}
+	docs := sourceDocs{}
 	for i := range fieldChanges {
 		fc := &fieldChanges[i]
 		if fc.Change.Operation != OperationReplace {
@@ -33,14 +35,15 @@ func RouteVariablePauseStatus(target string, fieldChanges []FieldChange, preReso
 			continue
 		}
 		file := closestLocation(unselected, override)
-		if file == "" {
+		writePath := targetPrefixedPath(target, (*structpath.PatternNode)(node))
+		if file == "" || docs.addSkipReason(file, writePath, "") != "" {
 			continue
 		}
 		change := *fc.Change
 		change.Operation = OperationAdd
 		fc.FilePath = file
 		fc.Change = &change
-		fc.WritePath = targetPrefixedPath(target, (*structpath.PatternNode)(node))
+		fc.WritePath = writePath
 		fc.AltWritePath = ""
 	}
 }
