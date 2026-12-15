@@ -144,7 +144,7 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 	waiter, err := r.client.Postgres.CreateRole(ctx, req)
 	if err != nil {
 		// A resource found after a replace may predate it, and repeating a replace is safe, but only
-		// with an role_id: without one the backend picks a new ID each time, so a repeat could
+		// with a role_id: without one the backend picks a new ID each time, so a repeat could
 		// create a second resource.
 		if req.ReplaceExisting && req.RoleId != "" {
 			return "", nil, retrySafe(err)
