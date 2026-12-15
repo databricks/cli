@@ -1304,7 +1304,7 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.MarketplacePersonalizationRequestsCreate(req, req.Vars["listing_id"])
 	})
 	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/personalization-requests", func(req Request) any {
-		return req.Workspace.MarketplacePersonalizationRequestsGet(req.Vars["listing_id"])
+		return req.Workspace.MarketplacePersonalizationRequestsGet(req, req.Vars["listing_id"])
 	})
 	server.Handle("GET", marketplaceConsumer+"/personalization-requests", func(req Request) any {
 		return req.Workspace.MarketplacePersonalizationRequestsList(req)

@@ -349,7 +349,7 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	defer s.LockUnlock()()
 	// A consumer makes at most one personalization request for a listing. The error's code
 	// and text are the fake's own, not checked against the real API.
-	if len(s.marketplacePersonalizationRequests(listing.id)) > 0 {
+	if len(s.marketplacePersonalizationRequests(req, listing.id)) > 0 {
 		return Response{
 			StatusCode: http.StatusConflict,
 			Body: map[string]string{
@@ -362,30 +362,32 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 	return Response{Body: marketplace.CreatePersonalizationRequestResponse{Id: personalizationRequest.Id}}
 }
 
-// marketplacePersonalizationRequests returns the personalization requests for the listing
-// that listingID names, or for every listing for an empty listingID, in the order of their
-// IDs.
-func (s *FakeWorkspace) marketplacePersonalizationRequests(listingID string) []marketplace.PersonalizationRequest {
+// marketplacePersonalizationRequests returns the caller's personalization requests for the
+// listing that listingID names, or for every listing for an empty listingID, in the order of
+// their IDs. A request's contact email is always its consumer's, which create sets.
+func (s *FakeWorkspace) marketplacePersonalizationRequests(req Request, listingID string) []marketplace.PersonalizationRequest {
+	consumer := s.MeUser(req.Token).UserName
 	var requests []marketplace.PersonalizationRequest
 	for _, id := range slices.Sorted(maps.Keys(s.MarketplacePersonalizationRequests)) {
-		if request := s.MarketplacePersonalizationRequests[id]; listingID == "" || request.ListingId == listingID {
+		request := s.MarketplacePersonalizationRequests[id]
+		if request.ContactInfo.Email == consumer && (listingID == "" || request.ListingId == listingID) {
 			requests = append(requests, request)
 		}
 	}
 	return requests
 }
 
-func (s *FakeWorkspace) MarketplacePersonalizationRequestsGet(listingID string) Response {
+func (s *FakeWorkspace) MarketplacePersonalizationRequestsGet(req Request, listingID string) Response {
 	if _, ok := findMarketplaceListing(listingID); !ok {
 		return resourceNotFound[marketplace.Listing](listingID)
 	}
 	defer s.LockUnlock()()
-	return Response{Body: marketplace.GetPersonalizationRequestResponse{PersonalizationRequests: s.marketplacePersonalizationRequests(listingID)}}
+	return Response{Body: marketplace.GetPersonalizationRequestResponse{PersonalizationRequests: s.marketplacePersonalizationRequests(req, listingID)}}
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsList(req Request) Response {
 	defer s.LockUnlock()()
-	page, nextPageToken, invalid := pageByOffset(req, s.marketplacePersonalizationRequests(""), "page_size")
+	page, nextPageToken, invalid := pageByOffset(req, s.marketplacePersonalizationRequests(req, ""), "page_size")
 	if invalid != nil {
 		return *invalid
 	}
