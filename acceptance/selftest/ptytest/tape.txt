@@ -1,0 +1,4 @@
+wait "ready"
+snapshot from-file
+eof
+expect-exit 0

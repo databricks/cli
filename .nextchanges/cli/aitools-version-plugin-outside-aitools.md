@@ -1,0 +1,1 @@
+* `databricks aitools version` and `databricks aitools update --check` now report a Databricks plugin installed with the agent's own CLI, such as `claude plugin install`, instead of saying that nothing is installed. ([#8706](https://github.com/databricks/cli/pull/8706))

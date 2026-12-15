@@ -61,7 +61,7 @@ resources.postgres_projects.*.status.owner	string	REMOTE
 resources.postgres_projects.*.status.pg_version	int	REMOTE
 resources.postgres_projects.*.status.project_id	string	REMOTE
 resources.postgres_projects.*.status.synthetic_storage_size_bytes	int64	REMOTE
-resources.postgres_projects.*.uid	string	REMOTE
+resources.postgres_projects.*.uid	string	ALL
 resources.postgres_projects.*.update_time	*time.Time	REMOTE
 resources.postgres_projects.*.url	string	INPUT
 resources.postgres_projects.*.permissions.object_id	string	ALL

@@ -1,0 +1,58 @@
+
+=== Base values
+
+>>> [CLI] bundle validate -o json
+{
+  "cluster": {
+    "autoscale": {
+      "max_workers": 2,
+      "min_workers": 1
+    },
+    "num_workers": null,
+    "spark_conf": null,
+    "custom_tags": null
+  },
+  "job_cluster": {
+    "autoscale": {
+      "max_workers": 2,
+      "min_workers": 1
+    },
+    "num_workers": null,
+    "spark_conf": null,
+    "custom_tags": null
+  }
+}
+
+=== The target sets autoscale to null
+
+>>> [CLI] bundle validate -o json -t single_node
+{
+  "cluster": {
+    "autoscale": {
+      "max_workers": 2,
+      "min_workers": 1
+    },
+    "num_workers": 0,
+    "spark_conf": {
+      "spark.databricks.cluster.profile": "singleNode",
+      "spark.master": "local[*]"
+    },
+    "custom_tags": {
+      "ResourceClass": "SingleNode"
+    }
+  },
+  "job_cluster": {
+    "autoscale": {
+      "max_workers": 2,
+      "min_workers": 1
+    },
+    "num_workers": 0,
+    "spark_conf": {
+      "spark.databricks.cluster.profile": "singleNode",
+      "spark.master": "local[*]"
+    },
+    "custom_tags": {
+      "ResourceClass": "SingleNode"
+    }
+  }
+}

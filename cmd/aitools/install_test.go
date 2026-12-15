@@ -16,15 +16,18 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/cmdio/teainput"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
@@ -2525,6 +2528,36 @@ func TestNoAgentsMessageKeepsTheRunsScopeAndMode(t *testing.T) {
 	assert.Contains(t, stderr.String(), "Install one, then re-run 'databricks aitools install --scope=project --skills-only'. To set up an agent that was not detected, name it: databricks aitools install --scope=project --skills-only --agents=<name>")
 }
 
+// An agent found but not usable in this scope is better served by another
+// scope than by --path, so the message does not suggest --path.
+func TestNoAgentsMessageSkipsPathWhenAnAgentIsFound(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeProject})
+	assert.Contains(t, stderr.String(), "Install one, then re-run")
+	assert.NotContains(t, stderr.String(), "--path")
+}
+
+// A --skills value that cannot be printed literally becomes a placeholder in
+// the --path command, which still leaves out --skills-only.
+func TestNoAgentsMessagePathCommandWithUnprintableSkills(t *testing.T) {
+	isolateAgents(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	fakeBinsOnPath(t)
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	printNoAgentsMessage(ctx, installInvocation{scope: installer.ScopeGlobal, skillsOnly: true, skills: "a\x01b", experimental: true})
+	assert.Contains(t, stderr.String(), "To write the skill files to a directory instead, run: databricks aitools install --experimental --skills=<names> --path=<dir>\n")
+}
+
 // --skills-only detects agents by their config dir, so the message must not
 // blame PATH.
 func TestNoAgentsMessageMatchesTheDetection(t *testing.T) {
@@ -2548,20 +2581,42 @@ func TestAgentPickerEscCancelsLikeCtrlC(t *testing.T) {
 	p := newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
 	p.Init()
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	assert.Contains(t, p.View(), agentPickerHelp)
+	assert.Contains(t, p.View().Content, agentPickerHelp)
 
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, cmd := p.Update(teainput.Press("esc"))
 	assert.True(t, p.canceled)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
-	assert.Empty(t, p.View(), "a canceled picker leaves nothing on screen")
+	assert.Empty(t, p.View().Content, "a canceled picker leaves nothing on screen")
 	assert.ErrorIs(t, pickerError(p.canceled, nil), huh.ErrUserAborted)
 
 	field = agentPickerField(installer.ScopeGlobal, options, &selected)
 	p = newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
 	p.Init()
-	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	_, cmd = p.Update(teainput.Press("ctrl+c"))
 	assert.Equal(t, tea.InterruptMsg{}, cmd())
 	assert.ErrorIs(t, pickerError(false, tea.ErrInterrupted), huh.ErrUserAborted)
+}
+
+// Shift+Backspace deletes in a picker and Shift+Enter submits it, as in the
+// forms run through cmdio.RunHuhField.
+func TestPickerShiftKeysActAsPlainKeys(t *testing.T) {
+	in, inW := io.Pipe()
+	defer inW.Close()
+
+	// In the kitty keyboard protocol Shift+Backspace is CSI 127 ; 2 u and
+	// Shift+Enter with Caps Lock on is CSI 13 ; 66 u. The latter submits the
+	// field, so the keys typed after it never reach the form. Without that,
+	// they would turn the value into "hellox!".
+	go func() {
+		_, _ = inW.Write([]byte("hellox\x1b[127;2u\x1b[13;66u"))
+		time.Sleep(time.Second)
+		_, _ = inW.Write([]byte("!\r"))
+	}()
+
+	var value string
+	p := newPicker(huh.NewForm(huh.NewGroup(huh.NewInput().Title("Name").Value(&value))).WithShowHelp(false), nil)
+	require.NoError(t, runPickerWith(p, in, &bytes.Buffer{}))
+	assert.Equal(t, "hello", value)
 }
 
 // While the agent picker searches, the first Esc only leaves the search.
@@ -2573,14 +2628,14 @@ func TestAgentPickerEscLeavesSearchBeforeCanceling(t *testing.T) {
 	p := newPicker(huh.NewForm(huh.NewGroup(field)).WithShowHelp(false), field.GetFiltering)
 	p.Init()
 	p.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	p.Update(teainput.Press("/"))
 	require.True(t, field.GetFiltering())
 
-	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	p.Update(teainput.Press("esc"))
 	assert.False(t, p.canceled, "the first Esc leaves the search")
 	assert.False(t, field.GetFiltering())
 
-	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	p.Update(teainput.Press("esc"))
 	assert.True(t, p.canceled, "Esc outside the search cancels the picker")
 }
 
@@ -2663,6 +2718,33 @@ func TestInstallStoresTheConsent(t *testing.T) {
 				want = append(want, consentEvent(protos.AitoolsConsentOccasionInstall, protos.AitoolsConsentAnswerConsented, protos.AitoolsStoredConsentUnknown))
 			}
 			assert.Equal(t, want, consentEvents(ctx))
+		})
+	}
+}
+
+func TestInstallRejectsProjectScopeInHomeDir(t *testing.T) {
+	home := setupTestAgents(t)
+	t.Chdir(home)
+
+	for _, args := range [][]string{{"--scope=project"}, {"--project"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			_, err := runInstall(t, ctx, args...)
+			require.ErrorContains(t, err, "cannot use --scope=project in the home directory")
+		})
+	}
+}
+
+func TestInstallRejectsGlobalOverProjectStateInHomeDir(t *testing.T) {
+	home := setupTestAgents(t)
+	t.Chdir(home)
+	installProjectState(t, filepath.Join(home, ".databricks", "aitools", "skills"))
+
+	for _, args := range [][]string{nil, {"--scope=global"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			_, err := runInstall(t, ctx, args...)
+			require.ErrorContains(t, err, "project-scoped skills are already installed in the home directory")
 		})
 	}
 }

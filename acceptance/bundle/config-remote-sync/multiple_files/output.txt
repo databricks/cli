@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.job_one
 Created jobs.job_two
@@ -25,7 +26,6 @@ Resource: resources.jobs.job_one
 
 Resource: resources.jobs.job_two
   max_concurrent_runs: replace
-  tasks[task_key='extra_task']: replace
   tasks[task_key='extra_task'].new_cluster: add
   tasks[task_key='run_pipeline']: remove
   tasks[task_key='run_pipeline_renamed']: add
@@ -72,17 +72,13 @@ Resource: resources.jobs.job_two
 +        - task_key: run_pipeline_renamed
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/1
-@@ -18,5 +18,9 @@
-             node_type_id: [NODE_TYPE_ID]
-             num_workers: 2
--        - task_key: extra_task
-+        - new_cluster:
+@@ -21,2 +21,6 @@
+           notebook_task:
+             notebook_path: /Users/{{workspace_user_name}}/extra
++          new_cluster:
 +            node_type_id: [NODE_TYPE_ID]
 +            num_workers: 1
 +            spark_version: 13.3.x-snapshot-scala2.12
-           notebook_task:
-             notebook_path: /Users/{{workspace_user_name}}/extra
-+          task_key: extra_task
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

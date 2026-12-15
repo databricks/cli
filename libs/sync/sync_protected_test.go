@@ -18,6 +18,20 @@ import (
 )
 
 func TestRunOnceLeavesProtectedPathsAlone(t *testing.T) {
+	// Every spelling of the same path protects it.
+	for _, protected := range []string{
+		"state/deploy.lock",
+		"state/deploy.lock/",
+		"./state/deploy.lock",
+		"state//deploy.lock",
+	} {
+		t.Run(protected, func(t *testing.T) {
+			testRunOnceLeavesProtectedPathAlone(t, protected)
+		})
+	}
+}
+
+func testRunOnceLeavesProtectedPathAlone(t *testing.T, protected string) {
 	ctx := t.Context()
 	localDir := t.TempDir()
 	remoteDir := t.TempDir()
@@ -63,7 +77,7 @@ func TestRunOnceLeavesProtectedPathsAlone(t *testing.T) {
 		WorktreeRoot:         vfs.MustNew(localDir),
 		LocalRoot:            vfs.MustNew(localDir),
 		Paths:                []string{"."},
-		ProtectedPaths:       []string{"state/deploy.lock"},
+		ProtectedPaths:       []string{protected},
 		RemotePath:           "/Workspace/remote",
 		SnapshotBasePath:     t.TempDir(),
 		WorkspaceClient:      w,

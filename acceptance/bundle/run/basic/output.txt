@@ -7,6 +7,7 @@ Error: expected a KEY of the resource to run
 === deploy and run resource
 
 >>> [CLI] bundle deploy
+Bundle "caterpillar" path: /Workspace/Users/[USERNAME]/.bundle/caterpillar/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/caterpillar/default/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted

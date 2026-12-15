@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] cluster-policies list -o json
+Error: json: cannot unmarshal object into Go struct field listPoliciesResponseWire.policies.0.name of type string

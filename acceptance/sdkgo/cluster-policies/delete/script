@@ -1,0 +1,14 @@
+ID=$($CLI cluster-policies create --name delete-arg --definition '{}' | jq -r .policy_id)
+JSON_ID=$($CLI cluster-policies create --name delete-json --definition '{}' | jq -r .policy_id)
+
+title "delete with a positional argument"
+trace $CLI cluster-policies delete $ID
+
+title "delete with --json"
+trace $CLI cluster-policies delete --json '{"policy_id": "'$JSON_ID'"}'
+
+title "only the testserver's own policies are left"
+trace $CLI cluster-policies list -o json | cluster_policy_ids
+
+title "Recorded requests"
+trace print_requests.py //policies/clusters/delete

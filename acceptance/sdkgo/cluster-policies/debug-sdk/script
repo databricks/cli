@@ -1,0 +1,3 @@
+# KD-17: the line of the --debug log that names the SDK of the command.
+title "the SDK that --debug logs"
+$CLI cluster-policies list --debug 2>&1 | grep -o 'Using the .* Go SDK for cluster-policies commands' &> out.log.$DATABRICKS_CLI_GO_SDK.txt

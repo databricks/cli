@@ -1,0 +1,23 @@
+bundle:
+  name: test-bundle-$UNIQUE_NAME
+
+resources:
+  jobs:
+    my_job:
+      name: test-job-$UNIQUE_NAME
+      description: "double-quoted first
+
+        double-quoted last"
+      max_concurrent_runs: 1
+      parameters:
+        - name: greeting
+          default: plain first
+
+            plain last
+      tasks:
+        - task_key: main
+          description: 'single-quoted first
+
+            single-quoted last'
+          notebook_task:
+            notebook_path: /Users/{{workspace_user_name}}/notebook

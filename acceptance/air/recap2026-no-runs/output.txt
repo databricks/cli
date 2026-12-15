@@ -1,0 +1,28 @@
+
+=== no runs: text output shows how to get started
+
+>>> [CLI] air recap2026
+Finding your AI Runtime experiments in MLflow...
+No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!
+See our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook
+
+=== no runs: JSON output prints a success message envelope
+
+>>> [CLI] air recap2026 -o json
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "message": "No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!\nSee our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook"
+  }
+}
+
+=== a stats file with no runs shows the same message
+
+>>> [CLI] air recap2026 --recap-stats-file empty.json --open
+No AI Runtime runs found for 2026. Try it out with `databricks air run -f path/to/your/config.yaml` today!
+See our cookbook for inspirations: https://github.com/databricks-solutions/ai-runtime-cookbook
+
+=== nothing was written to the workspace
+
+>>> print_requests.py //api/2.0/workspace --oneline

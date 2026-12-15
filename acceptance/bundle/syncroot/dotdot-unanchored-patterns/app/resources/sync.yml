@@ -1,0 +1,5 @@
+# Patterns in an included file are relative to its directory, so *.json
+# should match resources/config.json and resources/sub/config.json.
+sync:
+  include:
+    - "*.json"
