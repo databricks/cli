@@ -19,9 +19,11 @@ func (s *FakeWorkspace) OnlineTablesCreate(req Request) Response {
 		}
 	}
 
+	// The status and error code follow the other /api/2.0 services here, such as vector
+	// search indexes. Neither they nor the message are verified against a real workspace.
 	if _, exists := s.OnlineTables[table.Name]; exists {
 		return Response{
-			StatusCode: http.StatusBadRequest,
+			StatusCode: http.StatusConflict,
 			Body: map[string]string{
 				"error_code": "RESOURCE_ALREADY_EXISTS",
 				"message":    fmt.Sprintf("Online table '%s' already exists", table.Name),
