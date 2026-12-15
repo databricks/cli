@@ -112,7 +112,7 @@ type OperationBuffer struct {
 	// resource. Unguarded, like sequenceIDs.
 	gaveUp bool
 
-	// readsFailed is set once a read-back of the batch being written ran out of attempts. Later
+	// readsFailed is set once a read-back of the batch being written failed. Later
 	// read-backs of that batch, and of its updates resent one by one, get one attempt each.
 	// Unguarded, like sequenceIDs.
 	readsFailed bool
@@ -554,7 +554,7 @@ func (b *OperationBuffer) retryChecks() (check, readCheck func(context.Context, 
 		return neverRetry, neverRetry
 	}
 	if b.readsFailed {
-		// Another read-back of this write already ran out of attempts: each further one gets a
+		// Another read-back of this write already failed: each further one gets a
 		// single attempt, so an outage of reads doesn't hold the apply once per update.
 		return retry.IsTransient, neverRetry
 	}
