@@ -1,0 +1,24 @@
+name: 'Setup registry proxy'
+description: >-
+  Configure Go and Python package managers to download through the
+  Databricks registry proxy, which needs no credentials.
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Configure Go to use the registry proxy
+      shell: bash
+      run: |-
+        set -euo pipefail
+        # No ",direct" fallback: it would fetch a version the proxy filters out
+        # (younger than 7 days) straight from its source host.
+        echo "GOPROXY=https://go-proxy.cloud.databricks.com" >> "$GITHUB_ENV"
+        # The proxy does not serve the checksum database.
+        echo "GONOSUMDB=*" >> "$GITHUB_ENV"
+
+    - name: Configure Python (uv/pip) to use the registry proxy
+      shell: bash
+      run: |-
+        set -euo pipefail
+        echo "UV_INDEX_URL=https://pypi-proxy.cloud.databricks.com/simple/" >> "$GITHUB_ENV"
+        echo "PIP_INDEX_URL=https://pypi-proxy.cloud.databricks.com/simple/" >> "$GITHUB_ENV"

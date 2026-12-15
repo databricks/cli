@@ -85,7 +85,6 @@ jobs:
         shell: bash
 
     permissions:
-      id-token: write
       contents: read
 
     env:
@@ -268,7 +267,6 @@ jobs:
         shell: bash
 
     permissions:
-      id-token: write
       contents: read
 
     strategy:
@@ -318,7 +316,6 @@ jobs:
         shell: bash
 
     permissions:
-      id-token: write
       contents: read
 
     env:
@@ -377,7 +374,6 @@ jobs:
         shell: bash
 
     permissions:
-      id-token: write
       contents: read
 
     env:
@@ -429,7 +425,6 @@ jobs:
         shell: bash
 
     permissions:
-      id-token: write
       contents: read
 
     env:
@@ -499,9 +494,7 @@ jobs:
     needs: cleanups
     runs-on: ubuntu-latest
 
-    # Required by setup-jfrog (GOPROXY exchange) inside setup-build-environment.
     permissions:
-      id-token: write
       contents: read
 
     steps:

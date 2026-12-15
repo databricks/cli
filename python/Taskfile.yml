@@ -7,8 +7,8 @@ version: '3'
 # The `uv run` invocations below pass `--frozen` so uv consumes the committed
 # uv.lock without re-resolving. A plain `uv run` rewrites the lockfile's URLs to
 # the internal *.databricks.com PyPI proxy whenever uv/pip is proxy-configured
-# (locally or via setup-jfrog in CI), which is environment noise, not a real
-# change.
+# (locally or via setup-registry-proxy in CI), which is environment noise, not
+# a real change.
 
 tasks:
   default:

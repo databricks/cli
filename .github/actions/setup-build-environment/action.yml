@@ -16,8 +16,8 @@ runs:
     - name: Checkout repository and submodules
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - name: Setup JFrog
-      uses: ./.github/actions/setup-jfrog
+    - name: Setup registry proxy
+      uses: ./.github/actions/setup-registry-proxy
 
     - id: setup-go
       name: Setup Go
