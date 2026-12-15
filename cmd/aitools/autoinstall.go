@@ -7,10 +7,12 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/agent"
+	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/versioncheck"
 	"github.com/spf13/cobra"
 )
 
@@ -105,4 +107,25 @@ func printAutoInstallSetting(ctx context.Context, enabled bool) {
 	if agent.NotAnAgent(ctx) {
 		cmdio.LogString(ctx, cmdio.Yellow(ctx, agent.NotAnAgentEnv+" still stops it in this environment; unset it to let it run."))
 	}
+}
+
+// IsAutoUpdateExempt reports whether c never triggers auto-install: the
+// commands the new-release notice skips (`version` is how a user checks what
+// was just installed; help and shell completion output is read by machines or
+// shown on every keystroke), the credential helpers that other tools call for
+// a token, and the aitools commands, which manage the tools explicitly.
+//
+// Runs without a terminal and runs with JSON output are not skipped, unlike
+// for the notice: coding agents run the CLI that way, and they are what the
+// tools are for. Auto-install writes nothing to stdout.
+func IsAutoUpdateExempt(c *cobra.Command) bool {
+	if versioncheck.IsExemptCommand(c) || agents.IsCredentialHelperCommand(c) {
+		return true
+	}
+	for cur := c; cur != nil; cur = cur.Parent() {
+		if cur.Name() == "aitools" {
+			return true
+		}
+	}
+	return false
 }

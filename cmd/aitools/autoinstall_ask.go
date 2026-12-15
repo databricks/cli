@@ -2,17 +2,18 @@ package aitools
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/aitools/autoinstall"
 	"github.com/databricks/cli/libs/aitools/installer/consent"
 	"github.com/databricks/cli/libs/aitools/mcp"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
 )
@@ -27,26 +28,19 @@ var promptTimeout = time.Minute
 // window starts when the question's write returns. Tests lower it.
 var typedAheadWindow = 300 * time.Millisecond
 
-// newID is autoinstall.NewID; tests replace it.
-var newID = autoinstall.NewID
-
 // boundUploadConfig is mcp.BoundUploadConfig; tests replace it.
 var boundUploadConfig = mcp.BoundUploadConfig
+
+// notifyInterrupt is process.NotifyInterrupt; tests replace it.
+var notifyInterrupt = process.NotifyInterrupt
+
+// errInterrupted is why the question or the install after a "yes" stopped
+// when it caught a signal.
+var errInterrupted = errors.New("interrupted")
 
 // skippedNotice is printed when the question was answered with neither yes nor
 // no, or the answer could not be saved. It is indented as the card is.
 const skippedNotice = "  Skipped. To install Databricks AI tools later, run: databricks aitools install"
-
-// loginAnswerKey is the context key of the loginAnswer that AskAtLogin puts
-// in the context of its command for AutoInstall.
-type loginAnswerKey struct{}
-
-// loginAnswerOf returns the answer to the question that the command of ctx
-// asked, if it asked.
-func loginAnswerOf(ctx context.Context) loginAnswer {
-	a, _ := ctx.Value(loginAnswerKey{}).(loginAnswer)
-	return a
-}
 
 // startLoginUpload resolves, in the background, the config that a login whose
 // question was shown uploads its telemetry with: that of profile, the profile
@@ -121,8 +115,7 @@ type loginAnswer struct {
 	Previous consent.Status
 	// Stored is set when the answer was stored as the consent or the opt-out.
 	Stored bool
-	// Signal is the signal that ended the question or the install after a
-	// "yes", if one did.
+	// Signal is the signal that ended the question, if one did.
 	Signal os.Signal
 }
 
