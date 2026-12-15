@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sync/errgroup"
@@ -480,7 +481,7 @@ func exportTree(src, ref string, paths ...string) error {
 // buildCLIAtRef builds the CLI from the source tree of ref that exportTree put in src, and
 // returns the path of the binary.
 func buildCLIAtRef(src, ref, gofips140 string) (string, error) {
-	cli := filepath.Join(src, "databricks"+exeSuffix)
+	cli := filepath.Join(src, "databricks"+internal.ExeSuffix)
 	// The exported tree has no .git, so VCS stamping would fail.
 	build := exec.Command("go", "build", "-buildvcs=false", "-o", cli, ".")
 	build.Dir = src

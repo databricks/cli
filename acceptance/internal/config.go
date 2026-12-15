@@ -160,7 +160,7 @@ type TestConfig struct {
 	// (true); local runs on DBR are opt-out (false).
 	RunsOnDbr *bool
 
-	// Fixtures this test needs, by name: the directories under acceptance/fixtures/.
+	// Fixtures this test needs, by the names in acceptance/fixtures/fixtures.go.
 	// Each fixture runs before the tests that need it, once per run (see
 	// acceptance/fixtures/README.md). Set a name to false to drop an inherited fixture.
 	Fixtures map[string]bool

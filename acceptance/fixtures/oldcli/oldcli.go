@@ -10,14 +10,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 
 	"github.com/databricks/cli/acceptance/internal"
+	"github.com/databricks/cli/libs/atomicfile"
 )
 
 // Release is a fixture that exports the released CLI version as envVar.
 func Release(version, envVar string) internal.Fixture {
 	return internal.Fixture{
+		Uses: regexp.MustCompile(`\b` + envVar + `\b`),
 		Run: func(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 			path, err := Download(ctx, version, fx.CacheDir)
 			if err != nil {
@@ -48,7 +51,7 @@ func Download(ctx context.Context, version, dir string) (string, error) {
 		return "", fmt.Errorf("%s: %w", url, err)
 	}
 	// Published by a rename, so an interrupted download is never mistaken for a complete one.
-	return execPath, internal.Publish(execPath, data, 0o755)
+	return execPath, atomicfile.Write(execPath, data, 0o755, atomicfile.MkDir(0o755))
 }
 
 func get(ctx context.Context, url string) ([]byte, error) {

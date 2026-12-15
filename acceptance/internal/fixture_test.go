@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -109,11 +110,27 @@ func TestFixturesBuildDirWithSameName(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestFixturesUnsubscribed(t *testing.T) {
+	registry := map[string]Fixture{
+		"ptytest": {Uses: regexp.MustCompile(`\bptytest\b`)},
+		"wheel":   {Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)},
+		"cli":     {},
+	}
+	f := newTestFixtures(t, registry, nil)
+	script := "trace ptytest -- $CLI version\necho $DATABRICKS_BUNDLES_WHEEL\n"
+
+	assert.Equal(t, []string{"ptytest", "wheel"}, f.Unsubscribed(map[string]bool{"cli": true}, script))
+	assert.Equal(t, []string{"wheel"}, f.Unsubscribed(map[string]bool{"ptytest": true}, script))
+	// A child that drops an inherited fixture is checked like one that never had it.
+	assert.Equal(t, []string{"ptytest"}, f.Unsubscribed(map[string]bool{"ptytest": false, "wheel": true}, script))
+	assert.Empty(t, f.Unsubscribed(nil, "trace $CLI version\n"))
+}
+
 func TestAddFixtureRepls(t *testing.T) {
 	dir := t.TempDir()
 	exports := []FixtureExports{
 		{Env: []string{"CLI=" + filepath.Join(dir, "1.8.0", "databricks"), "PLAIN=1.8.0-x"}},
-		{Repls: []ScriptRepl{{Literal: "1.8.0", New: "[CLI_VERSION]", Order: -100}}},
+		{Repls: []FixtureRepl{{Literal: "1.8.0", New: "[CLI_VERSION]"}}},
 	}
 	var repls testdiff.ReplacementsContext
 	AddFixtureRepls(&repls, exports)

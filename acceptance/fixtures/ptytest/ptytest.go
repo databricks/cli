@@ -6,11 +6,12 @@ package ptytest
 import (
 	"context"
 	"path/filepath"
+	"regexp"
 
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run}
+var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bptytest\b`)}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	err := fx.GoBuild(ctx, fx.TestRoot, filepath.Join(fx.CacheDir, "ptytest"+internal.ExeSuffix), nil, nil, "./internal/ptytest")

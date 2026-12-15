@@ -15,7 +15,7 @@ TimeoutCloud = '25m'
 
 TimeoutCIMultiplier = 2
 
-# Every test runs the CLI under test (see fixtures/cli/fixture.sh).
+# Every test runs the CLI under test (see fixtures/cli).
 Fixtures.cli = true
 
 Env.PYTHONDONTWRITEBYTECODE = "1"

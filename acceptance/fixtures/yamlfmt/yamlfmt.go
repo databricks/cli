@@ -4,11 +4,12 @@ package yamlfmt
 import (
 	"context"
 	"path/filepath"
+	"regexp"
 
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run}
+var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\byamlcheck\.py\b|\bYAMLFMT\b`)}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	path := filepath.Join(fx.CacheDir, "yamlfmt"+internal.ExeSuffix)

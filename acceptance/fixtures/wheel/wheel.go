@@ -7,11 +7,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run}
+var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if path := fx.Getenv("ACC_WHEELPATH"); path != "" {

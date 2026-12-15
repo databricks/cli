@@ -51,6 +51,11 @@ when the fixture fails.
 - `Path` puts directories first on the tests' `PATH`.
 - `Repls` adds output replacements for the tests.
 
+Set `Uses` to a pattern that matches a script that uses the fixture, such as the name of
+its tool or of a variable it exports. A test whose scripts (with the `script.prepare` files
+it inherits) match it but that does not subscribe fails before it runs, with the line to
+add to `test.toml`.
+
 ## Variants
 
 A fixture that depends on a variable a test sets (in `Env` or `EnvMatrix`) lists it in `Vary`:

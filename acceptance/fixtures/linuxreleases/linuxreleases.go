@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/databricks/cli/acceptance/internal"
+	"github.com/databricks/cli/libs/atomicfile"
 )
 
-var Fixture = internal.Fixture{Run: run}
+var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bCLI_RELEASES_DIR\b`)}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if fx.Getenv("CLOUD_ENV") == "" || fx.Getenv("ACC_USEVERSION") != "" {
@@ -36,7 +38,7 @@ func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExpo
 			return internal.FixtureExports{}, err
 		}
 		zipPath := filepath.Join(fx.CacheDir, fmt.Sprintf("databricks_cli_linux_%s.zip", arch))
-		if err := internal.Publish(zipPath, archive, 0o644); err != nil {
+		if err := atomicfile.Write(zipPath, archive, 0o644); err != nil {
 			return internal.FixtureExports{}, err
 		}
 	}

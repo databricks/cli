@@ -51,7 +51,7 @@ func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExpo
 		// A dev build is "1.2.0-dev+<git sha>"; the [CLI_VERSION]+sha repl in
 		// acceptance/test.toml drops the sha, so fixture data that stores the bare version
 		// is normalized as well.
-		Repls: []internal.ScriptRepl{{Literal: strings.SplitN(version, "+", 2)[0], New: "[CLI_VERSION]"}},
+		Repls: []internal.FixtureRepl{{Literal: strings.SplitN(version, "+", 2)[0], New: "[CLI_VERSION]"}},
 	}, nil
 }
 

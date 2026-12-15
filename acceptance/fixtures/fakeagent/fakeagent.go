@@ -8,11 +8,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"github.com/databricks/cli/acceptance/internal"
+	"github.com/databricks/cli/libs/atomicfile"
 )
 
-var Fixture = internal.Fixture{Run: run}
+var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bFAKE_AGENT_DIR\b`)}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	built := filepath.Join(fx.CacheDir, "fakeagent"+internal.ExeSuffix)
@@ -28,7 +30,9 @@ func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExpo
 		if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
 			continue
 		}
-		if err := internal.Publish(path, data, 0o755); err != nil {
+		// Replaced by a rename: rewriting an executable in place keeps its inode, which macOS
+		// may kill on exec.
+		if err := atomicfile.Write(path, data, 0o755); err != nil {
 			return internal.FixtureExports{}, err
 		}
 	}

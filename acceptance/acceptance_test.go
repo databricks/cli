@@ -144,13 +144,6 @@ var MaxLogLines = func() int {
 	return 1000
 }()
 
-var exeSuffix = func() string {
-	if runtime.GOOS == "windows" {
-		return ".exe"
-	}
-	return ""
-}()
-
 var Scripts = map[string]bool{
 	EntryPointScript: true,
 	CleanupScript:    true,
@@ -835,6 +828,14 @@ func runTest(t *testing.T,
 	testEnv := buildTestEnv(config.Env, customEnv)
 	checkEnvFilters(t, testEnv, envFilters)
 
+	mergedScript := readMergedScriptContents(t, dir)
+	for _, name := range fixtures.Unsubscribed(config.Fixtures, mergedScript) {
+		t.Errorf("The script uses the %s fixture; add Fixtures.%s = true to test.toml", name, name)
+	}
+	if t.Failed() {
+		return
+	}
+
 	// Start the fixtures, or join the ones another test started, and wait for them before
 	// the test's own timeout starts and before it creates its directories (see above).
 	// All are started before waiting for any, so that they run at the same time.
@@ -913,7 +914,7 @@ func runTest(t *testing.T,
 	// The merged script lives in outputDir (see above), and is run from there (cmd.Dir
 	// below). It cd's into the bundle dir first so relative paths inside the script
 	// resolve there, while $0 stays "script" (no temp path leaks into error output).
-	scriptContents := "cd \"$TEST_TMP_DIR\"\n" + readMergedScriptContents(t, dir)
+	scriptContents := "cd \"$TEST_TMP_DIR\"\n" + mergedScript
 	testutil.WriteFile(t, filepath.Join(outputDir, EntryPointScript), scriptContents)
 
 	// Generate materialized config for this test
@@ -1831,14 +1832,20 @@ func loadScriptReplacements(t *testing.T, repls *testdiff.ReplacementsContext, r
 			continue
 		}
 		// Scripts only add literal replacements; regular expressions come from the harness.
-		entries, err := internal.ParseScriptRepls([]string{line})
-		if err != nil {
-			t.Errorf("Error in %s: %s", ReplsEnvVar, err)
+		var entry struct {
+			Literal string
+			New     string
+			Order   int
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Errorf("Error parsing %s: %#v: %s", ReplsEnvVar, line, err)
 			continue
 		}
-		for _, entry := range entries {
-			repls.SetWithOrder(entry.Literal, entry.New, entry.Order)
+		if entry.Literal == "" || entry.New == "" {
+			t.Errorf("Incomplete entry in %s: %#v", ReplsEnvVar, line)
+			continue
 		}
+		repls.SetWithOrder(entry.Literal, entry.New, entry.Order)
 	}
 }
 

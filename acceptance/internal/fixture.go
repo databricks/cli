@@ -3,7 +3,6 @@ package internal
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -38,6 +38,10 @@ type Fixture struct {
 
 	// Run makes the artifacts and returns what the tests that subscribe get.
 	Run func(ctx context.Context, fx *FixtureContext) (FixtureExports, error)
+
+	// Uses matches a script that uses the fixture's artifacts, so that a test that does
+	// without subscribing fails with the line to add rather than with "command not found".
+	Uses *regexp.Regexp
 }
 
 // FixtureContext is what the runner passes to a fixture.
@@ -83,7 +87,12 @@ func (fx *FixtureContext) Run(ctx context.Context, dir string, extraEnv []string
 }
 
 // ExeSuffix is the suffix of executables on this OS.
-var ExeSuffix = map[bool]string{true: ".exe", false: ""}[runtime.GOOS == "windows"]
+var ExeSuffix = func() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}()
 
 // GoBuild builds pkg, relative to the module in dir, into out. It builds in place: when
 // out from an earlier run is up to date, go build leaves it alone instead of linking again
@@ -100,20 +109,6 @@ func (fx *FixtureContext) GoBuild(ctx context.Context, dir, out string, extraEnv
 	return fx.Run(ctx, dir, extraEnv, "go", args...)
 }
 
-// Publish writes data to path through a temporary file next to it, so another go test
-// process never sees a partial file, and an executable that is running keeps its inode
-// (macOS may kill a process whose executable is rewritten in place).
-func Publish(path string, data []byte, perm os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, data, perm); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
 // FixtureExports is what a fixture makes available to the tests that subscribe to it.
 type FixtureExports struct {
 	// KEY=VALUE pairs set in the environment of the tests. A value that is an absolute
@@ -124,44 +119,20 @@ type FixtureExports struct {
 	Path []string
 
 	// Literal replacements for the output of the tests.
-	Repls []ScriptRepl
+	Repls []FixtureRepl
 }
 
-// ScriptRepl is a literal replacement a script appends to $ACC_REPLS (see bin/add_repl.py).
-type ScriptRepl struct {
+// FixtureRepl replaces Literal with New in the output of the tests that use a fixture.
+type FixtureRepl struct {
 	Literal string
 	New     string
-	Order   int
-}
-
-// ParseScriptRepls parses the replacements lines appended to $ACC_REPLS by scripts.
-func ParseScriptRepls(lines []string) ([]ScriptRepl, error) {
-	var result []ScriptRepl
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		// Scripts only add literal replacements; regular expressions come from the harness.
-		var entry ScriptRepl
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
-			return nil, fmt.Errorf("parsing %#v: %w", line, err)
-		}
-		if entry.Literal == "" || entry.New == "" {
-			return nil, fmt.Errorf("incomplete entry %#v", line)
-		}
-		result = append(result, entry)
-	}
-	return result, nil
 }
 
 // AddFixtureRepls adds the replacements for the exports of fixtures to repls.
 // An exported variable whose value is an absolute path is replaced with [NAME], like the
 // paths the harness sets itself. These go first, so that a fixture's path wins over the
-// [TESTROOT] and [BUILD_DIR] prefixes, and over any literal a fixture adds with add_repl
-// (a version that is also a directory name of a downloaded CLI). The literals follow at
-// the default order, rather than at add_repl's order, which would put them before the
-// paths.
+// [TESTROOT] and [BUILD_DIR] prefixes, and over a literal a fixture exports (a version
+// that is also a directory name of a downloaded CLI).
 func AddFixtureRepls(repls *testdiff.ReplacementsContext, exports []FixtureExports) {
 	for _, e := range exports {
 		for _, kv := range e.Env {
@@ -287,6 +258,19 @@ func (f *Fixtures) Start(name string, testEnv []string) (*FixtureInstance, error
 		inst.elapsed = time.Since(start)
 	})
 	return inst, nil
+}
+
+// Unsubscribed returns the fixtures, sorted, whose Uses matches script but that enabled
+// does not enable.
+func (f *Fixtures) Unsubscribed(enabled map[string]bool, script string) []string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(f.registry)) {
+		uses := f.registry[name].Uses
+		if uses != nil && !enabled[name] && uses.MatchString(script) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // Wait waits for the fixture to finish. On failure, only the first caller gets its output
