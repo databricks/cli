@@ -22,8 +22,9 @@ import (
 )
 
 const (
-	// A fixture that takes longer than this is canceled, so that a hung download fails
-	// its dependents with the fixture's name rather than with their own timeouts.
+	// A fixture that takes longer than this is canceled. Tests wait for their fixtures
+	// before their own Timeout starts, so without it a hung download would last until the
+	// go test -timeout, and fail without the fixture's name.
 	fixtureTimeout = 20 * time.Minute
 
 	// The number of output lines a failed fixture prints.

@@ -44,7 +44,7 @@ when the fixture fails.
   `Vary` value). It is kept between runs, so put the artifacts there and reuse what an
   earlier run left: a download that is already there, or a binary that `go build` finds up
   to date and does not link again. Write a file you replace (rather than rebuild) with
-  `internal.Publish`: another `go test` process may be reading it.
+  `atomicfile.Write` from `libs/atomicfile`: another `go test` process may be reading it.
 - `Env` sets variables in the tests. A value that is an absolute path is replaced with
   `[NAME]` in their output. A test's own `Env` comes later, so it can override an export or
   refer to it.
