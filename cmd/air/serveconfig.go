@@ -77,7 +77,7 @@ const replicaLimit = math.MaxInt32 / concurrencyPerReplica
 type serveConfig struct {
 	UCModel      string  `yaml:"uc_model" help:"Unity Catalog model to serve a version of, as <catalog>.<schema>.<model>." required:"yes"`
 	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, on the compute in this file, or the compute it has if the file names none; air serve doesn't change an endpoint that serves anything else." required:"yes"`
-	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve (default: its newest READY version)."`
+	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve. Leave it out to serve its newest READY version."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
 	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`

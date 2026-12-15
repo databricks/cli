@@ -86,6 +86,21 @@ func stoppedWaiting(ctx context.Context, err error) error {
 	return nil
 }
 
+// resumeTimeoutArgs is the --timeout of the command that continues a wait: the
+// run's own, left out when it is the default. stopped is why the run stopped
+// waiting, if it did. A timeout that ran out and is shorter than the default would
+// run out again, so the command names the default in its place, for the reader to
+// see the wait it starts.
+func resumeTimeoutArgs(stopped error, timeout, defaultTimeout time.Duration) []string {
+	switch {
+	case errors.Is(stopped, errTimedOut) && timeout < defaultTimeout:
+		return []string{"--timeout", defaultTimeout.String()}
+	case timeout > 0 && timeout != defaultTimeout:
+		return []string{"--timeout", timeout.String()}
+	}
+	return nil
+}
+
 // modelErrorCode classifies a failed model command for the JSON error envelope.
 // Failures that aren't the user's input or the server's answer, such as a lost
 // connection or a failed endpoint update, are worth retrying with the printed

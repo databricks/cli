@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
+	"path"
 	"strconv"
 	"strings"
 	"syscall"
@@ -16,13 +19,16 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/filer"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	sshcmd "github.com/databricks/cli/libs/ssh/cmd"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 )
 
 // The in-job launcher reads these to start this CLI's own `ssh server` under the session name
@@ -99,6 +105,10 @@ type SSHServer struct {
 	// The user set --time-limit, so the run stays up until then rather than ending once its
 	// server has had no client for the idle delay.
 	TimeLimitSet bool
+	// The CLI version the server runs, for a reconnect to a server a run already started.
+	Version string
+	// The server was started by an earlier session, whose stored key pair it authorized.
+	Reconnect bool
 }
 
 // libsSSHTunnel is the tunnel `air ssh` uses: the attach hook in libs/ssh.
@@ -137,6 +147,8 @@ func attachOptions(s SSHServer) sshcmd.AttachOptions {
 		AdditionalArgs:    s.Args,
 		AutoApprove:       s.AutoApprove,
 		SkipSettingsCheck: s.SkipSettingsCheck,
+		ServerVersion:     s.Version,
+		Reconnect:         s.Reconnect,
 	}
 }
 
@@ -144,6 +156,7 @@ func attachOptions(s SSHServer) sshcmd.AttachOptions {
 func newSSHCommand(tunnel SSHTunnel) *cobra.Command {
 	var (
 		file           string
+		runID          int64
 		overrides      []string
 		timeLimit      time.Duration
 		startupTimeout time.Duration
@@ -153,7 +166,7 @@ func newSSHCommand(tunnel SSHTunnel) *cobra.Command {
 		autoApprove    bool
 	)
 	cmd := &cobra.Command{
-		Use:   "ssh -f FILE [-- SSH_ARGS...]",
+		Use:   "ssh (-f FILE | --run RUN_ID) [-- SSH_ARGS...]",
 		Short: "[Experimental] Start an interactive run and open an SSH session to it",
 		Long: fmt.Sprintf(`EXPERIMENTAL: air ssh is an experimental command. Its behavior, flags and config
 fields may change or be removed without notice, and it is available only in
@@ -173,6 +186,10 @@ again within that time keeps it. With --time-limit, the run's node stays up unti
 that limit, even after the ssh client exits. Arguments after -- are passed to the
 ssh client.
 
+To reconnect to a session whose run is still up, pass its run ID with --run. This
+starts no run, so --time-limit, --override and --releases-dir do not apply. The
+reconnect works from any machine logged in as the user who started the run.
+
 Examples:
   # Open a terminal on the session's node.
   databricks air ssh -f session.yaml
@@ -186,12 +203,16 @@ Examples:
   # Change a config field for this session only.
   databricks air ssh -f session.yaml --override compute.num_accelerators=8
 
+  # Reconnect to a session whose run is still up.
+  databricks air ssh --run RUN_ID
+
 A run that stays up ends at its time limit; cancel it sooner with:
   databricks air cancel RUN_ID`, int(sshcmd.DefaultShutdownDelay.Minutes())),
 		Hidden:  true,
 		GroupID: runGroupID,
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Path to the workload YAML config")
+	cmd.Flags().Int64Var(&runID, "run", 0, "Reconnect, instead of starting a session, to an air ssh run you started in this workspace that is still running, by its run ID")
 	cmd.Flags().StringArrayVar(&overrides, "override", nil, "Override a YAML field, e.g. compute.num_accelerators=8 (repeatable)")
 	cmd.Flags().DurationVar(&timeLimit, "time-limit", 0, "How long the session may run, e.g. 2h; the run stays up until then (default: set by the server, and the run ends once no client has been connected for a while)")
 	cmd.Flags().DurationVar(&startupTimeout, "startup-timeout", time.Hour, "How long to wait for compute and the SSH server to start")
@@ -200,9 +221,12 @@ A run that stays up ends at its time limit; cancel it sooner with:
 	cmd.Flags().StringVar(&releasesDir, "releases-dir", "", "Directory with locally built server binaries to upload, as for ssh connect")
 	_ = cmd.Flags().MarkHidden("releases-dir")
 	cmd.Flags().BoolVar(&autoApprove, "auto-approve", false, "Skip confirmation prompts, installing IDE extensions and applying IDE settings without asking")
-	_ = cmd.MarkFlagRequired("file")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		// Checked here rather than as a cobra flag group, whose message names neither use.
+		if cmd.Flags().Changed("file") == cmd.Flags().Changed("run") {
+			return errors.New("pass either -f FILE to start a session or --run RUN_ID to reconnect to one")
+		}
 		// As in ssh connect: the IDE's reconnects run outside any bundle, so auth must not come
 		// from one.
 		cmd.SetContext(root.SkipLoadBundle(cmd.Context()))
@@ -230,6 +254,21 @@ A run that stays up ends at its time limit; cancel it sooner with:
 		// Before the config check, which reaches the workspace: this one needs no answer from it.
 		if ide != "" && len(args) > 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, sshcmd.ErrArgsWithIDE)
+		}
+		if cmd.Flags().Changed("run") {
+			if err := checkReconnectFlags(cmd, runID, startupTimeout); err != nil {
+				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
+			}
+			// As for a first session: a Ctrl-C ends the attach, and the run is left up.
+			ctx, stopInterrupt := notifyInterrupt(ctx, syscall.SIGHUP, syscall.SIGTERM)
+			defer stopInterrupt()
+			return reconnectRun(ctx, cmdctx.WorkspaceClient(ctx), tunnel, runID, SSHServer{
+				Timeout:           startupTimeout,
+				IDE:               ide,
+				Args:              args,
+				AutoApprove:       autoApprove,
+				SkipSettingsCheck: skipSettings,
+			})
 		}
 		cfg, err := loadSSHRunConfig(ctx, file, overrides)
 		if err != nil {
@@ -396,10 +435,109 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		return err
 	}
 	// As with `ssh connect`, leaving cancels nothing: the run ends at its time limit or, with no
-	// --time-limit, when its server has had no client for the idle delay. Only worth saying while
-	// the run is still up.
+	// --time-limit, when its server has had no client for the idle delay.
+	reportRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
+	return err
+}
+
+// reportRunStillUp says how to stop a run that is still up, and how to reconnect to it, and
+// reports whether the run is up. As with `ssh connect`, the run outlives the session. Only worth
+// saying while it is up.
+// ide is the session's IDE, or empty for a terminal.
+func reportRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
 	if runStillUp(ctx, w, runID) {
-		cmdio.LogString(ctx, runStaysUpHint(server.TimeLimitSet)+" To stop it now: "+airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
+		printRunStillUp(ctx, w, runID, ide, timeLimitSet)
+	}
+}
+
+// printRunStillUp prints how to stop a run known to be up, and how to reconnect to it.
+func printRunStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64, ide string, timeLimitSet bool) {
+	id := strconv.FormatInt(runID, 10)
+	cmdio.LogString(ctx, runStaysUpHint(timeLimitSet)+" To stop it now: "+airCancelCommand(w.Config.Profile, id))
+	reconnect := "To reconnect: " + airRunCommand(w.Config.Profile, "ssh", "--run", id)
+	if ide != "" {
+		// The IDE reconnects through its own ProxyCommand; --run with no --ide opens a terminal.
+		reconnect = "To reconnect, open the IDE again. For a terminal: " + airRunCommand(w.Config.Profile, "ssh", "--run", id)
+	}
+	cmdio.LogString(ctx, reconnect)
+}
+
+// checkReconnectFlags rejects the flags that shape a new run, which --run starts none of, and an
+// ID that is no run. The startup timeout is checked as makeInteractive checks it for a new session.
+func checkReconnectFlags(cmd *cobra.Command, runID int64, startupTimeout time.Duration) error {
+	if runID <= 0 {
+		return fmt.Errorf("--run must be a positive run ID, got %d", runID)
+	}
+	if startupTimeout <= 0 {
+		return fmt.Errorf("--startup-timeout must be positive, got %s", startupTimeout)
+	}
+	for _, rejected := range []struct{ flag, reason string }{
+		{"time-limit", "the session's time limit was set when it started"},
+		{"override", "--override changes the config of a new run, and --run starts none"},
+		{"releases-dir", "--run uploads no binaries: the session's server already runs them"},
+	} {
+		if cmd.Flags().Changed(rejected.flag) {
+			return fmt.Errorf("--%s cannot be used with --run: %s", rejected.flag, rejected.reason)
+		}
+	}
+	return nil
+}
+
+// reconnectRun attaches to the session of run runID, which is still up, and starts no run. The
+// session's stored key pair is the one the server authorized, which this machine reads.
+func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, runID int64, server SSHServer) error {
+	session, version, timeLimitSet, err := reconnectTarget(ctx, w, runID)
+	if err != nil {
+		// An interrupted read named no session, so it cleans nothing up; the next refused --run,
+		// or a later launch's cleanup, does.
+		if ctx.Err() != nil {
+			cmdio.LogString(ctx, interruptedBeforeConnect)
+			return root.ErrAlreadyPrinted
+		}
+		// An ended run names its session: this machine's copy of the session's files serves
+		// nothing now, and the cleanup also deletes the session's scope.
+		if session != "" {
+			tunnel.DeleteLocal(ctx, session)
+			tunnel.CleanupEnded(ctx, w, server.Timeout)
+		}
+		return err
+	}
+	server.Session = session
+	server.Version = version
+	server.Reconnect = true
+	server.TimeLimitSet = timeLimitSet
+	server.Check = runAliveCheck(w, runID)
+	cmdio.LogString(ctx, fmt.Sprintf("Reconnecting to run %d...", runID))
+	if err := tunnel.Check(ctx, w, server); err != nil {
+		if ctx.Err() != nil {
+			cmdio.LogString(ctx, interruptedBeforeConnect)
+			return root.ErrAlreadyPrinted
+		}
+		return err
+	}
+	// Unlike a first session, a reconnect never cancels its run, whether it connected or not:
+	// another session, an IDE window or a terminal elsewhere, may still be using it.
+	err = tunnel.Connect(ctx, w, server)
+	// As in runSSHSession, an interrupt before anything connected is reported as such.
+	if err != nil && tunnel.NotConnected(err) && ctx.Err() != nil {
+		cmdio.LogString(ctx, interruptedBeforeConnect)
+		return root.ErrAlreadyPrinted
+	}
+	if sshcmd.IsCannotReconnect(err) {
+		err = fmt.Errorf("%w\nStop the session: %s\nThen start a new one, which gets a new key pair: %s", err,
+			airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)), airRunCommand(w.Config.Profile, "ssh", "-f", "FILE"))
+	}
+	up, over := runUpOrOver(ctx, w, runID)
+	// The hints are for a run a session reached and that is still up; a reconnect that never
+	// connected (no key pair in the session's scope, a refused check) ends with its error alone.
+	if up && (err == nil || !tunnel.NotConnected(err)) {
+		printRunStillUp(ctx, w, runID, server.IDE, server.TimeLimitSet)
+	}
+	// Once the run is over, this machine's copy of the session's key pair, known_hosts file and SSH
+	// config host serves nothing. A later cleanup here could miss them: whichever machine launches
+	// next deletes the session's scope, and the cleanup only removes files of a scope it finds.
+	if over {
+		tunnel.DeleteLocal(ctx, session)
 	}
 	return err
 }
@@ -429,6 +567,116 @@ func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
 	return tunnel.RecordRun(recordCtx, w, scope, runID)
+}
+
+// sessionOfOverRun returns the session name of an air ssh run that is over, or "" when it can't be
+// read or is no session this CLI starts.
+func sessionOfOverRun(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) string {
+	session, _, _, err := sshSessionOfRun(ctx, w, run)
+	if err != nil {
+		log.Debugf(ctx, "Not cleaning up after run %d: %v", run.RunId, err)
+		return ""
+	}
+	return session
+}
+
+// reconnectTarget checks that run runID can be reconnected to and returns its session, the CLI
+// version its server runs and whether it was started with --time-limit. Each refusal says what is wrong.
+func reconnectTarget(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (string, string, bool, error) {
+	run, err := fetchJobRun(ctx, w, runID)
+	if errors.Is(err, apierr.ErrNotFound) {
+		return "", "", false, fmt.Errorf("run %d does not exist", runID)
+	}
+	if err != nil {
+		return "", "", false, err
+	}
+	if !isAirRun(run) {
+		return "", "", false, fmt.Errorf("run %d is not an AI Runtime run", runID)
+	}
+	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
+	if err != nil {
+		return "", "", false, fmt.Errorf("failed to get current user: %w", err)
+	}
+	if !strings.EqualFold(run.CreatorUserName, me.UserName) {
+		return "", "", false, fmt.Errorf("run %d was started by %s, not by you", runID, run.CreatorUserName)
+	}
+	// An ended run is refused, but its session is still named, so the caller can remove what is
+	// left of it.
+	if err := runEndedError(run); err != nil {
+		return sessionOfOverRun(ctx, w, run), "", false, fmt.Errorf("cannot reconnect: %w", err)
+	}
+	// A terminating run is on its way out: its server stops with it, so it is refused as ended.
+	if runTerminating(run) {
+		// Its session isn't named: a terminating run's server still serves clients until it ends,
+		// such as an IDE window on this machine, whose files must stay until then. A --run after it
+		// ended, or a later launch's cleanup while the scope still exists, removes them.
+		return "", "", false, fmt.Errorf("cannot reconnect: run %d is terminating", runID)
+	}
+	// A run that is still starting has a first session waiting on it, which cancels the run if it
+	// doesn't connect. Joining it from here could see that session take the run away. This narrows
+	// that window but doesn't close it: a RUNNING run's server can still be starting.
+	if run.State == nil {
+		return "", "", false, fmt.Errorf("cannot reconnect: the state of run %d is unknown", runID)
+	}
+	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning {
+		return "", "", false, fmt.Errorf("cannot reconnect: run %d is %s, not running yet; connect from the session that started it, or stop the run: %s",
+			runID, run.State.LifeCycleState, airCancelCommand(w.Config.Profile, strconv.FormatInt(runID, 10)))
+	}
+	return sshSessionOfRun(ctx, w, run)
+}
+
+// sshSessionOfRun returns the session name and CLI version the run's launcher starts its server
+// with, and whether the run was started with --time-limit. They are the run's staged env vars, next to its command.sh. A run without them is not an
+// air ssh session.
+func sshSessionOfRun(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, string, bool, error) {
+	notSSH := fmt.Errorf("run %d is not an air ssh session", run.RunId)
+	task := aiRuntimeTaskOf(run)
+	if task == nil || len(task.Deployments) == 0 || task.Deployments[0].CommandPath == "" {
+		return "", "", false, notSSH
+	}
+	fc, err := filer.NewWorkspaceFilesClient(w, path.Dir(task.Deployments[0].CommandPath))
+	if err != nil {
+		return "", "", false, err
+	}
+	reader, err := fc.Read(ctx, envVarsName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", "", false, notSSH
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("failed to read the env vars of run %d: %w", run.RunId, err)
+	}
+	defer reader.Close()
+	var entries []envVarEntry
+	if err := json.NewDecoder(reader).Decode(&entries); err != nil {
+		return "", "", false, fmt.Errorf("failed to read the env vars of run %d: %w", run.RunId, err)
+	}
+	env := map[string]string{}
+	for _, e := range entries {
+		env[e.Name] = e.Value
+	}
+	session, version := env[sshSessionIDEnvVar], env[sshCLIVersionEnvVar]
+	if session == "" || version == "" {
+		return "", "", false, notSSH
+	}
+	if err := checkSSHRunEnv(run.RunId, session, version); err != nil {
+		return "", "", false, err
+	}
+	// The first session sends the idle delay only without --time-limit.
+	_, idles := env[sshShutdownDelayEnvVar]
+	return session, version, !idles, nil
+}
+
+// checkSSHRunEnv refuses a session name that this CLI does not start, and a CLI version that is
+// not a semver string. Both become path elements of the local key folder and the workspace folder,
+// so anything else could reach outside them.
+func checkSSHRunEnv(runID int64, session, version string) error {
+	if !validSSHSessionName(session) {
+		return fmt.Errorf("run %d names an invalid session %q in its env vars: it must be %s followed by %d lowercase hex digits", runID, session, sshSessionPrefix, 2*sshSessionRandomBytes)
+	}
+	if !semver.IsValid("v" + version) {
+		return fmt.Errorf("run %d names an invalid CLI version %q in its env vars", runID, version)
+	}
+	return nil
 }
 
 // prepareSSHServer readies what the server needs before its run starts: the checks first, so a
@@ -496,18 +744,34 @@ func makeInteractive(cfg *runConfig, session, version string, timeLimit, startup
 	return nil
 }
 
+// sshSessionPrefix and sshSessionRandomBytes shape a session name, which newSSHSessionName
+// generates and validSSHSessionName checks against. The prefix also marks what CleanupEnded may
+// delete.
+const (
+	sshSessionPrefix      = "air-ssh-"
+	sshSessionRandomBytes = 8
+)
+
 // newSSHSessionName returns a fresh connection name. It must never repeat: the client accepts
 // the first server it finds under the name, so a reused name could reach an earlier session.
 func newSSHSessionName() (string, error) {
-	b := make([]byte, 8)
+	b := make([]byte, sshSessionRandomBytes)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
 	return sshSessionPrefix + hex.EncodeToString(b), nil
 }
 
-// sshSessionPrefix starts every air ssh session name, and marks what CleanupEnded may delete.
-const sshSessionPrefix = "air-ssh-"
+// validSSHSessionName reports whether name has the shape newSSHSessionName returns. Lowercase is
+// required: re-encoding the decoded digits must give the same text.
+func validSSHSessionName(name string) bool {
+	digits, ok := strings.CutPrefix(name, sshSessionPrefix)
+	if !ok {
+		return false
+	}
+	b, err := hex.DecodeString(digits)
+	return err == nil && len(b) == sshSessionRandomBytes && hex.EncodeToString(b) == digits
+}
 
 // runAliveCheck reports an error once the run has ended, so the client stops waiting for a
 // server that will never start.
@@ -529,12 +793,34 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 
 // runStillUp reports whether the run is known to be still running. It reads the run on its own
 // bounded context, since a session ended by Ctrl-C leaves ctx canceled, and a failed read
-// counts as not known.
+// counts as not known. A terminating run is not still up.
 func runStillUp(ctx context.Context, w *databricks.WorkspaceClient, runID int64) bool {
+	up, _ := runUpOrOver(ctx, w, runID)
+	return up
+}
+
+// runUpOrOver reads the run once and reports whether it is known to be up, and whether it is known
+// to be over: gone or ended. A terminating run is neither: its server still serves clients until
+// it ends. A failed read is neither. It reads on its own bounded context, since a session ended by
+// Ctrl-C leaves ctx canceled.
+func runUpOrOver(ctx context.Context, w *databricks.WorkspaceClient, runID int64) (up, over bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
 	defer cancel()
 	run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
-	return err == nil && runEndedError(run) == nil
+	if errors.Is(err, apierr.ErrNotFound) {
+		return false, true
+	}
+	if err != nil {
+		return false, false
+	}
+	over = runEndedError(run) != nil
+	return !over && !runTerminating(run), over
+}
+
+// runTerminating reports whether the run is shutting down. It is not yet terminal, so
+// runEndedError does not report it.
+func runTerminating(run *jobs.Run) bool {
+	return run.State != nil && run.State.LifeCycleState == jobs.RunLifeCycleStateTerminating
 }
 
 // runKnownEnded is runEnded on its own bounded context, like runStillUp, for use after a Ctrl-C.
