@@ -12,7 +12,8 @@ import (
 )
 
 // The Marketplace provider and exchange APIs. An exchange's link to a listing doesn't check
-// the listing ID that it names, and the listing's name stays empty.
+// the listing ID that it names, and the listing's name stays empty. The error codes and
+// messages follow the Marketplace service, but no cloud run checks them.
 
 // marketplaceAnalyticsDashboardTemplateVersion is the version of the template that a new
 // provider analytics dashboard is created from, which is also the latest version.
@@ -561,15 +562,9 @@ func (s *FakeWorkspace) MarketplaceExchangesForListing(req Request) Response {
 func (s *FakeWorkspace) MarketplaceListingsForExchange(req Request) Response {
 	defer s.LockUnlock()()
 
-	exchangeID := req.URL.Query().Get("exchange_id")
-	page, nextPageToken, errResponse := marketplacePage(req, s.MarketplaceExchangeListings, func(link marketplace.ExchangeListing) bool {
-		return link.ExchangeId == exchangeID
-	})
+	page, nextPageToken, errResponse := pageByOffset(req, s.exchangeListings(req.URL.Query().Get("exchange_id")), "page_size")
 	if errResponse != nil {
 		return *errResponse
-	}
-	for i := range page {
-		page[i] = s.withExchangeName(page[i])
 	}
 	return Response{Body: marketplace.ListListingsForExchangeResponse{ExchangeListings: page, NextPageToken: nextPageToken}}
 }
