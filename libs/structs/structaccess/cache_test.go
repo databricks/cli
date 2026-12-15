@@ -1,0 +1,193 @@
+package structaccess
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/structs/structpath"
+	"github.com/databricks/cli/libs/structs/structtag"
+	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type cacheEmbeddedLeaf struct {
+	Leaf            string   `json:"leaf,omitempty"`
+	Shared          string   `json:"shared"`
+	ForceSendFields []string `json:"-"`
+}
+
+type cacheEmbeddedMiddle struct {
+	cacheEmbeddedLeaf
+	Middle string `json:"middle"`
+}
+
+type cacheTagged struct {
+	*cacheEmbeddedMiddle
+	Shared        string   `json:"shared,omitempty"`
+	Plain         string   `json:"plain"`
+	Omit          int      `json:"omit,omitempty"`
+	Skipped       string   `json:"-"`
+	Readonly      string   `json:"readonly" bundle:"readonly"`
+	Internal      string   `json:"internal" bundle:"internal"`
+	NoTag         string   // not addressable by key
+	EmbeddedSlice []string `json:"embedded_slice"`
+}
+
+// keysOf returns every JSON name and Go name in t and the structs it embeds, plus a key no
+// field has, so a lookup is checked for hits and misses alike.
+func keysOf(t reflect.Type) []string {
+	keys := []string{"missing"}
+	for sf := range t.Fields() {
+		keys = append(keys, sf.Name)
+		if name, _, _ := strings.Cut(sf.Tag.Get("json"), ","); name != "" {
+			keys = append(keys, name)
+		}
+		ft := sf.Type
+		if ft.Kind() == reflect.Pointer {
+			ft = ft.Elem()
+		}
+		if sf.Anonymous && ft.Kind() == reflect.Struct {
+			keys = append(keys, keysOf(ft)...)
+		}
+	}
+	return keys
+}
+
+// structTypesOf returns t and every struct type it embeds.
+func structTypesOf(t reflect.Type) []reflect.Type {
+	types := []reflect.Type{t}
+	for sf := range t.Fields() {
+		ft := sf.Type
+		if ft.Kind() == reflect.Pointer {
+			ft = ft.Elem()
+		}
+		if sf.Anonymous && ft.Kind() == reflect.Struct {
+			types = append(types, structTypesOf(ft)...)
+		}
+	}
+	return types
+}
+
+func clearLookupCaches() {
+	structFieldsCache.Clear()
+	forceSendFieldsIndexCache.Clear()
+}
+
+// uncachedStructField is the lookup findFieldInStruct did before the cache: a scan of t's
+// fields for the first one key addresses.
+func uncachedStructField(t reflect.Type, key string) (reflect.StructField, bool) {
+	for sf := range t.Fields() {
+		if sf.PkgPath != "" || sf.Anonymous || IsSkippedField(sf) || sf.Name == EmbeddedSliceFieldName {
+			continue
+		}
+		name := structtag.JSONTag(sf.Tag.Get("json")).Name()
+		if name != "" && name == key {
+			btag := structtag.BundleTag(sf.Tag.Get("bundle"))
+			if btag.Internal() || btag.ReadOnly() {
+				continue
+			}
+			return sf, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+func TestCachedLookupsMatchUncached(t *testing.T) {
+	clearLookupCaches()
+	roots := []reflect.Type{
+		reflect.TypeFor[cacheTagged](),
+		reflect.TypeFor[outerWithFSF](),
+		reflect.TypeFor[jobs.Task](),
+		reflect.TypeFor[resources.Job](),
+	}
+	for _, root := range roots {
+		for _, typ := range structTypesOf(root) {
+			keys := keysOf(typ)
+			zero := reflect.New(typ).Elem()
+			// Twice: the first pass fills the cache, the second reads it.
+			for pass := range 2 {
+				for _, key := range keys {
+					wantField, wantFound := uncachedStructField(typ, key)
+					_, gotField, gotFound := findFieldInStruct(zero, key)
+					require.Equal(t, wantFound, gotFound, "pass %d: %s.%q", pass, typ, key)
+					require.Equal(t, wantField, gotField, "pass %d: %s.%q", pass, typ, key)
+				}
+				require.Equal(t, lookupForceSendFieldsIndex(typ), cachedForceSendFieldsIndex(typ), "pass %d: %s", pass, typ)
+			}
+		}
+	}
+}
+
+func TestGetSameWithColdAndWarmCache(t *testing.T) {
+	obj := cacheTagged{
+		cacheEmbeddedMiddle: &cacheEmbeddedMiddle{
+			Leaf: "", Shared: "deep", ForceSendFields: []string{"Leaf"},
+			Middle: "m",
+		},
+		Shared:   "shallow",
+		Plain:    "p",
+		Readonly: "r",
+		Internal: "i",
+	}
+	paths := []string{
+		"leaf", "shared", "middle", "plain", "omit", "-", "readonly", "internal",
+		"NoTag", "embedded_slice", "missing",
+	}
+	for _, path := range paths {
+		clearLookupCaches()
+		coldValue, coldErr := GetByString(obj, path)
+		// Fill the cache with every other lookup first, so the warm call reads cached entries.
+		for _, other := range paths {
+			_, _ = GetByString(obj, other)
+		}
+		warmValue, warmErr := GetByString(obj, path)
+		assert.Equal(t, coldValue, warmValue, "path %q", path)
+		assert.Equal(t, fmt.Sprint(coldErr), fmt.Sprint(warmErr), "path %q", path)
+	}
+}
+
+func TestGetConcurrent(t *testing.T) {
+	clearLookupCaches()
+	job := largeJob(50)
+	path := structpath.MustParsePath("tasks[task_key='task_0049'].notebook_task.notebook_path")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 20 {
+				got, err := Get(job, path)
+				assert.NoError(t, err)
+				assert.Equal(t, "/Shared/notebook_0049", got)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func largeJob(tasks int) *jobs.JobSettings {
+	job := &jobs.JobSettings{Name: "large"}
+	for i := range tasks {
+		job.Tasks = append(job.Tasks, jobs.Task{
+			TaskKey:       fmt.Sprintf("task_%04d", i),
+			NotebookTask:  &jobs.NotebookTask{NotebookPath: fmt.Sprintf("/Shared/notebook_%04d", i)},
+			JobClusterKey: "main_cluster",
+		})
+	}
+	return job
+}
+
+// BenchmarkGetKeyValue1000Tasks reads a field of the last of 1000 tasks by task_key, the
+// lookup a plan does for each field of each task of a large job.
+func BenchmarkGetKeyValue1000Tasks(b *testing.B) {
+	job := largeJob(1000)
+	path := structpath.MustParsePath("tasks[task_key='task_0999'].notebook_task.notebook_path")
+	for b.Loop() {
+		if _, err := Get(job, path); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

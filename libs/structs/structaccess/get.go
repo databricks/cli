@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"sync"
 
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
@@ -231,9 +232,32 @@ func accessKeyValue(v reflect.Value, key, value string, path *structpath.PathNod
 // findFieldInStruct searches for a field by JSON key in a single struct (no embedding).
 // Returns: fieldValue, structField, found
 func findFieldInStruct(v reflect.Value, key string) (reflect.Value, reflect.StructField, bool) {
-	t := v.Type()
-	for i := range t.NumField() {
-		sf := t.Field(i)
+	field, found := structFieldsByKey(v.Type())[key]
+	if !found {
+		return reflect.Value{}, reflect.StructField{}, false
+	}
+	return v.Field(field.Index[0]), field, true
+}
+
+// structFieldsCache memoizes collectStructFields per struct type. A key-value selector such as
+// tasks[task_key='x'] looks up the selector field in every element it scans, so without the
+// cache a plan of a job with N tasks parses the tags of every task field O(N^2) times. Keyed
+// by type only, so its size is bounded by the schema and not by the keys callers look up.
+var structFieldsCache sync.Map // reflect.Type -> map[string]reflect.StructField
+
+func structFieldsByKey(t reflect.Type) map[string]reflect.StructField {
+	if fields, ok := structFieldsCache.Load(t); ok {
+		return fields.(map[string]reflect.StructField)
+	}
+	fields, _ := structFieldsCache.LoadOrStore(t, collectStructFields(t))
+	return fields.(map[string]reflect.StructField)
+}
+
+// collectStructFields returns the fields declared directly in t that a JSON key addresses,
+// by key. When two fields have the same key, the first one wins.
+func collectStructFields(t reflect.Type) map[string]reflect.StructField {
+	fields := map[string]reflect.StructField{}
+	for sf := range t.Fields() {
 		if sf.PkgPath != "" { // unexported
 			continue
 		}
@@ -250,16 +274,19 @@ func findFieldInStruct(v reflect.Value, key string) (reflect.Value, reflect.Stru
 		if sf.Name == EmbeddedSliceFieldName {
 			continue // EmbeddedSlice fields are not accessible by name
 		}
-		if name != "" && name == key {
-			// Skip fields marked as internal or readonly via bundle tag
-			btag := structtag.BundleTag(sf.Tag.Get("bundle"))
-			if btag.Internal() || btag.ReadOnly() {
-				continue
-			}
-			return v.Field(i), sf, true
+		if name == "" {
+			continue
+		}
+		// Skip fields marked as internal or readonly via bundle tag
+		btag := structtag.BundleTag(sf.Tag.Get("bundle"))
+		if btag.Internal() || btag.ReadOnly() {
+			continue
+		}
+		if _, ok := fields[name]; !ok {
+			fields[name] = sf
 		}
 	}
-	return reflect.Value{}, reflect.StructField{}, false
+	return fields
 }
 
 // findStructFieldByKey searches exported fields of struct v for a field matching key.
@@ -327,13 +354,36 @@ func forceSendFields(owner reflect.Value) reflect.Value {
 	if !owner.IsValid() || owner.Kind() != reflect.Struct {
 		return reflect.Value{}
 	}
-	for i := range owner.Type().NumField() {
-		field := owner.Type().Field(i)
+	index := cachedForceSendFieldsIndex(owner.Type())
+	if index < 0 {
+		return reflect.Value{}
+	}
+	return owner.Field(index)
+}
+
+// forceSendFieldsIndexCache memoizes lookupForceSendFieldsIndex per struct type, for the same
+// reason as structFieldCache: every field access checks its owner's ForceSendFields.
+var forceSendFieldsIndexCache sync.Map // reflect.Type -> int
+
+func cachedForceSendFieldsIndex(t reflect.Type) int {
+	if index, ok := forceSendFieldsIndexCache.Load(t); ok {
+		return index.(int)
+	}
+	index := lookupForceSendFieldsIndex(t)
+	forceSendFieldsIndexCache.Store(t, index)
+	return index
+}
+
+// lookupForceSendFieldsIndex returns the index of the ForceSendFields field t declares
+// itself, or -1 when it declares none.
+func lookupForceSendFieldsIndex(t reflect.Type) int {
+	for i := range t.NumField() {
+		field := t.Field(i)
 		if field.Name == "ForceSendFields" && !field.Anonymous {
-			return owner.Field(i)
+			return i
 		}
 	}
-	return reflect.Value{}
+	return -1
 }
 
 // forceSendFieldsContains reports whether a struct forces the named field to be sent.
