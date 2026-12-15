@@ -2128,6 +2128,7 @@ resources:
         "zero_ops_agent_id":
           "description": |-
             Agent ID. If omitted, the service assigns one. Changing it recreates the agent and permanently deletes its insights.
+            Development mode does not prefix this ID. To deploy separate agents to the same workspace, omit the ID or use a different ID for each target.
 run_as:
   "description": |-
     The identity to use when running Declarative Automation Bundles resources.
