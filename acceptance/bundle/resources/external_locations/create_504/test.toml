@@ -1,0 +1,5 @@
+# The parent test disables request recording; this one asserts on the requests.
+RecordRequests = true
+Env.DATABRICKS_BUNDLE_RETRY_INTERVAL_MS = "100"
+# The faults are injected, so the retry warning is deterministic.
+SuppressLines.warn_retry = ""

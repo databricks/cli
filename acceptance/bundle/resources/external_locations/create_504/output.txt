@@ -1,0 +1,21 @@
+
+=== The create request times out but the location was created, and the first lookup misses it: the repeated create fails with EXTERNAL_LOCATION_ALREADY_EXISTS, and deploy uses the location
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.external_locations.location1: retrying after 504 Gateway Timeout from POST /api/2.1/unity-catalog/external-locations
+Created external_locations.location1
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py --get //unity-catalog/external-locations
+POST /api/2.1/unity-catalog/external-locations
+GET /api/2.1/unity-catalog/external-locations/myloc
+POST /api/2.1/unity-catalog/external-locations
+GET /api/2.1/unity-catalog/external-locations/myloc
+
+=== The location is tracked, so the next plan is empty
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

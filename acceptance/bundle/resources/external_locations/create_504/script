@@ -1,0 +1,16 @@
+cleanup() {
+    $CLI bundle destroy --auto-approve &> LOG.destroy
+
+    # Consume the destroy's requests so none are left recorded.
+    print_requests.py //unity-catalog &> LOG.destroy_requests
+}
+trap cleanup EXIT
+
+title "The create request times out but the location was created, and the first lookup misses it: the repeated create fails with EXTERNAL_LOCATION_ALREADY_EXISTS, and deploy uses the location"
+fault.py --after-handler "POST /api/2.1/unity-catalog/external-locations" 504 0 1 DEADLINE_EXCEEDED
+fault.py "GET /api/2.1/unity-catalog/external-locations/myloc" 404 0 1 EXTERNAL_LOCATION_DOES_NOT_EXIST
+trace $CLI bundle deploy
+trace print_requests.py --get //unity-catalog/external-locations | jq -r '.method + " " + .path'
+
+title "The location is tracked, so the next plan is empty"
+trace $CLI bundle plan

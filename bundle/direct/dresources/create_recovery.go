@@ -203,13 +203,16 @@ func (e *recoveryError) Unwrap() error { return e.err }
 // and Lakebase branches answer with 409 ALREADY_EXISTS; serving endpoints, Unity Catalog volumes and
 // registered models with 400 RESOURCE_ALREADY_EXISTS; database catalogs and Unity Catalog catalogs
 // with 400 CATALOG_ALREADY_EXISTS; Unity Catalog schemas with 400 SCHEMA_ALREADY_EXISTS (observed
-// on AWS, 2026-11).
+// on AWS, 2026-11); Unity Catalog external locations with 400 EXTERNAL_LOCATION_ALREADY_EXISTS
+// (from UC's server code, not observed).
 func isAlreadyExists(err error) bool {
 	if errors.Is(err, apierr.ErrAlreadyExists) || errors.Is(err, apierr.ErrResourceAlreadyExists) {
 		return true
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	return ok && (apiErr.ErrorCode == "CATALOG_ALREADY_EXISTS" || apiErr.ErrorCode == "SCHEMA_ALREADY_EXISTS")
+	return ok && (apiErr.ErrorCode == "CATALOG_ALREADY_EXISTS" ||
+		apiErr.ErrorCode == "SCHEMA_ALREADY_EXISTS" ||
+		apiErr.ErrorCode == "EXTERNAL_LOCATION_ALREADY_EXISTS")
 }
 
 // createdByCurrentUser is createRecovery.createdByCaller for resources whose read response names
