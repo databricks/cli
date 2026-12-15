@@ -100,7 +100,7 @@ type ModularFieldJSON struct {
 	Target string
 
 	// Pointer reports that the Go field is a pointer, and GoType is its Go type, a scalar
-	// type or a qualified enum type.
+	// type, a qualified enum type or sdk-go's qualified timestamp type.
 	Pointer bool
 	GoType  string
 }
@@ -111,8 +111,8 @@ type ModularFlagJSON struct {
 
 	Name string
 
-	// Kind is "ptr", "value", "enum" or "int-ptr", as FlagKind, and ArgType is the FlagSet
-	// method of a value flag.
+	// Kind is "ptr", "value", "enum", "int-ptr" or "timestamp", as FlagKind, and ArgType
+	// is the FlagSet method of a value flag.
 	Kind    string
 	ArgType string
 
@@ -146,19 +146,21 @@ type ModularPromptJSON struct {
 	Request string
 	Name    string
 
-	// NameValue and IDValue read the name and the id of an item named item.
-	NameValue ModularStringJSON
-	IDValue   ModularStringJSON
+	// NameValue and IDValue read the name and the id of an item named item, and IDType
+	// is the id's Go type, "string" or "int64".
+	NameValue ModularValueJSON
+	IDValue   ModularValueJSON
+	IDType    string
 }
 
-// ModularStringJSON reads a string field of a message as a *string.
-type ModularStringJSON struct {
+// ModularValueJSON reads a scalar field of a message as a pointer, such as a *string.
+type ModularValueJSON struct {
 	// Nils are the pointer messages on the way to the field, outermost first, such as
 	// "item.Settings". The value is nil when one of them is, since a response can leave
 	// a message out.
 	Nils []string
 
-	// Value is the field's *string value, such as "item.Settings.Name".
+	// Value is the pointer to the field, such as "item.Settings.Name".
 	Value string
 }
 
@@ -259,6 +261,9 @@ func newModularJSON(
 			flag.Kind = "enum"
 		case FlagIntPtr:
 			flag.Kind = "int-ptr"
+		case FlagTimestamp:
+			flag.Kind = "timestamp"
+			flag.GoType = imports.qualify(f.GoType)
 		}
 		mod.Flags = append(mod.Flags, flag)
 	}
@@ -276,8 +281,9 @@ func newModularJSON(
 			ModularListJSON: *listJSON(pr.Method, pr.List, imports),
 			Request:         imports.qualify(pr.Method.Request),
 			Name:            pr.Name.GoPath(),
-			NameValue:       readString("item", pr.Name),
-			IDValue:         readString("item", pr.ID),
+			NameValue:       readValue("item", pr.Name),
+			IDValue:         readValue("item", pr.ID),
+			IDType:          goType(pr.ID[len(pr.ID)-1]),
 		}
 	}
 	if w := plan.Wait; w != nil {
@@ -374,22 +380,22 @@ var flagMethods = map[string]string{
 	"float64": "Float64Var",
 }
 
-// readString returns how to read the string field at the end of path from the message
+// readValue returns how to read the scalar field at the end of path from the message
 // named v.
-func readString(v string, path FieldPath) ModularStringJSON {
-	var r ModularStringJSON
+func readValue(v string, path FieldPath) ModularValueJSON {
+	var r ModularValueJSON
 	for _, f := range path[:len(path)-1] {
 		v += "." + f.Go
 		if f.Pointer {
 			r.Nils = append(r.Nils, v)
 		}
 	}
-	r.Value = stringPointer(v, path[len(path)-1])
+	r.Value = valuePointer(v, path[len(path)-1])
 	return r
 }
 
-// stringPointer returns the *string value of string field f of the message named v.
-func stringPointer(v string, f *sdkgo.Field) string {
+// valuePointer returns the pointer to scalar field f of the message named v.
+func valuePointer(v string, f *sdkgo.Field) string {
 	if f.Pointer {
 		return v + "." + f.Go
 	}

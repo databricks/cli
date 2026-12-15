@@ -438,23 +438,83 @@ func TestPlanReadsANestedPromptField(t *testing.T) {
 	assert.Equal(t, "Id", plan.Prompt.ID.GoPath())
 }
 
-// widgetField returns the field name of sdk-go's message widgets/v1.<message>.
-func widgetField(p *modularPlanner, message, name string) *sdkgo.Field {
-	return p.climod.Schemas["widgets/v1."+message].Fields[name]
+// widgetField returns the field of sdk-go's widget that has the JSON name name.
+func widgetField(p *modularPlanner, name string) *sdkgo.Field {
+	return p.climod.Schemas["widgets/v1.Widget"].Fields[name]
 }
 
-func TestPlanNeedsStringPromptFields(t *testing.T) {
+// settingsField returns the field that has the JSON name of the settings message
+// that nestWidgetName adds.
+func settingsField(p *modularPlanner, name string) *sdkgo.Field {
+	return p.climod.Schemas["widgets/v1.WidgetSettings"].Fields[name]
+}
+
+// int64WidgetID makes sdk-go hold the id of its widget in an int64, as a job holds its
+// job_id.
+func int64WidgetID(p *modularPlanner) {
+	id := widgetField(p, "id")
+	id.Type = sdkgo.JSONTypeInteger
+	id.Int64 = true
+}
+
+func TestPlanTakesAnInt64PromptID(t *testing.T) {
+	p := testPlanner()
+	int64WidgetID(p)
+	get := getWidget()
+	s := testService(listWidgets(), get)
+	nestWidgetName(p, s)
+
+	plan, reason := p.plan(s, get)
+	require.Empty(t, reason)
+	require.NotNil(t, plan.Prompt)
+	assert.Equal(t, "Settings.Name", plan.Prompt.Name.GoPath())
+	assert.Equal(t, FieldPath{widgetField(p, "id")}, plan.Prompt.ID)
+}
+
+func TestPlanNeedsPromptFieldsItCanRead(t *testing.T) {
 	testCases := []struct {
 		name   string
 		change func(*modularPlanner, *ServiceJSON)
 		want   string
 	}{
 		{
-			name: "an id that isn't a string",
+			name: "an int id",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				widgetField(p, "Widget", "id").Type = sdkgo.JSONTypeInteger
+				widgetField(p, "id").Type = sdkgo.JSONTypeInteger
 			},
-			want: "id field id in sdk-go's widgets/v1.Widget is int, not a string",
+			want: "id field id in sdk-go's widgets/v1.Widget is int, " +
+				"not a string or int64",
+		},
+		{
+			name: "an enum id",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				widgetField(p, "id").Enum = "widgets/v1.Kind"
+			},
+			want: "id field id in sdk-go's widgets/v1.Widget is an enum",
+		},
+		{
+			name: "an int64 id in a member of a oneof",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				int64WidgetID(p)
+				widgetField(p, "id").Go = "Ref.Id"
+				widgetField(p, "id").OneofVariant = "Widget_Ref_Id"
+			},
+			want: "id field id in sdk-go's widgets/v1.Widget is a member of a oneof",
+		},
+		{
+			name: "an id that sdk-go lacks",
+			change: func(_ *modularPlanner, s *ServiceJSON) {
+				s.List.NamedIDFields.IDPath = []string{"uid"}
+			},
+			want: "id field uid in sdk-go's widgets/v1.Widget doesn't exist",
+		},
+		{
+			name: "an int64 name",
+			change: func(p *modularPlanner, _ *ServiceJSON) {
+				widgetField(p, "name").Type = sdkgo.JSONTypeInteger
+				widgetField(p, "name").Int64 = true
+			},
+			want: "name field name in sdk-go's widgets/v1.Widget is int64, not a string",
 		},
 		{
 			name: "a name that sdk-go lacks",
@@ -466,7 +526,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 		{
 			name: "a name that is a list",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				f := widgetField(p, "Widget", "name")
+				f := widgetField(p, "name")
 				f.Type = sdkgo.JSONTypeArray
 				f.Items = sdkgo.JSONTypeString
 			},
@@ -475,7 +535,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 		{
 			name: "a name that is a member of a oneof",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				f := widgetField(p, "Widget", "name")
+				f := widgetField(p, "name")
 				f.Go = "Label.Name"
 				f.OneofVariant = "Widget_Label_Name"
 			},
@@ -484,7 +544,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 		{
 			name: "a name that is a map",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				f := widgetField(p, "Widget", "name")
+				f := widgetField(p, "name")
 				f.Type = sdkgo.JSONTypeMap
 				f.Items = sdkgo.JSONTypeString
 			},
@@ -493,14 +553,14 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 		{
 			name: "a name that is an enum",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				widgetField(p, "Widget", "name").Enum = "widgets/v1.Kind"
+				widgetField(p, "name").Enum = "widgets/v1.Kind"
 			},
 			want: "name field name in sdk-go's widgets/v1.Widget is an enum",
 		},
 		{
 			name: "a name that is a Struct",
 			change: func(p *modularPlanner, _ *ServiceJSON) {
-				widgetField(p, "Widget", "name").Type = sdkgo.JSONTypeObject
+				widgetField(p, "name").Type = sdkgo.JSONTypeObject
 			},
 			want: "name field name in sdk-go's widgets/v1.Widget is a Struct",
 		},
@@ -534,7 +594,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a name in a list of messages",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				f := widgetField(p, "Widget", "settings")
+				f := widgetField(p, "settings")
 				f.Type = sdkgo.JSONTypeArray
 				f.Items = sdkgo.JSONTypeObject
 			},
@@ -545,7 +605,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a nested name that is a list",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				f := widgetField(p, "WidgetSettings", "name")
+				f := settingsField(p, "name")
 				f.Type = sdkgo.JSONTypeArray
 				f.Items = sdkgo.JSONTypeString
 			},
@@ -556,7 +616,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a name in a member of a oneof",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				f := widgetField(p, "Widget", "settings")
+				f := widgetField(p, "settings")
 				f.Go = "Config.Settings"
 				f.OneofVariant = "Widget_Config_Settings"
 			},
@@ -567,7 +627,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a name in a map",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				f := widgetField(p, "Widget", "settings")
+				f := widgetField(p, "settings")
 				f.Type = sdkgo.JSONTypeMap
 				f.Items = sdkgo.JSONTypeObject
 			},
@@ -578,7 +638,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a name in a Struct",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				widgetField(p, "Widget", "settings").Ref = ""
+				widgetField(p, "settings").Ref = ""
 			},
 			want: "name path settings.name stops at settings in sdk-go's " +
 				"widgets/v1.Widget, which is a Struct",
@@ -587,7 +647,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a nested name that is a member of a oneof",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				f := widgetField(p, "WidgetSettings", "name")
+				f := settingsField(p, "name")
 				f.Go = "Label.Name"
 				f.OneofVariant = "WidgetSettings_Label_Name"
 			},
@@ -598,7 +658,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a nested name that isn't a string",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				widgetField(p, "WidgetSettings", "name").Type = sdkgo.JSONTypeInteger
+				settingsField(p, "name").Type = sdkgo.JSONTypeInteger
 			},
 			want: "name path settings.name stops at name in sdk-go's " +
 				"widgets/v1.WidgetSettings, which is int, not a string",
@@ -607,7 +667,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a nested name that is a map",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				f := widgetField(p, "WidgetSettings", "name")
+				f := settingsField(p, "name")
 				f.Type = sdkgo.JSONTypeMap
 				f.Items = sdkgo.JSONTypeString
 			},
@@ -618,7 +678,7 @@ func TestPlanNeedsStringPromptFields(t *testing.T) {
 			name: "a nested name that is an enum",
 			change: func(p *modularPlanner, s *ServiceJSON) {
 				nestWidgetName(p, s)
-				widgetField(p, "WidgetSettings", "name").Enum = "widgets/v1.Kind"
+				settingsField(p, "name").Enum = "widgets/v1.Kind"
 			},
 			want: "name path settings.name stops at name in sdk-go's " +
 				"widgets/v1.WidgetSettings, which is an enum",
@@ -751,6 +811,13 @@ func TestPlanReasons(t *testing.T) {
 				m.Path = "/api/2.0/gadgets/{id}"
 			},
 			classic: "no sdk-go method for POST /api/2.0/gadgets/{}",
+		},
+		{
+			name: "an unexported sdk-go method",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Methods["widgets/v1.CreateWidget"].Method = "createWidget"
+			},
+			classic: "sdk-go's method createWidget is unexported",
 		},
 		{
 			name:    "a wait that sdk-go's method doesn't have",
@@ -1002,8 +1069,7 @@ func TestCoverageLines(t *testing.T) {
 	s.Methods = append(s.Methods, missing)
 	got := coverage([]*ServiceJSON{s}, testPlanner())
 	assert.Equal(t, []string{
-		"widgets create: classic-only: flag --expire-time is a timestamp, " +
-			"which the modular path doesn't parse yet",
+		"widgets create: modular",
 		"widgets delete: classic-only: no sdk-go method for DELETE /api/2.0/widgets/{}",
 		"widgets list: modular",
 	}, got)
@@ -1041,8 +1107,7 @@ func TestPlanNeedsAModularOverrideHook(t *testing.T) {
 	assert.Empty(t, reason)
 }
 
-// createWidgetWithoutTimestamp is createWidget without its timestamp flag, which keeps
-// a command classic-only.
+// createWidgetWithoutTimestamp is createWidget without its timestamp field.
 func createWidgetWithoutTimestamp() *MethodJSON {
 	m := createWidget()
 	m.AllFields = slices.DeleteFunc(m.AllFields, func(f *FieldJSON) bool {
@@ -1051,21 +1116,100 @@ func createWidgetWithoutTimestamp() *MethodJSON {
 	return m
 }
 
+func TestPlanParsesATimestampFlag(t *testing.T) {
+	plan, reason := testPlanner().plan(testService(), createWidget())
+	require.Empty(t, reason)
+	i := slices.IndexFunc(plan.Flags, func(f FlagPlan) bool { return f.Name == "expire-time" })
+	require.GreaterOrEqual(t, i, 0)
+	flag := plan.Flags[i]
+	assert.Equal(t, FlagTimestamp, flag.Kind)
+	assert.Equal(t, sdkGoTime, flag.GoType)
+	assert.Equal(t, "ExpireTime", flag.Climod.Go)
+}
+
 func TestPlanLeavesAWellKnownInputClassicOnly(t *testing.T) {
-	_, reason := testPlanner().plan(testService(), createWidget())
-	assert.Equal(t, classicOnly(
-		"flag --expire-time is a timestamp, which the modular path doesn't parse yet"), reason)
-
-	m := createWidget()
-	expireTime := fieldNamed(m, "expire_time")
-	expireTime.Required = true
-	m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, expireTime)
-	_, reason = testPlanner().plan(testService(), m)
-	assert.Equal(t, classicOnly("positional argument expire_time: request field "+
-		"expire_time is a timestamp, which the modular path doesn't parse yet"), reason)
-
-	_, reason = testPlanner().plan(testService(), createWidgetWithoutTimestamp())
-	assert.Empty(t, reason)
+	testCases := []struct {
+		name    string
+		change  func(*modularPlanner, *MethodJSON)
+		classic classicOnly
+	}{
+		{
+			name: "a timestamp in a positional argument",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				expireTime := fieldNamed(m, "expire_time")
+				expireTime.Required = true
+				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, expireTime)
+			},
+			classic: "positional argument expire_time: request field expire_time " +
+				"is a timestamp, which the modular path doesn't parse yet",
+		},
+		{
+			name: "a timestamp flag on a command without positional arguments",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				m.RequiredPositionalArguments = nil
+				m.HasRequiredPositionalArguments = false
+			},
+			classic: "flag --expire-time is a timestamp, " +
+				"which a command without positional arguments drops",
+		},
+		{
+			name: "a duration flag",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "expire_time").Entity = &EntityJSON{IsDuration: true}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].Type = sdkgo.JSONTypeDuration
+			},
+			classic: "flag --expire-time is a duration, which the modular path doesn't parse yet",
+		},
+		{
+			name: "a field mask flag",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "expire_time").Entity = &EntityJSON{IsFieldMask: true}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].Type = sdkgo.JSONTypeFieldMask
+			},
+			classic: "flag --expire-time is a field_mask, " +
+				"which the modular path doesn't parse yet",
+		},
+		{
+			name: "a timestamp flag that sdk-go holds as a string",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].Type = sdkgo.JSONTypeString
+			},
+			classic: "request field expire_time has type timestamp in the classic SDK " +
+				"and string in sdk-go",
+		},
+		{
+			name: "a timestamp flag on a member of a oneof",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["expire_time"].OneofVariant = "CreateWidgetRequest_Expiry_ExpireTime"
+			},
+			classic: "flag --expire-time sets a member of a oneof",
+		},
+		{
+			// The classic SDK sends the flag's text as given, and sdk-go would send the
+			// instant that it parses from the text in its own form.
+			name: "a string flag that sdk-go holds as a timestamp",
+			change: func(_ *modularPlanner, m *MethodJSON) {
+				fieldNamed(m, "expire_time").Entity = &EntityJSON{IsString: true}
+			},
+			classic: "request field expire_time is a string in the classic SDK, " +
+				"which sends the text as given, and a timestamp in sdk-go, " +
+				"which sends it in UTC with 0, 3, 6 or 9 fractional digits",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := testPlanner()
+			m := createWidget()
+			tc.change(p, m)
+			plan, reason := p.plan(testService(), m)
+			assert.Nil(t, plan)
+			assert.Equal(t, tc.classic, reason)
+		})
+	}
 }
 
 func TestPlanChecksThePromptsListMethod(t *testing.T) {

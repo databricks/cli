@@ -184,9 +184,13 @@ type FieldPlan struct {
 	// Climod is the field in climod's schema of the message that holds it.
 	Climod *sdkgo.Field
 
-	// GoType is the field's Go type, a scalar type or the climod key of an enum.
+	// GoType is the field's Go type, a scalar type or the climod key of an enum, or
+	// sdkGoTime for a timestamp.
 	GoType string
 }
+
+// sdkGoTime is sdk-go's timestamp type, core/types.Time, as a climod key.
+const sdkGoTime = "core/types.Time"
 
 // FlagKind is how a flag sets its field.
 type FlagKind int
@@ -204,6 +208,10 @@ const (
 	// FlagIntPtr sets an int64 pointer field that cli_v1 holds in an int through
 	// flags.IntPtrVar.
 	FlagIntPtr
+
+	// FlagTimestamp is a string flag that the command parses into a timestamp field, as
+	// the legacy command parses it.
+	FlagTimestamp
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -245,7 +253,8 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Name and ID are the string fields of an item that the prompt shows and returns.
+	// Name is the string field of an item that the prompt shows, and ID the string or
+	// int64 field whose text it returns.
 	Name FieldPath
 	ID   FieldPath
 }
@@ -372,6 +381,11 @@ func (p *modularPlanner) join(m *MethodJSON) (*climodMethod, classicOnly) {
 	if cm == nil {
 		return nil, classicOnlyf("no sdk-go method for %s", key)
 	}
+	// The modular constructor calls the method from the command's package, outside
+	// sdk-go's.
+	if !token.IsExported(cm.Method) {
+		return nil, classicOnlyf("sdk-go's method %s is unexported", cm.Method)
+	}
 	return cm, ""
 }
 
@@ -468,7 +482,7 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		flag, reason := p.planFlag(fp, f)
+		flag, reason := p.planFlag(fp, f, m.HasRequiredPositionalArguments)
 		if reason != "" {
 			return nil, reason
 		}
@@ -646,8 +660,11 @@ func (p *modularPlanner) waitStates(f *sdkgo.Field, states []*EnumEntryJSON) cla
 	return ""
 }
 
-// planFlag returns how flag f sets its field fp.
-func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicOnly) {
+// planFlag returns how flag f sets its field fp. hasPosArgs reports whether the command
+// has required positional arguments.
+func (p *modularPlanner) planFlag(
+	fp FieldPlan, f FieldFlag, hasPosArgs bool,
+) (FlagPlan, classicOnly) {
 	flag := FlagPlan{FieldPlan: fp, Name: f.Name, Hidden: f.Hidden, Usage: f.Usage}
 	e := fp.Field.Entity
 	mf := fp.Climod
@@ -659,8 +676,22 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if reason := wellKnownMismatch(fp); reason != "" {
 			return flag, reason
 		}
-		return flag, classicOnlyf(
-			"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
+		if !e.IsTimestamp {
+			return flag, classicOnlyf(
+				"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
+		}
+		// The legacy constructor parses such a flag only after the positional
+		// arguments, so a command without them drops it. Such a command stays
+		// classic-only rather than having the modular constructor drop it too.
+		if !hasPosArgs {
+			return flag, classicOnlyf("flag --%s is a timestamp, which a command "+
+				"without positional arguments drops", f.Name)
+		}
+		// The classic SDK's protojson and sdk-go's types.Time send a timestamp in the
+		// same text: UTC, with 0, 3, 6 or 9 fractional digits. sdk-go refuses a few
+		// texts that protojson takes, which libs/sdkgo/KNOWN_DIFFERENCES.md lists.
+		flag.Kind = FlagTimestamp
+		flag.GoType = sdkGoTime
 	case len(e.Enum) > 0:
 		if reason := p.planEnum(&flag.FieldPlan); reason != "" {
 			return flag, reason
@@ -710,6 +741,11 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	sdkGo := goType(fp.Climod)
+	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeTimestamp {
+		return classicOnlyf("request field %s is a string in the classic SDK, "+
+			"which sends the text as given, and a timestamp in sdk-go, "+
+			"which sends it in UTC with 0, 3, 6 or 9 fractional digits", fp.Field.Name)
+	}
 	if classic == "float64" && sdkGo == "float32" {
 		// sdk-go's float32 rounds some values that the classic float64 keeps, such as
 		// 0.30000001 to 0.3, and refuses others, such as 1e39.
@@ -736,9 +772,10 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
-// wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
-// or a field mask. sdk-go's types for them are core/types.Time, Duration and
-// FieldMask[T], which the modular commands don't parse from a string yet.
+// wellKnownUnparsed ends the reason of a command whose input is a duration, a field mask,
+// or a timestamp in a positional argument. sdk-go's types for them are core/types.Time,
+// Duration and FieldMask[T], which the modular commands parse from a string only for a
+// timestamp flag.
 const wellKnownUnparsed = "which the modular path doesn't parse yet"
 
 // planEnum sets fp's Go type to its sdk-go enum, when the sdk-go field holds an enum
@@ -854,27 +891,31 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
 	fields := s.List.NamedIDFields
-	name, stop := p.stringPath(list.Item, fields.NamePath)
+	name, stop := p.promptPath(list.Item, fields.NamePath, "string")
 	if stop != "" {
 		return nil, classicOnlyf("the %s prompt's name %s", mapName, stop)
 	}
-	id, stop := p.stringPath(list.Item, fields.IDPath)
+	// sdkgo.NameToIDMap writes an int64 id as cmdio.Select writes the int64 of a classic
+	// map.
+	id, stop := p.promptPath(list.Item, fields.IDPath, "string", "int64")
 	if stop != "" {
 		return nil, classicOnlyf("the %s prompt's id %s", mapName, stop)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
-// stringPath returns the fields that the JSON names of path name from a message of
-// schema down. Unless each but the last is a message field and the last a string field,
-// it returns nil and a reason that names the step it stops at and why, and the path
-// when it has more than one step. The path isn't empty, since CommandsBlock.Resolve
-// refuses a named_id_map with an empty name or id path.
-func (p *modularPlanner) stringPath(schema string, path []string) (FieldPath, string) {
+// promptPath returns the fields that the JSON names of path name from a message of
+// schema down. Unless each but the last is a message field and the last has one of the
+// Go types leafTypes, it returns nil and a reason that names the step it stops at and
+// why, and the path when it has more than one step. The path isn't empty, since
+// CommandsBlock.Resolve refuses a named_id_map with an empty name or id path.
+func (p *modularPlanner) promptPath(
+	schema string, path []string, leafTypes ...string,
+) (FieldPath, string) {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
-		if why := promptStepProblem(f, i == len(path)-1); why != "" {
+		if why := promptStepProblem(f, i == len(path)-1, leafTypes); why != "" {
 			step := fmt.Sprintf("%s in sdk-go's %s", name, schema)
 			if len(path) == 1 {
 				return nil, "field " + step + " " + why
@@ -888,9 +929,13 @@ func (p *modularPlanner) stringPath(schema string, path []string) (FieldPath, st
 	return fields, ""
 }
 
-// promptStepProblem returns why field f can't be a step of a prompt's path, its last
-// step when last, such as "is a list", or "".
-func promptStepProblem(f *sdkgo.Field, last bool) string {
+// promptStepProblem returns why field f can't be a step of a prompt's path, such as
+// "is a list", or "". The last step has to have one of the Go types leafTypes.
+func promptStepProblem(f *sdkgo.Field, last bool, leafTypes []string) string {
+	want := "a message"
+	if last {
+		want = "a " + strings.Join(leafTypes, " or ")
+	}
 	switch {
 	case f == nil:
 		return "doesn't exist"
@@ -906,14 +951,14 @@ func promptStepProblem(f *sdkgo.Field, last bool) string {
 		return "is an enum"
 	case f.Type == sdkgo.JSONTypeObject && f.Ref == "":
 		return "is a Struct"
-	case last && f.Type == sdkgo.JSONTypeObject:
-		return "is a message, not a string"
-	case last && f.Type != sdkgo.JSONTypeString:
-		return "is " + describe(f) + ", not a string"
-	case !last && f.Type != sdkgo.JSONTypeObject:
-		return "is " + describe(f) + ", not a message"
+	case last && slices.Contains(leafTypes, goType(f)):
+		return ""
+	case !last && f.Type == sdkgo.JSONTypeObject:
+		return ""
+	case f.Type == sdkgo.JSONTypeObject:
+		return "is a message, not " + want
 	}
-	return ""
+	return "is " + describe(f) + ", not " + want
 }
 
 // commandGroup returns the command of service s as typed after "databricks", such as
