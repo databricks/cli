@@ -329,10 +329,6 @@ short list if there are several.
    a later round. The review body doesn't repeat inline comments; use it
    for cross-cutting asks (missing tests, a design question that spans
    files).
-   A point that only a review body makes has no thread, so it cannot be an
-   open thread. Do not repeat it inline. Name it in one body line when it
-   still holds at TARGET, is not a nit, and the description does not
-   already answer it.
 5. If the PR already has review threads, yours or another reviewer's, read
    them now. Drop a comment that repeats a point already raised there or
    that the author already answered (verification evidence often lives in a
@@ -348,7 +344,11 @@ short list if there are several.
    holds at TARGET and nobody has answered it. A reply with a reason the
    maintainers accepted answers it, and so does a commit that fixes it, with
    or without a reply. Bot threads count like any other, and any open
-   thread that is a nit is dropped, not repeated.
+   thread that is a nit is dropped, not repeated. A point that only an
+   earlier review's body makes has no thread, so it cannot be an open
+   thread. Do not repeat it inline. Name it in one body line when it still
+   holds at TARGET, is not a nit, and the description does not already
+   answer it.
 
 ## 5. Output
 
