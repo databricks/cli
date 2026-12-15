@@ -36,6 +36,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	}
 
 	volume.VolumeId = nextUUID()
+	volume.MetastoreId = TestMetastore.MetastoreId
 
 	if volume.StorageLocation != "" {
 		// Strip trailing slash to mimic UC API normalization behavior.
