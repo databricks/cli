@@ -2,15 +2,21 @@ package internal
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,7 +38,59 @@ func configureDMSLitebox(t *testing.T, server *testserver.Server) {
 		return
 	}
 	dmsURL := liteboxURL(t, settings.URL)
+	client := newLiteboxClient(t, settings)
+	t.Cleanup(client.CloseIdleConnections)
+	handler := func(r testserver.Request) any {
+		caseHome := liteboxCaseHome(r.Token)
+		if err := ensureLiteboxCase(r.Context, client, dmsURL, caseHome); err != nil {
+			return liteboxFailure(err)
+		}
+		target := *dmsURL
+		target.Path, target.RawPath, target.RawQuery = r.URL.Path, r.URL.RawPath, r.URL.RawQuery
+		if path := toLiteboxCase(r.URL.Path, caseHome); path != r.URL.Path {
+			target.Path, target.RawPath = path, ""
+		}
+		query, changed := r.URL.Query(), false
+		for _, values := range query {
+			for i, value := range values {
+				values[i] = toLiteboxCase(value, caseHome)
+				changed = changed || values[i] != value
+			}
+		}
+		if changed {
+			target.RawQuery = query.Encode()
+		}
+		body := r.Body
+		if !deletesLiteboxHome(r) {
+			body = []byte(toLiteboxCase(string(r.Body), caseHome))
+		}
+		req, err := http.NewRequestWithContext(r.Context, r.Method, target.String(), bytes.NewReader(body))
+		if err != nil {
+			return liteboxFailure(err)
+		}
+		req.Header = r.Headers.Clone()
+		req.Header.Del("Authorization")
+		req.Header.Del("Accept-Encoding")
+		req.Header.Del("Content-Length")
+		setLiteboxIdentity(req)
+		resp, err := client.Do(req)
+		if err != nil {
+			return liteboxFailure(err)
+		}
+		defer resp.Body.Close()
+		body, err = io.ReadAll(resp.Body)
+		if err != nil {
+			return liteboxFailure(err)
+		}
+		resp.Header.Del("Content-Length")
+		body = bytes.ReplaceAll(body, []byte(caseHome), []byte(liteboxHome))
+		return testserver.Response{StatusCode: resp.StatusCode, Headers: resp.Header, Body: body}
+	}
+	routeLitebox(server, handler)
+}
 
+func newLiteboxClient(t *testing.T, settings *dmsLiteboxSettings) *http.Client {
+	t.Helper()
 	cert, err := tls.LoadX509KeyPair(settings.Cert, settings.Key)
 	require.NoError(t, err, "load Litebox client certificate and key")
 	pem, err := os.ReadFile(settings.CA)
@@ -49,41 +107,157 @@ func configureDMSLitebox(t *testing.T, server *testserver.Server) {
 		},
 		ForceAttemptHTTP2: true,
 	}
-	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{
+	return &http.Client{
 		Transport: transport,
 		Timeout:   30 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	handler := func(r testserver.Request) any {
-		target := *dmsURL
-		target.Path, target.RawPath, target.RawQuery = r.URL.Path, r.URL.RawPath, r.URL.RawQuery
-		req, err := http.NewRequestWithContext(r.Context, r.Method, target.String(), bytes.NewReader(r.Body))
-		if err != nil {
-			return liteboxFailure(err)
-		}
-		req.Header = r.Headers.Clone()
-		req.Header.Del("Authorization")
-		req.Header.Del("Accept-Encoding")
-		// Fixed test identity; this adapter only connects to a local LITE fixture.
-		req.Header.Set("X-Databricks-Org-Id", "456")
-		req.Header.Set("X-Databricks-Workspace-Id", "456")
-		req.Header.Set("X-Databricks-User-Id", testserver.TestUser.Id)
-		req.Header.Set("X-Databricks-User-Name", testserver.TestUser.UserName)
-		resp, err := client.Do(req)
-		if err != nil {
-			return liteboxFailure(err)
-		}
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			return liteboxFailure(err)
-		}
-		return testserver.Response{StatusCode: resp.StatusCode, Headers: resp.Header, Body: body}
+}
+
+// Fixed test identity; this adapter only connects to a local LITE fixture.
+func setLiteboxIdentity(req *http.Request) {
+	req.Header.Set("X-Databricks-Org-Id", "456")
+	req.Header.Set("X-Databricks-Workspace-Id", "456")
+	req.Header.Set("X-Databricks-User-Id", testserver.TestUser.Id)
+	req.Header.Set("X-Databricks-User-Name", testserver.TestUser.UserName)
+}
+
+// Litebox keeps one workspace tree for every test case, and all cases share one
+// identity, so cases must never share mutable Litebox state: each case works
+// inside its own folder under the user's home, keyed by its per-test token. The
+// adapter maps the home to that folder on the way in and back on the way out, so
+// outputs don't change. Paths outside the home, such as /Shared or a service
+// principal's home, are not isolated, and neither are workspace-wide reads such
+// as listing all deployments. A Litebox user per case would also isolate
+// cases, but home folders can't be deleted, and the state they leave behind slows
+// every later request.
+var liteboxHome = "/Users/" + testserver.TestUser.UserName
+
+// liteboxCaseHomes holds each case folder that Litebox may have, with true once
+// its creation is confirmed. A folder whose mkdirs response was lost is still
+// cleaned up.
+var liteboxCaseHomes sync.Map
+
+// liteboxCaseHome keys the folder like the testserver keys its workspaces, so a
+// test's user and guest identities share it.
+func liteboxCaseHome(token string) string {
+	sum := sha256.Sum256([]byte(testserver.WorkspaceKeyForToken(token)))
+	return liteboxHome + "/.cli-cases/" + hex.EncodeToString(sum[:])
+}
+
+// ensureLiteboxCase creates the case folder before the case's first request,
+// since the case reads it as its existing home.
+func ensureLiteboxCase(ctx context.Context, client *http.Client, base *url.URL, caseHome string) error {
+	if created, _ := liteboxCaseHomes.Load(caseHome); created == true {
+		return nil
 	}
-	routeLitebox(server, handler)
+	liteboxCaseHomes.LoadOrStore(caseHome, false)
+	status, body, err := postLitebox(ctx, client, base, "/api/2.0/workspace/mkdirs", map[string]any{"path": caseHome})
+	if err != nil {
+		return err
+	}
+	if status < 200 || status >= 300 {
+		return fmt.Errorf("create Litebox test case folder: %d: %s", status, body)
+	}
+	liteboxCaseHomes.Store(caseHome, true)
+	return nil
+}
+
+func postLitebox(ctx context.Context, client *http.Client, base *url.URL, path string, input any) (int, []byte, error) {
+	data, err := json.Marshal(input)
+	if err != nil {
+		return 0, nil, err
+	}
+	target := *base
+	target.Path = path
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), bytes.NewReader(data))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	setLiteboxIdentity(req)
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, body, err
+}
+
+// toLiteboxCase replaces liteboxHome with caseHome in each path that starts with
+// it, optionally after "/Workspace", and continues with "/" or ends. Paths such
+// as "/Users/tester@databricks.com.other" or "/Shared/Users/tester@databricks.com"
+// stay as they are.
+func toLiteboxCase(s, caseHome string) string {
+	var out strings.Builder
+	for {
+		i := strings.Index(s, liteboxHome)
+		if i < 0 {
+			out.WriteString(s)
+			return out.String()
+		}
+		end := i + len(liteboxHome)
+		out.WriteString(s[:i])
+		before := strings.TrimSuffix(s[:i], "/Workspace")
+		startsPath := before == "" || !isPathByte(before[len(before)-1])
+		endsHome := end == len(s) || s[end] == '/' || !isPathByte(s[end])
+		if startsPath && endsHome {
+			out.WriteString(caseHome)
+		} else {
+			out.WriteString(liteboxHome)
+		}
+		s = s[end:]
+	}
+}
+
+// isPathByte reports whether c can be part of a workspace path, as opposed to the
+// JSON or query syntax around one.
+func isPathByte(c byte) bool {
+	return c >= ' ' && strings.IndexByte(`"'&,=`, c) < 0
+}
+
+// deletesLiteboxHome reports whether r deletes the user's home itself, which
+// Litebox refuses. The case folder would allow it, so the request goes to Litebox
+// unmapped.
+func deletesLiteboxHome(r testserver.Request) bool {
+	if r.URL.Path != "/api/2.0/workspace/delete" {
+		return false
+	}
+	var input struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(r.Body, &input) != nil {
+		return false
+	}
+	return strings.TrimPrefix(path.Clean(input.Path), "/Workspace") == liteboxHome
+}
+
+// cleanupLiteboxCase deletes the test case's Litebox folder, if the case made
+// one, when the test ends, since every folder left behind slows later requests.
+func cleanupLiteboxCase(t *testing.T, token string) {
+	settings := loadDMSLiteboxSettings(t)
+	if settings == nil {
+		return
+	}
+	base := liteboxURL(t, settings.URL)
+	caseHome := liteboxCaseHome(token)
+	t.Cleanup(func() {
+		if _, ok := liteboxCaseHomes.LoadAndDelete(caseHome); !ok {
+			return
+		}
+		client := newLiteboxClient(t, settings)
+		defer client.CloseIdleConnections()
+		// t.Context() is canceled before cleanups run.
+		ctx := context.WithoutCancel(t.Context())
+		status, body, err := postLitebox(ctx, client, base, "/api/2.0/workspace/delete", map[string]any{"path": caseHome, "recursive": true})
+		require.NoError(t, err, "delete Litebox test case folder")
+		if status != http.StatusNotFound && (status < 200 || status >= 300) {
+			t.Errorf("delete Litebox test case folder: %d: %s", status, body)
+		}
+	})
 }
 
 func liteboxURL(t *testing.T, endpoint string) *url.URL {

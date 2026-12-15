@@ -186,6 +186,8 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 		return cfg, user, workspaceID, nil
 	}
 
+	cleanupLiteboxCase(t, token)
+
 	// Same topology as cloud, with the testserver as the upstream. Both servers see
 	// the same requests, so only the proxy records and logs.
 	if isTruePtr(config.Proxy) {

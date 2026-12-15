@@ -340,10 +340,10 @@ Response.Body = '<response body here>'
 	return s
 }
 
-// workspaceKeyForToken strips the identity prefix so a test's user, primary SP,
+// WorkspaceKeyForToken strips the identity prefix so a test's user, primary SP,
 // and guest tokens resolve to the same FakeWorkspace and share state. The uuid
 // suffix keeps distinct tests isolated.
-func workspaceKeyForToken(token string) string {
+func WorkspaceKeyForToken(token string) string {
 	for _, prefix := range []string{UserNameTokenPrefix, ServicePrincipalTokenPrefix, GuestServicePrincipalTokenPrefix} {
 		if s, ok := strings.CutPrefix(token, prefix); ok {
 			return s
@@ -357,7 +357,7 @@ func (s *Server) getWorkspaceForToken(token string) *FakeWorkspace {
 		return nil
 	}
 
-	key := workspaceKeyForToken(token)
+	key := WorkspaceKeyForToken(token)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
