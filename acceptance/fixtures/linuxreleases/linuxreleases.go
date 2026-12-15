@@ -1,7 +1,7 @@
-// Package releases provides Linux release archives of the CLI, which the cloud ssh tunnel
+// Package linuxreleases provides Linux release archives of the CLI, which the cloud ssh tunnel
 // tests install on a cluster. Locally, and for a released CLI (-useversion), there is
 // nothing to build.
-package releases
+package linuxreleases
 
 import (
 	"archive/zip"
