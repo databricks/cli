@@ -31,8 +31,11 @@ title "Updating other leaves creator_user_name the same; the pipeline's name cha
 update_file.py databricks.yml "description: first" "description: second"
 update_file.py databricks.yml "name: pipeline-first" "name: pipeline-second"
 trace actions
-# The output of a re-fired run comes in any order among the deploy lines; writes shows its run-now.
-deploy 2>&1 | grep -v '^Output from '
+deploy
+# What the redundant requests send: the description jobs.unchanged_ref already has, and the
+# job_parameters of the run that runs again.
+trace print_requests.py --keep --sort //jobs/reset | jq -c '.body.new_settings | select(.name == "unchanged-ref") | {name, description}'
+trace print_requests.py --keep //jobs/run-now | jq -c '.body.job_parameters'
 trace writes
 trace actions
 

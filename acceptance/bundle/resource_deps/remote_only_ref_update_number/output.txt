@@ -1,16 +1,61 @@
 
 === Initial deployment
+
+>>> [CLI] bundle deploy
 Bundle "remote-only-ref-update-number" path: /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
 Created jobs.number_ref
 Created jobs.other
 Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...
 
 === Updating other leaves created_time the same
 
->>> jq -c .plan["resources.jobs.number_ref"] | {action, timeout_seconds: .changes.timeout_seconds} plan.json
-{"action":"update","timeout_seconds":{"action":"update","old":[UNIX_TIME_MILLIS],"remote":[UNIX_TIME_MILLIS]}}
+>>> plan_filter.py resources.jobs.number_ref
+{
+  "depends_on": [
+    {
+      "node": "resources.jobs.other",
+      "label": "${resources.jobs.other.created_time}"
+    }
+  ],
+  "action": "update",
+  "new_state": {
+    "value": {
+      "deployment": {
+        "kind": "BUNDLE",
+        "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/state/metadata.json"
+      },
+      "edit_mode": "UI_LOCKED",
+      "format": "MULTI_TASK",
+      "max_concurrent_runs": 1,
+      "name": "number-ref",
+      "queue": {
+        "enabled": true
+      }
+    },
+    "vars": {
+      "timeout_seconds": "${resources.jobs.other.created_time}"
+    }
+  },
+  "changes": {
+    "email_notifications": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": {}
+    },
+    "timeout_seconds": {
+      "action": "update",
+      "old": [UNIX_TIME_MILLIS],
+      "remote": [UNIX_TIME_MILLIS]
+    },
+    "webhook_notifications": {
+      "action": "skip",
+      "reason": "empty",
+      "remote": {}
+    }
+  }
+}
 
 >>> [CLI] bundle deploy --plan plan.json
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update-number/default/files...

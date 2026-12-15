@@ -9,8 +9,6 @@ Created jobs.unchanged_ref
 Created pipelines.recreate_to_update
 Created schemas.referent
 Files: 2 uploaded, 0 deleted
-Output from job_runs.params_ref: id=[PARAMS_REF_ID]: Run URL: [DATABRICKS_URL]/jobs/[MY_JOB_ID]/runs/[PARAMS_REF_ID]?o=[WORKSPACE_ID]
-Output from job_runs.params_ref: id=[PARAMS_REF_ID]: SUCCESS
 Resources: 7 created, 0 changed, 0 deleted, 0 unchanged
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/remote-only-ref-update/default/files...
 
@@ -31,6 +29,12 @@ Updated jobs.other
 Updated jobs.unchanged_ref
 Files: 2 uploaded, 0 deleted
 Resources: 2 created, 2 changed, 2 deleted, 3 unchanged
+
+>>> print_requests.py --keep --sort //jobs/reset
+{"name":"unchanged-ref","description":"created by [USERNAME]"}
+
+>>> print_requests.py --keep //jobs/run-now
+{"p":"[USERNAME]"}
 
 >>> writes
 DELETE /api/2.0/pipelines/[UUID]
