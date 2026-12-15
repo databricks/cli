@@ -125,7 +125,7 @@ Apply the readiness gate to the result. For each row, cite the file and line.
   For both `*` and enumerated masks, verify the API accepts every path
   sent and the intended fields actually change: cite the API docs, server mask validation, or a
   cloud update. If `*` merges omitted fields, verify the adapter serializes the API's explicit
-  clearing values and the lifecycle test clears one then plans cleanly. A static list or accepted
+  clearing values and the cloud-enabled `basic` test clears one then plans cleanly. A static list or accepted
   mask is not proof of replacement or clearing. Preserve the existing
   [Postgres mask exception](../../../bundle/direct/dresources/README.md#update-mask) during
   maintenance. A new resource whose API rejects both `*` and unpopulated static entries needs
@@ -166,7 +166,7 @@ Table: `item | finding (file:line) | verdict: fine / ask upstream / redesign at 
 
 Check against `bundle/direct/dresources/README.md` and the `IResource` interface in `adapter.go`:
 one SDK call on the normal create/update/delete path; SDK errors without duplicate resource
-context; `recoverCreate` or `retrySafe(err)` on applicable failed creates, or a justified
+context; `recoverCreate`, `recoverStampedCreate` or `retrySafe(err)` on applicable failed creates, or a justified
 `createRecoveryOptOut` entry. These recovery helpers may read and retry; check
 `TestCreateRecoveryCoverage` rather than flagging them as extra calls or wrapped errors. No nil checks on
 arguments the framework guarantees; `DoCreate` and `DoUpdateWithID` return a nonempty id from the
@@ -212,8 +212,12 @@ Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/c
 
 ### P6. Tests and whether they ran
 
-- Canonical set present: `basic`, `lifecycle` with `Cloud = true`, `remote-delete`,
-  `deployment/bind/<singular>`, invariant template, PyDABs support dir when eligible.
+- Canonical set present: `basic` with `Cloud = true`, `remote-delete`,
+  `deployment/bind/<singular>`, invariant template, PyDABs support dir when eligible. A separate
+  cloud-only directory duplicating `basic` splits one behavior across two directories, which
+  `.agents/rules/testing.md` forbids.
+- The bind test plans and deploys after `bind`, destroys after `unbind`, and reads the object
+  afterwards to show it survived; summaries alone do not catch a wrong stored id or a stale entry.
 - Invariant template registered in `acceptance/bundle/invariant/test.toml`; migrate and
   auto-migrate exclusions added for new direct-only types. Those suites replay captured state
   for a closed Terraform migration set; they do not run an older engine.
@@ -237,7 +241,7 @@ Table: `behavior modeled | needed by the CLI? | evidence (CLI test; server ref/c
   special-cased (`run_as_test.go`, `apply_bundle_permissions_test.go`, `workspace_open_test.go`,
   `all_test.go`). Check whether a new type-specific harness branch can use the existing fixture
   or registration mechanism before requesting a special case be removed.
-- Cloud coverage: the `lifecycle` directory (or the directory that plays its role) has
+- Cloud coverage: the `basic` directory (or the directory that plays its role) has
   `Cloud = true` in its `out.test.toml`. Inspect actual Integration Tests logs at the reviewed
   head: selection is capped, and `CloudEnvs`/`CloudSlow` can skip selected tests. Confirm the
   resource test has a passing execution in the intended environment. A green aggregate check

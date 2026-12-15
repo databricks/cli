@@ -54,10 +54,9 @@ all use this directory layout.
 
 | Directory | Covers | Settings |
 |---|---|---|
-| `resources/<plural>/basic/` | `bundle summary` before and after deploy with id and URL, the create request body via `print_requests.py`, a redeploy that plans nothing, an in-place update when supported, a recreate-triggering change when one exists (plan it and deploy with `--auto-approve`), destroy with the delete request when supported. Document inapplicable operations. | Local only. `RecordRequests` is inherited from the parent `resources/test.toml`. |
-| `resources/<plural>/lifecycle/` | Create, supported update or recreate, plan clean, destroy/reset against a real workspace. Document inapplicable operations. Uses `$UNIQUE_NAME` in every name, creates its own prerequisites, cleans up in a trap. | `Cloud = true`, `RecordRequests = false`. This is the live run the resource README requires. |
+| `resources/<plural>/basic/` | `bundle summary` before and after deploy with id and URL, the create request body via `print_requests.py`, a redeploy that plans nothing, an in-place update when supported, a recreate-triggering change when one exists (plan it and deploy with `--auto-approve`), destroy with the delete request when supported. Document inapplicable operations. Uses `$UNIQUE_NAME` in every name, creates its own prerequisites, cleans up in a trap. | `Cloud = true`: the same directory runs locally and against a real workspace and must print the same output in both (`.agents/rules/testing.md`); `secrets/basic` is a precedent. `RecordRequests` is inherited from the parent `resources/test.toml`. This is the live run the resource README requires. Do not add a separate cloud-only `lifecycle` directory for the same behavior; some exemplars, such as `features`, predate that rule. |
 | `resources/<plural>/remote-delete/` | Delete the object out of band with the CLI's own command, then `bundle plan` must detect it is gone and plan a create. | Local only. |
-| `deployment/bind/<singular>/` | Create the object outside the bundle with the CLI's own create command, `bundle deployment bind` it, summary, `unbind`, summary. | Inherits `Cloud = true` from `deployment/test.toml` unless a leaf opts out. Decide how DMS recording/history affects output: `bind/feature_spec/test.toml` uses an `OUTPUT_MODE` matrix, paired exclusions and `EnvVaryOutput`. Older bind tests stub GET with a `[[Server]]` block; use the stateful fake when it models the route. |
+| `deployment/bind/<singular>/` | Create the object outside the bundle with the CLI's own create command, `bundle deployment bind` it, `bundle plan` (no recreate), `bundle deploy`, `unbind`, `bundle destroy`, then read the object with the CLI to show it still exists. Summaries alone miss a bind that stores the wrong id or state and an unbind that leaves the entry behind; `bind/volume` and `bind/schema` show the deploy, unbind, destroy and read steps but skip the plan, and some newer bind tests stop at summaries. | Inherits `Cloud = true` from `deployment/test.toml` unless a leaf opts out. Decide how DMS recording/history affects output: `bind/feature_spec/test.toml` uses an `OUTPUT_MODE` matrix, paired exclusions and `EnvVaryOutput`. Older bind tests stub GET with a `[[Server]]` block; use the stateful fake when it models the route. |
 | `invariant/configs/<singular>.yml.tmpl` | The generic no-drift, delete-idempotent and destroy-idempotent suites run your config. Add `-init.sh` and `-cleanup.sh` next to it if the resource needs a parent object the harness does not provide. | Register under `EnvMatrix.INPUT_CONFIG` in `invariant/test.toml`. Add commented exclusions for unsupported DMS/cloud legs. Write-only inputs stripped from saved plans also need a `READPLAN=1` exclusion in `invariant/no_drift/test.toml`, following `secret.yml.tmpl`, until reload can recover them. Exclude new direct-only types from `migrate` and `auto-migrate`: those replay captured Terraform-state fixtures for a closed migration set, not an old-engine deploy. |
 | `python/<plural>-support/` | The PyDABs model loads from YAML and from Python and a mutator runs. Six files; copy an applicable sibling directory. | `EnvMatrix.PYDAB_VERSION = ["current"]` for a brand-new type. Only for types PyDABs generates (no `launchStageOverrides` entry below public preview). |
 | `refschema/output/<plural>.txt` | Generated listing of the type's fields and which are state. | Run `./task generate-refschema`; commit it. A resource-scoped acceptance `-update` does not regenerate this listing. |
@@ -70,7 +69,7 @@ asserts on `remote_state` itself; commit static inputs instead of generating the
 
 Choose updates that exercise the resource's main payload. Changing only a description does not
 verify a nested definition's replacement, clearing, or drift repair. Where relevant, extend the
-lifecycle with a content edit, removal of an optional nested value, and a clean subsequent plan;
+`basic` test with a content edit, removal of an optional nested value, and a clean subsequent plan;
 use at least two elements when testing list ordering. Distinguish a server that reorders accepted
 input from one that rejects noncanonical input, using API docs or cloud evidence before asserting
 permanent drift. Test etag conflicts before planning, the warning/refusal/explicit-overwrite flow,
@@ -168,7 +167,7 @@ A test that does not appear in the first listing was not selected. Tests under `
 run locally; the cloud run is additional. On the PR, the Integration Tests logs report
 `Selected N changed tests (...)`, including a selection limit, followed by `PASS` and `SKIP`
 lines. `CloudEnvs`, `CloudSlow` and other effective settings can skip a selected test. Confirm
-your `lifecycle` test is in the `PASS` lines at the reviewed head and intended environment;
+your `basic` test is in the `PASS` lines at the reviewed head and intended environment;
 a green check alone is insufficient. If the evidence is inaccessible, report cloud execution
 as unverified and ask for the relevant log or a targeted run.
 
@@ -195,7 +194,7 @@ Regenerate `out.test.toml` files alone with
 ## 6. The cloud run
 
 A new type needs at least one test executed against a real workspace before the PR merges.
-`Cloud = true` on the `lifecycle` directory makes it eligible for the additional cloud run.
+`Cloud = true` on the `basic` directory makes it eligible for the additional cloud run.
 Verify selection and passing execution in the Integration Tests logs as described above, or
 run it directly. Keep the evidence linked in the review; the description need not repeat it.
 Use the named-test procedure in section 4 if PR selection does not include the intended test.
@@ -203,7 +202,7 @@ Use the named-test procedure in section 4 if PR selection does not include the i
 To run it before the PR opens, when you have access:
 
 ```bash
-deco env run -i -n aws-prod-ucws -- go test ./acceptance -run 'TestAccept/bundle/resources/^<plural>$/^lifecycle$' -v -count=1
+deco env run -i -n aws-prod-ucws -- go test ./acceptance -run 'TestAccept/bundle/resources/^<plural>$/^basic$' -v -count=1
 ```
 
 If the test cannot run on one cloud, narrow it with `CloudEnvs` in its `test.toml` and say why in a

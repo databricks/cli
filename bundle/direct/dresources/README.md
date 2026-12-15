@@ -174,11 +174,11 @@ Preserve the existing materialization-set exceptions described in [partial updat
  - Test first with go test ./bundle/direct/dresources
    - Populate every field in the fixture `prepareTestState` actually uses in all\_test.go: the value returned by `testDeps` when dependencies are needed, otherwise the `testConfig` entry. A dependency callback replaces `testConfig`; a CRUD pass with unset fields does not establish their round-trip behavior.
  - Implement acceptance tests in acceptance/bundle/resources/<resource>/<subtest>
-   - Canonical set: `basic`, `lifecycle` (with `Cloud = true`), `remote-delete`, plus one directory per plan behavior the resource adds. Copy the applicable exemplar's directories and adapt them to the resource.
+   - Canonical set: `basic` (with `Cloud = true`, so the same directory also runs against a real workspace), `remote-delete`, plus one directory per plan behavior the resource adds. Copy the applicable exemplar's directories and adapt them to the resource.
    - Make sure bundle deploy/plan/debug plan/summary/destroy are covered. Where the resource has a recreate-triggering field, deploy that change with `--auto-approve`, not only plan it.
  - Add an invariant test config in acceptance/bundle/invariant/configs/<resource>.yml.tmpl
    - See existing configs in that directory for the format.
    - Register the file under `EnvMatrix.INPUT_CONFIG` in acceptance/bundle/invariant/test.toml, add exclusions for legs it cannot run (`DMS=true` if the type is not in the deployment-history allowlist, cloud if prerequisites are missing), and exclude it in `invariant/migrate` and `invariant/auto-migrate`. `TestInvariantConfigsListed` enforces registration except for templates in `UnlistedInvariantConfigs`; do not add an exemption for a new type. Prove execution with the commands in the author skill's testing reference.
  - Add bind/unbind tests in acceptance/bundle/deployment/bind/<resource>/
    - These verify that binding an existing resource and then deploying/destroying works correctly.
- - For new resource types, run at least one test on a live cloud environment. Set `Cloud = true` on the lifecycle test, then verify a passing execution at the reviewed head in the Integration Tests logs or a targeted cloud run; selection limits and effective settings can skip a test despite a green aggregate check.
+ - For new resource types, run at least one test on a live cloud environment. Set `Cloud = true` on the `basic` test, then verify a passing execution at the reviewed head in the Integration Tests logs or a targeted cloud run; selection limits and effective settings can skip a test despite a green aggregate check.

@@ -47,11 +47,14 @@ description does not repeat them):
    If the SDK lacks the API, that is a separate SDK bump PR first; see `.agents/skills/bump-sdk`.
    Embed the message GET returns in the config type, so state and remote share one type and
    `RemapState` is not needed; server-only fields on it are covered by the generated output-only
-   rules. Two exceptions: the create request carries inputs the resource message lacks, or the
-   resource message marks a server-assigned field `REQUIRED` (it would become a required config
-   key). In both cases embed the create request, pin the resource type in `apitypes.yml` so the
-   generated rules still describe the read shape, and for the second case ASK for `OUTPUT_ONLY`
-   upstream.
+   rules. When the create request nests the resource under a body field and takes `parent` and
+   `<resource>_id` as path or query parameters (`json:"-"`, the AIP-133 shape), do not embed the
+   request: wrap those identity fields around the embedded resource or its spec, as
+   `bundle/config/resources/postgres_database.go` does (readiness check 2.1). Two exceptions
+   apply to a flat create request: it carries inputs the resource message lacks, or the resource
+   message marks a server-assigned field `REQUIRED` (it would become a required config key). In both cases
+   embed the create request, pin the resource type in `apitypes.yml` so the generated rules still
+   describe the read shape, and for the second case ASK for `OUTPUT_ONLY` upstream.
 2. **Identity.** Which field or fields the engine stores as the id, how `DoRead` gets from id to a
    Get request, and whether changing a client-settable identity field recreates
    (`provided_id_fields`) or renames (`updatable_id_fields`). A backend-only id returned by Create
@@ -131,7 +134,8 @@ Rules that review enforces on the adapter:
 - One SDK call on the normal create/update/delete path; return SDK errors without adding resource
   context, which the engine supplies. Failed creates use the README's recovery contract:
   `retrySafe(err)` for an idempotent create, `recoverCreate` for a unique client-chosen name with
-  a create-time lookup, or a justified `createRecoveryOptOut` entry when neither is possible.
+  a create-time lookup, `recoverStampedCreate` when the create request marks the object as this
+  deploy's (as jobs and pipelines do), or a justified `createRecoveryOptOut` entry when none fits.
   Recovery can perform extra reads and retries; do not replace it with an unconditional retry.
 - Asynchronous waits go in `WaitAfterCreate`, `WaitAfterUpdate`, `WaitAfterDelete`, so state is
   persisted before polling. When create-wait work changes what persisted state should claim,
@@ -198,20 +202,20 @@ without a `launchStageOverrides` entry the package is generated; with a `PRIVATE
 
 ## Phase 4: tests
 
-Follow `references/testing.md`. Add the canonical acceptance set (`basic`, `lifecycle` with
-`Cloud = true`, `remote-delete`, `deployment/bind/<singular>`, the invariant template and its matrix
+Follow `references/testing.md`. Add the canonical acceptance set (`basic` with `Cloud = true`,
+`remote-delete`, `deployment/bind/<singular>`, the invariant template and its matrix
 entry, the PyDABs support directory when eligible) and extend the completeness tests the wiring
 reference lists. Adapt the exemplar and fill any missing coverage; keep `title` lines to one line and
 let `print_requests.py`, `replace_ids.py` and `musterr` do the work.
 
 Then prove the tests ran, with the commands in testing reference section 4. `Cloud = true` on the
-`lifecycle` directory makes it eligible for a real workspace run: the PR's Integration Tests check
+`basic` directory makes it eligible for a real workspace run: the PR's Integration Tests check
 can select changed cloud tests once the PR is open. Section 6 says how to run it locally first
 when you have access and want a faster loop.
 
 Check: every applicable proof command lists the named test or resource-subtest PASS, not just a
 parent PASS or the absence of `[no tests to run]`; `./task test` passes
-locally; once the PR is open, its Integration Tests logs show your cloud lifecycle test passing
+locally; once the PR is open, its Integration Tests logs show your cloud `basic` test passing
 at the reviewed head. A green aggregate check alone does not prove it was selected or ran.
 
 ## Phase 5: bundle-wide decisions

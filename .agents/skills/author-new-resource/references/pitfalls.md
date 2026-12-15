@@ -105,7 +105,7 @@ specific error contract; arbitrary plain text can map to the wrong typed error.
 under `EnvMatrix.INPUT_CONFIG`, exclude the legs it cannot run, and prove it ran.
 
 **Many directories, one behavior each.** More than five directories under `resources/<plural>/`
-usually means backend refusal cases got their own tests. The canonical set is `basic`, `lifecycle`,
+usually means backend refusal cases got their own tests. The canonical set is `basic` (with `Cloud = true`),
 `remote-delete`, plus one directory per plan behavior the resource adds (an immutable field, a
 dependency). Check that each covers a distinct CLI behavior; fold cases already covered elsewhere.
 

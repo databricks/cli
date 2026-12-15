@@ -213,7 +213,7 @@ are evidence for an ASK, not a substitute for the annotation. After generation, 
   annotation and no recreate rule, which would also fire on the allowed transition. **NOTE** when
   the API documents the condition; **ASK** for documentation when the only evidence is a server
   validator. Either way, a later change fails at deploy with the server's error; test the allowed
-  transition in the `lifecycle` test.
+  transition in the cloud-enabled `basic` test.
 - The API has a "cannot be changed" rule nobody has written down: **ASK**, and test it against a
   live workspace before relying on it.
 
@@ -254,7 +254,7 @@ SDK request as well as GET and the subsequent plan.
 - `*` is accepted but merges omitted fields: **NOTE** only when clearing is supported and the
   adapter sends the API's clearing values explicitly, using the SDK's supported force-send or
   null mechanism where needed. `secret.go` force-sends Comment so an empty string clears it.
-  Clear an optional value in the `lifecycle` test and require a clean subsequent plan. If the
+  Clear an optional value in the cloud-enabled `basic` test and require a clean subsequent plan. If the
   SDK or backend cannot represent clearing an otherwise mutable field: **ASK** for supported
   clearing semantics; mask acceptance alone does not pass this check.
 - A documented static field list: **NOTE** if every path is accepted with the actual request body,
@@ -274,7 +274,7 @@ SDK request as well as GET and the subsequent plan.
 - A full-body PATCH or PUT with no mask: **NOTE** if the server treats absent fields as cleared (that
   is full replacement). If absent fields keep their old value, removing a field from config can
   never clear it: **ASK** for a mask or for documented clearing semantics, and test clearing in the
-  `lifecycle` test.
+  cloud-enabled `basic` test.
 - No Update at all: **NOTE**. Do not write `DoUpdate`; declare every settable field immutable so the
   planner recreates. A test in the repo checks this.
 - Update exists but can change only a subset of what Create accepts, with no annotation telling
@@ -330,7 +330,7 @@ without manual steps. Say which in a comment on `DoDelete`.
 keeps the resource readable for a while (GET still returns it, perhaps in a trashed or deleting
 state): **ASK** for a documented completion contract; implement `IsGone` on the terminal state and
 `WaitAfterDelete` as the repo's existing resources do, and cover delete-then-recreate in the
-`lifecycle` test.
+cloud-enabled `basic` test.
 
 `IsGone` marks an object as already deleted during delete planning and confirms it is gone after
 a failed `DoDelete`. `WaitAfterDelete` performs deletion waits. Normal planning still needs
@@ -347,15 +347,16 @@ visibility delay covered by `WaitAfterCreate`.
 
 **Verdicts.** Immediate: **NOTE**. Documented lag: **ASK**, and make `WaitAfterCreate` handle the
 expected missing reads until the resource is readable. A 404 during that wait is not itself a STOP.
-Not documented either way: **ASK** the service to state it, and let the `lifecycle` test's
+Not documented either way: **ASK** the service to state it, and let the cloud-enabled `basic` test's
 create-then-plan prove it against a real workspace. A 404 at that check after a successful wait
 (or after successful create when no wait is needed) is a **STOP**. This check does not establish
 safe recovery if the wait is interrupted after state was saved.
 
 Check failed-create recovery separately. An idempotent Create can use `retrySafe`; `recoverCreate`
 needs a unique bundle-chosen name, GET by that name, and a create timestamp to distinguish the new
-object from an unrelated existing one (creator verification is optional). If the API cannot
-provide these, ask upstream and record a justified `createRecoveryOptOut` entry rather than
+object from an unrelated existing one (creator verification is optional). `recoverStampedCreate`
+replaces the timestamp check when the create request marks the object as this deploy's; the
+README's recovery section gives its conditions. If the API cannot provide these, ask upstream and record a justified `createRecoveryOptOut` entry rather than
 retrying an ambiguous non-idempotent create. `create_recovery.go` defines the helper's contract.
 
 ### 2.10 Launch stage
