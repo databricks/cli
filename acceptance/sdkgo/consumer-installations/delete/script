@@ -1,0 +1,12 @@
+$CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi > LOG.kept
+$CLI consumer-installations create $TAXI_LISTING_ID --catalog-name nyc_taxi_copy > LOG.deleted
+INSTALLATION_ID=$(installation_id < LOG.deleted)
+rm -f "$OUT_REQUESTS"
+
+trace $CLI consumer-installations delete $TAXI_LISTING_ID $INSTALLATION_ID
+
+title "only the other installation of the listing is left"
+trace $CLI consumer-installations list-listing-installations $TAXI_LISTING_ID | installation_ids
+
+title "Recorded requests"
+trace print_requests.py //marketplace-consumer

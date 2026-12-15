@@ -184,9 +184,13 @@ type FieldPlan struct {
 	// Climod is the field in climod's schema of the message that holds it.
 	Climod *sdkgo.Field
 
-	// GoType is the field's Go type, a scalar type or the climod key of an enum.
+	// GoType is the field's Go type, a scalar type or the climod key of an enum, or
+	// sdkGoTime for a timestamp.
 	GoType string
 }
+
+// sdkGoTime is sdk-go's timestamp type, core/types.Time, as a climod key.
+const sdkGoTime = "core/types.Time"
 
 // FlagKind is how a flag sets its field.
 type FlagKind int
@@ -204,6 +208,10 @@ const (
 	// FlagIntPtr sets an int64 pointer field that cli_v1 holds in an int through
 	// flags.IntPtrVar.
 	FlagIntPtr
+
+	// FlagTimestamp is a string flag that the command parses into a timestamp field, as
+	// the legacy command parses it.
+	FlagTimestamp
 )
 
 // FlagPlan is a request field that a flag sets.
@@ -245,7 +253,8 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Name and ID are the string fields of an item that the prompt shows and returns.
+	// Name is the string field of an item that the prompt shows, and ID the string or
+	// int64 field whose text it returns.
 	Name FieldPath
 	ID   FieldPath
 }
@@ -473,7 +482,7 @@ func (p *modularPlanner) planCall(
 		if reason != "" {
 			return nil, reason
 		}
-		flag, reason := p.planFlag(fp, f)
+		flag, reason := p.planFlag(fp, f, m.HasRequiredPositionalArguments)
 		if reason != "" {
 			return nil, reason
 		}
@@ -651,8 +660,11 @@ func (p *modularPlanner) waitStates(f *sdkgo.Field, states []*EnumEntryJSON) cla
 	return ""
 }
 
-// planFlag returns how flag f sets its field fp.
-func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicOnly) {
+// planFlag returns how flag f sets its field fp. hasPosArgs reports whether the command
+// has required positional arguments.
+func (p *modularPlanner) planFlag(
+	fp FieldPlan, f FieldFlag, hasPosArgs bool,
+) (FlagPlan, classicOnly) {
 	flag := FlagPlan{FieldPlan: fp, Name: f.Name, Hidden: f.Hidden, Usage: f.Usage}
 	e := fp.Field.Entity
 	mf := fp.Climod
@@ -664,8 +676,22 @@ func (p *modularPlanner) planFlag(fp FieldPlan, f FieldFlag) (FlagPlan, classicO
 		if reason := wellKnownMismatch(fp); reason != "" {
 			return flag, reason
 		}
-		return flag, classicOnlyf(
-			"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
+		if !e.IsTimestamp {
+			return flag, classicOnlyf(
+				"flag --%s is a %s, %s", f.Name, mf.Type, wellKnownUnparsed)
+		}
+		// The legacy constructor parses such a flag only after the positional
+		// arguments, so a command without them drops it. Such a command stays
+		// classic-only rather than having the modular constructor drop it too.
+		if !hasPosArgs {
+			return flag, classicOnlyf("flag --%s is a timestamp, which a command "+
+				"without positional arguments drops", f.Name)
+		}
+		// The classic SDK's protojson and sdk-go's types.Time send a timestamp in the
+		// same text: UTC, with 0, 3, 6 or 9 fractional digits. sdk-go refuses a few
+		// texts that protojson takes, which libs/sdkgo/KNOWN_DIFFERENCES.md lists.
+		flag.Kind = FlagTimestamp
+		flag.GoType = sdkGoTime
 	case len(e.Enum) > 0:
 		if reason := p.planEnum(&flag.FieldPlan); reason != "" {
 			return flag, reason
@@ -715,6 +741,11 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	classic := classicGoType(e)
 	sdkGo := goType(fp.Climod)
+	if classic == "string" && fp.Climod.Type == sdkgo.JSONTypeTimestamp {
+		return classicOnlyf("request field %s is a string in the classic SDK, "+
+			"which sends the text as given, and a timestamp in sdk-go, "+
+			"which sends it in UTC with 0, 3, 6 or 9 fractional digits", fp.Field.Name)
+	}
 	if classic == "float64" && sdkGo == "float32" {
 		// sdk-go's float32 rounds some values that the classic float64 keeps, such as
 		// 0.30000001 to 0.3, and refuses others, such as 1e39.
@@ -741,9 +772,10 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	return ""
 }
 
-// wellKnownUnparsed ends the reason of a command whose input is a timestamp, a duration
-// or a field mask. sdk-go's types for them are core/types.Time, Duration and
-// FieldMask[T], which the modular commands don't parse from a string yet.
+// wellKnownUnparsed ends the reason of a command whose input is a duration, a field mask,
+// or a timestamp in a positional argument. sdk-go's types for them are core/types.Time,
+// Duration and FieldMask[T], which the modular commands parse from a string only for a
+// timestamp flag.
 const wellKnownUnparsed = "which the modular path doesn't parse yet"
 
 // planEnum sets fp's Go type to its sdk-go enum, when the sdk-go field holds an enum
@@ -859,25 +891,31 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
 	fields := s.List.NamedIDFields
-	name := p.stringPath(list.Item, fields.NamePath)
-	id := p.stringPath(list.Item, fields.IDPath)
-	if name == nil || id == nil {
+	name := p.promptPath(list.Item, fields.NamePath, isPromptString)
+	if name == nil {
+		return nil, classicOnlyf("the %s prompt's name isn't a string field of sdk-go's %s",
+			mapName, list.Item)
+	}
+	id := p.promptPath(list.Item, fields.IDPath, isPromptID)
+	if id == nil {
 		return nil, classicOnlyf(
-			"the %s prompt's name and id aren't string fields of sdk-go's %s",
+			"the %s prompt's id isn't a string or int64 field of sdk-go's %s",
 			mapName, list.Item)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
-// stringPath returns the fields that the JSON names of path name from a message of
-// schema down, or nil unless each but the last is a message field and the last a string
-// field.
-func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
+// promptPath returns the fields that the JSON names of path name from a message of
+// schema down, or nil unless each field but the last is a message field and leaf
+// accepts the last.
+func (p *modularPlanner) promptPath(
+	schema string, path []string, leaf func(*sdkgo.Field) bool,
+) FieldPath {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
 		last := i == len(path)-1
-		if last && !isPromptString(f) || !last && !isPromptMessage(f) {
+		if last && !leaf(f) || !last && !isPromptMessage(f) {
 			return nil
 		}
 		fields = append(fields, f)
@@ -887,8 +925,17 @@ func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
 }
 
 func isPromptString(f *sdkgo.Field) bool {
-	return f != nil && f.Type == sdkgo.JSONTypeString && f.Enum == "" &&
-		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+	return isPromptScalar(f) && goType(f) == "string"
+}
+
+// isPromptID reports whether f can be the id of a prompt: a string, or an int64, whose
+// text sdkgo.NameToIDMap writes as cmdio.Select writes the int64 of a classic map.
+func isPromptID(f *sdkgo.Field) bool {
+	return isPromptScalar(f) && (goType(f) == "string" || goType(f) == "int64")
+}
+
+func isPromptScalar(f *sdkgo.Field) bool {
+	return f != nil && f.OneofVariant == "" && !strings.Contains(f.Go, ".")
 }
 
 func isPromptMessage(f *sdkgo.Field) bool {
