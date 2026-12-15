@@ -132,9 +132,9 @@ account network-policies delete-network-policy-rpc: modular
 account network-policies get-network-policy-rpc: modular
 account network-policies list-network-policies-rpc: modular
 account network-policies update-network-policy-rpc: modular
-account networks create: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
-account networks delete: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
-account networks get: classic-only: response field error_messages[*].error_type is an enum in the classic SDK and string in sdk-go
+account networks create: modular
+account networks delete: modular
+account networks get: modular
 account networks list: classic-only: the override hook in overrides.go has no modular counterpart
 account o-auth-published-apps list: modular
 account private-access create: modular
@@ -142,9 +142,9 @@ account private-access delete: modular
 account private-access get: modular
 account private-access list: classic-only: cli.json has no schema provisioning.PrivateAccessSettingsList for the response
 account private-access replace: classic-only: path parameter account_id is customer_facing_private_access_settings.account_id in sdk-go
-account private-network-gateways create-private-network-gateway: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+account private-network-gateways create-private-network-gateway: classic-only: sdk-go exports no operation for --no-wait to print
 account private-network-gateways delete-private-network-gateway: modular
-account private-network-gateways get-private-network-gateway-operation: modular
+account private-network-gateways get-private-network-gateway-operation: classic-only: sdk-go's method getPrivateNetworkGatewayOperation is unexported
 account private-network-gateways get-private-network-gateway: modular
 account private-network-gateways list-private-network-gateways: modular
 account private-network-gateways update-private-network-gateway: classic-only: path parameter name is private_network_gateway.name in sdk-go
@@ -217,7 +217,7 @@ account workspace-assignment list: modular
 account workspace-assignment update: modular
 account workspace-network-configuration get-workspace-network-option-rpc: modular
 account workspace-network-configuration update-workspace-network-option-rpc: modular
-account workspaces create: classic-only: the command waits for a state, which the modular path doesn't do yet
+account workspaces create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 account workspaces delete: modular
 account workspaces get: modular
 account workspaces list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -324,18 +324,18 @@ alerts-v2 get-alert: modular
 alerts-v2 list-alerts: modular
 alerts-v2 trash-alert: modular
 alerts-v2 update-alert: classic-only: path parameter id is alert.id in sdk-go
-apps create-space: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+apps create-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps create-update: classic-only: the override hook in overrides.go has no modular counterpart
 apps create: classic-only: the override hook in overrides.go has no modular counterpart
 apps delete-app-thumbnail: modular
-apps delete-space: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+apps delete-space: classic-only: sdk-go exports no operation for --no-wait to print
 apps delete: classic-only: the override hook in overrides.go has no modular counterpart
 apps deploy: classic-only: the override hook in overrides.go has no modular counterpart
 apps get-app-deployment-scan-finding: modular
 apps get-deployment: modular
 apps get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}/permissionLevels
 apps get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/apps/{}
-apps get-space-operation: modular
+apps get-space-operation: classic-only: sdk-go's method getSpaceOperation is unexported
 apps get-space: modular
 apps get-update: modular
 apps get: modular
@@ -378,7 +378,7 @@ bundle-deployments list-resources: classic-only: no sdk-go method for GET /api/2
 bundle-deployments list-versions: classic-only: no sdk-go method for GET /api/2.0/bundle/{=deployments/*}/versions
 bundle-deployments update-deployment: classic-only: no sdk-go method for PATCH /api/2.0/bundle/{=deployments/*}
 bundle-deployments update-operation: classic-only: no sdk-go method for PATCH /api/2.0/bundle/{=deployments/*/versions/*/operations/*}
-catalogs create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
+catalogs create: modular
 catalogs delete: classic-only: path parameter name is name_arg in sdk-go
 catalogs get: classic-only: path parameter name is name_arg in sdk-go
 catalogs list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -399,7 +399,7 @@ clean-room-auto-approval-rules update: classic-only: path parameter clean_room_n
 clean-room-task-runs list-clean-room-task-runs-handler: modular
 clean-room-task-runs list: modular
 clean-rooms create-output-catalog: modular
-clean-rooms create: classic-only: the command waits for a state, which the modular path doesn't do yet
+clean-rooms create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 clean-rooms delete: modular
 clean-rooms get: modular
 clean-rooms list: modular
@@ -414,9 +414,9 @@ cluster-policies list: modular
 cluster-policies set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/cluster-policies/{}
 cluster-policies update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/cluster-policies/{}
 clusters change-owner: modular
-clusters create: classic-only: the command waits for a state, which the modular path doesn't do yet
-clusters delete: classic-only: the command waits for a state, which the modular path doesn't do yet
-clusters edit: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters create: classic-only: flag --num-workers sets a member of a oneof
+clusters delete: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
+clusters edit: classic-only: flag --num-workers sets a member of a oneof
 clusters events: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}/permissionLevels
 clusters get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/clusters/{}
@@ -426,14 +426,14 @@ clusters list-zones: modular
 clusters list: classic-only: the override hook in overrides.go has no modular counterpart
 clusters permanent-delete: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters pin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
-clusters resize: classic-only: the command waits for a state, which the modular path doesn't do yet
-clusters restart: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters resize: classic-only: flag --num-workers sets a member of a oneof
+clusters restart: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/clusters/{}
 clusters spark-versions: classic-only: the override hook in overrides.go has no modular counterpart
-clusters start: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters start: classic-only: polled object field cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters unpin: classic-only: the ClusterDetailsClusterNameToClusterIdMap prompt's list method: response field clusters[*].cluster_source isn't in sdk-go's clusters/v2.ClusterInfo
 clusters update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/clusters/{}
-clusters update: classic-only: the command waits for a state, which the modular path doesn't do yet
+clusters update: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
 compute-migrations approve-migration-execution: modular
 compute-migrations approve-migration-translation: modular
 compute-migrations cancel-migration: modular
@@ -501,7 +501,7 @@ data-quality update-refresh: classic-only: positional argument update_mask: requ
 data-sources list: classic-only: no sdk-go method for GET /api/2.0/preview/sql/data_sources
 database create-database-catalog: modular
 database create-database-instance-role: modular
-database create-database-instance: classic-only: the command waits for a state, which the modular path doesn't do yet
+database create-database-instance: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 database create-database-table: modular
 database create-synced-database-table: modular
 database delete-database-catalog: modular
@@ -533,18 +533,18 @@ entity-tag-assignments delete: modular
 entity-tag-assignments get: modular
 entity-tag-assignments list: modular
 entity-tag-assignments update: classic-only: path parameter entity_type is tag_assignment.entity_type in sdk-go
-environments create-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+environments create-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 environments delete-workspace-base-environment: modular
 environments get-default-workspace-base-environment: modular
-environments get-operation: modular
+environments get-operation: classic-only: sdk-go's method getOperation is unexported
 environments get-workspace-base-environment: modular
 environments list-workspace-base-environments: modular
-environments refresh-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+environments refresh-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 environments update-default-workspace-base-environment: classic-only: path parameter name is default_workspace_base_environment.name in sdk-go
-environments update-workspace-base-environment: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+environments update-workspace-base-environment: classic-only: sdk-go exports no operation for --no-wait to print
 experiments cancel-issue-detection-run: modular
 experiments create-experiment: modular
-experiments create-issue: classic-only: flag --last-seen-time is a timestamp, which the modular path doesn't parse yet
+experiments create-issue: modular
 experiments create-logged-model: modular
 experiments create-run: modular
 experiments delete-experiment: modular
@@ -603,18 +603,18 @@ external-metadata delete-external-metadata: modular
 external-metadata get-external-metadata: modular
 external-metadata list-external-metadata: modular
 external-metadata update-external-metadata: classic-only: path parameter name is external_metadata.name in sdk-go
-feature-engineering backfill-features: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-feature-engineering cancel-operation: modular
+feature-engineering backfill-features: classic-only: sdk-go exports no operation for --no-wait to print
+feature-engineering cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
 feature-engineering create-feature-spec: modular
 feature-engineering create-feature: classic-only: positional argument source: request field source has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering create-kafka-config: classic-only: positional argument subscription_mode: request field subscription_mode has type non-scalar in the classic SDK and object in sdk-go
-feature-engineering create-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering create-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering create-materialized-feature: modular
 feature-engineering create-stream: classic-only: positional argument source_config: request field source_config has type non-scalar in the classic SDK and object in sdk-go
 feature-engineering delete-feature-spec: modular
 feature-engineering delete-feature: modular
 feature-engineering delete-kafka-config: modular
-feature-engineering delete-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering delete-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering delete-materialized-feature: modular
 feature-engineering delete-stream: modular
 feature-engineering get-feature-spec: modular
@@ -622,14 +622,14 @@ feature-engineering get-feature: modular
 feature-engineering get-kafka-config: modular
 feature-engineering get-materialization-set: modular
 feature-engineering get-materialized-feature: modular
-feature-engineering get-operation: modular
+feature-engineering get-operation: classic-only: sdk-go's method getOperation is unexported
 feature-engineering get-stream: modular
 feature-engineering list-features: modular
 feature-engineering list-kafka-configs: modular
 feature-engineering list-materialized-features: modular
 feature-engineering list-streams: modular
-feature-engineering purge-feature-entities: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-feature-engineering trigger-materialization-set: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+feature-engineering purge-feature-entities: classic-only: sdk-go exports no operation for --no-wait to print
+feature-engineering trigger-materialization-set: classic-only: sdk-go exports no operation for --no-wait to print
 feature-engineering update-feature: classic-only: path parameter full_name is feature.full_name in sdk-go
 feature-engineering update-kafka-config: classic-only: path parameter name is kafka_config.name in sdk-go
 feature-engineering update-materialization-set: classic-only: path parameter materialization_set_id is materialization_set.materialization_set_id in sdk-go
@@ -642,7 +642,7 @@ feature-store get-online-store: modular
 feature-store list-online-stores: modular
 feature-store publish-table: modular
 feature-store update-online-store: classic-only: path parameter name is online_store.name in sdk-go
-forecasting create-experiment: classic-only: the command waits for a state, which the modular path doesn't do yet
+forecasting create-experiment: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 forecasting get-experiment: modular
 functions create: modular
 functions delete: classic-only: path parameter name is full_name_arg in sdk-go
@@ -650,7 +650,7 @@ functions get: classic-only: path parameter name is full_name_arg in sdk-go
 functions list: modular
 functions update: classic-only: path parameter name is full_name_arg in sdk-go
 genie create-message-comment: modular
-genie create-message: classic-only: the command waits for a state, which the modular path doesn't do yet
+genie create-message: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 genie create-space: modular
 genie delete-conversation-message: modular
 genie delete-conversation: modular
@@ -676,7 +676,7 @@ genie list-conversations: modular
 genie list-message-comments: modular
 genie list-spaces: modular
 genie send-message-feedback: modular
-genie start-conversation: classic-only: the command waits for a state, which the modular path doesn't do yet
+genie start-conversation: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 genie trash-space: modular
 genie update-space: modular
 genie-agents create-genie-agent: classic-only: positional argument definition: request field definition has type non-scalar in the classic SDK and object in sdk-go
@@ -685,12 +685,12 @@ genie-agents get-genie-agent: modular
 genie-agents list-genie-agents: modular
 genie-agents update-genie-agent: classic-only: path parameter name is genie_agent.name in sdk-go
 genie-migrate add-files: modular
-genie-migrate cancel-operation: modular
-genie-migrate convert-project-files: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+genie-migrate cancel-operation: classic-only: sdk-go's method cancelOperation is unexported
+genie-migrate convert-project-files: classic-only: sdk-go exports no operation for --no-wait to print
 genie-migrate create: classic-only: positional argument project_config: request field project_config has type non-scalar in the classic SDK and object in sdk-go
 genie-migrate delete: modular
 genie-migrate get-file: modular
-genie-migrate get-operation: modular
+genie-migrate get-operation: classic-only: sdk-go's method getOperation is unexported
 genie-migrate get: modular
 genie-migrate list-files: modular
 genie-migrate list: modular
@@ -710,7 +710,7 @@ global-init-scripts list: modular
 global-init-scripts update: classic-only: positional argument script: request field script has type string in the classic SDK and bytes in sdk-go
 grants get-effective: classic-only: path parameter full_name is securable_full_name in sdk-go
 grants get: classic-only: path parameter full_name is securable_full_name in sdk-go
-grants list-effective: classic-only: response field effective_privilege_assignments[*].privileges[*].inherited_from_type is an enum in the classic SDK and string in sdk-go
+grants list-effective: modular
 grants list: modular
 grants update: classic-only: path parameter full_name is securable_full_name in sdk-go
 groups-v2 create: modular
@@ -739,25 +739,25 @@ ip-access-lists list: classic-only: the override hook in overrides.go has no mod
 ip-access-lists replace: classic-only: path parameter ip_access_list_id is list_id in sdk-go
 ip-access-lists update: classic-only: path parameter ip_access_list_id is list_id in sdk-go
 jobs cancel-all-runs: modular
-jobs cancel-run: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs create: classic-only: request field git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's list method: response field jobs[*].settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs cancel-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs create: modular
+jobs delete-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs delete: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
+jobs export-run: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
 jobs get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}/permissionLevels
 jobs get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/jobs/{}
-jobs get-run-output: classic-only: response field metadata.git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs get-run: classic-only: response field git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs get: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs get-run-output: classic-only: response field metadata.iterations isn't in sdk-go's jobs/v2.Run
+jobs get-run: classic-only: response field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs get: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
 jobs list-runs: classic-only: the override hook in overrides.go has no modular counterpart
 jobs list: classic-only: the override hook in overrides.go has no modular counterpart
-jobs repair-run: classic-only: the command waits for a state, which the modular path doesn't do yet
-jobs reset: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
-jobs run-now: classic-only: the command waits for a state, which the modular path doesn't do yet
+jobs repair-run: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
+jobs reset: modular
+jobs run-now: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/jobs/{}
-jobs submit: classic-only: the command waits for a state, which the modular path doesn't do yet
+jobs submit: classic-only: polled object field iterations isn't in sdk-go's jobs/v2.GetRunResponse
 jobs update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/jobs/{}
-jobs update: classic-only: request field new_settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+jobs update: classic-only: the BaseJobSettingsNameToJobIdMap prompt's name and id aren't string fields of sdk-go's jobs/v2.BaseJob
 knowledge-assistants create-example: modular
 knowledge-assistants create-knowledge-assistant: modular
 knowledge-assistants create-knowledge-source: modular
@@ -801,7 +801,7 @@ lakeview-embedded get-published-dashboard-token-info: modular
 lakewatch create-datasource: classic-only: positional argument schedule: request field schedule has type non-scalar in the classic SDK and object in sdk-go
 lakewatch create-parser-version: modular
 lakewatch create-parser: modular
-lakewatch create-rule: classic-only: flag --suppress-until-time is a timestamp, which the modular path doesn't parse yet
+lakewatch create-rule: classic-only: positional argument output: request field output has type non-scalar in the classic SDK and object in sdk-go
 lakewatch delete-datasource: modular
 lakewatch delete-parser-version: modular
 lakewatch delete-parser: modular
@@ -895,7 +895,7 @@ notification-destinations delete: modular
 notification-destinations get: modular
 notification-destinations list: modular
 notification-destinations update: modular
-online-tables create: classic-only: the command waits for a state, which the modular path doesn't do yet
+online-tables create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 online-tables delete: modular
 online-tables get: modular
 permission-migration migrate-permissions: modular
@@ -904,21 +904,21 @@ permissions get: modular
 permissions set: modular
 permissions update: modular
 pipelines apply-environment: modular
-pipelines clone: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-pipelines create: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines clone: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines create: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines delete: modular
 pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}/permissionLevels
 pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
-pipelines get-update: classic-only: response field update.config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
-pipelines get: classic-only: response field spec.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines get-update: classic-only: response field update.config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines get: classic-only: response field spec.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
-pipelines list-updates: classic-only: response field updates[*].config.clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines list-updates: classic-only: response field updates[*].config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
 pipelines start-update: modular
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
-pipelines update: classic-only: request field clusters[*].autoscale.mode is an enum in the classic SDK and string in sdk-go
+pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 policies create-policy: classic-only: positional argument to_principals: request field to_principals has type non-scalar in the classic SDK and array in sdk-go
 policies delete-policy: modular
 policies get-policy: modular
@@ -928,35 +928,35 @@ policy-compliance-for-clusters cancel-pending-cluster-enforcement: modular
 policy-compliance-for-clusters enforce-compliance: modular
 policy-compliance-for-clusters get-compliance: modular
 policy-compliance-for-clusters list-compliance: modular
-policy-compliance-for-jobs enforce-compliance: classic-only: response field settings.git_source.git_provider is an enum in the classic SDK and string in sdk-go
+policy-compliance-for-jobs enforce-compliance: modular
 policy-compliance-for-jobs get-compliance: modular
 policy-compliance-for-jobs list-compliance: modular
 policy-families get: modular
 policy-families list: modular
-postgres acknowledge-assessment-warnings: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres assess-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres acknowledge-assessment-warnings: classic-only: sdk-go exports no operation for --no-wait to print
+postgres assess-migration: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-branch: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-catalog: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-cdf-config: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-data-api: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-database: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-endpoint: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres create-catalog: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-cdf-config: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-data-api: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-database: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-endpoint: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-migration: classic-only: positional argument database_mappings: request field database_mappings has type non-scalar in the classic SDK and array in sdk-go
+postgres create-project: classic-only: sdk-go exports no operation for --no-wait to print
 postgres create-role: classic-only: the override hook in overrides.go has no modular counterpart
-postgres create-snapshot: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres create-synced-table: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-branch: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-catalog: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-cdf-config: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-data-api: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-database: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-endpoint: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-role: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-snapshot: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres delete-synced-table: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres create-snapshot: classic-only: sdk-go exports no operation for --no-wait to print
+postgres create-synced-table: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-branch: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-catalog: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-cdf-config: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-data-api: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-database: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-endpoint: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-migration: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-project: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-role: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-snapshot: classic-only: sdk-go exports no operation for --no-wait to print
+postgres delete-synced-table: classic-only: sdk-go exports no operation for --no-wait to print
 postgres generate-database-credential: classic-only: flag --expire-time sets a member of a oneof
 postgres get-assessment: modular
 postgres get-branch: modular
@@ -967,7 +967,7 @@ postgres get-data-api: modular
 postgres get-database: modular
 postgres get-endpoint: modular
 postgres get-migration: modular
-postgres get-operation: modular
+postgres get-operation: classic-only: sdk-go's method getOperation is unexported
 postgres get-project: modular
 postgres get-role: modular
 postgres get-snapshot-schedule: modular
@@ -984,10 +984,10 @@ postgres list-projects: modular
 postgres list-roles: modular
 postgres list-snapshots: modular
 postgres reveal-role-password: modular
-postgres start-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-branch: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-migration: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
-postgres undelete-project: classic-only: the command waits for a long-running operation, which the modular path doesn't do yet
+postgres start-migration: classic-only: sdk-go exports no operation for --no-wait to print
+postgres undelete-branch: classic-only: sdk-go exports no operation for --no-wait to print
+postgres undelete-migration: classic-only: sdk-go exports no operation for --no-wait to print
+postgres undelete-project: classic-only: sdk-go exports no operation for --no-wait to print
 postgres update-branch: classic-only: path parameter name is branch.name in sdk-go
 postgres update-data-api: classic-only: path parameter name is data_api.name in sdk-go
 postgres update-database: classic-only: path parameter name is database.name in sdk-go
@@ -1119,7 +1119,7 @@ sandbox rename-path: modular
 sandbox start-sandbox: modular
 sandbox stop-sandbox: modular
 sandbox update-sandbox: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
-schemas create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
+schemas create: modular
 schemas delete: classic-only: path parameter full_name is full_name_arg in sdk-go
 schemas get: classic-only: path parameter full_name is full_name_arg in sdk-go
 schemas list: classic-only: the override hook in overrides.go has no modular counterpart
@@ -1134,11 +1134,11 @@ secrets list-acls: modular
 secrets list-scopes: classic-only: the override hook in overrides.go has no modular counterpart
 secrets list-secrets: classic-only: the override hook in overrides.go has no modular counterpart
 secrets put-acl: modular
-secrets-uc create-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc create-secret: modular
 secrets-uc delete-secret: modular
 secrets-uc get-secret: modular
 secrets-uc list-secrets: modular
-secrets-uc update-secret: classic-only: flag --expire-time is a timestamp, which the modular path doesn't parse yet
+secrets-uc update-secret: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 serverless-compute-service create-compute-policy: modular
 serverless-compute-service delete-compute-policy: modular
 serverless-compute-service get-compute-policy: modular
@@ -1155,27 +1155,27 @@ service-principals-v2 list: modular
 service-principals-v2 patch: modular
 service-principals-v2 update: modular
 serving-endpoints build-logs: modular
-serving-endpoints create-provisioned-throughput-endpoint: classic-only: the command waits for a state, which the modular path doesn't do yet
-serving-endpoints create: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints create-provisioned-throughput-endpoint: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
+serving-endpoints create: classic-only: request field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints delete: modular
 serving-endpoints export-metrics: classic-only: the response is a byte stream
 serving-endpoints get-open-api: classic-only: the response is a byte stream
 serving-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}/permissionLevels
 serving-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints get: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints get: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints http-request: classic-only: the response is a byte stream
-serving-endpoints list: classic-only: response field endpoints[*].ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints list: modular
 serving-endpoints logs: modular
-serving-endpoints patch-telemetry-config: classic-only: response field ai_gateway.rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints patch-telemetry-config: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints patch: modular
-serving-endpoints put-ai-gateway: classic-only: request field rate_limits[*].key is an enum in the classic SDK and string in sdk-go
-serving-endpoints put: classic-only: request field rate_limits[*].key is an enum in the classic SDK and string in sdk-go
+serving-endpoints put-ai-gateway: modular
+serving-endpoints put: modular
 serving-endpoints query: classic-only: sdk-go's modelservingquery/v1.QueryEndpointResponse has no JSON methods
 serving-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints update-config: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints update-config: classic-only: request field served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 serving-endpoints update-notifications: modular
 serving-endpoints update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/serving-endpoints/{}
-serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: the command waits for a state, which the modular path doesn't do yet
+serving-endpoints update-provisioned-throughput-endpoint-config: classic-only: response field config.served_entities[*].workload_type isn't in sdk-go's modelserving/v1.ServedModel
 settings aibi-dashboard-embedding-access-policy delete: classic-only: no sdk-go method for DELETE /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
 settings aibi-dashboard-embedding-access-policy get: classic-only: no sdk-go method for GET /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
 settings aibi-dashboard-embedding-access-policy update: classic-only: no sdk-go method for PATCH /api/2.0/settings/types/aibi_dash_embed_ws_acc_policy/names/default
@@ -1218,10 +1218,10 @@ settings restrict-workspace-admins update: classic-only: no sdk-go method for PA
 settings sql-results-download delete: classic-only: no sdk-go method for DELETE /api/2.0/settings/types/sql_results_download/names/default
 settings sql-results-download get: classic-only: no sdk-go method for GET /api/2.0/settings/types/sql_results_download/names/default
 settings sql-results-download update: classic-only: no sdk-go method for PATCH /api/2.0/settings/types/sql_results_download/names/default
-shares create: classic-only: response field objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
+shares create: modular
 shares delete: modular
-shares get: classic-only: response field objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
-shares list-shares: classic-only: response field shares[*].objects[*].data_object_type is an enum in the classic SDK and string in sdk-go
+shares get: modular
+shares list-shares: modular
 shares share-permissions: modular
 shares update-permissions: modular
 shares update: classic-only: path parameter name is name_arg in sdk-go
@@ -1267,7 +1267,7 @@ system-schemas enable: classic-only: path parameter schema_name is schema in sdk
 system-schemas list: modular
 table-constraints create: modular
 table-constraints delete: classic-only: path parameter full_name is full_name_arg in sdk-go
-tables create: classic-only: response field effective_predictive_optimization_flag.inherited_from_type is an enum in the classic SDK and string in sdk-go
+tables create: modular
 tables delete: classic-only: path parameter full_name is full_name_arg in sdk-go
 tables exists: classic-only: path parameter full_name is full_name_arg in sdk-go
 tables get: classic-only: path parameter full_name is full_name_arg in sdk-go
@@ -1305,14 +1305,14 @@ users-v2 patch: modular
 users-v2 set-permissions: modular
 users-v2 update-permissions: modular
 users-v2 update: modular
-vector-search-endpoints create-endpoint: classic-only: the command waits for a state, which the modular path doesn't do yet
+vector-search-endpoints create-endpoint: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 vector-search-endpoints delete-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
 vector-search-endpoints get-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
 vector-search-endpoints get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}/permissionLevels
 vector-search-endpoints get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-endpoints list-endpoints: modular
 vector-search-endpoints patch-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
-vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time has type string in the classic SDK and timestamp in sdk-go
+vector-search-endpoints retrieve-user-visible-metrics: classic-only: request field end_time is a string in the classic SDK, which sends the text as given, and a timestamp in sdk-go, which sends it in UTC with 0, 3, 6 or 9 fractional digits
 vector-search-endpoints set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/vector-search-endpoints/{}
 vector-search-endpoints start-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
 vector-search-endpoints stop-endpoint: classic-only: path parameter endpoint_name is name in sdk-go
@@ -1335,10 +1335,10 @@ volumes list: modular
 volumes read: classic-only: path parameter name is full_name_arg in sdk-go
 volumes update: classic-only: path parameter name is full_name_arg in sdk-go
 warehouses create-default-warehouse-override: modular
-warehouses create: classic-only: the command waits for a state, which the modular path doesn't do yet
+warehouses create: classic-only: sdk-go's waiter doesn't return the start response, which --no-wait prints
 warehouses delete-default-warehouse-override: modular
 warehouses delete: modular
-warehouses edit: classic-only: the command waits for a state, which the modular path doesn't do yet
+warehouses edit: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses get-default-warehouse-override: modular
 warehouses get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}/permissionLevels
 warehouses get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/warehouses/{}
@@ -1348,8 +1348,8 @@ warehouses list-default-warehouse-overrides: modular
 warehouses list: classic-only: the override hook in overrides.go has no modular counterpart
 warehouses set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/warehouses/{}
 warehouses set-workspace-warehouse-config: modular
-warehouses start: classic-only: the command waits for a state, which the modular path doesn't do yet
-warehouses stop: classic-only: the command waits for a state, which the modular path doesn't do yet
+warehouses start: classic-only: cli.json gives no failure states or poll binding for the wait
+warehouses stop: classic-only: cli.json gives no failure states or poll binding for the wait
 warehouses update-default-warehouse-override: classic-only: path parameter name is default_warehouse_override.name in sdk-go
 warehouses update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/warehouses/{}
 workspace delete: classic-only: the ObjectInfoPathToObjectIdMap prompt's name and id aren't string fields of sdk-go's workspacefiles/v1.ObjectInfo
