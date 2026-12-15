@@ -318,7 +318,7 @@ func sessionFixtureInState(t *testing.T, calls *sessionCalls, connectErr error, 
 			calls.recorded = append(calls.recorded, fmt.Sprintf("%s=%d", scope, runID))
 			return nil
 		},
-		CleanupEnded: func(context.Context, *databricks.WorkspaceClient) {},
+		CleanupEnded: func(context.Context, *databricks.WorkspaceClient, time.Duration) {},
 		DeleteLocal: func(_ context.Context, session string) {
 			calls.deletedLocal = append(calls.deletedLocal, session)
 		},
@@ -457,7 +457,7 @@ func TestRunSSHSessionDisabledWorkspaceCreatesNothing(t *testing.T) {
 		ran = append(ran, "keys")
 		return "scope-1", nil
 	}
-	tunnel.CleanupEnded = func(context.Context, *databricks.WorkspaceClient) { ran = append(ran, "cleanup") }
+	tunnel.CleanupEnded = func(context.Context, *databricks.WorkspaceClient, time.Duration) { ran = append(ran, "cleanup") }
 	sub := submitting(&calls, nil)
 	sub.preflight = func(context.Context) error {
 		return sshSubmitError(&configValidationError{fieldErrors: []configFieldError{{Path: "interactive", Code: "UNSUPPORTED"}}})

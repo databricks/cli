@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/libs/env"
-	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -41,6 +41,8 @@ func TestCleanupEndedSessions(t *testing.T) {
 	endedFiles := writeSessionFiles(t, home, "air-ssh-ended")
 	liveFiles := writeSessionFiles(t, home, "air-ssh-live")
 	startingFiles := writeSessionFiles(t, home, "air-ssh-starting")
+	// Recorded no run and its keys are older than the startup timeout: its launch was cut short.
+	abandonedFiles := writeSessionFiles(t, home, "air-ssh-abandoned")
 	// No scope here: the session may be live in another workspace, so its files stay.
 	elsewhereFiles := writeSessionFiles(t, home, "air-ssh-elsewhere")
 	otherFiles := writeSessionFiles(t, home, "my-cluster")
@@ -52,6 +54,7 @@ func TestCleanupEndedSessions(t *testing.T) {
 		{Name: user + "-air-ssh-ended-ssh-tunnel-keys"},
 		{Name: user + "-air-ssh-live-ssh-tunnel-keys"},
 		{Name: user + "-air-ssh-starting-ssh-tunnel-keys"},
+		{Name: user + "-air-ssh-abandoned-ssh-tunnel-keys"},
 		{Name: "someone@example.test-air-ssh-ended-ssh-tunnel-keys"},
 		{Name: user + "-my-cluster-ssh-tunnel-keys"},
 	}, nil)
@@ -60,13 +63,26 @@ func TestCleanupEndedSessions(t *testing.T) {
 	}
 	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-ended-ssh-tunnel-keys", Key: "run-id"}).Return(runID("1"), nil)
 	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-live-ssh-tunnel-keys", Key: "run-id"}).Return(runID("2"), nil)
-	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-starting-ssh-tunnel-keys", Key: "run-id"}).Return(nil, databricks.ErrResourceDoesNotExist)
-	// Only the ended session's scope is deleted.
+	recent := time.Now().Add(-time.Minute).UnixMilli()
+	old := time.Now().Add(-2 * time.Hour).UnixMilli()
+	listed := map[string][]workspace.SecretMetadata{
+		"ended":     {{Key: "client-public-key", LastUpdatedTimestamp: old}, {Key: "run-id", LastUpdatedTimestamp: old}},
+		"live":      {{Key: "client-public-key", LastUpdatedTimestamp: recent}, {Key: "run-id", LastUpdatedTimestamp: recent}},
+		"starting":  {{Key: "client-public-key", LastUpdatedTimestamp: recent}},
+		"abandoned": {{Key: "client-public-key", LastUpdatedTimestamp: old}},
+	}
+	for name, secretList := range listed {
+		secrets.EXPECT().ListSecretsAll(mock.Anything, workspace.ListSecretsRequest{Scope: user + "-air-ssh-" + name + "-ssh-tunnel-keys"}).Return(secretList, nil)
+	}
+	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-ended-ssh-tunnel-keys", Key: "run-id"}).Return(runID("1"), nil)
+	secrets.EXPECT().GetSecret(mock.Anything, workspace.GetSecretRequest{Scope: user + "-air-ssh-live-ssh-tunnel-keys", Key: "run-id"}).Return(runID("2"), nil)
+	// Only the ended and the abandoned sessions' scopes are deleted.
 	secrets.EXPECT().DeleteScope(mock.Anything, workspace.DeleteScope{Scope: user + "-air-ssh-ended-ssh-tunnel-keys"}).Return(nil)
+	secrets.EXPECT().DeleteScope(mock.Anything, workspace.DeleteScope{Scope: user + "-air-ssh-abandoned-ssh-tunnel-keys"}).Return(nil)
 
-	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", func(_ context.Context, runID int64) bool { return runID == 1 })
+	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", time.Hour, func(_ context.Context, runID int64) bool { return runID == 1 })
 
-	for _, p := range endedFiles {
+	for _, p := range append(endedFiles, abandonedFiles...) {
 		assert.NoFileExists(t, p)
 	}
 	for _, p := range append(append(append(liveFiles, startingFiles...), otherFiles...), elsewhereFiles...) {
@@ -91,10 +107,11 @@ func TestCleanupEndedSessionsKeepsFilesOfAScopeItCannotDelete(t *testing.T) {
 	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: user}, nil)
 	secrets := m.GetMockSecretsAPI()
 	secrets.EXPECT().ListScopesAll(mock.Anything).Return([]workspace.SecretScope{{Name: user + "-air-ssh-ended-ssh-tunnel-keys"}}, nil)
+	secrets.EXPECT().ListSecretsAll(mock.Anything, mock.Anything).Return([]workspace.SecretMetadata{{Key: "run-id", LastUpdatedTimestamp: 1}}, nil)
 	secrets.EXPECT().GetSecret(mock.Anything, mock.Anything).Return(&workspace.GetSecretResponse{Value: base64.StdEncoding.EncodeToString([]byte("1"))}, nil)
 	secrets.EXPECT().DeleteScope(mock.Anything, mock.Anything).Return(errors.New("permission denied"))
 
-	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", func(context.Context, int64) bool { return true })
+	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", time.Hour, func(context.Context, int64) bool { return true })
 
 	for _, p := range files {
 		assert.FileExists(t, p)
@@ -110,7 +127,7 @@ func TestCleanupEndedSessionsDeletesNothingWithoutTheScopeList(t *testing.T) {
 	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.test"}, nil)
 	m.GetMockSecretsAPI().EXPECT().ListScopesAll(mock.Anything).Return(nil, errors.New("unavailable"))
 
-	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", func(context.Context, int64) bool { return true })
+	CleanupEndedSessions(ctx, m.WorkspaceClient, "air-ssh-", time.Hour, func(context.Context, int64) bool { return true })
 
 	for _, p := range files {
 		assert.FileExists(t, p)

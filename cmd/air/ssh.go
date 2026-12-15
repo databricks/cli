@@ -77,8 +77,9 @@ type SSHTunnel struct {
 	RecordRun func(ctx context.Context, w *databricks.WorkspaceClient, scope string, runID int64) error
 	// DeleteLocal deletes the files this machine wrote for a session, best effort.
 	DeleteLocal func(ctx context.Context, session string)
-	// CleanupEnded deletes the scopes and local files of earlier sessions whose runs have ended.
-	CleanupEnded func(ctx context.Context, w *databricks.WorkspaceClient)
+	// CleanupEnded deletes the scopes and local files of earlier sessions whose runs have ended, and
+	// of those that recorded no run and are older than unrecordedAfter.
+	CleanupEnded func(ctx context.Context, w *databricks.WorkspaceClient, unrecordedAfter time.Duration)
 }
 
 // SSHServer is the server inside an `air ssh` run, as the tunnel client waits for it.
@@ -119,8 +120,8 @@ func libsSSHTunnel() SSHTunnel {
 		NotConnected: sshcmd.IsNotConnected,
 		RecordRun:    sshcmd.RecordSessionRun,
 		DeleteLocal:  sshcmd.DeleteSessionLocalFiles,
-		CleanupEnded: func(ctx context.Context, w *databricks.WorkspaceClient) {
-			sshcmd.CleanupEndedSessions(ctx, w, sshSessionPrefix, func(ctx context.Context, runID int64) bool {
+		CleanupEnded: func(ctx context.Context, w *databricks.WorkspaceClient, unrecordedAfter time.Duration) {
+			sshcmd.CleanupEndedSessions(ctx, w, sshSessionPrefix, unrecordedAfter, func(ctx context.Context, runID int64) bool {
 				return runEnded(ctx, w, runID)
 			})
 		},
@@ -323,7 +324,9 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	}
 	// Each launch leaves a scope and local files behind for its session; this bounds them to the
 	// sessions whose runs are still up.
-	tunnel.CleanupEnded(ctx, w)
+	// A session records its run right after submit, so one with no run that is older than a
+	// startup timeout was cut short before it could.
+	tunnel.CleanupEnded(ctx, w, server.Timeout)
 	var runID int64
 	// Called only while connecting, after submit has set runID.
 	server.Check = func(ctx context.Context) error { return runAliveCheck(w, runID)(ctx) }
@@ -359,19 +362,12 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 		if cancelSessionRun(ctx, w, runID, "which no session connected to") {
 			tunnel.DeleteScope(ctx, w, scope)
 		} else {
-			recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
-			if err := tunnel.RecordRun(recordCtx, w, scope, runID); err != nil {
-				log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
-			}
-			cancel()
+			recordSessionRun(ctx, w, tunnel, scope, runID)
 		}
 		cmdio.LogString(ctx, interruptedBeforeConnect)
 		return root.ErrAlreadyPrinted
 	}
-	if err := tunnel.RecordRun(ctx, w, scope, runID); err != nil {
-		// Only the later cleanup needs it: this session's scope then stays until deleted by hand.
-		log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
-	}
+	recordSessionRun(ctx, w, tunnel, scope, runID)
 	sub.submitted(ctx, runID, dashboardURL)
 
 	err = tunnel.Connect(ctx, w, server)
@@ -406,6 +402,17 @@ func runStaysUpHint(timeLimitSet bool) string {
 		return "The run stays up until its time limit."
 	}
 	return fmt.Sprintf("The run ends once no client has been connected for %d minutes, or at its time limit.", int(sshcmd.DefaultShutdownDelay.Minutes()))
+}
+
+// recordSessionRun stores runID in the session's scope for a later cleanup. It runs on its own
+// bounded context, so a Ctrl-C right after submit doesn't lose it. Without the record, the cleanup
+// still deletes the scope once it is older than a startup timeout.
+func recordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSHTunnel, scope string, runID int64) {
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), runCleanupTimeout)
+	defer cancel()
+	if err := tunnel.RecordRun(recordCtx, w, scope, runID); err != nil {
+		log.Warnf(ctx, "Failed to record run %d in secret scope %s: %v", runID, scope, err)
+	}
 }
 
 // prepareSSHServer readies what the server needs before its run starts: the checks first, so a

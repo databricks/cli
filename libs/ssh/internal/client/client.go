@@ -28,6 +28,7 @@ import (
 	"github.com/databricks/cli/internal/build"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/openssh"
@@ -1301,6 +1302,19 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	log.Debugf(ctx, "Launching SSH client: ssh %s", strings.Join(sshArgs, " "))
 	sshCmd := exec.CommandContext(ctx, "ssh", sshArgs...)
 
+	// For a server a caller started, a session counts as started only once its ProxyCommand opened
+	// the tunnel, which the caller needs to know to stop a server nobody reached.
+	var tunnelOpenedFile string
+	if opts.ExternalServerCheck != nil {
+		dir, err := os.MkdirTemp("", "databricks-ssh-tunnel-")
+		if err != nil {
+			return false, fmt.Errorf("failed to create a temporary directory: %w", err)
+		}
+		defer os.RemoveAll(dir)
+		tunnelOpenedFile = filepath.Join(dir, "opened")
+		sshCmd.Env = append(os.Environ(), tunnelOpenedFileEnvVar+"="+tunnelOpenedFile)
+	}
+
 	sshCmd.Stdin = os.Stdin
 	sshCmd.Stdout = os.Stdout
 	// Tee ssh's stderr so the user still sees it while we retain the tail to inspect after exit.
@@ -1313,6 +1327,10 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	// status, which it does when ssh exits cleanly after a signal canceled ctx (a closed terminal
 	// hangs up both). The error alone would then read as ssh never having run.
 	ran := sshCmd.ProcessState != nil || sshRan(err)
+	if tunnelOpenedFile != "" {
+		_, statErr := os.Stat(tunnelOpenedFile)
+		ran = statErr == nil
+	}
 	// ssh reserves exit code 255 for its own connection-level failures (a remote command's exit
 	// code is passed through as-is, 0-254). The server keeps running after a failed connection
 	// attempt, so its error (e.g. sshd missing from the container image) is only visible in its
@@ -1333,6 +1351,29 @@ func spawnSSHClient(ctx context.Context, client *databricks.WorkspaceClient, use
 	return ran, err
 }
 
+// tunnelOpenedFileEnvVar names a file the ProxyCommand creates once its websocket to the server is
+// open. ssh passes its environment to the ProxyCommand, so the client that started ssh learns from
+// the file whether a tunnel ever opened: ssh's own exit status can't tell a session that dropped
+// from a ProxyCommand that never connected, which both exit 255.
+const tunnelOpenedFileEnvVar = "DATABRICKS_SSH_TUNNEL_OPENED_FILE"
+
+// markTunnelOpened wraps dial so that its first successful dial creates path. An empty path leaves
+// dial as it is.
+func markTunnelOpened(ctx context.Context, path string, dial func(context.Context, proxy.DialRequest) (*websocket.Conn, error)) func(context.Context, proxy.DialRequest) (*websocket.Conn, error) {
+	if path == "" {
+		return dial
+	}
+	return func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
+		conn, err := dial(ctx, req)
+		if err == nil {
+			if writeErr := os.WriteFile(path, nil, 0o600); writeErr != nil {
+				log.Debugf(ctx, "Failed to record that the tunnel opened in %s: %v", path, writeErr)
+			}
+		}
+		return conn, err
+	}
+}
+
 func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, serverPort int, clusterID string, opts ClientOptions) error {
 	// Retried while offline: a probe that never reached the server would leave the whole session
 	// without resume, and the next network drop would end it. Any other failure to get an answer
@@ -1350,10 +1391,10 @@ func runSSHProxy(ctx context.Context, client *databricks.WorkspaceClient, server
 		log.Infof(ctx, "The SSH server does not support session resume, a dropped connection will end the session")
 	}
 	// Nothing has been read from stdin before the initial dial completes, so redialing it is safe.
-	createConn := retryInitialDialWhileOffline(opts.StartupDeadline, func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
+	createConn := markTunnelOpened(ctx, env.Get(ctx, tunnelOpenedFileEnvVar), retryInitialDialWhileOffline(opts.StartupDeadline, func(ctx context.Context, req proxy.DialRequest) (*websocket.Conn, error) {
 		req.ResumeCapable = resumable
 		return createWebsocketConnection(ctx, client, req, clusterID, serverPort, opts.Liteswap)
-	})
+	}))
 	requestHandoverTick := func() <-chan time.Time {
 		return time.After(opts.HandoverTimeout)
 	}
@@ -2116,8 +2157,6 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 // sshRan reports whether ssh ran, judged from its error alone: for a run whose ProcessState can't
 // be seen, as with a test's fake. Then its exit status is the session's, even 255: ssh also exits
 // 255 when a session that ran drops, and that run may hold the user's work.
-// TODO (v.chen): a ProxyCommand failure also exits 255 with no session, so its caller keeps the
-// compute run up until its time limit; have the proxy report whether the tunnel opened.
 func sshRan(err error) bool {
 	_, exited := errors.AsType[*exec.ExitError](err)
 	return err == nil || exited

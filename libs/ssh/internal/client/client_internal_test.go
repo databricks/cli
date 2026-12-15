@@ -33,6 +33,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
+	"github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -1327,4 +1328,66 @@ func TestSpawnSSHClientRanWhenWaitReportsTheCanceledContext(t *testing.T) {
 
 	require.ErrorIs(t, err, context.Canceled)
 	assert.True(t, ran)
+}
+
+// For a server a caller started, ssh counts as a session only once its ProxyCommand opened the
+// tunnel: a ProxyCommand that never connected exits 255 like a session that dropped.
+func TestSpawnSSHClientExternalServerCountsASessionOnlyOnceTheTunnelOpened(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		opened bool
+	}{
+		{
+			name:   "tunnel opened",
+			opened: true,
+		},
+		{
+			name:   "tunnel never opened",
+			opened: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			orig := runSSHClient
+			t.Cleanup(func() { runSSHClient = orig })
+			runSSHClient = func(cmd *exec.Cmd) error {
+				var marker string
+				for _, kv := range cmd.Env {
+					if v, ok := strings.CutPrefix(kv, tunnelOpenedFileEnvVar+"="); ok {
+						marker = v
+					}
+				}
+				require.NotEmpty(t, marker, "ssh's environment names the tunnel-opened file for its ProxyCommand")
+				if tc.opened {
+					require.NoError(t, os.WriteFile(marker, nil, 0o600))
+				}
+				// ssh's own exit status for a connection-level failure.
+				return &exec.ExitError{}
+			}
+			ctx := cmdio.MockDiscard(t.Context())
+			m := mocks.NewMockWorkspaceClient(t)
+			opts := ClientOptions{ConnectionName: "air-ssh-1", AdditionalArgs: []string{"true"}, ExternalServerCheck: func(context.Context) error { return nil }}
+
+			ran, err := spawnSSHClient(ctx, m.WorkspaceClient, "root", "key", "known_hosts", 2222, "air-ssh-1", opts)
+
+			require.Error(t, err)
+			assert.Equal(t, tc.opened, ran)
+		})
+	}
+}
+
+func TestMarkTunnelOpened(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "opened")
+	failed := markTunnelOpened(t.Context(), path, func(context.Context, proxy.DialRequest) (*websocket.Conn, error) {
+		return nil, errors.New("bad handshake")
+	})
+	_, err := failed(t.Context(), proxy.DialRequest{})
+	require.Error(t, err)
+	assert.NoFileExists(t, path)
+
+	opened := markTunnelOpened(t.Context(), path, func(context.Context, proxy.DialRequest) (*websocket.Conn, error) {
+		return &websocket.Conn{}, nil
+	})
+	_, err = opened(t.Context(), proxy.DialRequest{})
+	require.NoError(t, err)
+	assert.FileExists(t, path)
 }

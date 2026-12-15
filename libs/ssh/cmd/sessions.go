@@ -32,13 +32,14 @@ func RecordSessionRun(ctx context.Context, w *databricks.WorkspaceClient, scope 
 // CleanupEndedSessions deletes what the caller's earlier sessions named prefix* left behind once
 // their runs have ended: the secret scope, and the key pair, known_hosts file and SSH config host
 // this machine wrote for it. ended reports whether a run has ended. A scope with no recorded run
-// is kept, since its session may still be starting. Local files are deleted only with a scope
+// is kept while its session may still be starting, and counts as ended once its keys are older
+// than unrecordedAfter: its launch was cut short before it recorded a run. Local files are deleted only with a scope
 // found here: the local paths name no workspace or user, so a file with no scope in this
 // workspace may belong to a live session elsewhere. Best effort, and bounded in time; a file that
 // can't be removed (on Windows, one a running ssh holds open) is logged.
 //
 //deadcode:allow called by `air ssh` in cmd/air
-func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, prefix string, ended func(ctx context.Context, runID int64) bool) {
+func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, prefix string, unrecordedAfter time.Duration, ended func(ctx context.Context, runID int64) bool) {
 	ctx, cancel := context.WithTimeout(ctx, sessionCleanupTimeout)
 	defer cancel()
 	me, err := w.CurrentUser.Me(ctx, iam.MeRequest{})
@@ -53,7 +54,7 @@ func CleanupEndedSessions(ctx context.Context, w *databricks.WorkspaceClient, pr
 	}
 	for _, scope := range scopes {
 		session, ok := sessionOfScope(scope.Name, me.UserName, prefix)
-		if !ok || !sessionEnded(ctx, w, scope.Name, ended) {
+		if !ok || !sessionEnded(ctx, w, scope.Name, unrecordedAfter, ended) {
 			continue
 		}
 		if err := w.Secrets.DeleteScope(ctx, workspace.DeleteScope{Scope: scope.Name}); err != nil {
@@ -81,9 +82,23 @@ func DeleteSessionLocalFiles(ctx context.Context, session string) {
 	}
 }
 
-// sessionEnded reports whether the run recorded in scope has ended. Without a readable run ID
-// the session counts as not ended.
-func sessionEnded(ctx context.Context, w *databricks.WorkspaceClient, scope string, ended func(ctx context.Context, runID int64) bool) bool {
+// sessionEnded reports whether the session of scope is over: the run it recorded has ended, or it
+// recorded none and its newest secret is older than unrecordedAfter. A scope that can't be read
+// counts as not over.
+func sessionEnded(ctx context.Context, w *databricks.WorkspaceClient, scope string, unrecordedAfter time.Duration, ended func(ctx context.Context, runID int64) bool) bool {
+	secrets, err := w.Secrets.ListSecretsAll(ctx, workspace.ListSecretsRequest{Scope: scope})
+	if err != nil {
+		return false
+	}
+	recorded := false
+	var newest int64
+	for _, s := range secrets {
+		recorded = recorded || s.Key == sessionRunIDKey
+		newest = max(newest, s.LastUpdatedTimestamp)
+	}
+	if !recorded {
+		return newest > 0 && time.Since(time.UnixMilli(newest)) > unrecordedAfter
+	}
 	value, err := keys.GetSecret(ctx, w, scope, sessionRunIDKey)
 	if err != nil {
 		return false
