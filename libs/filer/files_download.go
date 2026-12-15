@@ -147,6 +147,11 @@ func isTransportError(err error) bool {
 // write fails, as LocalClient.Write does. A file in a directory where no temp
 // file can be created, a pipe, a device and a symlink that points nowhere are
 // written in place, as LocalClient.Write does.
+//
+// A file rewritten in the same second as the HEAD that started its download
+// isn't detected as changed: files/v2 guards ranges and resumes only with
+// If-Unmodified-Since, which has one-second resolution. The fix is in the Go
+// SDK.
 func (w *FilesClient) DownloadTo(ctx context.Context, name, localPath string, mode ...WriteMode) error {
 	absPath, err := w.root.Join(name)
 	if err != nil {
