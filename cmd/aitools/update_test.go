@@ -801,7 +801,7 @@ func TestPluginMigrationCandidatesNeedTheCLI(t *testing.T) {
 	resetUpdatePluginSeams(t)
 	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
 
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), installer.ScopeGlobal, nil)
+	candidates, err := pluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, nil)
 	require.NoError(t, err)
 	var names []string
 	for _, c := range candidates {
@@ -819,7 +819,7 @@ func TestPluginMigrationCandidatesSkipSkillsOnlyAgents(t *testing.T) {
 	hasManagedRawSkillsForAgentFn = func(context.Context, *agents.Agent, string) (bool, error) { return true, nil }
 
 	state := &installer.InstallState{SkillsOnlyAgents: []string{agents.NameClaudeCode, agents.NameCodex}}
-	candidates, err := pluginMigrationCandidatesForScope(t.Context(), installer.ScopeGlobal, state)
+	candidates, err := pluginMigrationCandidatesForScope(t.Context(), updateDeps(), installer.ScopeGlobal, state)
 	require.NoError(t, err)
 	var names []string
 	for _, c := range candidates {

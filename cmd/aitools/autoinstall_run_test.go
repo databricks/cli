@@ -974,7 +974,7 @@ func TestAutoInstallAfterAYesSavesTheDigestBeforeThePluginInstall(t *testing.T) 
 		require.True(t, killed.Installing)
 		require.NotEmpty(t, killed.InstallStateDigest)
 		// A later run has no yes at login.
-		next, err = planTools(ctx, killed, false)
+		next, err = planTools(ctx, installDeps(), killed, false)
 		require.NoError(t, err)
 		return installPlugin(ctx, a, scope, ref)
 	}
