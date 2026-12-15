@@ -331,7 +331,7 @@ short list if there are several.
    files).
    A point that only a review body makes has no thread, so it cannot be an
    open thread. Do not repeat it inline. Name it in one body line when it
-   still holds at TARGET, is medium or worse, and the description does not
+   still holds at TARGET, is not a nit, and the description does not
    already answer it.
 5. If the PR already has review threads, yours or another reviewer's, read
    them now. Drop a comment that repeats a point already raised there or
@@ -348,7 +348,7 @@ short list if there are several.
    holds at TARGET and nobody has answered it. A reply with a reason the
    maintainers accepted answers it, and so does a commit that fixes it, with
    or without a reply. Bot threads count like any other, so an open bot
-   thread that is minor is dropped, not repeated.
+   thread that is a nit is dropped, not repeated.
 
 ## 5. Output
 
