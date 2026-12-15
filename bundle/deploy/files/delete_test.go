@@ -98,8 +98,10 @@ func TestDeleteRepeatsWhenOnlyTheLockWasDeleted(t *testing.T) {
 	l, err := locker.CreateLocker("u@example.test", statePath, w)
 	require.NoError(t, err)
 	require.NoError(t, l.Lock(ctx, false))
+	dir := t.TempDir()
 	b := &bundle.Bundle{
-		BundleRootPath: t.TempDir(),
+		BundleRootPath: dir,
+		SyncRootPath:   dir,
 		Config: config.Root{
 			Bundle:    config.Bundle{Target: "default"},
 			Workspace: config.Workspace{RootPath: root, StatePath: statePath},
