@@ -28,7 +28,7 @@ Recreated pipelines.recreate_to_update
 Updated jobs.other
 Updated jobs.unchanged_ref
 Files: 2 uploaded, 0 deleted
-Resources: 2 created, 2 changed, 2 deleted, 3 unchanged
+Resources: 2 created, 2 changed, 1 deleted, 3 unchanged
 
 >>> print_requests.py --keep --sort //jobs/reset
 {"name":"unchanged-ref","description":"created by [USERNAME]"}
