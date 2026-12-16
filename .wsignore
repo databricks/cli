@@ -35,6 +35,9 @@ acceptance/cmd/fs/cp/matrix/dir/src/query.sql
 # bundle commands leave empty lines at the end; too many to list individually:
 acceptance/**/out*.txt
 
+# Root prints an empty line after the usage of a flag error, so these stderr goldens end with one.
+acceptance/air/flag-errors/out.*.stderr
+
 # Extra whitespace in generated Python models
 python/databricks/bundles/*/_models/*.py
 
