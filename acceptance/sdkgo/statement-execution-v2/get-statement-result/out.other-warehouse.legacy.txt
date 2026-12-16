@@ -1,3 +1,0 @@
-
->>> musterr [CLI] statement-execution-v2 get-statement-result [OTHER_WAREHOUSE_ID] statement-1
-Error: Not Found
