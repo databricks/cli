@@ -17,10 +17,10 @@ import (
 //
 // The update syncs incrementally, and that sync picks files by modification time from the local
 // snapshot. When the hash changed but that sync finds nothing to do, as for a file rewritten
-// with its old modification time, DoUpdate runs a full sync instead (see DoUpdate). Known limit:
-// such a file edited together with another, newer one is not uploaded, since the incremental
-// sync then uploads the other one and no full sync runs. A create that finds the directory has
-// the same limit.
+// with its old modification time, such as one copied with `cp -p`, DoUpdate runs a full sync
+// instead (see DoUpdate). Known limit: such a file edited together with another, newer one is not
+// uploaded, since the incremental sync then uploads the other one and no full sync runs. A create
+// that finds the directory has the same limit.
 //
 // The resource only syncs. What the bundle deploy does around the sync stays with the caller
 // that registers this node and attaches the sync options, since only it has the bundle: skipping
@@ -140,23 +140,10 @@ func (r *ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, er
 	return &FilesRemote{RemotePath: id}, nil
 }
 
-// DoCreate syncs from the local sync snapshot while the remote directory exists, as when a
-// deployment that uploaded with files.Upload first gets this node, so files removed locally are
-// still removed remotely. Without the directory, the snapshot's files are gone too, so it uploads
-// every file. A failed sync is not repeated: the sync already retried each file, and the next
-// deploy syncs what this one left out.
+// DoCreate syncs the files (see sync). A failed sync is not repeated: the sync already retried
+// each file, and the next deploy syncs what this one left out.
 func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string, *FilesRemote, error) {
-	obj, err := r.client.Workspace.GetStatusByPath(ctx, state.RemotePath)
-	if err != nil && !apierr.IsMissing(err) {
-		return "", nil, retrySafe(err)
-	}
-	missing := apierr.IsMissing(err)
-	// The sync checks its remote path with a request of its own, which this one already answers
-	// for an existing path. A missing one is left to the sync, which creates it.
-	if !missing && obj.ObjectType != workspace.ObjectTypeDirectory && obj.ObjectType != workspace.ObjectTypeRepo {
-		return "", nil, fmt.Errorf("%s is a %s, not a directory", state.RemotePath, obj.ObjectType)
-	}
-	if _, err := r.syncChecked(ctx, state.RemotePath, missing, !missing); err != nil {
+	if _, err := r.sync(ctx, state.RemotePath, false); err != nil {
 		return "", nil, err
 	}
 	if err := runSyncedHook(ctx); err != nil {
@@ -200,16 +187,13 @@ func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, 
 // DoDelete is omitted: removing the node only drops its state, and leaves the files in place.
 // bundle destroy deletes them with the bundle root when workspace.file_path is under it.
 
-// sync uploads the local files to remotePath. Unless full is set, it starts from the local sync
-// snapshot, as files.Upload did. With full set, it starts from no snapshot and uploads every file.
-// It returns what the sync uploaded and deleted.
-func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) (sync.FileCounts, error) {
-	return r.syncChecked(ctx, remotePath, full, false)
-}
-
-// syncChecked is sync, which skips the sync's check of the remote path when the caller already
-// checked it.
-func (r *ResourceFiles) syncChecked(ctx context.Context, remotePath string, full, remoteChecked bool) (sync.FileCounts, error) {
+// sync uploads the local files to remotePath. While the remote directory exists, it starts from
+// the local sync snapshot, as files.Upload did, so files removed locally are removed remotely too;
+// that covers a deployment that uploaded with files.Upload before it got this node. Without the
+// directory, the files the snapshot lists are gone too, so it starts from no snapshot and uploads
+// every file, as it does with forceFull set. Create and update both check: the directory can be
+// deleted after the plan read it. It returns what the sync uploaded and deleted.
+func (r *ResourceFiles) sync(ctx context.Context, remotePath string, forceFull bool) (sync.FileCounts, error) {
 	opts, ok := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	if !ok {
 		return sync.FileCounts{}, errors.New("internal error: no sync options attached to the context")
@@ -217,8 +201,23 @@ func (r *ResourceFiles) syncChecked(ctx context.Context, remotePath string, full
 	if opts.RemotePath != remotePath {
 		return sync.FileCounts{}, fmt.Errorf("internal error: the sync options are for %s, not %s", opts.RemotePath, remotePath)
 	}
+
+	obj, err := r.client.Workspace.GetStatusByPath(ctx, remotePath)
+	if err != nil && !apierr.IsMissing(err) {
+		// A read: the create wrapper may repeat it.
+		return sync.FileCounts{}, retrySafe(err)
+	}
+	missing := apierr.IsMissing(err)
+	if !missing && obj.ObjectType != workspace.ObjectTypeDirectory && obj.ObjectType != workspace.ObjectTypeRepo {
+		return sync.FileCounts{}, fmt.Errorf("%s is a %s, not a directory", remotePath, obj.ObjectType)
+	}
+	full := forceFull || missing
+
 	opts.WorkspaceClient = r.client
 	opts.Full = full
+	// The status read above already checked an existing path. A missing one is left to the
+	// sync's own check, which creates it.
+	remoteChecked := !missing
 	opts.NoValidateRemotePath = remoteChecked
 
 	if full {
