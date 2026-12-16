@@ -366,8 +366,9 @@ func holdsDeployLock(ctx context.Context, b *bundle.Bundle) bool {
 //
 // The lock alone does not rule out a version another run left behind: one that created versionID
 // and failed to complete it, or an earlier command whose create landed after it gave up. Those
-// were created before firstAttempt, or stage a different plan, so both are checked. A retried
-// auto-deploy attempt can match both, so the attempt is compared too. A client clock
+// were created before firstAttempt, or stage a different plan, so both are checked. Another
+// auto-deploy attempt can pass both, so the version must also record this run's attempt, or none
+// when this run has none. A client clock
 // ahead of the server's makes the time check reject this run's own version, which reports the
 // create error as before. One behind it can let through another run's version created just before
 // firstAttempt; the plan check still rejects that version unless it stages the same plan.
