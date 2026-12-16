@@ -635,6 +635,39 @@ func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
 	assert.Equal(t, []string{waitingForComputeStatus, "", waitingForWorkloadStatus}, got)
 }
 
+func TestRunAliveCheckReadsARetrysStatusAtOnce(t *testing.T) {
+	// The retry's task run appears while the run stays pending, with no running poll between.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	polls := 0
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		polls++
+		tasks := []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateWaitingForRetry}}}
+		if polls > 1 {
+			tasks = append(tasks, jobs.RunTask{RunId: 44, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}})
+		}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: tasks}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(r testserver.Request) any {
+		message := ""
+		if r.URL.Query().Get("run_id") == "44" {
+			message = "STATUS: Waiting for GPU compute capacity to become available."
+		}
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": message}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42)
+
+	first, err := check(t.Context())
+	require.NoError(t, err)
+	second, err := check(t.Context())
+	require.NoError(t, err)
+
+	assert.Equal(t, waitingForWorkloadStatus, first)
+	assert.Equal(t, waitingForComputeStatus, second)
+}
+
 func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 	const capacity = "STATUS: Waiting for GPU compute capacity to become available."
 	for _, tc := range []struct {

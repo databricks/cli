@@ -781,6 +781,15 @@ func validSSHSessionName(name string) bool {
 	return err == nil && len(b) == sshSessionRandomBytes && hex.EncodeToString(b) == digits
 }
 
+// latestTaskRunID is the run ID of run's latest task run, the one AIR's status message is read
+// from, or 0 if it has none yet.
+func latestTaskRunID(run *jobs.Run) int64 {
+	if len(run.Tasks) == 0 {
+		return 0
+	}
+	return run.Tasks[len(run.Tasks)-1].RunId
+}
+
 // statusMessageReadTimeout bounds runAliveCheck's read of AIR's status message to about one poll
 // of the server wait, which waits for the check.
 const statusMessageReadTimeout = 2 * time.Second
@@ -795,6 +804,8 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 	// nothing about whether the run started. message is AIR's last status message.
 	var status, message string
 	pendingPolls := 0
+	// The task run the message was read from; a retry's new task run has its own.
+	var taskRunID int64
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
 		// Rejected credentials, a lost permission or a missing run won't fix themselves.
@@ -810,9 +821,12 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 			return "", err
 		}
 		if !runAppearsPending(run) {
-			// A later wait, such as a retry's, belongs to a new task run: read its status afresh.
 			status, message, pendingPolls = "", "", 0
 			return "", nil
+		}
+		// A retry's wait belongs to a new task run: read its status at once.
+		if latest := latestTaskRunID(run); latest != taskRunID {
+			taskRunID, message, pendingPolls = latest, "", 0
 		}
 		// Refreshed every few polls only, as `air run --watch` does, since the wait can be long.
 		if pendingPolls%statusMessageRefreshEveryNPolls == 0 {
