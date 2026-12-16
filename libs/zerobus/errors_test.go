@@ -1,6 +1,7 @@
 package zerobus
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -23,11 +24,21 @@ func TestIngestExitCode(t *testing.T) {
 		codes.Unavailable:        17,
 		codes.ResourceExhausted:  17,
 		codes.Internal:           17,
-		codes.Canceled:           1,
+		codes.Canceled:           17,
 	} {
 		err := fmt.Errorf("zerobus: IngestRecords: %w", status.Error(code, "x"))
 		assert.Equal(t, want, ingestExitCode(err), code.String())
 	}
+}
+
+type retryableTestError struct{}
+
+func (retryableTestError) Error() string     { return "retryable" }
+func (retryableTestError) IsRetryable() bool { return true }
+
+func TestIngestExitCodeTimeoutAndRetryable(t *testing.T) {
+	assert.Equal(t, ExitUnavailable, ingestExitCode(fmt.Errorf("attempt: %w", context.DeadlineExceeded)))
+	assert.Equal(t, ExitUnavailable, ingestExitCode(fmt.Errorf("attempt: %w", retryableTestError{})))
 }
 
 func TestWithExit(t *testing.T) {
