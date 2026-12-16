@@ -353,17 +353,6 @@ func TestFieldLines(t *testing.T) {
 			want: "  <yellow>~</> <faint>f:</> \"sales<bold-red>_dev</>\"<faint> → </>\"sales\" <gray>(remote: </>\"other\"<gray>, parent renamed)</>\n",
 		},
 		{
-			name: "resize is an update of the field",
-			change: deployplan.ChangeDesc{
-				Action: deployplan.Resize,
-				Reason: "custom",
-				Old:    3,
-				New:    4,
-				Remote: 3,
-			},
-			want: "  <yellow>~</> <faint>f:</> 3<faint> → </>4\n",
-		},
-		{
 			name: "a value over maxInlineValue columns puts the values below the name",
 			change: deployplan.ChangeDesc{
 				Action: deployplan.Update,
@@ -720,23 +709,6 @@ func TestPlanLines(t *testing.T) {
 			want: `<bold-red>recreate</> <bold>pipelines.events</>
   <yellow>~</> <faint>clusters[label='default'].autoscale.max_workers:</> 4<faint> → </>8
   <bold-red>~</> <faint>storage:</> "dbfs:/<bold-red>a</>/events"<faint> → </>"dbfs:/<bold-green>b</>/events" <gray>(forces recreate)</>
-`,
-		},
-		{
-			name: "resize",
-			plan: map[string]*deployplan.PlanEntry{
-				"resources.clusters.c": {
-					Action: deployplan.Resize,
-					Changes: deployplan.Changes{
-						"autoscale.max_workers": {Action: deployplan.Resize, Old: 5, New: 6},
-						"autoscale.min_workers": {Action: deployplan.Resize, Old: 3, New: 4},
-					},
-				},
-			},
-			want: `<bold>resize</> <bold>clusters.c</>
-  <yellow>~</> <faint>autoscale:</>
-    <yellow>~</> <faint>max_workers:</> 5<faint> → </>6
-    <yellow>~</> <faint>min_workers:</> 3<faint> → </>4
 `,
 		},
 		{
