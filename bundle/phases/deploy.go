@@ -61,7 +61,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	return cmdio.AskYesOrNo(ctx, "Would you like to proceed?")
 }
 
-func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, applied, missing []resources.Permission) {
+func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, applied []resources.Permission, missing map[string]string) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
@@ -80,11 +80,12 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, ap
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
 	if err == nil {
-		resolved, _ := direct.ResolveServicePrincipalPermissionsFromData(data, b.Config.Permissions)
 		// The pre-apply grant left the principals it found missing out of the folder ACL.
-		// Unless this deployment recreated one under another application ID, it is still
-		// missing, and granting it again would fail the deploy.
-		resolved = permissions.WithoutMissingPrincipals(resolved, missing)
+		// A deploy that leaves one out of the plan cannot grant it: its state entry still
+		// holds the ID of the principal that was gone, and granting it again would fail
+		// the deploy. A deploy that recreated the principal holds a new ID, so its grant
+		// belongs in the post-deployment ACL.
+		resolved, _ := direct.ResolveServicePrincipalPermissionsFromData(data, direct.WithoutMissingPrincipals(b.Config.Permissions, missing, data))
 		if !slices.Equal(applied, resolved) {
 			if grantErr := permissions.SetWorkspaceRootPermissions(ctx, b, resolved); grantErr != nil {
 				logdiag.LogError(ctx, fmt.Errorf("cannot grant the bundle folder to service principals defined in this bundle: %w", grantErr))
@@ -252,7 +253,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}()
 
 	applied, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
-	var missing []resources.Permission
+	missing := map[string]string{}
 	bundle.ApplySeqContext(
 		ctx, b,
 		deploy.StateUpdate(),

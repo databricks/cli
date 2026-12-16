@@ -8,6 +8,8 @@ permissions:
     level: CAN_VIEW
   - service_principal_name: ${resources.service_principals.sp2.application_id}
     level: CAN_VIEW
+  - service_principal_name: ${resources.service_principals.sp3.application_id}
+    level: CAN_VIEW
 
 resources:
   service_principals:
@@ -15,3 +17,8 @@ resources:
       display_name: test-deleted-folder-principal
     sp2:
       display_name: test-kept-folder-principal
+
+    # Its application ID is pinned, so a recreate keeps it.
+    sp3:
+      display_name: test-recreated-folder-principal
+      application_id: 11111111-1111-1111-1111-111111111111

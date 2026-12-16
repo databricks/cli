@@ -1,6 +1,8 @@
 package direct
 
 import (
+	"slices"
+
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/direct/dstate"
@@ -95,6 +97,26 @@ func ResolveServicePrincipalPermissionsFromData(data dstate.Database, perms []re
 			return dyn.InvalidValue, false
 		}
 		return lookupStateEntryField(entry, key, path)
+	})
+}
+
+// WithoutMissingPrincipals drops the folder-grant entries of the principals that the
+// pre-apply grant found missing while the deployment state still holds the ID of the
+// principal that was gone: a deploy that leaves such a principal out of the plan cannot
+// grant it, and granting it again would fail the deploy. A recreate gives the resource a
+// new ID, so its grant stays.
+func WithoutMissingPrincipals(perms []resources.Permission, missing map[string]string, data dstate.Database) []resources.Permission {
+	if len(missing) == 0 {
+		return perms
+	}
+	return slices.DeleteFunc(slices.Clone(perms), func(p resources.Permission) bool {
+		path, ok := resources.ServicePrincipalApplicationIDReference(p.ServicePrincipalName)
+		if !ok {
+			return false
+		}
+		key := path[:3].String()
+		entry, ok := data.State[key]
+		return ok && entry.ID == missing[key]
 	})
 }
 
