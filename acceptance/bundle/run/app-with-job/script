@@ -8,8 +8,9 @@ trap cleanup EXIT
 trace $CLI bundle validate
 trace $CLI bundle deploy --force-lock --auto-approve
 
+# running_instances is a live instance count, so it is not recorded.
 title "App should exist after bundle deployment"
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status}'
+trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status} | del(.app_status.running_instances)'
 APP_URL=$($CLI apps get "app-${UNIQUE_NAME}" | jq -r '.url')
 
 title "Check app config"
@@ -20,18 +21,18 @@ $CLI bundle run test_app &> LOG.run.txt
 trace cat LOG.run.txt | grep -q "${APP_URL}"
 
 title "App should be in the running state"
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status}'
+trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status} | del(.app_status.running_instances)'
 
 title "Stop the app"
 trace $CLI apps stop "app-${UNIQUE_NAME}" | jq '{compute_status}'
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status,compute_status}'
+trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status,compute_status} | del(.app_status.running_instances)'
 
 title "Try to run the app again"
 $CLI bundle run test_app &> LOG.run.txt
 trace cat LOG.run.txt | grep -q "${APP_URL}"
 
 title "App should be in the running state"
-trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status}'
+trace $CLI apps get "app-${UNIQUE_NAME}" | jq '{app_status} | del(.app_status.running_instances)'
 
 title "Redeploy it again just to check that it can be redeployed"
 trace $CLI bundle deploy --force-lock --auto-approve
