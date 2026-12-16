@@ -1,10 +1,6 @@
 
 >>> [CLI] bundle validate -t bracket
-Error: dashboard display_name is required
-  at resources.dashboards['reports[']
-  in databricks.yml:9:11
-
-Error: dashboard warehouse_id is required
+Error: resource key "reports[" must not contain "." or "["
   at resources.dashboards['reports[']
   in databricks.yml:9:11
 
@@ -14,7 +10,7 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/bracket
 
-Found 2 errors
+Found 1 error
 
 >>> [CLI] bundle validate -t comma
 Error: dashboard display_name is required

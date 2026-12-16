@@ -12,9 +12,13 @@ Error: resource key "p.q" must not contain "." or "["
   at resources.pipelines['p.q']
   in databricks.yml:33:7
 
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:37:7
+
 Error: resource key "s.x" must not contain "." or "["
   at resources.schemas['s.x']
-  in databricks.yml:37:7
+  in databricks.yml:41:7
 
 Name: dotted_key
 Target: default
@@ -22,7 +26,7 @@ Workspace:
   User: [USERNAME]
   Path: /Workspace/Users/[USERNAME]/.bundle/dotted_key/default
 
-Found 4 errors
+Found 5 errors
 
 >>> [CLI] bundle deploy
 Error: resource key "a.b" must not contain "." or "["
@@ -37,9 +41,13 @@ Error: resource key "p.q" must not contain "." or "["
   at resources.pipelines['p.q']
   in databricks.yml:33:7
 
+Error: resource key "p[x]" must not contain "." or "["
+  at resources.pipelines['p[x]']
+  in databricks.yml:37:7
+
 Error: resource key "s.x" must not contain "." or "["
   at resources.schemas['s.x']
-  in databricks.yml:37:7
+  in databricks.yml:41:7
 
 
 >>> print_requests.py //api
