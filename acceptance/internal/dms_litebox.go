@@ -144,10 +144,9 @@ var liteboxHome = "/Users/" + testserver.TestUser.UserName
 // cleaned up.
 var liteboxCaseHomes sync.Map
 
-// liteboxCaseHome keys the folder like the testserver keys its workspaces, so a
-// test's user and guest identities share it.
+// liteboxCaseHome keys the folder by the test's token.
 func liteboxCaseHome(token string) string {
-	sum := sha256.Sum256([]byte(testserver.WorkspaceKeyForToken(token)))
+	sum := sha256.Sum256([]byte(token))
 	return liteboxHome + "/.cli-cases/" + hex.EncodeToString(sum[:])
 }
 

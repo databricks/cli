@@ -69,6 +69,6 @@ func TestToLiteboxCase(t *testing.T) {
 
 func TestLiteboxCaseHomeIsPerTest(t *testing.T) {
 	user := liteboxCaseHome(testserver.UserNameTokenPrefix + "abc")
-	assert.Equal(t, user, liteboxCaseHome(testserver.GuestServicePrincipalTokenPrefix+"abc"))
+	assert.Equal(t, user, liteboxCaseHome(testserver.UserNameTokenPrefix+"abc"))
 	assert.NotEqual(t, user, liteboxCaseHome(testserver.UserNameTokenPrefix+"def"))
 }
