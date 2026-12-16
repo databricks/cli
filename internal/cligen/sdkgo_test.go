@@ -329,8 +329,10 @@ func TestPlanBindsEachInput(t *testing.T) {
 }
 
 // addScore gives createWidget a float field, score, that sdk-go holds in an optional
-// float32, as it holds score_threshold of ai-search query-index.
+// float32, as it holds score_threshold of ai-search query-index. It takes --json from
+// the command, since walk would give --json's reason before the flag's.
 func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
+	m.CanUseJson = false
 	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
 	fields["score"] = &sdkgo.Field{
 		Go:      "Score",
@@ -342,6 +344,36 @@ func addScore(p *modularPlanner, m *MethodJSON) *FieldJSON {
 	score := &FieldJSON{Name: "score", Entity: &EntityJSON{IsFloat64: true}}
 	m.AllFields = append(m.AllFields, score)
 	return score
+}
+
+// On a command with --json, such as ai-search query-index, the --json check gives a
+// float32 flag's field the reason before the flags are planned: otherwise the duration
+// flag --expire-time, which walk doesn't check, would give its own reason first.
+func TestPlanGivesAFloat32FlagsFieldTheJSONReason(t *testing.T) {
+	p := testPlanner()
+	m := createWidget()
+	fieldNamed(m, "expire_time").Entity = &EntityJSON{IsDuration: true}
+	fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+	fields["expire_time"].Type = sdkgo.JSONTypeDuration
+	addScore(p, m)
+	m.CanUseJson = true
+	_, reason := p.plan(testService(), m)
+	assert.Equal(t, classicOnly("request field score is a float32 in sdk-go, which rounds "+
+		"some values, such as 0.30000001 to 0.3, and refuses others, such as 1e39"), reason)
+}
+
+func TestPlanKeepsAResponseFloat32(t *testing.T) {
+	p := testPlanner()
+	p.climod.Schemas["widgets/v1.Widget"].Fields["vector"] = &sdkgo.Field{
+		Go:      "Vector",
+		Type:    sdkgo.JSONTypeArray,
+		Items:   sdkgo.JSONTypeNumber,
+		Float32: true,
+	}
+	p.classic["compute.Widget"].Fields["vector"] = &clijson.SchemaFieldJSON{}
+	plan, reason := p.plan(testService(), createWidgetWithoutTimestamp())
+	require.Empty(t, reason)
+	assert.NotNil(t, plan)
 }
 
 func TestPlanSetsAnInt64FieldFromAnInt(t *testing.T) {
@@ -786,8 +818,8 @@ func TestPlanReasons(t *testing.T) {
 			change: func(p *modularPlanner, m *MethodJSON) {
 				addScore(p, m)
 			},
-			classic: "request field score is a float32 in sdk-go, which rounds or refuses " +
-				"some values that the classic float64 keeps, such as 0.30000001 and 1e39",
+			classic: "request field score is a float32 in sdk-go, which rounds some " +
+				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
 		},
 		{
 			name: "a float positional argument that sdk-go holds in a float32",
@@ -797,8 +829,8 @@ func TestPlanReasons(t *testing.T) {
 				m.RequiredPositionalArguments = append(m.RequiredPositionalArguments, score)
 			},
 			classic: "positional argument score: request field score is a float32 in " +
-				"sdk-go, which rounds or refuses some values that the classic float64 " +
-				"keeps, such as 0.30000001 and 1e39",
+				"sdk-go, which rounds some values, such as 0.30000001 to 0.3, " +
+				"and refuses others, such as 1e39",
 		},
 		{
 			name: "an integer flag that sdk-go holds in a float32",
@@ -807,6 +839,62 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "request field score has type int in the classic SDK " +
 				"and float32 in sdk-go",
+		},
+		{
+			// walk can't see the classic int, so --json gives the float32's reason, which
+			// fits it too: the classic int refuses 0.30000001, which sdk-go rounds.
+			name: "an integer flag that sdk-go holds in a float32, of a command with --json",
+			change: func(p *modularPlanner, m *MethodJSON) {
+				addScore(p, m).Entity = &EntityJSON{IsInt: true}
+				m.CanUseJson = true
+			},
+			classic: "request field score is a float32 in sdk-go, which rounds some " +
+				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
+		},
+		{
+			name: "a float32 of a message that only --json sets",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				p.climod.Schemas["widgets/v1.Spec"] = &sdkgo.Schema{
+					Fields: map[string]*sdkgo.Field{
+						"weight": {
+							Go:      "Weight",
+							Pointer: true,
+							Type:    sdkgo.JSONTypeNumber,
+							Float32: true,
+						},
+					},
+				}
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["spec"] = &sdkgo.Field{
+					Go:      "Spec",
+					Pointer: true,
+					Type:    sdkgo.JSONTypeObject,
+					Ref:     "widgets/v1.Spec",
+				}
+				p.classic["compute.Spec"] = &clijson.SchemaJSON{
+					Fields: map[string]*clijson.SchemaFieldJSON{"weight": {}},
+				}
+				classicFields := p.classic["compute.CreateWidget"].Fields
+				classicFields["spec"] = &clijson.SchemaFieldJSON{Ref: "compute.Spec"}
+			},
+			classic: "request field spec.weight is a float32 in sdk-go, which rounds some " +
+				"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39",
+		},
+		{
+			name: "a list of float32s that only --json sets",
+			change: func(p *modularPlanner, _ *MethodJSON) {
+				fields := p.climod.Schemas["widgets/v1.CreateWidgetRequest"].Fields
+				fields["vector"] = &sdkgo.Field{
+					Go:      "Vector",
+					Type:    sdkgo.JSONTypeArray,
+					Items:   sdkgo.JSONTypeNumber,
+					Float32: true,
+				}
+				p.classic["compute.CreateWidget"].Fields["vector"] = &clijson.SchemaFieldJSON{}
+			},
+			classic: "the items of request field vector are float32s in sdk-go, which " +
+				"round some values, such as 0.30000001 to 0.3, and refuse others, " +
+				"such as 1e39",
 		},
 		{
 			name: "a flag on a member of a oneof",
