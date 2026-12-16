@@ -25,7 +25,7 @@ Files: 2 uploaded, 0 deleted
 
 >>> musterr [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-504-foreign/default/files...
-Error: cannot create resources.apps.myapp: app app-504-foreign exists but was created by another user: Fault injected by test. (504 DEADLINE_EXCEEDED)
+Error: cannot create resources.apps.myapp: app app-504-foreign exists but was created by [TEST_SP_APPLICATION_ID], not by the deploying identity [USERNAME]: Fault injected by test. (504 DEADLINE_EXCEEDED)
 
 Endpoint: POST [DATABRICKS_URL]/api/2.0/apps?no_compute=true
 HTTP Status: 504 Gateway Timeout

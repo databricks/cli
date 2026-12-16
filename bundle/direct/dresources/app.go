@@ -274,14 +274,14 @@ func (c *appCreate) recoveryName() string {
 func (c *appCreate) recoverFound(ctx context.Context, found *apps.App, foundErr error) (*apps.App, error) {
 	c.lookedUp, c.lookedUpErr, c.haveLookup = found, foundErr, true
 	return recoverCreate(ctx, createRecovery[apps.App, *apps.App]{
-		name:            c.recoveryName(),
-		start:           c.uncertainSince,
-		get:             c.recoveryGet,
-		createTime:      appCreateTime,
-		alreadyExists:   isAlreadyExists,
-		createdByCaller: appCreatedByCaller,
-		use:             useFound[apps.App],
-		create:          repeatCreate(c.send),
+		name:          c.recoveryName(),
+		start:         c.uncertainSince,
+		get:           c.recoveryGet,
+		createTime:    appCreateTime,
+		alreadyExists: isAlreadyExists,
+		createdBy:     appCreatedBy,
+		use:           useFound[apps.App],
+		create:        repeatCreate(c.send),
 	}, c.uncertainErr)
 }
 
@@ -299,8 +299,8 @@ func appCreateTime(found *apps.App) (time.Time, bool) {
 	return t, err == nil
 }
 
-func appCreatedByCaller(ctx context.Context, found *apps.App) (bool, error) {
-	return createdByCurrentUser(ctx, found.Creator)
+func appCreatedBy(found *apps.App) string {
+	return found.Creator
 }
 
 func (r *ResourceApp) updateThumbnail(ctx context.Context, name, thumbnail string) error {

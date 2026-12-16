@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -40,10 +41,10 @@ type createRecovery[T, R any] struct {
 	// isAlreadyExists, or isAlreadyExistsOrBadRequest for the Lakebase resources and cluster
 	// policies, which answer with a 400.
 	alreadyExists func(err error) bool
-	// createdByCaller, if set, reports whether the found resource was created by the deploying
-	// user. Within the create-time window, it tells our resource apart from one another user
-	// created under the same name.
-	createdByCaller func(ctx context.Context, found *T) (bool, error)
+	// createdBy, if set, returns the user name or service principal application id that created
+	// the found resource. Within the create-time window, it tells our resource apart from one that
+	// another identity created under the same name.
+	createdBy func(found *T) string
 	// create repeats the create request. On success it returns finish, which completes the create,
 	// e.g. by waiting for the operation the request started. An error from finish is not a failed
 	// create request, so it is returned as is.
@@ -85,9 +86,9 @@ func recoverCreate[T, R any](ctx context.Context, rc createRecovery[T, R], creat
 // recoverStampedCreate is recoverCreate for a resource whose create request marks it as this
 // deploy's, such as a job or pipeline stamped with its deployment history version. rc.get must
 // return only a resource with that mark, so the found resource is used as is: the create-time window
-// and createdByCaller, which cannot tell this deploy from another bundle with the same source (a
+// and createdBy, which cannot tell this deploy from another bundle with the same source (a
 // clone deployed by the same user at the same time), are not checked, and rc.start,
-// rc.createTime and rc.createdByCaller are ignored.
+// rc.createTime and rc.createdBy are ignored.
 //
 // repeatMayDuplicate is set when a repeated create request is not rejected for a resource that
 // exists, as for jobs, whose names are not unique. A repeat after a lookup that missed the resource
@@ -192,7 +193,7 @@ func recoverCreateChecked[T, R any](ctx context.Context, rc createRecovery[T, R]
 }
 
 // checkCreatedInWindow is recoverCreate's check: found was created no earlier than the first
-// request, allowing for clock skew, and by the deploying user when createdByCaller says so.
+// request, allowing for clock skew, and by the deploying identity when createdBy is set.
 func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *T, createErr error) error {
 	// Without the time check, a resource that existed before the deploy would be taken over:
 	// our request would have failed with "already exists" only if it reached that check.
@@ -203,14 +204,14 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 	if created.Before(rc.start.Add(-createTimeSkew)) {
 		return &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
 	}
-	if rc.createdByCaller != nil {
-		ours, err := rc.createdByCaller(ctx, found)
-		if err != nil {
-			log.Warnf(ctx, "checking who created %s: %s", rc.name, err)
+	if rc.createdBy != nil {
+		me := currentUser(ctx)
+		if me == "" {
+			log.Warnf(ctx, "checking who created %s: the deploying identity is not known", rc.name)
 			return createErr
 		}
-		if !ours {
-			return &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}
+		if creator := rc.createdBy(found); creator != me {
+			return &recoveryError{msg: fmt.Sprintf("%s exists but was created by %s, not by the deploying identity %s", rc.name, creator, me), err: createErr}
 		}
 	}
 	return nil
@@ -298,20 +299,6 @@ func isAlreadyExists(err error) bool {
 	}
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	return ok && (apiErr.ErrorCode == "CATALOG_ALREADY_EXISTS" || apiErr.ErrorCode == "SCHEMA_ALREADY_EXISTS")
-}
-
-// createdByCurrentUser is createRecovery.createdByCaller for resources whose read response names
-// the principal that created them: a user name, or the application id of a service principal, as
-// Unity Catalog's created_by, an app's creator, a cluster policy's creator_user_name and a database
-// instance's creator do. It compares createdBy with the user name attached by
-// [WithCurrentUser]; without one it returns an error, so recoverCreate returns the create error
-// instead of taking the resource over.
-func createdByCurrentUser(ctx context.Context, createdBy string) (bool, error) {
-	me := currentUser(ctx)
-	if me == "" {
-		return false, errors.New("the deploying user is not known")
-	}
-	return createdBy == me, nil
 }
 
 // isAlreadyExistsOrBadRequest is isAlreadyExists for APIs that also answer a create of an existing
