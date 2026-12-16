@@ -30,14 +30,13 @@ const (
 )
 
 type ingestResult struct {
-	Table             string `json:"table"`
-	Records           int    `json:"records"`
-	Bytes             int    `json:"bytes"`
-	CredentialsSource string `json:"credentials_source"`
-	IngestMs          int64  `json:"ingest_ms"`
+	Table    string `json:"table"`
+	Records  int    `json:"records"`
+	Bytes    int    `json:"bytes"`
+	IngestMs int64  `json:"ingest_ms"`
 }
 
-const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.IngestMs}} ms (credentials: {{.CredentialsSource}}).
+const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.IngestMs}} ms.
 `
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
@@ -92,8 +91,9 @@ Exit codes:
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   13  Zerobus reports that the service principal may not write to the table
-  14  the table doesn't exist (reported by Zerobus after the token was issued)
-  15  invalid input, or the server rejected a record; no records were written
+  14  the table does not exist (after the token was issued)
+  15  input not valid (including an unknown file extension or --format), or
+      the server rejected a record; nothing from the failed batch was written
   17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
 
 Examples:
@@ -190,11 +190,10 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	// would re-run the command and duplicate them. Exit 1 is kept, since the
 	// failure is not an input or server error.
 	err = cmdio.RenderWithTemplate(ctx, ingestResult{
-		Table:             table,
-		Records:           len(rows),
-		Bytes:             zb.JSONArrayLen(rows),
-		CredentialsSource: credentialsSource,
-		IngestMs:          time.Since(start).Milliseconds(),
+		Table:    table,
+		Records:  len(rows),
+		Bytes:    zb.JSONArrayLen(rows),
+		IngestMs: time.Since(start).Milliseconds(),
 	}, "", ingestTemplate)
 	if err != nil {
 		return fmt.Errorf("the records were written to %s, but printing the result failed: %w", table, err)
