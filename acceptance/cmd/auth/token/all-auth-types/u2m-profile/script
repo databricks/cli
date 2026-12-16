@@ -5,14 +5,14 @@ unset DATABRICKS_AUTH_TYPE DATABRICKS_CLIENT_ID DATABRICKS_CLIENT_SECRET
 unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN SYSTEM_ACCESSTOKEN
 
 title "A profile with auth_type = databricks-cli"
-trace $CLI auth token --profile test-profile --experimental-all-auth-types | jq .access_token
+trace $CLI auth token --profile test-profile --experimental-all-auth-types | gron.py | grep access_token
 
 title "A profile without an auth type: the credentials chain selects databricks-cli"
 cat > "./home/.databrickscfg" <<ENDCFG
 [test-profile]
 host = $DATABRICKS_HOST_ORIG
 ENDCFG
-trace $CLI auth token --profile test-profile --experimental-all-auth-types | jq .access_token
+trace $CLI auth token --profile test-profile --experimental-all-auth-types | gron.py | grep access_token
 
 title "A host without credentials keeps the U2M error, which older SDKs depend on"
 rm ./home/.databrickscfg ./home/.databricks/token-cache.json

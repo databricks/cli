@@ -23,20 +23,6 @@ func TestAllAuthTypesFlagIsHidden(t *testing.T) {
 	assert.True(t, flag.Hidden)
 }
 
-func TestNonInteractiveTokenKeepsU2MPathForDatabricksCLI(t *testing.T) {
-	cfg := &config.Config{
-		Host:          "https://workspace.test",
-		AuthType:      "databricks-cli",
-		HTTPTransport: failOnCallTransport{},
-		Loaders:       []config.Loader{noConfigLoader{}},
-	}
-	setHostMetadataResolver(t, func(context.Context, string) (*config.HostMetadata, error) { return nil, nil })
-
-	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
-	require.NoError(t, err)
-	assert.False(t, ok)
-}
-
 func TestNonInteractiveTokenRejectsPAT(t *testing.T) {
 	cfg := &config.Config{
 		Host:          "https://workspace.test",
@@ -48,7 +34,7 @@ func TestNonInteractiveTokenRejectsPAT(t *testing.T) {
 
 	_, ok, err := nonInteractiveToken(t.Context(), cfg, time.Minute)
 	assert.True(t, ok)
-	assert.ErrorContains(t, err, "OAuth Token not supported for current auth type pat")
+	assert.EqualError(t, err, "the pat auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m")
 }
 
 // entraTokenTransport answers the Microsoft Entra ID token requests of the

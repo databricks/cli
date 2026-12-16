@@ -1,0 +1,10 @@
+
+=== Without an auth type
+
+>>> musterr [CLI] auth token --profile m2m --experimental-all-auth-types
+Error: default auth: cannot configure default credentials, please check https://docs.databricks.com/en/dev-tools/auth.html#databricks-client-unified-authentication to configure credentials for your preferred authentication method. Config: host=[DATABRICKS_URL], workspace_id=[WORKSPACE_ID], profile=m2m, client_id=test-client-id, client_secret=***, databricks_cli_path=[CLI]. Env: DATABRICKS_CLI_PATH. Run the command with --debug to see why the client credentials did not work
+
+=== With auth_type = oauth-m2m
+
+>>> musterr [CLI] auth token --profile m2m-auth-type --experimental-all-auth-types
+Error: Post "[DATABRICKS_URL]/oidc/v1/token": {"error": "invalid_client", "error_description": "Client authentication failed"}

@@ -428,13 +428,12 @@ func targetConfig(profileName string, explicitProfile bool, authArgs *auth.AuthA
 // type and the chain finds no credentials for it. Older SDKs depend on those
 // errors to try their next auth method.
 //
-// The chain caches no token across runs: every call gets a new one, so
-// --force-refresh needs no handling here.
+// The OAuth M2M and OIDC strategies cache no token across runs, so every call
+// gets a new token and --force-refresh needs no handling. Like the U2M path,
+// the timeout starts after the config is resolved.
 func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.Duration) (*oauth2.Token, bool, error) {
 	if err := cfg.EnsureResolved(); err != nil {
-		// For example, a profile that doesn't exist. The U2M path reports it.
-		log.Debugf(ctx, "Cannot resolve the config for the credentials chain: %v", err)
-		return nil, false, nil
+		return nil, true, err
 	}
 	if cfg.AuthType == authTypeDatabricksCLI {
 		return nil, false, nil
@@ -445,11 +444,20 @@ func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.D
 	case err != nil:
 		return nil, true, err
 	case r.authType == authTypeDatabricksCLI:
+		// The chain already loaded the U2M token. The U2M path loads it again,
+		// with the profile it matches for the host and with --force-refresh.
 		return nil, false, nil
+	case r.authType == config.PatCredentials{}.Name() || r.authType == config.BasicCredentials{}.Name():
+		return nil, true, fmt.Errorf("the %s auth type has no OAuth token to return. Use an OAuth auth type, such as databricks-cli or oauth-m2m", r.authType)
 	case r.err == nil:
 		return r.token, true, nil
 	case r.authType != "":
 		return nil, true, r.err
+	case cfg.ClientSecret != "" || cfg.AzureClientSecret != "":
+		// The chain skips a strategy that fails without an auth type set, so its
+		// error doesn't say why the client credentials didn't work. The U2M path
+		// can't use them, so report the failure here.
+		return nil, true, fmt.Errorf("%w. Run the command with --debug to see why the client credentials did not work", r.err)
 	default:
 		log.Debugf(ctx, "The credentials chain found no credentials: %v", r.err)
 		return nil, false, nil
