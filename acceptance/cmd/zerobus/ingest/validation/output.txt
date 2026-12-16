@@ -43,8 +43,9 @@ Exit codes:
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   13  Zerobus reports that the service principal may not write to the table
-  14  the table doesn't exist (reported by Zerobus after the token was issued)
-  15  invalid input, or the server rejected a record; no records were written
+  14  the table does not exist (after the token was issued)
+  15  input not valid (including an unknown file extension or --format), or
+      the server rejected a record; nothing from the failed batch was written
   17  the service or the token endpoint stayed unavailable, throttled or unreachable after retries
 
 Examples:
