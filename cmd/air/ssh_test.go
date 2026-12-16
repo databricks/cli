@@ -489,7 +489,8 @@ func TestRunAliveCheckEndsTheWaitOnAnErrorThatWontFixItself(t *testing.T) {
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 			require.NoError(t, err)
 
-			assert.ErrorContains(t, runAliveCheck(w, 42)(t.Context()), "cannot read run 42")
+			_, err = runAliveCheck(w, 42)(t.Context())
+			assert.ErrorContains(t, err, "cannot read run 42")
 		})
 	}
 }
@@ -504,7 +505,9 @@ func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 
-	assert.NoError(t, runAliveCheck(w, 42)(t.Context()))
+	status, err := runAliveCheck(w, 42)(t.Context())
+	assert.NoError(t, err)
+	assert.Empty(t, status)
 }
 
 func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.T) {
@@ -522,7 +525,42 @@ func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 
-	assert.EqualError(t, runAliveCheck(w, 42)(t.Context()), "run 42 ended (FAILED): USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd")
+	_, err = runAliveCheck(w, 42)(t.Context())
+	assert.EqualError(t, err, "run 42 ended (FAILED): USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd")
+}
+
+func TestRunAliveCheckSaysTheWaitIsForComputeUntilTheRunStarts(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state jobs.RunLifeCycleState
+		want  string
+	}{
+		{
+			name:  "pending",
+			state: jobs.RunLifeCycleStatePending,
+			want:  waitingForComputeStatus,
+		},
+		{
+			// Once the run is running, the server is starting: the client's own text applies.
+			name:  "running",
+			state: jobs.RunLifeCycleStateRunning,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			t.Cleanup(server.Close)
+			server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+				return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: tc.state}}
+			})
+			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+			require.NoError(t, err)
+
+			status, err := runAliveCheck(w, 42)(t.Context())
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, status)
+		})
+	}
 }
 
 func TestRunStillUp(t *testing.T) {

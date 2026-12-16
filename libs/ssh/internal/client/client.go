@@ -180,7 +180,8 @@ type ClientOptions struct {
 	// run) instead of submitting one; an error means that server will never come up. The first
 	// metadata under the connection name is accepted, so a name is reused only for a name read
 	// back from a run that is still up and was started by the caller. Serverless only.
-	ExternalServerCheck func(ctx context.Context) error
+	// A non-empty status replaces the wait's spinner text.
+	ExternalServerCheck func(ctx context.Context) (status string, err error)
 	// Bounds the wait for an external server, including its run's wait for compute.
 	ExternalServerTimeout time.Duration
 	// The CLI version the external server runs, which names its metadata folder. Empty means this
@@ -1928,8 +1929,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		}
 		// The wait can last as long as the run waits for compute, so show that time passes.
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		sp.Update("Waiting for the SSH server to start...")
-		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, opts.ExternalServerTimeout, serverMetadataPollInterval)
+		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, sp.Update, opts.ExternalServerTimeout, serverMetadataPollInterval)
 		sp.Close()
 		if err != nil {
 			return "", 0, "", err
@@ -2267,19 +2267,25 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 }
 
 // waitForExternalServer polls fetch until the server's metadata appears. As after a submit, every
-// fetch error but errDriverProxyForbidden is retried.
-func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) error, timeout, interval time.Duration) (serverMetadata, error) {
+// fetch error but errDriverProxyForbidden is retried. Each check's status, or the default text when
+// it has none, goes to update.
+func waitForExternalServer(ctx context.Context, fetch func(context.Context) (serverMetadata, error), check func(context.Context) (string, error), update func(string), timeout, interval time.Duration) (serverMetadata, error) {
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var lastErr error
 	for waitCtx.Err() == nil {
-		if err := check(waitCtx); err != nil {
+		status, err := check(waitCtx)
+		if err != nil {
 			if waitCtx.Err() != nil {
 				break
 			}
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
+		if status == "" {
+			status = "Waiting for the SSH server to start..."
+		}
+		update(status)
 		meta, err := fetch(waitCtx)
 		if err == nil || errors.Is(err, errDriverProxyForbidden) {
 			return meta, err

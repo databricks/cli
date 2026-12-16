@@ -31,7 +31,9 @@ func fetchSequence(results ...error) (func(context.Context) (serverMetadata, err
 	}, &calls
 }
 
-func runAlive(context.Context) error { return nil }
+func runAlive(context.Context) (string, error) { return "", nil }
+
+func ignoreStatus(string) {}
 
 var notRunningYet = errors.Join(errServerMetadata, errors.New("metadata.json not found"))
 
@@ -39,7 +41,7 @@ func TestWaitForExternalServerRetriesUntilReady(t *testing.T) {
 	// A transient network error is retried like "not running yet": it says nothing about the server.
 	fetch, calls := fetchSequence(notRunningYet, errors.New("connection reset by peer"), nil)
 
-	got, err := waitForExternalServer(t.Context(), fetch, runAlive, time.Second, time.Millisecond)
+	got, err := waitForExternalServer(t.Context(), fetch, runAlive, ignoreStatus, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, runComputeID, got.ClusterID)
@@ -50,7 +52,7 @@ func TestWaitForExternalServerStopsWhenRunEnds(t *testing.T) {
 	fetch, calls := fetchSequence(notRunningYet)
 	runEnded := errors.New("run 123 ended: FAILED")
 
-	_, err := waitForExternalServer(t.Context(), fetch, func(context.Context) error { return runEnded }, time.Second, time.Millisecond)
+	_, err := waitForExternalServer(t.Context(), fetch, func(context.Context) (string, error) { return "", runEnded }, ignoreStatus, time.Second, time.Millisecond)
 
 	require.ErrorIs(t, err, runEnded)
 	assert.Equal(t, 0, *calls)
@@ -59,7 +61,7 @@ func TestWaitForExternalServerStopsWhenRunEnds(t *testing.T) {
 func TestWaitForExternalServerForbiddenIsFinal(t *testing.T) {
 	fetch, calls := fetchSequence(errDriverProxyForbidden)
 
-	_, err := waitForExternalServer(t.Context(), fetch, runAlive, time.Second, time.Millisecond)
+	_, err := waitForExternalServer(t.Context(), fetch, runAlive, ignoreStatus, time.Second, time.Millisecond)
 
 	require.ErrorIs(t, err, errDriverProxyForbidden)
 	assert.Equal(t, 1, *calls)
@@ -68,7 +70,7 @@ func TestWaitForExternalServerForbiddenIsFinal(t *testing.T) {
 func TestWaitForExternalServerTimesOut(t *testing.T) {
 	fetch, _ := fetchSequence(notRunningYet)
 
-	_, err := waitForExternalServer(t.Context(), fetch, runAlive, 20*time.Millisecond, 5*time.Millisecond)
+	_, err := waitForExternalServer(t.Context(), fetch, runAlive, ignoreStatus, 20*time.Millisecond, 5*time.Millisecond)
 
 	require.ErrorIs(t, err, errServerMetadata)
 	assert.Contains(t, err.Error(), "did not start within 20ms")
@@ -81,7 +83,7 @@ func TestWaitForExternalServerBoundsAHungFetch(t *testing.T) {
 		return serverMetadata{}, ctx.Err()
 	}
 
-	_, err := waitForExternalServer(t.Context(), hung, runAlive, 20*time.Millisecond, time.Hour)
+	_, err := waitForExternalServer(t.Context(), hung, runAlive, ignoreStatus, 20*time.Millisecond, time.Hour)
 
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Contains(t, err.Error(), "did not start within 20ms")
@@ -100,19 +102,37 @@ func TestWaitForExternalServerKeepsTheCauseWhenTheDeadlineCutsAFetch(t *testing.
 		return serverMetadata{}, ctx.Err()
 	}
 
-	_, err := waitForExternalServer(t.Context(), fetch, runAlive, 50*time.Millisecond, time.Millisecond)
+	_, err := waitForExternalServer(t.Context(), fetch, runAlive, ignoreStatus, 50*time.Millisecond, time.Millisecond)
 
 	require.ErrorIs(t, err, errServerMetadata)
 	assert.NotErrorIs(t, err, context.DeadlineExceeded)
 	assert.Contains(t, err.Error(), "metadata.json not found")
 }
 
+func TestWaitForExternalServerShowsTheCheckStatus(t *testing.T) {
+	fetch, _ := fetchSequence(notRunningYet, notRunningYet, nil)
+	statuses := []string{"Waiting for compute...", "Waiting for compute...", ""}
+	check := func(context.Context) (string, error) {
+		status := statuses[0]
+		statuses = statuses[1:]
+		return status, nil
+	}
+	var shown []string
+	update := func(s string) { shown = append(shown, s) }
+
+	_, err := waitForExternalServer(t.Context(), fetch, check, update, time.Second, time.Millisecond)
+
+	require.NoError(t, err)
+	// Once the run has started, the check has no status and the default text applies.
+	assert.Equal(t, []string{"Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."}, shown)
+}
+
 func TestWaitForExternalServerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	fetch, _ := fetchSequence(notRunningYet)
-	check := func(context.Context) error { cancel(); return nil }
+	check := func(context.Context) (string, error) { cancel(); return "", nil }
 
-	_, err := waitForExternalServer(ctx, fetch, check, time.Hour, time.Minute)
+	_, err := waitForExternalServer(ctx, fetch, check, ignoreStatus, time.Hour, time.Minute)
 
 	require.ErrorIs(t, err, context.Canceled)
 }

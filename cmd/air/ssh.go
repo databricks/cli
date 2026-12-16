@@ -91,8 +91,9 @@ type SSHTunnel struct {
 // SSHServer is the server inside an `air ssh` run, as the tunnel client waits for it.
 type SSHServer struct {
 	Session string
-	// Returns an error once the run has ended and the server can no longer start.
-	Check   func(ctx context.Context) error
+	// Returns an error once the run has ended and the server can no longer start, and the wait's
+	// status while the run waits for compute.
+	Check   func(ctx context.Context) (string, error)
 	Timeout time.Duration
 	IDE     string
 	Args    []string
@@ -370,7 +371,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	tunnel.CleanupEnded(ctx, w, server.Timeout)
 	var runID int64
 	// Called only while connecting, after submit has set runID.
-	server.Check = func(ctx context.Context) error { return runAliveCheck(w, runID)(ctx) }
+	server.Check = func(ctx context.Context) (string, error) { return runAliveCheck(w, runID)(ctx) }
 	// Before submit, so bad options fail before a run starts, and the server finds its key
 	// and binaries as soon as the run does.
 	scope, err := prepareSSHServer(ctx, w, tunnel, server)
@@ -774,20 +775,27 @@ func validSSHSessionName(name string) bool {
 }
 
 // runAliveCheck reports an error once the run has ended, so the client stops waiting for a
-// server that will never start.
-func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) error {
-	return func(ctx context.Context) error {
+// server that will never start. While the run has not started, its status says the wait is for
+// compute, which is most of a new session's wait; after that the client's own text applies.
+func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
 		// Rejected credentials, a lost permission or a missing run won't fix themselves.
 		if errors.Is(err, apierr.ErrUnauthenticated) || errors.Is(err, apierr.ErrPermissionDenied) || errors.Is(err, apierr.ErrNotFound) {
-			return fmt.Errorf("cannot read run %d: %w", runID, err)
+			return "", fmt.Errorf("cannot read run %d: %w", runID, err)
 		}
 		if err != nil {
 			// Any other failed status read says nothing about the run, so it doesn't end the wait.
 			log.Debugf(ctx, "Failed to read the state of run %d: %v", runID, err)
-			return nil //nolint:nilerr // see above
+			return "", nil //nolint:nilerr // see above
 		}
-		return runEndedError(run)
+		if err := runEndedError(run); err != nil {
+			return "", err
+		}
+		if runAppearsPending(run) {
+			return waitingForComputeStatus, nil
+		}
+		return "", nil
 	}
 }
 
