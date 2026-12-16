@@ -26,3 +26,6 @@ withdir early-error musterr $CLI bundle validate -o json --var early_credential=
 cat err.txt
 contains.py '!dummy-credential' < out.json | jq -c .variables
 rm out.json err.txt
+
+title "Validate renders the JSON when loading stops before variables are initialized"
+withdir load-error musterr trace $CLI bundle validate -o json | jq -c .variables
