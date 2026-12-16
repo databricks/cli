@@ -77,7 +77,7 @@ func newServeCommand() *cobra.Command {
 	var opts serveOptions
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Args:  root.NoArgs,
+		Args:  noModelArgs,
 		Short: "Serve a model version on a Model Serving endpoint",
 		// Hidden while air models register is, since the two ship together.
 		Hidden: true,
@@ -117,6 +117,7 @@ to -h as a separate argument:
   databricks air serve -f serve.yaml --dry-run`,
 	}
 	cmd.SetHelpFunc(schemaHelp(serveSchema, serveCommandPath, false, nil))
+	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
 
 	// List flags in declaration order (most used first) rather than alphabetically.
 	cmd.Flags().SortFlags = false

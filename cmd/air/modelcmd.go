@@ -14,9 +14,11 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -335,6 +337,51 @@ func renderModelError(cmd *cobra.Command, err error) error {
 		kind = "TRANSIENT"
 	}
 	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
+}
+
+// jsonOutput reports whether the command prints JSON. A command built outside root has no
+// output flag, and then it prints text.
+func jsonOutput(cmd *cobra.Command) bool {
+	return cmd.Flag("output") != nil && root.OutputType(cmd) == flags.OutputJSON
+}
+
+// modelFlagErrorFunc is the flag error func of the model commands. In text mode it is
+// root's, which prints the usage too. In JSON mode it prints the error as the JSON error
+// envelope and no usage, and names the help for the flags, as the config errors do. The
+// output format is the one the flag has by now: the environment's, or the one -o set before
+// the bad flag. pflag stops at the first bad flag, so an -o after it is not read here.
+func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
+	if !jsonOutput(cmd) {
+		// A command run without a parent has no root to defer to, so cobra's error stands.
+		if cmd.Parent() == nil {
+			return err
+		}
+		return cmd.Parent().FlagErrorFunc()(cmd, err)
+	}
+	return renderInvalidArgs(cmd, fmt.Errorf("%w; run %q for the list of flags", err, cmd.CommandPath()+" -h"))
+}
+
+// noModelArgs is the Args check of the model commands, which take no argument. An extra
+// argument is reported like a flag error: as the JSON error envelope in JSON mode.
+func noModelArgs(cmd *cobra.Command, args []string) error {
+	err := root.NoArgs(cmd, args)
+	if err == nil || !jsonOutput(cmd) {
+		return err
+	}
+	return renderInvalidArgs(cmd, err)
+}
+
+// renderInvalidArgs prints err as the JSON error envelope with the INVALID_ARGS code.
+// Cobra runs a flag error func and the args check before root's hooks set up the
+// command's IO, so this sets it up from the command's streams.
+func renderInvalidArgs(cmd *cobra.Command, err error) error {
+	// root's InvalidArgsError text ends with the usage, which the JSON error leaves out.
+	if invalid, ok := errors.AsType[*root.InvalidArgsError](err); ok {
+		err = errors.New(invalid.Message)
+	}
+	ctx := cmd.Context()
+	ctx = cmdio.InContext(ctx, cmdio.NewIO(ctx, flags.OutputJSON, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), "", ""))
+	return renderError(ctx, cmd, codeInvalidArgs, "PERMANENT", false, err)
 }
 
 // registeredModelRe matches <catalog>.<schema>.<model> with the characters the

@@ -632,3 +632,23 @@ func TestDryRunInABundleDirectoryRefusesAMissingProfile(t *testing.T) {
 		}
 	}
 }
+
+// TestFlagErrorWithoutOutputFlag checks that a model command without the output flag, which
+// only a root command defines, reports a flag error in root's text instead of failing.
+func TestFlagErrorWithoutOutputFlag(t *testing.T) {
+	parent := &cobra.Command{Use: "databricks", SilenceErrors: true, SilenceUsage: true}
+	parent.AddCommand(newServeCommand())
+	parent.SetArgs([]string{"serve", "--replicas", "2"})
+	err := parent.Execute()
+	require.ErrorContains(t, err, "unknown flag: --replicas")
+}
+
+// TestFlagErrorWithoutParent checks that a model command run alone reports a flag error as
+// cobra does, with no usage.
+func TestFlagErrorWithoutParent(t *testing.T) {
+	cmd := newServeCommand()
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--replicas", "2"})
+	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
+}
