@@ -306,7 +306,7 @@ func (t *translateContext) translateLocalAbsoluteDirectoryPath(ctx context.Conte
 
 	info, err := os.Stat(filepath.FromSlash(localFullPath))
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("directory %s not found", literal)
+		return "", &notFoundError{msg: fmt.Sprintf("directory %s not found", literal), err: err}
 	}
 	if err != nil {
 		return "", fmt.Errorf("unable to determine if %s is a directory: %w", filepath.FromSlash(localFullPath), err)

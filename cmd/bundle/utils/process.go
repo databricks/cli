@@ -245,7 +245,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	}
 
 	if logdiag.HasError(ctx) {
-		return b, nil, configError(ctx)
+		return b, nil, root.ErrAlreadyPrinted
 	}
 
 	if opts.PostInitFunc != nil {
@@ -658,9 +658,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	return b, stateDesc, nil
 }
 
-// configError returns ErrAlreadyPrinted for a bundle that failed to load or initialize. An error from loading and
-// initializing the configuration that has no class of its own, such as an unset variable or a reference cycle, is a
-// configuration that does not validate; errors with a class (an API call, credentials, a file) keep it.
+// configError returns ErrAlreadyPrinted for a bundle whose configuration or --var values failed to load. An error from
+// loading them that has no class of its own is a configuration that does not validate; errors with a class (an API
+// call, credentials, a file) keep it. Initialization is not covered: it also calls services and reads files.
 func configError(ctx context.Context) error {
 	logdiag.MarkConfigurationErrors(ctx)
 	return root.ErrAlreadyPrinted

@@ -11,4 +11,4 @@ Error: cycle detected in field resolution: variables.a.default -> var.b -> var.a
   }
 }
 
-Exit code: 2
+Exit code: 1

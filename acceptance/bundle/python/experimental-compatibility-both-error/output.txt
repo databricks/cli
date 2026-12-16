@@ -48,4 +48,4 @@ Error: failed to apply python mutator: 'experimental/python' and 'python' config
   }
 }
 
-Exit code: 2
+Exit code: 1

@@ -8,4 +8,4 @@ Workspace:
 
 Found 1 error
 
-Exit code: 2
+Exit code: 1
