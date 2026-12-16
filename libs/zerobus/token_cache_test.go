@@ -28,27 +28,23 @@ func TestTokenSourceCachesPerTable(t *testing.T) {
 	tok, err = b.Token(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "tok1", tok)
-
 	assert.Equal(t, 1, *mints)
 
 	c := newCacheSource(srv, store)
 	c.Table = "c.s.other"
 	_, err = c.Token(ctx)
 	require.NoError(t, err)
-
 	assert.Equal(t, 2, *mints)
 
 	b.Invalidate(ctx, "c.s.t")
 	tok, err = b.Token(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "tok3", tok)
-
 	assert.Equal(t, 3, *mints)
 	d := newCacheSource(srv, store)
 	tok, err = d.Token(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "tok3", tok)
-
 	assert.Equal(t, 3, *mints)
 }
 
@@ -105,12 +101,10 @@ func TestTokenSourceReusesOnlyLongLivedToken(t *testing.T) {
 			require.NoError(t, err)
 			if tc.cached {
 				assert.Equal(t, "stored", tok)
-
 				assert.Equal(t, 0, *mints)
 				return
 			}
 			assert.Equal(t, "tok1", tok)
-
 			assert.Equal(t, 1, *mints)
 		})
 	}
@@ -139,7 +133,6 @@ func TestTokenSourceKeepsStaleEntryOnFailedMint(t *testing.T) {
 	_, ok := errors.AsType[*TokenError](err)
 	require.True(t, ok, "%v", err)
 	assert.Empty(t, tok)
-
 	assert.Equal(t, 1, *mints)
 	e, err := store.Lookup(s.cacheKey())
 	require.NoError(t, err)
@@ -218,7 +211,6 @@ func TestTokenSourceInvalidateKeepsOtherTables(t *testing.T) {
 	reader.Table = "c.s.other"
 	_, err = reader.Token(ctx)
 	require.NoError(t, err)
-
 	assert.Equal(t, 3, *mints)
 }
 
@@ -265,7 +257,6 @@ func TestTokenSourceIgnoresUnusableExpiry(t *testing.T) {
 			tok, err := s.Token(t.Context())
 			require.NoError(t, err)
 			assert.Equal(t, "tok", tok)
-
 			_, err = store.Lookup(s.cacheKey())
 			assert.ErrorIs(t, err, storage.ErrNotFound)
 		})
@@ -320,7 +311,6 @@ func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
 		tok, err := s.Token(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, "tok1", tok)
-
 		assert.Equal(t, 1, store.lookups)
 		assert.Equal(t, 1, *mints)
 	})
@@ -333,7 +323,6 @@ func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
 		tok, err := s.Token(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, "tok1", tok)
-
 		assert.Equal(t, 1, store.puts)
 		_, err = store.Store.Lookup(s.cacheKey())
 		assert.ErrorIs(t, err, storage.ErrNotFound)
@@ -361,7 +350,6 @@ func TestTokenSourceStoreCallsAndErrors(t *testing.T) {
 		tok, err := s.Token(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, "tok2", tok)
-
 		assert.Equal(t, 1, store.deletes)
 		assert.Equal(t, lookups, store.lookups)
 		assert.Equal(t, 2, *mints)
@@ -475,7 +463,6 @@ func TestTokenSourceKeepsTokenInMemory(t *testing.T) {
 	tok, err = s.Token(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "stored", tok)
-
 	assert.Equal(t, lookups, store.lookups)
 	assert.Equal(t, 0, *mints)
 }
@@ -504,7 +491,6 @@ func TestTokenSourceLeavesLoginEntries(t *testing.T) {
 		tok, err := s.Token(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, "tok1", tok)
-
 		assert.Equal(t, 1, *mints)
 	})
 }
