@@ -27,7 +27,7 @@ trace print_requests.py --dms //api/2.0/bundle --sort --oneline
 title "The plan records the deployment_history feature"
 dms_plan
 
-title "The service still lists all six resources, now at version 2"
+title "The service still lists all six resources, still at version 1"
 deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-multiple-resources-${UNIQUE_NAME}/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
 trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type})'
 

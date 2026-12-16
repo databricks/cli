@@ -966,7 +966,15 @@ func (db *DeploymentState) UpgradeToWrite() error {
 
 	switch db.mode {
 	case WritingDeploymentHistoryOnly:
-		// Open already selects write mode for DMS-authoritative state.
+		// Open already selects write mode for DMS-authoritative state. The first state write
+		// sends the files node to the service, so mark the existing file first, as setupWal
+		// marks the WAL header: a deploy killed before Finalize must still leave an older CLI
+		// the upgrade message instead of a node it can't plan.
+		_, onDisk := db.persistedFeatures[FeatureDeploymentHistory]
+		_, marked := db.persistedFeatures[FeatureInternalFiles]
+		if db.filesNode && onDisk && !marked {
+			return db.unlockedSave()
+		}
 		return nil
 	case WritingFile, WritingDeploymentHistoryShadow:
 		return errors.New("internal error: DeploymentState is already open for write")

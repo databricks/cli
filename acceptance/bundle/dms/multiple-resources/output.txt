@@ -231,7 +231,7 @@ false
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 
-=== The service still lists all six resources, now at version 2
+=== The service still lists all six resources, still at version 1
 
 >>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
 [
