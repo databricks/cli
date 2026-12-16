@@ -1,4 +1,12 @@
 
 === an HTML body labeled application/json
 
+>>> musterr [CLI] cluster-policies get a-policy
+Error: received HTML response instead of JSON
+
 === a JSON body labeled text/html
+
+>>> [CLI] cluster-policies list -o json
+[
+  
+]
