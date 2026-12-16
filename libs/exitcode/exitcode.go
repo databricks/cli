@@ -94,6 +94,11 @@ func FromError(err error) int {
 	// A service's answer decides first, even when a wrapper around it also
 	// matches a file system condition below.
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		// A rate limit by its error code (REQUEST_LIMIT_EXCEEDED, RESOURCE_EXHAUSTED), which a service can send
+		// with a status other than 429.
+		if apiErr.IsTooManyRequests() {
+			return Transient
+		}
 		return fromStatus(apiErr.StatusCode)
 	}
 	// The newer SDK's API error (sdk-go/core/apierr), and other errors that carry the status of an HTTP
@@ -137,7 +142,9 @@ func FromError(err error) int {
 		}
 		return Transient
 	}
-	if _, ok := errors.AsType[*net.OpError](err); ok {
+	// A port the CLI can't listen on locally (in use, or not allowed) is not a
+	// network failure; only reaching a service is.
+	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op != "listen" {
 		return Transient
 	}
 

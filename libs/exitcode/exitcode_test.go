@@ -64,6 +64,8 @@ func TestFromError(t *testing.T) {
 		{"401", apiError(401), Auth},
 		{"403", apiError(403), Auth},
 
+		{"rate limit by error code", fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 403, ErrorCode: "REQUEST_LIMIT_EXCEEDED", Message: "m"}), Transient},
+		{"local port in use", &net.OpError{Op: "listen", Net: "tcp", Err: errors.New("address already in use")}, Failure},
 		{"400", apiError(400), Rejected},
 		{"404", apiError(404), Rejected},
 		{"409", apiError(409), Rejected},

@@ -36,7 +36,9 @@ A request that failed with 6 may still have taken effect, so retry a command
 that creates or changes something only if repeating it is safe.
 
 A rate limit that the CLI recognizes exits 6 even when the service answered
-with another status, such as a 403.
+with another status, such as a 403. Codes follow the status a service answers with, so a
+4xx that a service uses for a state that passes, such as a resource that is
+not ready yet, exits 5 although a retry can succeed.
 
 A failure that the CLI can't classify exits 1, so a script should treat any
 non-zero code as a failure. A command that hands the process over to another
