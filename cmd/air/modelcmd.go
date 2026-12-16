@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,7 +14,6 @@ import (
 	"unicode/utf16"
 
 	"github.com/databricks/cli/libs/cmdctx"
-	"github.com/databricks/cli/libs/databrickscfg"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
@@ -228,50 +226,26 @@ func loginRefused(ctx context.Context, err error) bool {
 }
 
 // checkDryRunProfile fails a dry run whose profile, --profile or else
-// DATABRICKS_CONFIG_PROFILE, the real run refuses: one the config file doesn't have,
-// or the reserved __settings__ section. The dry run reads only the config file and
-// sends no request. Its message is the real run's sentence, without the SDK's
-// "resolve:" prefix and config dump. Nothing is checked when no profile is named, or
-// when the file is missing, since the environment can supply the host and token. The
-// file's default_profile isn't checked: the real run doesn't use it when a bundle in
-// the working directory pins a host. A bundle that pins a missing profile is a known
-// gap: the dry run passes, as it did before this check.
+// DATABRICKS_CONFIG_PROFILE, the real run refuses. The real run applies that profile
+// whether or not a bundle is in the working directory: with --profile it skips the
+// bundle, and otherwise the profile is applied to the bundle's client. The check
+// reads only the config file, through the SDK's loader for it, and sends no request.
+// The loader answers as the real run does for a profile the file doesn't have, the
+// reserved __settings__ section, and a file it can't parse; its message is the real
+// run's, without the "resolve:" prefix and config dump. A missing file passes, since
+// the environment can supply the host and token. The file's default_profile isn't
+// checked. A bundle pinning a missing profile, with no --profile or environment
+// profile, is a known gap: the dry run passes, as it did before this check.
 func checkDryRunProfile(ctx context.Context, cmd *cobra.Command) error {
-	name := ""
-	if f := cmd.Flag("profile"); f != nil {
-		name = f.Value.String()
-	}
+	name := cmd.Flag("profile").Value.String()
 	if name == "" {
 		name = env.Get(ctx, "DATABRICKS_CONFIG_PROFILE")
 	}
 	if name == "" {
 		return nil
 	}
-	path, err := databrickscfg.ResolveConfigFilePath(ctx, env.Get(ctx, "DATABRICKS_CONFIG_FILE"))
-	if err != nil {
-		return err
-	}
-	file, err := config.LoadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("cannot parse config file: %w", err)
-	}
-	// The SDK refuses the reserved section before it looks the profile up.
-	if name == reservedSettingsSection {
-		return fmt.Errorf("%s: %s is a reserved section name and cannot be used as a profile", path, reservedSettingsSection)
-	}
-	// As the SDK reads it, a section without keys is no profile.
-	if section, err := file.GetSection(name); err == nil && len(section.Keys()) > 0 {
-		return nil
-	}
-	return fmt.Errorf("%s has no %s profile configured", path, name)
+	return config.ConfigFile.Configure(&config.Config{Profile: name, ConfigFile: env.Get(ctx, "DATABRICKS_CONFIG_FILE")})
 }
-
-// reservedSettingsSection is the config file section that holds the CLI's settings,
-// which no profile may be named after.
-const reservedSettingsSection = "__settings__"
 
 // renderModelError renders a model command's failure, if any, with its JSON error
 // code and whether retrying can help.
