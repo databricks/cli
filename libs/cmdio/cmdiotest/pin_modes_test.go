@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/cmdio/cmdiotest"
+	"github.com/databricks/cli/libs/termemu"
 )
 
 // The modes pins record which terminal modes each component switches
@@ -20,8 +21,8 @@ import (
 func TestModesPin_Prompt(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, key string }{
-		{"enter", termtest.KeyEnter},
-		{"ctrl-c", termtest.KeyCtrlC},
+		{"enter", termemu.KeyEnter},
+		{"ctrl-c", termemu.KeyCtrlC},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -29,7 +30,7 @@ func TestModesPin_Prompt(t *testing.T) {
 			typeKeys(tm, "ab")
 			tm.Type(tc.key)
 			_, _ = tm.Result()
-			tm.GoldenModes("01-modes")
+			goldenModes(t, tm, "01-modes")
 		})
 	}
 }
@@ -38,13 +39,13 @@ func TestModesPin_Prompt(t *testing.T) {
 func TestModesPin_Select(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, key string }{
-		{"enter", termtest.KeyEnter},
-		{"ctrl-c", termtest.KeyCtrlC},
+		{"enter", termemu.KeyEnter},
+		{"ctrl-c", termemu.KeyCtrlC},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tm := termtest.NewSelectOrdered(t, pinItems(), "Pick one")
-			tm.WaitFor("gamma")
+			tm := newSelectOrdered(t, pinItems(), "Pick one")
+			tm.WaitForScreen("gamma")
 			// The select's Init and bubbletea's renderer each write a cursor
 			// hide. A fast key can quit before the second one, which changes the
 			// mode log, so wait for both. This wait is deliberately tolerant:
@@ -53,7 +54,7 @@ func TestModesPin_Select(t *testing.T) {
 			waitForRawCountOrGrace(t, tm, "\x1b[?25l", 2, 2*time.Second)
 			tm.Type(tc.key)
 			_, _ = tm.Result()
-			tm.GoldenModes("01-modes")
+			goldenModes(t, tm, "01-modes")
 		})
 	}
 }
@@ -65,17 +66,17 @@ func TestModesPin_Spinner(t *testing.T) {
 	stop := make(chan struct{})
 	stopOnce := sync.OnceFunc(func() { close(stop) })
 	t.Cleanup(stopOnce)
-	tm := termtest.Run(t, func(ctx context.Context) (struct{}, error) {
+	tm := cmdiotest.StartOnPipeterm(t, func(ctx context.Context) (struct{}, error) {
 		sp := cmdio.NewSpinner(ctx)
 		sp.Update("Working")
 		<-stop
 		sp.Close()
 		return struct{}{}, nil
 	})
-	tm.WaitFor("Working")
+	tm.WaitForScreen("Working")
 	stopOnce()
 	_, _ = tm.Result()
-	tm.GoldenModes("01-modes")
+	goldenModes(t, tm, "01-modes")
 }
 
 // TestModesPin_Pager pins the modes of the pager when it drains the list
@@ -83,8 +84,8 @@ func TestModesPin_Spinner(t *testing.T) {
 func TestModesPin_Pager(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, key string }{
-		{"enter-drains", termtest.KeyEnter},
-		{"ctrl-c", termtest.KeyCtrlC},
+		{"enter-drains", termemu.KeyEnter},
+		{"ctrl-c", termemu.KeyCtrlC},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -95,7 +96,7 @@ func TestModesPin_Pager(t *testing.T) {
 			tm.Settle()
 			tm.Type(tc.key)
 			_, _ = tm.Result()
-			tm.GoldenModes("01-modes")
+			goldenModes(t, tm, "01-modes")
 		})
 	}
 }
@@ -103,7 +104,7 @@ func TestModesPin_Pager(t *testing.T) {
 // waitForRawCountOrGrace waits until the program has written want copies of seq, or
 // grace elapses. It never fails: the caller decides what a missing sequence
 // means.
-func waitForRawCountOrGrace(t *testing.T, tm *termtest.Term[string], seq string, want int, grace time.Duration) {
+func waitForRawCountOrGrace(t *testing.T, tm *cmdiotest.Program[string], seq string, want int, grace time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(grace)
 	for strings.Count(tm.Raw(), seq) < want && time.Now().Before(deadline) {

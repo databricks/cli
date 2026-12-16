@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,23 +25,23 @@ func TestSelectBaseline_CtrlFCtrlB(t *testing.T) {
 		})
 	}
 
-	tm := termtest.NewSelectOrdered(t, items, "Pick one")
-	tm.WaitFor("Pick one")
-	tm.WaitFor("item-01")
+	tm := newSelectOrdered(t, items, "Pick one")
+	tm.WaitForScreen("Pick one")
+	tm.WaitForScreen("item-01")
 	tm.Golden("01-initial")
 
-	tm.Type(termtest.KeyCtrlF)
+	tm.Type(termemu.KeyCtrlF)
 	tm.Golden("02-after-ctrl-f")
 
-	tm.Type(termtest.KeyCtrlF)
+	tm.Type(termemu.KeyCtrlF)
 	tm.Golden("03-after-ctrl-f-twice")
 
-	tm.Type(termtest.KeyCtrlB)
+	tm.Type(termemu.KeyCtrlB)
 	tm.Golden("04-after-ctrl-b")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	id, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "id03", id, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "id03", id, "snapshot:\n%s", tm.Snapshot().Text())
 }

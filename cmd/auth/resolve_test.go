@@ -458,3 +458,167 @@ func TestResolveHostToProfileHostParams(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveHostToProfileReadsProfileHostAsLogin(t *testing.T) {
+	cases := []struct {
+		name        string
+		profileHost string
+		otherHost   string
+		host        string
+		want        string
+		wantErr     string
+	}{
+		{
+			name:        "trailing slash names another workspace",
+			profileHost: "https://h.test/?o=1002/",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "trailing slash names this workspace",
+			profileHost: "https://h.test/?o=1002/",
+			host:        "https://h.test/?o=1002",
+			want:        "p",
+		},
+		{
+			name:        "workspace ID that is not a number",
+			profileHost: "https://h.test/?o=ws-1002",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "invalid escaping",
+			profileHost: "https://h.test/?o=%zz",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "URL with a trailing slash names this workspace",
+			profileHost: "https://h.test/?o=1002",
+			otherHost:   "https://h.test/?o=1001",
+			host:        "https://h.test/?o=1002/",
+			want:        "p",
+		},
+		{
+			name:        "URL with a workspace ID that is not a number",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?o=ws-1002",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "repeated parameter hides the workspace in the profile host",
+			profileHost: "https://h.test/?o=&o=1002/",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "repeated parameter hides the workspace in the URL",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?o=&o=ws-1002",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "host without a scheme",
+			profileHost: "10.0.0.5:8443",
+			host:        "10.0.0.5:8443",
+			want:        "p",
+		},
+		{
+			name:        "host without a scheme names this workspace",
+			profileHost: "10.0.0.5:8443/?o=1002",
+			otherHost:   "10.0.0.5:8443/?o=1001",
+			host:        "10.0.0.5:8443/?o=1002",
+			want:        "p",
+		},
+		{
+			name:        "bad escape in a pair that names no workspace",
+			profileHost: "https://h.test/?x=100%",
+			host:        "https://h.test/?o=1001",
+			want:        "p",
+		},
+		{
+			name:        "workspace in the fragment, not the query",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/#?o=1002",
+			want:        "p",
+		},
+		{
+			name:        "repeated parameter hides the account in the URL",
+			profileHost: "https://h.test/?a=acc-1",
+			host:        "https://h.test/?a=&a=acc-2",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "repeated parameter hides the account in the profile host",
+			profileHost: "https://h.test/?a=&a=acc-2",
+			host:        "https://h.test/?a=acc-1",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "escaped key names the workspace in the URL",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?%6F=ws-1002",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "escaped key names the workspace in the profile host",
+			profileHost: "https://h.test/?%6F=ws-1002",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "repeated w parameter hides the workspace in the URL",
+			profileHost: "https://h.test/?w=abc",
+			host:        "https://h.test/?w=&w=xyz",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "workspace_id that is not a number in the URL",
+			profileHost: "https://h.test/?o=1001",
+			host:        "https://h.test/?workspace_id=ws-1002",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "repeated account_id parameter hides the account in the URL",
+			profileHost: "https://h.test/?a=acc-1",
+			host:        "https://h.test/?account_id=&account_id=acc-2",
+			wantErr:     "cannot read the workspace or account ID",
+		},
+		{
+			name:        "account profile next to a profile host whose workspace can't be read",
+			profileHost: "https://h.test/?o=ws-1002",
+			otherHost:   "https://h.test/?a=acc-1",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "profile host with a hidden account next to a profile host whose workspace can't be read",
+			profileHost: "https://h.test/?o=ws-1002",
+			otherHost:   "https://h.test/?a=&a=acc-1",
+			host:        "https://h.test/?o=1001",
+			wantErr:     "no profile for host",
+		},
+		{
+			name:        "no workspace in the profile host",
+			profileHost: "https://h.test",
+			host:        "https://h.test/?o=1001",
+			want:        "p",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			profiles := profile.Profiles{{Name: "p", Host: tc.profileHost}}
+			if tc.otherHost != "" {
+				profiles = append(profiles, profile.Profile{Name: "other", Host: tc.otherHost})
+			}
+			profiler := profile.InMemoryProfiler{Profiles: profiles}
+			got, err := resolveHostToProfile(t.Context(), tc.host, profiler)
+			if tc.wantErr != "" {
+				assert.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

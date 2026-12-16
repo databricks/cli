@@ -53,7 +53,8 @@ var childSignals = []os.Signal{syscall.SIGINT, syscall.SIGQUIT, syscall.SIGHUP, 
 //
 // Concurrent calls to Start run their exec one at a time. The signal setup that
 // gives the child its defaults changes process-wide state, so only one start may
-// hold it (see withDefaultSignals). The rest of Start runs in parallel.
+// hold it (see withDefaultSignals). On darwin the open of /dev/ptmx also takes
+// turns (see ptmxOpenMu). The rest of Start runs in parallel.
 func Start(ctx context.Context, argv []string, opts Options) (*Session, error) {
 	if len(argv) == 0 {
 		return nil, errors.New("ptyterm: Start needs a command")

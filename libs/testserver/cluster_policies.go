@@ -22,6 +22,20 @@ func policyFamilyDefinition(familyID string) string {
 	return fmt.Sprintf(`{"policy_family":{"type":"fixed","value":%q}}`, familyID)
 }
 
+// builtinPolicyFamilies are the policy families that every workspace has.
+var builtinPolicyFamilies = []compute.PolicyFamily{
+	{PolicyFamilyId: "personal-vm", Name: "Personal Compute", Definition: policyFamilyDefinition("personal-vm")},
+	{PolicyFamilyId: "job-cluster", Name: "Job Compute", Definition: policyFamilyDefinition("job-cluster")},
+}
+
+func PolicyFamiliesList(req Request) Response {
+	page, nextPageToken, invalid := pageByOffset(req, builtinPolicyFamilies, "max_results")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: compute.ListPolicyFamiliesResponse{PolicyFamilies: page, NextPageToken: nextPageToken}}
+}
+
 // clusterPolicyNotFound is the backend's error for a policy ID that names no policy.
 func clusterPolicyNotFound(policyID string) Response {
 	return Response{
@@ -159,9 +173,10 @@ func (s *FakeWorkspace) ClusterPoliciesDelete(req Request) any {
 }
 
 // applyClusterPolicy fills in attributes the request omitted from the policy attached via
-// policyID. It returns the backend's validation message when a supplied value contradicts a
-// "fixed" element, or "" when the spec is acceptable; callers must hold the workspace lock and
-// surface a non-empty message as a 400.
+// policyID. It returns the backend's validation message when the spec breaks a "fixed"
+// element, or "" when the spec is acceptable; callers must hold the workspace lock and
+// surface a non-empty message as a 400. The message is the Clusters API's; the Jobs API
+// prefixes it (applyClusterSpecPolicy).
 //
 // spec is a pointer to any struct with cluster-spec JSON tags (compute.ClusterDetails or
 // compute.ClusterSpec); the policy's attribute paths are applied against its JSON shape so
@@ -191,6 +206,20 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		return ""
 	}
 
+	// A "fixed" element enforces its value as well as supplying it; anything else only
+	// supplies a default, which the request is free to override.
+	if mismatches := fixedValueMismatches(definition, doc); len(mismatches) > 0 {
+		return mismatches[slices.Min(slices.Collect(maps.Keys(mismatches)))]
+	}
+	if missing := missingFixedAutoscale(definition, doc); len(missing) > 0 {
+		failures := make([]string, len(missing))
+		for i, path := range missing {
+			failures[i] = fixedValueMissing(path)
+		}
+		return strings.Join(failures, "; ")
+	}
+	skipAutoscale := fixedSizeCluster(doc)
+
 	// Collect only the attributes the request omitted, then unmarshal just those back onto
 	// the spec. Unmarshaling the whole document instead would rebuild ForceSendFields from
 	// every key present, which makes fields the backend omits (e.g. the Jobs API dropping
@@ -202,17 +231,11 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if value == nil {
 			continue
 		}
+		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
+			continue
+		}
 		segments := strings.Split(path, ".")
-		if existing, ok := lookup(doc, segments); ok {
-			// A "fixed" element enforces its value as well as supplying it; anything else
-			// only supplies a default, which the request is free to override.
-			if element.Type == "fixed" && !clusterpolicy.ValueEquals(value, existing) {
-				// Message shape copied from the real backend for a nested attribute
-				// ("custom_tags, CostCenter must be ..."); the wording for a top-level
-				// attribute has not been observed, so it is only approximated here.
-				return fmt.Sprintf("Cluster validation error: Validation failed for %s must be %v (is %q)",
-					strings.Join(segments, ", "), value, existing)
-			}
+		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
 		setPatch(patch, segments, value)
@@ -225,6 +248,65 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		_ = json.Unmarshal(raw, spec)
 	}
 	return ""
+}
+
+// fixedValueMismatches returns the backend's validation message for each attribute of doc, the
+// JSON shape of a cluster spec, whose value breaks a "fixed" element of definition, keyed by
+// the attribute's path. An attribute that doc leaves out breaks nothing here, since the spec
+// may have no field for it, such as the policy_family of a family's definition.
+func fixedValueMismatches(definition clusterpolicy.Definition, doc map[string]any) map[string]string {
+	mismatches := map[string]string{}
+	for path, element := range definition {
+		if element.Type != "fixed" || element.Value == nil {
+			continue
+		}
+		segments := strings.Split(path, ".")
+		existing, ok := lookup(doc, segments)
+		if !ok || clusterpolicy.ValueEquals(element.Value, existing) {
+			continue
+		}
+		// Message shape copied from the real backend for a nested attribute
+		// ("custom_tags, CostCenter must be ..."); the wording for a top-level
+		// attribute has not been observed, so it is only approximated here.
+		mismatches[path] = fmt.Sprintf("Validation failed for %s must be %v (is %q)",
+			strings.Join(segments, ", "), element.Value, existing)
+	}
+	return mismatches
+}
+
+// fixedSizeCluster reports whether doc, the JSON shape of a cluster spec, asks for a
+// fixed-size cluster.
+//
+// A request that sets num_workers (even 0) without autoscale asks for a fixed-size
+// cluster: the backend then does not fill autoscale from the policy, and a fixed
+// autoscale element fails as missing. Pinned against a real workspace for jobs/create and
+// clusters/create by acceptance/bundle/resources/jobs/cluster_policy/autoscale_from_policy;
+// job updates and clusters/edit are assumed to validate the same way.
+func fixedSizeCluster(doc map[string]any) bool {
+	_, hasNumWorkers := doc["num_workers"]
+	_, hasAutoscale := doc["autoscale"]
+	return hasNumWorkers && !hasAutoscale
+}
+
+// missingFixedAutoscale returns the autoscale bounds that a "fixed" element of definition
+// requires and doc leaves out because it asks for a fixed-size cluster.
+func missingFixedAutoscale(definition clusterpolicy.Definition, doc map[string]any) []string {
+	if !fixedSizeCluster(doc) {
+		return nil
+	}
+	var missing []string
+	// The backend lists min_workers before max_workers whatever the definition order.
+	for _, path := range []string{"autoscale.min_workers", "autoscale.max_workers"} {
+		if element, ok := definition[path]; ok && element.Type == "fixed" && element.Value != nil {
+			missing = append(missing, path)
+		}
+	}
+	return missing
+}
+
+// fixedValueMissing is the backend's message for an attribute that a "fixed" element requires.
+func fixedValueMissing(path string) string {
+	return fmt.Sprintf("Validation failed for %s, the value must be present", path)
 }
 
 // lookup returns the value at the given key path in doc.
@@ -294,5 +376,8 @@ func (s *FakeWorkspace) applyClusterSpecPolicy(spec *compute.ClusterSpec) string
 	if spec == nil {
 		return ""
 	}
-	return s.applyClusterPolicy(spec, spec.PolicyId, spec.ApplyPolicyDefaultValues)
+	if msg := s.applyClusterPolicy(spec, spec.PolicyId, spec.ApplyPolicyDefaultValues); msg != "" {
+		return "Cluster validation error: " + msg
+	}
+	return ""
 }

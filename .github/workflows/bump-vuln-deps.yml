@@ -31,6 +31,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Read notification owners
+        id: owners
+        run: |
+          # Accept the single-line roster with or without a final newline.
+          # https://www.gnu.org/software/bash/manual/html_node/Command-Substitution.html
+          assignees=$(<.github/scripts/ci_owners.txt)
+          # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-output-parameter
+          echo "assignees=$assignees" >> "$GITHUB_OUTPUT"
+
       - name: Setup JFrog
         uses: ./.github/actions/setup-jfrog
 
@@ -116,7 +125,7 @@ jobs:
             Vulnerabilities in the Go standard library are left to the `Bump Go toolchain` workflow.
 
             If a bump promotes a new direct dependency, double-check its license annotation in `go.mod` and `NOTICE`.
-          reviewers: simonfaltum,andrewnester,anton-107,denik,janniklasrose,pietern,shreyas-goenka
+          reviewers: ${{ steps.owners.outputs.assignees }}
           labels: dependencies
 
       # Add the changelog fragment as a follow-up commit on the PR branch: the
@@ -150,4 +159,4 @@ jobs:
         uses: ./.github/actions/report-failure
         with:
           label: bump-vuln-deps-failure
-          assignees: simonfaltum,andrewnester,anton-107,denik,janniklasrose,pietern,shreyas-goenka
+          assignees: ${{ steps.owners.outputs.assignees }}

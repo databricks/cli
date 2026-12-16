@@ -1,0 +1,1 @@
+* Fix `tgz` artifacts built with `include` packing their own output file, and every previous build, when the output path is inside the artifact `path`. ([#8769](https://github.com/databricks/cli/pull/8769))
