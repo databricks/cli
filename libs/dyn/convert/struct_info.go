@@ -9,9 +9,27 @@ import (
 	"github.com/databricks/cli/libs/structs/structtag"
 )
 
+type orderedField struct {
+	key        string
+	index      []int
+	forceEmpty bool
+	goName     string
+	fsfIndex   []int
+}
+
 // structInfo holds the type information we need to efficiently
 // convert data from a [dyn.Value] to a Go struct.
 type structInfo struct {
+	// ordered holds pre-resolved field metadata in FieldNames order to avoid
+	// allocating a FieldValue slice or doing map lookups on every conversion.
+	ordered []orderedField
+
+	// orderByKey maps JSON field name to index in ordered.
+	orderByKey map[string]int
+
+	// forceSendIdx is the direct field index of ForceSendFields on this struct, or -1.
+	forceSendIdx int
+
 	// FieldNames is ordered list of fields
 	FieldNames []string
 
@@ -40,34 +58,31 @@ type structInfo struct {
 }
 
 // structInfoCache caches type information.
-var structInfoCache = make(map[reflect.Type]structInfo)
-
-// structInfoCacheLock guards concurrent access to structInfoCache.
-var structInfoCacheLock sync.Mutex
+var structInfoCache sync.Map // map[reflect.Type]*structInfo
 
 // getStructInfo returns the [structInfo] for the given type.
 // It lazily populates a cache, so the first call for a given
 // type is slower than subsequent calls for that same type.
-func getStructInfo(typ reflect.Type) structInfo {
-	structInfoCacheLock.Lock()
-	defer structInfoCacheLock.Unlock()
-
-	si, ok := structInfoCache[typ]
-	if !ok {
-		si = buildStructInfo(typ)
-		structInfoCache[typ] = si
+func getStructInfo(typ reflect.Type) *structInfo {
+	if cached, ok := structInfoCache.Load(typ); ok {
+		return cached.(*structInfo)
 	}
-
-	return si
+	si := buildStructInfo(typ)
+	actual, _ := structInfoCache.LoadOrStore(typ, &si)
+	return actual.(*structInfo)
 }
 
 // buildStructInfo populates a new [structInfo] for the given type.
 func buildStructInfo(typ reflect.Type) structInfo {
 	out := structInfo{
+		forceSendIdx:         -1,
 		Fields:               make(map[string][]int),
 		ForceEmpty:           make(map[string]bool),
 		GolangNames:          make(map[string]string),
 		ForceSendFieldsIndex: make(map[string][]int),
+	}
+	if sf, ok := typ.FieldByName("ForceSendFields"); ok && len(sf.Index) == 1 {
+		out.forceSendIdx = sf.Index[0]
 	}
 
 	// Queue holds the indexes of the structs to visit.
@@ -142,6 +157,20 @@ func buildStructInfo(typ reflect.Type) structInfo {
 		}
 	}
 
+	out.ordered = make([]orderedField, len(out.FieldNames))
+	out.orderByKey = make(map[string]int, len(out.FieldNames))
+	for i, name := range out.FieldNames {
+		out.orderByKey[name] = i
+		idx := out.Fields[name]
+		out.ordered[i] = orderedField{
+			key:        name,
+			index:      idx,
+			forceEmpty: out.ForceEmpty[name],
+			goName:     out.GolangNames[name],
+			fsfIndex:   out.ForceSendFieldsIndex[name],
+		}
+	}
+
 	return out
 }
 
@@ -179,15 +208,18 @@ func (s *structInfo) FieldValues(v reflect.Value) []FieldValue {
 // isForceSend reports whether the field named k is listed in the ForceSendFields
 // that governs it (see structInfo.ForceSendFieldsIndex).
 func (s *structInfo) isForceSend(v reflect.Value, k string) bool {
-	index, ok := s.ForceSendFieldsIndex[k]
-	if !ok {
+	return isForceSendByIndex(v, s.ForceSendFieldsIndex[k], s.GolangNames[k])
+}
+
+func isForceSendByIndex(v reflect.Value, index []int, goName string) bool {
+	if len(index) == 0 {
 		return false
 	}
 	fsf := fieldByIndex(v, index)
 	if !fsf.IsValid() {
 		return false
 	}
-	return slices.Contains(fsf.Interface().([]string), s.GolangNames[k])
+	return slices.Contains(fsf.Interface().([]string), goName)
 }
 
 // fieldByIndex resolves the value at the given index path, dereferencing embedded

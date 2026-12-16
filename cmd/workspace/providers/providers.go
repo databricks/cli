@@ -43,6 +43,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newDelete())
 	cmd.AddCommand(newGet())
 	cmd.AddCommand(newList())
+	cmd.AddCommand(newListProviderShareAssetGlobalDistributionStatuses())
 	cmd.AddCommand(newListProviderShareAssets())
 	cmd.AddCommand(newListShares())
 	cmd.AddCommand(newUpdate())
@@ -83,7 +84,7 @@ func newCreate() *cobra.Command {
   Arguments:
     NAME: The name of the Provider.
     AUTHENTICATION_TYPE:
-      Supported values: [DATABRICKS, OAUTH_CLIENT_CREDENTIALS, OIDC_FEDERATION, TOKEN]`
+      Supported values: [DATABRICKS, EMAIL, OAUTH_CLIENT_CREDENTIALS, OIDC_FEDERATION, TOKEN]`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -365,6 +366,74 @@ func newList() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range listOverrides {
 		fn(cmd, &listReq)
+	}
+
+	return cmd
+}
+
+// start list-provider-share-asset-global-distribution-statuses command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listProviderShareAssetGlobalDistributionStatusesOverrides []func(
+	*cobra.Command,
+	*sharing.ListProviderShareAssetGlobalDistributionStatusesRequest,
+)
+
+func newListProviderShareAssetGlobalDistributionStatuses() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listProviderShareAssetGlobalDistributionStatusesReq sharing.ListProviderShareAssetGlobalDistributionStatusesRequest
+
+	cmd.Flags().IntVar(&listProviderShareAssetGlobalDistributionStatusesReq.PageSize, "page-size", listProviderShareAssetGlobalDistributionStatusesReq.PageSize, `Maximum number of statuses to return, at most 100.`)
+	cmd.Flags().StringVar(&listProviderShareAssetGlobalDistributionStatusesReq.PageToken, "page-token", listProviderShareAssetGlobalDistributionStatusesReq.PageToken, `Token from a previous response's next_page_token, used to fetch the next page.`)
+
+	cmd.Use = "list-provider-share-asset-global-distribution-statuses PROVIDER_NAME SHARE_NAME"
+	cmd.Short = `*Beta* List provider share asset global distribution statuses.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List provider share asset global distribution statuses.
+
+  Lists the global distribution status of every table and view in a share the
+  caller receives, as copied to the caller's metastore region. Requires the same
+  privileges as GetProvider.
+
+  Arguments:
+    PROVIDER_NAME: Name of the provider that shares the share.
+    SHARE_NAME: Name of the share.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		listProviderShareAssetGlobalDistributionStatusesReq.ProviderName = args[0]
+		listProviderShareAssetGlobalDistributionStatusesReq.ShareName = args[1]
+
+		response, err := w.Providers.ListProviderShareAssetGlobalDistributionStatuses(ctx, listProviderShareAssetGlobalDistributionStatusesReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listProviderShareAssetGlobalDistributionStatusesOverrides {
+		fn(cmd, &listProviderShareAssetGlobalDistributionStatusesReq)
 	}
 
 	return cmd

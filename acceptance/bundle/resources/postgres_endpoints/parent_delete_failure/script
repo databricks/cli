@@ -1,0 +1,62 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    $CLI postgres delete-project "projects/test-pg-proj-${UNIQUE_NAME}" > LOG.cleanup 2>&1 || true
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+title "Manage a primary endpoint and its parents"
+trace $CLI bundle deploy
+
+title "A failed parent deletion leaves the endpoint alive but unbound"
+trace fault.py "DELETE /api/2.0/postgres/projects/*/branches/*" 400 0 1 INVALID_PARAMETER_VALUE
+rm -f "$OUT_REQUESTS"
+trace musterr $CLI bundle destroy --auto-approve
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
+trace print_state.py | gron.py | grep __id__
+trace $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary" | endpoint_fields
+
+title "Manage the surviving primary endpoint again"
+trace $CLI bundle deploy
+
+title "An inconclusive read does not confirm deletion"
+envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
+trace fault.py "GET /api/2.0/postgres/projects/*/branches/*/endpoints/*" 403 1 1 PERMISSION_DENIED
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --auto-approve
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
+trace print_state.py | gron.py | grep __id__
+trace $CLI postgres get-endpoint "projects/test-pg-proj-${UNIQUE_NAME}/branches/develop/endpoints/primary" | endpoint_fields
+
+title "Quiet retained-parent removal keeps one warning and its summary"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy -q
+envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --auto-approve -q 2>&1 | contains.py "Removed resources.postgres_endpoints.primary" "still exists" "!Removed postgres_endpoints.primary from state" "Resources: 0 created, 0 changed, 0 deleted, 2 unchanged, 1 removed from state"
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
+
+title "Quiet-all inconclusive removal keeps one warning without a summary"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy -qq
+envsubst < databricks-keep-parent.yml.tmpl > databricks.yml
+trace fault.py "GET /api/2.0/postgres/projects/*/branches/*/endpoints/*" 403 1 1 PERMISSION_DENIED
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle deploy --auto-approve -qq 2>&1 | contains.py "Removed resources.postgres_endpoints.primary" "could not confirm remote deletion" "!Removed postgres_endpoints.primary from state" "!Resources:"
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
+
+title "Retry a transient verification read after a successful cascade"
+envsubst < databricks.yml.tmpl > databricks.yml
+trace $CLI bundle deploy
+trace fault.py "GET /api/2.0/postgres/projects/*/branches/*/endpoints/*" 504 1 1 INJECTED
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle destroy --auto-approve 2>&1 | contains.py "Destroy: 3 deleted" "!Removed resources.postgres_endpoints.primary"
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
+
+title "Exhausted verification retries leave the endpoint outcome unbound"
+trace $CLI bundle deploy
+trace fault.py "GET /api/2.0/postgres/projects/*/branches/*/endpoints/*" 504 1 3 INJECTED
+rm -f "$OUT_REQUESTS"
+trace $CLI bundle destroy --auto-approve 2>&1 | contains.py "Destroy: 2 deleted, 1 removed from state" "Removed resources.postgres_endpoints.primary"
+trace print_requests.py --get --summary --sort '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
