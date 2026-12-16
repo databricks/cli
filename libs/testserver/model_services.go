@@ -36,13 +36,7 @@ func (s *FakeWorkspace) ModelServicesCreate(req Request) Response {
 	key := schema + "." + req.URL.Query().Get("model_service_id")
 
 	if _, exists := s.ModelServices[key]; exists {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "ALREADY_EXISTS",
-				"message":    fmt.Sprintf("ModelService '%s' already exists", key),
-			},
-		}
+		return apiError(http.StatusConflict, "ALREADY_EXISTS", fmt.Sprintf("ModelService '%s' already exists", key))
 	}
 
 	ms.Name = "model-services/" + key

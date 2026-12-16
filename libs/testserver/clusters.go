@@ -36,13 +36,7 @@ func (s *FakeWorkspace) ClustersCreate(req Request) any {
 	// Apply the attached cluster policy before computing defaults, matching the backend:
 	// policy values feed the defaults below (e.g. driver_node_type_id from node_type_id).
 	if msg := s.applyClusterPolicy(&request, request.PolicyId, applyPolicyDefaultValues(req.Body)); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	clusterFixUps(&request)
 
@@ -94,10 +88,7 @@ func (s *FakeWorkspace) ClustersResize(req Request) any {
 
 	// Only running clusters can be resized; match the real API behavior.
 	if cluster.State != compute.StateRunning {
-		return Response{
-			StatusCode: 400,
-			Body:       map[string]string{"error_code": "INVALID_STATE", "message": "Cluster is not running"},
-		}
+		return apiError(400, "INVALID_STATE", "Cluster is not running")
 	}
 
 	cluster.NumWorkers = request.NumWorkers
@@ -128,13 +119,7 @@ func (s *FakeWorkspace) ClustersEdit(req Request) any {
 	// Apply the attached cluster policy before computing defaults, matching the backend:
 	// policy values feed the defaults below (e.g. driver_node_type_id from node_type_id).
 	if msg := s.applyClusterPolicy(&request, request.PolicyId, applyPolicyDefaultValues(req.Body)); msg != "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    msg,
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", msg)
 	}
 	clusterFixUps(&request)
 	// Refresh the .spec snapshot from the new settings, matching cloud behavior on edit.
@@ -275,13 +260,7 @@ func (s *FakeWorkspace) ClustersStart(req Request) any {
 	// The API rejects starting a running cluster, although its docs say that starting
 	// a cluster that is not TERMINATED does nothing. Other non-terminated states aren't modeled.
 	if cluster.State == compute.StateRunning {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_STATE",
-				"message":    fmt.Sprintf("Cluster %s is in unexpected state Running.", request.ClusterId),
-			},
-		}
+		return apiError(400, "INVALID_STATE", fmt.Sprintf("Cluster %s is in unexpected state Running.", request.ClusterId))
 	}
 
 	cluster.State = compute.StateRunning
@@ -311,11 +290,5 @@ func (s *FakeWorkspace) ClustersPermanentDelete(req Request) any {
 // clusterDoesNotExist is how the cloud answers clusters/get, clusters/permanent-delete and
 // libraries/cluster-status for a missing cluster: 400 INVALID_PARAMETER_VALUE rather than 404.
 func clusterDoesNotExist(clusterId string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    "Cluster " + clusterId + " does not exist",
-		},
-	}
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "Cluster "+clusterId+" does not exist")
 }

@@ -42,10 +42,7 @@ func (s *FakeWorkspace) SecretsPut(req Request) Response {
 	if request.BytesValue != "" {
 		decoded, err := base64.StdEncoding.DecodeString(request.BytesValue)
 		if err != nil {
-			return Response{
-				StatusCode: 400,
-				Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": "bytes_value must be base64-encoded"},
-			}
+			return apiError(400, "INVALID_PARAMETER_VALUE", "bytes_value must be base64-encoded")
 		}
 		value = string(decoded)
 	}
@@ -62,10 +59,7 @@ func (s *FakeWorkspace) SecretsList(req Request) Response {
 	scope := req.URL.Query().Get("scope")
 
 	if _, exists := s.SecretScopes[scope]; !exists {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Scope %s does not exist", scope)},
-		}
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Scope %s does not exist", scope))
 	}
 
 	keys := make([]string, 0, len(s.Secrets[scope]))
@@ -102,18 +96,12 @@ func (s *FakeWorkspace) SecretsGet(req Request) Response {
 
 	// Check if secret exists
 	if s.Secrets == nil || s.Secrets[scope] == nil {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Secret %s/%s not found", scope, key)},
-		}
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Secret %s/%s not found", scope, key))
 	}
 
 	secretValue, exists := s.Secrets[scope][key]
 	if !exists {
-		return Response{
-			StatusCode: 404,
-			Body:       map[string]string{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": fmt.Sprintf("Secret %s/%s not found", scope, key)},
-		}
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Secret %s/%s not found", scope, key))
 	}
 
 	// Base64 encode the secret value, to match the server side behavior.

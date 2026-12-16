@@ -301,13 +301,8 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 	if update.requestObjectType == "cluster-policies" {
 		for _, acl := range update.request.AccessControlList {
 			if acl.PermissionLevel != "" && acl.PermissionLevel != "CAN_USE" {
-				return update, &Response{
-					StatusCode: 400,
-					Body: map[string]string{
-						"error_code": "INVALID_PARAMETER_VALUE",
-						"message":    fmt.Sprintf("Unknown Cluster Policy Permission Level: %s", acl.PermissionLevel),
-					},
-				}
+				resp := apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Unknown Cluster Policy Permission Level: %s", acl.PermissionLevel))
+				return update, &resp
 			}
 		}
 	}
@@ -452,13 +447,8 @@ func (s *FakeWorkspace) checkOwners(update permissionsUpdate, permissions iam.Ob
 		}
 
 		if owners < minOwners || owners > 1 {
-			return &Response{
-				StatusCode: 400,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "The " + ownerNoun + " must have exactly one owner.",
-				},
-			}
+			resp := apiError(400, "INVALID_PARAMETER_VALUE", "The "+ownerNoun+" must have exactly one owner.")
+			return &resp
 		}
 	}
 
@@ -585,22 +575,10 @@ func (s *FakeWorkspace) MigratePermissions(req Request) Response {
 	}
 	// An empty group name would match the entries of users and service principals.
 	if request.FromWorkspaceGroupName == "" || request.ToAccountGroupName == "" {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "from_workspace_group_name and to_account_group_name are required.",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", "from_workspace_group_name and to_account_group_name are required.")
 	}
 	if request.WorkspaceId != TestWorkspaceID {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("Workspace %d is not the workspace of the request.", request.WorkspaceId),
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Workspace %d is not the workspace of the request.", request.WorkspaceId))
 	}
 
 	migrated := 0

@@ -26,13 +26,7 @@ func (s *FakeWorkspace) VolumesCreate(req Request) Response {
 	volume.FullName = volume.CatalogName + "." + volume.SchemaName + "." + volume.Name
 
 	if volume.StorageLocation != "" && volume.VolumeType != catalog.VolumeTypeExternal {
-		return Response{
-			StatusCode: 400,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "CreateVolume storage_location can not be provided.",
-			},
-		}
+		return apiError(400, "INVALID_PARAMETER_VALUE", "CreateVolume storage_location can not be provided.")
 	}
 
 	volume.VolumeId = nextUUID()

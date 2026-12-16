@@ -158,13 +158,7 @@ func (s *FakeWorkspace) alertNotFound(alertId, unknownMessage string) Response {
 	if s.PurgedAlertIDs[alertId] {
 		message = fmt.Sprintf("Tree node with id %s does not exist", alertId)
 	}
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "NOT_FOUND",
-			"message":    message,
-		},
-	}
+	return apiError(http.StatusNotFound, "NOT_FOUND", message)
 }
 
 func (s *FakeWorkspace) AlertsGet(alertId string) Response {
@@ -193,13 +187,7 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 
 	// The Alerts API rejects, on create and update, a run_as with no identity, e.g. run_as: {}.
 	if alert.RunAs != nil && alert.RunAs.UserName == "" && alert.RunAs.ServicePrincipalName == "" {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    "run_as is provided but doesn't contain any value, please remove this field if you don't want to set it",
-			},
-		}
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "run_as is provided but doesn't contain any value, please remove this field if you don't want to set it")
 	}
 
 	defer s.LockUnlock()()
@@ -210,13 +198,7 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 			return s.alertNotFound(alertId, fmt.Sprintf("Alert with id %s not found or has no folder node internal name", alertId))
 		}
 		if existing.LifecycleState == sql.AlertLifecycleStateDeleted {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId),
-				},
-			}
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Cannot move node '%s' (ID: %s) because it is in trash folder", path.Base(alertFilePath(existing)), alertId))
 		}
 	} else {
 		alertId = nextUUID()
@@ -247,13 +229,7 @@ func (s *FakeWorkspace) AlertsDelete(alertId string, purge bool) Response {
 		return s.alertNotFound(alertId, fmt.Sprintf("Alert with id %s not found", alertId))
 	}
 	if alert.LifecycleState == sql.AlertLifecycleStateDeleted && !purge {
-		return Response{
-			StatusCode: http.StatusBadRequest,
-			Body: map[string]string{
-				"error_code": "BAD_REQUEST",
-				"message":    fmt.Sprintf("Alert %s is already trashed", alertId),
-			},
-		}
+		return apiError(http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf("Alert %s is already trashed", alertId))
 	}
 
 	delete(s.files, alertFilePath(alert))

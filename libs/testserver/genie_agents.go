@@ -26,13 +26,7 @@ func (s *FakeWorkspace) GenieAgentCreate(req Request) Response {
 		agentId, _ = generateGenieSpaceId()
 	}
 	if _, ok := s.GenieAgents[agentId]; ok || s.GenieAgentIDsInTrash[agentId] {
-		return Response{
-			StatusCode: 409,
-			Body: map[string]string{
-				"error_code": "ALREADY_EXISTS",
-				"message":    "Genie Agent " + agentId + " already exists",
-			},
-		}
+		return apiError(409, "ALREADY_EXISTS", "Genie Agent "+agentId+" already exists")
 	}
 
 	// Default to the caller's home folder when parent_path is omitted,
@@ -47,13 +41,7 @@ func (s *FakeWorkspace) GenieAgentCreate(req Request) Response {
 	// creates. The home folder default needs no check.
 	if body.ParentPath != "" {
 		if _, ok := s.directories[parentPath]; !ok {
-			return Response{
-				StatusCode: 404,
-				Body: map[string]string{
-					"error_code": "RESOURCE_DOES_NOT_EXIST",
-					"message":    "Parent folder " + parentPath + " does not exist",
-				},
-			}
+			return apiError(404, "RESOURCE_DOES_NOT_EXIST", "Parent folder "+parentPath+" does not exist")
 		}
 	}
 
@@ -161,33 +149,15 @@ func (s *FakeWorkspace) getGenieAgent(agentId string) (genieagents.GenieAgent, *
 }
 
 func genieAgentNotFound() Response {
-	return Response{
-		StatusCode: 404,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    "Genie Agent not found",
-		},
-	}
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST", "Genie Agent not found")
 }
 
 func genieAgentEtagMismatch() Response {
-	return Response{
-		StatusCode: 409,
-		Body: map[string]string{
-			"error_code": "ABORTED",
-			"message":    "Genie Agent definition changed; get the agent and retry",
-		},
-	}
+	return apiError(409, "ABORTED", "Genie Agent definition changed; get the agent and retry")
 }
 
 func genieAgentInvalidRequest(err error) Response {
-	return Response{
-		StatusCode: 400,
-		Body: map[string]string{
-			"error_code": "INVALID_PARAMETER_VALUE",
-			"message":    "Invalid request body: " + err.Error(),
-		},
-	}
+	return apiError(400, "INVALID_PARAMETER_VALUE", "Invalid request body: "+err.Error())
 }
 
 // GenieAgentMove simulates a browser move, which does not change the echoed parent_path.

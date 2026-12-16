@@ -22,10 +22,7 @@ import (
 // listingInvalid is the 400 of a listing that the API refuses. The messages are the fake's
 // own, not checked against the real API.
 func listingInvalid(message string) Response {
-	return Response{
-		StatusCode: http.StatusBadRequest,
-		Body:       map[string]string{"error_code": "INVALID_PARAMETER_VALUE", "message": message},
-	}
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", message)
 }
 
 // validateListing returns the 400 of a listing that lacks a field the API requires, or

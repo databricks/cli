@@ -61,13 +61,7 @@ func postgresManagedByParentErrorResponse(message string) Response {
 func postgresNotFoundResponse(resourceType string) Response {
 	// Include trace ID to match real API behavior for not found errors
 	message := resourceType + " id not found [TraceId: " + nextUUID() + "]"
-	return Response{
-		StatusCode: 404,
-		Body: map[string]string{
-			"error_code": "NOT_FOUND",
-			"message":    message,
-		},
-	}
+	return apiError(404, "NOT_FOUND", message)
 }
 
 // PostgresProjectCreate creates a new postgres project.

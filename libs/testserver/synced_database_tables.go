@@ -49,11 +49,5 @@ func (s *FakeWorkspace) SyncedDatabaseTableCreate(req Request) Response {
 // change and never calls this; modeling the 501 guards against reintroducing an
 // update path.
 func (s *FakeWorkspace) SyncedDatabaseTableUpdate(req Request, name string) Response {
-	return Response{
-		StatusCode: 501,
-		Body: map[string]string{
-			"error_code": "NOT_IMPLEMENTED",
-			"message":    "Update Synced Database Table is not yet implemented.",
-		},
-	}
+	return apiError(501, "NOT_IMPLEMENTED", "Update Synced Database Table is not yet implemented.")
 }

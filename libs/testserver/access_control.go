@@ -15,13 +15,7 @@ func (s *FakeWorkspace) CheckPolicy(req Request) Response {
 	query := req.URL.Query()
 	for _, name := range []string{"permission", "resource"} {
 		if query.Get(name) == "" {
-			return Response{
-				StatusCode: http.StatusBadRequest,
-				Body: map[string]string{
-					"error_code": "INVALID_PARAMETER_VALUE",
-					"message":    "Missing required field: " + name,
-				},
-			}
+			return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "Missing required field: "+name)
 		}
 	}
 	return Response{
@@ -34,13 +28,7 @@ func (s *FakeWorkspace) CheckPolicy(req Request) Response {
 }
 
 func restrictedSharingGroupNotFound(id string) Response {
-	return Response{
-		StatusCode: http.StatusNotFound,
-		Body: map[string]string{
-			"error_code": "RESOURCE_DOES_NOT_EXIST",
-			"message":    fmt.Sprintf("Restricted sharing group %s does not exist.", id),
-		},
-	}
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Restricted sharing group %s does not exist.", id))
 }
 
 // RestrictedSharingGroupCreate restricts the group that the request's
@@ -52,22 +40,10 @@ func (s *FakeWorkspace) RestrictedSharingGroupCreate(req Request) Response {
 	id := req.URL.Query().Get("restricted_sharing_group_id")
 	group, ok := s.scimResources("Groups")[id]
 	if !ok {
-		return Response{
-			StatusCode: http.StatusNotFound,
-			Body: map[string]string{
-				"error_code": "RESOURCE_DOES_NOT_EXIST",
-				"message":    fmt.Sprintf("Group %s does not exist.", id),
-			},
-		}
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Group %s does not exist.", id))
 	}
 	if s.RestrictedSharingGroups[id] {
-		return Response{
-			StatusCode: http.StatusConflict,
-			Body: map[string]string{
-				"error_code": "RESOURCE_ALREADY_EXISTS",
-				"message":    fmt.Sprintf("Restricted sharing group %s already exists.", id),
-			},
-		}
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("Restricted sharing group %s already exists.", id))
 	}
 
 	s.RestrictedSharingGroups[id] = true
