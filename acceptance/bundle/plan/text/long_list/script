@@ -6,7 +6,7 @@ update_file.py databricks.yml "team-security@example.com
 " "team-security@example.com
           - team-compliance@example.com
 "
-trace ptytest --svg --size 110x11 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot insert
 TAPE
@@ -19,7 +19,7 @@ update_file.py databricks.yml "team-infra@example.com
 " "team-infra@example.com
           - team-oncall@example.com
 "
-trace ptytest --svg --size 160x11 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot edit
 TAPE
@@ -31,7 +31,7 @@ title "The workspace has one more item and the config is unchanged: the list is 
 edit_resource.py jobs $job_id <<EOF
 r["email_notifications"]["on_success"].append("team-oncall@example.com")
 EOF
-trace ptytest --svg --size 80x7 -- $CLI bundle plan <<'TAPE'
+trace ptytest --svg -- $CLI bundle plan <<'TAPE'
 wait "Plan: "
 snapshot workspace
 TAPE

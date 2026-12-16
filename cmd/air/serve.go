@@ -86,13 +86,18 @@ func newServeCommand() *cobra.Command {
 Describe the endpoint in a YAML file (see --file), or name the model and the
 endpoint with --uc-model and --endpoint-name. It serves the newest READY
 version unless model_version names one, and creates the endpoint if it doesn't
-exist. The compute follows from what the version was registered for: dedicated
-inference for a checkpoint registered without engine, and replicas for any
-other version. Anything the file leaves out of compute takes a default.
+exist. The kind of compute follows from how the version was registered:
+dedicated inference for a checkpoint registered without engine, and replicas
+for any other version. Without compute in the file, an endpoint that serves the
+model keeps the compute it has, and a new endpoint gets the default for the
+version; if the endpoint's compute can't be kept, air serve asks for compute
+instead of changing it. With compute in the file, anything it leaves out takes
+a default.
 
 Updating an existing endpoint replaces its configuration instead of merging
-into it: the endpoint then serves only this version, on this compute, and
-environment variables set on it, for example in the UI, are removed.
+into it: the endpoint then serves only this version, on the file's compute if
+it names any, and environment variables set on it, for example in the UI, are
+removed.
 
 air serve returns once the endpoint accepts the update; with --watch it waits
 until the endpoint is ready. If the endpoint has another update in progress, air
@@ -173,12 +178,19 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 		return nil, err
 	}
 	cfg := &serveConfig{}
+	blankVersion := false
 	switch {
 	case opts.file != "":
-		loaded, _, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
+		loaded, document, err := loadModelConfig[serveConfig](ctx, opts.file, opts.overrides, serveSchema(), serveCommandPath)
 		if err != nil {
 			return nil, err
 		}
+		// YAML reads a model_version with no value as no model_version, which would
+		// serve the newest READY version in place of the one a template left blank.
+		// This field picks which version is served, and the newest one changes with
+		// every registration.
+		node, _ := mappingValue(document.Content[0], "model_version")
+		blankVersion = loaded.ModelVersion == nil && node != nil && opts.modelVersion == ""
 		cfg = loaded
 	case len(opts.overrides) > 0:
 		return nil, errors.New("--override applies to a file; set --file, or pass the fields as flags")
@@ -194,7 +206,13 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 	if opts.modelVersion != "" {
 		cfg.ModelVersion = &opts.modelVersion
 	}
-	return cfg, cfg.validate()
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+	if blankVersion {
+		return nil, errors.New("model_version is empty: set it to a version number such as 3, pass --model-version, or remove it to serve the newest READY version")
+	}
+	return cfg, nil
 }
 
 func runServe(cmd *cobra.Command, opts serveOptions) error {
@@ -215,7 +233,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
 	defer cancel()
-	ctx, stop := notifyInterrupt(ctx)
+	ctx, stop := notifyStop(ctx)
 	defer stop()
 
 	version, err := resolveModelVersion(ctx, w, cfg)
@@ -235,10 +253,10 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	}
 
 	ready, err := serveVersion(ctx, w, cfg.Endpoint, entity, opts.watch, !jsonOut)
-	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut)
+	resume := serveResumeCommand(w.Config.Profile, opts, version, jsonOut, nil)
 	if err != nil {
 		if stopped := stoppedWaiting(ctx, err); stopped != nil {
-			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, resume)
+			return fmt.Errorf("air serve %w while serving on endpoint %s. Any update it started keeps going; to continue, run:\n  %s", stopped, cfg.Endpoint, serveResumeCommand(w.Config.Profile, opts, version, jsonOut, stopped))
 		}
 		if errors.Is(err, errEndpointNotReady) {
 			return err
@@ -286,12 +304,12 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 	if plan.ModelVersion != "" {
 		version = "version " + plan.ModelVersion
 	}
-	if cfg.Compute != nil {
+	if cfg.namesCompute() {
 		// A dry run doesn't read the version, so the compute's kind is checked
 		// against it only when serving.
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute it was registered for.", version, cfg.UCModel, cfg.Endpoint))
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil
@@ -386,6 +404,12 @@ func waitingNotice(name string, current *servingEndpoint) string {
 // Values aren't shown: they can reference secrets.
 func replaceWarning(name string, entity servedEntity, current *servingEndpoint) string {
 	warning := fmt.Sprintf("Warning: updating endpoint %s replaces its configuration instead of merging into it. It will serve only version %s of %s", stripControl(name), entity.EntityVersion, entity.EntityName)
+	switch {
+	case !entity.KeepCompute:
+		warning += ", on the config's compute"
+	case len(currentEntities(current)) == 1:
+		warning += ", on the compute it has now"
+	}
 	var vars []string
 	for _, served := range currentEntities(current) {
 		for key := range served.EnvironmentVars {
@@ -410,10 +434,12 @@ func stoppedBeforeServing(ctx context.Context, cfg *serveConfig, err error) erro
 }
 
 // serveResumeCommand is the command that waits for this update: the same config
-// (by absolute path, so it runs from any directory), overrides, flags, timeout,
-// output format and profile, with the version served, so a newer one registered
-// meanwhile isn't picked.
-func serveResumeCommand(profile string, opts serveOptions, version string, jsonOut bool) string {
+// (by absolute path, so it runs from any directory), overrides, flags, output
+// format and profile, with the version served, so a newer one registered
+// meanwhile isn't picked. The timeout is repeated too, except one that ran out
+// while shorter than the default, which the default replaces: see
+// resumeTimeoutArgs.
+func serveResumeCommand(profile string, opts serveOptions, version string, jsonOut bool, stopped error) string {
 	args := []string{serveCommandPath}
 	if opts.file != "" {
 		file := opts.file
@@ -432,9 +458,7 @@ func serveResumeCommand(profile string, opts serveOptions, version string, jsonO
 		args = append(args, "--endpoint-name", shellquote.BashArg(opts.endpoint))
 	}
 	args = append(args, "--model-version", shellquote.BashArg(version), "--watch")
-	if opts.timeout > 0 && opts.timeout != defaultServeTimeout {
-		args = append(args, "--timeout", opts.timeout.String())
-	}
+	args = append(args, resumeTimeoutArgs(stopped, opts.timeout, defaultServeTimeout)...)
 	if jsonOut {
 		args = append(args, "-o", "json")
 	}

@@ -54,6 +54,61 @@ type servedEntity struct {
 	Serving servingCompute
 	// Dedicated is the dedicated compute, nil for serving compute.
 	Dedicated *dedicatedCompute
+	// KeepCompute is set when the config names no compute. The compute above is then
+	// the default, for an endpoint that is new or serves nothing yet: one that
+	// serves the model keeps the compute it has (see withComputeOf).
+	KeepCompute bool
+	// FixedReplicas is set for a version served by its command, which Model Serving
+	// runs on a fixed number of replicas, or on none to all of them where the
+	// workspace lets it scale to zero.
+	FixedReplicas bool
+}
+
+// withComputeOf returns e on the compute of served, what the endpoint named name
+// serves, when e names no compute of its own and the endpoint serves one entity of
+// e's model. It fails when the endpoint's compute can't be carried over to e: the
+// default compute would resize the endpoint, which is what keeping its compute is
+// there to prevent, so the config has to say what the endpoint should serve on.
+func (e servedEntity) withComputeOf(name string, served []observedEntity) (servedEntity, error) {
+	if !e.KeepCompute || len(served) != 1 || !strings.EqualFold(served[0].EntityName, e.EntityName) {
+		return e, nil
+	}
+	s := served[0]
+	name = stripControl(name)
+	if e.Dedicated != nil {
+		if s.ProvisionedModelUnits <= 0 || s.ComputeProfile == "" {
+			return e, fmt.Errorf("endpoint %s doesn't report its model units, so they can't be kept: set compute.model_units to say what it should serve on", name)
+		}
+		e.Dedicated = &dedicatedCompute{ComputeProfile: s.ComputeProfile, ProvisionedModelUnits: s.ProvisionedModelUnits}
+		return e, nil
+	}
+	// Where GPU APIs are off, the endpoint reports a CPU entity without its workload
+	// type, the API's default.
+	workloadType := s.WorkloadType
+	if workloadType == "" {
+		workloadType = workloadTypeCPU
+	}
+	// A version whose default is a GPU is served by its command, which needs one.
+	if workloadType == workloadTypeCPU && e.Serving.WorkloadType != workloadTypeCPU {
+		return e, fmt.Errorf("endpoint %s serves on CPU, and this version needs a GPU, so the endpoint's compute can't be kept: set compute.gpu to say what it should serve on", name)
+	}
+	// An endpoint sized by a workload size, as the UI creates one, reports no
+	// concurrency range to send back.
+	if s.MaxProvisionedConcurrency <= 0 {
+		return e, fmt.Errorf("endpoint %s isn't sized in replicas, so its compute can't be kept: set compute.gpu to say what it should serve on", name)
+	}
+	// A range the endpoint scales over for a version not served by its command is
+	// refused for one that is.
+	if e.FixedReplicas && s.MinProvisionedConcurrency != 0 && s.MinProvisionedConcurrency != s.MaxProvisionedConcurrency {
+		return e, fmt.Errorf("endpoint %s scales between %d and %d replicas, and this version is served by its command, which Model Serving runs on a fixed number of replicas, so the endpoint's compute can't be kept: set compute.gpu to the count it should serve on", name, s.MinProvisionedConcurrency/concurrencyPerReplica, s.MaxProvisionedConcurrency/concurrencyPerReplica)
+	}
+	e.Serving = servingCompute{
+		WorkloadType:   workloadType,
+		MinConcurrency: s.MinProvisionedConcurrency,
+		MaxConcurrency: s.MaxProvisionedConcurrency,
+		ScaleToZero:    s.ScaleToZeroEnabled,
+	}
+	return e, nil
 }
 
 // servingInput is the entity as the serving endpoints API takes it: its scale as a
@@ -125,16 +180,18 @@ type endpointConfig struct {
 
 // observedEntity is a served entity as the endpoint reports it: a dedicated one by
 // its units and profile, and any other by its workload type and concurrency range.
+// State is how its deployment is going, with the server's reason when it failed.
 type observedEntity struct {
-	EntityName                string            `json:"entity_name"`
-	EntityVersion             string            `json:"entity_version"`
-	WorkloadType              string            `json:"workload_type"`
-	MinProvisionedConcurrency int               `json:"min_provisioned_concurrency"`
-	MaxProvisionedConcurrency int               `json:"max_provisioned_concurrency"`
-	ScaleToZeroEnabled        bool              `json:"scale_to_zero_enabled"`
-	EnvironmentVars           map[string]string `json:"environment_vars"`
-	ProvisionedModelUnits     int64             `json:"provisioned_model_units"`
-	ComputeProfile            string            `json:"compute_profile"`
+	EntityName                string                    `json:"entity_name"`
+	EntityVersion             string                    `json:"entity_version"`
+	WorkloadType              string                    `json:"workload_type"`
+	MinProvisionedConcurrency int                       `json:"min_provisioned_concurrency"`
+	MaxProvisionedConcurrency int                       `json:"max_provisioned_concurrency"`
+	ScaleToZeroEnabled        bool                      `json:"scale_to_zero_enabled"`
+	EnvironmentVars           map[string]string         `json:"environment_vars"`
+	ProvisionedModelUnits     int64                     `json:"provisioned_model_units"`
+	ComputeProfile            string                    `json:"compute_profile"`
+	State                     *serving.ServedModelState `json:"state"`
 }
 
 // endpointAPI calls the serving endpoints API for air serve. Endpoints are read as
@@ -238,7 +295,8 @@ func checkReplaceable(endpoint *servingEndpoint, model string) error {
 
 // serveOnEndpoint makes the endpoint named name serve only entity, calling progress
 // on every poll. It creates the endpoint if it doesn't exist. An endpoint that
-// already serves entity isn't updated. With watch, it waits until the endpoint is
+// serves the model keeps its compute when entity names none (see withComputeOf). An
+// endpoint that already serves entity isn't updated. With watch, it waits until the endpoint is
 // ready, including for an update to entity that an earlier air serve started;
 // without it, it returns once the endpoint accepts the update. behindUpdate, when
 // set, is called with the endpoint before waiting for an update in progress that
@@ -260,8 +318,10 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		}
 		return watchServes(ctx, e, name, entity, watch, progress)
 	}
-	if updating(endpoint) && servesOnly(pendingEntities(endpoint), entity) {
-		return watchServes(ctx, e, name, entity, watch, progress)
+	// An update to this version that is in progress is the one to wait for, on
+	// whatever compute it asked for when entity names none.
+	if pending, err := entity.withComputeOf(name, pendingEntities(endpoint)); err == nil && updating(endpoint) && servesOnly(pendingEntities(endpoint), pending) {
+		return watchServes(ctx, e, name, pending, watch, progress)
 	}
 	// The checks read the pending config too, so an endpoint air serve won't change is
 	// refused before waiting behind its update.
@@ -275,13 +335,17 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		if behindUpdate != nil {
 			behindUpdate(endpoint)
 		}
-		endpoint, err = waitNotUpdating(ctx, e, name, progress, false)
+		endpoint, err = waitNotUpdating(ctx, e, name, progress, nil)
 		if err != nil {
 			return false, err
 		}
 		if err := checkEndpoint(endpoint, entity); err != nil {
 			return false, err
 		}
+	}
+	entity, err = entity.withComputeOf(name, currentEntities(endpoint))
+	if err != nil {
+		return false, withCode(codeInvalidArgs, false, err)
 	}
 	if servesOnly(currentEntities(endpoint), entity) {
 		return checkServes(endpoint, entity)
@@ -313,12 +377,12 @@ func watchServes(ctx context.Context, e *endpointAPI, name string, entity served
 }
 
 // waitNotUpdating waits until the endpoint has no update in progress, calling
-// progress on every poll. When own is set, the update is air serve's and its failure
-// is an error; another update's failure only frees the endpoint. Each poll repeats a
-// transient failure, which ends the SDK's own wait: an endpoint can take many minutes
-// to start. Creates and config updates aren't repeated this way, since a repeat after
-// an applied write would fail.
-func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(*servingEndpoint), own bool) (*servingEndpoint, error) {
+// progress on every poll. When own is set, the update is air serve's, deploying
+// own, and its failure is an error; another update's failure only frees the
+// endpoint. Each poll repeats a transient failure, which ends the SDK's own wait:
+// an endpoint can take many minutes to start. Creates and config updates aren't
+// repeated this way, since a repeat after an applied write would fail.
+func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress func(*servingEndpoint), own *servedEntity) (*servingEndpoint, error) {
 	return retries.Poll(ctx, untilDeadline(ctx), func() (*servingEndpoint, *retries.Err) {
 		endpoint, err := e.read(ctx, name)
 		if err != nil {
@@ -335,20 +399,46 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 		case serving.EndpointStateConfigUpdateNotUpdating:
 			return endpoint, nil
 		case serving.EndpointStateConfigUpdateUpdateFailed, serving.EndpointStateConfigUpdateUpdateCanceled:
-			if !own {
+			if own == nil {
 				return endpoint, nil
 			}
-			return nil, retries.Halt(fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state))
+			return nil, retries.Halt(updateFailure(endpoint, *own, state))
 		default:
 			return nil, retries.Continues(string(state))
 		}
 	})
 }
 
+// updateFailure is the error for air serve's update of endpoint to entity ending
+// in state. A canceled update is worth sending again. A failed one isn't marked
+// retryable: whether another try helps depends on why it failed, which the error
+// says when the endpoint reports it. A failed update keeps what it was deploying in
+// the pending config, with the reason in that entity's state; a reason there for
+// anything but entity is another update's. The deployment ends failed or aborted,
+// such as when no capacity came or the server didn't start in time; both say why.
+func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate) error {
+	ended := fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state)
+	if state != serving.EndpointStateConfigUpdateUpdateFailed {
+		return ended
+	}
+	for _, served := range pendingEntities(endpoint) {
+		stopped := served.State != nil && (served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed ||
+			served.State.Deployment == serving.ServedModelStateDeploymentDeploymentAborted)
+		if !stopped || !strings.EqualFold(served.EntityName, entity.EntityName) || served.EntityVersion != entity.EntityVersion {
+			continue
+		}
+		// The reason is the server's text, shown on one line.
+		if reason := stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " ")); reason != "" {
+			ended = fmt.Errorf("the endpoint's update ended in %s: %s", state, reason)
+		}
+	}
+	return withCode(codeEndpointUpdateFailed, false, ended)
+}
+
 // waitServes waits until the endpoint's update finishes, then checks that it
 // serves entity.
 func waitServes(ctx context.Context, e *endpointAPI, name string, entity servedEntity, progress func(*servingEndpoint)) (bool, error) {
-	endpoint, err := waitNotUpdating(ctx, e, name, progress, true)
+	endpoint, err := waitNotUpdating(ctx, e, name, progress, &entity)
 	if err != nil {
 		return false, err
 	}

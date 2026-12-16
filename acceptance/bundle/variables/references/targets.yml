@@ -1,0 +1,18 @@
+targets:
+  dev:
+    default: true
+    variables:
+      env: development
+    resources:
+      jobs:
+        etl:
+          # Replaces the name in resources/resources.yml.
+          name: ${var.catalog}-etl
+          tasks:
+            # Merged into the task with the same key, which moves it from tasks[1] to tasks[0].
+            - task_key: main
+              timeout_seconds: ${var.timeout}
+
+  prod:
+    variables:
+      schema: ${var.catalog}_prod
