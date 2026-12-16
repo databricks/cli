@@ -126,6 +126,8 @@ func resolveFileTrigger(b *bundle.Bundle, loc, pattern string, syncable []string
 				Severity:  diag.Error,
 				Summary:   fileTriggerPrefix + fmt.Sprintf("hash %q: %s", rel, err),
 				Locations: b.Config.GetLocations(loc),
+				// The file could not be read: a file system error, not a configuration error.
+				Err: err,
 			})
 			continue
 		}

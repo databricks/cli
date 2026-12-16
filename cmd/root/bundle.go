@@ -156,8 +156,6 @@ func resolveProfileAmbiguity(cmd *cobra.Command, b *bundle.Bundle, originalErr e
 func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 	// Load bundle and select target.
 	ctx := cmd.Context()
-	// An error with no class of its own from selecting the target or its profile is a configuration error.
-	defer logdiag.MarkConfigurationErrors(ctx)
 	if target := getTarget(cmd); target == "" {
 		phases.LoadDefaultTarget(ctx, b)
 	} else {
@@ -165,6 +163,8 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 	}
 
 	if logdiag.HasError(ctx) {
+		// An error with no class of its own from selecting the target is a configuration error.
+		logdiag.MarkConfigurationErrors(ctx)
 		return
 	}
 
@@ -181,6 +181,9 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 		names, isMulti := databrickscfg.AsMultipleProfiles(err)
 		if !isMulti {
 			logdiag.LogError(ctx, err)
+			// An error with no class of its own from the bundle's auth configuration, such as a profile that does not
+			// exist, is a configuration error. A canceled profile prompt below is not.
+			logdiag.MarkConfigurationErrors(ctx)
 			return
 		}
 

@@ -79,7 +79,9 @@ func TestFromError(t *testing.T) {
 		{"tls handshake", &url.Error{Op: "Get", URL: "https://x.test", Err: errors.New("tls: first record does not look like a TLS handshake")}, Failure},
 		{"http 400 not an api error", &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusBadRequest}}, Rejected},
 		{"http 503 not an api error", &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusServiceUnavailable}}, Transient},
-		{"dns error", &net.DNSError{Err: "no such host", Name: "x.test"}, Transient},
+		{"dns timeout", &net.DNSError{Err: "i/o timeout", Name: "x.test", IsTimeout: true}, Transient},
+		{"host does not exist", &net.DNSError{Err: "no such host", Name: "x.test", IsNotFound: true}, Failure},
+		{"invalid port", &url.Error{Op: "Get", URL: "http://127.0.0.1:65536", Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.AddrError{Err: "invalid port", Addr: "127.0.0.1:65536"}}}, Failure},
 
 		{"newer sdk 403", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED"}`)}), Auth},
 		{"newer sdk 404", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 404, Body: []byte(`{}`)}), Rejected},

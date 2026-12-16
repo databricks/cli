@@ -113,10 +113,18 @@ func FromError(err error) int {
 	}
 	// The concrete types, not the net.Error interface: syscall.Errno implements
 	// that interface too, so it would match every file system error.
-	if _, ok := errors.AsType[*net.OpError](err); ok {
+	// A malformed address (an invalid port) and a host that does not exist fail
+	// on every retry.
+	if _, ok := errors.AsType[*net.AddrError](err); ok {
+		return Failure
+	}
+	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok {
+		if dnsErr.IsNotFound {
+			return Failure
+		}
 		return Transient
 	}
-	if _, ok := errors.AsType[*net.DNSError](err); ok {
+	if _, ok := errors.AsType[*net.OpError](err); ok {
 		return Transient
 	}
 
