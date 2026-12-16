@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -1288,6 +1290,48 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.DefaultWarehouseOverridesList(req)
 	})
 
+	// Marketplace, as a consumer sees it.
+	const marketplaceConsumer = "/api/2.1/marketplace-consumer"
+	server.Handle("GET", marketplaceConsumer+"/providers", func(req Request) any {
+		return MarketplaceProvidersList(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/providers:batchGet", func(req Request) any {
+		return MarketplaceProvidersBatchGet(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/providers/{id}", func(req Request) any {
+		return MarketplaceProvidersGet(req.Vars["id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/fulfillments", func(req Request) any {
+		return MarketplaceFulfillmentsList(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/content", func(req Request) any {
+		return MarketplaceListingContentGet(req, req.Vars["listing_id"])
+	})
+	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsCreate(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
+		return req.Workspace.MarketplaceListingInstallationsList(req, req.Vars["listing_id"])
+	})
+	server.Handle("PUT", marketplaceConsumer+"/listings/{listing_id}/installations/{installation_id}", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsUpdate(req, req.Vars["listing_id"], req.Vars["installation_id"])
+	})
+	server.Handle("DELETE", marketplaceConsumer+"/listings/{listing_id}/installations/{installation_id}", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsDelete(req.Vars["listing_id"], req.Vars["installation_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/installations", func(req Request) any {
+		return req.Workspace.MarketplaceInstallationsList(req)
+	})
+	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsCreate(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsGet(req, req.Vars["listing_id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/personalization-requests", func(req Request) any {
+		return req.Workspace.MarketplacePersonalizationRequestsList(req)
+	})
+
 	// SQL Statement Execution lifecycle. Tests program these by registering
 	// matchers via Server.HandleSQL / HandleSQLPattern (see statements.go).
 	// They live here, not in New, so they act as overridable defaults: a test
@@ -1435,9 +1479,56 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SecretsUcDeleteSecret(req)
 	})
 
-	// Groups:
-	server.Handle("POST", "/api/2.0/preview/scim/v2/Groups", func(req Request) any {
-		return req.Workspace.GroupsCreate(req)
+	// SCIM users, groups and service principals:
+	for _, resourceType := range slices.Sorted(maps.Keys(scimResourceTypes)) {
+		path := "/api/2.0/preview/scim/v2/" + resourceType
+		server.Handle("POST", path, func(req Request) any {
+			return req.Workspace.SCIMCreate(resourceType, req)
+		})
+		server.Handle("GET", path, func(req Request) any {
+			return req.Workspace.SCIMList(resourceType, req)
+		})
+		server.Handle("GET", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMGet(resourceType, req)
+		})
+		server.Handle("PUT", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMReplace(resourceType, req)
+		})
+		server.Handle("PATCH", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMPatch(resourceType, req)
+		})
+		server.Handle("DELETE", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMDelete(resourceType, req)
+		})
+	}
+
+	// Access control:
+	server.Handle("GET", "/api/2.0/access-control/check-policy-v2", func(req Request) any {
+		return req.Workspace.CheckPolicy(req)
+	})
+
+	server.Handle("POST", "/api/2.0/access-control/restricted-sharing-groups", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/access-control/restricted-sharing-groups", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupList(req)
+	})
+
+	server.Handle("GET", "/api/2.0/access-control/restricted-sharing-groups/{id}", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupGet(req)
+	})
+
+	server.Handle("DELETE", "/api/2.0/access-control/restricted-sharing-groups/{id}", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupDelete(req)
+	})
+
+	server.Handle("POST", "/api/2.0/permissionmigration", func(req Request) any {
+		return req.Workspace.MigratePermissions(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/published-apps", func(req Request) any {
+		return listPublishedOAuthApps(req)
 	})
 
 	// Database Instances:
@@ -1675,6 +1766,22 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("PUT", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}", func(req Request) any {
 		return req.Workspace.SetPermissions(req)
+	})
+
+	server.Handle("PATCH", "/api/2.0/permissions/{object_type}/{object_id}", func(req Request) any {
+		return req.Workspace.UpdatePermissions(req)
+	})
+
+	server.Handle("PATCH", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}", func(req Request) any {
+		return req.Workspace.UpdatePermissions(req)
+	})
+
+	server.Handle("GET", "/api/2.0/permissions/{object_type}/{object_id}/permissionLevels", func(req Request) any {
+		return req.Workspace.GetPermissionLevels(req)
+	})
+
+	server.Handle("GET", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}/permissionLevels", func(req Request) any {
+		return req.Workspace.GetPermissionLevels(req)
 	})
 
 	// Postgres Operations (must be before specific resource routes):

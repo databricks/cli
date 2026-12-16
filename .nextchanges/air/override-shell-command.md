@@ -1,0 +1,1 @@
+* Keep a shell command passed with `--override` as written in `databricks air run`: a `command` with ` #` or `: ` in it is no longer cut short or refused. ([#8736](https://github.com/databricks/cli/pull/8736))
