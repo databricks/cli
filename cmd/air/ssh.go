@@ -92,7 +92,7 @@ type SSHTunnel struct {
 type SSHServer struct {
 	Session string
 	// Returns an error once the run has ended and the server can no longer start, and the wait's
-	// status while the run waits for compute.
+	// status while the run appears not to have started.
 	Check   func(ctx context.Context) (string, error)
 	Timeout time.Duration
 	IDE     string
@@ -370,8 +370,15 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	// startup timeout was cut short before it could.
 	tunnel.CleanupEnded(ctx, w, server.Timeout)
 	var runID int64
-	// Called only while connecting, after submit has set runID.
-	server.Check = func(ctx context.Context) (string, error) { return runAliveCheck(w, runID)(ctx) }
+	// Called only while connecting, after submit has set runID. Built on the first call, since the
+	// check keeps its last status between polls.
+	var check func(context.Context) (string, error)
+	server.Check = func(ctx context.Context) (string, error) {
+		if check == nil {
+			check = runAliveCheck(w, runID)
+		}
+		return check(ctx)
+	}
 	// Before submit, so bad options fail before a run starts, and the server finds its key
 	// and binaries as soon as the run does.
 	scope, err := prepareSSHServer(ctx, w, tunnel, server)
@@ -780,6 +787,10 @@ func validSSHSessionName(name string) bool {
 // own status message, such as its capacity wait, else a neutral one. After that the client's own
 // text applies.
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) (string, error) {
+	// status is the last status returned, kept while a read fails, since a failed read says
+	// nothing about whether the run started. message is AIR's last status message.
+	var status, message string
+	pendingPolls := 0
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
 		// Rejected credentials, a lost permission or a missing run won't fix themselves.
@@ -789,18 +800,25 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 		if err != nil {
 			// Any other failed status read says nothing about the run, so it doesn't end the wait.
 			log.Debugf(ctx, "Failed to read the state of run %d: %v", runID, err)
-			return "", nil //nolint:nilerr // see above
+			return status, nil //nolint:nilerr // see above
 		}
 		if err := runEndedError(run); err != nil {
 			return "", err
 		}
 		if !runAppearsPending(run) {
+			status = ""
 			return "", nil
 		}
-		if msg := runStatusMessage(ctx, w, run); msg != "" {
-			return msg, nil
+		// Refreshed every few polls only, as `air run --watch` does, since the wait can be long.
+		if pendingPolls%statusMessageRefreshEveryNPolls == 0 {
+			message = runStatusMessage(ctx, w, run)
 		}
-		return waitingForWorkloadStatus, nil
+		pendingPolls++
+		status = message
+		if status == "" {
+			status = waitingForWorkloadStatus
+		}
+		return status, nil
 	}
 }
 
