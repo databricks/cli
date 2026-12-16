@@ -59,7 +59,7 @@ func (p *Plan) CountActions() ActionCounts {
 		switch entry.Action {
 		case Create:
 			c.Create++
-		case Update, UpdateWithID, Resize:
+		case Update, UpdateWithID:
 			if entry.StateOnly {
 				// A re-key changes nothing in the backend.
 				c.Unchanged++
@@ -123,7 +123,7 @@ func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool)
 			} else if entry.Attempted {
 				c.Failed++
 			}
-		case Update, UpdateWithID, Resize:
+		case Update, UpdateWithID:
 			switch {
 			case applied && entry.StateOnly:
 				// A re-key changes nothing in the backend.

@@ -186,7 +186,7 @@
   "serial": 3,
   "plan": {
     "resources.clusters.test_cluster": {
-      "action": "resize",
+      "action": "update",
       "new_state": {
         "value": {
           "autoscale": {
@@ -222,15 +222,13 @@
       },
       "changes": {
         "autoscale.max_workers": {
-          "action": "resize",
-          "reason": "custom",
+          "action": "update",
           "old": 5,
           "new": 6,
           "remote": 5
         },
         "autoscale.min_workers": {
-          "action": "resize",
-          "reason": "custom",
+          "action": "update",
           "old": 3,
           "new": 4,
           "remote": 3
@@ -271,7 +269,7 @@
   "serial": 4,
   "plan": {
     "resources.clusters.test_cluster": {
-      "action": "resize",
+      "action": "update",
       "new_state": {
         "value": {
           "autotermination_minutes": 60,
@@ -304,8 +302,7 @@
       },
       "changes": {
         "autoscale": {
-          "action": "resize",
-          "reason": "custom",
+          "action": "update",
           "old": {
             "max_workers": 6,
             "min_workers": 4
@@ -341,8 +338,7 @@
           }
         },
         "num_workers": {
-          "action": "resize",
-          "reason": "custom",
+          "action": "update",
           "new": 3
         }
       }

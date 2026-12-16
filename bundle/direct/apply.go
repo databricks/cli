@@ -64,8 +64,6 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 			return d.Rekey(ctx, db, oldID, newState, planEntry)
 		}
 		return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
-	case deployplan.Resize:
-		return d.Resize(ctx, db, oldID, newState, planEntry)
 	default:
 		return fmt.Errorf("internal error: unexpected actionType: %#v", actionType)
 	}
@@ -507,22 +505,6 @@ func (d *DeploymentUnit) deleteConfirmedGone(ctx context.Context, id string) boo
 		return false
 	}
 	return d.Adapter.IsGone(remote)
-}
-
-func (d *DeploymentUnit) Resize(ctx context.Context, db *dstate.DeploymentState, id string, newState any, entry *deployplan.PlanEntry) error {
-	_, err := retry.With(ctx, retry.IsTransient, func(context.Context) (struct{}, error) {
-		return struct{}{}, d.Adapter.DoResize(ctx, id, newState, entry)
-	})
-	if err != nil {
-		return fmt.Errorf("resizing id=%s: %w", id, err)
-	}
-
-	err = d.saveState(ctx, db, id, newState, d.DependsOn, entry.RemoteState)
-	if err != nil {
-		return fmt.Errorf("saving state id=%s: %w", id, err)
-	}
-
-	return nil
 }
 
 // saveState compacts the state (replacing fields declared in hashed_fields
