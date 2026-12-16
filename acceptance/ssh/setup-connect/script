@@ -9,11 +9,6 @@ if [ -z "$(command -v sshd || ls /usr/sbin/sshd /usr/local/sbin/sshd /sbin/sshd 
   echo "SKIP_TEST sshd (openssh-server) not installed"
   exit 0
 fi
-# The exit check below waits for the proxy with pgrep.
-if ! command -v pgrep >/dev/null; then
-  echo "SKIP_TEST pgrep (procps) not installed"
-  exit 0
-fi
 
 sethome "./home"
 
@@ -40,12 +35,12 @@ update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --de
 title "ssh my-alias runs the remote command through the generated block"
 ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" >out.connect.txt 2>LOG.connect
 
-# OpenSSH hangs up on its ProxyCommand on the way out without waiting for it, so wait for the
-# proxy to exit before reading what it wrote.
+# OpenSSH hangs up on its ProxyCommand on the way out without waiting for it. The proxy writes
+# one of these lines as soon as it handles the hangup, so wait for either before checking which.
 for i in $(seq 101); do
-  pgrep -f -- "--releases-dir=$PWD/releases" >/dev/null || break
+  grep -q -e "ProxyCommand received" -e "Received termination signal" LOG.connect && break
   if [ "$i" = 101 ]; then
-    echo "the proxy still runs 10s after ssh exited" >&2
+    echo "the proxy logged no hangup 10s after ssh exited" >&2
     exit 1
   fi
   sleep 0.1
