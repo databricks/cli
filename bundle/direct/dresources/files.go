@@ -16,7 +16,7 @@ import (
 //
 // Known limit: the update syncs incrementally, and that sync picks files by modification time
 // from the local snapshot, as files.Upload does. A content change that leaves the time unchanged
-// or older, such as `cp -p` or a deploy from another machine in between, uploads nothing while
+// or older, such as a file copied with `cp -p`, uploads nothing while
 // the state still records the new ContentHash, so later plans skip until a file changes again.
 //
 // The resource only syncs. What files.Upload does around its sync stays with the caller that
@@ -76,16 +76,9 @@ func (r *ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, er
 	return &FilesRemote{RemotePath: id}, nil
 }
 
-// DoCreate syncs from the local sync snapshot while the remote directory exists, as when a
-// deployment that uploaded with files.Upload first gets this node, so files removed locally are
-// still removed remotely. Without the directory, the snapshot's files are gone too, so it uploads
-// every file. It is retry safe: repeating the sync uploads what the failed one left out.
+// DoCreate is retry safe: repeating the sync uploads what the failed one left out.
 func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string, *FilesRemote, error) {
-	_, err := r.client.Workspace.GetStatusByPath(ctx, state.RemotePath)
-	if err != nil && !apierr.IsMissing(err) {
-		return "", nil, retrySafe(err)
-	}
-	err = r.sync(ctx, state.RemotePath, apierr.IsMissing(err))
+	err := r.sync(ctx, state.RemotePath)
 	if err != nil {
 		return "", nil, retrySafe(err)
 	}
@@ -94,15 +87,18 @@ func (r *ResourceFiles) DoCreate(ctx context.Context, state *FilesState) (string
 
 // DoUpdate runs only for a ContentHash change, since a RemotePath change recreates the resource.
 func (r *ResourceFiles) DoUpdate(ctx context.Context, id string, _ *FilesState, _ *PlanEntry) (*FilesRemote, error) {
-	return nil, r.sync(ctx, id, false)
+	return nil, r.sync(ctx, id)
 }
 
 // DoDelete is omitted: removing the node only drops its state, and leaves the files in place.
 // bundle destroy deletes them with the bundle root when workspace.file_path is under it.
 
-// sync uploads the local files to remotePath. Unless full is set, it starts from the local sync
-// snapshot, as files.Upload does. With full set, it starts from no snapshot and uploads every file.
-func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) error {
+// sync uploads the local files to remotePath. While the remote directory exists, it starts from
+// the local sync snapshot, as files.Upload does, so files removed locally are removed remotely too;
+// that covers a deployment that uploaded with files.Upload before it got this node. Without the
+// directory, the files the snapshot lists are gone too, so it starts from no snapshot and uploads
+// every file. Create and update both check: the directory can be deleted after the plan read it.
+func (r *ResourceFiles) sync(ctx context.Context, remotePath string) error {
 	opts, ok := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	if !ok {
 		return errors.New("internal error: no sync options attached to the context")
@@ -110,6 +106,13 @@ func (r *ResourceFiles) sync(ctx context.Context, remotePath string, full bool) 
 	if opts.RemotePath != remotePath {
 		return fmt.Errorf("internal error: the sync options are for %s, not %s", opts.RemotePath, remotePath)
 	}
+
+	_, err := r.client.Workspace.GetStatusByPath(ctx, remotePath)
+	if err != nil && !apierr.IsMissing(err) {
+		return err
+	}
+	full := apierr.IsMissing(err)
+
 	opts.WorkspaceClient = r.client
 	opts.Full = full
 

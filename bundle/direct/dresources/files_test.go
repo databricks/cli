@@ -134,18 +134,40 @@ func TestFilesCreateRetryAfterFailedFullSync(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, client.Workspace.Delete(ctx, workspace.Delete{Path: testFilesRemotePath, Recursive: true}))
 
-	// The full sync fails locally, on a local root that is gone, before it uploads or creates
-	// anything. The directory a partial upload would leave is then recreated by hand.
+	// The full sync (the directory is missing) fails locally, on a local root that is gone, before
+	// it uploads or creates anything. The directory a partial upload would leave is then recreated
+	// by hand.
 	opts := ctx.Value(filesSyncOptionsType{}).(sync.SyncOptions)
 	opts.LocalRoot = vfs.MustNew(filepath.Join(t.TempDir(), "missing"))
 	opts.WorktreeRoot = opts.LocalRoot
-	err = r.sync(WithFilesSyncOptions(ctx, opts), testFilesRemotePath, true)
+	_, _, err = r.DoCreate(WithFilesSyncOptions(ctx, opts), state)
 	require.Error(t, err)
 	require.NoError(t, client.Workspace.MkdirsByPath(ctx, testFilesRemotePath))
 
 	_, _, err = r.DoCreate(ctx, state)
 	require.NoError(t, err)
 	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
+}
+
+// The plan reads the directory, but it can be deleted before apply, as when a saved plan is
+// applied later. The update then finds it missing and uploads every file, not only the changed
+// ones the snapshot would pick.
+func TestFilesUpdateAfterRemoteDirectoryDeleted(t *testing.T) {
+	_, client := setupTestServerClient(t)
+	ctx, root := withTestFilesSyncOptions(t, t.Context())
+	r := (*ResourceFiles)(nil).New(client)
+	state := r.PrepareState(&resources.Files{RemotePath: testFilesRemotePath, ContentHash: "hash1"})
+
+	id, _, err := r.DoCreate(ctx, state)
+	require.NoError(t, err)
+	require.NoError(t, client.Workspace.Delete(ctx, workspace.Delete{Path: testFilesRemotePath, Recursive: true}))
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o600))
+	state.ContentHash = "hash2"
+	_, err = r.DoUpdate(ctx, id, state, &PlanEntry{})
+	require.NoError(t, err)
+	assert.Equal(t, "a", readRemoteFile(t, client, "a.txt"))
+	assert.Equal(t, "b", readRemoteFile(t, client, "b.txt"))
 }
 
 func TestFilesDoReadMissingDirectory(t *testing.T) {
