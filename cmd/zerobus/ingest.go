@@ -23,6 +23,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const endpointDocsURL = "https://github.com/databricks/zerobus-sdk/blob/2cc9be318979/README.md#1-connection-urls-and-workspace-id"
+
 const m2mDocsURL = "https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
 
 type ingestResult struct {
@@ -76,6 +78,8 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
+Find the workspace ID and region at:
+  ` + endpointDocsURL + `
 
 Exit codes:
 
@@ -134,7 +138,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 	endpoint := profileValue(ctx, w.Config, "zerobus_endpoint")
 	profile := w.Config.Profile
 	if endpoint == "" {
-		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the profile %s has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it", profile))
+		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the profile %s has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it. Find the workspace ID and region at %s", profile, endpointDocsURL))
 	}
 	// The token and the records are sent over the endpoint, so a plain http endpoint
 	// would send the table-scoped token and the records in the clear.
