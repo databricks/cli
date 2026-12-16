@@ -161,8 +161,10 @@ func validateServeFlags(opts serveOptions) error {
 			return err
 		}
 	}
-	if opts.endpoint != "" && !endpointNameRe().MatchString(opts.endpoint) {
-		return fmt.Errorf("--%s must be a serving endpoint name of letters, digits, '-' and '_', got %q", endpointNameFlag, opts.endpoint)
+	if opts.endpoint != "" {
+		if err := validateEndpointName("--"+endpointNameFlag, opts.endpoint); err != nil {
+			return err
+		}
 	}
 	if opts.modelVersion != "" && !modelVersionRe().MatchString(opts.modelVersion) {
 		return fmt.Errorf("--%s must be a model version number such as 3, got %q", modelVersionFlag, opts.modelVersion)
@@ -310,6 +312,9 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
+	}
+	if validateNewEndpointName(cfg.Endpoint) != nil {
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: serving refuses %q when it creates an endpoint, so this works only if an endpoint with that name already exists.", cfg.Endpoint))
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil

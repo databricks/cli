@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -242,9 +243,15 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
 }
 
-// registeredModelRe matches <catalog>.<schema>.<model> with the characters the
-// server accepts in each part.
-var registeredModelRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("^[^\\s./`]+\\.[^\\s./`]+\\.[^\\s./`]+$") })
+// registeredModelRe matches <catalog>.<schema>.<model>: three parts, none with a
+// whitespace or control character, '.', '/' or backtick.
+var registeredModelRe = sync.OnceValue(func() *regexp.Regexp {
+	const part = "[^\\s\\x00-\\x1f\\x7f./`]+"
+	return regexp.MustCompile("^" + part + "\\." + part + "\\." + part + "$")
+})
+
+// maxUCNameLength is the most characters each part of a Unity Catalog name may have.
+const maxUCNameLength = 255
 
 // modelVersionRe matches a Unity Catalog model version number.
 var modelVersionRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[1-9][0-9]*$`) })
@@ -256,15 +263,74 @@ const (
 	taskAudioTranslations   = "llm/v1/audio/translations"
 )
 
-// endpointNameRe matches a serving endpoint name: letters, digits, '-' and '_'.
-// The name is part of the API's URL paths, so nothing else may reach a request.
-var endpointNameRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]+$`) })
+// endpointNameCharsRe matches the characters a serving endpoint name may hold. The
+// name is part of the API's URL paths, so nothing else may reach a request.
+var endpointNameCharsRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]+$`) })
+
+// maxEndpointNameLength is the most characters a serving endpoint name may have. Its
+// characters are ASCII, so bytes and characters count the same.
+const maxEndpointNameLength = 63
+
+// validateEndpointName checks a serving endpoint name from field, the YAML field or a
+// flag. The server refuses a name that doesn't start and end with a letter or digit,
+// or that is longer than maxEndpointNameLength, when an endpoint is created, and a name
+// that can't be an endpoint at all is refused here before anything is sent.
+func validateEndpointName(field, name string) error {
+	if name == "" || !endpointNameCharsRe().MatchString(name) {
+		return fmt.Errorf("%s must be a serving endpoint name of letters, digits, '-' and '_', got %q", field, name)
+	}
+	if !isLetterOrDigit(name[0]) {
+		return fmt.Errorf("%s must start with a letter or digit, got %q", field, name)
+	}
+	if !isLetterOrDigit(name[len(name)-1]) {
+		return fmt.Errorf("%s must end with a letter or digit, got %q", field, name)
+	}
+	if len(name) > maxEndpointNameLength {
+		return fmt.Errorf("%s is too long: a serving endpoint name has at most %d characters, got %d", field, maxEndpointNameLength, len(name))
+	}
+	return nil
+}
+
+// validateNewEndpointName refuses a name the server reserves for its own endpoints, in
+// any capitalization: "new", and names that start with "databricks-". The server
+// checks these only when it creates an endpoint, so air serve checks them only where
+// it creates one, and an endpoint that exists under such a name can still be updated.
+// The router endpoint is exempt from the prefix: the server refuses it by a feature
+// flag, which is left to the server.
+func validateNewEndpointName(name string) error {
+	if strings.EqualFold(name, "new") {
+		return fmt.Errorf("can't create an endpoint named %q: it's a reserved name, so choose another name with --endpoint-name or endpoint_name", name)
+	}
+	if strings.HasPrefix(strings.ToLower(name), "databricks-") && name != externalModelQueryRouter {
+		return fmt.Errorf("can't create an endpoint named %q: names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization, so choose another name with --endpoint-name or endpoint_name", name)
+	}
+	return nil
+}
+
+// externalModelQueryRouter is the server's own router endpoint, named by the server.
+const externalModelQueryRouter = "databricks-query-router"
+
+// isLetterOrDigit reports whether the ASCII byte c is a letter or a digit.
+func isLetterOrDigit(c byte) bool {
+	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
 
 // validateUCModelName checks a Unity Catalog model name from source, the YAML field
-// or a flag.
+// or a flag. Unity Catalog also reserves '@' and ':' in a model's own name, and
+// limits the length of each part of the name.
 func validateUCModelName(name, source string) error {
 	if !registeredModelRe().MatchString(name) {
 		return fmt.Errorf("%s must be a Unity Catalog model name as <catalog>.<schema>.<model>, got %q", source, name)
+	}
+	parts := strings.Split(name, ".")
+	if strings.ContainsAny(parts[2], "@:") {
+		return fmt.Errorf("%s can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got %q", source, name)
+	}
+	kinds := []string{"catalog", "schema", "model"}
+	for i, part := range parts {
+		if n := serverLength(part); n > maxUCNameLength {
+			return fmt.Errorf("%s: the %s name must be at most %d characters, got %d", source, kinds[i], maxUCNameLength, n)
+		}
 	}
 	return nil
 }
