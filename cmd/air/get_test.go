@@ -1031,7 +1031,7 @@ func TestCredentialErrorAssumedGroupFallback(t *testing.T) {
 	t.Cleanup(server.Close)
 	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any { return testserver.Response{StatusCode: http.StatusNotFound} })
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
-		return testserver.Response{StatusCode: http.StatusBadRequest, Body: map[string]any{"error_code": "BAD_REQUEST", "message": "scim/Me is not supported when the caller is a group identity"}}
+		return testserver.SCIMGroupCallerResponse()
 	})
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token"})
 	require.NoError(t, err)

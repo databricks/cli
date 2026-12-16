@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/databrickscfg"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -329,23 +330,16 @@ func TestProfileLoadTimesOutOnUnresponsiveHost(t *testing.T) {
 }
 
 func TestProfileLoadAssumedGroupFallback(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error_code":"BAD_REQUEST","message":"scim/Me is not supported when the caller is a group identity"}`))
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
+	server := testserver.New(t)
 	t.Cleanup(server.Close)
+	testserver.AddDefaultHandlers(server)
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
 	if runtime.GOOS == "windows" {
 		t.Setenv("USERPROFILE", dir)
 	}
 	configFile := filepath.Join(dir, ".databrickscfg")
-	require.NoError(t, os.WriteFile(configFile, []byte("[group]\nhost = "+server.URL+"\ntoken = test-token\n"), 0o600))
+	require.NoError(t, os.WriteFile(configFile, []byte("[group]\nhost = "+server.URL+"\ntoken = "+testserver.AssumedGroupIdentityMeNotEnabledTokenPrefix+"-test\n"), 0o600))
 	p := &profileMetadata{Name: "group"}
 	p.Load(t.Context(), configFile, false, profileValidationTimeout)
 	assert.True(t, p.Valid)

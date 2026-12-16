@@ -178,8 +178,8 @@ type Telemetry struct {
 	//     the parent-groups endpoint served them, or when they could not be read.
 	CurrentUserFromSCIMFallback       *bool
 	CurrentUserGroupsFromSCIMFallback *bool
-	// CurrentUserIdentityMeFailed reports that identity/me failed or its parent-groups endpoint
-	// was not enabled in this process, distinguishing fallbacks from cached SCIM users.
+	// CurrentUserIdentityMeFailed reports whether identity/me or its parent-groups read failed
+	// in this process, distinguishing failures from cached SCIM users.
 	CurrentUserIdentityMeFailed bool
 }
 

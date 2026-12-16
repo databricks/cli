@@ -658,16 +658,9 @@ func TestGetAuthStatusAccountProbeDoesNotRetryOn500(t *testing.T) {
 func TestGetAuthStatusAssumedGroupFallback(t *testing.T) {
 	for _, account := range []bool{false, true} {
 		t.Run(fmt.Sprintf("account=%t", account), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
-					w.WriteHeader(http.StatusBadRequest)
-					_, _ = w.Write([]byte(`{"error_code":"BAD_REQUEST","message":"scim/Me is not supported when the caller is a group identity"}`))
-					return
-				}
-				w.WriteHeader(http.StatusNotFound)
-			}))
+			server := testserver.New(t)
 			t.Cleanup(server.Close)
+			testserver.AddDefaultHandlers(server)
 			cfg := &config.Config{}
 			var cmd *cobra.Command
 			if account {
@@ -675,7 +668,7 @@ func TestGetAuthStatusAssumedGroupFallback(t *testing.T) {
 			} else {
 				cmd = newDescribeWorkspaceCmd(t, cfg)
 			}
-			status, err := getAuthStatus(cmd, nil, false, resolveCfg(t, cfg, map[string]string{"host": server.URL, "token": "token", "auth_type": "pat"}, account))
+			status, err := getAuthStatus(cmd, nil, false, resolveCfg(t, cfg, map[string]string{"host": server.URL, "token": testserver.AssumedGroupIdentityMeNotEnabledTokenPrefix + "-test", "auth_type": "pat"}, account))
 			require.NoError(t, err)
 			assert.Equal(t, "success", status.Status)
 			assert.True(t, status.AssumedGroup)
@@ -683,7 +676,7 @@ func TestGetAuthStatusAssumedGroupFallback(t *testing.T) {
 			assert.NoError(t, status.Error)
 			data, err := json.Marshal(status)
 			require.NoError(t, err)
-			assert.Contains(t, string(data), `"assumed_group":true`)
+			assert.NotContains(t, string(data), `"assumed_group"`)
 		})
 	}
 }

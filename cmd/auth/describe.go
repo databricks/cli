@@ -149,9 +149,7 @@ func getAuthStatus(cmd *cobra.Command, args []string, showSensitive bool, fn try
 			return successAuthStatus(ctx, cmd, a.Config, showSensitive, me.UserName, ""), nil
 		}
 		if errors.Is(meErr, iamutil.ErrGroupPrincipal) {
-			status := successAuthStatus(ctx, cmd, a.Config, showSensitive, "", "")
-			status.AssumedGroup = true
-			return status, nil
+			return assumedGroupAuthStatus(ctx, cmd, a.Config, showSensitive), nil
 		}
 		return errorAuthStatus(ctx, cmd, cfg, showSensitive, err), nil
 	}
@@ -162,9 +160,7 @@ func getAuthStatus(cmd *cobra.Command, args []string, showSensitive bool, fn try
 		return successAuthStatus(ctx, cmd, w.Config, showSensitive, me.UserName, ""), nil
 	}
 	if errors.Is(err, iamutil.ErrGroupPrincipal) {
-		status := successAuthStatus(ctx, cmd, w.Config, showSensitive, "", "")
-		status.AssumedGroup = true
-		return status, nil
+		return assumedGroupAuthStatus(ctx, cmd, w.Config, showSensitive), nil
 	}
 
 	// Account console profiles that also carry a workspace_id resolve to a
@@ -218,6 +214,12 @@ func successAuthStatus(ctx context.Context, cmd *cobra.Command, cfg *config.Conf
 	}
 }
 
+func assumedGroupAuthStatus(ctx context.Context, cmd *cobra.Command, cfg *config.Config, showSensitive bool) *authStatus {
+	status := successAuthStatus(ctx, cmd, cfg, showSensitive, "", "")
+	status.AssumedGroup = true
+	return status
+}
+
 // errorAuthStatus reports a failed credential check. The error is carried in
 // the status rather than returned so describe still renders the resolved
 // configuration alongside the failure.
@@ -258,7 +260,7 @@ type authStatus struct {
 	Status       string             `json:"status"`
 	Error        error              `json:"error,omitempty"`
 	Username     string             `json:"username,omitempty"`
-	AssumedGroup bool               `json:"assumed_group,omitempty"`
+	AssumedGroup bool               `json:"-"`
 	AccountID    string             `json:"account_id,omitempty"`
 	Details      config.AuthDetails `json:"details"`
 	TokenStorage *tokenStorageInfo  `json:"token_storage,omitempty"`

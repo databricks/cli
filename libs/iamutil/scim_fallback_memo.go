@@ -3,15 +3,21 @@ package iamutil
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/databricks/databricks-sdk-go"
 )
 
-// scimFallbackMemo remembers, per workspace, that identity/me failed or its parent-groups
-// endpoint was not enabled and the current-user read fell back to SCIM /Me. Without it,
-// each lookup would pay for both the failing read and the SCIM fallback. It lives for the process only and is never persisted: a workspace that
-// serves identity/me again is read through it on the next command.
+// scimFallbackMemo avoids repeating a failing read before the SCIM fallback. It is
+// per workspace and process, so a later command tries identity/me again.
 var scimFallbackMemo sync.Map
+
+var identityMeFailed atomic.Bool
+
+// IdentityMeFailedInProcess reports whether identity/me or its parent-groups read failed.
+func IdentityMeFailedInProcess() bool {
+	return identityMeFailed.Load()
+}
 
 // identityAPI names an identity endpoint in scimFallbackMemo.
 type identityAPI string
@@ -31,6 +37,7 @@ func scimFallbackKey(w *databricks.WorkspaceClient, api identityAPI) string {
 
 // rememberSCIMFallback records that api failed in w's workspace and the read fell back to SCIM.
 func rememberSCIMFallback(w *databricks.WorkspaceClient, api identityAPI) {
+	identityMeFailed.Store(true)
 	scimFallbackMemo.Store(scimFallbackKey(w, api), struct{}{})
 }
 
@@ -44,6 +51,7 @@ func isSCIMFallbackRemembered(w *databricks.WorkspaceClient, api identityAPI) bo
 // Tests that stub identity/me call it (through iamutil/iamutiltest) so that one test's answers
 // do not reach another test whose server has the same address.
 func ForgetSCIMFallback() {
+	identityMeFailed.Store(false)
 	scimFallbackMemo.Range(func(k, _ any) bool {
 		scimFallbackMemo.Delete(k)
 		return true

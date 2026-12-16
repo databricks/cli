@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/cli/libs/telemetry/protos"
+	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/stretchr/testify/assert"
@@ -1646,17 +1647,10 @@ func TestTokenStatusNetworkFailureIsUnknown(t *testing.T) {
 
 func TestAddChecksAssumedGroupFallback(t *testing.T) {
 	home := withHome(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(`{"error_code":"BAD_REQUEST","message":"scim/Me is not supported when the caller is a group identity"}`))
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
+	server := testserver.New(t)
 	t.Cleanup(server.Close)
-	writeHomeConfig(t, home, "[group]\nhost = "+server.URL+"\nauth_type = pat\ntoken = test-token\n")
+	testserver.AddDefaultHandlers(server)
+	writeHomeConfig(t, home, "[group]\nhost = "+server.URL+"\nauth_type = pat\ntoken = "+testserver.AssumedGroupIdentityMeNotEnabledTokenPrefix+"-test\n")
 	saveState(t, listCheckGitHub(t, "github-group", "group", server.URL, ""))
 	s, out := checkedListServer(t)
 	require.NotNil(t, s.Check)

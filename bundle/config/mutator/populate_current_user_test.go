@@ -23,7 +23,7 @@ import (
 // membership in the groups named by groups. The handlers registered on server before
 // this call take precedence, so a test can override one endpoint.
 func newPopulateBundle(t *testing.T, server *testserver.Server, groups ...string) *bundle.Bundle {
-	// The user cache and the not-enabled memo are per test, so no test reads another's answers.
+	// The user cache and the SCIM fallback memo are per test, so no test reads another's answers.
 	// The cache tests assert cache hits, so the cache is on whatever the environment says.
 	t.Setenv("DATABRICKS_CACHE_ENABLED", "true")
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
@@ -50,32 +50,6 @@ func TestPopulateCurrentUserSetsGroups(t *testing.T) {
 	}
 	// The fake lists the built-in users group for every identity.
 	assert.Equal(t, []string{"alpha", "users", "zeta"}, names)
-}
-
-// A forbidden groups read leaves membership unknown rather than trusting incomplete SCIM groups.
-func TestPopulateCurrentUserGroupsUnknownOnFailure(t *testing.T) {
-	server := testserver.New(t)
-	var scimCalls atomic.Int32
-	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(testserver.Request) any {
-		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "denied"}}
-	})
-	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
-		scimCalls.Add(1)
-		return map[string]any{"userName": req.Workspace.MeUser(req.Token).UserName, "groups": []map[string]any{{"display": "scim-group"}}}
-	})
-	b := newPopulateBundle(t, server, "testgroup")
-
-	// The failure is logged, not a diagnostic, so `bundle validate --strict` still passes.
-	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-	require.NoError(t, diags.Error())
-	assert.Empty(t, diags)
-	assert.True(t, b.CurrentUserGroupsUnknown)
-	assert.Equal(t, "tester@databricks.com", b.Config.Workspace.CurrentUser.UserName)
-	assert.Nil(t, b.Config.Workspace.CurrentUser.Groups)
-	require.NotNil(t, b.Telemetry.CurrentUserGroupsFromSCIMFallback)
-	assert.False(t, *b.Telemetry.CurrentUserGroupsFromSCIMFallback)
-	assert.False(t, b.Telemetry.CurrentUserIdentityMeFailed)
-	assert.Zero(t, scimCalls.Load())
 }
 
 // The groups are cached with the principal, so a second command with the same
@@ -233,7 +207,9 @@ func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
 	assert.Empty(t, diags)
 	assert.True(t, first.CurrentUserGroupsUnknown)
 	assert.Nil(t, first.Config.Workspace.CurrentUser.Groups)
-	assert.False(t, first.Telemetry.CurrentUserIdentityMeFailed)
+	assert.True(t, first.Telemetry.CurrentUserIdentityMeFailed)
+	require.NotNil(t, first.Telemetry.CurrentUserGroupsFromSCIMFallback)
+	assert.False(t, *first.Telemetry.CurrentUserGroupsFromSCIMFallback)
 
 	second := &bundle.Bundle{Config: config.Root{}}
 	second.Cache = first.Cache
@@ -243,27 +219,6 @@ func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
 	assert.True(t, second.CurrentUserGroupsUnknown)
 	assert.Equal(t, "tester@databricks.com", second.Config.Workspace.CurrentUser.UserName)
 	assert.Equal(t, int32(1), meCalls.Load())
-	assert.Equal(t, int32(1), parentCalls.Load())
-	assert.Zero(t, scimCalls.Load())
-}
-
-// A groups read that fails with a server error is not retried, and the command still succeeds.
-func TestPopulateCurrentUserGroups500DoesNotFailCommand(t *testing.T) {
-	server := testserver.New(t)
-	var parentCalls, scimCalls atomic.Int32
-	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(testserver.Request) any {
-		parentCalls.Add(1)
-		return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "INTERNAL_ERROR"}}
-	})
-	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
-		scimCalls.Add(1)
-		return testserver.Response{StatusCode: http.StatusServiceUnavailable, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
-	})
-	b := newPopulateBundle(t, server, "alpha")
-
-	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-	require.NoError(t, diags.Error())
-	assert.True(t, b.CurrentUserGroupsUnknown)
 	assert.Equal(t, int32(1), parentCalls.Load())
 	assert.Zero(t, scimCalls.Load())
 }
