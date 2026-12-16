@@ -2,7 +2,7 @@
 # The commands' output goes to LOG files, which the test log shows; the code is what this checks.
 logs="$PWD"
 code() {
-    printf 'Exit code: %s\n' "$MUSTERR_EXIT_CODE"
+    printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 }
 
 title "2: unknown command"

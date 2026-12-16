@@ -171,8 +171,9 @@ func FirstError(ctx context.Context) (d diag.Diagnostic, fromConfiguration, ok b
 }
 
 // MarkConfigurationErrors records that the first error diagnostic, if one was logged, came from
-// loading or validating the configuration, for a caller that has just done that. An error with no
-// class of its own (an unset variable, a reference cycle) then exits as a usage error.
+// loading the configuration or selecting its target, for a caller that has just done that. An error
+// with no class of its own (a YAML syntax error, a target that does not exist) then exits as a usage
+// error.
 func MarkConfigurationErrors(ctx context.Context) {
 	// A caller may load a configuration without diagnostics state: it found no bundle and logged nothing.
 	val, ok := ctx.Value(key).(*LogDiagData)

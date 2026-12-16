@@ -180,20 +180,16 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 	if err != nil {
 		names, isMulti := databrickscfg.AsMultipleProfiles(err)
 		if !isMulti {
+			// Not marked as a configuration error: the same auth configuration errors (a profile that does not exist)
+			// come from every command's pre-run hook, where they keep the class of their error, so a bundle command
+			// exits with the same code.
 			logdiag.LogError(ctx, err)
-			// An error with no class of its own from the bundle's auth configuration, such as a profile that does not
-			// exist, is a configuration error.
-			logdiag.MarkConfigurationErrors(ctx)
 			return
 		}
 
 		selected, resolveErr := resolveProfileAmbiguity(cmd, b, err, names)
 		if resolveErr != nil {
 			logdiag.LogError(ctx, resolveErr)
-			// So is a host that matches several profiles, unless the user canceled the prompt to pick one.
-			if !errors.Is(resolveErr, cmdio.ErrCtrlC) {
-				logdiag.MarkConfigurationErrors(ctx)
-			}
 			return
 		}
 
@@ -202,7 +198,6 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 		client, err = b.WorkspaceClientE(ctx)
 		if err != nil {
 			logdiag.LogError(ctx, err)
-			logdiag.MarkConfigurationErrors(ctx)
 			return
 		}
 	}
