@@ -2,7 +2,7 @@
 # Reading state from the service finds nothing; adopting pre-DMS resources is a separate story.
 EnvMatrix.DMS = [""]
 
-# Released CLI v0.293.0: the DMS Litebox runner can't download it and puts a failing stand-in there (new cause, no tracking task yet).
+# Released CLI v0.293.0: the DMS Litebox runner can't download it and puts a failing stand-in there (#2560).
 Litebox = false
 
 # $resources references to permissions and grants are not supported on v0.293.0
