@@ -23,11 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const (
-	profileKeyEndpoint = "zerobus_endpoint"
-
-	m2mDocsURL = "https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
-)
+const m2mDocsURL = "https://docs.databricks.com/aws/en/dev-tools/cli/authentication#oauth-machine-to-machine-m2m-authentication"
 
 type ingestResult struct {
 	Table    string `json:"table"`
@@ -135,7 +131,7 @@ func run(cmd *cobra.Command, args []string, path, records, format string) error 
 		return err
 	}
 
-	endpoint := profileValue(ctx, w.Config, profileKeyEndpoint)
+	endpoint := profileValue(ctx, w.Config, "zerobus_endpoint")
 	profile := w.Config.Profile
 	if endpoint == "" {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the profile %s has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it", profile))
@@ -238,7 +234,7 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 		example += "  workspace_id     = " + cfg.WorkspaceID + "\n"
 	}
 	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
-		"  " + profileKeyEndpoint + " = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
+		"  zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 		"databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
 			"User logins (databricks auth login) are not supported yet. "+
@@ -278,6 +274,7 @@ func profileValue(ctx context.Context, cfg *config.Config, key string) string {
 	return file.Section(cfg.Profile).Key(key).String()
 }
 
+// validateInputFormat uses the file extension to infer the format unless --format is set.
 func validateInputFormat(path, format string, formatSet bool) error {
 	if formatSet {
 		if format != "json" {
