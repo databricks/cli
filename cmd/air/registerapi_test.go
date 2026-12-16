@@ -55,7 +55,9 @@ type fakeModelServing struct {
 }
 
 const (
-	sourceDirectoriesPath = "/api/2.0/fs/directories/Volumes/"
+	// Any listing counts, so a test sees one sent for a source that isn't a volume:
+	// for models:/m-1 the path is /api/2.0/fs/directoriesmodels:/m-1.
+	sourceDirectoriesPath = "/api/2.0/fs/directories"
 	oneFileListing        = `{"contents": [{"path": "/Volumes/main/models/weights/qwen3_8b/config.json", "is_directory": false}]}`
 	emptyListing          = `{}`
 )
