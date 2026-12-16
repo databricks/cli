@@ -38,23 +38,33 @@ func decodeConfigReader[T any](r io.Reader, path string) (*T, error) {
 	return &cfg, nil
 }
 
-// validateRunConfig runs structural validation over a decoded config.
-func validateRunConfig(cfg *runConfig) error {
-	return cfg.validate()
+// validateRunConfig runs structural validation over a decoded config. sshSession validates it for
+// `air ssh`, which starts no command.
+func validateRunConfig(cfg *runConfig, sshSession bool) error {
+	return cfg.validateFor(sshSession)
 }
 
 // loadRunConfig decodes and structurally validates a run YAML config file.
 // The `_bases_` composition feature is not yet supported and is rejected as an
 // unknown field.
 func loadRunConfig(path string) (*runConfig, error) {
-	document, raw, err := readRunConfigDocument(path)
+	document, raw, err := readNonEmptyRunConfig(path)
 	if err != nil {
 		return nil, err
 	}
-	if len(document.Content) == 0 {
-		return nil, fmt.Errorf("config %s is empty", path)
+	return finishRunConfigLoad(path, document, raw, false)
+}
+
+// readNonEmptyRunConfig reads a run YAML config file and rejects an empty one.
+func readNonEmptyRunConfig(path string) (*yaml.Node, []byte, error) {
+	document, raw, err := readRunConfigDocument(path)
+	if err != nil {
+		return nil, nil, err
 	}
-	return finishRunConfigLoad(path, document, raw)
+	if len(document.Content) == 0 {
+		return nil, nil, fmt.Errorf("config %s is empty", path)
+	}
+	return document, raw, nil
 }
 
 // loadRunConfigWithOverrides decodes a run YAML config, applies any --override
@@ -63,14 +73,27 @@ func loadRunConfig(path string) (*runConfig, error) {
 // for training_config.yaml, while validation may normalize the typed config used
 // to submit the workload. ctx is used only to log applied overrides.
 func loadRunConfigWithOverrides(ctx context.Context, path string, overrides []string) (*runConfig, error) {
+	return loadRunConfigFor(ctx, path, overrides, false)
+}
+
+// loadSSHRunConfig is loadRunConfigWithOverrides for `air ssh`, whose config has no command.
+func loadSSHRunConfig(ctx context.Context, path string, overrides []string) (*runConfig, error) {
+	return loadRunConfigFor(ctx, path, overrides, true)
+}
+
+func loadRunConfigFor(ctx context.Context, path string, overrides []string, sshSession bool) (*runConfig, error) {
+	var document *yaml.Node
+	var validationYAML []byte
+	var err error
 	if len(overrides) == 0 {
-		return loadRunConfig(path)
+		document, validationYAML, err = readNonEmptyRunConfig(path)
+	} else {
+		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, configSchema())
 	}
-	document, validationYAML, err := readConfigWithOverrides(ctx, path, overrides, configSchema())
 	if err != nil {
 		return nil, err
 	}
-	return finishRunConfigLoad(path, document, validationYAML)
+	return finishRunConfigLoad(path, document, validationYAML, sshSession)
 }
 
 // readConfigWithOverrides reads a YAML config and applies --override KEY=VALUE
@@ -115,7 +138,7 @@ func readRunConfigDocument(path string) (*yaml.Node, []byte, error) {
 	return &document, raw, nil
 }
 
-func finishRunConfigLoad(path string, document *yaml.Node, validationYAML []byte) (*runConfig, error) {
+func finishRunConfigLoad(path string, document *yaml.Node, validationYAML []byte, sshSession bool) (*runConfig, error) {
 	if err := checkUnknownConfigFields(path, document.Content[0]); err != nil {
 		return nil, err
 	}
@@ -133,7 +156,7 @@ func finishRunConfigLoad(path string, document *yaml.Node, validationYAML []byte
 			cfg.CodeSource.LegacySnapshot = &snapshotSourceConfig{}
 		}
 	}
-	if err := validateRunConfig(cfg); err != nil {
+	if err := validateRunConfig(cfg, sshSession); err != nil {
 		return nil, err
 	}
 
