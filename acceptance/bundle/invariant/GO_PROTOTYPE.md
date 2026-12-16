@@ -52,13 +52,11 @@ When `CLOUD_ENV` is non-empty, `TestInvariant` uses `internal.PrepareServerAndCl
 6. **`cmd/root/auth_options.go`, `cmd/root/root.go`, `cmd/root/logger.go`**:
    - Added `root.WithoutGlobalLogger(ctx)` to skip `slog.SetDefault` / `stdlog.SetOutput` and route default logs to `cmd.ErrOrStderr()` / `cmd.OutOrStdout()`.
 7. **`libs/sdkgo/useragent_isolate.go`, `bundle/direct/{bundle_plan,bundle_apply}.go`, `cmd/bundle/utils/process.go`**:
-   - Added `sdkgo.IsolateUserAgent(ctx)` (clips the SDK's `useragent` slice to `cap == len`) at `CalculatePlan`, `Apply`, `WithLineage`, and `checkAutoEnrollment` so concurrent `dagrun` / background goroutines cannot race on `useragent.InContext` spare slice capacity under `-race`.
-8. **`libs/cmdio/lipgloss.go`**:
-   - Added a `sync.Mutex` around `profileWriter.Write` writes so concurrent `dagrun` resource apply logs do not race on shared error buffers.
-9. **`libs/testserver/server.go`**:
+   - Added `sdkgo.IsolateUserAgent(ctx)` (clips the SDK's `useragent` slice to `cap == len`) at `CalculatePlan`, `Apply`, `WithLineage`, and `checkAutoEnrollment` so concurrent `dagrun` / background goroutines cannot race on `useragent.InContext` spare slice capacity under `-race`. Temporary: the SDK fixes the race itself, and this goes away once the CLI depends on an SDK release with that fix.
+8. **`libs/testserver/server.go`**:
    - Added `testserver.NewInMemory(t)`, `(*Server).RoundTripper()`, `sync.RWMutex` for token/host lookups, and `CompactJSON` option.
 
-10. **`libs/testserver/jobs.go`**:
+9. **`libs/testserver/jobs.go`**:
    - `JobsCreate` decodes the request into `jobs.JobSettings` once instead of decoding, re-encoding and decoding again. The old suite uses the same server, so this is not a difference between the suites.
 
 No CLI speedups are on this branch: both suites below run the same CLI code. See "Follow-ups".
@@ -69,21 +67,23 @@ No CLI speedups are on this branch: both suites below run the same CLI code. See
 - **`validate_bitmap` (Python `databricks.bundles._bitmap`)**: A single persistent `python3` worker (`bitmapPythonWorker`, `PYTHONPATH=../python`) imports `databricks.bundles._bitmap` once and decodes encoded bitmaps over a mutex-guarded JSON-lines pipe.
 - **`job_pydabs_10_tasks` / `job_pydabs_1000_tasks`**: `python/pyproject.toml` declares zero external runtime dependencies, so `createEditableVenv` runs `uv venv --quiet` and writes `site-packages/databricks_bundles.pth` pointing to `../python` (avoiding `uv build` + `uv pip install` + 1500-file venv cleanup). `process.WithStub` routes `python -m databricks.bundles.build` to a warm 2-worker Python pool (`pydabsWorkerPool`, started concurrently) with `sync.OnceValues` cross-variant caching (`pyCache`, keyed on `(inputConfig, phase, canonicalized input)`). `TestInvariant` runs all 743 subtests across a weight-ordered `GOMAXPROCS` (`-parallel`) worker pool so 1000-task, `continue_293`, and `pydabs` seeders start deterministically at `t=0` without runqueue-tail stalls.
 
-## Measured Results (8-core Arclet, 2026-12-15, same CLI on both sides)
+## Measured Results (8-core Arclet, 2026-12-16, same CLI on both sides)
 
-Both suites run this branch's CLI. Times are `go test` wall time with a warm build cache, three runs each after one warm-up.
+Both suites run this branch's CLI, which includes the CLI speedups from #8933 and #8936. Times are `go test` wall time with a warm build cache, runs interleaved.
 
 | | Old (`TestAccept/bundle/invariant`) | New (`TestInvariant`) | Speedup |
 |---|---|---|---|
-| All 743 local variants | 129-133s | 30-33s | about 4.3x |
-| Without `job_pydabs_1000_tasks` (736 variants) | 92-96s | 15-17s | about 6x |
+| All 743 local variants | 107-109s | 18-23s | about 5-6x |
+| Without `job_pydabs_1000_tasks` (736 variants) | 89-90s | 12.8-13.5s | about 7x |
 
-Why it stops there:
-- The new suite's time is the CLI's own work. A CPU profile of the 736-variant run puts 86% of samples under `root.(*Tree).Execute`, mostly bundle config conversion (`libs/dyn/convert.fromTyped`: 31%). The variants add up to 118s of work on 8 cores (about 0.16s each), which is the 15s.
-- With all 743 variants, the wall time is set by the two `no_drift` variants of `job_pydabs_1000_tasks` (27-28s each): the current CLI is slow on a job with 1000 tasks.
-- `continue_293` runs the released v0.293.0 binary against a loopback server: 51 variants, 0.20s each on average.
+Before those two speedups (2026-12-15) the same comparison was 129-133s vs 30-33s (4.3x) and 92-96s vs 15-17s (6x): they made both suites faster, the in-process one by more.
 
-Reaching 20x needs the CLI itself to get faster; those changes speed up both suites, so they are follow-ups (below).
+Where the time goes:
+- The new suite's time is the CLI's own work. A CPU profile (before the speedups) put 86% of samples under `root.(*Tree).Execute`, mostly bundle config conversion, which #8933 and #8936 then sped up.
+- The slowest variants are now the `job_pydabs_1000_tasks` ones at about 8.5s each (28s before the speedups), so they no longer set the wall time on their own.
+- `continue_293` runs the released v0.293.0 binary against a loopback server: 51 variants.
+
+Reaching 20x needs the CLI itself to get faster still; those changes speed up both suites, so they are follow-ups (below).
 
 Checks on this branch:
 - `go test ./acceptance -run TestInvariant -count=1`: 743 variants pass; `TestInvariantVariantsMatchOldSuite` confirms the same 743 local and 413 cloud variants as the old suite (`auto-migrate` 42, `continue_293` 51, `delete_idempotent` 138, `destroy_idempotent` 137, `migrate` 42, `no_drift` 264, `validate_bitmap` 69).
@@ -92,5 +92,6 @@ Checks on this branch:
 
 ## Follow-ups
 
-- CLI speedups, each as its own PR with old and new suite measured on the same CLI. The prototype's candidates: cached struct metadata in `libs/dyn/convert` and `libs/structs`; skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
-- Retire the bash suite once the Go suite has run on cloud for a while.
+- CLI speedups, each as its own PR with old and new suite measured on the same CLI. Merged: cached struct metadata in `libs/dyn/convert` (#8933) and `libs/structs/structaccess` (#8936). Remaining candidates from the prototype: skipping no-op mutator passes; building only the invoked `bundle` subcommand; initializing only the direct-engine adapters a plan needs; caching the embedded bitmap schema (`bitmap.parseSchema` is 5% of the profile).
+- Retire the bash suite once the Go suite has run on cloud for a while. Its first cloud runs pass everywhere except the `continue_293` job and pipeline configs, which fail the same way in the bash suite on main (fixed by #8834).
+- Remove `IsolateUserAgent` once the CLI depends on an SDK release with the user agent race fix.
