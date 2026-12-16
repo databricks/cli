@@ -58,29 +58,43 @@ var gitignoreAnchoredShape = sync.OnceValue(func() *regexp.Regexp {
 
 // go-gitignore compiles a pattern into a regular expression, escaping "." and "?".
 // A pattern without other regular expression syntax has its segments without "*" matched
-// literally. "**" is handled separately: go-gitignore turns "/**" into "(|/.*)", which joins
+// literally. U+FFFD is left out too: in a regular expression it also matches invalid UTF-8. "**" is handled separately: go-gitignore turns "/**" into "(|/.*)", which joins
 // what follows it to the previous segment.
 var plainPattern = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[^\\+()\[\]{}|^$]*$`)
+	return regexp.MustCompile(`^[^\\+()\[\]{}|^$\x{FFFD}]*$`)
 })
 
 // patternCanMatchUnder reports whether pattern can match a path under the directory dir.
 // It errs on the side of true: only an anchored, plain pattern whose literal leading
-// segments differ from dir's rules dir out.
+// segments differ from dir's rules dir out. It reads the pattern in the order
+// go-gitignore's getPatternFromLine does.
 func patternCanMatchUnder(pattern, dir string) bool {
-	// go-gitignore trims the same characters before compiling a pattern.
-	pattern = strings.Trim(strings.TrimRight(pattern, "\r"), " ")
-	// A negated pattern only unselects paths that an earlier pattern selected.
-	if strings.HasPrefix(pattern, "!") {
+	pattern = strings.TrimRight(pattern, "\r")
+	// A comment matches nothing.
+	if strings.HasPrefix(pattern, "#") {
 		return false
 	}
-	if !plainPattern().MatchString(pattern) || strings.Contains(pattern, "**") {
+	pattern = strings.Trim(pattern, " ")
+	// A negated pattern only unselects paths that an earlier pattern selected.
+	if pattern == "" || strings.HasPrefix(pattern, "!") {
+		return false
+	}
+	// go-gitignore drops a "#" that the trim above exposed.
+	pattern = strings.TrimPrefix(pattern, "#")
+	if !plainPattern().MatchString(pattern) {
 		return true
 	}
 	if !strings.HasPrefix(pattern, "/") && !gitignoreAnchoredShape().MatchString(pattern) {
 		return true
 	}
 	patternSegments := strings.Split(strings.TrimPrefix(pattern, "/"), "/")
+	// go-gitignore compiles a whole "**" segment to a match of any number of segments,
+	// but joins a "**" inside a segment to the segment before it.
+	for _, segment := range patternSegments {
+		if segment != "**" && strings.Contains(segment, "**") {
+			return true
+		}
+	}
 	dirSegments := strings.Split(dir, "/")
 	for k := 0; k < len(patternSegments) && k < len(dirSegments); k++ {
 		if patternSegments[k] == "" || strings.Contains(patternSegments[k], "*") {

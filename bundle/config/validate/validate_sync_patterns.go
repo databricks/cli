@@ -38,10 +38,10 @@ func (v *validateSyncPatterns) Apply(ctx context.Context, b *bundle.Bundle) diag
 	return nil
 }
 
-// checkPatterns warns about patterns that match no files. With skipUnreadable, a pattern
-// whose listing hits a directory it cannot read is not checked: sync filters the files it
-// lists with excludes and never walks the tree for them, so failing here would fail
-// validate for a directory sync does not read.
+// checkPatterns warns about patterns that match no files. With skipUnreadable, and for
+// negated patterns, a pattern whose listing hits a directory it cannot read is not
+// checked: sync filters the files it lists with excludes and negations and never walks
+// the tree for them, so failing here would fail validate for a directory sync does not read.
 func checkPatterns(ctx context.Context, patterns []string, path *structpath.PathNode, b *bundle.Bundle, skipUnreadable bool) {
 	var errs errgroup.Group
 
@@ -61,7 +61,7 @@ func checkPatterns(ctx context.Context, patterns []string, path *structpath.Path
 			}
 
 			all, err := fs.Files()
-			if skipUnreadable && errors.Is(err, iofs.ErrPermission) {
+			if (skipUnreadable || p != pattern) && errors.Is(err, iofs.ErrPermission) {
 				log.Debugf(ctx, "cannot check if pattern %s matches any files: %s", pattern, err)
 				return nil
 			}
