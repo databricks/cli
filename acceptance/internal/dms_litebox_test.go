@@ -1,10 +1,13 @@
 package internal
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestToLiteboxCase(t *testing.T) {
@@ -65,6 +68,40 @@ func TestToLiteboxCase(t *testing.T) {
 			assert.Equal(t, tt.want, toLiteboxCase(tt.in, caseHome))
 		})
 	}
+}
+
+// Litebox holds no file contents, so testserver must refuse a non-recursive
+// delete of a folder that still holds files, before Litebox is asked and without
+// dropping the folder.
+func TestRouteLiteboxKeepsFolderWithFiles(t *testing.T) {
+	server := testserver.New(t)
+	testserver.AddDefaultHandlers(server)
+	var deletes int
+	routeLitebox(server, func(r testserver.Request) any {
+		if r.URL.Path == "/api/2.0/workspace/delete" {
+			deletes++
+		}
+		return testserver.Response{StatusCode: http.StatusOK, Body: map[string]any{}}
+	})
+	post := func(path, body string) int {
+		req, err := http.NewRequest(http.MethodPost, server.URL+path, strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "Bearer test-token")
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	require.Equal(t, http.StatusOK, post("/api/2.0/workspace/mkdirs", `{"path":"/d"}`))
+	require.Equal(t, http.StatusOK, post("/api/2.0/workspace-files/import-file/d/a.py?overwrite=true", "a"))
+
+	assert.Equal(t, http.StatusBadRequest, post("/api/2.0/workspace/delete", `{"path":"/d","recursive":false}`))
+	assert.Equal(t, 0, deletes)
+	assert.Equal(t, http.StatusOK, post("/api/2.0/workspace-files/import-file/d/b.py?overwrite=true", "b"))
+
+	assert.Equal(t, http.StatusOK, post("/api/2.0/workspace/delete", `{"path":"/d","recursive":true}`))
+	assert.Equal(t, 1, deletes)
 }
 
 func TestLiteboxCaseHomeIsPerTest(t *testing.T) {
