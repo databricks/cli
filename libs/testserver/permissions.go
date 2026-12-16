@@ -72,8 +72,8 @@ func permissionsObjectType(requestObjectType, objectId string) string {
 
 // permissionLevelsByObjectType lists the permission levels of each object type that
 // GetPermissionLevels models. Clusters, jobs and tokens list them as dogfood does
-// (reported 2026-12-15), which gives clusters CAN_VIEW, a level that the SDK's
-// ClusterPermissionLevel lacks.
+// (reported 2026-12-15), and so do instance pools and warehouses (read 2026-12-16).
+// That gives clusters CAN_VIEW, a level that the SDK's ClusterPermissionLevel lacks.
 var permissionLevelsByObjectType = map[string][]iam.PermissionLevel{
 	"cluster":        {"CAN_MANAGE", "CAN_RESTART", "CAN_ATTACH_TO", "CAN_VIEW"},
 	"cluster-policy": {"CAN_USE"},
