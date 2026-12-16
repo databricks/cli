@@ -10,12 +10,18 @@ rm -f "$OUT_REQUESTS"
 title "Add a new app and an experiment permission that references its service principal"
 update_file.py databricks.yml '#ADD_APP#' ''
 
-# The migration clears the unresolvable service_principal_name, leaving a permission entry with no
-# principal. Its diff path "[='']" does not parse, so the plan check fails (see Badness in test.toml).
-title "Summary fails: the migrated state does not plan"
-trace musterr $CLI bundle summary
+title "Summary migrates the terraform state in memory and plans it"
+trace $CLI bundle summary
 rm -f "$OUT_REQUESTS"
 
-title "Deploy fails the same way"
-trace musterr $CLI bundle deploy
+title "Deploy migrates to direct, creates the app and adds its service principal to the experiment permissions"
+trace $CLI bundle deploy
+replace_ids.py
+trace print_requests.py //api/2.0/permissions/experiments | gron.py | grep access_control_list
+rm -f "$OUT_REQUESTS"
+
+title "Redeploy is a no-op"
+trace $CLI bundle plan
+
+trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
