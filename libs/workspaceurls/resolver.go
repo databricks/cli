@@ -67,6 +67,15 @@ func NewResolver(api postgres.PostgresInterface) *Resolver {
 	}
 }
 
+// RecordProjectUID caches a project UID already known from deployment state, so
+// resolving the project or any of its children does not read the project again.
+func (resolver *Resolver) RecordProjectUID(name, uid string) {
+	if uid == "" {
+		return
+	}
+	resolver.projects[name] = resolvedUID{uid: uid}
+}
+
 // ResourceURL resolves a workspace URL, reading project/branch UIDs and snapshot
 // metadata from Postgres when needed. Other resource types use the pure formatter.
 func (resolver *Resolver) ResourceURL(ctx context.Context, baseURL url.URL, resourceType, id string) (string, error) {

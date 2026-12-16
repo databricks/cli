@@ -48,14 +48,9 @@ func forEachValueTrigger(b *bundle.Bundle, fn func(name string, index int, value
 }
 
 // encodeTriggerValue renders a resolved on_value_change as the string stored in state.
-// A scalar is rendered as normalization to a string would render it: a number keeps its
-// source text, so 3.10 stays 3.10. A map or a list is stored as JSON with sorted keys,
-// so reordering keys in YAML does not re-fire.
+// A scalar is rendered as normalization to a string would render it. A map or a list
+// is stored as JSON with sorted keys, so reordering keys in YAML does not re-fire.
 func encodeTriggerValue(v dyn.Value) (string, error) {
-	if text, ok := v.SourceText(); ok {
-		return text, nil
-	}
-
 	switch v.Kind() {
 	case dyn.KindMap, dyn.KindSequence:
 		out, err := json.Marshal(jsonValue(v))

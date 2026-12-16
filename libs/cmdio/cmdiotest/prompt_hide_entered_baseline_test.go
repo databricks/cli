@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,17 +14,17 @@ import (
 // value is shown alongside the label after the prompt closes.
 func TestPromptBaseline_HideEnteredFalse(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label:       "Workspace name",
 		HideEntered: false,
 	})
-	tm.WaitFor("Workspace name")
+	tm.WaitForScreen("Workspace name")
 	tm.Type("hello")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "hello", v, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "hello", v, "snapshot:\n%s", tm.Snapshot().Text())
 
 	tm.Golden("01-after-enter")
 }
@@ -34,17 +34,17 @@ func TestPromptBaseline_HideEnteredFalse(t *testing.T) {
 // on screen. This is the path used by [cmdio.Secret].
 func TestPromptBaseline_HideEnteredTrue(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label:       "Workspace name",
 		HideEntered: true,
 	})
-	tm.WaitFor("Workspace name")
+	tm.WaitForScreen("Workspace name")
 	tm.Type("hello")
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
-	assert.Equal(t, "hello", v, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "hello", v, "snapshot:\n%s", tm.Snapshot().Text())
 
 	tm.Golden("01-after-enter")
 }

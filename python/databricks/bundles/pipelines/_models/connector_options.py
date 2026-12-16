@@ -160,7 +160,7 @@ class ConnectorOptions:
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Outlook specific options for ingestion
+    [Beta] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptions] = None
@@ -288,7 +288,7 @@ class ConnectorOptionsDict(TypedDict, total=False):
     """
     :meta private: [EXPERIMENTAL]
     
-    [Private Preview] Outlook specific options for ingestion
+    [Beta] Outlook specific options for ingestion
     """
 
     rabbitmq_options: VariableOrOptional[RabbitmqOptionsParam]

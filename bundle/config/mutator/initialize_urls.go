@@ -114,6 +114,12 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 	}
+	for _, project := range b.Config.Resources.PostgresProjects {
+		if project.ID != "" {
+			resolver.RecordProjectUID(project.ID, project.Uid)
+		}
+	}
+
 	var diags diag.Diagnostics
 	lookupsInterrupted := false
 	// ResourceURL preserves cached ancestor error identity so each shared failure is reported once.

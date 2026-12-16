@@ -64,8 +64,11 @@ func TestShell_Windows(t *testing.T) {
 		}
 
 		// Execute the script.
-		err = Execv(opts)
+		handedOff := false
+		ctx := WithBeforeHandOff(t.Context(), func() { handedOff = true })
+		err = Execv(ctx, opts)
 		require.NoError(t, err)
+		assert.True(t, handedOff)
 
 		// Verify that the temporary file is cleaned up after execution.
 		files, err = os.ReadDir(dir)

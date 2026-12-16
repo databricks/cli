@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/config/mutator/resourcemutator"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/stretchr/testify/assert"
@@ -496,4 +497,184 @@ targets:
 	require.True(t, foundCopy, "copy task not found in prod bundle")
 	assert.Equal(t, "prod-bucket", copyBucket)
 	assert.Equal(t, "dev-scratch", copyScratch)
+}
+
+// syncTaskChanges resolves and restores changes on a bundle loaded from yamlContent as
+// deploy loads it, and returns each change's value by its merged path and the number of
+// changes left unapplied. extra is appended to the changes ResolveChanges returns.
+func syncTaskChanges(t *testing.T, yamlContent, target string, changes Changes, mutators []bundle.Mutator, extra ...FieldChange) (map[string]any, int) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte(yamlContent), 0o644))
+
+	b, err := bundle.Load(ctx, tmpDir)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	if target != "" {
+		bundle.ApplyContext(ctx, b, mutator.SelectTarget(target))
+	}
+	bundle.ApplySeqContext(ctx, b, append([]bundle.Mutator{
+		mutator.SetVariables(),
+		mutator.ResolveVariableReferencesWithoutResources(),
+		mutator.ResolveVariableReferencesOnlyResources(),
+		resourcemutator.MergeJobTasks(),
+	}, mutators...)...)
+	require.False(t, logdiag.HasError(ctx))
+
+	preResolved, unselected := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+	fieldChanges = append(fieldChanges, extra...)
+	require.NoError(t, RestoreVariableReferences(ctx, b, fieldChanges, preResolved, unselected, nil))
+
+	values := map[string]any{}
+	for _, fc := range fieldChanges {
+		values[fc.originalPath] = fc.Change.Value
+	}
+	return values, skipped
+}
+
+// TestRestoreVariableReferences_TaskKeyReference fences a task whose key is a reference: it
+// sorts first in the file and last once resolved, so each change reads the references of its
+// own task, found by source location, not those of the task at its position in the file.
+func TestRestoreVariableReferences_TaskKeyReference(t *testing.T) {
+	yamlContent := `bundle:
+  name: task-key-reference-test
+
+variables:
+  late:
+    default: z
+  disabled:
+    default: true
+  renamed:
+    default: k2
+  cluster:
+    type: complex
+    default:
+      num_workers: 1
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: k
+          disabled: false
+          new_cluster:
+            num_workers: 1
+        - task_key: ${var.late}
+          disabled: ${var.disabled}
+          new_cluster: ${var.cluster}
+`
+	changes := Changes{
+		"resources.jobs.my_job": ResourceChanges{
+			"tasks[task_key='k'].disabled":                {Operation: OperationReplace, Value: true},
+			"tasks[task_key='k'].new_cluster.num_workers": {Operation: OperationReplace, Value: int64(2)},
+			"tasks[task_key='z'].disabled":                {Operation: OperationReplace, Value: true},
+			"tasks[task_key='z'].new_cluster.num_workers": {Operation: OperationReplace, Value: int64(2)},
+		},
+	}
+	// A rename of k to k2, the value of var.renamed, as renameKeyChange writes it.
+	rename := FieldChange{
+		Change:       &ConfigChangeDesc{Operation: OperationReplace, Value: "k2"},
+		originalPath: "resources.jobs.my_job.tasks[0].task_key",
+	}
+
+	values, skipped := syncTaskChanges(t, yamlContent, "", changes, nil, rename)
+	assert.Equal(t, map[string]any{
+		"resources.jobs.my_job.tasks[0].disabled":                true,
+		"resources.jobs.my_job.tasks[0].new_cluster.num_workers": int64(2),
+		"resources.jobs.my_job.tasks[0].task_key":                "k2",
+		"resources.jobs.my_job.tasks[1].disabled":                "${var.disabled}",
+	}, values)
+	// z's new_cluster is written as ${var.cluster}, so its num_workers is left unapplied.
+	assert.Equal(t, 1, skipped)
+}
+
+// TestResolveChanges_ClearedFieldOfTaskKeyReference fences a field OverrideCompute clears
+// on every task: the change on each task replaces the declaration of its own task.
+func TestResolveChanges_ClearedFieldOfTaskKeyReference(t *testing.T) {
+	yamlContent := `bundle:
+  name: cleared-field-test
+  cluster_id: 0101-000000-override
+
+variables:
+  late:
+    default: z
+  cluster:
+    type: complex
+    default:
+      num_workers: 1
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: k
+          new_cluster:
+            num_workers: 1
+        - task_key: ${var.late}
+          new_cluster: ${var.cluster}
+`
+	newCluster := func() map[string]any { return map[string]any{"num_workers": int64(2)} }
+	changes := Changes{
+		"resources.jobs.my_job": ResourceChanges{
+			"tasks[task_key='k'].new_cluster": {Operation: OperationAdd, Value: newCluster()},
+			"tasks[task_key='z'].new_cluster": {Operation: OperationAdd, Value: newCluster()},
+		},
+	}
+
+	values, skipped := syncTaskChanges(t, yamlContent, "", changes, []bundle.Mutator{resourcemutator.OverrideCompute()})
+	assert.Equal(t, map[string]any{
+		"resources.jobs.my_job.tasks[0].new_cluster": newCluster(),
+	}, values)
+	assert.Equal(t, OperationReplace, changes["resources.jobs.my_job"]["tasks[task_key='k'].new_cluster"].Operation)
+	// z's new_cluster is written as ${var.cluster}, which a map cannot replace.
+	assert.Equal(t, 1, skipped)
+}
+
+// TestRestoreVariableReferences_TaskMergedOnceResolved fences a task whose definitions only
+// merge once their keys are resolved: the reload holds them apart, and the task reads the
+// references of both.
+func TestRestoreVariableReferences_TaskMergedOnceResolved(t *testing.T) {
+	yamlContent := `bundle:
+  name: merged-once-resolved-test
+
+variables:
+  late:
+    default: z
+  root:
+    default: /root
+  disabled:
+    default: true
+
+resources:
+  jobs:
+    my_job:
+      tasks:
+        - task_key: z
+          notebook_task:
+            notebook_path: ${var.root}/old
+
+targets:
+  dev:
+    resources:
+      jobs:
+        my_job:
+          tasks:
+            - task_key: ${var.late}
+              disabled: ${var.disabled}
+`
+	changes := Changes{
+		"resources.jobs.my_job": ResourceChanges{
+			"tasks[task_key='z'].notebook_task.notebook_path": {Operation: OperationReplace, Value: "/root/new"},
+			"tasks[task_key='z'].disabled":                    {Operation: OperationReplace, Value: true},
+		},
+	}
+
+	values, skipped := syncTaskChanges(t, yamlContent, "dev", changes, nil)
+	assert.Equal(t, map[string]any{
+		"resources.jobs.my_job.tasks[0].notebook_task.notebook_path": "${var.root}/new",
+		"resources.jobs.my_job.tasks[0].disabled":                    "${var.disabled}",
+	}, values)
+	assert.Zero(t, skipped)
 }

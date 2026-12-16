@@ -4,39 +4,23 @@
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/project-slug"
+  "path": "/api/2.0/postgres/projects/project-slug/branches/main"
 }
 {
   "method": "GET",
@@ -69,30 +53,6 @@
 {
   "method": "GET",
   "path": "/api/2.0/postgres/projects/project-slug/operations/[UUID][2]"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/second-project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/second-project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/second-project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/second-project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/second-project-slug"
-}
-{
-  "method": "GET",
-  "path": "/api/2.0/postgres/projects/second-project-slug"
 }
 {
   "method": "GET",

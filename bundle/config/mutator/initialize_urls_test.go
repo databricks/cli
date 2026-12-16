@@ -112,6 +112,15 @@ func TestInitializeURLs(t *testing.T) {
 						},
 					},
 				},
+				PostgresProjects: map[string]*resources.PostgresProject{
+					"postgresproject1": {
+						ID:  "projects/my-project",
+						Uid: "4a0e7c2e-1b7d-4c55-9a51-2f0c7b8d9e10",
+						PostgresProjectConfig: resources.PostgresProjectConfig{
+							ProjectId: "my-project",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -128,6 +137,7 @@ func TestInitializeURLs(t *testing.T) {
 		"schema1":            "https://mycompany.databricks.com/explore/data/catalog/schema?w=123456",
 		"cluster1":           "https://mycompany.databricks.com/compute/clusters/1017-103929-vlr7jzcf?w=123456",
 		"dashboard1":         "https://mycompany.databricks.com/dashboardsv3/01ef8d56871e1d50ae30ce7375e42478/published?w=123456",
+		"postgresproject1":   "https://mycompany.databricks.com/lakebase/projects/4a0e7c2e-1b7d-4c55-9a51-2f0c7b8d9e10?w=123456",
 	}
 
 	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(nil), "123456", "https://mycompany.databricks.com/", "")
@@ -208,6 +218,32 @@ func TestInitializeURLsPostgresExternalParents(t *testing.T) {
 	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases?w=42", bundle.Config.Resources.PostgresRoles["role"].URL)
 	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/roles-and-databases?w=42", bundle.Config.Resources.PostgresDatabases["database"].URL)
 	assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid/branches/branch-uid/restore?w=42", bundle.Config.Resources.PostgresSnapshotSchedules["schedule"].URL)
+}
+
+func TestInitializeURLsPostgresProjectUIDFromState(t *testing.T) {
+	client := mocks.NewMockWorkspaceClient(t)
+	api := client.GetMockPostgresAPI()
+	api.EXPECT().GetProject(mock.Anything, postgres.GetProjectRequest{Name: "projects/legacy"}).Return(&postgres.Project{Uid: "legacy-uid"}, nil).Once()
+	api.EXPECT().GetBranch(mock.Anything, postgres.GetBranchRequest{Name: "projects/recorded/branches/main"}).Return(&postgres.Branch{Uid: "branch-uid"}, nil).Once()
+	b := &bundle.Bundle{
+		Config: config.Root{
+			Resources: config.Resources{
+				PostgresProjects: map[string]*resources.PostgresProject{
+					"recorded": {ID: "projects/recorded", Uid: "recorded-uid"},
+					"legacy":   {ID: "projects/legacy"},
+				},
+				PostgresBranches: map[string]*resources.PostgresBranch{
+					"branch": {ID: "projects/recorded/branches/main"},
+				},
+			},
+		},
+	}
+
+	diags := initializeForWorkspace(t.Context(), b, workspaceurls.NewResolver(client.WorkspaceClient.Postgres), "42", "https://workspace.test", "")
+	require.Empty(t, diags)
+	assert.Equal(t, "https://workspace.test/lakebase/projects/recorded-uid?w=42", b.Config.Resources.PostgresProjects["recorded"].URL)
+	assert.Equal(t, "https://workspace.test/lakebase/projects/legacy-uid?w=42", b.Config.Resources.PostgresProjects["legacy"].URL)
+	assert.Equal(t, "https://workspace.test/lakebase/projects/recorded-uid/branches/branch-uid?w=42", b.Config.Resources.PostgresBranches["branch"].URL)
 }
 
 func TestInitializeURLsPostgresCanceledContext(t *testing.T) {

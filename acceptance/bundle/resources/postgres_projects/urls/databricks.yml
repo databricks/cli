@@ -7,7 +7,7 @@ sync:
 
 experimental:
   scripts:
-    postdeploy: 'fault.py "GET /api/2.0/postgres/projects/project-slug" 403 0 1 PERMISSION_DENIED'
+    postdeploy: 'fault.py "GET /api/2.0/postgres/projects/project-slug/branches/main" 403 0 1 PERMISSION_DENIED'
 
 resources:
   jobs:

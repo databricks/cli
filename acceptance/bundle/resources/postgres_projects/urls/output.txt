@@ -52,9 +52,10 @@ Created postgres_projects.second_project
 Files: 0 uploaded, 0 deleted
 Resources: 5 created, 0 changed, 0 deleted, 0 unchanged
 Executing 'postdeploy' script
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
+Warning: Cannot determine workspace URL for resources.postgres_branches.branch: resolve branch UID for "projects/project-slug/branches/main": Fault injected by test.
 
 View your job job here: [DATABRICKS_URL]/jobs/[JOB_ID]
+View your postgres_project project here: [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
 View your postgres_project second_project here: [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
 === opening an unrelated job skips Postgres metadata
@@ -63,79 +64,7 @@ View your postgres_project second_project here: [DATABRICKS_URL]/lakebase/projec
 Opening browser at [DATABRICKS_URL]/jobs/[JOB_ID]
 [DATABRICKS_URL]/jobs/[JOB_ID]
 
-=== summary still sees the unused metadata-read fault
-
->>> [CLI] bundle summary
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
-
-Name: postgres-project-urls
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
-Resources:
-  Jobs:
-    job:
-      Name: URL lookup scope test
-      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
-  Postgres branches:
-    branch:
-      Name: projects/project-slug/branches/main
-      URL:  (URL unavailable)
-  Postgres endpoints:
-    endpoint:
-      Name: projects/project-slug/branches/main/endpoints/readonly
-      URL:  (URL unavailable)
-  Postgres projects:
-    project:
-      Name: Workspace URL test
-      URL:  (URL unavailable)
-    second_project:
-      Name: Second workspace URL test
-      URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
-
-=== missing UID metadata does not fail summary
-
->>> [CLI] bundle summary
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: project "projects/project-slug" has no UID; cannot determine its workspace URL
-
-Name: postgres-project-urls
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
-Resources:
-  Jobs:
-    job:
-      Name: URL lookup scope test
-      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
-  Postgres branches:
-    branch:
-      Name: projects/project-slug/branches/main
-      URL:  (URL unavailable)
-  Postgres endpoints:
-    endpoint:
-      Name: projects/project-slug/branches/main/endpoints/readonly
-      URL:  (URL unavailable)
-  Postgres projects:
-    project:
-      Name: Workspace URL test
-      URL:  (URL unavailable)
-    second_project:
-      Name: Second workspace URL test
-      URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
-
-=== JSON summary keeps the deployment ID when URL lookup fails
-
->>> [CLI] bundle summary -o json
-Warning: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
-
-json.resources.postgres_projects.project.display_name = "Workspace URL test";
-json.resources.postgres_projects.project.id = "projects/project-slug";
-json.resources.postgres_projects.project.pg_version = 16;
-json.resources.postgres_projects.project.project_id = "project-slug";
-
-=== one cached branch failure marks all branch resources
+=== summary still sees the unused fault; one branch failure marks all its resources
 
 >>> [CLI] bundle summary
 Warning: Cannot determine workspace URL for resources.postgres_branches.branch: resolve branch UID for "projects/project-slug/branches/main": Fault injected by test.
@@ -166,6 +95,47 @@ Resources:
       Name: Second workspace URL test
       URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
+=== missing UID metadata does not fail summary
+
+>>> [CLI] bundle summary
+Warning: Cannot determine workspace URL for resources.postgres_branches.branch: branch "projects/project-slug/branches/main" has no UID; cannot determine its workspace URL
+
+Name: postgres-project-urls
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
+Resources:
+  Jobs:
+    job:
+      Name: URL lookup scope test
+      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
+  Postgres branches:
+    branch:
+      Name: projects/project-slug/branches/main
+      URL:  (URL unavailable)
+  Postgres endpoints:
+    endpoint:
+      Name: projects/project-slug/branches/main/endpoints/readonly
+      URL:  (URL unavailable)
+  Postgres projects:
+    project:
+      Name: Workspace URL test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
+    second_project:
+      Name: Second workspace URL test
+      URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
+
+=== JSON summary keeps the deployment ID when URL lookup fails
+
+>>> [CLI] bundle summary -o json
+Warning: Cannot determine workspace URL for resources.postgres_branches.branch: resolve branch UID for "projects/project-slug/branches/main": Fault injected by test.
+
+json.resources.postgres_branches.branch.branch_id = "main";
+json.resources.postgres_branches.branch.id = "projects/project-slug/branches/main";
+json.resources.postgres_branches.branch.no_expiry = true;
+json.resources.postgres_branches.branch.parent = "projects/project-slug";
+
 === selected endpoint reports its branch failure
 
 >>> [CLI] bundle open endpoint
@@ -174,8 +144,8 @@ Error: Cannot determine workspace URL for resources.postgres_endpoints.endpoint:
 
 === unavailable metadata does not open a guessed URL
 
->>> [CLI] bundle open project
-Error: Cannot determine workspace URL for resources.postgres_projects.project: resolve project UID for "projects/project-slug": Fault injected by test.
+>>> [CLI] bundle open branch
+Error: Cannot determine workspace URL for resources.postgres_branches.branch: resolve branch UID for "projects/project-slug/branches/main": Fault injected by test.
 
 
 === a later command retries the metadata lookup
@@ -207,40 +177,9 @@ Resources:
       Name: Second workspace URL test
       URL:  [DATABRICKS_URL]/lakebase/projects/[SECOND_PROJECT_UID]
 
->>> [CLI] bundle open project
-Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
-[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]
-
-=== summary bounds retryable metadata failures across projects
-
->>> [CLI] bundle summary
-Warning: Cannot determine remaining Lakebase workspace URLs: context deadline exceeded
-
-Name: postgres-project-urls
-Target: default
-Workspace:
-  User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/postgres-project-urls/default
-Resources:
-  Jobs:
-    job:
-      Name: URL lookup scope test
-      URL:  [DATABRICKS_URL]/jobs/[JOB_ID]
-  Postgres branches:
-    branch:
-      Name: projects/project-slug/branches/main
-      URL:  (URL unavailable)
-  Postgres endpoints:
-    endpoint:
-      Name: projects/project-slug/branches/main/endpoints/readonly
-      URL:  (URL unavailable)
-  Postgres projects:
-    project:
-      Name: Workspace URL test
-      URL:  (URL unavailable)
-    second_project:
-      Name: Second workspace URL test
-      URL:  (URL unavailable)
+>>> [CLI] bundle open branch
+Opening browser at [DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
+[DATABRICKS_URL]/lakebase/projects/[PROJECT_UID]/branches/[BRANCH_UID]
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:

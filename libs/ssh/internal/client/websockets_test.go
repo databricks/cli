@@ -41,7 +41,9 @@ func TestServerSupportsResume(t *testing.T) {
 			defer server.Close()
 			client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token", WorkspaceID: "123", AuthType: "pat"})
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, serverSupportsResume(t.Context(), client, "cluster", 7772, ""))
+			resumable, err := serverSupportsResume(t.Context(), client, "cluster", 7772, "")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, resumable)
 		})
 	}
 }

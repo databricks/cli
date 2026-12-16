@@ -261,6 +261,18 @@ func (s *FakeWorkspace) ClustersStart(req Request) any {
 		return Response{StatusCode: 404}
 	}
 
+	// The API rejects starting a running cluster, although its docs say that starting
+	// a cluster that is not TERMINATED does nothing. Other non-terminated states aren't modeled.
+	if cluster.State == compute.StateRunning {
+		return Response{
+			StatusCode: 400,
+			Body: map[string]string{
+				"error_code": "INVALID_STATE",
+				"message":    fmt.Sprintf("Cluster %s is in unexpected state Running.", request.ClusterId),
+			},
+		}
+	}
+
 	cluster.State = compute.StateRunning
 	s.Clusters[request.ClusterId] = cluster
 

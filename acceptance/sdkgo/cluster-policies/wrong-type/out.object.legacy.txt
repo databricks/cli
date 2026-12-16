@@ -1,0 +1,8 @@
+
+>>> [CLI] cluster-policies list -o json
+[
+  {
+    "name": "{\"first\": \"a\"}",
+    "policy_id": "an-object"
+  }
+]
