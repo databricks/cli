@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"slices"
 
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -25,7 +24,7 @@ var sdkNativeTypes = []reflect.Type{
 // fromTypedSDKNative converts SDK native types to dyn.Value.
 // SDK native types (duration.Duration, time.Time, fieldmask.FieldMask) use
 // custom JSON marshaling with string representations.
-func fromTypedSDKNative(src reflect.Value, ref dyn.Value, options ...fromTypedOptions) (dyn.Value, error) {
+func fromTypedSDKNative(src reflect.Value, ref dyn.Value, includeZero bool) (dyn.Value, error) {
 	// Check that the reference value is compatible or nil.
 	switch ref.Kind() {
 	case dyn.KindString:
@@ -40,7 +39,7 @@ func fromTypedSDKNative(src reflect.Value, ref dyn.Value, options ...fromTypedOp
 	}
 
 	// Check for zero value first.
-	if src.IsZero() && !slices.Contains(options, includeZeroValues) {
+	if src.IsZero() && !includeZero {
 		return dyn.NilValue, nil
 	}
 
@@ -58,7 +57,7 @@ func fromTypedSDKNative(src reflect.Value, ref dyn.Value, options ...fromTypedOp
 	}
 
 	// Handle empty string as zero value.
-	if str == "" && !slices.Contains(options, includeZeroValues) {
+	if str == "" && !includeZero {
 		return dyn.NilValue, nil
 	}
 
