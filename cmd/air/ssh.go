@@ -786,6 +786,9 @@ func validSSHSessionName(name string) bool {
 // session is mostly the wait for compute, its status is the one `air run --watch` shows: AIR's
 // own status message, such as its capacity wait, else a neutral one. After that the client's own
 // text applies.
+// statusMessageReadTimeout bounds runAliveCheck's read of AIR's status message.
+const statusMessageReadTimeout = 10 * time.Second
+
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) (string, error) {
 	// status is the last status returned, kept while a read fails, since a failed read says
 	// nothing about whether the run started. message is AIR's last status message.
@@ -806,12 +809,16 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 			return "", err
 		}
 		if !runAppearsPending(run) {
-			status = ""
+			// A later wait, such as a retry's, belongs to a new task run: read its status afresh.
+			status, message, pendingPolls = "", "", 0
 			return "", nil
 		}
 		// Refreshed every few polls only, as `air run --watch` does, since the wait can be long.
 		if pendingPolls%statusMessageRefreshEveryNPolls == 0 {
-			message = runStatusMessage(ctx, w, run)
+			// Display text only, so it must not hold up the wait for the server.
+			readCtx, cancel := context.WithTimeout(ctx, statusMessageReadTimeout)
+			message = runStatusMessage(readCtx, w, run)
+			cancel()
 		}
 		pendingPolls++
 		status = message

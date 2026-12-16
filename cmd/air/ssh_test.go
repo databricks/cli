@@ -578,6 +578,36 @@ func TestRunAliveCheckRefreshesAIRsStatusEveryFewPolls(t *testing.T) {
 	assert.Equal(t, 2, outputs)
 }
 
+func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
+	// A retry waits again under a new task run, whose status the check must read, not reuse.
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	states := []jobs.RunLifeCycleState{jobs.RunLifeCycleStatePending, jobs.RunLifeCycleStateRunning, jobs.RunLifeCycleStatePending}
+	messages := []string{"STATUS: Waiting for GPU compute capacity to become available.", ""}
+	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
+		state := states[0]
+		states = states[1:]
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43}}}
+	})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		message := messages[0]
+		messages = messages[1:]
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": message}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
+	require.NoError(t, err)
+	check := runAliveCheck(w, 42)
+
+	var got []string
+	for range 3 {
+		status, err := check(t.Context())
+		require.NoError(t, err)
+		got = append(got, status)
+	}
+
+	assert.Equal(t, []string{waitingForComputeStatus, "", waitingForWorkloadStatus}, got)
+}
+
 func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 	const capacity = "STATUS: Waiting for GPU compute capacity to become available."
 	for _, tc := range []struct {
