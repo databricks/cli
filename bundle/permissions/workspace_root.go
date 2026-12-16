@@ -22,6 +22,7 @@ import (
 
 type workspaceRootPermissions struct {
 	applied *[]resources.Permission
+	missing *[]resources.Permission
 }
 
 func ApplyWorkspaceRootPermissions() bundle.Mutator {
@@ -29,9 +30,11 @@ func ApplyWorkspaceRootPermissions() bundle.Mutator {
 }
 
 // ApplyWorkspaceRootPermissionsWithFallback retries a rejected grant with a shorter ACL
-// without deleted bundle principals. On success it narrows applied so the caller grants the rest after deployment.
-func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission) bundle.Mutator {
-	return &workspaceRootPermissions{applied: applied}
+// without deleted bundle principals. On success it narrows applied so the caller grants the rest
+// after deployment, and reports the principals it found missing in missing, so the caller
+// keeps them out of the post-deployment grant.
+func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission, missing *[]resources.Permission) bundle.Mutator {
+	return &workspaceRootPermissions{applied: applied, missing: missing}
 }
 
 func (*workspaceRootPermissions) Name() string {
@@ -71,6 +74,12 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 					return diag.FromErr(err)
 				}
 				if !exists {
+					// The principal is gone but its state entry survives, so a grant
+					// resolved from state would send it again. Report it as missing.
+					ready, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions([]resources.Permission{p})
+					if m.missing != nil && len(ready) == 1 {
+						*m.missing = append(*m.missing, ready[0])
+					}
 					continue
 				}
 			}
@@ -97,6 +106,25 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 func SetWorkspaceRootPermissions(ctx context.Context, b *bundle.Bundle, declared []resources.Permission) error {
 	_, err := giveAccessForWorkspaceRoot(ctx, b, b.Config.Workspace, declared)
 	return err
+}
+
+// WithoutMissingPrincipals removes the grants of the principals that the pre-apply folder
+// grant found missing. The fallback left them out of the folder ACL, and unless the
+// deployment recreated one under another application ID, it is still missing, so granting
+// it again would fail the deploy.
+func WithoutMissingPrincipals(perms, missing []resources.Permission) []resources.Permission {
+	if len(missing) == 0 {
+		return perms
+	}
+	dropped := make(map[string]bool, len(missing))
+	for _, p := range missing {
+		if p.ServicePrincipalName != "" {
+			dropped[p.ServicePrincipalName] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(perms), func(p resources.Permission) bool {
+		return dropped[p.ServicePrincipalName]
+	})
 }
 
 type folderGrantError struct{ error }

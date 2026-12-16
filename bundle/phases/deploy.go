@@ -61,7 +61,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 	return cmdio.AskYesOrNo(ctx, "Would you like to proceed?")
 }
 
-func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, applied []resources.Permission) {
+func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, applied, missing []resources.Permission) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
 	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
@@ -81,6 +81,10 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, ap
 	statemgmt.PushResourcesState(ctx, b)
 	if err == nil {
 		resolved, _ := direct.ResolveServicePrincipalPermissionsFromData(data, b.Config.Permissions)
+		// The pre-apply grant left the principals it found missing out of the folder ACL.
+		// Unless this deployment recreated one under another application ID, it is still
+		// missing, and granting it again would fail the deploy.
+		resolved = permissions.WithoutMissingPrincipals(resolved, missing)
 		if !slices.Equal(applied, resolved) {
 			if grantErr := permissions.SetWorkspaceRootPermissions(ctx, b, resolved); grantErr != nil {
 				logdiag.LogError(ctx, fmt.Errorf("cannot grant the bundle folder to service principals defined in this bundle: %w", grantErr))
@@ -248,11 +252,12 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}()
 
 	applied, _ := b.DeploymentBundle.ResolveServicePrincipalPermissions(b.Config.Permissions)
+	var missing []resources.Permission
 	bundle.ApplySeqContext(
 		ctx, b,
 		deploy.StateUpdate(),
 		deploy.StatePush(),
-		permissions.ApplyWorkspaceRootPermissionsWithFallback(&applied),
+		permissions.ApplyWorkspaceRootPermissionsWithFallback(&applied, &missing),
 		trackUsedComputeMutator(),
 		deploy.ResourcePathMkdir(),
 	)
@@ -357,7 +362,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 	}
 
-	deployCore(ctx, b, plan, applied)
+	deployCore(ctx, b, plan, applied, missing)
 
 	// Report what was deployed, mirroring "bundle plan". Printed before the postdeploy
 	// script so the deploy's own report is not interleaved with post-deploy output. The

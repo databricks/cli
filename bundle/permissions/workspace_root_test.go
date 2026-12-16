@@ -407,7 +407,7 @@ func TestWorkspaceRootPermissionsFallback(t *testing.T) {
 				}).Return(&workspace.WorkspaceObjectPermissions{}, tc.fallbackErr).Once()
 			}
 
-			diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
+			diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied, nil))
 			if tc.wantOriginal {
 				require.Equal(t, diag.FromErr(tc.initial), diags)
 				require.Equal(t, original, applied)
@@ -434,7 +434,7 @@ func TestWorkspaceRootPermissionsWithoutBundlePrincipalsDoesNotRetry(t *testing.
 	api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(&workspace.ObjectInfo{ObjectId: 1}, nil).Once()
 	api.EXPECT().SetPermissions(mock.Anything, mock.Anything).Return(nil, &apierr.APIError{StatusCode: http.StatusBadRequest, Message: "grant failed"}).Once()
 
-	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
+	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied, nil))
 	require.ErrorContains(t, diags.Error(), "grant failed")
 }
 
@@ -457,7 +457,7 @@ func TestWorkspaceRootPermissionsLookupFailureDoesNotRetry(t *testing.T) {
 	lookupErr := &apierr.APIError{StatusCode: http.StatusNotFound, Message: "folder not found"}
 	api.EXPECT().GetStatusByPath(mock.Anything, "/Workspace/team").Return(nil, lookupErr).Once()
 
-	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied))
+	diags := bundle.Apply(t.Context(), b, ApplyWorkspaceRootPermissionsWithFallback(&applied, nil))
 	require.Equal(t, diag.FromErr(lookupErr), diags)
 	require.Len(t, applied, 2)
 }
