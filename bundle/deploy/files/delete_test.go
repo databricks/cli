@@ -14,7 +14,6 @@ import (
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/testserver"
 	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,10 +63,10 @@ func TestDeleteStopsWhenAnotherRunTookTheLock(t *testing.T) {
 	assert.Equal(t, 1, rootDeletes)
 }
 
-// TestDeleteRepeatsWhenOnlyTheLockWasDeleted: a recursive delete is not atomic, so the first
-// attempt removes the lock and fails before the rest of the tree. The tree is still there and
-// nobody holds the lock, so the delete is repeated.
-func TestDeleteRepeatsWhenOnlyTheLockWasDeleted(t *testing.T) {
+// TestDeleteStopsWhenOnlyTheLockWasDeleted: a recursive delete is not atomic, so the first
+// attempt removes the lock and fails before the rest of the tree. Another run may have deployed
+// under a lock of its own during the pause before the repeat, so the delete is not repeated.
+func TestDeleteStopsWhenOnlyTheLockWasDeleted(t *testing.T) {
 	const root = "/Workspace/Users/u@example.test/.bundle/b/default"
 	statePath := path.Join(root, "state")
 	filesPath := path.Join(root, "files")
@@ -85,6 +84,9 @@ func TestDeleteRepeatsWhenOnlyTheLockWasDeleted(t *testing.T) {
 		rootDeletes++
 		if rootDeletes == 1 {
 			req.Workspace.WorkspaceDelete(path.Join(statePath, locker.LockFileName), false)
+			// Another run's deploy, which took and released the lock before the repeat.
+			resp := req.Workspace.WorkspaceFilesImportFile(path.Join(statePath, "resources.json"), []byte("{}"), false)
+			require.Zero(t, resp.StatusCode, "%v", resp.Body)
 			return testserver.Response{StatusCode: 500, Body: "internal error"}
 		}
 		return req.Workspace.WorkspaceDelete(body.Path, true)
@@ -110,8 +112,10 @@ func TestDeleteRepeatsWhenOnlyTheLockWasDeleted(t *testing.T) {
 	}
 	b.SetWorkpaceClient(w)
 
-	require.NoError(t, bundle.Apply(ctx, b, Delete()).Error())
-	assert.Equal(t, 2, rootDeletes)
-	_, err = w.Workspace.GetStatusByPath(ctx, filesPath)
-	assert.True(t, apierr.IsMissing(err), "%v", err)
+	diags := bundle.Apply(ctx, b, Delete())
+	require.Error(t, diags.Error())
+	assert.Contains(t, diags.Error().Error(), "removed the deploy lock but not the whole tree; run bundle destroy again")
+	assert.Equal(t, 1, rootDeletes)
+	_, err = w.Workspace.GetStatusByPath(ctx, path.Join(statePath, "resources.json"))
+	assert.NoError(t, err, "the other run's state is kept")
 }

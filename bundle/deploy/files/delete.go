@@ -56,8 +56,9 @@ func (m *delete) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 // earlierRootDeleteLanded reads the lock back before the root delete is repeated. Another run
 // may have taken the lock since, and repeating the delete would remove its files, so a lock that
 // is not ours stops the repeat with an error. The root directory holds the lock file, but a
-// recursive delete is not atomic: it can remove the lock and fail on another child, so a missing
-// lock is a landed delete only once the root is gone too.
+// recursive delete is not atomic: it can remove the lock and fail on another child. A missing lock
+// with the root still there does not show that no other run deployed in between, so that case
+// fails too, and the next destroy starts over under a fresh lock.
 func earlierRootDeleteLanded(ctx context.Context, b *bundle.Bundle) (bool, error) {
 	if b.Locker == nil || !b.Locker.Active {
 		return false, nil
@@ -73,9 +74,7 @@ func earlierRootDeleteLanded(ctx context.Context, b *bundle.Bundle) (bool, error
 		if err != nil {
 			return false, fmt.Errorf("not repeating the delete of %s: reading its status: %w", root, err)
 		}
-		// Nobody holds the lock, so the rest of the tree is still ours to delete.
-		log.Debugf(ctx, "The earlier delete of %s removed the lock but not the whole tree", root)
-		return false, nil
+		return false, fmt.Errorf("the earlier delete of %s removed the deploy lock but not the whole tree; run bundle destroy again", root)
 	}
 	if err != nil {
 		return false, fmt.Errorf("not repeating the delete of %s: reading the lock: %w", root, err)
