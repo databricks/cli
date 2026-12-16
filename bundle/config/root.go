@@ -298,7 +298,7 @@ func (r *Root) InitializeVariables(vars []string) error {
 	for _, assignment := range vars {
 		parsedVariable := strings.SplitN(assignment, "=", 2)
 		if len(parsedVariable) != 2 {
-			return fmt.Errorf("unexpected flag value for variable assignment: %s", assignment)
+			return errors.New(`unexpected flag value for variable assignment: expected "name=value"`)
 		}
 		name := parsedVariable[0]
 		val := parsedVariable[1]
