@@ -222,7 +222,7 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 			child, ok := findConfigChild(field.children, key.Value)
 			if !ok {
 				msg := fmt.Sprintf("line %d: unknown field %q", key.Line, strings.Join(keyPath, "."))
-				if suggestion, ok := closestConfigField(key.Value, visibleConfigChildNames(field)); ok {
+				if suggestion, ok := suggestConfigField(key.Value, visibleConfigChildNames(field), command); ok {
 					msg += fmt.Sprintf("; did you mean %q? Run", suggestion)
 				} else {
 					msg += "; run"
@@ -240,6 +240,36 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 		// Scalars hold no keys, and aliases are left to the decoder.
 	}
 	return unknown
+}
+
+// suggestConfigField suggests the field an unknown key was meant to be: the nearest
+// by edit distance, as closestConfigField picks it, or, for register and serve, the
+// one field whose "_" parts hold the key's parts in a row.
+func suggestConfigField(name string, candidates []string, command string) (string, bool) {
+	suggestion, ok := closestConfigField(name, candidates)
+	// Only register and serve get the part match: on air run it would point env at
+	// env_variables, which is not what env usually means there.
+	if ok || (command != registerCommandPath && command != serveCommandPath) {
+		return suggestion, ok
+	}
+	return partFieldMatch(name, candidates)
+}
+
+// partFieldMatch returns the only candidate whose "_" parts contain name's parts in a
+// row. When several match, as model matches uc_model and model_version in serve, it
+// suggests none, since any of them could be meant.
+func partFieldMatch(name string, candidates []string) (string, bool) {
+	var matches []string
+	for _, c := range candidates {
+		// Wrapped in "_", a match is whole parts in a row.
+		if strings.Contains("_"+c+"_", "_"+name+"_") {
+			matches = append(matches, c)
+		}
+	}
+	if len(matches) != 1 {
+		return "", false
+	}
+	return matches[0], true
 }
 
 func codeSourceFieldPresent(document *yaml.Node, field string) bool {
