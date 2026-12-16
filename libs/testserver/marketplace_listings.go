@@ -12,12 +12,12 @@ import (
 // serve the listings of the caller's provider profiles. The consumer APIs serve the catalog
 // that the marketplace of every workspace lists (marketplace_consumer.go), and then each of
 // the caller's listings once it is published, public or private, since the fake's one
-// caller is a member of every exchange. The fake has no provider profiles or shares, so the
-// provider ID and the share that a listing names are not checked.
+// caller is a member of every exchange. The fake has no shares and doesn't check the provider
+// ID or the share that a listing names. The messages of the listings' 400s are the fake's
+// own, not checked against the real API.
 
 // validateListing returns the 400 of a listing that lacks a field the API requires, or
-// that has both a share and a Git repo. The messages of the listing handlers are the
-// fake's own, not checked against the real API.
+// that has both a share and a Git repo.
 func validateListing(listing marketplace.Listing) *Response {
 	summary := listing.Summary
 	var message string
