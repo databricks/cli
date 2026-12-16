@@ -657,15 +657,26 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 	return Result{Selected: tests, Dropped: dropped, Limit: limit}
 }
 
-// isFixtureSource reports whether the repo-relative path is under one of the fixture's Sources.
+// isFixtureSource reports whether the repo-relative path is one of the fixture's Sources or
+// is built from a directory among them.
 func isFixtureSource(fixture internal.Fixture, path string) bool {
 	path = filepath.ToSlash(path)
 	for _, source := range fixture.Sources {
-		if strings.HasPrefix(path, source) {
+		if path == source {
+			return true
+		}
+		if strings.HasSuffix(source, "/") && strings.HasPrefix(path, source) && !IsUnbuiltSourceFile(path[len(source):]) {
 			return true
 		}
 	}
 	return false
+}
+
+// IsUnbuiltSourceFile reports whether a file at path, relative to a fixture's source
+// directory, is one the fixture doesn't build: a test, a doc or testdata.
+func IsUnbuiltSourceFile(path string) bool {
+	return strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".md") ||
+		strings.HasPrefix(path, "testdata/") || strings.Contains(path, "/testdata/")
 }
 
 // subscriptions caches the Fixtures map of each directory, merged from the test.toml files

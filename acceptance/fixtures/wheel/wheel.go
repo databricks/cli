@@ -12,8 +12,9 @@ import (
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-// python/, which the wheel is built from, is not a source: the changed-test selection only
-// goes by files under acceptance/, which tools/testmask already runs the cloud tests for.
+// python/, which the wheel is built from, is not a source, so a change there selects no test.
+// As a source it would also have tools/testmask start the PR cloud run for every change to
+// the Python package.
 var Fixture = internal.Fixture{
 	Run:     run,
 	Uses:    regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`),

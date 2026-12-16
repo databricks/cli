@@ -56,10 +56,11 @@ its tool or of a variable it exports. A test whose scripts (with the `script.pre
 it inherits) match it but that does not subscribe fails before it runs, with the line to
 add to `test.toml`.
 
-Set `Sources` to the directories, under `acceptance/`, that the fixture is implemented in or
-builds, such as its package and `acceptance/internal/<tool>/`. A change under one makes the
-changed-test selection (`DATABRICKS_TEST_SELECT_CHANGED`) pick the tests that subscribe to
-the fixture.
+Set `Sources` to the directories (ending in `/`) and files under `acceptance/` that the
+fixture is implemented in or builds, such as its package and `acceptance/internal/<tool>/`. A
+change to one makes the changed-test selection (`DATABRICKS_TEST_SELECT_CHANGED`) pick the
+tests that subscribe to the fixture. Tests (`_test.go`), docs (`.md`) and `testdata/` in a
+source directory don't count.
 
 ## Variants
 

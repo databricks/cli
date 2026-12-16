@@ -20,8 +20,9 @@ import (
 // Release is a fixture that exports the released CLI version as envVar.
 func Release(version, envVar string) internal.Fixture {
 	return internal.Fixture{
-		Uses:    regexp.MustCompile(`\b` + envVar + `\b`),
-		Sources: []string{"acceptance/fixtures/oldcli/"},
+		Uses: regexp.MustCompile(`\b` + envVar + `\b`),
+		// The registry pins the version.
+		Sources: []string{"acceptance/fixtures/oldcli/", "acceptance/fixtures/fixtures.go"},
 		Run: func(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 			// Under the version, so that a fixture moved to another version doesn't reuse
 			// the download of the old one.

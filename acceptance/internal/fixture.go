@@ -44,9 +44,10 @@ type Fixture struct {
 	// without subscribing fails with the line to add rather than with "command not found".
 	Uses *regexp.Regexp
 
-	// Sources are the directories, relative to the repository root and ending in "/", that
-	// the fixture is implemented in or builds. A change under one makes the changed-test
-	// selection (internal/selection) pick the tests that subscribe to the fixture.
+	// Sources are the directories (ending in "/") and files, relative to the repository root,
+	// that the fixture is implemented in or builds. A change to one makes the changed-test
+	// selection (internal/selection) pick the tests that subscribe to the fixture. Tests,
+	// docs and testdata in a source directory don't count: the fixture doesn't build them.
 	Sources []string
 }
 

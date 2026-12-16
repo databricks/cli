@@ -156,5 +156,5 @@ CloudRun = false
 
 [[Cases]]
 Name = "source of a fixture a cloud test subscribes to"
-Changed = ["acceptance/fixtures/cloudfx/README.md"]
+Changed = ["acceptance/fixtures/cloudfx/cloudfx.go"]
 CloudRun = true
