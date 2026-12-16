@@ -1,6 +1,7 @@
 # print_requests.py splits a batch into one line per update it holds, and which updates share a
-# batch depends on timing, so count the raw batch POSTs instead. One writer sends them in order,
-# so a deploy sends exactly one before it records the rest through UpdateOperation.
+# batch depends on timing, so count the raw batch POSTs instead. The first not-served answer sets
+# batchNotServed for the rest of the version, so each deploy sends exactly one batch POST and then
+# a PATCH per update.
 batch_posts() {
     jq -s 'map(select(.method == "POST" and (.path | endswith("/operations:batchUpdate")))) | length' "$OUT_REQUESTS"
 }
