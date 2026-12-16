@@ -24,4 +24,4 @@ Error: path [TEST_TMP_DIR]/src/notebook.py is not contained in sync root path
   }
 }
 
-Exit code: 1
+Exit code: 2

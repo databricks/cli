@@ -5,4 +5,4 @@
 Error: file intentionally-missing.py not found
 
 
-Exit code: 1
+Exit code: 2

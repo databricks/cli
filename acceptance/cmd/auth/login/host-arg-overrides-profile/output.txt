@@ -8,4 +8,4 @@ host = https://old-host.cloud.databricks.com
 >>> [CLI] auth login --host [DATABRICKS_URL] --profile override-test
 Error: --profile "override-test" has host "https://old-host.cloud.databricks.com", which conflicts with --host "[DATABRICKS_URL]". Use --profile only to select a profile
 
-Exit code: 2
+Exit code: 1

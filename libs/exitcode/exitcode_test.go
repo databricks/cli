@@ -13,6 +13,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -22,6 +23,8 @@ func apiError(status int) error {
 
 func TestFromError(t *testing.T) {
 	_, statErr := os.Stat("/no/such/path/for/exitcode/test")
+	// What url.Parse returns for "https://bad%zz.test".
+	parseErr := &url.Error{Op: "parse", URL: "https://bad%zz.test", Err: url.EscapeError("%zz")}
 
 	tests := []struct {
 		name string
@@ -55,7 +58,12 @@ func TestFromError(t *testing.T) {
 		{"url error", &url.Error{Op: "Get", URL: "https://x.test", Err: errors.New("connection refused")}, Transient},
 		{"dns error", &net.DNSError{Err: "no such host", Name: "x.test"}, Transient},
 
+		{"newer sdk 403", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED"}`)}), Auth},
+		{"newer sdk 404", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 404, Body: []byte(`{}`)}), Rejected},
+		{"newer sdk 503", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 503, Body: []byte(`{}`)}), Transient},
+
 		{"status without class", apiError(302), Failure},
+		{"malformed url", parseErr, Failure},
 
 		// A service's answer decides, even when a wrapper also matches a file
 		// system condition.

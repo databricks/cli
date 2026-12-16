@@ -2,6 +2,7 @@ package root
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/databricks/cli/libs/diag"
@@ -96,12 +97,69 @@ func TestExitStatusUnknownSubcommandOfGroup(t *testing.T) {
 	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), root, []string{"jobs", "nope"})))
 }
 
-func TestExitStatusErrorFromPreRunHook(t *testing.T) {
+func TestExitStatusByPhase(t *testing.T) {
 	ctx := t.Context()
-	// An unclassified error from before the body started is a usage error, such as a pre-run
-	// hook rejecting conflicting flags, but a CLI defect stays a generic failure.
-	assert.Equal(t, exitcode.Usage, ExitStatus(withExitStatus(ctx, errors.New("--profile conflicts with --host"), false)))
-	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, &InvariantError{Err: errors.New("x was not built")}, false)))
-	// A classified error keeps its class.
-	assert.Equal(t, exitcode.Auth, ExitStatus(withExitStatus(ctx, &apierr.APIError{StatusCode: 401}, false)))
+	cmd := &cobra.Command{}
+	plain := errors.New("plain")
+	status := func(err error, p phase) int { return ExitStatus(withExitStatus(ctx, cmd, err, p)) }
+
+	// An unclassified error from cobra itself, before the hooks or between them and the body, is a usage error.
+	assert.Equal(t, exitcode.Usage, status(plain, phaseNotStarted))
+	assert.Equal(t, exitcode.Usage, status(plain, phaseHooksPassed))
+	// One from a hook or the body is a generic failure, such as a canceled prompt or a CLI defect.
+	assert.Equal(t, exitcode.Failure, status(plain, phaseInHook))
+	assert.Equal(t, exitcode.Failure, status(&InvariantError{Err: plain}, phaseInHook))
+	assert.Equal(t, exitcode.Failure, status(plain, phaseRunning))
+	// A classified error keeps its class in any phase.
+	assert.Equal(t, exitcode.Auth, status(&apierr.APIError{StatusCode: 401}, phaseNotStarted))
+}
+
+func TestExitStatusOwnExitStatus(t *testing.T) {
+	ctx := t.Context()
+	cmd := &cobra.Command{Annotations: map[string]string{OwnExitStatus: "true"}}
+	// A command with exit statuses of its own exits 1 for any failure it does not set a status for.
+	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, errors.New("unknown flag"), phaseNotStarted)))
+	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, cmd, &apierr.APIError{StatusCode: 503}, phaseRunning)))
+	assert.Equal(t, 2, ExitStatus(withExitStatus(ctx, cmd, &ExitStatusError{Status: 2, Err: errors.New("x")}, phaseRunning)))
+}
+
+func TestExitStatusErrorFromPreRunHook(t *testing.T) {
+	newRoot := func(preRun func(*cobra.Command, []string) error) *cobra.Command {
+		root := &cobra.Command{Use: "databricks", SilenceUsage: true, SilenceErrors: true}
+		sub := &cobra.Command{Use: "run", PreRunE: preRun, RunE: func(*cobra.Command, []string) error { return nil }}
+		sub.Flags().String("name", "", "")
+		require.NoError(t, sub.MarkFlagRequired("name"))
+		root.AddCommand(sub)
+		root.SetOut(&discard{})
+		root.SetErr(&discard{})
+		return root
+	}
+
+	// A hook's own error is not a usage error.
+	failing := newRoot(func(*cobra.Command, []string) error { return errors.New("canceled") })
+	assert.Equal(t, exitcode.Failure, ExitStatus(execute(t.Context(), failing, []string{"run", "--name", "x"})))
+
+	// After the hooks pass, cobra checks required flags: that is a usage error again.
+	passing := newRoot(func(*cobra.Command, []string) error { return nil })
+	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), passing, []string{"run"})))
+	// The same tree runs again with the same result.
+	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), passing, []string{"run"})))
+	assert.Equal(t, 0, ExitStatus(execute(t.Context(), passing, []string{"run", "--name", "x"})))
+}
+
+func TestTrackPhaseRestores(t *testing.T) {
+	root := &cobra.Command{Use: "databricks", PersistentPreRunE: func(*cobra.Command, []string) error { return nil }}
+	sub := &cobra.Command{Use: "run", RunE: func(*cobra.Command, []string) error { return nil }}
+	root.AddCommand(sub)
+	pointer := func(f any) uintptr { return reflect.ValueOf(f).Pointer() }
+	hook, body := pointer(root.PersistentPreRunE), pointer(sub.RunE)
+
+	var p phase
+	restore := trackPhase(sub, &p)
+	assert.NotEqual(t, hook, pointer(root.PersistentPreRunE))
+	assert.NotEqual(t, body, pointer(sub.RunE))
+
+	restore()
+	assert.Equal(t, hook, pointer(root.PersistentPreRunE))
+	assert.Equal(t, body, pointer(sub.RunE))
 }

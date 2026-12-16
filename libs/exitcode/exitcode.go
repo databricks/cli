@@ -15,15 +15,16 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
 const (
 	// Failure is any failure not classified below, including CLI defects.
 	Failure = 1
 
-	// Usage is a command line or configuration the CLI rejects before
-	// contacting a service: an unknown command or flag, a missing argument, a
-	// bundle configuration that does not validate.
+	// Usage is a command line or bundle configuration the CLI rejects: an
+	// unknown command or flag, a missing argument, a bundle configuration that
+	// does not validate.
 	Usage = 2
 
 	// FileSystem is a file or directory that is missing or not accessible, or
@@ -74,6 +75,9 @@ func FromError(err error) int {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		return fromStatus(apiErr.StatusCode)
 	}
+	if apiErr, ok := errors.AsType[*sdkgoapierr.APIError](err); ok {
+		return fromStatus(apiErr.HTTPStatusCode())
+	}
 
 	if errors.Is(err, config.ErrCannotConfigureDefault) {
 		return Auth
@@ -82,7 +86,8 @@ func FromError(err error) int {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return Transient
 	}
-	if _, ok := errors.AsType[*url.Error](err); ok {
+	// url.Parse reports a malformed URL as a *url.Error too, which no retry fixes.
+	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Op != "parse" {
 		return Transient
 	}
 	// The concrete types, not the net.Error interface: syscall.Errno implements

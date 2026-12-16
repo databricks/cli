@@ -8,6 +8,7 @@ import (
 
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 )
 
 type keyType int
@@ -161,6 +162,18 @@ func FirstErrorExitCode(ctx context.Context) int {
 	defer val.mu.Unlock()
 
 	return val.FirstErrorExitCode
+}
+
+// ClassifyFirstError sets the exit status of the first error diagnostic logged to code if it has the generic failure
+// status, for a caller that knows what kind of failure an unclassified error is at that point.
+func ClassifyFirstError(ctx context.Context, code int) {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	if val.FirstErrorExitCode == exitcode.Failure {
+		val.FirstErrorExitCode = code
+	}
 }
 
 func LogDiag(ctx context.Context, d diag.Diagnostic) {

@@ -104,4 +104,4 @@ Error: failed to perform target override for target=dev: failed to merge target=
   }
 }
 
-Exit code: 1
+Exit code: 2

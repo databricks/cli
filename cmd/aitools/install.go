@@ -447,9 +447,10 @@ Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 				// the outcome. On failure, exit non-zero without root printing a
 				// duplicate "Error: ..." line to stderr; root prints errors itself
 				// (see cmd/root/root.go), so ErrAlreadyPrinted is how a command
-				// opts out of that
+				// opts out of that. The cause stays in the chain, so the exit status is the one
+				// text mode exits with.
 				if runErr != nil {
-					return root.ErrAlreadyPrinted
+					return errors.Join(root.ErrAlreadyPrinted, runErr)
 				}
 				return nil
 			}
