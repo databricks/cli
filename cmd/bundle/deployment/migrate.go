@@ -198,7 +198,7 @@ New bundles use the direct engine automatically, no migration is needed.`)
 
 		cmdio.LogString(ctx, fmt.Sprintf(`Success! Migrated %d resources to direct engine state file: %s
 
-Validate the migration by running "databricks bundle plan%s", there should be no actions planned.
+Validate the migration by running "databricks bundle plan%s", there should be no actions planned other than "create internal_files.bundle", which syncs the bundle's files on the next deploy.
 
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy%s".
 

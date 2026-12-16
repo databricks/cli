@@ -12,7 +12,7 @@
 >>> [CLI] bundle deployment migrate
 Success! Migrated 1 resources to direct engine state file: [TEST_TMP_DIR]/.databricks/bundle/default/resources.json
 
-Validate the migration by running "databricks bundle plan", there should be no actions planned.
+Validate the migration by running "databricks bundle plan", there should be no actions planned other than "create internal_files.bundle", which syncs the bundle's files on the next deploy.
 
 The state file is not synchronized to the workspace yet. To do that and finalize the migration, run "bundle deploy".
 

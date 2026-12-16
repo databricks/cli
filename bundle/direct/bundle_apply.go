@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/terraform_dabs_map"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dagrun"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
@@ -218,11 +219,11 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			}
 		}
 
-		// TODO: Note, we only really need remote state if there are remote references.
-		//       The graph includes edges for both local and remote references. The local references are
-		//       already resolved and should not play a role here.
+		// Only a reference to this resource needs its remote state. An edge from lifecycle.depends_on
+		// only orders the nodes, so it does not need the remote state of this resource.
+		// TODO: references to local values are resolved already and need no remote state either.
 		// The files node's edges only order the resources after it (see orderAfterFiles): nothing refers to it.
-		needRemoteState := len(g.Adj[resourceKey]) > 0 && resourceKey != deployplan.FilesKey
+		needRemoteState := hasReferringDependents(g, resourceKey) && resourceKey != deployplan.FilesKey
 		if needRemoteState {
 			id := b.StateDB.GetResourceID(d.ResourceKey)
 			if id == "" {
@@ -271,6 +272,17 @@ func (b *DeploymentBundle) Apply(ctx context.Context, client *databricks.Workspa
 			cmdio.LogString(ctx, deployplan.AppliedLine(action.ResourceKey, action.ActionType))
 		}
 	}
+}
+
+// hasReferringDependents reports whether a node refers to key, rather than only ordering after it through
+// lifecycle.depends_on.
+func hasReferringDependents(g *dagrun.Graph, key string) bool {
+	for _, edge := range g.Adj[key] {
+		if edge.Label != lifecycleDependsOnLabel {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *DeploymentBundle) LookupReferencePostDeploy(ctx context.Context, path *structpath.PathNode) (any, error) {
