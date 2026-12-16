@@ -32,7 +32,7 @@ invoice.txt -> dbfs:/Volumes/main/default/docs/invoice.txt
 
 === A base64 data URL, with options in --json
 
->>> [CLI] ai-functions ai-parse-document --json {"content": "data:text/plain;base64,UGFpZCBpbiBmdWxsLg==", "options": {"version": "1.0", "page_range": "1-3"}}
+>>> [CLI] ai-functions ai-parse-document --json {"content": "data:text/plain;base64,UGFpZCBpbiBmdWxsLg==", "options": {"version": "2.0", "page_range": "1-3"}}
 {
   "document": {
     "elements": [
@@ -50,7 +50,7 @@ invoice.txt -> dbfs:/Volumes/main/default/docs/invoice.txt
   },
   "metadata": {
     "id": "[UUID][1]",
-    "version": "1.0"
+    "version": "2.0"
   }
 }
 
@@ -76,7 +76,7 @@ Error: File /Volumes/main/default/docs/missing.pdf does not exist
     "content": "data:text/plain;base64,UGFpZCBpbiBmdWxsLg==",
     "options": {
       "page_range": "1-3",
-      "version": "1.0"
+      "version": "2.0"
     }
   }
 }
