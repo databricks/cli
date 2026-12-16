@@ -252,7 +252,7 @@ func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	var stdout, stderr bytes.Buffer
-	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), flags.OutputJSON, nil, &stdout, &stderr, "", ""))
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 	require.NoError(t, runModelCmdIn(t, ctx, newServeCommand(), flags.OutputJSON, &stdout, srv.URL,
 		"file", writeConfigFile(t, "serve.yaml", minimalServeConfig), "watch", "true"))
 
@@ -276,7 +276,7 @@ func TestServeWaitLogsProgressOnNonTerminalStderrInTextMode(t *testing.T) {
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	var stdout, stderr bytes.Buffer
-	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), flags.OutputText, nil, &stdout, &stderr, "", ""))
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 	require.NoError(t, runModelCmdIn(t, ctx, newServeCommand(), flags.OutputText, &stdout, srv.URL,
 		"file", writeConfigFile(t, "serve.yaml", minimalServeConfig)))
 

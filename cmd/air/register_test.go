@@ -60,8 +60,8 @@ func runModelCmdIn(t *testing.T, ctx context.Context, cmd *cobra.Command, out fl
 	return cmd.RunE(cmd, nil)
 }
 
-// shortenProgress makes every wait poll print a progress line, for the test's
-// length.
+// shortenProgress makes a wait print a progress line every millisecond, so a short
+// test sees several.
 func shortenProgress(t *testing.T) {
 	t.Helper()
 	original := modelProgressInterval
@@ -274,7 +274,7 @@ func TestRegisterPrintsTheKeyBeforeRegisteringInJSONMode(t *testing.T) {
 }
 
 // A registration that waits on its weights prints a line about the wait on stderr
-// for each poll, in both output modes, and stdout keeps its output.
+// every interval, in both output modes, and stdout keeps its output.
 func TestRegisterWaitLogsProgressOnNonTerminalStderr(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -297,7 +297,7 @@ func TestRegisterWaitLogsProgressOnNonTerminalStderr(t *testing.T) {
 			fake.statusDelay = 5 * time.Millisecond
 
 			var stdout, stderr bytes.Buffer
-			ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), tt.output, nil, &stdout, &stderr, "", ""))
+			ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 			require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), tt.output, &stdout, srv.URL,
 				"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
 
@@ -331,7 +331,7 @@ func TestRegisterWaitLogsWhileOneStatusCallStalls(t *testing.T) {
 	fake.statusDelay = 100 * time.Millisecond
 
 	var stdout, stderr bytes.Buffer
-	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewIO(t.Context(), flags.OutputText, nil, &stdout, &stderr, "", ""))
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
 	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
 		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
 

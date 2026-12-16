@@ -28,14 +28,14 @@ import (
 )
 
 // A wait's display writes nothing until modelProgressInterval has passed, however
-// many polls it sees.
+// many updates it gets.
 func TestWaitDisplayWritesNothingWithinAnInterval(t *testing.T) {
 	original := modelProgressInterval
 	modelProgressInterval = time.Hour
 	t.Cleanup(func() { modelProgressInterval = original })
 
 	var stderr bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, io.Discard, &stderr, "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
 	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
 	defer display.done()
 	for range 100 {
@@ -51,7 +51,7 @@ func TestWaitDisplayStopsWithTheWait(t *testing.T) {
 	t.Cleanup(func() { modelProgressInterval = original })
 
 	var stderr bytes.Buffer
-	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, io.Discard, &stderr, "", ""))
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
 	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
 	time.Sleep(50 * time.Millisecond)
 	display.done()
