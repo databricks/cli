@@ -1,0 +1,5 @@
+trace $CLI current-user me
+trace $CLI current-user me --attributes userName --excluded-attributes emails
+
+title "Recorded requests"
+trace print_requests.py --get //scim/v2/Me
