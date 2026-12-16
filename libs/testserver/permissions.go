@@ -249,9 +249,10 @@ func (s *FakeWorkspace) permissionsParentExists(requestObjectType, objectId stri
 }
 
 // permissionsObjectMissing returns the API's error for a permissions request on an
-// instance pool or a warehouse that doesn't exist, or a guest's on a pipeline that doesn't
-// exist, which the API's Manage check refuses first (verified against the backend), and
-// nil otherwise. Call with s.mu held.
+// instance pool or a warehouse that doesn't exist, or a guest's on a pipeline that
+// doesn't exist, which the API's Manage check refuses first (verified against the
+// backend), and nil otherwise. A guest's request on a pipeline that exists isn't checked
+// against the pipeline's ACL, as guestHasJobAccess does for a job. Call with s.mu held.
 func (s *FakeWorkspace) permissionsObjectMissing(requestObjectType, objectId, token string) *Response {
 	var message string
 	switch requestObjectType {
