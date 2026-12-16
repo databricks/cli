@@ -325,7 +325,8 @@ func jsonOutput(cmd *cobra.Command) bool {
 
 // modelFlagErrorFunc is the flag error func of the model commands. In text mode it is
 // root's, which prints the usage too. In JSON mode it prints the error as the JSON error
-// envelope and no usage, names the help for the flags, and keeps root's "Did you mean" hint.
+// envelope and no usage: root's flag error with its "Did you mean" hint, then the help for
+// the flags, as the config errors name it.
 func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
 	if outputAfterFlagError(cmd) != flags.OutputJSON {
 		// A command run without a parent has no root to defer to, so cobra's error stands.
@@ -334,8 +335,8 @@ func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
 		}
 		return cmd.Parent().FlagErrorFunc()(cmd, err)
 	}
-	pointed := fmt.Errorf("%w; run %q for the list of flags", err, cmd.CommandPath()+" -h")
-	return renderInvalidArgs(cmd, root.SuggestFlagFromError(cmd, pointed))
+	hinted := root.SuggestFlagFromError(cmd, err)
+	return renderInvalidArgs(cmd, fmt.Errorf("%w; run %q for the list of flags", hinted, cmd.CommandPath()+" -h"))
 }
 
 // outputAfterFlagError returns the output format of a command whose flags failed to parse.
@@ -345,6 +346,10 @@ func modelFlagErrorFunc(cmd *cobra.Command, err error) error {
 // those flags are skipped. A flag the command doesn't have is ignored, and pflag takes the
 // argument after it as that flag's value, which the reparse skips too. The format starts at
 // the flag's value: the environment's, or the one -o set before the bad flag.
+//
+// The args come from root.ArgsFromContext, which only Tree.Execute sets. A caller that runs
+// cobra directly gets none, so an -o after the bad flag is not read, and the format is the
+// flag's own: text, unless the environment says otherwise.
 func outputAfterFlagError(cmd *cobra.Command) flags.Output {
 	// A command built outside root has no output flag, and then there is no format to read.
 	if cmd.Flag("output") == nil {

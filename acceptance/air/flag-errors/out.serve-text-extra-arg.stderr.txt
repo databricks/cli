@@ -29,4 +29,3 @@ Global Flags:
   -o, --output type          output type: text or json (default text)
   -p, --profile string       ~/.databrickscfg profile
   -t, --target string        bundle target to use (if applicable)
-

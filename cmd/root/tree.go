@@ -68,12 +68,10 @@ func (t *Tree) Execute(ctx context.Context, args []string) error {
 // argsKey is the context key of the args that Tree.Execute runs with.
 type argsKey struct{}
 
-// ArgsFromContext returns the args that Tree.Execute runs with. Cobra stops parsing a
-// command's flags at the first bad one and then calls the command's flag error func, so
-// the func reads the rest of the command line from here. Only Tree.Execute sets the args:
-// a caller that runs cobra directly gets none, so an -o after a bad flag is not read, and
-// the flag error takes the output format the flag has, which is text unless the
-// environment says otherwise.
+// ArgsFromContext returns the args that Tree.Execute ran with, or nil if ctx has none.
+// Cobra stops parsing a command's flags at the first bad one and then calls the command's
+// flag error func, so a func that needs an argument after that flag reads the rest of the
+// command line from here.
 func ArgsFromContext(ctx context.Context) []string {
 	args, _ := ctx.Value(argsKey{}).([]string)
 	return args
