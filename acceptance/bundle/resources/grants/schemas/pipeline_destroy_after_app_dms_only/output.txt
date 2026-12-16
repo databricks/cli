@@ -54,6 +54,7 @@ Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
       "label": "${resources.pipelines.load.name}"
     }
   ],
+  "resources.internal_files.bundle": null,
   "resources.pipelines.load": [
     {
       "node": "resources.schemas.src",
