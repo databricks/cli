@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/databricks/cli/libs/exitcode"
-
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
@@ -65,10 +63,6 @@ type ErrorEnvelope struct {
 // it; in text mode it returns err unchanged. code/kind/retryable match the
 // Python CLI's call site.
 func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, retryable bool, err error) error {
-	// An error the command classifies as invalid arguments is a usage error, which sets the exit status.
-	if code == "INVALID_ARGS" {
-		err = exitcode.AsUsage(err)
-	}
 	if root.OutputType(cmd) != flags.OutputJSON {
 		return err
 	}

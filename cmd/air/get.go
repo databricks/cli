@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go"
@@ -211,14 +212,14 @@ may yet be retried.`,
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		if includeConfig && root.OutputType(cmd) == flags.OutputText {
-			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--include-config requires -o json"))
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, exitcode.AsUsage(errors.New("--include-config requires -o json")))
 		}
 		w := cmdctx.WorkspaceClient(ctx)
 
 		runID, err := strconv.ParseInt(args[0], 10, 64)
 		if err != nil || runID <= 0 {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-				fmt.Errorf("invalid JOB_RUN_ID %q: must be a positive integer", args[0]))
+				exitcode.AsUsage(fmt.Errorf("invalid JOB_RUN_ID %q: must be a positive integer", args[0])))
 		}
 
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})

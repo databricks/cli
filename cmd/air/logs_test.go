@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/spf13/cobra"
@@ -103,6 +104,7 @@ func TestLogsFlagValidation(t *testing.T) {
 			err := runLogsCmd(t, tt.args, tt.flags)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantMsg)
+			assert.Equal(t, exitcode.Usage, root.ExitStatus(err))
 		})
 	}
 }

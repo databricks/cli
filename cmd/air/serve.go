@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
@@ -218,7 +219,7 @@ func loadServeConfig(ctx context.Context, opts serveOptions) (*serveConfig, erro
 func runServe(cmd *cobra.Command, opts serveOptions) error {
 	ctx := cmd.Context()
 	if opts.timeout <= 0 {
-		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
+		return withCode(codeInvalidArgs, false, exitcode.AsUsage(fmt.Errorf("--timeout must be positive, got %s", opts.timeout)))
 	}
 	cfg, err := loadServeConfig(ctx, opts)
 	if err != nil {

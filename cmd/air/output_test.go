@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"testing"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -49,4 +51,13 @@ func TestRenderErrorText(t *testing.T) {
 	cmd := withOutput(&cobra.Command{}, flags.OutputText)
 	want := errors.New("run 1 not found")
 	require.Equal(t, want, renderError(ctx, cmd, "NOT_FOUND", "NOT_FOUND", false, want))
+}
+
+func TestRenderErrorKeepsExitStatusOfCause(t *testing.T) {
+	for _, output := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+		ctx := cmdio.MockDiscard(t.Context())
+		cmd := withOutput(&cobra.Command{}, output)
+		err := renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, fs.ErrNotExist)
+		assert.Equal(t, exitcode.FileSystem, root.ExitStatus(err), output)
+	}
 }

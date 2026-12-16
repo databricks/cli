@@ -12,6 +12,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
@@ -205,17 +206,17 @@ func validateRegisterFlags(opts registerOptions) error {
 func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Duration) error {
 	ctx := cmd.Context()
 	if opts.timeout <= 0 {
-		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
+		return withCode(codeInvalidArgs, false, exitcode.AsUsage(fmt.Errorf("--timeout must be positive, got %s", opts.timeout)))
 	}
 	if opts.idempotencyKeySet {
 		if err := validateRegistrationKey(opts.idempotencyKey); err != nil {
-			return withCode(codeInvalidArgs, false, err)
+			return withCode(codeInvalidArgs, false, exitcode.AsUsage(err))
 		}
 	}
 	// Without the failed registration's key, the flag would register another
 	// version instead of copying the failed one's weights again.
 	if opts.retryFailedStaging && !opts.idempotencyKeySet {
-		return withCode(codeInvalidArgs, false, errors.New("--retry-failed-staging needs --idempotency-key: pass the key of the registration whose staging failed, which air models register printed"))
+		return withCode(codeInvalidArgs, false, exitcode.AsUsage(errors.New("--retry-failed-staging needs --idempotency-key: pass the key of the registration whose staging failed, which air models register printed")))
 	}
 	cfg, err := loadRegisterConfig(ctx, opts)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -268,7 +269,7 @@ POOL_ID may be omitted when the workspace has exactly one pool.`,
 			id = poolID(strings.TrimSpace(args[0]))
 			if id == "" {
 				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
-					errors.New("pool_id cannot be empty"))
+					exitcode.AsUsage(errors.New("pool_id cannot be empty")))
 			}
 		} else {
 			// No id given: resolve it only when the workspace has exactly one pool.
