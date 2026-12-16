@@ -157,9 +157,7 @@ func connectProxyAttempt(ctx context.Context, w *databricks.WorkspaceClient, nam
 	defer commandClient.Close()
 	commandID := uuid.New().String()
 	defer func() {
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-		defer cancel()
-		if stopErr := commandClient.Terminate(cleanupCtx, commandID); stopErr != nil {
+		if stopErr := stopCommand(ctx, commandClient, commandID); stopErr != nil {
 			log.Warnf(ctx, "Could not stop sandbox SSH server: %v", stopErr)
 			if err != nil {
 				err = errors.Join(err, fmt.Errorf("%w: %w", errServerTermination, stopErr))
@@ -177,7 +175,7 @@ func connectProxyAttempt(ctx context.Context, w *databricks.WorkspaceClient, nam
 		Args:       []string{"-c", serverLockScript, setup.SessionDir, binary, "sandbox", "server", "--sshd-config", setup.Config, "--sshd", setup.SSHD, "--port", "0", "--log-level", "info", "--log-file", path.Join(setup.SessionDir, "server.log")},
 		// sshd reads the authorized_keys expiry-time that setup.py writes in UTC.
 		Envs: map[string]string{"TZ": "UTC"},
-	}, 25*time.Minute)
+	}, execOutputLifetime)
 	if err != nil {
 		return fmt.Errorf("start sandbox SSH server: %w", err)
 	}

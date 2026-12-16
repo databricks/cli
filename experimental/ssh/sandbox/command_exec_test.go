@@ -37,6 +37,8 @@ type execTestServer struct {
 	// sent, when set, is called after the events are sent; the stream then stays
 	// open until the client goes away.
 	sent func()
+	// skipStart omits the start event, as for a command that never started.
+	skipStart bool
 }
 
 func (s *execTestServer) execute(_ any, stream grpc.ServerStream) error {
@@ -47,8 +49,12 @@ func (s *execTestServer) execute(_ any, stream grpc.ServerStream) error {
 	s.mu.Lock()
 	s.requests = append(s.requests, request)
 	s.mu.Unlock()
-	start := &sandboxexec.ProcessEvent{Event: &sandboxexec.ProcessEvent_Start{Start: &sandboxexec.StartEvent{CommandId: request.CommandId}}}
-	for i, event := range append([]*sandboxexec.ProcessEvent{start}, s.events...) {
+	events := s.events
+	if !s.skipStart {
+		start := &sandboxexec.ProcessEvent{Event: &sandboxexec.ProcessEvent_Start{Start: &sandboxexec.StartEvent{CommandId: request.CommandId}}}
+		events = append([]*sandboxexec.ProcessEvent{start}, events...)
+	}
+	for i, event := range events {
 		if err := stream.SendMsg(&sandboxexec.ExecuteCommandResponse{ProcessEvent: event, SequenceNumber: new(int64(i + 1))}); err != nil {
 			return err
 		}
@@ -183,12 +189,55 @@ func TestExecJSONCapturesOutput(t *testing.T) {
 }
 
 func TestExecDetachPrintsCommandIDAndLeavesCommandRunning(t *testing.T) {
-	// The command never ends, so returning proves detach stopped at the start event.
-	server := &execTestServer{events: []*sandboxexec.ProcessEvent{dataEvent("stdout", "ignored")}}
+	// The stream stays open with no end event, so returning proves detach stopped at the start event.
+	server := &execTestServer{events: []*sandboxexec.ProcessEvent{dataEvent("stdout", "ignored")}, sent: func() {}}
 	stdout, _, err := runExecCommand(t, newExecTestWorkspace(t, server), "--detach", "--", "sleep", "infinity")
 	require.NoError(t, err)
 	assert.Equal(t, server.requests[0].GetCommandId()+"\n", stdout)
 	assert.Empty(t, server.terminated)
+}
+
+func TestExecDetachFailsWhenCommandEndsBeforeStart(t *testing.T) {
+	server := &execTestServer{
+		skipStart: true,
+		events: []*sandboxexec.ProcessEvent{
+			dataEvent("stderr", "Failed to spawn: No such file or directory (os error 2)"),
+			{Event: &sandboxexec.ProcessEvent_End{End: &sandboxexec.EndEvent{}}},
+		},
+	}
+	stdout, stderr, err := runExecCommand(t, newExecTestWorkspace(t, server), "--detach", "--", "/no/such/binary")
+	assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
+	assert.EqualError(t, err, "command "+server.requests[0].GetCommandId()+" did not start")
+	assert.Empty(t, stdout)
+	assert.Equal(t, "Failed to spawn: No such file or directory (os error 2)", stderr)
+	assert.Empty(t, server.terminated)
+}
+
+func TestExecInterruptBeforeStartExitsWithCLIStatus(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	server := &execTestServer{}
+	_, _, err := runExecCommandContext(ctx, newExecTestWorkspace(t, server), "--sync", "--", "ls")
+	assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
+	assert.EqualError(t, err, "interrupted before the command started")
+	assert.Empty(t, server.syncBodies)
+}
+
+func TestExecSyncReportsTruncatedOutput(t *testing.T) {
+	response := `{"command_id":"c1","status":"EXECUTE_COMMAND_STATUS_COMPLETED","stdout":"head","truncated":true}`
+	t.Run("text", func(t *testing.T) {
+		stdout, stderr, err := runExecCommand(t, newExecTestWorkspace(t, &execTestServer{syncResponse: response}), "--sync", "--", "cat", "big.log")
+		require.NoError(t, err)
+		assert.Equal(t, "head", stdout)
+		assert.Contains(t, stderr, "was truncated")
+	})
+	t.Run("json", func(t *testing.T) {
+		stdout, _, err := runExecCommand(t, newExecTestWorkspace(t, &execTestServer{syncResponse: response}), "--sync", "-o", "json", "--", "cat", "big.log")
+		require.NoError(t, err)
+		var result execResult
+		require.NoError(t, json.Unmarshal([]byte(stdout), &result))
+		assert.True(t, result.Truncated)
+	})
 }
 
 func TestExecTerminatesCommandWhenOutputIsLost(t *testing.T) {
@@ -295,15 +344,28 @@ func TestExecRejectsInvalidUsageWithCLIStatus(t *testing.T) {
 		args      []string
 		wantError string
 	}{
-		{name: "missing separator", args: []string{"ls"}, wantError: "separate the command from the sandbox with --"},
-		{name: "two sandboxes", args: []string{"a", "b", "--", "ls"}, wantError: "at most one sandbox"},
-		{name: "missing command", args: []string{"--"}, wantError: "specify a command after --"},
-		{name: "malformed env", args: []string{"--env", "NOVALUE", "--", "ls"}, wantError: "KEY=VALUE"},
-		{name: "empty env key", args: []string{"--env", "=1", "--", "ls"}, wantError: "KEY=VALUE"},
-		{name: "timeout without sync", args: []string{"--timeout", "5s", "--", "ls"}, wantError: "--timeout requires --sync"},
-		{name: "nonpositive timeout", args: []string{"--sync", "--timeout", "0s", "--", "ls"}, wantError: "--timeout must be positive"},
-		{name: "sync with detach", args: []string{"--sync", "--detach", "--", "ls"}, wantError: "cannot be used together"},
-		{name: "unknown flag", args: []string{"--nope", "--", "ls"}, wantError: "unknown flag"},
+		// The acceptance test covers a missing separator, --timeout without --sync,
+		// --sync with --detach, a malformed --env, and an unknown flag.
+		{
+			name:      "two sandboxes",
+			args:      []string{"a", "b", "--", "ls"},
+			wantError: "at most one sandbox",
+		},
+		{
+			name:      "missing command",
+			args:      []string{"--"},
+			wantError: "specify a command after --",
+		},
+		{
+			name:      "empty env key",
+			args:      []string{"--env", "=1", "--", "ls"},
+			wantError: "KEY=VALUE",
+		},
+		{
+			name:      "nonpositive timeout",
+			args:      []string{"--sync", "--timeout", "0s", "--", "ls"},
+			wantError: "--timeout must be positive",
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			server := &execTestServer{}

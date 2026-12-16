@@ -10,3 +10,5 @@ musterr trace $CLI sandbox exec --sync --detach -- ls
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 musterr trace $CLI sandbox exec --env NOVALUE -- ls
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+musterr trace $CLI sandbox exec --sycn -- ls
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

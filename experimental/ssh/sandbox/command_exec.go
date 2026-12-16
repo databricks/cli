@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"uuid"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec"
@@ -20,7 +21,6 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
-	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 )
 
@@ -28,9 +28,12 @@ import (
 // opposed to the remote command's own exit status. It matches OpenSSH.
 const execCLIErrorStatus = 255
 
-// execOutputLifetime renews the command-output stream before its route limit,
-// like the SSH server's stream.
+// execOutputLifetime renews a command-output stream, here and for the SSH
+// server, before the gateway route's one-hour limit.
 const execOutputLifetime = 25 * time.Minute
+
+// errEndedBeforeStart reports, with detach, a command that ended before it started.
+var errEndedBeforeStart = errors.New("command ended before it started")
 
 type execOptions struct {
 	command sandboxexec.Command
@@ -47,6 +50,7 @@ type execResult struct {
 	ExitCode  *int   `json:"exit_code,omitempty"`
 	Stdout    string `json:"stdout,omitempty"`
 	Stderr    string `json:"stderr,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
 }
 
 // NewExecCommand runs a command in a sandbox through the public command-execution API.
@@ -70,12 +74,14 @@ Its output is streamed as it is written. A stopped sandbox is started first.
 Standard input is not forwarded.
 
 The CLI exits with the command's exit status. Failures of the CLI itself,
-including a command that times out or fails to start, exit with status 255.
+including an interrupt and a command that times out or fails to start, exit
+with status 255. Interrupting a streaming command stops it in the sandbox.
 
-With --sync the command runs through the unary API and its output is returned
-when it exits; --timeout bounds how long it may run. With --detach the CLI
-prints the command ID once the command starts and leaves it running.
-Interrupting a streaming command stops it in the sandbox.
+With --sync the command runs through the unary API and its output, up to
+512 KiB per stream, is returned when it exits; --timeout bounds how long it may
+run. Interrupting --sync leaves the command running. With --detach the CLI
+prints the command ID once the command starts and leaves it running, so it
+does not report a failure after the start.
 
 With -o json the CLI prints one object with the command ID, status, exit code
 and captured output instead of streaming.
@@ -106,7 +112,13 @@ Examples:
 			return runExec(cmd, deps, requested, options)
 		},
 	}
-	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return execCLIError(err) })
+	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		// Keep the parent's suggestion and usage text; only the exit status differs.
+		if c.HasParent() {
+			err = c.Parent().FlagErrorFunc()(c, err)
+		}
+		return execCLIError(err)
+	})
 	cmd.Flags().StringArrayVar(&envs, "env", nil, "Set an environment variable as KEY=VALUE (repeatable)")
 	cmd.Flags().BoolVar(&options.sync, "sync", false, "Run through the unary API and return the output when the command exits")
 	cmd.Flags().DurationVar(&options.timeout, "timeout", 0, "Maximum time the command may run; requires --sync")
@@ -164,16 +176,18 @@ func validateExecOptions(cmd *cobra.Command, options execOptions) error {
 }
 
 func runExec(cmd *cobra.Command, deps CommandDependencies, requested string, options execOptions) error {
-	ctx := cmd.Context()
+	// Catch interrupts for the whole command so they exit 255, not by the signal.
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	w := cmdctx.WorkspaceClient(ctx)
 	name, err := deps.ResolveName(ctx, w, requested)
 	if err != nil {
-		return execCLIError(err)
+		return execCLIError(interrupted(ctx, err, "interrupted before the command started"))
 	}
 	// The gateway starts a stopped sandbox too, but the unary route's budget
 	// is shorter than a cold start.
 	if err := WaitForRunning(ctx, w, name); err != nil {
-		return execCLIError(err)
+		return execCLIError(interrupted(ctx, err, "interrupted before the command started"))
 	}
 	if options.sync {
 		return execSync(ctx, w, name, options, cmd.OutOrStdout(), cmd.ErrOrStderr())
@@ -193,24 +207,11 @@ func execSync(ctx context.Context, w *databricks.WorkspaceClient, name string, o
 	}
 	response, err := w.Sandbox.ExecuteCommandSync(ctx, request)
 	if err != nil {
-		return execCLIError(err)
+		// The unary API returns no command ID until the command exits, so the CLI can't stop it.
+		return execCLIError(interrupted(ctx, err, "interrupted; the command may still be running in the sandbox"))
 	}
-	completed := response.Status == sdk.ExecuteCommandStatusExecuteCommandStatusCompleted
-	if options.json {
-		result := execResult{CommandID: response.CommandId, Status: string(response.Status), Stdout: response.Stdout, Stderr: response.Stderr}
-		if completed {
-			result.ExitCode = &response.ExitCode
-		}
-		if err := writeExecJSON(stdout, result); err != nil {
-			return execCLIError(err)
-		}
-	} else {
-		if _, err := io.WriteString(stdout, response.Stdout); err != nil {
-			return execCLIError(err)
-		}
-		if _, err := io.WriteString(stderr, response.Stderr); err != nil {
-			return execCLIError(err)
-		}
+	if err := writeSyncResult(response, options.json, stdout, stderr); err != nil {
+		return execCLIError(err)
 	}
 	switch response.Status {
 	case sdk.ExecuteCommandStatusExecuteCommandStatusCompleted:
@@ -220,6 +221,38 @@ func execSync(ctx context.Context, w *databricks.WorkspaceClient, name string, o
 	default:
 		return execCLIError(fmt.Errorf("%s did not complete: %s", describeCommand(response.CommandId), response.Status))
 	}
+}
+
+// writeSyncResult prints a unary result. Truncated output keeps the command's
+// own exit status, so it is flagged in JSON and warned about on stderr.
+func writeSyncResult(response *sdk.ExecuteCommandSyncResponse, asJSON bool, stdout, stderr io.Writer) error {
+	if asJSON {
+		result := execResult{CommandID: response.CommandId, Status: string(response.Status), Stdout: response.Stdout, Stderr: response.Stderr, Truncated: response.Truncated}
+		if response.Status == sdk.ExecuteCommandStatusExecuteCommandStatusCompleted {
+			result.ExitCode = &response.ExitCode
+		}
+		return writeExecJSON(stdout, result)
+	}
+	if _, err := io.WriteString(stdout, response.Stdout); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(stderr, response.Stderr); err != nil {
+		return err
+	}
+	if response.Truncated {
+		_, err := fmt.Fprintln(stderr, "Warning: the command's output exceeded the 512 KiB limit of --sync and was truncated; run it without --sync for the full output")
+		return err
+	}
+	return nil
+}
+
+// interrupted replaces an error caused by an interrupt, whose text only says
+// that the context was canceled.
+func interrupted(ctx context.Context, err error, message string) error {
+	if ctx.Err() != nil {
+		return errors.New(message)
+	}
+	return err
 }
 
 // describeCommand names a command in errors. The unary API returns no command
@@ -237,17 +270,19 @@ func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string,
 		return execCLIError(err)
 	}
 	defer client.Close()
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	commandID := uuid.New().String()
 	output, err := client.Follow(ctx, commandID, options.command, execOutputLifetime)
 	if err != nil {
-		return execCLIError(fmt.Errorf("start command: %w", err))
+		return execCLIError(interrupted(ctx, fmt.Errorf("start command: %w", err), "interrupted before the command started"))
 	}
 	if options.detach {
-		if _, err := followCommand(output, true, io.Discard, io.Discard); err != nil {
+		// Output before the start event is a spawn diagnostic; JSON keeps stdout for the result.
+		if _, err := followCommand(output, true, io.Discard, stderr); err != nil {
+			if errors.Is(err, errEndedBeforeStart) {
+				return execCLIError(fmt.Errorf("command %s did not start", commandID))
+			}
 			terminateCommand(ctx, client, commandID)
-			return execCLIError(err)
+			return execCLIError(interrupted(ctx, err, "interrupted command "+commandID))
 		}
 		if options.json {
 			return execCLIError(writeExecJSON(stdout, execResult{CommandID: commandID}))
@@ -264,11 +299,7 @@ func execStream(ctx context.Context, w *databricks.WorkspaceClient, name string,
 	if err != nil {
 		// An interrupt or a lost output stream must not leave the command running.
 		terminateCommand(ctx, client, commandID)
-		if ctx.Err() != nil {
-			// The canceled RPC error says nothing about why the output stopped.
-			err = fmt.Errorf("interrupted command %s", commandID)
-		}
-		return execCLIError(err)
+		return execCLIError(interrupted(ctx, err, "interrupted command "+commandID))
 	}
 	return remoteExitStatus(*exitCode)
 }
@@ -324,6 +355,9 @@ func followCommand(output commandOutput, detach bool, stdout, stderr io.Writer) 
 				return nil, err
 			}
 		case *sandboxexec.ProcessEvent_End:
+			if detach {
+				return nil, errEndedBeforeStart
+			}
 			// The daemon omits the exit code for a command that failed to start
 			// or was killed by a signal.
 			if event.End.ExitCode == nil {
@@ -348,11 +382,17 @@ func writeCommandData(data *sandboxexec.DataEvent, stdout, stderr io.Writer) err
 }
 
 func terminateCommand(ctx context.Context, client *sandboxexec.Client, commandID string) {
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-	defer cancel()
-	if err := client.Terminate(cleanupCtx, commandID); err != nil {
+	if err := stopCommand(ctx, client, commandID); err != nil {
 		log.Warnf(ctx, "Could not stop command %s in the sandbox: %v", commandID, err)
 	}
+}
+
+// stopCommand terminates a command with a bounded timeout that outlives an
+// interrupted ctx.
+func stopCommand(ctx context.Context, client *sandboxexec.Client, commandID string) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	return client.Terminate(cleanupCtx, commandID)
 }
 
 func writeExecJSON(w io.Writer, result execResult) error {

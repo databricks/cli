@@ -9,12 +9,14 @@ Its output is streamed as it is written. A stopped sandbox is started first.
 Standard input is not forwarded.
 
 The CLI exits with the command's exit status. Failures of the CLI itself,
-including a command that times out or fails to start, exit with status 255.
+including an interrupt and a command that times out or fails to start, exit
+with status 255. Interrupting a streaming command stops it in the sandbox.
 
-With --sync the command runs through the unary API and its output is returned
-when it exits; --timeout bounds how long it may run. With --detach the CLI
-prints the command ID once the command starts and leaves it running.
-Interrupting a streaming command stops it in the sandbox.
+With --sync the command runs through the unary API and its output, up to
+512 KiB per stream, is returned when it exits; --timeout bounds how long it may
+run. Interrupting --sync leaves the command running. With --detach the CLI
+prints the command ID once the command starts and leaves it running, so it
+does not report a failure after the start.
 
 With -o json the CLI prints one object with the command ID, status, exit code
 and captured output instead of streaming.
@@ -61,5 +63,29 @@ Exit code: 255
 
 >>> [CLI] sandbox exec --env NOVALUE -- ls
 Error: --env "NOVALUE" must have the form KEY=VALUE
+
+Exit code: 255
+
+>>> [CLI] sandbox exec --sycn -- ls
+Error: unknown flag: --sycn
+
+Did you mean "--sync"?
+
+Usage:
+  databricks sandbox exec [sandbox-id] [flags] -- <command> [args...]
+
+Flags:
+      --detach[=true|false]   Print the command ID once the command starts and leave it running
+      --env stringArray       Set an environment variable as KEY=VALUE (repeatable)
+  -h, --help[=true|false]     help for exec
+      --sync[=true|false]     Run through the unary API and return the output when the command exits
+      --timeout duration      Maximum time the command may run; requires --sync
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
 
 Exit code: 255
