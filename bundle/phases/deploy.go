@@ -16,6 +16,7 @@ import (
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/libraries"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
@@ -219,6 +220,24 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		}
 		if logdiag.HasError(ctx) {
 			return
+		}
+
+		// The upload saves the local sync snapshot, after which it shows no change, so whether
+		// the files changed is read before it and handed to the files node the plan below reads.
+		if plan == nil {
+			if _, ok := b.Config.Resources.Files[resources.FilesResourceKey]; ok {
+				opts, err := files.GetSyncOptions(ctx, b)
+				if err != nil {
+					logdiag.LogError(ctx, err)
+					return
+				}
+				changed, err := sync.HasPendingChanges(ctx, *opts, "")
+				if err != nil {
+					logdiag.LogError(ctx, err)
+					return
+				}
+				ctx = dresources.WithFilesChanged(ctx, opts.RemotePath, changed)
+			}
 		}
 
 		bundle.ApplySeqContext(ctx, b, files.Upload(outputHandler))
