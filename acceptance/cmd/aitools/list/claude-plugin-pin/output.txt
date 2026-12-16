@@ -7,3 +7,28 @@ Databricks skills and plugins:
 
 >>> [CLI] aitools update --check --scope=global
   Claude Code  databricks plugin v0.2.28 (latest skills release v0.2.62; the claude-plugins-official marketplace decides which version Claude Code installs)
+
+=== list shows the version the CLI recorded, not the one Claude Code installed
+
+>>> [CLI] aitools list
+Plugin installs:
+
+  AGENT        STATUS
+  Claude Code  databricks plugin · v0.2.62 · up to date
+
+
+Available raw skill directories (v0.2.62):
+
+  NAME        VERSION  INSTALLED
+  test-skill  v1.0.0   not installed
+
+0/1 raw skill directories installed (global)
+
+>>> [CLI] aitools list --output json
+{
+  "global": {
+    "delivery": "plugin",
+    "version": "0.2.62",
+    "native_scope": "user"
+  }
+}

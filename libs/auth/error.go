@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
 // Auth type names returned by credential providers.
@@ -64,6 +65,12 @@ func (e *rewrittenAuthError) Unwrap() error {
 	return e.cause
 }
 
+// WithMessage replaces the message of err while keeping err in the unwrap chain
+// for errors.Is and errors.AsType.
+func WithMessage(err error, message string) error {
+	return &rewrittenAuthError{message: message, cause: err}
+}
+
 // RewriteAuthError rewrites the error message for invalid refresh token error.
 // It returns whether the error was rewritten and the rewritten error.
 func RewriteAuthError(ctx context.Context, host, accountId, profile string, err error) (bool, error) {
@@ -77,24 +84,16 @@ func RewriteAuthError(ctx context.Context, host, accountId, profile string, err 
 		}
 		msg := `A new access token could not be retrieved because the refresh token is invalid. To reauthenticate, run the following command:
   $ ` + BuildLoginCommand(ctx, profile, oauthArgument)
-		return true, &rewrittenAuthError{message: msg, cause: err}
+		return true, WithMessage(err, msg)
 	}
 	return false, err
 }
 
-// EnrichAuthError appends identity context and remediation steps to 401/403 API errors.
+// EnrichAuthError appends identity context and remediation steps to 401/403 API errors
+// of the classic SDK and of the modular one (github.com/databricks/sdk-go).
 // For non-API errors or other status codes, the original error is returned unchanged.
 func EnrichAuthError(ctx context.Context, cfg *config.Config, err error) error {
-	apiErr, ok := errors.AsType[*apierr.APIError](err)
-	if !ok {
-		return err
-	}
-	return EnrichAuthStatusError(ctx, cfg, apiErr.StatusCode, err)
-}
-
-// EnrichAuthStatusError appends identity context and remediation steps to err when
-// statusCode is 401 or 403. For other status codes, err is returned unchanged.
-func EnrichAuthStatusError(ctx context.Context, cfg *config.Config, statusCode int, err error) error {
+	statusCode := apiErrorStatusCode(err)
 	if statusCode != http.StatusUnauthorized && statusCode != http.StatusForbidden {
 		return err
 	}
@@ -129,6 +128,18 @@ func EnrichAuthStatusError(ctx context.Context, cfg *config.Config, statusCode i
 	}
 
 	return fmt.Errorf("%w\n%s", err, b.String())
+}
+
+// apiErrorStatusCode returns the HTTP status code of the API error that err is or wraps, of
+// either SDK, or -1 when err has none.
+func apiErrorStatusCode(err error) int {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return apiErr.StatusCode
+	}
+	if apiErr, ok := errors.AsType[*sdkgoapierr.APIError](err); ok {
+		return apiErr.HTTPStatusCode()
+	}
+	return -1
 }
 
 // AppendAccountHostHint appends a note to errors from commands that ran with a

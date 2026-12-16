@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/labs/github"
+	"github.com/databricks/cli/cmd/labs/internal/testcli"
 	"github.com/databricks/cli/cmd/labs/project"
-	"github.com/databricks/cli/internal/testcli"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/python"
@@ -411,9 +411,6 @@ account_id = abc
 
 	// `databricks labs install .` means "verify this installer i'm developing does work"
 	r := testcli.NewRunner(t, ctx, "labs", "install", ".")
-	r.WithStdin()
-	defer r.CloseStdin()
-
 	r.RunBackground()
 	r.WaitForTextPrinted("setting up important infrastructure", 5*time.Second)
 }

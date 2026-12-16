@@ -23,6 +23,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update vector_search_endpoints.my_endpoint
+  ~ target_qps: 1 → 2
 
 Plan: 0 to add, 1 to change, 0 to delete, 1 unchanged
 

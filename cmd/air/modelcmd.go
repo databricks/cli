@@ -5,11 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/process"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
 	"github.com/spf13/cobra"
@@ -36,7 +42,11 @@ const (
 	// codeEndpointNotReady: the endpoint serves the version but isn't ready, which
 	// running air serve again doesn't change.
 	codeEndpointNotReady = "ENDPOINT_NOT_READY"
-	codeInternalError    = "INTERNAL_ERROR"
+	// codeEndpointUpdateFailed: Model Serving gave up on the endpoint's update.
+	// Whether sending it again helps depends on why, which the error says when the
+	// endpoint reports it, so it isn't marked retryable.
+	codeEndpointUpdateFailed = "ENDPOINT_UPDATE_FAILED"
+	codeInternalError        = "INTERNAL_ERROR"
 	// codeUnauthenticated: the server rejected the credential, as the other air
 	// commands report it.
 	codeUnauthenticated = "UNAUTHENTICATED"
@@ -62,9 +72,24 @@ func withCode(code string, retryable bool, err error) error {
 	return &modelError{code: code, retryable: retryable, err: err}
 }
 
+// notifyStop returns a context canceled on the first signal that asks the CLI to
+// stop: notifyInterrupt with the CLI's own list, which leaves the terminal closing
+// out for a command run under nohup. Besides Ctrl-C these are SIGTERM, which a
+// canceled CI job, `timeout` and a container that shuts down send, and the
+// terminal closing. Unhandled, they kill the command before it prints anything,
+// which in JSON mode leaves no error and no command to continue with.
+//
+// The command then ends as it does on Ctrl-C: with the INTERRUPTED error and the
+// status of a failed command, not the status of a process the signal killed. A
+// reader of the JSON gets one answer for every way the wait is stopped.
+func notifyStop(parent context.Context) (context.Context, context.CancelFunc) {
+	return notifyInterrupt(parent, process.InterruptSignals()...)
+}
+
 // stoppedWaiting returns why a model command stopped waiting, or nil if it didn't.
 // The SDK's endpoint poller reports a canceled context as its own timeout, so the
-// context decides between Ctrl-C and --timeout.
+// context decides between a stop signal (Ctrl-C, SIGTERM, the terminal closing)
+// and --timeout.
 func stoppedWaiting(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
@@ -84,10 +109,24 @@ func stoppedWaiting(ctx context.Context, err error) error {
 	return nil
 }
 
+// resumeTimeoutArgs is the --timeout of the command that continues a wait: the
+// run's own, left out when it is the default. stopped is why the run stopped
+// waiting, if it did. A timeout that ran out and is shorter than the default would
+// run out again, so the command names the default in its place, for the reader to
+// see the wait it starts.
+func resumeTimeoutArgs(stopped error, timeout, defaultTimeout time.Duration) []string {
+	switch {
+	case errors.Is(stopped, errTimedOut) && timeout < defaultTimeout:
+		return []string{"--timeout", defaultTimeout.String()}
+	case timeout > 0 && timeout != defaultTimeout:
+		return []string{"--timeout", timeout.String()}
+	}
+	return nil
+}
+
 // modelErrorCode classifies a failed model command for the JSON error envelope.
 // Failures that aren't the user's input or the server's answer, such as a lost
-// connection or a failed endpoint update, are worth retrying with the printed
-// command.
+// connection, are worth retrying with the printed command.
 func modelErrorCode(err error) (code string, retryable bool) {
 	switch {
 	case errors.Is(err, errInterrupted):
@@ -99,8 +138,10 @@ func modelErrorCode(err error) (code string, retryable bool) {
 		return coded.code, coded.retryable
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
-		// The statuses libs/retry repeats, plus 429, which the SDK repeats.
-		retryable = apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout || apiErr.StatusCode >= http.StatusInternalServerError
+		// Worth running the command again: a 429, a 408 and a 5xx other than 501,
+		// which the server sends where it doesn't implement the API.
+		retryable = apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode == http.StatusRequestTimeout ||
+			(apiErr.StatusCode >= http.StatusInternalServerError && apiErr.StatusCode != http.StatusNotImplemented)
 		// A 403 keeps the server's code: for these commands it's usually a missing
 		// privilege on the model, the volume or the endpoint, not a bad login.
 		if apiErr.StatusCode == http.StatusUnauthorized {
@@ -112,6 +153,38 @@ func modelErrorCode(err error) (code string, retryable bool) {
 		return apiErr.ErrorCode, retryable
 	}
 	return codeInternalError, true
+}
+
+// transientModelRequest reports whether a request that is safe to repeat failed in
+// a way worth repeating. It differs from retry.IsTransientRead in two ways. A 501
+// isn't repeated: the server sends it where it doesn't implement the API. A
+// connection or HTTP/2 stream that closes before the whole response arrives is,
+// unless the SDK repeats that round trip itself (see sdkRepeats). The SDK reads
+// the body after the round trip, so a cut-off body isn't the *url.Error that
+// predicate looks for.
+func transientModelRequest(ctx context.Context, err error) bool {
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusNotImplemented {
+		return false
+	}
+	if retry.IsTransientRead(ctx, err) {
+		return true
+	}
+	// Repeating a round trip the SDK already repeats would restart its retry loop.
+	return !sdkRepeats(err) && isClosedConnection(err)
+}
+
+// sdkRepeats reports whether err is a failed round trip that the SDK repeats for
+// its whole retry timeout and that IsClosedConnection matches too: a read that
+// was reset or timed out. The SDK matches the error text
+// (urlErrorTransientErrorMessages in httpclient/errors.go), which also lists
+// failures that aren't a closed connection; the checks here match these two by
+// type. On Windows a reset has another error number and text, which neither
+// matches, so the SDK doesn't repeat it and this code does.
+func sdkRepeats(err error) bool {
+	if _, ok := errors.AsType[*url.Error](err); !ok {
+		return false
+	}
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 // serveCommandPath is the command air models register's output points to for serving
@@ -135,11 +208,31 @@ func changedFlags(cmd *cobra.Command, names ...string) map[string]bool {
 	return changed
 }
 
+// loginRefused reports whether err, a 403 that carries no error code, came from a
+// refused login. A 403 with the server's code is a missing privilege on the model,
+// the volume or the endpoint. One without is ambiguous: the gateway answers a
+// revoked token that way, with the number 403 in the code's place. As in air get, a
+// current-user lookup tells a bad login from anything else; a lookup that fails for
+// another reason decides nothing.
+func loginRefused(ctx context.Context, err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusForbidden || apiErrorCodeRe().MatchString(apiErr.ErrorCode) {
+		return false
+	}
+	credErr := credentialError(ctx, cmdctx.WorkspaceClient(ctx), err)
+	return errors.Is(credErr, apierr.ErrUnauthenticated) || errors.Is(credErr, apierr.ErrPermissionDenied)
+}
+
 // renderModelError renders a model command's failure, if any, with its JSON error
 // code and whether retrying can help.
 func renderModelError(cmd *cobra.Command, err error) error {
 	if err == nil {
 		return nil
+	}
+	// The error keeps what was done and how to continue, such as the registration's
+	// key, so that after signing in again the same work is continued, not repeated.
+	if loginRefused(cmd.Context(), err) {
+		return renderError(cmd.Context(), cmd, codeUnauthenticated, "PERMANENT", false, fmt.Errorf("authentication was not successful: %w", err))
 	}
 	code, retryable := modelErrorCode(err)
 	kind := "PERMANENT"

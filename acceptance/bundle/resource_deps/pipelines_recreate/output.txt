@@ -1,5 +1,5 @@
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 create jobs.bar
 create pipelines.foo
 
@@ -15,14 +15,14 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --nostamp //jobs //pipelines ^//api/2.0/bundle
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 === Update storage, triggering recreate for pipeline; this means updating downstream deps
 
 >>> update_file.py databricks.yml storage: dbfs:/my-storage storage: dbfs:/my-new-storage
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 update jobs.bar
 recreate pipelines.foo
 
@@ -97,7 +97,7 @@ Error: The specified pipeline [FOO_ID] was not found.
 
 === Follow up plan & deploy do nothing
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 
 >>> [CLI] bundle deploy

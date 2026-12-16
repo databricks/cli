@@ -18,7 +18,8 @@ targets:
 resources:
   pipelines:
     nyc_taxi_pipeline:
-      name: "nyc taxi loader"
+      # One per target: the Pipelines API rejects a name another pipeline has.
+      name: "nyc taxi loader ${bundle.target}"
 
       permissions:
         - level: CAN_VIEW

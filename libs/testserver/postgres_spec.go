@@ -2,6 +2,7 @@ package testserver
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -10,7 +11,9 @@ import (
 // update. Since 2026-11-12 the API returns spec as stored for projects, branches,
 // endpoints, databases and roles (catalogs, data APIs and synced tables were not
 // observed to change and still return status only): the fields the
-// caller set (a field masked but absent from the body keeps its previous value),
+// caller set (under a field mask, a field masked but absent from the body keeps its
+// previous value, except a repeated field or a map, which leaves the echo; the
+// whole-spec mask replaces the echoed spec with the body),
 // minus inputOnly fields that are consulted once and never echoed. Defaults the
 // backend materializes appear only in status, not in spec.
 //
@@ -44,7 +47,11 @@ func echoedSpec[T any](stored *T, body []byte, mask string, oneofGroups map[stri
 		for path := range strings.SplitSeq(mask, ",") {
 			path = strings.TrimSpace(path)
 			if path == "spec" || path == "*" {
-				mergeSpecMap(result, bodySpec)
+				// The whole-spec mask replaces the echoed spec with the body, whatever status
+				// does with the fields it omits: projects, branches, endpoints, databases and
+				// role attributes keep them, role membership_roles is cleared (probed against
+				// a real workspace on 2026-11-19 and 2026-12-02).
+				result = maps.Clone(bodySpec)
 				continue
 			}
 			rel, ok := strings.CutPrefix(path, "spec.")
@@ -61,8 +68,18 @@ func echoedSpec[T any](stored *T, body []byte, mask string, oneofGroups map[stri
 				continue
 			}
 			parts := strings.Split(rel, ".")
-			if v, ok := specMapGet(bodySpec, parts); ok {
+			v, ok := specMapGet(bodySpec, parts)
+			if isEmptyMap(v) && slices.Contains(postgresMapMaskPaths, path) {
+				ok = false
+			}
+			switch {
+			case ok:
 				specMapSet(result, parts, v)
+			case slices.Contains(postgresRepeatedMaskPaths, path) || slices.Contains(postgresMapMaskPaths, path):
+				// A masked repeated field or map the body omits (or sends empty) leaves
+				// the echoed spec; status clears the repeated field but keeps the map
+				// (probed against a real workspace on 2026-12-02).
+				specMapDelete(result, parts)
 			}
 		}
 	}
@@ -123,19 +140,6 @@ func maskSetsGroup(mask, group string, members []string) bool {
 // specPathParts splits a "spec."-prefixed mask path into keys relative to the spec.
 func specPathParts(path string) []string {
 	return strings.Split(strings.TrimPrefix(path, "spec."), ".")
-}
-
-// mergeSpecMap deep-merges src into dst; keys absent from src keep their dst value.
-func mergeSpecMap(dst, src map[string]any) {
-	for k, v := range src {
-		srcChild, srcIsMap := v.(map[string]any)
-		dstChild, dstIsMap := dst[k].(map[string]any)
-		if srcIsMap && dstIsMap {
-			mergeSpecMap(dstChild, srcChild)
-			continue
-		}
-		dst[k] = v
-	}
 }
 
 // specMapGet returns the value at parts in m, if present.
