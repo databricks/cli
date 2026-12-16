@@ -49,6 +49,10 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 `TestCreateRecoveryCoverage` (create_recovery_coverage_test.go) fails a create request of every resource, with and without the backend applying it. A resource that can do none of these, e.g. because the backend assigns its ID, is listed in `createRecoveryOptOut` with the reason.
 
+## Partial failures: createdPartially and updatedPartially
+
+When DoCreate or DoUpdate makes more than one call and a later one fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, err)` from DoCreate, or `updatedPartially(state, err)` from DoUpdate, where `state` is the desired state without what failed to apply. The framework records it and returns the error, so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Example: a dashboard whose publish fails is recorded with `published: false`, and the next deploy publishes it.
+
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
 For resources whose create or update is asynchronous (the resource is not immediately ready after the call returns), implement `WaitAfterCreate` and/or `WaitAfterUpdate` instead of polling inline inside DoCreate/DoUpdate. These are the correct extension points in the framework, and polling inline bypasses state persistence timing.

@@ -36,39 +36,46 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
   "isolation_mode": "OPEN"
 }
 
-=== The catalog is not in state, so the next plan creates it again
+=== The catalog is in state without isolation_mode, so the next plan only sets it
 
 >>> [CLI] bundle plan
-create catalogs.catalog1
+update catalogs.catalog1
+  ~ isolation_mode: "ISOLATED" (remote: "OPEN")
 
-Plan: 1 to add, 0 to change, 0 to delete, 0 unchanged
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
 
-=== The next deploy fails because the catalog exists
+=== The next deploy sets isolation_mode
 
->>> musterr [CLI] bundle deploy
+>>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Error: cannot create resources.catalogs.catalog1: Catalog 'mycatalog' already exists (400 CATALOG_ALREADY_EXISTS)
-
-Endpoint: POST [DATABRICKS_URL]/api/2.1/unity-catalog/catalogs
-HTTP Status: 400 Bad Request
-API error_code: CATALOG_ALREADY_EXISTS
-API message: Catalog 'mycatalog' already exists
-
+Updated catalogs.catalog1
 Files: 0 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //unity-catalog/catalogs
 {
-  "method": "POST",
-  "path": "/api/2.1/unity-catalog/catalogs",
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/catalogs/mycatalog",
   "body": {
-    "name": "mycatalog"
+    "comment": "",
+    "custom_max_retention_hours": 0,
+    "isolation_mode": "ISOLATED"
   }
 }
 
+>>> [CLI] catalogs get mycatalog
+{
+  "name": "mycatalog",
+  "isolation_mode": "ISOLATED"
+}
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.catalogs.catalog1
+
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
-Destroy: 0 deleted
-
->>> [CLI] catalogs delete mycatalog --force
+Destroy: 1 deleted

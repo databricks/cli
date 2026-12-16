@@ -1,0 +1,1 @@
+* Keep a dashboard whose publish fails, and a catalog whose `isolation_mode` cannot be set, in the deployment state, so the next `bundle deploy` publishes the dashboard or sets `isolation_mode` instead of failing with "already exists" or "modified remotely".
