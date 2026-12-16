@@ -2,8 +2,13 @@ package testserver
 
 import (
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +19,11 @@ import (
 // with JobTaskRuntime.
 const TestRuntimeVersion = "client.5.0"
 
+// runtimeWorkspaceHostname is the workspace's hostname in job tasks of a server
+// with JobTaskRuntime. It is the name on the certificate httptest serves TLS
+// with, and resolves to the loopback address only inside the task's sandbox.
+const runtimeWorkspaceHostname = "example.com"
+
 // prepareTaskProcess makes cmd, a job task's process, see what a process on
 // Databricks compute sees when the server has JobTaskRuntime set; otherwise it
 // leaves cmd as is. The returned function removes what it created.
@@ -23,6 +33,13 @@ const TestRuntimeVersion = "client.5.0"
 // run's credential and workspace URL at /Workspace/.proc/self/{token,host}.
 // Adding /Workspace needs a view of the filesystem of its own, so the process
 // runs under bubblewrap (bwrap), which makes this Linux only.
+//
+// The workspace URL there is https on a name, as on classic compute: the SDK
+// sends the token to a loopback address only through the serverless proxy,
+// which the server doesn't fake. So the task reaches the server through a TLS
+// proxy at https://example.com:<port>, with example.com mapped to the loopback
+// address in the sandbox's /etc/hosts and the proxy's certificate trusted
+// through SSL_CERT_FILE.
 func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd) (func(), error) {
 	if !s.jobTaskRuntime {
 		return func() {}, nil
@@ -31,24 +48,27 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("JobTaskRuntime runs job tasks under bubblewrap: %w", err)
 	}
-
-	procDir, err := os.MkdirTemp("", "workspace-proc-self-*")
+	target, err := url.Parse(s.url)
 	if err != nil {
 		return nil, err
 	}
-	cleanup := func() { os.RemoveAll(procDir) }
-	token, err := json.Marshal(map[string]string{
-		"status":     "success",
-		"error_code": "",
-		"pat_token":  s.token,
+
+	proxy := httptest.NewTLSServer(&httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) },
 	})
-	if err == nil {
-		err = os.WriteFile(filepath.Join(procDir, "token"), token, 0o600)
-	}
-	if err == nil {
-		err = os.WriteFile(filepath.Join(procDir, "host"), []byte(s.url), 0o600)
-	}
+	dir, err := os.MkdirTemp("", "job-task-runtime-*")
 	if err != nil {
+		proxy.Close()
+		return nil, err
+	}
+	cleanup := func() {
+		proxy.Close()
+		os.RemoveAll(dir)
+	}
+	procDir := filepath.Join(dir, "proc-self")
+	hostsFile := filepath.Join(dir, "hosts")
+	certFile := filepath.Join(dir, "cert.pem")
+	if err := writeTaskRuntimeFiles(procDir, hostsFile, certFile, s.token, proxy); err != nil {
 		cleanup()
 		return nil, err
 	}
@@ -63,6 +83,7 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd) (func(), error) {
 		"--dir", "/Workspace",
 		"--dir", "/Workspace/.proc",
 		"--ro-bind", procDir, "/Workspace/.proc/self",
+		"--ro-bind", hostsFile, "/etc/hosts",
 		"--", cmd.Path)
 	cmd.Args = append(append([]string{bwrap}, args...), cmd.Args[1:]...)
 	cmd.Path = bwrap
@@ -77,8 +98,44 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd) (func(), error) {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
-	cmd.Env = append(cmd.Env, "DATABRICKS_RUNTIME_VERSION="+TestRuntimeVersion)
+	cmd.Env = append(cmd.Env,
+		"DATABRICKS_RUNTIME_VERSION="+TestRuntimeVersion,
+		"SSL_CERT_FILE="+certFile)
 	return cleanup, nil
+}
+
+// writeTaskRuntimeFiles writes what the task's sandbox binds: the workspace
+// filesystem's token and host files in procDir, an /etc/hosts that maps
+// runtimeWorkspaceHostname to the loopback address, and proxy's certificate.
+func writeTaskRuntimeFiles(procDir, hostsFile, certFile, token string, proxy *httptest.Server) error {
+	_, port, err := net.SplitHostPort(proxy.Listener.Addr().String())
+	if err != nil {
+		return err
+	}
+	tokenJSON, err := json.Marshal(map[string]string{
+		"status":     "success",
+		"error_code": "",
+		"pat_token":  token,
+	})
+	if err != nil {
+		return err
+	}
+	if err := os.Mkdir(procDir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(procDir, "token"), tokenJSON, 0o600); err != nil {
+		return err
+	}
+	host := "https://" + net.JoinHostPort(runtimeWorkspaceHostname, port)
+	if err := os.WriteFile(filepath.Join(procDir, "host"), []byte(host), 0o600); err != nil {
+		return err
+	}
+	hosts := "127.0.0.1 localhost " + runtimeWorkspaceHostname + "\n::1 localhost\n"
+	if err := os.WriteFile(hostsFile, []byte(hosts), 0o644); err != nil {
+		return err
+	}
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: proxy.Certificate().Raw})
+	return os.WriteFile(certFile, cert, 0o644)
 }
 
 // bwrapRootArgs returns bwrap arguments that rebuild the host's root directory

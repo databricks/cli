@@ -15,3 +15,8 @@ New = '/runs/[RUN_ID]'
 [[Repls]]
 Old = 'databricks-0\.0\.0-py3-none-\S+\.whl'
 New = '[CLI_WHEEL]'
+
+# The task reaches the server through a TLS proxy on a port of its own.
+[[Repls]]
+Old = 'https://example\.com:\d+'
+New = '[TASK_WORKSPACE_URL]'
