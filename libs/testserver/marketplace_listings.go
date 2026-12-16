@@ -248,7 +248,7 @@ func (s *FakeWorkspace) findConsumerListing(id string) (marketplace.Listing, boo
 // the commands have no flags for.
 func consumerListingFilter(query url.Values) func(marketplace.Listing) bool {
 	return func(listing marketplace.Listing) bool {
-		isFree := listing.Detail != nil && listing.Detail.Cost == marketplace.CostFree
+		isFree := listing.Detail.Cost == marketplace.CostFree
 		isPrivate := listing.Summary.Setting.Visibility == marketplace.VisibilityPrivate
 		switch {
 		case query.Get("is_free") == "true" && !isFree:
