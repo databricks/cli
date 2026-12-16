@@ -297,12 +297,16 @@ func (s *FakeWorkspace) pipelinePermissionsDenied(requestObjectType, objectId, t
 	}
 }
 
-// guestCanManagePipeline reports whether a guest may manage a pipeline: with CAN_MANAGE or
-// IS_OWNER in its own entry of the pipeline's ACL, or as the creator while no owner is set.
-// Like guestHasJobAccess, it ignores the entries of groups. A primary identity that is a
-// service principal has the guest's name, so the guest passes as the creator of its
+// guestCanManagePipeline reports whether a guest may manage a pipeline that exists: with
+// CAN_MANAGE or IS_OWNER in its own entry of the pipeline's ACL, or as the creator while no
+// owner is set. The ACL of a pipeline that doesn't exist, such as one deleted, passes no
+// guest. Like guestHasJobAccess, it ignores the entries of groups. A primary identity that
+// is a service principal has the guest's name, so the guest passes as the creator of its
 // pipelines. Call with s.mu held.
 func (s *FakeWorkspace) guestCanManagePipeline(pipelineId, principal string) bool {
+	if _, ok := s.Pipelines[pipelineId]; !ok {
+		return false
+	}
 	permissions := s.Permissions["/pipelines/"+pipelineId]
 	for _, acl := range permissions.AccessControlList {
 		if acl.UserName != principal && acl.ServicePrincipalName != principal {
