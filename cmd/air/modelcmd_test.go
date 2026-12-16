@@ -7,9 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -240,6 +244,42 @@ func TestTransientModelRequest(t *testing.T) {
 		{
 			name:      "response cut off mid-body",
 			err:       fmt.Errorf("response body: %w", io.ErrUnexpectedEOF),
+			transient: true,
+		},
+		{
+			name:      "stream reset mid-body",
+			err:       fmt.Errorf("response body: %w", errors.New("stream error: stream ID 3; INTERNAL_ERROR; received from peer")),
+			transient: true,
+		},
+		{
+			name:      "connection reset mid-body",
+			err:       fmt.Errorf("response body: %w", &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}),
+			transient: true,
+		},
+		{
+			// The SDK has already repeated it for its whole retry timeout.
+			name: "connection reset during the round trip",
+			err:  &url.Error{Op: "Post", URL: "https://example.test", Err: &net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}},
+		},
+		{
+			// The SDK has already repeated it for its whole retry timeout.
+			name: "i/o timeout during the round trip",
+			err:  &url.Error{Op: "Post", URL: "https://example.test", Err: &net.OpError{Op: "read", Net: "tcp", Err: os.ErrDeadlineExceeded}},
+		},
+		{
+			// The SDK doesn't repeat an EOF before the response, so this code does.
+			name:      "connection closed during the round trip",
+			err:       &url.Error{Op: "Post", URL: "https://example.test", Err: io.EOF},
+			transient: true,
+		},
+		{
+			name:      "stream reset during the round trip",
+			err:       &url.Error{Op: "Post", URL: "https://example.test", Err: errors.New("stream error: stream ID 3; INTERNAL_ERROR; received from peer")},
+			transient: true,
+		},
+		{
+			name:      "GOAWAY then closed during the round trip",
+			err:       &url.Error{Op: "Post", URL: "https://example.test", Err: errors.New(`http2: server sent GOAWAY and closed the connection; LastStreamID=1, ErrCode=NO_ERROR, debug=""`)},
 			transient: true,
 		},
 		{

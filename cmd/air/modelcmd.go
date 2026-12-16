@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf16"
 
@@ -156,13 +158,33 @@ func modelErrorCode(err error) (code string, retryable bool) {
 // transientModelRequest reports whether a request that is safe to repeat failed in
 // a way worth repeating. It differs from retry.IsTransientRead in two ways. A 501
 // isn't repeated: the server sends it where it doesn't implement the API. A
-// response cut off mid-body is: the SDK reads the body after the round trip, so
-// the error isn't the *url.Error that predicate looks for.
+// connection or HTTP/2 stream that closes before the whole response arrives is,
+// unless the SDK repeats that round trip itself (see sdkRepeats). The SDK reads
+// the body after the round trip, so a cut-off body isn't the *url.Error that
+// predicate looks for.
 func transientModelRequest(ctx context.Context, err error) bool {
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok && apiErr.StatusCode == http.StatusNotImplemented {
 		return false
 	}
-	return retry.IsTransientRead(ctx, err) || errors.Is(err, io.ErrUnexpectedEOF)
+	if retry.IsTransientRead(ctx, err) {
+		return true
+	}
+	// Repeating a round trip the SDK already repeats would restart its retry loop.
+	return !sdkRepeats(err) && isClosedConnection(err)
+}
+
+// sdkRepeats reports whether err is a failed round trip that the SDK repeats for
+// its whole retry timeout and that IsClosedConnection matches too: a read that
+// was reset or timed out. The SDK matches the error text
+// (urlErrorTransientErrorMessages in httpclient/errors.go), which also lists
+// failures that aren't a closed connection; the checks here match these two by
+// type. On Windows a reset has another error number and text, which neither
+// matches, so the SDK doesn't repeat it and this code does.
+func sdkRepeats(err error) bool {
+	if _, ok := errors.AsType[*url.Error](err); !ok {
+		return false
+	}
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, os.ErrDeadlineExceeded)
 }
 
 // serveCommandPath is the command air models register's output points to for serving
