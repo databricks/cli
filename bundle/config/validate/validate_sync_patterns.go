@@ -29,20 +29,16 @@ func (v *validateSyncPatterns) Name() string {
 func (v *validateSyncPatterns) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	s := b.Config.Sync
 
-	checkPatterns(ctx, s.Exclude, structpath.NewPath(nil, "sync", "exclude"), b, true)
+	checkPatterns(ctx, s.Exclude, structpath.NewPath(nil, "sync", "exclude"), b)
 	if logdiag.HasError(ctx) {
 		return nil
 	}
 
-	checkPatterns(ctx, s.Include, structpath.NewPath(nil, "sync", "include"), b, false)
+	checkPatterns(ctx, s.Include, structpath.NewPath(nil, "sync", "include"), b)
 	return nil
 }
 
-// checkPatterns warns about patterns that match no files. With skipUnreadable, and for
-// negated patterns, a pattern whose listing hits a directory it cannot read is not
-// checked: sync filters the files it lists with excludes and negations and never walks
-// the tree for them, so failing here would fail validate for a directory sync does not read.
-func checkPatterns(ctx context.Context, patterns []string, path *structpath.PathNode, b *bundle.Bundle, skipUnreadable bool) {
+func checkPatterns(ctx context.Context, patterns []string, path *structpath.PathNode, b *bundle.Bundle) {
 	var errs errgroup.Group
 
 	for index, pattern := range patterns {
@@ -61,7 +57,10 @@ func checkPatterns(ctx context.Context, patterns []string, path *structpath.Path
 			}
 
 			all, err := fs.Files()
-			if (skipUnreadable || p != pattern) && errors.Is(err, iofs.ErrPermission) {
+			// This check walks the whole sync root, gitignored directories included, and
+			// only warns. A directory it cannot read is not a reason to fail validate: when
+			// sync needs to read it, the FilesToSync check reports the error.
+			if errors.Is(err, iofs.ErrPermission) {
 				log.Debugf(ctx, "cannot check if pattern %s matches any files: %s", pattern, err)
 				return nil
 			}

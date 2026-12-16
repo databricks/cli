@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/vfs"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -134,4 +136,38 @@ func TestFileListEmptyPathsIsNop(t *testing.T) {
 	files, err := l.Files(ctx)
 	require.NoError(t, err)
 	require.Empty(t, files)
+}
+
+// Excludes apply to every listed file, including files under a sync path that is a
+// symlink. Before, excludes were listed by walking the root, which does not follow
+// symlinks, so these files were uploaded despite matching an exclude.
+func TestFileListExcludesUnderSymlinkedPath(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Touch(t, dir, "shared", "a.log")
+	testutil.Touch(t, dir, "shared", "a.py")
+	testutil.Touch(t, dir, "shared", "sub", "c.log")
+	testutil.Touch(t, dir, "b.log")
+	if err := os.Symlink("shared", filepath.Join(dir, "link")); err != nil {
+		t.Skipf("cannot create symlink: %s", err)
+	}
+	if err := os.Symlink("b.log", filepath.Join(dir, "linkfile.log")); err != nil {
+		t.Skipf("cannot create symlink: %s", err)
+	}
+	root := vfs.MustNew(dir)
+
+	for _, tc := range []struct {
+		paths   []string
+		exclude []string
+		want    []string
+	}{
+		{[]string{"link", "linkfile.log"}, []string{"*.log"}, []string{"link/a.py"}},
+		{[]string{"link/sub"}, []string{"*.log"}, []string{}},
+		{[]string{"link"}, []string{"link"}, []string{}},
+	} {
+		l, err := NewFileList(t.Context(), root, root, tc.paths, nil, tc.exclude)
+		require.NoError(t, err)
+		files, err := l.Files(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, relativePaths(files), tc.paths)
+	}
 }

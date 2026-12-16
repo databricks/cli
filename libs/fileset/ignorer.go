@@ -58,8 +58,7 @@ var gitignoreAnchoredShape = sync.OnceValue(func() *regexp.Regexp {
 
 // go-gitignore compiles a pattern into a regular expression, escaping "." and "?".
 // A pattern without other regular expression syntax has its segments without "*" matched
-// literally. U+FFFD is left out too: in a regular expression it also matches invalid UTF-8. "**" is handled separately: go-gitignore turns "/**" into "(|/.*)", which joins
-// what follows it to the previous segment.
+// literally. U+FFFD is left out too: in a regular expression it also matches invalid UTF-8.
 var plainPattern = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^[^\\+()\[\]{}|^$\x{FFFD}]*$`)
 })
