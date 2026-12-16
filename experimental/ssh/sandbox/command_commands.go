@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 	"text/tabwriter"
+	"unicode"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/experimental/ssh/sandbox/internal/sandboxexec"
@@ -110,9 +111,26 @@ func writeCommandsTable(w io.Writer, commands []sdk.Command) error {
 		if command.Finished {
 			status, exitCode = "finished", commandExitCode(command)
 		}
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", command.CommandId, status, exitCode, strings.Join(append([]string{command.Cmd}, command.Args...), " "))
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", command.CommandId, status, exitCode, commandLine(command))
 	}
 	return table.Flush()
+}
+
+// commandLine quotes each word that has whitespace or a control character, so
+// argument boundaries stay visible and a tab or newline can't break the table.
+func commandLine(command sdk.Command) string {
+	words := make([]string, 0, len(command.Args)+1)
+	for _, word := range append([]string{command.Cmd}, command.Args...) {
+		if word == "" || strings.ContainsFunc(word, breaksWord) {
+			word = strconv.Quote(word)
+		}
+		words = append(words, word)
+	}
+	return strings.Join(words, " ")
+}
+
+func breaksWord(r rune) bool {
+	return unicode.IsSpace(r) || unicode.IsControl(r)
 }
 
 // commandExitCode is "-" for a command that failed to start or was killed by a
@@ -134,7 +152,8 @@ command exits, and exit with its status. Use the command ID that
 databricks sandbox exec --detach or databricks sandbox commands list prints.
 
 The sandbox keeps a bounded amount of output per command, and keeps a
-finished command's output only for a short time. Interrupting the CLI stops
+finished command's output only for a short time. A sandbox loses its commands
+when it stops, so attaching to a stopped sandbox fails. Interrupting the CLI stops
 following the command but leaves it running. Failures of the CLI itself exit
 with status 255. With -o json the CLI prints one object with the command ID,
 status, exit code and captured output once the command exits.
@@ -145,6 +164,7 @@ Examples:
 		Args: func(cmd *cobra.Command, args []string) error {
 			return execCLIError(cobra.RangeArgs(1, 2)(cmd, args))
 		},
+		ValidArgsFunction: deps.Complete,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			return execCLIError(authenticate(cmd, args))
 		},
@@ -156,7 +176,7 @@ Examples:
 			return attachCommand(cmd, deps, requested, commandID)
 		},
 	}
-	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return execCLIError(err) })
+	cmd.SetFlagErrorFunc(execFlagError)
 	return cmd
 }
 
@@ -166,6 +186,15 @@ func attachCommand(cmd *cobra.Command, deps CommandDependencies, requested, comm
 	name, err := deps.ResolveName(ctx, w, requested)
 	if err != nil {
 		return execCLIError(err)
+	}
+	// A sandbox loses its commands when it stops, and the gateway would start a
+	// stopped one only to find no command to follow.
+	sb, err := w.Sandbox.GetSandbox(ctx, sdk.GetSandboxRequest{Name: name})
+	if err != nil {
+		return execCLIError(err)
+	}
+	if sb.Status != nil && sb.Status.State == sdk.SandboxStateSandboxStateStopped {
+		return execCLIError(fmt.Errorf("sandbox %s is stopped, so it has no command %s to follow", name, commandID))
 	}
 	client, err := sandboxexec.New(w, name)
 	if err != nil {

@@ -6,3 +6,12 @@ trace $CLI sandbox commands attach --help
 title "attach needs a command ID and exits 255 on usage errors"
 musterr trace $CLI sandbox commands attach
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "list prints the header, and [] as JSON, for a sandbox with no commands"
+id=$($CLI sandbox create 2> LOG.create)
+add_repl "$id" SANDBOX_ID
+trace $CLI sandbox commands list "$id"
+trace $CLI sandbox commands list "$id" -o json
+
+title "list fails for a missing sandbox"
+musterr trace $CLI sandbox commands list missing-sandbox-1234

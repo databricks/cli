@@ -54,7 +54,18 @@ func TestCommandsListFollowsPagesAndPrintsTable(t *testing.T) {
 	assert.Equal(t, ""+
 		"COMMAND ID  STATUS    EXIT CODE  COMMAND\n"+
 		"c2          running              sleep 60\n"+
-		"c1          finished  3          /bin/sh -c exit 3\n", stdout)
+		"c1          finished  3          /bin/sh -c \"exit 3\"\n", stdout)
+}
+
+func TestCommandsListQuotesArgumentsThatWouldBreakTheRow(t *testing.T) {
+	server, _ := listCommandsServer(t, map[string]string{
+		"": `{"commands":[{"command_id":"c1","cmd":"printf","args":["a\tb\n",""],"finished":true,"exit_code":0}]}`,
+	})
+	stdout, err := runCommandsList(t, server)
+	require.NoError(t, err)
+	assert.Equal(t, ""+
+		"COMMAND ID  STATUS    EXIT CODE  COMMAND\n"+
+		"c1          finished  0          printf \"a\\tb\\n\" \"\"\n", stdout)
 }
 
 func TestCommandsListShowsMissingExitCode(t *testing.T) {
@@ -171,10 +182,17 @@ func TestCommandsAttachFailureExitsWithCLIStatusAndLeavesCommandRunning(t *testi
 	assert.Empty(t, server.terminated)
 }
 
-func TestCommandsAttachRejectsWrongArgumentCountWithCLIStatus(t *testing.T) {
-	for _, args := range [][]string{{}, {"a", "b", "c"}} {
-		server := &execTestServer{}
-		_, _, err := runCommandsAttach(t, server, args...)
-		assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
-	}
+func TestCommandsAttachFailsEarlyOnStoppedSandbox(t *testing.T) {
+	server, requests := attachServer(t, nil, nil)
+	server.sandboxState = "SANDBOX_STATE_STOPPED"
+	_, _, err := runCommandsAttach(t, server, "c1")
+	assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
+	assert.EqualError(t, err, "sandbox sandboxes/test is stopped, so it has no command c1 to follow")
+	assert.Empty(t, *requests)
+}
+
+func TestCommandsAttachRejectsTooManyArgumentsWithCLIStatus(t *testing.T) {
+	// The acceptance test covers a missing command ID.
+	_, _, err := runCommandsAttach(t, &execTestServer{}, "a", "b", "c")
+	assert.Equal(t, execCLIErrorStatus, root.ExitStatus(err))
 }

@@ -50,7 +50,8 @@ command exits, and exit with its status. Use the command ID that
 databricks sandbox exec --detach or databricks sandbox commands list prints.
 
 The sandbox keeps a bounded amount of output per command, and keeps a
-finished command's output only for a short time. Interrupting the CLI stops
+finished command's output only for a short time. A sandbox loses its commands
+when it stops, so attaching to a stopped sandbox fails. Interrupting the CLI stops
 following the command but leaves it running. Failures of the CLI itself exit
 with status 255. With -o json the CLI prints one object with the command ID,
 status, exit code and captured output once the command exits.
@@ -77,3 +78,16 @@ Global Flags:
 Error: accepts between 1 and 2 arg(s), received 0
 
 Exit code: 255
+
+=== list prints the header, and [] as JSON, for a sandbox with no commands
+
+>>> [CLI] sandbox commands list [SANDBOX_ID]
+COMMAND ID  STATUS  EXIT CODE  COMMAND
+
+>>> [CLI] sandbox commands list [SANDBOX_ID] -o json
+[]
+
+=== list fails for a missing sandbox
+
+>>> [CLI] sandbox commands list missing-sandbox-1234
+Error: Sandbox not found

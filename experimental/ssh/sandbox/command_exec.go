@@ -112,13 +112,7 @@ Examples:
 			return runExec(cmd, deps, requested, options)
 		},
 	}
-	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
-		// Keep the parent's suggestion and usage text; only the exit status differs.
-		if c.HasParent() {
-			err = c.Parent().FlagErrorFunc()(c, err)
-		}
-		return execCLIError(err)
-	})
+	cmd.SetFlagErrorFunc(execFlagError)
 	cmd.Flags().StringArrayVar(&envs, "env", nil, "Set an environment variable as KEY=VALUE (repeatable)")
 	cmd.Flags().BoolVar(&options.sync, "sync", false, "Run through the unary API and return the output when the command exits")
 	cmd.Flags().DurationVar(&options.timeout, "timeout", 0, "Maximum time the command may run; requires --sync")
@@ -408,6 +402,15 @@ func remoteExitStatus(code int) error {
 		return nil
 	}
 	return errors.Join(root.ErrAlreadyPrinted, &root.ExitStatusError{Status: code, Err: fmt.Errorf("command exited with status %d", code)})
+}
+
+// execFlagError keeps the parent's flag error, with its suggestion and usage
+// text, and only changes the exit status.
+func execFlagError(c *cobra.Command, err error) error {
+	if c.HasParent() {
+		err = c.Parent().FlagErrorFunc()(c, err)
+	}
+	return execCLIError(err)
 }
 
 func execCLIError(err error) error {

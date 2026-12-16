@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,6 +40,8 @@ type execTestServer struct {
 	sent func()
 	// skipStart omits the start event, as for a command that never started.
 	skipStart bool
+	// sandboxState is the state GetSandbox reports; empty means running.
+	sandboxState string
 	// attach serves AttachCommand and rest serves the requests serveREST doesn't.
 	attach grpc.StreamHandler
 	rest   http.HandlerFunc
@@ -83,7 +86,11 @@ func (s *execTestServer) terminate(_ any, _ context.Context, decode func(any) er
 func (s *execTestServer) serveREST(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/api/2.0/sandboxes/test":
-		_, _ = io.WriteString(w, `{"name":"sandboxes/test","status":{"state":"SANDBOX_STATE_RUNNING"}}`)
+		state := s.sandboxState
+		if state == "" {
+			state = "SANDBOX_STATE_RUNNING"
+		}
+		_, _ = fmt.Fprintf(w, `{"name":"sandboxes/test","status":{"state":%q}}`, state)
 	case "/api/2.0/sandbox-exec/sandboxes/test/exec-sync":
 		body := map[string]any{}
 		_ = json.NewDecoder(r.Body).Decode(&body)

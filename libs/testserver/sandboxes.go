@@ -59,6 +59,16 @@ func (s *FakeWorkspace) SandboxesGet(id string) Response {
 	return Response{Body: sb}
 }
 
+// SandboxCommandsList keeps the route's not-found contract. The fake runs no
+// commands, so an existing sandbox has none to list.
+func (s *FakeWorkspace) SandboxCommandsList(id string) Response {
+	defer s.LockUnlock()()
+	if _, ok := s.Sandboxes[id]; !ok {
+		return sandboxNotFound()
+	}
+	return Response{Body: sandbox.ListCommandsResponse{}}
+}
+
 func (s *FakeWorkspace) SandboxesList(req Request) Response {
 	defer s.LockUnlock()()
 	ids := make([]string, 0, len(s.Sandboxes))
