@@ -54,6 +54,10 @@ func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExpo
 	}, nil
 }
 
+func init() {
+	internal.RegisterFixture("cli", Fixture)
+}
+
 func cliVersion(ctx context.Context, fx *internal.FixtureContext, cli string) (string, error) {
 	cmd := exec.CommandContext(ctx, cli, "version")
 	cmd.Env = fx.Env

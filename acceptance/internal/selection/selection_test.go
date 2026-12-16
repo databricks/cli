@@ -309,7 +309,7 @@ func TestFromDiffFixtureSources(t *testing.T) {
 	}
 	fixtures := map[string]internal.Fixture{
 		"ptytest": {Sources: []string{"acceptance/fixtures/ptytest/", "acceptance/internal/ptytest/"}},
-		"wheel":   {Sources: []string{"acceptance/fixtures/wheel/", "acceptance/fixtures/fixtures.go"}},
+		"wheel":   {Sources: []string{"acceptance/fixtures/wheel/"}},
 	}
 	subscribers := map[string][]string{
 		"bundle/added":          nil,
@@ -354,16 +354,11 @@ func TestFromDiffFixtureSources(t *testing.T) {
 	result = selection.FromDiff(root, diffLines("M\tacceptance/fixtures/wheel/wheel.go"), testDirs, fixtures, 10)
 	assert.Equal(t, []selection.Test{{Dir: "cmd/sync/nested", Score: 2}, {Dir: "cmd/sync/nested/deeper", Score: 2}}, result.Selected)
 
-	// A source can be a file.
-	result = selection.FromDiff(root, diffLines("M\tacceptance/fixtures/fixtures.go"), testDirs, fixtures, 10)
-	assert.Equal(t, map[string][]string{"cmd/sync/nested": nil, "cmd/sync/nested/deeper": nil}, result.Tests())
-
 	// A fixture with no Sources, like the CLI, a change elsewhere, or a file in a source
 	// directory that the fixture doesn't build selects nothing.
 	result = selection.FromDiff(root, diffLines(
 		"M\tacceptance/fixtures/cli/cli.go",
 		"M\tacceptance/internal/fixture.go",
-		"M\tacceptance/fixtures/fixtures.go.orig",
 		"M\tacceptance/internal/ptytest/README.md",
 		"M\tacceptance/internal/ptytest/terminal_test.go",
 		"M\tacceptance/internal/ptytest/testdata/cases.toml",

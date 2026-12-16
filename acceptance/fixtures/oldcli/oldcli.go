@@ -17,12 +17,22 @@ import (
 	"github.com/databricks/cli/libs/atomicfile"
 )
 
+func init() {
+	// CLI version whose deployment state the current CLI must deploy on top of. Used by
+	// acceptance/bundle/invariant/continue_293
+	internal.RegisterFixture("cli_293", Release("0.293.0", "CLI_293"))
+	// Older CLI version that must ignore the feature flags in version 2 state and refuse
+	// state that requires features it lacks. Used by acceptance/bundle/state/feature_flags
+	internal.RegisterFixture("cli_1_8", Release("1.8.0", "CLI_1_8"))
+	// CLI version that predates the hashed_fields feature. Used by acceptance/bundle/hashing
+	internal.RegisterFixture("cli_1_16_1", Release("1.16.1", "CLI_1_16_1"))
+}
+
 // Release is a fixture that exports the released CLI version as envVar.
 func Release(version, envVar string) internal.Fixture {
 	return internal.Fixture{
-		Uses: regexp.MustCompile(`\b` + envVar + `\b`),
-		// The registry pins the version.
-		Sources: []string{"acceptance/fixtures/oldcli/", "acceptance/fixtures/fixtures.go"},
+		Uses:    regexp.MustCompile(`\b` + envVar + `\b`),
+		Sources: []string{"acceptance/fixtures/oldcli/"},
 		Run: func(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 			// Under the version, so that a fixture moved to another version doesn't reuse
 			// the download of the old one.

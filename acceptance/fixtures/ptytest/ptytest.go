@@ -17,6 +17,10 @@ var Fixture = internal.Fixture{
 	Sources: []string{"acceptance/fixtures/ptytest/", "acceptance/internal/ptytest/"},
 }
 
+func init() {
+	internal.RegisterFixture("ptytest", Fixture)
+}
+
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	err := fx.GoBuild(ctx, fx.TestRoot, filepath.Join(fx.CacheDir, "ptytest"+internal.ExeSuffix), nil, nil, "./internal/ptytest")
 	return internal.FixtureExports{Path: []string{fx.CacheDir}}, err

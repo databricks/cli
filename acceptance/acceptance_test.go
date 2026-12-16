@@ -27,7 +27,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	allfixtures "github.com/databricks/cli/acceptance/fixtures"
+	_ "github.com/databricks/cli/acceptance/fixtures"
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/databricks/cli/internal/testutil"
@@ -386,7 +386,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	// A fixture starts when the first test that needs it does, and runs in the background.
 	// Close runs after all the parallel tests. Created before the test server sandboxes
 	// HOME, see NewFixtures.
-	fixtures := internal.NewFixtures(allfixtures.All, cwd, buildDir, os.Environ())
+	fixtures := internal.NewFixtures(internal.RegisteredFixtures(), cwd, buildDir, os.Environ())
 	t.Cleanup(func() {
 		for _, line := range fixtures.Close() {
 			t.Log(line)
@@ -477,7 +477,7 @@ func testAccept(t *testing.T, inprocessMode bool, selectedTests []string) int {
 	if changedLimit > 0 {
 		// A failed selection (e.g. no origin/main in a shallow checkout) must fail the
 		// run: treating it as "nothing changed" would silently skip new tests.
-		result, err := selection.FromGit(".", testDirsSet, allfixtures.All, changedLimit)
+		result, err := selection.FromGit(".", testDirsSet, internal.RegisteredFixtures(), changedLimit)
 		require.NoError(t, err)
 		t.Log(result.Summary())
 		changedTests = result.Tests()

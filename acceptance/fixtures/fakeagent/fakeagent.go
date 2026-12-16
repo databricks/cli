@@ -20,6 +20,10 @@ var Fixture = internal.Fixture{
 	Sources: []string{"acceptance/fixtures/fakeagent/", "acceptance/internal/fakeagent/"},
 }
 
+func init() {
+	internal.RegisterFixture("fakeagent", Fixture)
+}
+
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	built := filepath.Join(fx.CacheDir, "fakeagent"+internal.ExeSuffix)
 	if err := fx.GoBuild(ctx, fx.TestRoot, built, nil, nil, "./internal/fakeagent"); err != nil {

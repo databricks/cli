@@ -18,6 +18,10 @@ var Fixture = internal.Fixture{
 	Sources: []string{"acceptance/fixtures/selftest/"},
 }
 
+func init() {
+	internal.RegisterFixture("selftest", Fixture)
+}
+
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	file := filepath.Join(fx.CacheDir, "variant.txt")
 	if err := atomicfile.Write(file, []byte(fx.Getenv("SELFTEST_VARIANT")+"\n"), 0o644); err != nil {

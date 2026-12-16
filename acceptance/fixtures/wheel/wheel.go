@@ -21,6 +21,10 @@ var Fixture = internal.Fixture{
 	Sources: []string{"acceptance/fixtures/wheel/"},
 }
 
+func init() {
+	internal.RegisterFixture("wheel", Fixture)
+}
+
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if path := fx.Getenv("ACC_WHEELPATH"); path != "" {
 		return internal.FixtureExports{Env: []string{"DATABRICKS_BUNDLES_WHEEL=" + path}}, nil

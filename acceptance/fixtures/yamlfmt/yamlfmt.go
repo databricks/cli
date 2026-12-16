@@ -17,6 +17,10 @@ var Fixture = internal.Fixture{
 	Sources: []string{"acceptance/fixtures/yamlfmt/"},
 }
 
+func init() {
+	internal.RegisterFixture("yamlfmt", Fixture)
+}
+
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	path := filepath.Join(fx.CacheDir, "yamlfmt"+internal.ExeSuffix)
 	err := fx.GoBuild(ctx, filepath.Join(fx.TestRoot, "..", "tools"), path, nil, nil, "github.com/google/yamlfmt/cmd/yamlfmt")

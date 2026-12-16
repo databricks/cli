@@ -22,6 +22,10 @@ var Fixture = internal.Fixture{
 	Sources: []string{"acceptance/fixtures/linuxreleases/"},
 }
 
+func init() {
+	internal.RegisterFixture("linuxreleases", Fixture)
+}
+
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if fx.Getenv("CLOUD_ENV") == "" || fx.Getenv("ACC_USEVERSION") != "" {
 		return internal.FixtureExports{}, nil

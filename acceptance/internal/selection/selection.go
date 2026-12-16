@@ -657,15 +657,12 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 	return Result{Selected: tests, Dropped: dropped, Limit: limit}
 }
 
-// isFixtureSource reports whether the repo-relative path is one of the fixture's Sources or
-// is built from a directory among them.
+// isFixtureSource reports whether the repo-relative path is built from one of the fixture's
+// Sources.
 func isFixtureSource(fixture internal.Fixture, path string) bool {
 	path = filepath.ToSlash(path)
 	for _, source := range fixture.Sources {
-		if path == source {
-			return true
-		}
-		if strings.HasSuffix(source, "/") && strings.HasPrefix(path, source) && !IsUnbuiltSourceFile(path[len(source):]) {
+		if strings.HasPrefix(path, source) && !IsUnbuiltSourceFile(path[len(source):]) {
 			return true
 		}
 	}
