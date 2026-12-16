@@ -130,12 +130,11 @@ func TestWaitForExternalServerShowsTheCheckStatus(t *testing.T) {
 }
 
 func TestWaitStatusUpdaterPrintsEachNewStatusWithoutATerminal(t *testing.T) {
-	// With no terminal the spinner shows nothing, so each new status a check returns is its own
-	// line. The initial text isn't printed: no check has read the run yet.
+	// With no terminal the spinner shows nothing, so each new status is its own line.
 	var out bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{}))
 	var spun []string
-	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) }, "Waiting for the SSH server to start...")
+	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) })
 
 	for _, s := range []string{"Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."} {
 		update(s)
@@ -149,12 +148,13 @@ func TestWaitStatusUpdaterUpdatesTheSpinnerOnATerminal(t *testing.T) {
 	var out bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{PromptSupported: true}))
 	var spun []string
-	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) }, "Waiting for the SSH server to start...")
+	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) })
 
 	update("Waiting for compute...")
 	update("Waiting for compute...")
 
-	assert.Equal(t, []string{"Waiting for the SSH server to start...", "Waiting for compute..."}, spun)
+	// No text until a check has read the run, so the SSH text never stands in for a GPU wait.
+	assert.Equal(t, []string{"Waiting for compute..."}, spun)
 	assert.Empty(t, out.String())
 }
 

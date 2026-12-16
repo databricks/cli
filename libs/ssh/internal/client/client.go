@@ -1929,7 +1929,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		}
 		// The wait can last as long as the run waits for compute, so show that time passes.
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, waitStatusUpdater(ctx, sp.Update, externalServerWaitStatus), opts.ExternalServerTimeout, serverMetadataPollInterval)
+		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, waitStatusUpdater(ctx, sp.Update), opts.ExternalServerTimeout, serverMetadataPollInterval)
 		sp.Close()
 		if err != nil {
 			return "", 0, "", err
@@ -2269,17 +2269,12 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 // externalServerWaitStatus is the wait's text when its check has no status of its own.
 const externalServerWaitStatus = "Waiting for the SSH server to start..."
 
-// waitStatusUpdater shows each new wait status on the spinner, starting with initial, which the
-// spinner shows before the first check returns. A non-interactive stderr (agents, CI, pipes) gets
-// no spinner, so there each status a check returns is printed as one line instead, as
-// `air run --watch` does; initial is not, since no check has read the run yet.
-func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string), initial string) func(string) {
+// waitStatusUpdater shows each new wait status on the spinner, which shows only the elapsed time
+// until a check has read the run. A non-interactive stderr (agents, CI, pipes) gets no spinner, so
+// there each new status is printed as one line instead, as `air run --watch` does.
+func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string)) func(string) {
 	interactive := cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone
 	var last string
-	if interactive {
-		spinnerUpdate(initial)
-		last = initial
-	}
 	return func(status string) {
 		if status == last {
 			return
