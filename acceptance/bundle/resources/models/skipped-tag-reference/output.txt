@@ -1,0 +1,45 @@
+
+=== Deploy two models without tags
+
+>>> [CLI] bundle deploy
+Bundle "skipped-model-tag-reference" path: /Workspace/Users/[USERNAME]/.bundle/skipped-model-tag-reference/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-model-tag-reference/default/files...
+Created models.m1
+Created models.m2
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+=== Give both a tag: m1's references a new job, m2's references m1's. Model tag changes are ignored, so both models are skipped, and m1 has no remote tag for m2 to read
+
+>>> [CLI] bundle plan
+create jobs.new_job
+
+Plan: 1 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-model-tag-reference/default/files...
+Created jobs.new_job
+Files: 1 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 2 unchanged
+
+=== Plan after the deploy
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged
+
+=== Point m1's tag at another new job and add a new job reading it: m1 is skipped and has no remote tag, so the reader gets the configured value once new_job2 exists
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-model-tag-reference/default/files...
+Created jobs.new_job2
+Created jobs.reader
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 3 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+tag is [NEW_JOB2_ID]
+
+=== Plan again: nothing changes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged

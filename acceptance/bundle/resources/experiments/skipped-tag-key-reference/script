@@ -1,0 +1,16 @@
+title "Deploy an experiment with one tag and a job that reads it"
+trace $CLI bundle deploy
+reader_id=$(read_id.py reader)
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Add a tag in front whose key and value reference a new job, and apply it from a saved plan: experiment tag changes are ignored, so the experiment has no such tag, and the reader gets the configured value"
+update_file.py databricks.yml "#TO_ADD:" ""
+$CLI bundle plan -o json > plan.json
+trace $CLI bundle deploy --plan plan.json
+rm plan.json
+add_repl.py $(read_id.py new_job) NEW_JOB_ID
+trace $CLI jobs get $reader_id | jq -r .settings.description
+
+title "Deploy again: nothing changes"
+trace $CLI bundle plan
+trace $CLI bundle deploy
