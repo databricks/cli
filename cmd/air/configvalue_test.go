@@ -1,6 +1,7 @@
 package aircmd
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -103,7 +104,7 @@ func TestCheckConfigValueTypesCoversEachKind(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := checkConfigValueTypes("k.yaml", []byte(tt.yaml), schema)
+			err := checkConfigValueTypes("k.yaml", []byte(tt.yaml), schema, true)
 			if tt.want == "" {
 				require.NoError(t, err)
 				return
@@ -260,6 +261,16 @@ func TestServeConfigValueTypeErrors(t *testing.T) {
 			want: "line 3: compute.gpu.min_replicas is quoted: write 2 without quotes",
 		},
 		{
+			name: "replicas given a quoted octal-looking number advise the decimal value",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: \"010\"}}\n",
+			want: "line 3: compute.gpu.min_replicas is quoted: write 10 without quotes",
+		},
+		{
+			name: "replicas given a quoted hex number advise no value",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: \"0x10\"}}\n",
+			want: "line 3: compute.gpu.min_replicas is quoted: write the number without quotes",
+		},
+		{
 			name: "replicas too large",
 			text: minimalServeConfig + "compute: {gpu: {min_replicas: 99999999999999999999}}\n",
 			want: "line 3: compute.gpu.min_replicas is too large for a whole number",
@@ -317,6 +328,15 @@ func TestServeConfigValueTypeLinesWithOverrides(t *testing.T) {
 		assert.NotRegexp(t, `line \d+: `, err.Error())
 	})
 
+	// Only the line that starts a problem goes: a value that names a line keeps it.
+	t.Run("a value that names a line keeps it", func(t *testing.T) {
+		_, err := loadServeConfigText(t, text, `compute.gpu.min_replicas="x line 5: y"`)
+		require.ErrorContains(t, err, `compute.gpu.min_replicas: "x line 5: y" is not a whole number`)
+
+		_, err = loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{`compute.gpu.min_replicas="x line 5: y"`}})
+		assert.EqualError(t, err, `invalid config from --override: compute.gpu.min_replicas: "x line 5: y" is not a whole number`)
+	})
+
 	t.Run("overrides without a file drop the line", func(t *testing.T) {
 		_, err := loadServeConfig(t.Context(), serveOptions{ucModel: "a.b.c", endpoint: "ep", overrides: []string{"compute.gpu.min_replicas=1.5"}})
 		assert.EqualError(t, err, `invalid config from --override: compute.gpu.min_replicas: "1.5" is not a whole number`)
@@ -329,5 +349,43 @@ func assertNoGoTypeNames(t *testing.T, err error) {
 	t.Helper()
 	for _, leaked := range []string{"aircmd.", "[]string", "!!str", "cannot construct", "yaml: construct errors"} {
 		assert.NotContains(t, err.Error(), leaked)
+	}
+}
+
+// TestDropLines checks that a decoder error loses only the line numbers that start its
+// problems.
+func TestDropLines(t *testing.T) {
+	tests := []struct {
+		name string
+		keep bool
+		err  string
+		want string
+	}{
+		{
+			name: "a problem's line goes",
+			err:  `yaml: construct errors: line 1: line 1: "0.5" is not a whole number`,
+			want: `yaml: construct errors: "0.5" is not a whole number`,
+		},
+		{
+			name: "each problem's line goes",
+			err:  "yaml: construct errors: line 2: a\n  line 3: b",
+			want: "yaml: construct errors: a\n  b",
+		},
+		{
+			name: "a line inside a value stays",
+			err:  `yaml: construct errors: line 1: line 1: "x line 5: y" is not a whole number`,
+			want: `yaml: construct errors: "x line 5: y" is not a whole number`,
+		},
+		{
+			name: "lines stay when kept",
+			keep: true,
+			err:  "yaml: construct errors: line 2: a",
+			want: "yaml: construct errors: line 2: a",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.EqualError(t, dropLines(tt.keep, errors.New(tt.err)), tt.want)
+		})
 	}
 }

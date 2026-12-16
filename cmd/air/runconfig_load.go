@@ -202,7 +202,7 @@ func configProblemsError(path string, problems []string) error {
 // checkUnknownSchemaFields, so every key it meets is in the schema. validationYAML is
 // the text the decoder reads and is parsed again here: marshaling an override's tree
 // clears the tags that tell a scalar's type, and the lines match the decoder's.
-func checkConfigValueTypes(path string, validationYAML []byte, schema configField) error {
+func checkConfigValueTypes(path string, validationYAML []byte, schema configField, keepLines bool) error {
 	var document yaml.Node
 	if err := yaml.Unmarshal(validationYAML, &document); err != nil {
 		return fmt.Errorf("invalid config %s: %w", path, err)
@@ -211,11 +211,23 @@ func checkConfigValueTypes(path string, validationYAML []byte, schema configFiel
 	if isNullNode(root) {
 		return nil
 	}
+	var problems []string
 	if root.Kind != yaml.MappingNode {
-		return configProblemsError(path, []string{blockProblem(root, schema, schema.path)})
+		problems = []string{blockProblem(root, schema, schema.path)}
+	} else {
+		problems = blockProblems(root, schema, nil)
 	}
-	return configProblemsError(path, blockProblems(root, schema, nil))
+	// Only the number that starts a problem goes; a value that mentions a line keeps it.
+	if !keepLines {
+		for i, problem := range problems {
+			problems[i] = problemLineRe().ReplaceAllString(problem, "")
+		}
+	}
+	return configProblemsError(path, problems)
 }
+
+// problemLineRe matches the line number that starts a problem.
+var problemLineRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^line \d+: `) })
 
 // blockProblems describes each value in the block node that doesn't fit its field.
 func blockProblems(node *yaml.Node, field configField, keys []string) []string {
@@ -279,7 +291,11 @@ func valueProblems(node *yaml.Node, field configField, keys []string) []string {
 func numberProblem(node *yaml.Node, name string) string {
 	var whole wholeNumber
 	if (&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: node.Value}).Decode(&whole) == nil {
-		return fmt.Sprintf("line %d: %s is quoted: write %s without quotes", node.Line, name, node.Value)
+		// The advice is the decimal value: unquoted, 010 would be octal 8 in YAML.
+		if n, err := strconv.ParseInt(node.Value, 10, 0); err == nil {
+			return fmt.Sprintf("line %d: %s is quoted: write %d without quotes", node.Line, name, n)
+		}
+		return fmt.Sprintf("line %d: %s is quoted: write the number without quotes", node.Line, name)
 	}
 	if _, err := strconv.ParseInt(node.Value, 10, 0); errors.Is(err, strconv.ErrRange) {
 		side := "large"

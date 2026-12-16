@@ -308,23 +308,26 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 	// A line number is kept only for a file as written. With overrides the decoder reads
 	// YAML rebuilt from the file, whose lines differ; without a file that YAML was never written.
 	keepLines := path != "" && len(overrides) == 0
-	if err := checkConfigValueTypes(name, validationYAML, schema); err != nil {
+	if err := checkConfigValueTypes(name, validationYAML, schema, keepLines); err != nil {
 		return nil, nil, dropLines(keepLines, err)
 	}
 	cfg, err := decodeConfigReader[T](bytes.NewReader(validationYAML), name)
 	return cfg, document, dropLines(keepLines, err)
 }
 
-// dropLines removes the line numbers from err unless keep is set.
+// dropLines removes the line numbers from a decoder error unless keep is set. Only the
+// numbers that start its problems go, so a value that mentions a line keeps it.
 func dropLines(keep bool, err error) error {
 	if keep || err == nil {
 		return err
 	}
-	return errors.New(lineNumberRe().ReplaceAllString(err.Error(), ""))
+	return errors.New(decoderLineRe().ReplaceAllString(err.Error(), "${1}"))
 }
 
-// lineNumberRe matches the line number a YAML error or a config error carries.
-var lineNumberRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`\bline \d+: `) })
+// decoderLineRe matches the line numbers at the start of a decoder error's problems.
+var decoderLineRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(^|construct errors: |\n  )(?:line \d+: )+`)
+})
 
 // overridesConfig builds a config from --override KEY=VALUE entries alone, checked
 // against schema, for a command run without --file. It returns the YAML tree and
