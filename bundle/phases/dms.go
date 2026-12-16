@@ -108,8 +108,6 @@ func actionToSDK(a deployplan.ActionType) (bundledeployments.OperationActionType
 		return bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId, nil
 	case deployplan.Recreate:
 		return bundledeployments.OperationActionTypeOperationActionTypeRecreate, nil
-	case deployplan.Resize:
-		return bundledeployments.OperationActionTypeOperationActionTypeResize, nil
 	case deployplan.Delete:
 		return bundledeployments.OperationActionTypeOperationActionTypeDelete, nil
 	default:
