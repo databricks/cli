@@ -18,3 +18,4 @@ title "The next deploy"
 trace $CLI bundle plan
 trace $CLI bundle deploy
 trace print_requests.py --oneline //serving-endpoints
+trace $CLI bundle plan

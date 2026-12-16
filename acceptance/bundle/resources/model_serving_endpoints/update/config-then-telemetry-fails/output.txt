@@ -41,6 +41,9 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 >>> print_requests.py --oneline //serving-endpoints
 {"method": "PATCH", "path": "/api/2.0/serving-endpoints/test-endpoint/telemetry-config", "body": {"telemetry_config": {"inference_table_config": {"sampling_fraction": 0.9}, "table_names": {"logs_table": "main.default.test_logs"}}}}
 
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.model_serving_endpoints.endpoint1

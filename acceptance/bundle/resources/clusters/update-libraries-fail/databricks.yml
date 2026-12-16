@@ -9,5 +9,7 @@ resources:
       node_type_id: i3.xlarge
       num_workers: 1
       libraries:
+        #ADD_SIX#- pypi:
+        #ADD_SIX#    package: six
         - pypi:
             package: requests

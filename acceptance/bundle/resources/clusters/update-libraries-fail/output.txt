@@ -41,12 +41,12 @@ Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
     "libraries": [
       {
         "pypi": {
-          "package": "requests"
+          "package": "six"
         }
       },
       {
         "pypi": {
-          "package": "six"
+          "package": "requests"
         }
       }
     ]
@@ -76,17 +76,20 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
     "libraries": [
       {
         "pypi": {
-          "package": "requests"
+          "package": "six"
         }
       },
       {
         "pypi": {
-          "package": "six"
+          "package": "requests"
         }
       }
     ]
   }
 }
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
