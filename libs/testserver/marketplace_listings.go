@@ -18,7 +18,8 @@ import (
 // 404s follow the Marketplace service and those of the 400s are the fake's own, but no
 // cloud run checks either.
 
-// validateListing returns the 400 of a listing that lacks a field the API requires.
+// validateListing returns the 400 of a listing that lacks a field the API requires, or
+// that has both a share and a Git repo.
 func validateListing(listing marketplace.Listing) *Response {
 	summary := listing.Summary
 	var message string

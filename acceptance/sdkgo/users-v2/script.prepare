@@ -1,0 +1,4 @@
+# The fields of a user that a case checks after it changes the user.
+user_fields() {
+  jq '{userName, displayName, active, name, entitlements} | with_entries(select(.value != null))'
+}

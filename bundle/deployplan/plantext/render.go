@@ -219,7 +219,7 @@ func isRekey(entry *deployplan.PlanEntry) bool {
 // or a delete every field would be, which hides the changes around it.
 func showsFields(action deployplan.ActionType) bool {
 	switch action {
-	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize, deployplan.Recreate:
+	case deployplan.Update, deployplan.UpdateWithID, deployplan.Recreate:
 		return true
 	default:
 		return false
@@ -243,7 +243,7 @@ func verbStyle(action deployplan.ActionType) style {
 		return styleBoldGreen
 	case deployplan.Delete, deployplan.Recreate:
 		return styleBoldRed
-	case deployplan.Update, deployplan.UpdateWithID, deployplan.Resize:
+	case deployplan.Update, deployplan.UpdateWithID:
 		return styleBold
 	case deployplan.Skip:
 		return styleFaint
