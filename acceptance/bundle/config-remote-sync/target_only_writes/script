@@ -38,3 +38,7 @@ title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
 trace diff.py dev.yml.backup dev.yml
 rm databricks.yml.backup dev.yml.backup
+
+title "run_as of both_job as dev deploys it after the save"
+# run_as merges key by key, so dev gets the keys of both levels.
+trace $CLI bundle validate -o json | jq '.resources.jobs.both_job.run_as'

@@ -82,6 +82,14 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> diff.py dev.yml.backup dev.yml
 
+=== run_as of both_job as dev deploys it after the save
+
+>>> [CLI] bundle validate -o json
+{
+  "service_principal_name": "1234-sp",
+  "user_name": "[USERNAME]"
+}
+
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
   delete resources.jobs.both_job
