@@ -153,7 +153,7 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 // it tells the user to run checkCommand.
 func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration, checkCommand string) error {
 	ctx, stop := pipelinesCli.WithWaitTimeout(ctx, timeout)
-	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
+	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID, run.WaitOptions{KeepWaitingOnEventsError: true})
 	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
 	stop()
 

@@ -140,7 +140,7 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 		}, nil
 	}
 
-	_, err = WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
+	_, err = WaitForPipelineUpdate(ctx, w, pipelineID, updateID, WaitOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -156,20 +156,34 @@ var (
 	ErrUpdateCanceled = errors.New("update canceled")
 )
 
+// WaitOptions changes how [WaitForPipelineUpdate] handles errors.
+type WaitOptions struct {
+	// KeepWaitingOnEventsError makes a failed read of the progress events a warning, so that the
+	// wait still ends with the state of the update.
+	KeepWaitingOnEventsError bool
+}
+
 // WaitForPipelineUpdate polls the update until it ends and logs its progress events.
 // It returns the last state it read, or an empty state if polling the update fails, and an
 // error if the update fails or is canceled, after logging the error events of a failed update.
-func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string) (pipelines.UpdateInfoState, error) {
+func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, opts WaitOptions) (pipelines.UpdateInfoState, error) {
 	// setup progress logger and tracker to query events
 	updateTracker := progress.NewUpdateTracker(pipelineID, updateID, w)
 
 	// Poll update for completion and post status.
 	// Note: there is no "StartUpdateAndWait" wrapper for this API.
 	var prevState *pipelines.UpdateInfoState
+	warnedOfEventsError := false
 	for {
 		events, err := updateTracker.Events(ctx)
 		if err != nil {
-			return "", err
+			if !opts.KeepWaitingOnEventsError || ctx.Err() != nil {
+				return "", err
+			}
+			if !warnedOfEventsError {
+				log.Warnf(ctx, "Could not read the progress events of update %s, still waiting for it to end: %s", updateID, err)
+				warnedOfEventsError = true
+			}
 		}
 		for _, event := range events {
 			cmdio.Log(ctx, &event)
