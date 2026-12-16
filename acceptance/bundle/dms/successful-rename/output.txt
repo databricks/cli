@@ -16,13 +16,27 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 {
   "action": "update",
   "changes_id": true,
-  "name": {
-    "action": "update",
-    "changes_id": true,
-    "reason": "id_changes",
-    "old": "dms_successful_rename_schema_[UNIQUE_NAME]",
-    "new": "dms_successful_rename_schema_[UNIQUE_NAME]_renamed",
-    "remote": "dms_successful_rename_schema_[UNIQUE_NAME]"
+  "new_state": {
+    "value": {
+      "catalog_name": "main",
+      "name": "dms_successful_rename_schema_[UNIQUE_NAME]_renamed"
+    }
+  },
+  "changes": {
+    "name": {
+      "action": "update",
+      "changes_id": true,
+      "reason": "id_changes",
+      "old": "dms_successful_rename_schema_[UNIQUE_NAME]",
+      "new": "dms_successful_rename_schema_[UNIQUE_NAME]_renamed",
+      "remote": "dms_successful_rename_schema_[UNIQUE_NAME]"
+    },
+    "schema_id": {
+      "action": "skip",
+      "reason": "internal_id",
+      "old": "[UUID]",
+      "remote": "[UUID]"
+    }
   }
 }
 
