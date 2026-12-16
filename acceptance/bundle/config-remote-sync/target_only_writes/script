@@ -8,24 +8,29 @@ trap cleanup EXIT
 $CLI bundle deploy
 target_id="$(read_id.py target_job)"
 both_id="$(read_id.py both_job)"
+shared_id="$(read_id.py shared_job)"
 
-title "Add a tag to and clear the description of both jobs, switch run_as of both_job"
+title "Edit the jobs in the UI"
 edit_resource.py jobs $target_id <<EOF2
 r["tags"]["team"] = "data"
 r.pop("description", None)
 EOF2
-# both_job is defined at the top level too, so a new tag goes there, as before.
+# The top level and targets.dev both set the description and run_as of both_job, so
+# none of its changes is written.
 edit_resource.py jobs $both_id <<EOF2
 r.pop("description", None)
 r["tags"]["owner"] = "all"
-# Both the top level and targets.dev set run_as, so the switch is left unapplied whole.
 r["run_as"] = {"service_principal_name": "1234-sp"}
+EOF2
+# shared_job is defined at the top level too, so a new tag goes there, as before.
+edit_resource.py jobs $shared_id <<EOF2
+r["tags"]["owner"] = "all"
 EOF2
 
 title "Save the changes as the UI does"
 cp databricks.yml databricks.yml.backup
 cp dev.yml dev.yml.backup
-$CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id" | jq '{status, skippedChanges, changes}'
+$CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id,jobs:$shared_id" | jq '{status, skippedChanges, changes}'
 
 title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
