@@ -992,6 +992,23 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.RegisteredModelsCreateVersion(req)
 	})
 
+	// UC Skills: create provisions the bundle root under /Skills/, finalize reads its SKILL.md.
+	server.Handle("POST", "/api/2.1/unity-catalog/skills", func(req Request) any {
+		return req.Workspace.SkillsCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.1/unity-catalog/skills/{name}", func(req Request) any {
+		return req.Workspace.SkillsGet(skillKey(req.Vars["name"]))
+	})
+
+	server.Handle("POST", "/api/2.1/unity-catalog/skills/{name}/finalize", func(req Request) any {
+		return req.Workspace.SkillsFinalize(skillKey(req.Vars["name"]))
+	})
+
+	server.Handle("DELETE", "/api/2.1/unity-catalog/skills/{name}", func(req Request) any {
+		return req.Workspace.SkillsDelete(skillKey(req.Vars["name"]))
+	})
+
 	// Model Services (AI Gateway):
 
 	server.Handle("POST", "/api/2.1/unity-catalog/model-services", func(req Request) any {
