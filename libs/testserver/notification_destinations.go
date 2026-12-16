@@ -200,7 +200,10 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	if errResponse != nil {
 		return *errResponse
 	}
-	if len(fields) == 0 {
+	// The body can also carry the path's id, as sdk-go sends it, which changes nothing.
+	_, setsConfig := fields["config"]
+	_, setsDisplayName := fields["display_name"]
+	if !setsConfig && !setsDisplayName {
 		return Response{
 			StatusCode: http.StatusBadRequest,
 			Body: map[string]string{
@@ -216,7 +219,7 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	if !ok {
 		return notificationDestinationNotFound(req.Vars["id"])
 	}
-	if _, ok := fields["config"]; ok {
+	if setsConfig {
 		request.Config = withoutOutputOnlyFields(request.Config)
 		destinationType := notificationDestinationType(request.Config)
 		if destinationType == "" {
@@ -233,7 +236,7 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 		}
 		destination.Config = request.Config
 	}
-	if _, ok := fields["display_name"]; ok {
+	if setsDisplayName {
 		destination.DisplayName = request.DisplayName
 	}
 	s.NotificationDestinations[destination.Id] = destination
