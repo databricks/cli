@@ -298,7 +298,8 @@ func (s *FakeWorkspace) MarketplaceInstallationsUpdate(req Request, listingID, i
 	if err := errors.Join(json.Unmarshal(req.Body, &request), json.Unmarshal(req.Body, &named)); err != nil {
 		return Response{StatusCode: http.StatusBadRequest, Body: fmt.Sprintf("request parsing error: %s", err)}
 	}
-	// Looked up before the lock, which the lookup of a provider's own listing takes.
+	// findMarketplaceListing takes the lock to read the caller's own listings, so it runs
+	// before the lock is held.
 	_, listingFound := s.findMarketplaceListing(listingID)
 
 	defer s.LockUnlock()()
