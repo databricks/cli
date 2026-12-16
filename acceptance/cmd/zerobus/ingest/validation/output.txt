@@ -178,10 +178,10 @@ Error: unsupported format "csv". Set --format to json (the only supported value)
 
 Exit code: 15
 
-=== a .json file passes the format check
+=== a .json file is read
 
 >>> [CLI] zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
-Error: no records to ingest
+Error: record 1 is not a JSON object
 
 Exit code: 15
 

@@ -66,8 +66,8 @@ title "unsupported format"
 musterr trace $CLI zerobus ingest main.default.events --records "$ROW" --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "a .json file passes the format check"
-musterr trace $CLI zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+title "a .json file is read"
+musterr trace $CLI zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT </dev/null
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "an explicit format passes the format check"
