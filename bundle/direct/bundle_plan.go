@@ -1698,13 +1698,17 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 		}
 
 		// A managed node must stay in the plan when emptied so apply can revoke its grants.
-		// A pending observation confers no ownership, so empty config still leaves its grants alone.
+		// A pending observation confers no ownership, so empty config leaves its grants alone and
+		// detaches the observation, as removing the block does.
 		if entry, hasState := db.State[node]; !hasState || entry.AdoptionPending {
 			empty, err := adapter.IsEmptyState(newStateConfig)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", prefix, err)
 			}
 			if empty {
+				if hasState {
+					existingKeys[node] = entry
+				}
 				continue
 			}
 		}

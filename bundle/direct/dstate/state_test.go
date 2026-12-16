@@ -95,6 +95,9 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 		mode    Mode
 		history bool
 		pending bool
+		// noFence skips EnableAdoptionProvenance, as for a matching adoption that needs no fence
+		// up front.
+		noFence bool
 	}{
 		{
 			name: "file-only adoption adds no feature",
@@ -116,6 +119,13 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			history: true,
 			pending: true,
 		},
+		{
+			name:    "service-only tombstone adds a missing fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
+			noFence: true,
+		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			path := filepath.Join(test.TempDir(), "resources.json")
@@ -127,9 +137,11 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			if testCase.pending {
 				db.Data.State["resources.schemas.foo.grants"] = ResourceEntry{ID: "schema/main.foo", State: json.RawMessage(`{}`), AdoptionPending: true}
 			}
-			db.EnableAdoptionProvenance()
+			if !testCase.noFence {
+				db.EnableAdoptionProvenance()
+			}
 			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
-			assert.Equal(test, testCase.history, hasFeature)
+			assert.Equal(test, testCase.history && !testCase.noFence, hasFeature)
 			require.NoError(test, assertNoUnsupportedFeatures(db.StateFeatures()))
 			require.NoError(test, db.UpgradeToWrite())
 			if !testCase.history {

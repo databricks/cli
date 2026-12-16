@@ -497,24 +497,35 @@ func (db *DeploymentState) EnableAdoptionProvenance() {
 	db.Data.Features[FeatureAdoptionProvenance] = struct{}{}
 }
 
-// settleAdoptionProvenance drops the adoption_provenance fence once no pending adoption
-// observation remains, so adoptions that matched or succeeded do not keep older CLIs out of the
-// target. It reports whether it dropped the fence. Callers must hold db.mu.
+// settleAdoptionProvenance sets the adoption_provenance fence while a pending adoption observation
+// remains, and drops it otherwise when canDrop is set, so adoptions that matched or succeeded do not
+// keep older CLIs out of the target. It reports whether it changed the features. Callers must hold
+// db.mu.
 //
 // Service-backed state lists every pending observation. A shadow file never holds one, and its
 // readers take state from the file, so observations left in the service by earlier runs do not
 // keep the fence there.
-func (db *DeploymentState) settleAdoptionProvenance() bool {
-	if _, fenced := db.Data.Features[FeatureAdoptionProvenance]; !fenced || db.adoptionPendingRecorded {
+func (db *DeploymentState) settleAdoptionProvenance(canDrop bool) bool {
+	pending := db.adoptionPendingRecorded
+	for _, entry := range db.Data.State {
+		pending = pending || entry.AdoptionPending
+	}
+	_, fenced := db.Data.Features[FeatureAdoptionProvenance]
+	switch {
+	case pending && !fenced:
+		// The fence is pushed before apply only for adoptions that write; a matching adoption
+		// whose state write failed reaches here without one.
+		if db.Data.Features == nil {
+			db.Data.Features = make(map[string]struct{})
+		}
+		db.Data.Features[FeatureAdoptionProvenance] = struct{}{}
+		return true
+	case !pending && fenced && canDrop:
+		delete(db.Data.Features, FeatureAdoptionProvenance)
+		return true
+	default:
 		return false
 	}
-	for _, entry := range db.Data.State {
-		if entry.AdoptionPending {
-			return false
-		}
-	}
-	delete(db.Data.Features, FeatureAdoptionProvenance)
-	return true
 }
 
 // GetSerial reports the counter used to validate saved plans.
@@ -990,7 +1001,8 @@ func (db *DeploymentState) Finalize(ctx context.Context) (resourcestate.Exported
 	// Drop the adoption fence only after the service accepted every operation of this run: a
 	// rejected write can leave an earlier pending observation in place. Only this run knows what it
 	// recorded, so a WAL recovered by a later Open keeps the fence.
-	if err == nil && recorded && db.settleAdoptionProvenance() {
+	historyMode := db.mode == WritingDeploymentHistoryOnly || db.mode == WritingDeploymentHistoryShadow
+	if err == nil && historyMode && db.settleAdoptionProvenance(recorded) {
 		err = db.unlockedSave()
 	}
 

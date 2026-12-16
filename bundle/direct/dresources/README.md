@@ -103,19 +103,21 @@ remote snapshot read by the plan in deployment history, not the unapplied desire
 grants. The CLI state envelope marks that observation with `adoption_pending`;
 reading or recovering it does not take ownership. A nonempty retry resolves the
 ID and reads remote grants again, requiring fresh approval for any privilege
-loss. Empty grants leave pending assignments untouched, and removing the grants
-block detaches the pending snapshot without a backend write. A successful update,
+loss. Empty grants and removing the grants block both leave pending assignments
+untouched and detach the pending snapshot without a backend write. A successful update,
 including matching state-only adoption, clears the marker and makes the grants
 managed.
 
-Deployment history persists the `adoption_provenance` feature to the workspace
-after approval and before writable staging, including for matching state-only
-adoption. A failure to save or upload the fence stops history staging and resource
-writes. The deploy drops the feature again when it leaves no pending entry, so
-older CLIs without support refuse the target only while a failed adoption is
-pending. Existing unmarked
-snapshots retain their previous managed-state semantics; they are not inferred to
-be failed adoptions.
+For adoptions that write grants, deployment history persists the
+`adoption_provenance` feature to the workspace after approval and before writable
+staging. A failure to save or upload the fence stops history staging and resource
+writes. A deploy that applies drops the feature again once the service accepted its
+operations and no pending entry is left, and adds it if a matching adoption left
+one. A deploy that stops after the upload but before applying, for example because
+creating the history version fails, leaves the feature until a later deploy
+applies. Older CLIs without support refuse the target while the feature is set.
+Existing unmarked snapshots retain their previous managed-state semantics; they
+are not inferred to be failed adoptions.
 
 Only grants currently opt in, enforced across all supported resources by
 `TestImportOnPlanOptIn`. The flag supplies identity and read machinery, not a

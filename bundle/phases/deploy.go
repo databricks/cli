@@ -341,9 +341,11 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}
 
 	// Persist the feature fence remotely before history can record pending adoption state.
-	// Finalize drops it again when the deploy leaves no pending observation.
+	// Finalize drops it again when the deploy leaves no pending observation. A matching
+	// adoption only records state, so it needs no fence up front.
 	for _, action := range plan.GetActions() {
-		if !plan.Plan[action.ResourceKey].Import || !b.DeploymentBundle.StateDB.RecordsHistory() {
+		entry := plan.Plan[action.ResourceKey]
+		if !entry.Import || entry.StateOnly || !b.DeploymentBundle.StateDB.RecordsHistory() {
 			continue
 		}
 		b.DeploymentBundle.StateDB.EnableAdoptionProvenance()
