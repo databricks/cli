@@ -267,8 +267,23 @@ type defaultCompute struct {
 	Other serveComputeConfig `json:"other"`
 }
 
+// forVersion is the default compute of the kind of version pkg describes, as
+// servedEntity takes it when the config names none: dedicated for a checkpoint
+// registered without engine, the command's for a version served by its command,
+// and the other's for any other version.
+func (d defaultCompute) forVersion(pkg versionPackage) serveComputeConfig {
+	switch {
+	case pkg.dedicated:
+		return d.Dedicated
+	case pkg.command:
+		return d.Command
+	}
+	return d.Other
+}
+
 // defaultComputeForKinds is the default compute of each kind of version, from the
-// defaults above.
+// defaults above. It is what a dry run's plan reports and what serving sends when
+// the config names none.
 func defaultComputeForKinds() defaultCompute {
 	replicas := func(accelerator string) serveComputeConfig {
 		minReplicas, maxReplicas := wholeNumber(defaultReplicas), wholeNumber(defaultReplicas)
@@ -305,6 +320,11 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 	var compute serveComputeConfig
 	if c.Compute != nil {
 		compute = *c.Compute
+	}
+	if !c.namesCompute() {
+		// The default for the kind, the block the dry run's plan reports. The
+		// validation below then reads it as it reads a file's block.
+		compute = defaultComputeForKinds().forVersion(pkg)
 	}
 	described := fmt.Sprintf("version %s of %s", version, c.UCModel)
 	if pkg.dedicated {

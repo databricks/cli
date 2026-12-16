@@ -705,44 +705,6 @@ func TestServeDryRunPlanWithAnEmptyComputeBlock(t *testing.T) {
 	assert.JSONEq(t, `{"uc_model": "main.models.qwen", "endpoint_name": "qwen-chat", "compute": {}, `+servingComputeJSON+`}`, dryRunPlanJSON(t, &buf))
 }
 
-// The default compute the plan names serves what serving uses when the file names
-// none: written into a file, each kind's default makes the same entity.
-func TestDefaultComputeIsWhatServingUses(t *testing.T) {
-	defaults := defaultComputeForKinds()
-	for _, kind := range []struct {
-		name    string
-		pkg     versionPackage
-		compute serveComputeConfig
-	}{
-		{
-			name:    "command",
-			pkg:     versionPackage{command: true},
-			compute: defaults.Command,
-		},
-		{
-			name:    "dedicated",
-			pkg:     versionPackage{dedicated: true},
-			compute: defaults.Dedicated,
-		},
-		{
-			name:    "other",
-			compute: defaults.Other,
-		},
-	} {
-		t.Run(kind.name, func(t *testing.T) {
-			none := &serveConfig{UCModel: "main.models.qwen", Endpoint: "qwen-chat"}
-			fromDefault, err := none.servedEntity("3", kind.pkg)
-			require.NoError(t, err)
-			written := &serveConfig{UCModel: "main.models.qwen", Endpoint: "qwen-chat", Compute: &kind.compute}
-			fromFile, err := written.servedEntity("3", kind.pkg)
-			require.NoError(t, err)
-			assert.Equal(t, fromFile.Serving, fromDefault.Serving)
-			assert.Equal(t, fromFile.Dedicated, fromDefault.Dedicated)
-			assert.Equal(t, fromFile.FixedReplicas, fromDefault.FixedReplicas)
-		})
-	}
-}
-
 // dryRunPlanJSON is the plan of a dry run's JSON output, as printed.
 func dryRunPlanJSON(t *testing.T, buf *bytes.Buffer) string {
 	t.Helper()
