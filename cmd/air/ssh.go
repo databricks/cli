@@ -375,7 +375,7 @@ func runSSHSession(ctx context.Context, w *databricks.WorkspaceClient, tunnel SS
 	var check func(context.Context) (string, error)
 	server.Check = func(ctx context.Context) (string, error) {
 		if check == nil {
-			check = runAliveCheck(w, runID)
+			check = runAliveCheck(w, runID, false)
 		}
 		return check(ctx)
 	}
@@ -514,7 +514,8 @@ func reconnectRun(ctx context.Context, w *databricks.WorkspaceClient, tunnel SSH
 	server.Version = version
 	server.Reconnect = true
 	server.TimeLimitSet = timeLimitSet
-	server.Check = runAliveCheck(w, runID)
+	// reconnectTarget admits only a running run.
+	server.Check = runAliveCheck(w, runID, true)
 	cmdio.LogString(ctx, fmt.Sprintf("Reconnecting to run %d...", runID))
 	if err := tunnel.Check(ctx, w, server); err != nil {
 		if ctx.Err() != nil {
@@ -781,6 +782,23 @@ func validSSHSessionName(name string) bool {
 	return err == nil && len(b) == sshSessionRandomBytes && hex.EncodeToString(b) == digits
 }
 
+// latestAttemptWaits reports whether run's latest attempt has not started yet: the run itself is
+// pending, or it runs while its latest task run waits. Unlike runAppearsPending, which reads the
+// lead task, it follows a preempted attempt's requeued task run, whose status is the one shown.
+func latestAttemptWaits(run *jobs.Run) bool {
+	if run.State == nil || run.State.ResultState != "" {
+		return false
+	}
+	if run.State.LifeCycleState == jobs.RunLifeCycleStatePending {
+		return true
+	}
+	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning || len(run.Tasks) == 0 {
+		return false
+	}
+	task := run.Tasks[len(run.Tasks)-1]
+	return task.State != nil && isWaitingState(task.State.LifeCycleState)
+}
+
 // statusMessageReadTimeout bounds runAliveCheck's read of AIR's status message to about one poll
 // of the server wait, which waits for the check.
 const statusMessageReadTimeout = 2 * time.Second
@@ -792,11 +810,15 @@ const statusMessageReadTimeout = 2 * time.Second
 // `--watch`, which follows a run until it ends, it shows no status once the run is running, when
 // the wait is for the SSH server, and it keeps the last message when a read fails, since a
 // failed read says nothing about the wait.
-func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) (string, error) {
+// running says the caller already knows the run is running, as a reconnect does.
+func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) func(context.Context) (string, error) {
 	// status is the last status returned, kept while a read fails, since a failed read says
-	// nothing about whether the run started. message is AIR's last status message.
-	// Neutral until a read shows the run running, so a failed first read doesn't blame SSH.
+	// nothing about whether the run started. message is AIR's last status message. A run not
+	// known to be running starts neutral, so a failed first read doesn't blame SSH.
 	status := waitingForWorkloadStatus
+	if running {
+		status = ""
+	}
 	var message string
 	pendingPolls := 0
 	// The task run the message was read from. An `air ssh` run never retries, but a preempted
@@ -816,7 +838,7 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 		if err := runEndedError(run); err != nil {
 			return "", err
 		}
-		if !runAppearsPending(run) {
+		if !latestAttemptWaits(run) {
 			status, message, pendingPolls = "", "", 0
 			return "", nil
 		}
