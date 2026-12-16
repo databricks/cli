@@ -133,6 +133,36 @@ func TestCountActionsRecreateWithoutDelete(t *testing.T) {
 	assert.JSONEq(t, `{"action":"recreate"}`, string(serialized))
 }
 
+func TestDeleteOutcomesAreRuntimeOnly(testingT *testing.T) {
+	entry := &deployplan.PlanEntry{
+		Action:          deployplan.Delete,
+		Gone:            true,
+		StateOnly:       true,
+		DeleteStateOnly: true,
+		Attempted:       true,
+		Deleted:         true,
+		RecreateDeleted: true,
+		Unbound:         true,
+		UnboundByParent: true,
+	}
+	serialized, err := json.Marshal(entry)
+	require.NoError(testingT, err)
+	assert.JSONEq(testingT, `{"action":"delete","gone":true,"state_only":true}`, string(serialized))
+	var restoredEntry deployplan.PlanEntry
+	require.NoError(testingT, json.Unmarshal(serialized, &restoredEntry))
+	assert.Equal(testingT, deployplan.PlanEntry{Action: deployplan.Delete, Gone: true, StateOnly: true}, restoredEntry)
+
+	plan := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{"resources.jobs.a": entry}}
+	actions := plan.GetActions()
+	require.Len(testingT, actions, 1)
+	assert.Equal(testingT, deployplan.Action{
+		ResourceKey: "resources.jobs.a",
+		ActionType:  deployplan.Delete,
+		Gone:        true,
+		StateOnly:   true,
+	}, actions[0])
+}
+
 func TestCountApplied(t *testing.T) {
 	assert.False(t, (&deployplan.Plan{}).HasAttempted())
 
@@ -172,14 +202,49 @@ func TestCountApplied(t *testing.T) {
 		},
 		{
 			name:    "delete applied",
-			entry:   deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true},
+			entry:   deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true, Deleted: true},
 			applied: true,
 			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Delete: 1}},
+		},
+		{
+			name:    "already-missing delete only clears state",
+			entry:   deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true},
+			applied: true,
 		},
 		{
 			name:  "delete attempted but failed",
 			entry: deployplan.PlanEntry{Action: deployplan.Delete, Attempted: true},
 			want:  deployplan.AppliedCounts{Failed: 1},
+		},
+		{
+			name: "unbound delete is not also counted as deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Deleted:   true,
+				Unbound:   true,
+			},
+			applied: true,
+			want:    deployplan.AppliedCounts{Unbound: 1},
+		},
+		{
+			name: "failed delete is not also counted as unbound or deleted",
+			entry: deployplan.PlanEntry{
+				Action:    deployplan.Delete,
+				Attempted: true,
+				Deleted:   true,
+				Unbound:   true,
+			},
+			want: deployplan.AppliedCounts{Failed: 1},
+		},
+		{
+			name: "unattempted delete is not counted as unbound or deleted",
+			entry: deployplan.PlanEntry{
+				Action:  deployplan.Delete,
+				Deleted: true,
+				Unbound: true,
+			},
+			want: deployplan.AppliedCounts{},
 		},
 		{
 			name:  "state-only delete is excluded",
@@ -245,12 +310,32 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 		"resources.jobs.deleted": {
 			Action:    deployplan.Delete,
 			Attempted: true,
+			Deleted:   true,
 		},
 		"resources.jobs.failed": {
 			Action:    deployplan.Delete,
 			Attempted: true,
 		},
 		"resources.jobs.deleted.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Deleted:   true,
+		},
+		"resources.jobs.unbound": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Unbound:   true,
+		},
+		"resources.jobs.unbound.permissions": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+			Unbound:   true,
+		},
+		"resources.jobs.neutral_cleanup": {
+			Action:    deployplan.Delete,
+			Attempted: true,
+		},
+		"resources.jobs.neutral_cleanup.permissions": {
 			Action:    deployplan.Delete,
 			Attempted: true,
 		},
@@ -309,6 +394,10 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 	for _, key := range []string{
 		"resources.jobs.deleted",
 		"resources.jobs.deleted.permissions",
+		"resources.jobs.unbound",
+		"resources.jobs.unbound.permissions",
+		"resources.jobs.neutral_cleanup",
+		"resources.jobs.neutral_cleanup.permissions",
 		"resources.jobs.gone",
 		"resources.job_runs.state_only",
 		"resources.jobs.created",
@@ -329,12 +418,15 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 		Delete:    3,
 		Unchanged: 3,
 		Failed:    6,
+		Unbound:   2,
 	}, unrestricted)
-	want := deployplan.AppliedCounts{Delete: 1, Failed: 1}
+	want := deployplan.AppliedCounts{Delete: 1, Failed: 1, Unbound: 1}
 	assert.Equal(t, want, plan.CountAppliedTopLevelDeletes(&deployDurations))
 	deletes := &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{
-		"resources.jobs.deleted": plan.Plan["resources.jobs.deleted"],
-		"resources.jobs.failed":  plan.Plan["resources.jobs.failed"],
+		"resources.jobs.deleted":         plan.Plan["resources.jobs.deleted"],
+		"resources.jobs.failed":          plan.Plan["resources.jobs.failed"],
+		"resources.jobs.unbound":         plan.Plan["resources.jobs.unbound"],
+		"resources.jobs.neutral_cleanup": plan.Plan["resources.jobs.neutral_cleanup"],
 	}}
 	assert.Equal(t, deletes.CountApplied(&deployDurations), plan.CountAppliedTopLevelDeletes(&deployDurations))
 	assert.Equal(t, unrestricted, plan.CountApplied(&deployDurations))

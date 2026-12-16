@@ -126,6 +126,9 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 	if counts.Failed > 0 {
 		summary += fmt.Sprintf(", %d failed", counts.Failed)
 	}
+	if counts.Unbound > 0 {
+		summary += fmt.Sprintf(", %d removed from state", counts.Unbound)
+	}
 	// Gate on the plan's own NotSelected (not b.Select) so the suffix survives a
 	// deploy from a --plan file, where --select may have been applied only at plan
 	// time. NotSelected is only ever set by FilterToSelected.

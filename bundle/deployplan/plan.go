@@ -87,15 +87,19 @@ func (p *Plan) CountActions() ActionCounts {
 	return c
 }
 
-// AppliedCounts reports completed operations and failed attempts.
+// AppliedCounts reports completed operations, failed attempts, and resources
+// removed from state without confirmed remote deletion.
 type AppliedCounts struct {
 	ActionCounts
-	Failed int
+	Failed  int
+	Unbound int
 }
 
 // CountApplied tallies completed operations from deployDurations and failed attempts
 // from Attempted. Entries Apply never reached count as neither applied nor failed;
-// a failed recreate can still count its completed deletion.
+// a failed recreate can still count its completed deletion. A completed delete counts
+// as Unbound if its error was ignored, as Delete if Deleted is set, and otherwise as
+// neither (the resource was already missing, or recovery could not attribute it).
 func (p *Plan) CountApplied(deployDurations *sync.Map) AppliedCounts {
 	return p.countApplied(deployDurations, false)
 }
@@ -133,10 +137,13 @@ func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool)
 			if entry.IsStateOnly() {
 				continue
 			}
-			if applied {
-				c.Delete++
-			} else if entry.Attempted {
+			switch {
+			case !applied && entry.Attempted:
 				c.Failed++
+			case applied && entry.Unbound:
+				c.Unbound++
+			case applied && entry.Deleted:
+				c.Delete++
 			}
 		case Recreate:
 			// The old resource can be gone even if creating its replacement failed.
@@ -245,9 +252,22 @@ type PlanEntry struct {
 	// and together with DeployDurations distinguishes failed attempts from operations
 	// the graph never reached (e.g. a config error before the graph ran).
 	Attempted bool `json:"-"`
+	// Deleted marks a completed Delete as a countable deletion. Delete sets it once its
+	// (possibly capped) wait finished, if the delete call succeeded (a retry may have found
+	// the resource missing), or if it failed after more than one engine-visible attempt and
+	// a read then confirmed the resource gone. The post-graph read also sets it when a
+	// parent-managed resource is missing. A first-call missing result, or a confirmed-gone
+	// read after a single attempt, completes the delete without setting it. SDK-internal
+	// retries are opaque, so this is not strict causal attribution.
+	Deleted bool `json:"-"`
 	// RecreateDeleted records completion of a recreate's backend delete step, even if
 	// creating the replacement subsequently fails.
 	RecreateDeleted bool `json:"-"`
+	// Unbound means a rejected Delete successfully removed state without confirmed remote deletion.
+	Unbound bool `json:"-"`
+	// UnboundByParent defers verification and reporting for parent-managed resources until
+	// after the graph; strict missing clears both unbinding fields.
+	UnboundByParent bool `json:"-"`
 }
 
 // IsStateOnly reports whether applying this entry makes no backend call and only changes the
