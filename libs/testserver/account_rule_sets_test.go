@@ -10,10 +10,10 @@ import (
 
 func TestAccountRuleSetCreator(t *testing.T) {
 	ws := NewFakeWorkspace("http://workspace.test", "dbapi0test")
-	created := ws.ServicePrincipalsCreate(Request{Body: []byte(`{"displayName":"principal"}`), Token: "dbapi0test"}).(Response)
-	require.Equal(t, 0, created.StatusCode)
-	sp := created.Body.(iam.ServicePrincipal)
-	name := "accounts/account/servicePrincipals/" + sp.ApplicationId + "/ruleSets/default"
+	created := ws.SCIMCreate("ServicePrincipals", Request{Body: []byte(`{"displayName":"principal"}`), Token: "dbapi0test"})
+	require.Equal(t, 201, created.StatusCode)
+	sp := created.Body.(map[string]any)
+	name := "accounts/account/servicePrincipals/" + sp["applicationId"].(string) + "/ruleSets/default"
 	request := Request{URL: &url.URL{RawQuery: url.Values{"name": {name}}.Encode()}}
 
 	initial := ws.GetAccountRuleSet(request).(Response)
