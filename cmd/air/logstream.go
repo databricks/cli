@@ -632,21 +632,13 @@ func (st *bricklensStreamer) serverStatusMessage() string {
 
 // runStatusMessage returns run's server-set STATUS message (normalized for display), or "" if
 // unavailable. The message lives on the latest task run's output, so a retry's new task run is
-// picked up. Best-effort: any fetch failure logs at debug and returns "".
+// picked up. Best-effort: a failed fetch returns "".
 func runStatusMessage(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) string {
-	if len(run.Tasks) == 0 {
+	out := aiRuntimeTaskOutput(ctx, w, run)
+	if out == nil {
 		return ""
 	}
-	taskRunID := run.Tasks[len(run.Tasks)-1].RunId
-	out, err := w.Jobs.GetRunOutputByRunId(ctx, taskRunID)
-	if err != nil {
-		log.Debugf(ctx, "status_message fetch failed for run %d: %v", run.RunId, err)
-		return ""
-	}
-	if out.AiRuntimeTaskOutput == nil {
-		return ""
-	}
-	return normalizeStatusMessage(out.AiRuntimeTaskOutput.StatusMessage)
+	return normalizeStatusMessage(out.StatusMessage)
 }
 
 // logWaitingStatus prints a waiting status as a plain stderr line, for terminals

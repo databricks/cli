@@ -583,7 +583,7 @@ func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		state         jobs.RunLifeCycleState
-		taskState     jobs.RunLifeCycleState
+		tasks         []jobs.RunTask
 		statusMessage string
 		want          string
 	}{
@@ -591,23 +591,23 @@ func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 			// AIR's own status names the wait; the CLI infers nothing from the state.
 			name:          "pending with AIR's capacity status",
 			state:         jobs.RunLifeCycleStatePending,
-			taskState:     jobs.RunLifeCycleStatePending,
+			tasks:         []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}},
 			statusMessage: capacity,
 			want:          waitingForComputeStatus,
 		},
 		{
 			name:          "running with its task pending",
 			state:         jobs.RunLifeCycleStateRunning,
-			taskState:     jobs.RunLifeCycleStatePending,
+			tasks:         []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}},
 			statusMessage: capacity,
 			want:          waitingForComputeStatus,
 		},
 		{
 			// A waiting state alone doesn't say why, so the text stays neutral.
-			name:      "task waiting to retry, no status",
-			state:     jobs.RunLifeCycleStateRunning,
-			taskState: jobs.RunLifeCycleStateWaitingForRetry,
-			want:      waitingForWorkloadStatus,
+			name:  "task waiting to retry, no status",
+			state: jobs.RunLifeCycleStateRunning,
+			tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateWaitingForRetry}}},
+			want:  waitingForWorkloadStatus,
 		},
 		{
 			name:  "pending with no task yet",
@@ -619,19 +619,16 @@ func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 			// the last status said.
 			name:          "running",
 			state:         jobs.RunLifeCycleStateRunning,
-			taskState:     jobs.RunLifeCycleStateRunning,
+			tasks:         []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}}},
 			statusMessage: capacity,
+			want:          "",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testserver.New(t)
 			t.Cleanup(server.Close)
 			server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
-				run := jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: tc.state}}
-				if tc.taskState != "" {
-					run.Tasks = []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: tc.taskState}}}
-				}
-				return run
+				return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: tc.state}, Tasks: tc.tasks}
 			})
 			server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
 				return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": tc.statusMessage}}
