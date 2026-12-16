@@ -2,6 +2,7 @@ package mutator
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"net/url"
 	"slices"
@@ -17,6 +18,12 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/workspaceurls"
 )
+
+// postgresURLLookupBudget bounds the best-effort Postgres metadata reads of InitializeURLs, which
+// would otherwise inherit the bundle client's long retry on 429 and 503 responses.
+const postgresURLLookupBudget = 30 * time.Second
+
+var errPostgresURLLookupBudget = errors.New("lookup budget for Postgres URLs exceeded")
 
 type initializeURLs struct {
 	resourceKey string
@@ -111,7 +118,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		newDiagnostic = diag.Errorf
 	} else {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		ctx, cancel = context.WithTimeoutCause(ctx, postgresURLLookupBudget, errPostgresURLLookupBudget)
 		defer cancel()
 	}
 	for _, project := range b.Config.Resources.PostgresProjects {
@@ -137,6 +144,7 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 			if target == nil {
 				continue
 			}
+			// Drop a configured or stale URL so only a resolved URL or "(URL unavailable)" is shown.
 			*target = ""
 			if id == "" {
 				continue
@@ -164,7 +172,11 @@ func initializeForWorkspace(ctx context.Context, b *bundle.Bundle, resolver *wor
 		}
 	}
 	if lookupsInterrupted {
-		diags = diags.Extend(diag.Warningf("Cannot determine remaining Lakebase workspace URLs: %v", ctx.Err()))
+		if errors.Is(context.Cause(ctx), errPostgresURLLookupBudget) {
+			diags = diags.Extend(diag.Warningf("Stopped looking up Lakebase workspace URLs after %s; the remaining URLs are unavailable", postgresURLLookupBudget))
+		} else {
+			diags = diags.Extend(diag.Warningf("Cannot determine remaining Lakebase workspace URLs: %v", ctx.Err()))
+		}
 	}
 
 	return diags
