@@ -370,8 +370,7 @@ func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan
 
 // The deploy phase deploys artifacts and resources.
 // If readPlanPath is provided, the plan is loaded from that file instead of being calculated.
-// planFile is that file, which "bundle plan" left out of the files' hash (see files.PlanSync).
-func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHandler, libs map[string][]libraries.LocationToUpdate, plan *deployplan.Plan, planFile os.FileInfo, dmsDeployment *bundledeployments.Deployment) {
+func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHandler, libs map[string][]libraries.LocationToUpdate, plan *deployplan.Plan, dmsDeployment *bundledeployments.Deployment) {
 	log.Info(ctx, "Phase: deploy")
 
 	// Core mutators that CRUD resources and modify deployment state. These
@@ -430,8 +429,10 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			return
 		}
 
-		// The apply syncs the files: register the node that does it.
-		bundle.ApplyContext(ctx, b, files.PlanSync(planFile))
+		// The apply syncs the files: register the node that does it. A --plan file needs no
+		// planFile here: deployplan rejects a plan without the current plan_version, its first
+		// field, so the file holds a plan, which the content hash leaves out.
+		bundle.ApplyContext(ctx, b, files.PlanSync(nil))
 		if logdiag.HasError(ctx) {
 			return
 		}
