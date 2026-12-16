@@ -140,31 +140,27 @@ func (s *FakeWorkspace) enforceClusterPolicy(spec *compute.ClusterSpec) []jobs.E
 		return nil
 	}
 	definition, _ := s.currentPolicyDefinition(spec.PolicyId)
-	before := clusterSpecDocument(spec)
+	before := clusterDocument(spec)
 
 	var changes []jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange
 	patch := map[string]any{}
 	for _, path := range slices.Sorted(maps.Keys(violations)) {
 		value := definition[path].Value
-		keys := policyAttributeKeys(path)
-		if !addPolicyPatch(patch, keys, value) {
-			continue
-		}
+		attribute := policyPath(path)
+		setPatch(patch, attribute, policyPatchValue(attribute, value))
 		change := jobs.EnforcePolicyComplianceForJobResponseJobClusterSettingsChange{
 			Field:    path,
 			NewValue: fmt.Sprint(value),
 		}
-		if previous, ok := lookup(before, keys); ok {
+		if previous, ok := lookup(before, attribute); ok {
 			change.PreviousValue = fmt.Sprint(previous)
 		}
 		changes = append(changes, change)
 	}
 	// Unmarshal only the changed attributes onto spec, as applyClusterPolicy does, so the
 	// fields that spec leaves out stay out of its ForceSendFields.
-	if len(patch) > 0 {
-		raw, _ := json.Marshal(patch)
-		_ = json.Unmarshal(raw, spec)
-	}
+	raw, _ := json.Marshal(patch)
+	_ = json.Unmarshal(raw, spec)
 	return changes
 }
 
@@ -197,7 +193,7 @@ func (s *FakeWorkspace) clusterPolicyViolations(spec *compute.ClusterSpec) map[s
 	if !ok {
 		return nil
 	}
-	doc := clusterSpecDocument(spec)
+	doc := clusterDocument(spec)
 
 	violations := fixedValueMismatches(definition, doc)
 	for _, path := range missingFixedAutoscale(definition, doc) {

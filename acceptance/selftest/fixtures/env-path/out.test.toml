@@ -1,0 +1,3 @@
+Cloud = false
+GOOS.windows = false
+EnvMatrix.SELFTEST_VARIANT = ["first", "second"]

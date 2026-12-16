@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/databricks/cli/libs/clusterpolicy"
@@ -190,7 +189,7 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 
 	// doc is only read, to test whether an attribute is already present; the spec itself is
 	// updated from patch below, so decoded numbers are never written back.
-	doc := clusterSpecDocument(spec)
+	doc := clusterDocument(spec)
 
 	// A "fixed" element enforces its value as well as supplying it; anything else only
 	// supplies a default, which the request is free to override.
@@ -220,11 +219,11 @@ func (s *FakeWorkspace) applyClusterPolicy(spec any, policyID string, applyDefau
 		if skipAutoscale && strings.HasPrefix(path, "autoscale.") {
 			continue
 		}
-		segments := policyAttributeKeys(path)
+		segments := policyPath(path)
 		if _, ok := lookup(doc, segments); ok {
 			continue
 		}
-		addPolicyPatch(patch, segments, value)
+		setPatch(patch, segments, policyPatchValue(segments, value))
 	}
 	if len(patch) > 0 {
 		raw, _ := json.Marshal(patch)
@@ -244,26 +243,6 @@ func (s *FakeWorkspace) currentPolicyDefinition(policyID string) (clusterpolicy.
 	return definition, err == nil
 }
 
-// clusterSpecDocument returns the JSON shape of spec, a pointer to a struct with cluster-spec
-// JSON tags that was decoded from a request, so re-encoding it cannot fail.
-func clusterSpecDocument(spec any) map[string]any {
-	raw, _ := json.Marshal(spec)
-	var doc map[string]any
-	_ = json.Unmarshal(raw, &doc)
-	return doc
-}
-
-// addPolicyPatch records a policy's value in patch at keys, as a cluster spec holds it, and
-// reports whether it did, which it doesn't when keys name no key of a cluster spec.
-func addPolicyPatch(patch map[string]any, keys []string, value any) bool {
-	value = policyPatchValue(keys, value)
-	if !settablePolicyPath(keys, value) {
-		return false
-	}
-	setPatch(patch, keys, value)
-	return true
-}
-
 // fixedValueMismatches returns the backend's validation message for each attribute of doc, the
 // JSON shape of a cluster spec, whose value breaks a "fixed" element of definition, keyed by
 // the attribute's path. An attribute that doc leaves out breaks nothing here, since the spec
@@ -274,7 +253,7 @@ func fixedValueMismatches(definition clusterpolicy.Definition, doc map[string]an
 		if element.Type != "fixed" || element.Value == nil {
 			continue
 		}
-		segments := policyAttributeKeys(path)
+		segments := policyPath(path)
 		existing, ok := lookup(doc, segments)
 		if !ok || clusterpolicy.ValueEquals(element.Value, existing) {
 			continue
@@ -321,54 +300,6 @@ func missingFixedAutoscale(definition clusterpolicy.Definition, doc map[string]a
 // fixedValueMissing is the backend's message for an attribute that a "fixed" element requires.
 func fixedValueMissing(path string) string {
 	return fmt.Sprintf("Validation failed for %s, the value must be present", path)
-}
-
-// policyMapAttributes are the cluster attributes whose keys a policy path names after them,
-// as in spark_conf.spark.sql.shuffle.partitions, and which can hold dots themselves.
-var policyMapAttributes = []string{"custom_tags", "spark_conf", "spark_env_vars"}
-
-// policyAttributeKeys splits a policy attribute path into the JSON keys of the cluster spec
-// it names, keeping the key of a map attribute whole.
-// https://docs.databricks.com/aws/en/admin/clusters/policy-definition
-func policyAttributeKeys(path string) []string {
-	for _, attribute := range policyMapAttributes {
-		if key, ok := strings.CutPrefix(path, attribute+"."); ok {
-			return []string{attribute, key}
-		}
-	}
-	return strings.Split(path, ".")
-}
-
-// policyPatchValue returns the value that a policy sets at keys. A map attribute holds
-// strings, so a JSON number or boolean goes in as its literal, which ValueEquals matches.
-func policyPatchValue(keys []string, value any) any {
-	if len(keys) != 2 || !slices.Contains(policyMapAttributes, keys[0]) {
-		return value
-	}
-	switch value := value.(type) {
-	case json.Number:
-		return value.String()
-	case bool:
-		return strconv.FormatBool(value)
-	}
-	return value
-}
-
-// settablePolicyPath reports whether value, set at keys, lands there in a cluster spec. A
-// wildcard such as spark_conf.* constrains entries rather than naming one, and a path that
-// names no field of a cluster spec, such as cluster_type, init_scripts.0 or the log-delivery
-// alias cluster_log_conf.path, would leave a stray entry or an empty object behind.
-func settablePolicyPath(keys []string, value any) bool {
-	if slices.Contains(keys, "*") {
-		return false
-	}
-	patch := map[string]any{}
-	setPatch(patch, keys, value)
-	raw, _ := json.Marshal(patch)
-	var probe compute.ClusterSpec
-	_ = json.Unmarshal(raw, &probe)
-	applied, ok := lookup(clusterSpecDocument(&probe), keys)
-	return ok && clusterpolicy.ValueEquals(value, applied)
 }
 
 // lookup returns the value at the given key path in doc.

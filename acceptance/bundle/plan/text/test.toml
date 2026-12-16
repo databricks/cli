@@ -2,3 +2,5 @@
 Cloud = false
 RecordRequests = false
 Ignore = [".databricks"]
+# ptytest renders the plan as a terminal shows it.
+Fixtures.ptytest = true

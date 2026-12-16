@@ -25,29 +25,17 @@ const testAutoscalePolicyDefinition = `{
 	"autoscale.min_workers": {"type": "fixed", "value": 1}
 }`
 
-// A policy path names a Spark conf key whole, though the key holds dots, and a JSON number
-// sets the conf's string.
-const testSparkConfPolicyDefinition = `{
-	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 7},
-	"spark_version": {"type": "fixed", "value": "policy-version"}
-}`
-
-// Besides spark_version, these paths name no key of a cluster spec: a wildcard, a field a
-// cluster spec doesn't have, an array index and a log-delivery alias.
-const testUnsettablePolicyDefinition = `{
-	"spark_version": {"type": "fixed", "value": "policy-version"},
-	"spark_conf.*": {"type": "fixed", "value": "any"},
-	"cluster_type": {"type": "fixed", "value": "job"},
-	"init_scripts.0.volumes.destination": {"type": "fixed", "value": "/Volumes/a/b/c/init.sh"},
-	"cluster_log_conf.path": {"type": "fixed", "value": "dbfs:/logs"}
+// A map attribute's key can hold dots, and a policy can give its string value as a
+// number.
+const testDottedKeyPolicyDefinition = `{
+	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 200}
 }`
 
 func policyWorkspace() *FakeWorkspace {
 	return &FakeWorkspace{ClusterPolicies: map[string]compute.Policy{
-		"p1":         {PolicyId: "p1", Definition: testPolicyDefinition},
-		"autoscale":  {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
-		"spark-conf": {PolicyId: "spark-conf", Definition: testSparkConfPolicyDefinition},
-		"unsettable": {PolicyId: "unsettable", Definition: testUnsettablePolicyDefinition},
+		"p1":        {PolicyId: "p1", Definition: testPolicyDefinition},
+		"autoscale": {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
+		"dotted":    {PolicyId: "dotted", Definition: testDottedKeyPolicyDefinition},
 	}}
 }
 
@@ -89,20 +77,6 @@ func TestApplyClusterPolicy(t *testing.T) {
 			wantForceSend: []string{"SparkVersion"},
 		},
 		{
-			name:          "a Spark conf key that holds dots fills in next to the request's keys",
-			policyID:      "spark-conf",
-			spec:          compute.ClusterSpec{PolicyId: "spark-conf", SparkConf: map[string]string{"spark.speculation": "true"}},
-			want:          `{"policy_id":"spark-conf","spark_conf":{"spark.speculation":"true","spark.sql.shuffle.partitions":"7"},"spark_version":"policy-version"}`,
-			wantForceSend: []string{"SparkVersion"},
-		},
-		{
-			name:          "a path that names no key of a cluster spec leaves the spec alone",
-			policyID:      "unsettable",
-			spec:          compute.ClusterSpec{PolicyId: "unsettable"},
-			want:          `{"policy_id":"unsettable","spark_version":"policy-version"}`,
-			wantForceSend: []string{"SparkVersion"},
-		},
-		{
 			name:     "a value contradicting a fixed element is rejected",
 			policyID: "p1",
 			spec:     compute.ClusterSpec{PolicyId: "p1", SparkVersion: "user-version"},
@@ -113,6 +87,18 @@ func TestApplyClusterPolicy(t *testing.T) {
 			policyID: "p1",
 			spec:     compute.ClusterSpec{PolicyId: "p1", CustomTags: map[string]string{"Fixed": "mine"}},
 			wantErr:  `Validation failed for custom_tags, Fixed must be f (is "mine")`,
+		},
+		{
+			name:     "a fixed map entry whose key holds dots fills the entry as a string",
+			policyID: "dotted",
+			spec:     compute.ClusterSpec{PolicyId: "dotted"},
+			want:     `{"policy_id":"dotted","spark_conf":{"spark.sql.shuffle.partitions":"200"}}`,
+		},
+		{
+			name:     "a map entry whose key holds dots contradicting a fixed element is rejected",
+			policyID: "dotted",
+			spec:     compute.ClusterSpec{PolicyId: "dotted", SparkConf: map[string]string{"spark.sql.shuffle.partitions": "8"}},
+			wantErr:  `Validation failed for spark_conf, spark.sql.shuffle.partitions must be 200 (is "8")`,
 		},
 		{
 			name:     "fixed autoscale fills a spec that sets neither num_workers nor autoscale",
@@ -181,14 +167,6 @@ func TestFixedValueMismatches(t *testing.T) {
 			doc:        map[string]any{"spark_version": "15.4.x-scala2.12"},
 			want: map[string]string{
 				"spark_version": `Validation failed for spark_version must be 16.4.x-scala2.12 (is "15.4.x-scala2.12")`,
-			},
-		},
-		{
-			name:       "a Spark conf whose key holds dots",
-			definition: `{"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": "7"}}`,
-			doc:        map[string]any{"spark_conf": map[string]any{"spark.sql.shuffle.partitions": "200"}},
-			want: map[string]string{
-				"spark_conf.spark.sql.shuffle.partitions": `Validation failed for spark_conf, spark.sql.shuffle.partitions must be 7 (is "200")`,
 			},
 		},
 		{

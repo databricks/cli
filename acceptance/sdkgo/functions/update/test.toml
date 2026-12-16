@@ -1,0 +1,3 @@
+[[Server]]
+Pattern = "PATCH /api/2.1/unity-catalog/functions/{name}"
+Response.Body = '{"name": "add_one", "catalog_name": "main", "schema_name": "default", "full_name": "main.default.add_one", "data_type": "INT", "full_data_type": "INT", "routine_body": "SQL", "routine_definition": "x + 1", "parameter_style": "S", "is_deterministic": true, "sql_data_access": "CONTAINS_SQL", "is_null_call": false, "security_type": "DEFINER", "specific_name": "add_one", "input_params": {"parameters": [{"name": "x", "type_name": "INT", "type_text": "int", "position": 0}]}}'
