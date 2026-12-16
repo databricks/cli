@@ -85,6 +85,10 @@ With a PIPELINE_ID: Stops the pipeline identified by the UUID using the API.`
 	startUpdateModularOverrides = append(startUpdateModularOverrides, startUpdateModularOverride)
 }
 
+// errNoStartedUpdateID is the error of --wait when the response names no update: the wait
+// would poll the update list's path, whose response holds no update.
+var errNoStartedUpdateID = errors.New("cannot wait for the update: the response to start-update has no update_id")
+
 // startUpdateWaitFlags holds the flags that addStartUpdateWaitFlags adds.
 type startUpdateWaitFlags struct {
 	wait    bool
@@ -142,6 +146,9 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 		if err != nil {
 			return err
 		}
+		if recorder.updateID == "" {
+			return errNoStartedUpdateID
+		}
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, recorder.updateID, req.PipelineId))
 		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, flags.timeout)
 	}
@@ -165,15 +172,14 @@ func startUpdateModularOverride(cmd *cobra.Command, req *pipelinesv2.StartUpdate
 		if err != nil {
 			return err
 		}
+		// response stays nil if the generated command records a response of another type.
+		if response == nil || response.UpdateId == nil || *response.UpdateId == "" {
+			return errNoStartedUpdateID
+		}
 		ctx := cmd.Context()
 		w := cmdctx.WorkspaceClient(ctx)
-		// The generated command sets the pipeline ID from its argument. A response without
-		// an update ID waits for the empty ID, as the classic command does.
-		pipelineID := *req.PipelineId
-		var updateID string
-		if response.UpdateId != nil {
-			updateID = *response.UpdateId
-		}
+		// The generated command sets the pipeline ID from its argument.
+		pipelineID, updateID := *req.PipelineId, *response.UpdateId
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, updateID, pipelineID))
 		return waitForStartedUpdate(ctx, w, pipelineID, updateID, flags.timeout)
 	}
