@@ -1,7 +1,7 @@
 # print_requests.py splits a batch into one line per update it holds, and which updates share a
 # batch depends on timing, so count the raw batch POSTs instead. Each deploy sends one batch POST
 # and then a PATCH per update. Whether both jobs share that batch depends on timing, so this count
-# does not pin batchNotServed; TestBatchEndpointNotServedSendsEachUpdateOnItsOwn in libs/dms does.
+# does not pin skipBatch; TestBatchEndpointNotServedSendsEachUpdateOnItsOwn in libs/dms does.
 # It counts only the POSTs since the last print_requests.py call, which deletes $OUT_REQUESTS
 # unless given --keep.
 batch_posts() {
