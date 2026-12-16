@@ -1,0 +1,1 @@
+* Exit with a code that says what kind of failure it was: 2 for usage or configuration errors, 3 for file system errors, 4 for authentication, 5 for a rejected request and 6 for a failure a retry may fix; see `docs/output.md`. ([#9027](https://github.com/databricks/cli/pull/9027))
