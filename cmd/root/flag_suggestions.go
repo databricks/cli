@@ -46,6 +46,12 @@ func levenshteinDistance(a, b string) int {
 	return prev[len(b)]
 }
 
+// SuggestFlagFromError returns err with the "Did you mean" hint that root's flag errors
+// carry, if a flag is close to the unknown one. Otherwise it returns err.
+func SuggestFlagFromError(cmd *cobra.Command, err error) error {
+	return suggestFlagFromError(cmd, err)
+}
+
 // suggestFlagFromError inspects the error from Cobra for unknown-flag errors.
 // If a close match is found among the command's flags, it returns an enhanced error
 // with a "Did you mean" suggestion appended. Otherwise it returns the original error.

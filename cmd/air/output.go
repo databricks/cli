@@ -22,3 +22,7 @@ func renderEnvelope(ctx context.Context, data any) error {
 func renderError(ctx context.Context, cmd *cobra.Command, code, kind string, retryable bool, err error) error {
 	return airio.RenderError(ctx, cmd, code, kind, retryable, err)
 }
+
+func renderErrorJSON(ctx context.Context, code, kind string, retryable bool, err error) error {
+	return airio.RenderErrorJSON(ctx, code, kind, retryable, err)
+}

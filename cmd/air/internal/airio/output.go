@@ -66,6 +66,12 @@ func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, ret
 	if root.OutputType(cmd) != flags.OutputJSON {
 		return err
 	}
+	return RenderErrorJSON(ctx, code, kind, retryable, err)
+}
+
+// RenderErrorJSON prints err as a JSON error envelope and returns root.ErrAlreadyPrinted,
+// for a caller that has already decided the output is JSON. ctx must carry the command's IO.
+func RenderErrorJSON(ctx context.Context, code, kind string, retryable bool, err error) error {
 	if rerr := cmdio.Render(ctx, ErrorEnvelope{
 		V:  EnvelopeVersion,
 		TS: time.Now().UTC().Format(time.RFC3339),
