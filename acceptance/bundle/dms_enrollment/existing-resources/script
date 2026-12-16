@@ -35,12 +35,14 @@ trace $CLI bundle plan
 
 rm -f "$OUT_REQUESTS"
 
-title "A deploy whose history read fails keeps the deployment_id"
+title "A deploy whose history read fails keeps the deployment_id, and a job it adds gets the shared one"
 fault.py "GET /api/2.0/bundle/deployments/**" 500 0 1000 > /dev/null
 update_file.py databricks.yml 'description: changed' 'description: changed again'
+update_file.py databricks.yml '#ADD_JOB#' ''
 trace $CLI bundle deploy
 fault.py "GET /api/2.0/bundle/deployments/**" 500 0 0 > /dev/null
-print_requests.py //api/2.2/jobs/reset | jq '.body.new_settings.deployment.deployment_id'
+print_requests.py --keep //api/2.2/jobs/reset | jq '.body.new_settings.deployment.deployment_id'
+print_requests.py //api/2.2/jobs/create | jq '.body.deployment.deployment_id'
 trace $CLI bundle plan
 
 title "A deploy whose enrollment check fails records nothing but keeps the deployment_id"

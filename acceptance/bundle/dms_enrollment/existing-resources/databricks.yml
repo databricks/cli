@@ -6,6 +6,8 @@ resources:
     foo:
       name: job
       #ADD_DESC#description: changed
+    #ADD_JOB#added:
+      #ADD_JOB#name: added-job
   pipelines:
     bar:
       name: pipeline
