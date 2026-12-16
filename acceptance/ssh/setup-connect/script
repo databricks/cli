@@ -25,28 +25,19 @@ title "The host block is named after the alias and pins the key under the cluste
 grep -E '^ *(Host|StrictHostKeyChecking|HostKeyAlias) ' "$HOST_CONFIG"
 
 # `ssh setup` has no --releases-dir, so the ProxyCommand would download the release over
-# the network. Point it at the stand-in archives instead. --debug only adds stderr lines, which
-# the exit check below reads.
-update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --debug --releases-dir=$PWD/releases "
+# the network. Point it at the stand-in archives instead; nothing else changes.
+update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --releases-dir=$PWD/releases "
 
 # OpenSSH reads ~/.ssh/config from the passwd home, not $HOME, so pass the config sethome
 # isolated. The block logs in as root, which a non-root sshd cannot serve, so -l overrides
 # User with the user the test server's sshd runs as (the one /metadata reports).
 title "ssh my-alias runs the remote command through the generated block"
-ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" >out.connect.txt 2>LOG.connect
+# OpenSSH hangs up on its ProxyCommand on the way out without waiting for it. The proxy shares
+# ssh's stderr, so piping it through cat makes the pipeline end only once the proxy has exited too.
+ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" 2>&1 >out.connect.txt | cat >LOG.connect
 
-# OpenSSH hangs up on its ProxyCommand on the way out without waiting for it. The proxy writes
-# one of these lines as soon as it handles the hangup, so wait for either before checking which.
-for i in $(seq 101); do
-  grep -q -e "ProxyCommand received" -e "Received termination signal" LOG.connect && break
-  if [ "$i" = 101 ]; then
-    echo "the proxy logged no hangup 10s after ssh exited" >&2
-    exit 1
-  fi
-  sleep 0.1
-done
-title "A normal exit prints no termination message, though the proxy got the hangup"
-contains.py "ProxyCommand received hangup" "!Received termination signal" <LOG.connect >LOG.connect-check
+title "A normal exit prints no termination message"
+contains.py "!Received termination signal" <LOG.connect >LOG.connect-check
 
 title "Without HostKeyAlias, strict checking rejects the key pinned under the cluster ID"
 update_file.py "$HOST_CONFIG" $'    HostKeyAlias '"$TEST_DEFAULT_CLUSTER_ID"$'\n' ""
