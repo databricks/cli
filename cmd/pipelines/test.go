@@ -417,6 +417,19 @@ func resolveTestTargetInBundle(cmd *cobra.Command, args []string, resume bool) (
 	}, nil
 }
 
+// WorkspaceFlags returns the --target and --profile flags that cmd was run with, quoted for a
+// shell, so that a command printed for the user reaches the same workspace.
+func WorkspaceFlags(cmd *cobra.Command) []string {
+	var parts []string
+	if target := cmd.Flag("target").Value.String(); target != "" {
+		parts = append(parts, "--target", shellquote.BashArg(target))
+	}
+	if profile := cmd.Flag("profile").Value.String(); profile != "" {
+		parts = append(parts, "--profile", shellquote.BashArg(profile))
+	}
+	return parts
+}
+
 // resumeCommand returns the command that reads the result of the update later. It keeps the
 // options that select the pipeline and its workspace, quoted so that it can be pasted into a shell.
 func (t testTarget) resumeCommand(cmd *cobra.Command, updateID string) string {
@@ -426,12 +439,7 @@ func (t testTarget) resumeCommand(cmd *cobra.Command, updateID string) string {
 	} else {
 		parts = append(parts, "--pipeline-id", shellquote.BashArg(t.pipelineID))
 	}
-	if target := cmd.Flag("target").Value.String(); target != "" {
-		parts = append(parts, "--target", shellquote.BashArg(target))
-	}
-	if profile := cmd.Flag("profile").Value.String(); profile != "" {
-		parts = append(parts, "--profile", shellquote.BashArg(profile))
-	}
+	parts = append(parts, WorkspaceFlags(cmd)...)
 	// Reading the results again replaces the partial report.
 	if flag := cmd.Flag("junit-xml"); flag != nil && flag.Value.String() != "" {
 		parts = append(parts, "--junit-xml", shellquote.BashArg(flag.Value.String()))

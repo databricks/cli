@@ -11,6 +11,7 @@ import (
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -45,7 +46,7 @@ func TestWaitForStartedUpdate_failedUpdateWhoseErrorEventsTimeOut(t *testing.T) 
 	})
 	ctx := cmdio.MockDiscard(t.Context())
 
-	err := waitForStartedUpdate(ctx, m.WorkspaceClient, "p1", "u1", 10*time.Millisecond)
+	err := waitForStartedUpdate(ctx, m.WorkspaceClient, "p1", "u1", 10*time.Millisecond, "databricks pipelines get-update p1 u1")
 
 	assert.EqualError(t, err, "update u1 failed; its error details could not be retrieved within the 10ms timeout")
 }
@@ -67,7 +68,23 @@ func TestWaitForStartedUpdate_timeoutDuringRetryBackoff(t *testing.T) {
 	require.NoError(t, err)
 	ctx := cmdio.MockDiscard(t.Context())
 
-	err = waitForStartedUpdate(ctx, w, "p1", "u1", 200*time.Millisecond)
+	err = waitForStartedUpdate(ctx, w, "p1", "u1", 200*time.Millisecond, "databricks pipelines get-update p1 u1")
 
 	assert.EqualError(t, err, "stopped waiting for update u1 after 200ms; the update was not canceled. Check its state with: databricks pipelines get-update p1 u1")
+}
+
+func TestGetUpdateCommand_keepsTheWorkspaceFlags(t *testing.T) {
+	rootCmd := &cobra.Command{Use: "databricks"}
+	rootCmd.PersistentFlags().StringP("profile", "p", "", "")
+	rootCmd.PersistentFlags().StringP("target", "t", "", "")
+	pipelinesCmd := &cobra.Command{Use: "pipelines"}
+	cmd := &cobra.Command{Use: "start-update"}
+	rootCmd.AddCommand(pipelinesCmd)
+	pipelinesCmd.AddCommand(cmd)
+	require.NoError(t, cmd.Flag("target").Value.Set("dev west"))
+	require.NoError(t, cmd.Flag("profile").Value.Set("CI West"))
+
+	got := getUpdateCommand(cmd, "p1", "u1")
+
+	assert.Equal(t, "databricks pipelines get-update p1 u1 --target 'dev west' --profile 'CI West'", got)
 }

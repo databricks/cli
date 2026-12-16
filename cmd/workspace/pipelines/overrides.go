@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle/run"
@@ -13,6 +14,7 @@ import (
 	pipelinesCli "github.com/databricks/cli/cmd/pipelines"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/spf13/cobra"
@@ -121,8 +123,15 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
 			return err
 		}
 		cmdio.Log(ctx, progress.NewPipelineUpdateUrlEvent(w.Config.Host, recorder.updateID, req.PipelineId))
-		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout)
+		return waitForStartedUpdate(ctx, w, req.PipelineId, recorder.updateID, timeout, getUpdateCommand(cmd, req.PipelineId, recorder.updateID))
 	}
+}
+
+// getUpdateCommand returns the command that reads the state of the update from the workspace
+// that cmd used, quoted so that it can be pasted into a shell.
+func getUpdateCommand(cmd *cobra.Command, pipelineID, updateID string) string {
+	parts := []string{cmd.Parent().CommandPath(), "get-update", shellquote.BashArg(pipelineID), shellquote.BashArg(updateID)}
+	return strings.Join(append(parts, pipelinesCli.WorkspaceFlags(cmd)...), " ")
 }
 
 // startUpdateRecorder records the ID of the update that the generated command starts,
@@ -140,8 +149,9 @@ func (r *startUpdateRecorder) StartUpdate(ctx context.Context, req pipelines.Sta
 	return res, err
 }
 
-// waitForStartedUpdate waits for the update to end, or until the timeout passes.
-func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration) error {
+// waitForStartedUpdate waits for the update to end, or until the timeout passes. On a timeout,
+// it tells the user to run checkCommand.
+func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipelineID, updateID string, timeout time.Duration, checkCommand string) error {
 	ctx, stop := pipelinesCli.WithWaitTimeout(ctx, timeout)
 	state, err := run.WaitForPipelineUpdate(ctx, w, pipelineID, updateID)
 	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
@@ -155,7 +165,7 @@ func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pi
 	if state == pipelines.UpdateInfoStateFailed {
 		return fmt.Errorf("update %s failed; its error details could not be retrieved within the %s timeout", updateID, timeout)
 	}
-	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. Check its state with: databricks pipelines get-update %s %s", updateID, timeout, pipelineID, updateID)
+	return fmt.Errorf("stopped waiting for update %s after %s; the update was not canceled. Check its state with: %s", updateID, timeout, checkCommand)
 }
 
 var uuidRegex = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
