@@ -13,6 +13,7 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 )
@@ -100,7 +101,7 @@ func (v *validateArtifactPath) Apply(ctx context.Context, b *bundle.Bundle) diag
 	_, err = w.Volumes.ReadByName(ctx, volumeFullName)
 
 	if errors.Is(err, apierr.ErrPermissionDenied) {
-		return wrapErrorMsg(fmt.Sprintf("cannot access volume %s: %s", volumeFullName, err))
+		return withErrorExitCode(wrapErrorMsg(fmt.Sprintf("cannot access volume %s: %s", volumeFullName, err)), err)
 	}
 	if errors.Is(err, apierr.ErrNotFound) {
 		path, locations, ok := findVolumeInBundle(b.Config, catalogName, schemaName, volumeName)
@@ -123,7 +124,16 @@ the artifact_path.`,
 
 	}
 	if err != nil {
-		return wrapErrorMsg(fmt.Sprintf("cannot read volume %s: %s", volumeFullName, err))
+		return withErrorExitCode(wrapErrorMsg(fmt.Sprintf("cannot read volume %s: %s", volumeFullName, err)), err)
 	}
 	return nil
+}
+
+// withErrorExitCode gives diags the exit status of err: they point at artifact_path, which would otherwise make them
+// a configuration that does not validate, while a failed request is the service's answer.
+func withErrorExitCode(diags diag.Diagnostics, err error) diag.Diagnostics {
+	for i := range diags {
+		diags[i].ExitCode = exitcode.FromError(err)
+	}
+	return diags
 }

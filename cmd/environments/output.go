@@ -2,6 +2,7 @@ package environments
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -37,7 +38,8 @@ func renderResult(ctx context.Context, cmd *cobra.Command, res *libslocalenv.Res
 		// need a non-zero exit, but returning pipelineErr would make the root print
 		// "Error: ..." to stderr. ErrAlreadyPrinted exits non-zero without that.
 		if pipelineErr != nil {
-			return root.ErrAlreadyPrinted
+			// The cause stays in the chain, so the exit status is the one text mode exits with.
+			return errors.Join(root.ErrAlreadyPrinted, pipelineErr)
 		}
 		return nil
 	}

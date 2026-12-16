@@ -2,6 +2,7 @@ package airio
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
@@ -58,7 +59,7 @@ type ErrorEnvelope struct {
 	Error JSONError `json:"error"`
 }
 
-// RenderError prints err as a JSON error envelope when output is JSON, returning
+// RenderError prints err as a JSON error envelope when output is JSON, returning err joined with
 // root.ErrAlreadyPrinted so the command exits non-zero without Cobra reprinting
 // it; in text mode it returns err unchanged. code/kind/retryable match the
 // Python CLI's call site.
@@ -78,5 +79,6 @@ func RenderError(ctx context.Context, cmd *cobra.Command, code, kind string, ret
 	}); rerr != nil {
 		return rerr
 	}
-	return root.ErrAlreadyPrinted
+	// The cause stays in the chain, so the exit status is the one text mode exits with.
+	return errors.Join(root.ErrAlreadyPrinted, err)
 }

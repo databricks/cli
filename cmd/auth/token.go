@@ -90,7 +90,8 @@ and secret is not supported.`,
 					if outputErr := writeTokenErrorOutput(cmd.OutOrStdout(), err); outputErr != nil {
 						return outputErr
 					}
-					return root.ErrAlreadyPrinted
+					// The cause stays in the chain, so the exit status is the one text mode exits with.
+					return errors.Join(root.ErrAlreadyPrinted, err)
 				}
 			}
 			return err

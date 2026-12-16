@@ -15,6 +15,7 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 )
 
@@ -78,6 +79,10 @@ func FromError(err error) int {
 	if apiErr, ok := errors.AsType[*sdkgoapierr.APIError](err); ok {
 		return fromStatus(apiErr.HTTPStatusCode())
 	}
+	// An HTTP answer that is not a Databricks API error, such as one from the OAuth token endpoint.
+	if httpErr, ok := errors.AsType[*httpclient.HttpError](err); ok && httpErr.Response != nil {
+		return fromStatus(httpErr.StatusCode)
+	}
 
 	if errors.Is(err, config.ErrCannotConfigureDefault) {
 		return Auth
@@ -86,8 +91,10 @@ func FromError(err error) int {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return Transient
 	}
-	// url.Parse reports a malformed URL as a *url.Error too, which no retry fixes.
-	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Op != "parse" {
+	// Only a request that timed out: a *url.Error also reports a URL that does
+	// not parse and a failed TLS handshake, which no retry fixes. A network
+	// error inside it matches below.
+	if urlErr, ok := errors.AsType[*url.Error](err); ok && urlErr.Timeout() {
 		return Transient
 	}
 	// The concrete types, not the net.Error interface: syscall.Errno implements

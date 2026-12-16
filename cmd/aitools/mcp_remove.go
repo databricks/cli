@@ -143,7 +143,8 @@ func writeRemoveJSON(cmd *cobra.Command, out *removeOutput, runErr error) error 
 		return errors.Join(runErr, err)
 	}
 	if runErr != nil {
-		return root.ErrAlreadyPrinted
+		// The cause stays in the chain, so the exit status is the one text mode exits with.
+		return errors.Join(root.ErrAlreadyPrinted, runErr)
 	}
 	return nil
 }

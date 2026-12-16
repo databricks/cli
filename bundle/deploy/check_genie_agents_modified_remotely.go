@@ -10,6 +10,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/agent"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
@@ -86,6 +87,8 @@ func (l *checkGenieAgentsModifiedRemotely) Apply(ctx context.Context, b *bundle.
 				Detail:    err.Error(),
 				Paths:     []*structpath.PathNode{path},
 				Locations: []diag.Location{loc},
+				// The request failed; the location doesn't make it a configuration error.
+				ExitCode: exitcode.FromError(err),
 			})
 			continue
 		}

@@ -3,6 +3,10 @@ code() {
     printf 'Exit code: %s\n' "$MUSTERR_EXIT_CODE"
 }
 
+title "2: unknown command"
+trace musterr $CLI unknown > /dev/null 2>&1
+code
+
 title "2: unknown subcommand"
 trace musterr $CLI secrets unknown > /dev/null 2>&1
 code
@@ -11,9 +15,19 @@ title "2: unknown flag"
 trace musterr $CLI current-user me --bogus > /dev/null 2>&1
 code
 
+title "2: missing required flag"
+trace musterr $CLI bundle generate job > /dev/null 2>&1
+code
+
 title "3: a file the command reads is missing"
 trace musterr $CLI jobs create --json @no-such-file.json
 code
+
+title "4: no cached login for a databricks-cli profile"
+mkdir -p home
+trace musterr env HOME="$PWD/home" DATABRICKS_CONFIG_FILE=/dev/null DATABRICKS_TOKEN= DATABRICKS_AUTH_TYPE=databricks-cli $CLI current-user me > /dev/null 2>&1
+code
+rm -rf home
 
 title "4: the service rejects the credentials"
 fault.py "GET /api/2.0/preview/scim/v2/Me" 403 0 1

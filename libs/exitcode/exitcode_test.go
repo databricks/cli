@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -13,9 +14,16 @@ import (
 
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 )
+
+// timeoutErr is a transport error that reports a timeout, as net/http's are.
+type timeoutErr struct{}
+
+func (timeoutErr) Error() string { return "timeout awaiting response headers" }
+func (timeoutErr) Timeout() bool { return true }
 
 func apiError(status int) error {
 	return fmt.Errorf("calling the service: %w", &apierr.APIError{StatusCode: status, ErrorCode: "X", Message: "m"})
@@ -55,7 +63,11 @@ func TestFromError(t *testing.T) {
 		{"500", apiError(500), Transient},
 		{"503", apiError(503), Transient},
 		{"deadline", fmt.Errorf("w: %w", context.DeadlineExceeded), Transient},
-		{"url error", &url.Error{Op: "Get", URL: "https://x.test", Err: errors.New("connection refused")}, Transient},
+		{"connection refused", &url.Error{Op: "Get", URL: "https://x.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, Transient},
+		{"request timeout", &url.Error{Op: "Get", URL: "https://x.test", Err: timeoutErr{}}, Transient},
+		{"tls handshake", &url.Error{Op: "Get", URL: "https://x.test", Err: errors.New("tls: first record does not look like a TLS handshake")}, Failure},
+		{"http 400 not an api error", &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusBadRequest}}, Rejected},
+		{"http 503 not an api error", &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusServiceUnavailable}}, Transient},
 		{"dns error", &net.DNSError{Err: "no such host", Name: "x.test"}, Transient},
 
 		{"newer sdk 403", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED"}`)}), Auth},
