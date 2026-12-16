@@ -141,7 +141,8 @@ func TestRunIngestResult(t *testing.T) {
 			original := ingestUnary
 			t.Cleanup(func() { ingestUnary = original })
 			called := false
-			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage) error {
+			ingestUnary = func(ctx context.Context, gotEndpoint, host string, tokens *zb.TokenSource, rows []json.RawMessage, insecureSkipVerify bool) error {
+				assert.False(t, insecureSkipVerify)
 				called = true
 				assert.Equal(t, endpoint, gotEndpoint)
 				assert.Equal(t, srv.URL, host)
