@@ -335,7 +335,7 @@ func TestGetCurrentUserRetriesAConnectionLostReadingTheBody(t *testing.T) {
 	shortBudget(t)
 	m := mocks.NewMockWorkspaceClient(t)
 	api := m.GetMockCurrentUserAPI()
-	api.EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(20*time.Millisecond, fmt.Errorf("response body: %w", errors.New("http2: client connection lost")))).Once()
+	api.EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(500*time.Millisecond, fmt.Errorf("response body: %w", errors.New("http2: client connection lost")))).Once()
 	api.EXPECT().Me(mock.Anything, mock.Anything).Return(&iam.User{UserName: "test-user"}, nil).Once()
 
 	user, err := GetCurrentUser(meContext(t), m.WorkspaceClient)
@@ -349,7 +349,7 @@ func TestGetCurrentUserRetriesALostConnectionAfterAnEOF(t *testing.T) {
 	m := mocks.NewMockWorkspaceClient(t)
 	api := m.GetMockCurrentUserAPI()
 	api.EXPECT().Me(mock.Anything, mock.Anything).Return(nil, &url.Error{Op: "Get", URL: "https://example.test/api/2.0/preview/scim/v2/Me", Err: io.EOF}).Once()
-	api.EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(20*time.Millisecond, errConnectionLost)).Once()
+	api.EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(500*time.Millisecond, errConnectionLost)).Once()
 	api.EXPECT().Me(mock.Anything, mock.Anything).Return(&iam.User{UserName: "test-user"}, nil).Once()
 
 	user, err := GetCurrentUser(meContext(t), m.WorkspaceClient)
