@@ -25,6 +25,11 @@ const dedicatedRegisterConfig = `model_source: /Volumes/main/models/weights/qwen
 uc_model: main.models.qwen
 `
 
+// loggedModelRegisterConfig is a logged model, served as it was logged.
+const loggedModelRegisterConfig = `model_source: models:/m-0123456789abcdef0123456789abcdef
+uc_model: main.models.fraud
+`
+
 func loadRegisterConfigText(t *testing.T, text string, overrides ...string) (*registerConfig, error) {
 	t.Helper()
 	return loadRegisterConfig(t.Context(), registerOptions{file: writeConfigFile(t, "register.yaml", text), overrides: overrides})
@@ -38,6 +43,26 @@ func TestLoadRegisterConfigVariant(t *testing.T) {
 	cfg, err = loadRegisterConfigText(t, dedicatedRegisterConfig)
 	require.NoError(t, err)
 	assert.Equal(t, variantDedicated, cfg.variant())
+
+	cfg, err = loadRegisterConfigText(t, loggedModelRegisterConfig)
+	require.NoError(t, err)
+	assert.Equal(t, variantLoggedModel, cfg.variant())
+}
+
+func TestLoadRegisterConfigLoggedModel(t *testing.T) {
+	cfg, err := loadRegisterConfigText(t, loggedModelRegisterConfig)
+	require.NoError(t, err)
+	assert.Equal(t, registerModelPackageRequest{
+		ModelSource:    "models:/m-0123456789abcdef0123456789abcdef",
+		UCModel:        "main.models.fraud",
+		IdempotencyKey: "key-1",
+	}, cfg.registrationRequest("key-1"))
+}
+
+func TestLoadRegisterConfigLoggedModelFromFlags(t *testing.T) {
+	cfg, err := loadRegisterConfig(t.Context(), registerOptions{modelSource: "models:/m-0a1b", ucModel: "a.b.c"})
+	require.NoError(t, err)
+	assert.Equal(t, variantLoggedModel, cfg.variant())
 }
 
 func TestLoadRegisterConfigCommand(t *testing.T) {
@@ -114,8 +139,11 @@ func TestLoadRegisterConfigFlagsOverrideTheFile(t *testing.T) {
 }
 
 func TestLoadRegisterConfigRefusesAnEmptyEngine(t *testing.T) {
+	const want = "engine is empty: set engine.command and engine.environment, or remove engine: a checkpoint is then served with dedicated inference, and a logged model is served as it was logged"
 	_, err := loadRegisterConfigText(t, dedicatedRegisterConfig+"engine:\n  # command: python serve.py\n")
-	assert.ErrorContains(t, err, "engine is empty: set engine.command and engine.environment, or remove engine to register the checkpoint for dedicated inference")
+	assert.ErrorContains(t, err, want)
+	_, err = loadRegisterConfigText(t, loggedModelRegisterConfig+"engine:\n  # command: python serve.py\n")
+	assert.ErrorContains(t, err, want)
 }
 
 func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
@@ -150,9 +178,9 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			wantErr: `--uc-model must be a Unity Catalog model name as <catalog>.<schema>.<model>, got "qwen"`,
 		},
 		{
-			name:    "a logged model",
-			opts:    registerOptions{modelSource: "models:/m-1", ucModel: "a.b.c"},
-			wantErr: "model_source can't be a logged model yet",
+			name:    "a registered model version",
+			opts:    registerOptions{modelSource: "models:/fraud/1", ucModel: "a.b.c"},
+			wantErr: `--model-source must name a logged model by its ID, as models:/m-<id>, got "models:/fraud/1"`,
 		},
 	}
 	for _, tt := range tests {
@@ -253,9 +281,14 @@ func TestRegisterConfigValidation(t *testing.T) {
 			wantErr: `model_source must be a Unity Catalog volume directory as /Volumes/<catalog>/<schema>/<volume>/<path>, of at most 1024 characters, got ""`,
 		},
 		{
-			name:    "a logged model",
+			name:    "a logged model with an engine",
 			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "models:/m-0123456789abcdef0123456789abcdef"),
-			wantErr: `model_source can't be a logged model yet, got "models:/m-0123456789abcdef0123456789abcdef": register it with MLflow's register_model, then serve the version with databricks air serve`,
+			wantErr: "a logged model is served as it was logged, with its own environment: remove engine",
+		},
+		{
+			name:    "a logged model with an uppercase ID",
+			edit:    replaceFirst("/Volumes/main/models/weights/qwen3_8b", "models:/m-0123456789ABCDEF"),
+			wantErr: `model_source must name a logged model by its ID, as models:/m-<id>, got "models:/m-0123456789ABCDEF"`,
 		},
 		{
 			name:    "path outside volumes",
@@ -376,6 +409,48 @@ func TestLoadRegisterConfigOverride(t *testing.T) {
 	assert.ErrorContains(t, err, `"workers" is not a known field`)
 }
 
+// A command is full of YAML syntax, which would cut it short or refuse it.
+func TestLoadRegisterConfigOverrideKeepsACommandAsWritten(t *testing.T) {
+	tests := []struct {
+		name     string
+		override string
+		want     string
+	}{
+		{"a hash after a space", "engine.command=python serve.py --port 8080 # keep this", "python serve.py --port 8080 # keep this"},
+		{"a colon before a space", "engine.command=python serve.py --label a: b", "python serve.py --label a: b"},
+		{"a leading hash", "engine.command=#!/bin/sh -c serve", "#!/bin/sh -c serve"},
+		{"a leading dash", "engine.command=- python serve.py", "- python serve.py"},
+		{"a leading bang", "engine.command=!python serve.py", "!python serve.py"},
+		{"a quoted word, then more", `engine.command="python serve.py" --port 8080`, `"python serve.py" --port 8080`},
+		{"an unclosed quote", `engine.command=echo "a`, `echo "a`},
+		{"a second YAML document", "engine.command=python a.py\n---\npython b.py", "python a.py\n---\npython b.py"},
+		// Where YAML reads the same text, its reading is kept, as it was before.
+		{"a line break folds into a space", "engine.command=python serve.py\n--port 8080", "python serve.py --port 8080"},
+		{"surrounding spaces are dropped", "engine.command=  python serve.py  ", "python serve.py"},
+		{"a quoted value loses its quotes", `engine.command="python serve.py # quoted"`, "python serve.py # quoted"},
+		{"a block scalar keeps its lines", "engine.command=|-\n  python a.py\n  python b.py", "python a.py\npython b.py"},
+		{"a plain value", "engine.command=python serve.py", "python serve.py"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadRegisterConfigText(t, commandRegisterConfig, tt.override)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, cfg.registrationRequest("k").Engine.Command)
+		})
+	}
+
+	// An empty value or a null still unsets the field, as for every other field.
+	for _, empty := range []string{"engine.command=", "engine.command=null", "engine.command=~"} {
+		_, err := loadRegisterConfigText(t, commandRegisterConfig, empty)
+		assert.ErrorContains(t, err, "command", empty)
+	}
+
+	// A field that isn't a command is still read as YAML, so a comment is dropped.
+	cfg, err := loadRegisterConfigText(t, commandRegisterConfig, "uc_model=main.models.other # the copy")
+	require.NoError(t, err)
+	assert.Equal(t, "main.models.other", cfg.UCModel)
+}
+
 func TestLoadRegisterConfigRejectsEmptyFile(t *testing.T) {
 	_, err := loadRegisterConfigText(t, "")
 	assert.ErrorContains(t, err, "is empty")
@@ -398,7 +473,7 @@ func TestRegisterSchemaHelp(t *testing.T) {
 
 // The examples in the schema help must load, so the help can't drift from the YAML.
 func TestRegisterSchemaHelpExamplesLoad(t *testing.T) {
-	for _, example := range helpExamples(t, registerSchema(), 2) {
+	for _, example := range helpExamples(t, registerSchema(), 3) {
 		_, err := loadRegisterConfigText(t, example)
 		assert.NoError(t, err, example)
 	}
