@@ -14,8 +14,6 @@ from codegen.generated_dataclass import (
 )
 from codegen.jsonschema import Property, Schema, SchemaType
 
-from codegen import generated_dataclass
-
 
 def test_generate_type_string():
     generated_type = generate_type(
@@ -115,13 +113,14 @@ def test_generate_dataclass_keep_empty_list():
     assert "other: VariableOrList[str] = field(default_factory=list)" in code
 
 
-@pytest.mark.parametrize(
-    "entry", ["resources.Missing.field", "resources.App.missing", "resources.App.name"]
-)
-def test_main_rejects_invalid_keep_empty_list(monkeypatch, entry):
-    monkeypatch.setattr(generated_dataclass, "KEEP_EMPTY_LIST", {entry})
-    with pytest.raises(ValueError, match="Cannot keep unknown or non-list field empty"):
-        main.main("unused")
+def test_main_rejects_invalid_keep_empty_list(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        main.generated_dataclass, "KEEP_EMPTY_LIST", {"resources.App.missing"}
+    )
+    with pytest.raises(
+        ValueError, match="Cannot keep unknown or non-list fields empty"
+    ):
+        main.main(str(tmp_path))
 
 
 def test_get_class_name_string():

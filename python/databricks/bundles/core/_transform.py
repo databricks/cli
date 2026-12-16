@@ -219,7 +219,7 @@ def _transform(cls: Type[_T], value: Any) -> _T:
 
         return cls(**kwargs)  # type:ignore
     elif origin is list:
-        if value is None:
+        if value is None or (isinstance(value, UnsetList) and not value):
             return UnsetList()  # type:ignore
         [arg] = get_args(cls)
 

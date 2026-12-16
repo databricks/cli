@@ -43,10 +43,12 @@ def _transform_to_json_object(value: Any) -> dict[str, Any]:
 
     out = {}
 
-    for field in sorted(fields(value), key=lambda field: field.name):
+    for field in sorted(fields(value), key=lambda f: f.name):
         python_value = getattr(value, field.name)
         json_value = _transform_to_json_value(python_value)
 
+        # Omit None, [], and {}, except KEEP_WHEN_EMPTY objects and explicit lists on
+        # UnsetList fields; defaults remain omitted even after in-place edits.
         if (
             json_value not in [None, [], {}]
             or getattr(python_value, "_keep_when_empty", False)

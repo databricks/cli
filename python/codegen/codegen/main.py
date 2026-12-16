@@ -27,12 +27,13 @@ def main(output: str):
         raise ValueError(f"Cannot mark unknown schemas as open enums: {missing}")
     if missing := generated_dataclass.KEEP_WHEN_EMPTY - schemas.keys():
         raise ValueError(f"Cannot mark unknown schemas as kept when empty: {missing}")
-    for entry in generated_dataclass.KEEP_EMPTY_LIST:
-        schema_name, field_name = entry.rsplit(".", 1)
-        schema = schemas.get(schema_name)
-        prop = schema.properties.get(field_name) if schema else None
-        if prop is None or not prop.ref.startswith("#/$defs/slice/"):
-            raise ValueError(f"Cannot keep unknown or non-list field empty: {entry}")
+    if missing := generated_dataclass.KEEP_EMPTY_LIST - {
+        f"{schema_name}.{field_name}"
+        for schema_name, schema in schemas.items()
+        for field_name, prop in schema.properties.items()
+        if prop.ref.startswith("#/$defs/slice/")
+    }:
+        raise ValueError(f"Cannot keep unknown or non-list fields empty: {missing}")
 
     schemas = openapi_patch.add_extra_required_fields(schemas)
     schemas = openapi_patch.remove_unsupported_fields(schemas)
