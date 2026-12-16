@@ -52,6 +52,20 @@ func WithFilesSyncOptions(ctx context.Context, opts sync.SyncOptions, ignore str
 	return context.WithValue(ctx, filesSyncOptionsType{}, filesSyncOptions{opts: opts, ignore: ignore})
 }
 
+type filesChangedType struct{}
+
+type givenFilesChanged struct {
+	remotePath string
+	changed    bool
+}
+
+// WithFilesChanged tells [ResourceFiles] whether the deploy's sync changes files at remotePath,
+// for a caller that read the local sync snapshot before its own sync updated it. DoRead for that
+// path then uses changed instead of reading the snapshot.
+func WithFilesChanged(ctx context.Context, remotePath string, changed bool) context.Context {
+	return context.WithValue(ctx, filesChangedType{}, givenFilesChanged{remotePath: remotePath, changed: changed})
+}
+
 func (*ResourceFiles) New(_ *databricks.WorkspaceClient) *ResourceFiles {
 	return &ResourceFiles{}
 }
@@ -70,10 +84,14 @@ func (*ResourceFiles) RemapState(remote *FilesRemote) *FilesState {
 	}
 }
 
-// DoRead reads no workspace object: it reports whether the local sync snapshot shows files the
-// deploy's sync would upload or delete.
+// DoRead reads no workspace object: it reports whether the deploy's sync would upload or delete
+// files, from WithFilesChanged when attached for id, otherwise from the local sync snapshot.
 func (*ResourceFiles) DoRead(ctx context.Context, id string) (*FilesRemote, error) {
 	remote := &FilesRemote{RemotePath: id, FilesChanged: false}
+	if given, ok := ctx.Value(filesChangedType{}).(givenFilesChanged); ok && given.remotePath == id {
+		remote.FilesChanged = given.changed
+		return remote, nil
+	}
 	attached, ok := ctx.Value(filesSyncOptionsType{}).(filesSyncOptions)
 	if !ok || attached.opts.RemotePath != id {
 		return remote, nil
