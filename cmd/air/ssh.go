@@ -797,7 +797,8 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 	// nothing about whether the run started. message is AIR's last status message.
 	var status, message string
 	pendingPolls := 0
-	// The task run the message was read from; a retry's new task run has its own.
+	// The task run the message was read from. An `air ssh` run never retries, but a preempted
+	// attempt is requeued as a new task run, which has its own.
 	var taskRunID int64
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
@@ -817,7 +818,7 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 			status, message, pendingPolls = "", "", 0
 			return "", nil
 		}
-		// A retry's wait belongs to a new task run: read its status at once.
+		// A requeued attempt's wait belongs to its new task run: read its status at once.
 		if latest := latestTaskRunID(run.Tasks); latest != taskRunID {
 			taskRunID, message, pendingPolls = latest, "", 0
 		}

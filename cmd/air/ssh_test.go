@@ -635,18 +635,22 @@ func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
 	assert.Equal(t, []string{waitingForComputeStatus, "", waitingForWorkloadStatus}, got)
 }
 
-func TestRunAliveCheckReadsARetrysStatusAtOnce(t *testing.T) {
-	// The retry's task run appears while the run stays pending, with no running poll between.
+func TestRunAliveCheckReadsARequeuedAttemptsStatusAtOnce(t *testing.T) {
+	// A preempted attempt's requeued task run appears while the run stays pending, with no
+	// running poll between.
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	polls := 0
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		polls++
-		tasks := []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateWaitingForRetry}}}
+		tasks := []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}}
 		if polls > 1 {
-			tasks = append(tasks, jobs.RunTask{RunId: 44, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}})
+			tasks = []jobs.RunTask{
+				{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateTerminated}},
+				{RunId: 44, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}},
+			}
 		}
-		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateRunning}, Tasks: tasks}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: tasks}
 	})
 	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(r testserver.Request) any {
 		message := ""
