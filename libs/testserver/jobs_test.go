@@ -432,7 +432,7 @@ func TestJobsExportRun(t *testing.T) {
 			wantStatus: 400,
 		},
 		{
-			name:       "a job's run isn't a task run",
+			name:       "a multi-task job's run isn't a task run",
 			query:      "run_id=10",
 			wantStatus: 404,
 		},

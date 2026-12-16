@@ -1,7 +1,9 @@
 create_git_jobs
 RUN_ID=$($CLI jobs run-now $JOB_ID --no-wait | jq -r .run_id)
-# The API exports the run of a notebook task, so the cases pass the run of the job's task.
+# The API exports the run of a notebook task, so the cases pass the run of the job's task,
+# but for one that passes the job's run, which a single-task job's run stands for.
 TASK_RUN_ID=$($CLI jobs get-run $RUN_ID | jq -r '.tasks[0].run_id')
+add_repl "$RUN_ID" RUN_ID
 add_repl "$TASK_RUN_ID" TASK_RUN_ID
 rm -f "$OUT_REQUESTS"
 
@@ -11,6 +13,9 @@ trace musterr $CLI jobs export-run
 
 title "export a task's run, with its ID as the argument"
 trace $CLI jobs export-run $TASK_RUN_ID
+
+title "a single-task job's run, with the job run's ID"
+trace $CLI jobs export-run $RUN_ID
 
 title "with flags"
 trace $CLI jobs export-run $TASK_RUN_ID --views-to-export ALL

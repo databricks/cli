@@ -16,6 +16,18 @@ Error: expected to have The canonical identifier for the run
   ]
 }
 
+=== a single-task job's run, with the job run's ID
+
+>>> [CLI] jobs export-run [RUN_ID]
+{
+  "views": [
+    {
+      "name": "main",
+      "type": "NOTEBOOK"
+    }
+  ]
+}
+
 === with flags
 
 >>> [CLI] jobs export-run [TASK_RUN_ID] --views-to-export ALL
@@ -74,6 +86,13 @@ Error: invalid RUN_ID: abc
   "path": "/api/2.2/jobs/runs/export",
   "q": {
     "run_id": "[TASK_RUN_ID]"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/runs/export",
+  "q": {
+    "run_id": "[RUN_ID]"
   }
 }
 {

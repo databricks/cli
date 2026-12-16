@@ -81,7 +81,7 @@ func validateJobGitSource(gitSource *jobs.GitSource) *Response {
 
 // validateJobRunAsAndTrigger mirrors the Jobs API rejecting, on create and reset, a run_as with no
 // identity and a trigger with no trigger type (pause_status alone is not one), e.g. run_as: {} or
-// trigger: {} in the bundle.
+// trigger: {} in the bundle. Update runs it too, which wasn't measured on a workspace.
 func validateJobRunAsAndTrigger(settings jobs.JobSettings) *Response {
 	message := ""
 	if runAs := settings.RunAs; runAs != nil && runAs.UserName == "" && runAs.ServicePrincipalName == "" && runAs.GroupName == "" {
@@ -1429,9 +1429,11 @@ func (s *FakeWorkspace) JobsGetRunOutput(req Request) Response {
 // JobsExportRun exports the task run of a notebook task as one NOTEBOOK view named after
 // the notebook, for views_to_export CODE, the default, and ALL. It exports no content,
 // since the fake renders no notebook HTML, and no DASHBOARD view, since it keeps no
-// notebook dashboards. A job's run is not a task run, so it is not found, and the run of
-// another kind of task is rejected, since the Jobs API exports only notebook task runs.
-// These two errors and the empty DASHBOARDS export weren't measured on a workspace.
+// notebook dashboards. The run of a single-task job exports its task's run, since the API
+// asks for the task's run ID only for a multi-task job's run. A multi-task job's run is not
+// a task run, so it is not found, and the run of another kind of task is rejected, since
+// the Jobs API exports only notebook task runs. These two errors, the export of a
+// single-task job's run and the empty DASHBOARDS export weren't measured on a workspace.
 func (s *FakeWorkspace) JobsExportRun(req Request) Response {
 	query := req.URL.Query()
 	runId := query.Get("run_id")
@@ -1445,6 +1447,9 @@ func (s *FakeWorkspace) JobsExportRun(req Request) Response {
 
 	defer s.LockUnlock()()
 
+	if jobRun, ok := s.JobRuns[runIdInt]; ok && len(jobRun.Tasks) == 1 {
+		runIdInt = jobRun.Tasks[0].RunId
+	}
 	if !s.isTaskRun(runIdInt) {
 		return Response{StatusCode: 404}
 	}
