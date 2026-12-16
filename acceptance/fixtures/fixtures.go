@@ -4,6 +4,7 @@
 package fixtures
 
 import (
+	// Imported for the fixtures they register.
 	_ "github.com/databricks/cli/acceptance/fixtures/cli"
 	_ "github.com/databricks/cli/acceptance/fixtures/fakeagent"
 	_ "github.com/databricks/cli/acceptance/fixtures/linuxreleases"
