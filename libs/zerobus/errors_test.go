@@ -38,8 +38,8 @@ func TestWithExit(t *testing.T) {
 }
 
 func TestWithHintKeepsExitCode(t *testing.T) {
-	err := WithHint(WithExit(ExitUnavailable, errors.New("unreachable")), "pass --endpoint")
-	assert.EqualError(t, err, "unreachable. pass --endpoint")
+	err := WithHint(WithExit(ExitUnavailable, errors.New("unreachable")), "set zerobus_endpoint in the profile")
+	assert.EqualError(t, err, "unreachable. set zerobus_endpoint in the profile")
 	var exit *ExitError
 	require.ErrorAs(t, err, &exit)
 	assert.Equal(t, 17, exit.Code)
