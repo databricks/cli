@@ -2,7 +2,6 @@ package config
 
 import (
 	"encoding/json"
-	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -121,8 +120,8 @@ func TestSupportedResources(t *testing.T) {
 }
 
 // All bundle resources must have a workspace URL, except those listed in noURL.
-// When a pattern key or a bundle plural name drifts, ResourceURL returns "" and
-// this test fails loudly instead of silently producing empty URLs in bundle summary.
+// Verify support in either the pure formatter or the metadata-backed resolver;
+// the mutator's URL-target test separately checks resolver wiring.
 // When adding a new resource, add a URL pattern in libs/workspaceurls or add the
 // plural name to noURL with a comment explaining why no URL exists.
 func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
@@ -139,13 +138,7 @@ func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
 		// (job + run) so it can't be expressed as a single-ID pattern here; it's
 		// built in JobRun.InitializeURL via workspaceurls.JobRunURL instead.
 		"job_runs":                     true,
-		"postgres_branches":            true,
 		"postgres_data_apis":           true,
-		"postgres_databases":           true,
-		"postgres_endpoints":           true,
-		"postgres_projects":            true,
-		"postgres_roles":               true,
-		"postgres_snapshot_schedules":  true,
 		"secret_scopes":                true,
 		"internal_immutable_snapshots": true,
 	}
@@ -158,14 +151,8 @@ func TestBundleResourcePluralNamesResolveInWorkspaceURLs(t *testing.T) {
 		require.Truef(t, ok, "%q is in the noURL list but is not a supported bundle resource; remove it from noURL", name)
 	}
 
-	base := url.URL{Scheme: "https", Host: "example.com"}
 	for name := range supported {
-		got := workspaceurls.ResourceURL(base, name, "test-id")
-		if noURL[name] {
-			assert.Emptyf(t, got, "workspaceurls.ResourceURL(%q) returned non-empty; remove %q from noURL or remove its URL pattern", name, name)
-		} else {
-			assert.NotEmptyf(t, got, "workspaceurls.ResourceURL(%q) returned empty; add a URL pattern in libs/workspaceurls or add %q to noURL", name, name)
-		}
+		assert.Equalf(t, !noURL[name], workspaceurls.SupportsResourceType(name), "workspace URL support for %q differs from the noURL list", name)
 	}
 }
 

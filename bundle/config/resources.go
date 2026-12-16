@@ -74,8 +74,8 @@ type ConfigResource interface {
 	GetName() string
 
 	// GetURL returns the resource's workspace URL and whether this resource type
-	// has one at all. A supported type that is not deployed yet returns ("", true);
-	// a type that never has a URL returns ("", false).
+	// has one at all. A supported type returns ("", true) before deployment or
+	// when URL resolution fails; a type that never has a URL returns ("", false).
 	GetURL() (string, bool)
 
 	// InitializeURL initializes the URL field of the resource.
