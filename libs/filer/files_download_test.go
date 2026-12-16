@@ -432,7 +432,7 @@ func TestFilesClientDownloadToLeavesRetriesToTheEngineOnceStorageAnswered(t *tes
 
 func TestDownloadRetrier(t *testing.T) {
 	serverError := func(status int) error {
-		return apierr.FromHTTPError(status, nil, []byte(`{"error_code":"X","message":"boom"}`))
+		return apierr.FromHTTP(apierr.HTTPInput{StatusCode: status, Body: []byte(`{"error_code":"X","message":"boom"}`)})
 	}
 	transport := &url.Error{Op: "Get", URL: "https://storage.example.com/f", Err: io.ErrUnexpectedEOF}
 	for _, tc := range []struct {
@@ -509,7 +509,7 @@ func TestDownloadRetrier(t *testing.T) {
 	}
 
 	t.Run("waits at least as long as Retry-After", func(t *testing.T) {
-		err := apierr.FromHTTPError(http.StatusServiceUnavailable, http.Header{"Retry-After": {"7"}}, []byte(`{"error_code":"X","message":"boom"}`))
+		err := apierr.FromHTTP(apierr.HTTPInput{StatusCode: http.StatusServiceUnavailable, Header: http.Header{"Retry-After": {"7"}}, Body: []byte(`{"error_code":"X","message":"boom"}`)})
 		r := &downloadRetrier{canceled: func() bool { return false }, untouched: func() bool { return true }}
 		d, ok := r.IsRetriable(err)
 		require.True(t, ok)
@@ -639,7 +639,7 @@ func TestFilesClientDownloadToDoesNotRetryHEADOn4xx(t *testing.T) {
 func TestRetryBeforeFirstByteNotOnceStorageWasReached(t *testing.T) {
 	storage := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(storage.Close)
-	throttled := apierr.FromHTTPError(http.StatusTooManyRequests, nil, []byte(`{"error_code":"X","message":"boom"}`))
+	throttled := apierr.FromHTTP(apierr.HTTPInput{StatusCode: http.StatusTooManyRequests, Body: []byte(`{"error_code":"X","message":"boom"}`)})
 	for _, tc := range []struct {
 		name         string
 		reachStorage bool
