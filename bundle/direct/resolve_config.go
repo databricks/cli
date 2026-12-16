@@ -115,8 +115,9 @@ func WithoutMissingPrincipals(perms []resources.Permission, missing map[string]s
 			return false
 		}
 		key := path[:3].String()
+		deletedID, found := missing[key]
 		entry, ok := data.State[key]
-		return ok && entry.ID == missing[key]
+		return found && ok && entry.ID == deletedID
 	})
 }
 

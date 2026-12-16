@@ -12,7 +12,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> folder_acls
 [{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"}]
-[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[OLD_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[UUID]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[OLD_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[PINNED_APP_ID]"}]
 
 === Delete two principals outside the bundle
 
@@ -30,12 +30,12 @@ Files: 0 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] service-principals-v2 get [SP3_ID_2]
-[UUID]
+[PINNED_APP_ID]
 
 >>> folder_acls
-[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[OLD_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[UUID]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[OLD_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[PINNED_APP_ID]"}]
 [{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"}]
-[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[NEW_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[UUID]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[NEW_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[PINNED_APP_ID]"}]
 
 === Redeploy without changes
 
@@ -45,4 +45,4 @@ Files: 0 uploaded, 0 deleted
 Resources: 0 created, 0 changed, 0 deleted, 3 unchanged
 
 >>> folder_acls
-[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[NEW_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[UUID]"}]
+[{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"},{"permission_level":"CAN_READ","service_principal_name":"[NEW_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[KEPT_APP_ID]"},{"permission_level":"CAN_READ","service_principal_name":"[PINNED_APP_ID]"}]

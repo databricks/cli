@@ -258,7 +258,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		ctx, b,
 		deploy.StateUpdate(),
 		deploy.StatePush(),
-		permissions.ApplyWorkspaceRootPermissionsWithFallback(&applied, &missing),
+		permissions.ApplyWorkspaceRootPermissionsWithFallback(&applied, missing),
 		trackUsedComputeMutator(),
 		deploy.ResourcePathMkdir(),
 	)

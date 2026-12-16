@@ -22,7 +22,7 @@ import (
 
 type workspaceRootPermissions struct {
 	applied *[]resources.Permission
-	missing *map[string]string
+	missing map[string]string
 }
 
 func ApplyWorkspaceRootPermissions() bundle.Mutator {
@@ -34,7 +34,7 @@ func ApplyWorkspaceRootPermissions() bundle.Mutator {
 // after deployment, and reports the principals it found missing in missing, as the resource key
 // of the folder grant and the ID of the principal that was gone, so the caller can tell a
 // principal the deployment did not touch from one it recreated.
-func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission, missing *map[string]string) bundle.Mutator {
+func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission, missing map[string]string) bundle.Mutator {
 	return &workspaceRootPermissions{applied: applied, missing: missing}
 }
 
@@ -79,7 +79,7 @@ func (m *workspaceRootPermissions) Apply(ctx context.Context, b *bundle.Bundle) 
 					// resolved from state would send it again. Report the resource key
 					// and the ID of the principal that was gone.
 					if m.missing != nil {
-						(*m.missing)[path[:3].String()] = id
+						m.missing[path[:3].String()] = id
 					}
 					continue
 				}
