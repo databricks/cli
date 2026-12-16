@@ -48,7 +48,7 @@ type retryConfig struct {
 // connectFunc is a seam for unit tests: production wires pgx.ConnectConfig,
 // tests inject failures (DNS, auth, ctx-cancel mid-connect). We deliberately
 // do not wrap *pgx.Conn behind an interface for query execution; that surface
-// is exercised by integration tests against real Lakebase endpoints.
+// is exercised on cloud by acceptance/bundle/resources/postgres_endpoints/basic.
 type connectFunc func(ctx context.Context, cfg *pgx.ConnConfig) (*pgx.Conn, error)
 
 // buildPgxConfig parses a DSN that includes the real host so pgx derives the

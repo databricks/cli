@@ -23,3 +23,10 @@ trace $CLI bundle summary
 
 # Filter requests to only show postgres operations (exclude workspace, telemetry, and operation polling)
 trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --keep --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.json
+
+# The local test server does not speak the Postgres wire protocol, so the query
+# runs only on cloud. It goes after print_requests.py to keep its API calls out of
+# out.requests.json. --max-retries covers an endpoint that is still waking up.
+if [ -n "${CLOUD_ENV:-}" ]; then
+    $CLI experimental postgres query --project "test-pg-proj-${UNIQUE_NAME}" --branch main --endpoint custom --max-retries 10 -o json "SELECT 1 AS one" | contains.py '{"one":1}' > LOG.query
+fi
