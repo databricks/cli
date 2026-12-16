@@ -53,7 +53,7 @@ func findMatches(ctx context.Context, b *bundle.Bundle, path string) ([]string, 
 		if isGlobPattern(path) {
 			return nil, fmt.Errorf("no files match pattern: %s", path)
 		} else {
-			return nil, exitcode.WithCause(fmt.Sprintf("file doesn't exist %s", path), fs.ErrNotExist)
+			return nil, exitcode.WithCause("file doesn't exist "+path, fs.ErrNotExist)
 		}
 	}
 
