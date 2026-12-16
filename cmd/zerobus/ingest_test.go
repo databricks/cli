@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/cmdctx"
+	"github.com/databricks/cli/libs/cmdio"
 	zb "github.com/databricks/cli/libs/zerobus"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -190,7 +191,7 @@ func TestRunIngestResult(t *testing.T) {
 					delete(result, "ingest_ms")
 					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10)}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in [0-9]+ ms\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 record \(10 bytes\) into main\.default\.events in [0-9]+ ms\.\n$`, out.String())
 				}
 			}
 		})
@@ -334,5 +335,19 @@ func TestOpenInput(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, string(got))
 		})
+	}
+}
+
+func TestIngestTemplateRecordCount(t *testing.T) {
+	for _, tc := range []struct {
+		count int
+		want  string
+	}{
+		{count: 1, want: "Ingested 1 record (0 bytes) into t in 0 ms.\n"},
+		{count: 2, want: "Ingested 2 records (0 bytes) into t in 0 ms.\n"},
+	} {
+		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
+		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Table: "t"}, "", ingestTemplate))
+		assert.Equal(t, tc.want, out.String())
 	}
 }

@@ -34,7 +34,7 @@ type ingestResult struct {
 	IngestMs int64  `json:"ingest_ms"`
 }
 
-const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{.Table}} in {{.IngestMs}} ms.
+const ingestTemplate = `Ingested {{.Records}} record{{if ne .Records 1}}s{{end}} ({{.Bytes}} bytes) into {{.Table}} in {{.IngestMs}} ms.
 `
 
 // ingestUnary is a variable so tests can replace the write to Zerobus.
@@ -42,7 +42,7 @@ var ingestUnary = zb.IngestUnary
 
 var ingestSpec = root.CommandSpec{
 	Use:   "ingest TABLE",
-	Short: "Load JSON records or a file into a Unity Catalog table, with no SQL warehouse",
+	Short: "Load JSON records into a Unity Catalog table, with no SQL warehouse",
 	Build: buildCommand,
 }
 
@@ -65,8 +65,8 @@ smaller runs.
 This command supports only OAuth machine-to-machine (M2M) profiles for now:
 a profile in ~/.databrickscfg with the client ID and secret of a service
 principal. User logins (databricks auth login) are not supported yet.
-The client ID and secret are not read from environment variables; DATABRICKS_HOST
-behaves as in other commands.
+If DATABRICKS_CLIENT_ID or DATABRICKS_CLIENT_SECRET is set, the command stops (exit 11).
+DATABRICKS_HOST behaves as in other commands.
 The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table.
 
   [SERVICE_PRINCIPAL]
@@ -212,13 +212,13 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 		var fromEnv []string
 		for _, name := range []string{"client_id", "client_secret"} {
 			if attr, ok := details[name]; ok && attr.Source.Type == config.SourceEnv {
-				fromEnv = append(fromEnv, attr.Source.String())
+				fromEnv = append(fromEnv, attr.Source.Name)
 			}
 		}
 		if len(fromEnv) > 0 {
 			return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
 				"databricks zerobus ingest reads the service principal from a profile, but the environment sets %s. "+
-					"Unset the variables, and pass the profile with --profile", strings.Join(fromEnv, ", ")))
+					"Unset the variables, and pass the profile with --profile", strings.Join(fromEnv, " and ")))
 		}
 		return zb.Credentials{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, "profile " + cfg.Profile, nil
 	}
