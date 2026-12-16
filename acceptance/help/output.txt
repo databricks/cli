@@ -7,7 +7,7 @@ Lakewatch
   lakewatch                              *Beta* Manage Lakewatch: security-analytics data sources, detection rules, and per-catalog configuration.
 
 Data Ingestion
-  ingest                                 Load JSON records or a file into a Unity Catalog table, with no SQL warehouse
+  zerobus                                Write data to Unity Catalog tables with Zerobus
 
 Databricks Workspace
   fs                                     Filesystem related commands
