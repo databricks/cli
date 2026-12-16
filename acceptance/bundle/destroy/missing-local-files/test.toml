@@ -1,0 +1,4 @@
+Cloud = true
+RecordRequests = false
+
+Ignore = [".databricks", "databricks.yml", "lib", "main.py"]
