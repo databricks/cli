@@ -261,7 +261,8 @@ func suggestConfigField(name string, candidates []string, command string) (strin
 func partFieldMatch(name string, candidates []string) (string, bool) {
 	var matches []string
 	for _, c := range candidates {
-		if containsRun(strings.Split(c, "_"), strings.Split(name, "_")) {
+		// Wrapped in "_", a match is whole parts in a row.
+		if strings.Contains("_"+c+"_", "_"+name+"_") {
 			matches = append(matches, c)
 		}
 	}
@@ -269,16 +270,6 @@ func partFieldMatch(name string, candidates []string) (string, bool) {
 		return "", false
 	}
 	return matches[0], true
-}
-
-// containsRun reports whether want appears in parts as consecutive elements.
-func containsRun(parts, want []string) bool {
-	for i := 0; i+len(want) <= len(parts); i++ {
-		if slices.Equal(parts[i:i+len(want)], want) {
-			return true
-		}
-	}
-	return false
 }
 
 func codeSourceFieldPresent(document *yaml.Node, field string) bool {
