@@ -409,6 +409,9 @@ func (resource *ResourceDashboard) DoUpdate(ctx context.Context, id string, conf
 			return resource.client.Lakeview.Get(ctx, dashboards.GetDashboardRequest{DashboardId: id})
 		}, func(remote *dashboards.Dashboard) bool {
 			return remote.Etag != dashboard.Etag && dashboardUpdateMatches(remote, dashboard, config.DatasetCatalog, config.DatasetSchema)
+		}, func(*dashboards.Dashboard) bool {
+			// The etag covers the whole dashboard, so a changed one that does not match is another write.
+			return false
 		})
 		if !recovered {
 			return nil, etagUpdateError(err)

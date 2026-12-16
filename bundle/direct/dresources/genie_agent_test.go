@@ -1,17 +1,22 @@
 package dresources
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/bundle/deployplan"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/genieagents"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -127,7 +132,7 @@ func TestGenieAgentDoUpdateRecoversAppliedWrite(t *testing.T) {
 		Return(nil, updateErr).
 		Once()
 	m.GetMockGenieAgentsAPI().EXPECT().
-		GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		GetGenieAgent(mock.Anything, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
 		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "new", WarehouseId: "wh", Etag: "etag-4"}, nil).
 		Once()
 
@@ -174,8 +179,9 @@ func TestGenieAgentDoUpdateDoesNotAdoptConcurrentEdit(test *testing.T) {
 				UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
 			}).Return(nil, testCase.updateErr).Once()
 			if testCase.recoveryRead {
-				agents.EXPECT().GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
-					Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "other", WarehouseId: "wh", Etag: "other-etag"}, nil).Once()
+				// A changed etag means a changed definition, so the other writer edited it.
+				agents.EXPECT().GetGenieAgent(mock.Anything, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+					Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "other", WarehouseId: "wh", Etag: "other-etag", Definition: genieAgentTestDefinition("other")}, nil).Once()
 			}
 
 			remote, err := resource.DoUpdate(ctx, "agent-id", config, entry)
@@ -214,12 +220,91 @@ func TestGenieAgentDoUpdatePreservesOriginalErrorWhenRecoveryReadFails(t *testin
 		Return(nil, updateErr).
 		Once()
 	m.GetMockGenieAgentsAPI().EXPECT().
-		GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		GetGenieAgent(mock.Anything, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
 		Return(nil, readErr).
 		Once()
 
 	_, err := r.DoUpdate(ctx, "agent-id", config, entry)
 	require.ErrorIs(t, err, updateErr)
+}
+
+func genieAgentTestDefinition(instruction string) genieagents.GenieAgentDefinition {
+	return genieagents.GenieAgentDefinition{
+		Instructions: &genieagents.GenieAgentInstructions{
+			TextInstruction: &genieagents.GenieAgentTextInstruction{Content: instruction},
+		},
+	}
+}
+
+// The agent's etag covers only its definition, and a read can show the new
+// definition before the metadata written with it.
+func TestGenieAgentDoUpdateRecoversMetadataVisibleAfterDefinition(t *testing.T) {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieAgent{}).New(m.WorkspaceClient)
+	config := &resources.GenieAgentConfig{}
+	config.DisplayName = "new"
+	config.WarehouseId = "wh"
+	config.Definition = genieAgentTestDefinition("desired")
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieAgentConfig{Etag: "etag-3"}}
+	updateErr := &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED"}
+
+	m.GetMockGenieAgentsAPI().EXPECT().
+		UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
+			Etag:       "etag-3",
+			GenieAgent: config.GenieAgent,
+			Name:       "agents/agent-id",
+			UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
+		}).
+		Return(nil, updateErr).
+		Once()
+	m.GetMockGenieAgentsAPI().EXPECT().
+		GetGenieAgent(mock.Anything, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "old", WarehouseId: "wh", Etag: "etag-4", Definition: genieAgentTestDefinition("desired")}, nil).
+		Twice()
+	m.GetMockGenieAgentsAPI().EXPECT().
+		GetGenieAgent(mock.Anything, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "new", WarehouseId: "wh", Etag: "etag-4", Definition: genieAgentTestDefinition("desired")}, nil).
+		Once()
+
+	remote, err := r.DoUpdate(ctx, "agent-id", config, entry)
+	require.NoError(t, err)
+	require.Equal(t, "etag-4", config.Etag)
+	require.Equal(t, "new", remote.DisplayName)
+}
+
+func TestGenieAgentDoUpdateFailsWhenMetadataNeverMatches(t *testing.T) {
+	ctx, cancel := context.WithTimeout(env.Set(t.Context(), retry.IntervalMsVariable, "1"), 200*time.Millisecond)
+	defer cancel()
+	m := mocks.NewMockWorkspaceClient(t)
+	r := (&ResourceGenieAgent{}).New(m.WorkspaceClient)
+	config := &resources.GenieAgentConfig{}
+	config.DisplayName = "new"
+	config.WarehouseId = "wh"
+	config.Etag = "deployed-etag"
+	config.Definition = genieAgentTestDefinition("desired")
+	entry := &deployplan.PlanEntry{RemoteState: &resources.GenieAgentConfig{Etag: "etag-3"}}
+	updateErr := &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED"}
+
+	m.GetMockGenieAgentsAPI().EXPECT().
+		UpdateGenieAgent(ctx, genieagents.UpdateGenieAgentRequest{
+			Etag:       "etag-3",
+			GenieAgent: config.GenieAgent,
+			Name:       "agents/agent-id",
+			UpdateMask: fieldmask.FieldMask{Paths: []string{"*"}},
+		}).
+		Return(nil, updateErr).
+		Once()
+	// A concurrent metadata edit keeps the etag, so it looks like metadata that is not visible yet.
+	m.GetMockGenieAgentsAPI().EXPECT().
+		GetGenieAgent(mock.Anything, genieagents.GetGenieAgentRequest{Name: "agents/agent-id"}).
+		Return(&genieagents.GenieAgent{Name: "agents/agent-id", DisplayName: "concurrent", WarehouseId: "wh", Etag: "etag-4", Definition: genieAgentTestDefinition("desired")}, nil)
+
+	remote, err := r.DoUpdate(ctx, "agent-id", config, entry)
+	require.ErrorIs(t, err, updateErr)
+	assert.ErrorContains(t, err, "run 'bundle plan' to create a fresh plan")
+	assert.Nil(t, remote)
+	assert.Equal(t, "deployed-etag", config.Etag)
 }
 
 // User-authored server fields must not reach the local diff.

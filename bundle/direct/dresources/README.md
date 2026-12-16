@@ -82,17 +82,21 @@ When onboarding another compatible resource:
    response. Verify the next plan and deployment baseline, not just the exit code.
    Set `Cloud = true` for behavior that also needs verification against the API.
 
-`recoverEtagWrite` is an exceptional, bounded read after an ambiguous write error,
+`recoverEtagWrite` is an exceptional, time-bounded read after an ambiguous write error,
 not a second update or a general read-before-write pattern. Its resource-specific
-predicate must compare every writable field in the request, including fields not
+match predicate must compare every writable field in the request, including fields not
 covered by the backend's etag. It requires a nonempty remote token and returns the
-original write error if a read fails or the remote payload differs. Dashboard
+original write error if a read fails or the remote payload still differs at the
+deadline. It re-reads while the token is unchanged, or while the resource's
+converging predicate confirms the part of the write that the token covers; any
+other changed token stops recovery. Dashboard
 recovery also requires the token to differ from the request's token and compares
 serialized JSON after the API's known normalization. Unknown normalization fails
 closed; it is not permission to ignore additional fields. JSON comparison must
 preserve exact numbers and reject malformed or trailing input. Genie Agent etags cover
-only the definition, not metadata. Recovery of a metadata-only update may keep the
-same token, but still requires the complete requested metadata and definition to
+only the definition, not metadata, and a read can show a new definition before the
+metadata written with it. Recovery of a metadata-only update may keep the
+same token. Either way it waits for the complete requested metadata and definition to
 match the read response.
 
 For Genie Agents, these token checks protect definition changes, not concurrent

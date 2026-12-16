@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -138,99 +141,150 @@ func TestRemoteEtag(test *testing.T) {
 	}
 }
 
+// recoveryTestContext keeps recoverEtagWrite's pauses and window short.
+func recoveryTestContext(t *testing.T) context.Context {
+	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
+	ctx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// recoveryRemote models a resource whose etag covers only "definition", like a Genie Agent.
+func recoveryRemote(etag, definition, metadata string) map[string]any {
+	return map[string]any{"etag": etag, "definition": definition, "metadata": metadata}
+}
+
 func TestRecoverEtagWrite(t *testing.T) {
+	timeout := &apierr.APIError{StatusCode: http.StatusGatewayTimeout}
 	for _, tc := range []struct {
 		name      string
 		updateErr error
-		remote    map[string]any
-		match     bool
+		// The reads return these in order, then keep returning the last one.
+		remotes   []map[string]any
 		wantAdopt bool
 		wantReads int
+		// minReads replaces wantReads for recovery that only stops at its deadline.
+		minReads int
 	}{
 		{
 			name:      "applied write after timeout",
-			updateErr: &apierr.APIError{StatusCode: http.StatusGatewayTimeout},
-			remote:    map[string]any{"etag": "etag-2", "value": "desired"},
-			match:     true,
+			updateErr: timeout,
+			remotes:   []map[string]any{recoveryRemote("etag-2", "desired", "desired")},
 			wantAdopt: true,
 			wantReads: 1,
 		},
 		{
 			name:      "conditional retry after applied write",
 			updateErr: &apierr.APIError{StatusCode: http.StatusConflict, ErrorCode: "ABORTED"},
-			remote:    map[string]any{"etag": "etag-2", "value": "desired"},
-			match:     true,
+			remotes:   []map[string]any{recoveryRemote("etag-2", "desired", "desired")},
 			wantAdopt: true,
 			wantReads: 1,
 		},
 		{
 			name:      "concurrent edit is not adopted",
-			updateErr: &apierr.APIError{StatusCode: http.StatusGatewayTimeout},
-			remote:    map[string]any{"etag": "etag-2", "value": "concurrent"},
-			match:     false,
+			updateErr: timeout,
+			remotes:   []map[string]any{recoveryRemote("etag-2", "concurrent", "desired")},
 			wantReads: 1,
 		},
 		{
 			name:      "matching payload with unchanged etag is adopted",
-			updateErr: &apierr.APIError{StatusCode: http.StatusGatewayTimeout},
-			remote:    map[string]any{"etag": "etag-1", "value": "desired"},
-			match:     true,
+			updateErr: timeout,
+			remotes:   []map[string]any{recoveryRemote("etag-1", "desired", "desired")},
 			wantAdopt: true,
 			wantReads: 1,
 		},
 		{
-			name:      "unmatched payload with unchanged etag is bounded",
-			updateErr: &apierr.APIError{StatusCode: http.StatusGatewayTimeout},
-			remote:    map[string]any{"etag": "etag-1", "value": "concurrent"},
+			name:      "write visible after an unchanged etag is adopted",
+			updateErr: timeout,
+			remotes: []map[string]any{
+				recoveryRemote("etag-1", "stale", "stale"),
+				recoveryRemote("etag-2", "desired", "desired"),
+			},
+			wantAdopt: true,
+			wantReads: 2,
+		},
+		{
+			name:      "unmatched payload with unchanged etag stops at the deadline",
+			updateErr: timeout,
+			remotes:   []map[string]any{recoveryRemote("etag-1", "stale", "stale")},
+			minReads:  2,
+		},
+		{
+			name:      "metadata visible after the definition is adopted",
+			updateErr: timeout,
+			remotes: []map[string]any{
+				recoveryRemote("etag-2", "desired", "stale"),
+				recoveryRemote("etag-2", "desired", "stale"),
+				recoveryRemote("etag-2", "desired", "desired"),
+			},
+			wantAdopt: true,
 			wantReads: 3,
+		},
+		{
+			name:      "metadata that never matches stops at the deadline",
+			updateErr: timeout,
+			remotes:   []map[string]any{recoveryRemote("etag-2", "desired", "concurrent")},
+			minReads:  2,
+		},
+		{
+			name:      "concurrent definition edit while converging is not adopted",
+			updateErr: timeout,
+			remotes: []map[string]any{
+				recoveryRemote("etag-2", "desired", "stale"),
+				recoveryRemote("etag-3", "concurrent", "desired"),
+			},
+			wantReads: 2,
 		},
 		{
 			name:      "permanent error is not read or adopted",
 			updateErr: &apierr.APIError{StatusCode: http.StatusBadRequest},
-			remote:    map[string]any{"etag": "etag-2", "value": "desired"},
-			match:     true,
+			remotes:   []map[string]any{recoveryRemote("etag-2", "desired", "desired")},
 		},
 		{
 			name:      "authorization error is not read or adopted",
 			updateErr: &apierr.APIError{StatusCode: http.StatusForbidden},
-			remote:    map[string]any{"etag": "etag-2", "value": "desired"},
-			match:     true,
+			remotes:   []map[string]any{recoveryRemote("etag-2", "desired", "desired")},
+		},
+		{
+			name:      "unclassified error is not read or adopted",
+			updateErr: errors.New("stream error"),
+			remotes:   []map[string]any{recoveryRemote("etag-2", "desired", "desired")},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reads := 0
-			remote, adopted := recoverEtagWrite(t.Context(), "etag-1", tc.updateErr, func(context.Context) (map[string]any, error) {
+			remote, adopted := recoverEtagWrite(recoveryTestContext(t), "etag-1", tc.updateErr, func(context.Context) (map[string]any, error) {
+				remote := tc.remotes[min(reads, len(tc.remotes)-1)]
 				reads++
-				return tc.remote, nil
+				return remote, nil
 			}, func(remote map[string]any) bool {
-				return tc.match && remote["value"] == "desired"
+				return remote["definition"] == "desired" && remote["metadata"] == "desired"
+			}, func(remote map[string]any) bool {
+				return remote["definition"] == "desired"
 			})
-			require.Equal(t, tc.wantReads, reads)
+			if tc.minReads > 0 {
+				require.GreaterOrEqual(t, reads, tc.minReads)
+			} else {
+				require.Equal(t, tc.wantReads, reads)
+			}
 			require.Equal(t, tc.wantAdopt, adopted)
 			if adopted {
-				require.Equal(t, tc.remote["etag"], remote["etag"])
+				require.Equal(t, tc.remotes[len(tc.remotes)-1], remote)
 			} else {
 				require.Empty(t, remote)
 			}
 		})
 	}
+}
 
+func TestRecoverEtagWriteStopsOnReadError(t *testing.T) {
 	reads := 0
-	var adopted bool
-	_, adopted = recoverEtagWrite(t.Context(), "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(context.Context) (map[string]any, error) {
+	_, adopted := recoverEtagWrite(recoveryTestContext(t), "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(context.Context) (map[string]any, error) {
 		reads++
-		if reads == 1 {
-			return map[string]any{"etag": "etag-1", "value": "stale"}, nil
-		}
-		return map[string]any{"etag": "etag-2", "value": "desired"}, nil
-	}, func(remote map[string]any) bool { return remote["value"] == "desired" })
-	require.True(t, adopted)
-	require.Equal(t, 2, reads)
-
-	_, adopted = recoverEtagWrite(t.Context(), "etag-1", errors.New("stream error"), func(context.Context) (map[string]any, error) {
-		return map[string]any{"etag": "etag-2", "value": "desired"}, nil
-	}, func(map[string]any) bool { return true })
+		return nil, errors.New("read failed")
+	}, func(map[string]any) bool { return true }, func(map[string]any) bool { return true })
 	require.False(t, adopted)
+	require.Equal(t, 1, reads)
 }
 
 func TestRecoverEtagWriteRejectsInvalidRemoteBeforeMatching(t *testing.T) {
@@ -257,8 +311,11 @@ func TestRecoverEtagWriteRejectsInvalidRemoteBeforeMatching(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			matched := false
-			remote, adopted := recoverEtagWrite(t.Context(), "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(context.Context) (any, error) {
+			remote, adopted := recoverEtagWrite(recoveryTestContext(t), "etag-1", &apierr.APIError{StatusCode: http.StatusGatewayTimeout}, func(context.Context) (any, error) {
 				return tc.remote, nil
+			}, func(any) bool {
+				matched = true
+				return true
 			}, func(any) bool {
 				matched = true
 				return true

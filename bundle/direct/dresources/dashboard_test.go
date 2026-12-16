@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -523,7 +524,7 @@ func TestDashboardDoUpdateReportsUnrecoveredError(test *testing.T) {
 				},
 			}).Return(nil, testCase.updateErr).Once()
 			if testCase.recoveryRead {
-				lakeview.EXPECT().Get(ctx, dashboards.GetDashboardRequest{DashboardId: "dashboard-id"}).
+				lakeview.EXPECT().Get(mock.Anything, dashboards.GetDashboardRequest{DashboardId: "dashboard-id"}).
 					Return(&dashboards.Dashboard{DisplayName: "concurrent", Etag: "other-etag"}, nil).Once()
 			}
 

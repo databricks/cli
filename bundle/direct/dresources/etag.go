@@ -29,18 +29,26 @@ func RemoteEtag(remoteState any) (string, error) {
 	return etag, nil
 }
 
-// recoverEtagWrite checks ambiguous write failures with one initial read and at
-// most retry.MaxRetries additional reads. It adopts remote state only when its
-// etag is nonempty and the matches predicate confirms the full intended writable
-// payload. Unmatched payloads are re-read only while they retain originalEtag. Read or
-// token errors, a changed unmatched token, exhaustion, or cancellation stop
-// recovery. It never retries a write with a fresh token.
-func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr error, read func(context.Context) (T, error), matches func(T) bool) (T, bool) {
+// etagRecoveryTimeout bounds the reads of one recovery as a whole, since the SDK
+// can retry each read.
+const etagRecoveryTimeout = 10 * time.Second
+
+// recoverEtagWrite reads the remote after an ambiguous write failure, until
+// etagRecoveryTimeout passes. It adopts remote state only when its etag is
+// nonempty and the matches predicate confirms the full intended writable payload.
+// An unmatched remote is re-read while it keeps originalEtag, as the write may not
+// be visible yet, or while converging confirms the part of the write its etag
+// covers, as the rest may become visible later. Read or token errors, any other
+// unmatched remote, the deadline, or cancellation stop recovery. It never
+// retries a write with a fresh token.
+func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr error, read func(context.Context) (T, error), matches, converging func(T) bool) (T, bool) {
 	var zero T
 	if !isAmbiguousEtagWriteError(ctx, updateErr) {
 		return zero, false
 	}
-	for attempt := 0; attempt <= retry.MaxRetries; attempt++ {
+	ctx, cancel := context.WithTimeout(ctx, etagRecoveryTimeout)
+	defer cancel()
+	for {
 		remote, err := read(ctx)
 		if err != nil {
 			return zero, false
@@ -52,10 +60,10 @@ func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr
 		if matches(remote) {
 			return remote, true
 		}
-		if etag != originalEtag || attempt == retry.MaxRetries {
+		if etag != originalEtag && !converging(remote) {
 			return zero, false
 		}
-		timer := time.NewTimer(retry.Interval(ctx, 100*time.Millisecond))
+		timer := time.NewTimer(retry.Interval(ctx, 500*time.Millisecond))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -63,7 +71,6 @@ func recoverEtagWrite[T any](ctx context.Context, originalEtag string, updateErr
 		case <-timer.C:
 		}
 	}
-	return zero, false
 }
 
 // isAmbiguousEtagWriteError includes ABORTED because an SDK retry of an applied

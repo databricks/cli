@@ -139,6 +139,10 @@ func (resource *ResourceGenieAgent) DoUpdate(ctx context.Context, id string, con
 			return resource.client.GenieAgents.GetGenieAgent(ctx, genieagents.GetGenieAgentRequest{Name: genieAgentNamePrefix + id})
 		}, func(remote *genieagents.GenieAgent) bool {
 			return genieAgentUpdateMatches(remote, config)
+		}, func(remote *genieagents.GenieAgent) bool {
+			// The etag covers only the definition, and a read can show a new
+			// definition before the metadata written with it.
+			return structdiff.IsEqual(responseToGenieAgentConfig(remote).Definition, config.Definition)
 		})
 		if !recovered {
 			return nil, etagUpdateError(err)
