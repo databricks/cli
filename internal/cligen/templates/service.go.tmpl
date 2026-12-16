@@ -814,7 +814,7 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return cmdio.Render(cmdio.WithSortedKeys(ctx), response)
+		return sdkgo.Render(ctx, response)
 		{{- end }}
 	}
 

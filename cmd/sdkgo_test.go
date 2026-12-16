@@ -183,6 +183,7 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"pipelines list-graph-elements",
 		"pipelines list-pipeline-events",
 		"pipelines list-pipelines",
+		"pipelines start-update",
 		"policy-compliance-for-jobs enforce-compliance",
 		"policy-compliance-for-jobs get-compliance",
 		"policy-compliance-for-jobs list-compliance",

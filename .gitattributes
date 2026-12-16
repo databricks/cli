@@ -136,6 +136,7 @@ cmd/workspace/notification-destinations/notification-destinations.go linguist-ge
 cmd/workspace/online-tables/online-tables.go linguist-generated=true
 cmd/workspace/permission-migration/permission-migration.go linguist-generated=true
 cmd/workspace/permissions/permissions.go linguist-generated=true
+cmd/workspace/pipelines/climod.go linguist-generated=true
 cmd/workspace/pipelines/pipelines.go linguist-generated=true
 cmd/workspace/policies/policies.go linguist-generated=true
 cmd/workspace/policy-compliance-for-clusters/policy-compliance-for-clusters.go linguist-generated=true

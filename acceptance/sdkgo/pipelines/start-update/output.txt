@@ -13,6 +13,8 @@
   "update_id": "[UUID][2]"
 }
 
+=== --json with pipeline_id
+
 === a pipeline that doesn't exist
 
 >>> musterr [CLI] pipelines start-update [UUID][3]
@@ -42,6 +44,67 @@ Error: The specified pipeline [UUID][3] was not found.
 }
 {
   "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {}
+}
+{
+  "method": "POST",
   "path": "/api/2.0/pipelines/[UUID][3]/updates",
   "body": {}
 }
+
+=== --wait polls the update that it started until the update completes
+
+>>> [CLI] pipelines start-update [UUID][0] --wait --timeout 1m
+{
+  "update_id": "[UUID][4]"
+}
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][4]
+
+
+>>> print_requests.py //pipelines --get
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/events",
+  "q": {
+    "filter": "update_id = '[UUID][4]'",
+    "max_results": "100"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][4]"
+}
+
+=== --wait on a response without update_id waits for an empty update ID
+
+>>> musterr [CLI] pipelines start-update [UUID][5] --wait --timeout 1m
+{}
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][5]/updates/
+
+Error: The specified pipeline [UUID][5] was not found.
+
+>>> print_requests.py //pipelines --get
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][5]/updates",
+  "body": {}
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][5]/events",
+  "q": {
+    "filter": "update_id = ''",
+    "max_results": "100"
+  }
+}
+
+=== --timeout requires --wait
+
+>>> musterr [CLI] pipelines start-update [UUID][0] --timeout 1m
+Error: --timeout requires --wait
