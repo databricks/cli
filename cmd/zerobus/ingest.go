@@ -251,8 +251,8 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 func tokenHTTPClient(cfg *config.Config) *http.Client {
 	timeout := time.Duration(cfg.HTTPTimeoutSeconds) * time.Second
 	if timeout == 0 {
-		// Unset in the config, so the SDK default applies: defaultHTTPTimeout in
-		// databricks-sdk-go httpclient/api_client.go. Zero would mean no timeout.
+		// Match the SDK default; zero would mean no timeout.
+		// https://github.com/databricks/databricks-sdk-go/blob/v0.212.0/httpclient/api_client.go
 		timeout = 60 * time.Second
 	}
 	transport := cfg.HTTPTransport
