@@ -1,4 +1,67 @@
 
+=== A created parent still counts when its remote-state refresh fails
+
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created jobs.bar
+Error: cannot create resources.jobs.bar: failed to read remote state: failed to refresh remote state id=[BAR_ID]: Fault injected by test. (400 INJECTED)
+
+Endpoint: GET [DATABRICKS_URL]/api/2.2/jobs/get?job_id=[BAR_ID]
+HTTP Status: 400 Bad Request
+API error_code: INJECTED
+API message: Fault injected by test.
+
+Error: cannot create resources.jobs.foo: dependency failed: resources.jobs.bar
+
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> print_requests.py --nostamp --get //jobs
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/create",
+  "body": {
+    "deployment": {
+      "kind": "BUNDLE",
+      "metadata_file_path": "/Workspace/Users/[USERNAME]/.bundle/test-bundle/default/state/metadata.json"
+    },
+    "edit_mode": "UI_LOCKED",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "job bar",
+    "queue": {
+      "enabled": true
+    }
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.2/jobs/get",
+  "q": {
+    "job_id": "[BAR_ID]"
+  }
+}
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.bar
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted
+
+>>> print_requests.py --nostamp //jobs
+{
+  "method": "POST",
+  "path": "/api/2.2/jobs/delete",
+  "body": {
+    "job_id": [BAR_ID]
+  }
+}
+
+=== Deploy and delete both jobs normally
+
 >>> [CLI] bundle plan
 create jobs.bar
 create jobs.foo
@@ -51,7 +114,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
     "tasks": [
       {
         "run_job_task": {
-          "job_id": [BAR_ID]
+          "job_id": [BAR_ID_2]
         },
         "task_key": "job_task"
       }
@@ -80,7 +143,7 @@ Resources: 0 created, 0 changed, 2 deleted, 0 unchanged
   "method": "POST",
   "path": "/api/2.2/jobs/delete",
   "body": {
-    "job_id": [BAR_ID]
+    "job_id": [BAR_ID_2]
   }
 }
 

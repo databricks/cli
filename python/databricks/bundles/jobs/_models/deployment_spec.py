@@ -25,14 +25,14 @@ class DeploymentSpec:
 
     compute: VariableOr[ComputeSpec]
     """
-    [Public Preview] Compute resources allocated to each node in this deployment.
+    Compute resources allocated to each node in this deployment.
     """
 
     command_path: VariableOrOptional[str] = None
 
     name: VariableOrOptional[str] = None
     """
-    [Public Preview] Optional human-readable name for this deployment (for example, `driver`,
+    Optional human-readable name for this deployment (for example, `driver`,
     `worker`, `param_server`). Used for log and UI display. Distinct names
     are recommended so deployments can be told apart, but uniqueness is not
     enforced.
@@ -51,14 +51,14 @@ class DeploymentSpecDict(TypedDict, total=False):
 
     compute: VariableOr[ComputeSpecParam]
     """
-    [Public Preview] Compute resources allocated to each node in this deployment.
+    Compute resources allocated to each node in this deployment.
     """
 
     command_path: VariableOrOptional[str]
 
     name: VariableOrOptional[str]
     """
-    [Public Preview] Optional human-readable name for this deployment (for example, `driver`,
+    Optional human-readable name for this deployment (for example, `driver`,
     `worker`, `param_server`). Used for log and UI display. Distinct names
     are recommended so deployments can be told apart, but uniqueness is not
     enforced.
