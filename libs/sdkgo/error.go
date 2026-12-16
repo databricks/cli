@@ -50,7 +50,7 @@ func DescribeAPIError(ctx context.Context, err error) error {
 		desc += " (" + code + ")"
 	}
 	if method, path := apiErr.HTTPMethod(), apiErr.HTTPPath(); method != "" && path != "" {
-		desc += " from " + method + " " + path
+		desc += " from " + diag.FormatEndpoint(method, path)
 	}
 	return &describedError{msg: desc, err: err}
 }
