@@ -202,9 +202,10 @@ Output:
   --output json          Emit a structured result instead of text. Requires --scope
                          and --agents so the command runs without interactive prompts.
 
-The command exits with code 1 when it sets up nothing: no agent is detected,
-every agent is skipped or fails to install, or no skill in the release can be
-installed (also with --path).
+The command exits with a non-zero code when it sets up nothing: no agent is
+detected, every agent is skipped or fails to install, or no skill in the
+release can be installed (also with --path). The code says why the setup
+failed, such as 3 for a directory it cannot write.
 
 Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 		Example: `  # Install a selected skill for coding agents.

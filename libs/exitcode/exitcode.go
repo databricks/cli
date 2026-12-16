@@ -88,14 +88,18 @@ func FromError(err error) int {
 	if statusErr, ok := errors.AsType[interface {
 		error
 		HTTPStatusCode() int
-	}](err); ok && statusErr.HTTPStatusCode() > 0 {
-		// A status of 0 or less means the request got no response; the network
-		// conditions below classify it.
-		return fromStatus(statusErr.HTTPStatusCode())
+	}](err); ok {
+		// A status of 0 or less means the request got no response, and a 2xx one
+		// that the body failed to arrive; the conditions below classify those.
+		if status := fromStatus(statusErr.HTTPStatusCode()); status != Failure {
+			return status
+		}
 	}
 	// An HTTP answer that is not a Databricks API error, such as one from the OAuth token endpoint.
 	if httpErr, ok := errors.AsType[*httpclient.HttpError](err); ok && httpErr.Response != nil {
-		return fromStatus(httpErr.StatusCode)
+		if status := fromStatus(httpErr.StatusCode); status != Failure {
+			return status
+		}
 	}
 
 	if errors.Is(err, context.DeadlineExceeded) {

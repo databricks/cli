@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/trampoline"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 )
 
 // The initialize phase fills in defaults and connects to the workspace.
@@ -24,6 +25,9 @@ import (
 // happens upon completion of this phase.
 func Initialize(ctx context.Context, b *bundle.Bundle) {
 	log.Info(ctx, "Phase: initialize")
+	// An error with no class of its own from initializing, such as an unset variable or a
+	// reference cycle, is a configuration error.
+	defer logdiag.MarkConfigurationErrors(ctx)
 
 	bundle.ApplySeqContext(ctx, b,
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)

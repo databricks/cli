@@ -237,6 +237,17 @@ to contain one of the following file extensions: [%s]`, literal, strings.Join(no
 	return path.Join(t.remoteRoot, notebook.StripExtension(localRelPath)), nil
 }
 
+// fileNotFoundError reports a file the configuration names that does not exist. It keeps the file system error,
+// which sets the exit status, without adding its text to the message.
+type fileNotFoundError struct {
+	literal string
+	err     error
+}
+
+func (e *fileNotFoundError) Error() string { return fmt.Sprintf("file %s not found", e.literal) }
+
+func (e *fileNotFoundError) Unwrap() error { return e.err }
+
 func (t *translateContext) translateFilePath(ctx context.Context, literal, localFullPath, localRelPath string) (string, error) {
 	if t.skipLocalFileValidation {
 		return path.Join(t.remoteRoot, localRelPath), nil
@@ -244,7 +255,7 @@ func (t *translateContext) translateFilePath(ctx context.Context, literal, local
 
 	nb, _, err := notebook.DetectWithFS(t.b.SyncRoot, localRelPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("file %s not found", literal)
+		return "", &fileNotFoundError{literal: literal, err: err}
 	}
 	if err != nil {
 		return "", fmt.Errorf("unable to determine if %s is not a notebook: %w", filepath.FromSlash(localFullPath), err)

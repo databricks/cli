@@ -23,8 +23,9 @@ example:
 
 The command waits for the results. It exits with code 0 only if at least one
 test was collected and none failed or errored, so a run whose tests were all
-skipped succeeds; otherwise it exits with code 1. --no-wait returns after the
-update starts.
+skipped succeeds. It exits with code 1 when a test failed or none was collected;
+any other failure exits with a non-zero code that says what kind it was.
+--no-wait returns after the update starts.
 
 --timeout and Ctrl+C stop waiting but not the update; pass its ID to --resume
 to read the results later. To stop the update, run 'pipelines stop'.

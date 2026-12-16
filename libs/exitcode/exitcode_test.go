@@ -60,6 +60,7 @@ func TestFromError(t *testing.T) {
 		{"login with an http 400", errors.Join(&httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusBadRequest}}, storage.ErrNotFound), Auth},
 		{"skills fetch 500", &skills.FetchError{StatusCode: 500, Err: errors.New("m")}, Transient},
 		{"skills fetch rate limited", &skills.FetchError{StatusCode: 403, RateLimited: true, Err: errors.New("m")}, Transient},
+		{"skills fetch body timed out after a 200", &skills.FetchError{StatusCode: http.StatusOK, Err: fmt.Errorf("reading body: %w", context.DeadlineExceeded)}, Transient},
 		{"skills fetch without a response", &skills.FetchError{Err: &url.Error{Op: "Get", URL: "https://x.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}}, Transient},
 		{"401", apiError(401), Auth},
 		{"403", apiError(403), Auth},
