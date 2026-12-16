@@ -35,9 +35,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 Warning: the bundle's files changed since the plan was made; deploying the current files
 
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
-Deleted clusters.foo
 Files: 3 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 1 deleted, 0 unchanged
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_state.py
 ["resources.internal_files.bundle"]

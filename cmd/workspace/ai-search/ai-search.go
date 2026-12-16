@@ -4,6 +4,7 @@ package ai_search
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,7 +13,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/common/types/fieldmask"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/service/aisearch"
 	"github.com/spf13/cobra"
 )
@@ -49,6 +52,7 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.AddCommand(newGetIndex())
 	cmd.AddCommand(newListEndpoints())
 	cmd.AddCommand(newListIndexes())
+	cmd.AddCommand(newMetricsEndpoint())
 	cmd.AddCommand(newQueryIndex())
 	cmd.AddCommand(newRemoveData())
 	cmd.AddCommand(newScanIndex())
@@ -84,8 +88,9 @@ func newCreateEndpoint() *cobra.Command {
 	cmd.Flags().StringVar(&createEndpointReq.Endpoint.BudgetPolicyId, "budget-policy-id", createEndpointReq.Endpoint.BudgetPolicyId, `ID of the serverless budget policy to apply to the endpoint.`)
 	// TODO: array: custom_tags
 	// TODO: complex arg: endpoint_status
+	// TODO: complex arg: guidance
 	cmd.Flags().StringVar(&createEndpointReq.Endpoint.Name, "name", createEndpointReq.Endpoint.Name, `Full resource name of the endpoint, in the form workspaces/{workspace_id}/endpoints/{endpoint_id}.`)
-	cmd.Flags().IntVar(&createEndpointReq.Endpoint.ReplicaCount, "replica-count", createEndpointReq.Endpoint.ReplicaCount, `The client-supplied desired number of replicas for the endpoint, applied at create/update time.`)
+	cmd.Flags().IntVar(&createEndpointReq.Endpoint.ReplicaCount, "replica-count", createEndpointReq.Endpoint.ReplicaCount, `Deprecated: use target_qps to size the endpoint by query throughput instead.`)
 	// TODO: complex arg: scaling_info
 	cmd.Flags().IntVar(&createEndpointReq.Endpoint.TargetQps, "target-qps", createEndpointReq.Endpoint.TargetQps, `Target QPS for the endpoint.`)
 	// TODO: complex arg: throughput_info
@@ -660,6 +665,132 @@ func newListIndexes() *cobra.Command {
 	return cmd
 }
 
+// start metrics-endpoint command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var metricsEndpointOverrides []func(
+	*cobra.Command,
+	*aisearch.MetricsEndpointRequest,
+)
+
+func newMetricsEndpoint() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var metricsEndpointReq aisearch.MetricsEndpointRequest
+	var metricsEndpointJson flags.JsonFlag
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var metricsEndpointLimit int
+
+	cmd.Flags().Var(&metricsEndpointJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	var endTimeParam string
+	cmd.Flags().StringVar(&endTimeParam, "end-time", endTimeParam, `End of the time range, rounded down to the minute.`)
+	var granularityParam string
+	cmd.Flags().StringVar(&granularityParam, "granularity", granularityParam, `Requested interval between data points, in whole seconds.`)
+	cmd.Flags().IntVar(&metricsEndpointReq.PageSize, "page-size", metricsEndpointReq.PageSize, `Maximum number of series to return in one page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&metricsEndpointLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&metricsEndpointReq.PageToken, "page-token", metricsEndpointReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "metrics-endpoint NAME"
+	cmd.Short = `*Beta* Get the metrics of an AI Search endpoint.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get the metrics of an AI Search endpoint.
+
+  Read the metrics of an AI Search endpoint over a time range. A series for an
+  index is returned only if the caller can access that index: series for indexes
+  the caller cannot access or that no longer exist are omitted, and so can
+  series for an index created in the last minute. Series whose index_name is
+  UNKNOWN or empty are returned. The request fails if access cannot be
+  determined. Series not split by index_name cover every index on the
+  endpoint. Series are returned in pages, ordered by metric name, percentile and
+  labels.
+
+  Arguments:
+    NAME: Full resource name of the endpoint. Format:
+      workspaces/{workspace_id}/endpoints/{endpoint_id}`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := metricsEndpointJson.Unmarshal(&metricsEndpointReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		} else {
+			return errors.New("please provide command input in JSON format by specifying the --json flag")
+		}
+		metricsEndpointReq.Name = args[0]
+
+		if endTimeParam != "" {
+			endTimeBytes := []byte(fmt.Sprintf("\"%s\"", endTimeParam))
+			var endTimeField sdktime.Time
+			err = json.Unmarshal(endTimeBytes, &endTimeField)
+			if err != nil {
+				return fmt.Errorf("invalid END_TIME: %s", endTimeParam)
+			}
+			metricsEndpointReq.EndTime = &endTimeField
+		}
+
+		if granularityParam != "" {
+			granularityBytes := []byte(fmt.Sprintf("\"%s\"", granularityParam))
+			var granularityField duration.Duration
+			err = json.Unmarshal(granularityBytes, &granularityField)
+			if err != nil {
+				return fmt.Errorf("invalid GRANULARITY: %s", granularityParam)
+			}
+			metricsEndpointReq.Granularity = &granularityField
+		}
+
+		response := w.AiSearch.MetricsEndpoint(ctx, metricsEndpointReq)
+		if metricsEndpointLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", metricsEndpointLimit)
+		}
+		if metricsEndpointLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, metricsEndpointLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range metricsEndpointOverrides {
+		fn(cmd, &metricsEndpointReq)
+	}
+
+	return cmd
+}
+
 // start query-index command
 
 // Slice with functions to override default command behavior.
@@ -989,8 +1120,9 @@ func newUpdateEndpoint() *cobra.Command {
 	cmd.Flags().StringVar(&updateEndpointReq.Endpoint.BudgetPolicyId, "budget-policy-id", updateEndpointReq.Endpoint.BudgetPolicyId, `ID of the serverless budget policy to apply to the endpoint.`)
 	// TODO: array: custom_tags
 	// TODO: complex arg: endpoint_status
+	// TODO: complex arg: guidance
 	cmd.Flags().StringVar(&updateEndpointReq.Endpoint.Name, "name", updateEndpointReq.Endpoint.Name, `Full resource name of the endpoint, in the form workspaces/{workspace_id}/endpoints/{endpoint_id}.`)
-	cmd.Flags().IntVar(&updateEndpointReq.Endpoint.ReplicaCount, "replica-count", updateEndpointReq.Endpoint.ReplicaCount, `The client-supplied desired number of replicas for the endpoint, applied at create/update time.`)
+	cmd.Flags().IntVar(&updateEndpointReq.Endpoint.ReplicaCount, "replica-count", updateEndpointReq.Endpoint.ReplicaCount, `Deprecated: use target_qps to size the endpoint by query throughput instead.`)
 	// TODO: complex arg: scaling_info
 	cmd.Flags().IntVar(&updateEndpointReq.Endpoint.TargetQps, "target-qps", updateEndpointReq.Endpoint.TargetQps, `Target QPS for the endpoint.`)
 	// TODO: complex arg: throughput_info
@@ -1012,7 +1144,9 @@ func newUpdateEndpoint() *cobra.Command {
       in the request body.
     UPDATE_MASK: Comma-separated list of Endpoint fields to update. The updatable fields
       are budget_policy_id, usage_policy_id, custom_tags, replica_count,
-      and target_qps. The server rejects nested paths and unknown fields.
+      and target_qps. target_qps cannot be updated together with
+      replica_count or with throughput_info that requests replicas. The
+      server rejects nested paths and unknown fields.
     ENDPOINT_TYPE: Type of endpoint. Required on create and immutable thereafter.
       Supported values: [STANDARD, STORAGE_OPTIMIZED]`
 
