@@ -1,5 +1,3 @@
-envsubst < databricks.yml.tmpl > databricks.yml
-
 cleanup() {
     $CLI bundle destroy --auto-approve >/dev/null 2>&1 || true
     rm -f "$OUT_REQUESTS"
@@ -15,10 +13,46 @@ DIR_ID=$(jq -r 'select(.method == "PUT" and (.path | contains("/permissions/dire
 add_repl "$DIR_ID" DIR_ID
 trace print_requests.py //permissions/directories
 
-envsubst < jobs.yml.tmpl > jobs.yml
-printf '\ninclude:\n  - jobs.yml\n' >> databricks.yml
-rm -f "$OUT_REQUESTS"
 title "Deploy the jobs that run as the principal"
+trace update_file.py databricks.yml "#ADD_JOBS#
+#  jobs:
+#    job_top_level_run_as:
+#      name: job-top-level-run-as
+#      tasks:
+#        - task_key: t1
+#          existing_cluster_id: \"0717-132531-5opeqon1\"
+#          spark_python_task:
+#            python_file: ./hello.py
+#    job_own_run_as:
+#      name: job-own-run-as
+#      tags:
+#        service_principal_id: \${resources.service_principals.sp1.id}
+#      run_as:
+#        service_principal_name: \${resources.service_principals.sp1.application_id}
+#      tasks:
+#        - task_key: t1
+#          existing_cluster_id: \"0717-132531-5opeqon1\"
+#          spark_python_task:
+#            python_file: ./hello.py" "  jobs:
+    job_top_level_run_as:
+      name: job-top-level-run-as
+      tasks:
+        - task_key: t1
+          existing_cluster_id: \"0717-132531-5opeqon1\"
+          spark_python_task:
+            python_file: ./hello.py
+    job_own_run_as:
+      name: job-own-run-as
+      tags:
+        service_principal_id: \${resources.service_principals.sp1.id}
+      run_as:
+        service_principal_name: \${resources.service_principals.sp1.application_id}
+      tasks:
+        - task_key: t1
+          existing_cluster_id: \"0717-132531-5opeqon1\"
+          spark_python_task:
+            python_file: ./hello.py"
+rm -f "$OUT_REQUESTS"
 trace RETRY_MAX_ATTEMPTS=10 RETRY_INTERVAL_MS=3000 retry $CLI bundle deploy -qq
 
 title "Redeploy keeps the principal in the folder ACL"
@@ -43,8 +77,8 @@ title "Validation skips folder comparison when state is unavailable"
 rm -f "$OUT_REQUESTS"
 fault.py "GET /api/2.0/workspace/export" 403 0 1 PERMISSION_DENIED
 trace $CLI bundle validate
-test "$(jq -r 'select(.method == "GET" and .path == "/api/2.0/workspace/export") | .path' "$OUT_REQUESTS" | wc -l)" -ge 1
-test "$(jq -r 'select(.method == "GET" and (.path | contains("/permissions/directories/"))) | .path' "$OUT_REQUESTS" | wc -l)" -eq 0
+trace print_requests.py --get //api/2.0/workspace/export
+trace print_requests.py --get //permissions/directories
 
 title "Destroy the resources"
 trace $CLI bundle destroy --auto-approve

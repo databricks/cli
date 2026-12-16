@@ -2,10 +2,10 @@
 === Deploy the principal and defer its folder grant
 
 >>> [CLI] bundle deploy
-Bundle "test-service-principal-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default/files...
+Bundle "test-service-principal-run-as" path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default/files...
 Created service_principals.sp1
-Files: 4 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //permissions/directories
@@ -39,6 +39,45 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 }
 
 === Deploy the jobs that run as the principal
+
+>>> update_file.py databricks.yml #ADD_JOBS#
+#  jobs:
+#    job_top_level_run_as:
+#      name: job-top-level-run-as
+#      tasks:
+#        - task_key: t1
+#          existing_cluster_id: "0717-132531-5opeqon1"
+#          spark_python_task:
+#            python_file: ./hello.py
+#    job_own_run_as:
+#      name: job-own-run-as
+#      tags:
+#        service_principal_id: ${resources.service_principals.sp1.id}
+#      run_as:
+#        service_principal_name: ${resources.service_principals.sp1.application_id}
+#      tasks:
+#        - task_key: t1
+#          existing_cluster_id: "0717-132531-5opeqon1"
+#          spark_python_task:
+#            python_file: ./hello.py   jobs:
+    job_top_level_run_as:
+      name: job-top-level-run-as
+      tasks:
+        - task_key: t1
+          existing_cluster_id: "0717-132531-5opeqon1"
+          spark_python_task:
+            python_file: ./hello.py
+    job_own_run_as:
+      name: job-own-run-as
+      tags:
+        service_principal_id: ${resources.service_principals.sp1.id}
+      run_as:
+        service_principal_name: ${resources.service_principals.sp1.application_id}
+      tasks:
+        - task_key: t1
+          existing_cluster_id: "0717-132531-5opeqon1"
+          spark_python_task:
+            python_file: ./hello.py
 
 >>> RETRY_MAX_ATTEMPTS=10 RETRY_INTERVAL_MS=3000 retry [CLI] bundle deploy -qq
 
@@ -84,36 +123,44 @@ Plan: 0 to add, 0 to change, 0 to delete, 5 unchanged
 === Validate the deployed folder permissions
 
 >>> [CLI] bundle validate
-Name: test-service-principal-[UNIQUE_NAME]
+Name: test-service-principal-run-as
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default
 
 Validation OK!
 
 === Validation skips folder comparison when state is unavailable
 
 >>> [CLI] bundle validate
-Name: test-service-principal-[UNIQUE_NAME]
+Name: test-service-principal-run-as
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default
 
 Validation OK!
 
-=== Destroy the resources
+>>> print_requests.py --get //api/2.0/workspace/export
+{
+  "method": "GET",
+  "path": "/api/2.0/workspace/export",
+  "q": {
+    "direct_download": "true",
+    "path": "/Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default/state/resources.json"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/workspace/export",
+  "q": {
+    "direct_download": "true",
+    "path": "/Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default/state/terraform.tfstate"
+  }
+}
 
->>> [CLI] bundle destroy --auto-approve
-The following resources will be deleted:
-  delete resources.jobs.job_own_run_as
-  delete resources.jobs.job_top_level_run_as
-  delete resources.service_principals.sp1
+>>> print_requests.py --get //permissions/directories
+File [OUTPUT_DIR]/out.requests.txt not found
 
-This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:
-  delete resources.service_principals.sp1
-
-All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-[UNIQUE_NAME]/default
-
-Destroy: 3 deleted
+Exit code: 1

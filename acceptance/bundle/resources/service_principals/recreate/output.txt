@@ -4,7 +4,7 @@ Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-s
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
 Created jobs.job1
 Created service_principals.sp1
-Files: 3 uploaded, 0 deleted
+Files: 2 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Changing the application ID recreates the service principal, which needs approval
@@ -52,7 +52,7 @@ Resources: 1 created, 1 changed, 1 deleted, 0 unchanged
   "path": "/api/2.0/preview/scim/v2/ServicePrincipals",
   "body": {
     "applicationId": "[UUID][1]",
-    "displayName": "test-sp-[UNIQUE_NAME]"
+    "displayName": "test-sp"
   }
 }
 

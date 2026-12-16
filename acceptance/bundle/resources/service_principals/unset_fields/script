@@ -1,4 +1,3 @@
-envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
     $CLI bundle destroy --auto-approve >/dev/null 2>&1
@@ -11,7 +10,7 @@ SP_ID=$(read_id.py sp1)
 SP2_ID=$(read_id.py sp2)
 
 title "An empty entitlement list suppresses workspace defaults"
-trace jq -c --arg name "test-sp-empty-$UNIQUE_NAME" 'select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals")) and .body.displayName == $name) | .body.entitlements' "$OUT_REQUESTS"
+trace jq -c --arg name "test-sp-empty" 'select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals")) and .body.displayName == $name) | .body.entitlements' "$OUT_REQUESTS"
 trace $CLI service-principals-v2 get "$SP2_ID" | jq '[.entitlements[]?.value]'
 
 # The bundle stops setting the three fields. The principal keeps its values and is not planned for a change.
@@ -34,8 +33,10 @@ title "The principal keeps its application ID, active flag and entitlements"
 trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active: (.active // false), applicationId, entitlements}'
 
 title "Clear the direct entitlements"
-trace update_file.py databricks.yml "      display_name: test-sp-$UNIQUE_NAME" "      display_name: test-sp-$UNIQUE_NAME
-      entitlements: []"
+trace update_file.py databricks.yml "      display_name: test-sp
+" "      display_name: test-sp
+      entitlements: []
+"
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 trace print_requests.py //scim/v2/ServicePrincipals

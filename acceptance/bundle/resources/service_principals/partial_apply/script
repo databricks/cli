@@ -7,7 +7,7 @@ trap cleanup EXIT
 title "A selected resource leaves an undeployed principal out of the folder ACL"
 $CLI bundle deploy --select cluster_policies.selected > LOG.select 2>&1
 cat LOG.select | contains.py "Created cluster_policies.selected" >/dev/null
-test "$(jq -r 'select(.method == "POST" and (.path | endswith("/scim/v2/ServicePrincipals"))) | .path' "$OUT_REQUESTS" | wc -l)" -eq 0
+trace print_requests.py --keep //scim/v2/ServicePrincipals
 trace folder_acls
 
 title "A failed job still grants the new principal folder access"

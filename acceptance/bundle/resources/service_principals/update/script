@@ -1,4 +1,3 @@
-envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
     $CLI bundle destroy --auto-approve >/dev/null 2>&1
@@ -14,7 +13,7 @@ rm -f "$OUT_REQUESTS"
 
 title "Update active and entitlements in place"
 trace update_file.py databricks.yml "value: workspace-access" "value: allow-cluster-create"
-trace update_file.py databricks.yml "      display_name: test-sp-$UNIQUE_NAME" "      display_name: test-sp-$UNIQUE_NAME
+trace update_file.py databricks.yml "      display_name: test-sp" "      display_name: test-sp
       active: false"
 trace $CLI bundle deploy
 
@@ -26,6 +25,6 @@ trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active: (.acti
 trace $CLI bundle plan
 
 title "The workspace rejects a display name change"
-trace update_file.py databricks.yml "test-sp-$UNIQUE_NAME" "test-sp-renamed-$UNIQUE_NAME"
+trace update_file.py databricks.yml "test-sp" "test-sp-renamed"
 trace musterr $CLI bundle deploy
 trace $CLI bundle plan

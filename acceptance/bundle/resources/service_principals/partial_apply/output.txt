@@ -1,6 +1,8 @@
 
 === A selected resource leaves an undeployed principal out of the folder ACL
 
+>>> print_requests.py --keep //scim/v2/ServicePrincipals
+
 >>> folder_acls
 [{"permission_level":"CAN_MANAGE","user_name":"[USERNAME]"}]
 

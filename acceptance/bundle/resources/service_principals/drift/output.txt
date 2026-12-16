@@ -4,7 +4,7 @@ Bundle "test-service-principal" path: /Workspace/Users/[USERNAME]/.bundle/test-s
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-principal/default/files...
 Created service_principals.sp1
 Created service_principals.sp2
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Change sp1 out of band, and grant sp2 an entitlement its config does not list
@@ -39,7 +39,7 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> [CLI] service-principals-v2 get [SP1_ID]
 {
-  "displayName": "test-sp-[UNIQUE_NAME]",
+  "displayName": "test-sp",
   "active": true,
   "entitlements": [
     {
