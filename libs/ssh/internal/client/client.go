@@ -1929,7 +1929,7 @@ func ensureSSHServerIsRunning(ctx context.Context, client *databricks.WorkspaceC
 		}
 		// The wait can last as long as the run waits for compute, so show that time passes.
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, sp.Update, opts.ExternalServerTimeout, serverMetadataPollInterval)
+		meta, err := waitForExternalServer(ctx, fetch, opts.ExternalServerCheck, waitStatusUpdater(ctx, sp.Update), opts.ExternalServerTimeout, serverMetadataPollInterval)
 		sp.Close()
 		if err != nil {
 			return "", 0, "", err
@@ -2263,6 +2263,25 @@ func buildSshTunnelEvent(opts ClientOptions, outcome connectOutcome) *protos.Ssh
 		BinaryUploadError:          uploadError,
 		ServerStartFailure:         serverStartFailure,
 		LocalSshClient:             outcome.localClient.Telemetry(),
+	}
+}
+
+// waitStatusUpdater shows each new wait status on the spinner. A non-interactive stderr (agents,
+// CI, pipes) gets no spinner, so there each new status is printed as one line instead, as
+// `air run --watch` does.
+func waitStatusUpdater(ctx context.Context, spinnerUpdate func(string)) func(string) {
+	interactive := cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone
+	var last string
+	return func(status string) {
+		if status == last {
+			return
+		}
+		last = status
+		if interactive {
+			spinnerUpdate(status)
+		} else {
+			cmdio.LogProgress(ctx, status)
+		}
 	}
 }
 

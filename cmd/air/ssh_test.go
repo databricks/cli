@@ -606,7 +606,7 @@ func TestRunAliveCheckKeepsAIRsStatusWhenItsReadFails(t *testing.T) {
 }
 
 func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
-	// A retry waits again under a new task run, whose status the check must read, not reuse.
+	// A run that goes back to waiting after it ran reads AIR's status afresh, not the earlier one.
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	states := []jobs.RunLifeCycleState{jobs.RunLifeCycleStatePending, jobs.RunLifeCycleStateRunning, jobs.RunLifeCycleStatePending}

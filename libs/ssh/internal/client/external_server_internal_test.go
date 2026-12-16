@@ -1,10 +1,12 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,6 +127,34 @@ func TestWaitForExternalServerShowsTheCheckStatus(t *testing.T) {
 	require.NoError(t, err)
 	// The default text shows during the first check, and again once the check has no status.
 	assert.Equal(t, []string{"Waiting for the SSH server to start...", "Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."}, shown)
+}
+
+func TestWaitStatusUpdaterPrintsEachNewStatusWithoutATerminal(t *testing.T) {
+	// With no terminal the spinner shows nothing, so each new status is its own line.
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{}))
+	var spun []string
+	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) })
+
+	for _, s := range []string{"Waiting for the SSH server to start...", "Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."} {
+		update(s)
+	}
+
+	assert.Empty(t, spun)
+	assert.Equal(t, "Waiting for the SSH server to start...\nWaiting for compute...\nWaiting for the SSH server to start...\n", out.String())
+}
+
+func TestWaitStatusUpdaterUpdatesTheSpinnerOnATerminal(t *testing.T) {
+	var out bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{PromptSupported: true}))
+	var spun []string
+	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) })
+
+	update("Waiting for compute...")
+	update("Waiting for compute...")
+
+	assert.Equal(t, []string{"Waiting for compute..."}, spun)
+	assert.Empty(t, out.String())
 }
 
 func TestWaitForExternalServerCancelled(t *testing.T) {

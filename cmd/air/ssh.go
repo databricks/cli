@@ -781,24 +781,17 @@ func validSSHSessionName(name string) bool {
 	return err == nil && len(b) == sshSessionRandomBytes && hex.EncodeToString(b) == digits
 }
 
-// latestTaskRunID is the run ID of run's latest task run, the one AIR's status message is read
-// from, or 0 if it has none yet.
-func latestTaskRunID(run *jobs.Run) int64 {
-	if len(run.Tasks) == 0 {
-		return 0
-	}
-	return run.Tasks[len(run.Tasks)-1].RunId
-}
-
 // statusMessageReadTimeout bounds runAliveCheck's read of AIR's status message to about one poll
 // of the server wait, which waits for the check.
 const statusMessageReadTimeout = 2 * time.Second
 
 // runAliveCheck reports an error once the run has ended, so the client stops waiting for a
 // server that will never start. While the run appears not to have started, which for a new
-// session is mostly the wait for compute, its status is the one `air run --watch` shows: AIR's
-// own status message, such as its capacity wait, else a neutral one. After that the client's own
-// text applies.
+// session is mostly the wait for compute, its status is AIR's own status message, such as its
+// capacity wait, else a neutral one, read with `air run --watch`'s helper and throttle. Unlike
+// `--watch`, which follows a run until it ends, it shows no status once the run is running, when
+// the wait is for the SSH server, and it keeps the last message when a read fails, since a
+// failed read says nothing about the wait.
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) (string, error) {
 	// status is the last status returned, kept while a read fails, since a failed read says
 	// nothing about whether the run started. message is AIR's last status message.
@@ -825,7 +818,7 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 			return "", nil
 		}
 		// A retry's wait belongs to a new task run: read its status at once.
-		if latest := latestTaskRunID(run); latest != taskRunID {
+		if latest := latestTaskRunID(run.Tasks); latest != taskRunID {
 			taskRunID, message, pendingPolls = latest, "", 0
 		}
 		// Refreshed every few polls only, as `air run --watch` does, since the wait can be long.
