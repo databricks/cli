@@ -273,6 +273,7 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 	updateId := nextUUID()
 	// GetUpdate echoes selectors; the execution engine resolves paths to tables.
 	s.PipelineUpdates[updateId] = pipelines.UpdateInfo{
+		PipelineId:                 pipelineId,
 		UpdateId:                   updateId,
 		State:                      pipelines.UpdateInfoStateCompleted,
 		FullRefresh:                start.FullRefresh,
@@ -334,7 +335,7 @@ func (s *FakeWorkspace) PipelineGetUpdate(pipelineId, updateId string) Response 
 
 	// Check if the update exists
 	update, updateExists := s.PipelineUpdates[updateId]
-	if !updateExists {
+	if !updateExists || update.PipelineId != pipelineId {
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": fmt.Sprintf("The specified update %s was not found.", updateId)},
@@ -400,8 +401,7 @@ func (s *FakeWorkspace) PipelineGraphRecord(req Request) Response {
 // PipelineListGraphElements pages through the graph recorded for an update, page_size
 // elements at a time. Tests stub the listing of updates, which the fake doesn't model,
 // so it serves a recorded graph for any update ID. Without one, it answers not found
-// for an update it didn't start, and otherwise as the API does for an update whose
-// graph isn't written yet.
+// for an update the pipeline didn't start, and GRAPH_NOT_READY for one it did.
 func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -417,7 +417,8 @@ func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
 
 	elements, ok := s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)]
 	if !ok {
-		if _, exists := s.PipelineUpdates[updateId]; !exists {
+		update, exists := s.PipelineUpdates[updateId]
+		if !exists || update.PipelineId != pipelineId {
 			return Response{
 				StatusCode: 404,
 				Body: map[string]string{
@@ -425,6 +426,9 @@ func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
 				},
 			}
 		}
+		// The status and the reason token that starts the message are those the API
+		// documents for ListGraphElements; the rest of the message is assumed, since no
+		// workspace was checked.
 		return Response{
 			StatusCode: 404,
 			Body: map[string]string{

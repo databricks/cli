@@ -69,6 +69,18 @@ func TestPipelineGetUpdate_HandlesNonExistent(t *testing.T) {
 	response = workspace.PipelineGetUpdate(pipelineId, "non-existent-update")
 	assert.Equal(t, 404, response.StatusCode)
 	assert.Contains(t, response.Body.(map[string]string)["message"], "The specified update non-existent-update was not found")
+
+	started := workspace.PipelineStartUpdate(Request{Body: []byte(`{}`)}, pipelineId)
+	require.Zero(t, started.StatusCode)
+	updateId := started.Body.(pipelines.StartUpdateResponse).UpdateId
+	other := workspace.PipelineCreate(Request{Body: []byte(`{"name": "other"}`)})
+	require.Zero(t, other.StatusCode)
+	otherPipelineId := other.Body.(pipelines.CreatePipelineResponse).PipelineId
+
+	response = workspace.PipelineGetUpdate(otherPipelineId, updateId)
+	assert.Equal(t, 404, response.StatusCode)
+	assert.Equal(t, "The specified update "+updateId+" was not found.",
+		response.Body.(map[string]string)["message"])
 }
 
 func TestPipelineStop_AfterUpdate(t *testing.T) {
@@ -116,6 +128,7 @@ func TestPipelineGetUpdatePreservesRefreshSelections(t *testing.T) {
 	for i := range tests {
 		response := workspace.PipelineStartUpdate(Request{Body: []byte(tests[i].body)}, pipelineId)
 		require.Zero(t, response.StatusCode)
+		tests[i].want.PipelineId = pipelineId
 		tests[i].want.UpdateId = response.Body.(pipelines.StartUpdateResponse).UpdateId
 		tests[i].want.State = pipelines.UpdateInfoStateCompleted
 	}
@@ -268,12 +281,11 @@ func TestPipelineListGraphElements(t *testing.T) {
 			wantMessage: "The specified update non-existent-update was not found.",
 		},
 		{
-			name:       "the graph of an update of another pipeline",
-			pipelineId: otherPipelineId,
-			updateId:   updateId,
-			wantStatus: 404,
-			wantMessage: "GRAPH_NOT_READY: The graph of update " + updateId +
-				" is not available.",
+			name:        "an update of another pipeline",
+			pipelineId:  otherPipelineId,
+			updateId:    updateId,
+			wantStatus:  404,
+			wantMessage: "The specified update " + updateId + " was not found.",
 		},
 		{
 			name:        "a pipeline that doesn't exist",
