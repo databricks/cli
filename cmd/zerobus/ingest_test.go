@@ -1,4 +1,4 @@
-package ingest
+package zerobus
 
 import (
 	"bytes"
@@ -159,7 +159,7 @@ func TestRunIngestResult(t *testing.T) {
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
-			args := []string{"ingest", "main.default.events", "--profile", "P", "--endpoint", endpoint, "--json", `{"id":1}`}
+			args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--endpoint", endpoint, "--json", `{"id":1}`}
 			if tc.json {
 				args = append(args, "-o", "json")
 			}
@@ -203,7 +203,7 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 		ClientSecret: "secret",
 	}}
 	cmd := &cobra.Command{Use: "ingest"}
-	Spec.Build(t.Context(), cmd)
+	ingestSpec.Build(t.Context(), cmd)
 	require.NoError(t, cmd.Flags().Set("json", records))
 	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), w))
 	return cmd
