@@ -124,6 +124,9 @@ func (s *FakeWorkspace) SCIMCreate(resourceType string, req Request) Response {
 	}
 	s.scimResources(resourceType)[resource["id"].(string)] = resource
 	if resourceType == "ServicePrincipals" {
+		if _, ok := resource["entitlements"]; !ok {
+			s.spCreatedWithoutEnts[resource["id"].(string)] = true
+		}
 		s.servicePrincipalCreated(resource["applicationId"].(string), req)
 	}
 	return Response{StatusCode: http.StatusCreated, Body: resource}
@@ -153,11 +156,20 @@ func (s *FakeWorkspace) SCIMGet(resourceType string, req Request) Response {
 	if !ok {
 		return scimResourceNotFound(resourceType, id)
 	}
-	// The workspace answers a service principal read with its active flag, which is
-	// true unless the principal was deactivated.
-	if resourceType == "ServicePrincipals" && resource["active"] == nil {
-		resource = maps.Clone(resource)
-		resource["active"] = true
+	if resourceType == "ServicePrincipals" {
+		// The workspace answers a service principal read with its active flag, which is
+		// true unless the principal was deactivated.
+		if resource["active"] == nil {
+			resource = maps.Clone(resource)
+			resource["active"] = true
+		}
+		// A principal created without entitlements is granted the workspace default,
+		// which an explicit empty list suppresses. A PUT replaces the record, so an
+		// attribute it omits is cleared rather than defaulted.
+		if _, ok := resource["entitlements"]; !ok && s.spCreatedWithoutEnts[id] {
+			resource = maps.Clone(resource)
+			resource["entitlements"] = []any{map[string]any{"value": "workspace-access"}}
+		}
 	}
 	return Response{Body: projectSCIMResource(resource, req)}
 }
@@ -314,6 +326,9 @@ func (s *FakeWorkspace) SCIMReplace(resourceType string, req Request) Response {
 		return *errResponse
 	}
 	resources[id] = resource
+	// A replaced record holds no workspace defaults: an attribute the request omits is
+	// cleared, so a read no longer defaults the entitlements of a service principal.
+	delete(s.spCreatedWithoutEnts, id)
 	return Response{Body: resource}
 }
 

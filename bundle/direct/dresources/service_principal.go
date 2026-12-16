@@ -122,7 +122,19 @@ func (r *ResourceServicePrincipal) DoCreate(ctx context.Context, config *resourc
 	}
 	// Persist the generated application ID for later bundle references.
 	config.ApplicationId = sp.ApplicationId
-	return sp.Id, servicePrincipalToConfig(&sp), nil
+	state := servicePrincipalToConfig(&sp)
+	// The create response does not echo the workspace defaults for the attributes the
+	// bundle does not set: a principal created without an active flag is active, and one
+	// created without entitlements is granted workspace-access, which an explicit empty
+	// list suppresses. Keep the state consistent with a read of the principal.
+	if config.Active == nil {
+		active := true
+		state.Active = &active
+	}
+	if config.Entitlements == nil {
+		state.Entitlements = []resources.ServicePrincipalEntitlement{{Value: "workspace-access"}}
+	}
+	return sp.Id, state, nil
 }
 
 // DoUpdate sends a SCIM PATCH that replaces only the bundle-managed attributes. The
