@@ -110,7 +110,8 @@ func addStartUpdateWaitFlags(cmd *cobra.Command) *startUpdateWaitFlags {
 	return f
 }
 
-// waits reports whether the command waits for the update it starts.
+// waits reports whether the command waits for the update it starts, and returns an
+// error for a --timeout that is negative or given without --wait.
 func (f *startUpdateWaitFlags) waits(cmd *cobra.Command) (bool, error) {
 	if f.timeout < 0 {
 		return false, errors.New("--timeout must not be negative")
