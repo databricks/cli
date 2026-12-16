@@ -22,8 +22,9 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// ApplyChangesToYAML generates the configuration files for the given field changes,
-// each in its own format: JSON for a .json file, YAML otherwise.
+// ApplyChangesToYAML generates the configuration files for the given field changes.
+// They are YAML, except the .json files of a bundle whose root DATABRICKS_BUNDLE_ROOT
+// selects as a file, which stay JSON.
 func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []FieldChange) ([]FileChange, error) {
 	originalFiles := make(map[string][]byte)
 	docs := make(map[string]*yaml.Node)
@@ -56,8 +57,9 @@ func ApplyChangesToYAML(ctx context.Context, b *bundle.Bundle, fieldChanges []Fi
 	for filePath, doc := range docs {
 		var modified []byte
 		var err error
-		if filepath.Ext(filePath) == ".json" {
-			modified, err = encodeJSON(doc)
+		// Only the opt-in writes JSON: other bundles keep the output they always had.
+		if b != nil && b.SelectedConfigFile != "" && filepath.Ext(filePath) == ".json" {
+			modified, err = encodeJSON(originalFiles[filePath], doc)
 		} else {
 			// TODO: A good alternative approach is to remove parent nodes during the Resolve phase,
 			// when all of their keys/items are removed, but this should be tested for edge cases.

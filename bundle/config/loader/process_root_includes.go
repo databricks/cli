@@ -3,6 +3,7 @@ package loader
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -50,8 +51,12 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 	for _, file := range config.FileNames {
 		seen[file] = true
 	}
+	var selectedRoot os.FileInfo
 	if b.SelectedConfigFile != "" {
 		seen[filepath.Base(b.SelectedConfigFile)] = true
+		// A glob returns names as they are on disk, so the root can also match under
+		// another name: a symlink, or another case on a case-insensitive file system.
+		selectedRoot, _ = os.Stat(b.SelectedConfigFile)
 	}
 
 	// Maintain list of files in order of files being loaded.
@@ -109,6 +114,11 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 				continue
 			}
 			seen[rel] = true
+			if selectedRoot != nil {
+				if stat, err := os.Stat(match); err == nil && os.SameFile(stat, selectedRoot) {
+					continue
+				}
+			}
 			if !config.IsConfigFile(rel) {
 				diags = diags.Append(diag.Diagnostic{
 					Severity: diag.Error,

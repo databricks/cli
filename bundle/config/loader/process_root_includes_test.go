@@ -1,6 +1,7 @@
 package loader_test
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -61,6 +62,31 @@ func TestProcessRootIncludesSingleGlob(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
 	require.NoError(t, diags.Error())
 	assert.Equal(t, []string{"a.yml", "b.yml"}, b.Config.Include)
+}
+
+func TestProcessRootIncludesSkipsAliasOfSelectedFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs extra privileges on windows")
+	}
+
+	dir := t.TempDir()
+	b := &bundle.Bundle{
+		BundleRootPath:     dir,
+		SelectedConfigFile: filepath.Join(dir, "custom.json"),
+		Config: config.Root{
+			Include: []string{
+				"*.json",
+			},
+		},
+	}
+
+	testutil.Touch(t, dir, "custom.json")
+	testutil.Touch(t, dir, "other.json")
+	require.NoError(t, os.Symlink("custom.json", filepath.Join(dir, "alias.json")))
+
+	diags := bundle.Apply(t.Context(), b, loader.ProcessRootIncludes())
+	require.NoError(t, diags.Error())
+	assert.Equal(t, []string{"other.json"}, b.Config.Include)
 }
 
 func TestProcessRootIncludesMultiGlob(t *testing.T) {
