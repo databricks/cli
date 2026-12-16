@@ -1098,6 +1098,11 @@ resources:
       name: job-keyed-permissions
       run_as:
         service_principal_name: ${resources.service_principals.sp1.application_id}
+  alerts:
+    # Alerts' deprecated run_as_user_name also names the principal.
+    alert1:
+      display_name: alert1
+      run_as_user_name: ${resources.service_principals.sp1.application_id}
 `))
 	require.NoError(t, err)
 	var cfg config.Root
@@ -1110,6 +1115,7 @@ resources:
 	grant := deployplan.DependsOnEntry{Node: "resources.service_principals.sp1.permissions", Label: servicePrincipalPermissionsDependencyLabel}
 	assert.Contains(t, plan.Plan["resources.jobs.job1"].DependsOn, grant)
 	assert.Contains(t, plan.Plan["resources.jobs.permissions"].DependsOn, grant)
+	assert.Contains(t, plan.Plan["resources.alerts.alert1"].DependsOn, grant)
 	assert.NotContains(t, plan.Plan["resources.service_principals.sp2"].DependsOn, grant)
 	assert.NotContains(t, plan.Plan["resources.service_principals.sp2.permissions"].DependsOn, grant)
 	assert.NotContains(t, plan.Plan["resources.jobs.job2"].DependsOn, deployplan.DependsOnEntry{Node: "resources.service_principals.sp3.permissions", Label: servicePrincipalPermissionsDependencyLabel})

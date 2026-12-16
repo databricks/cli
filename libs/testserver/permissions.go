@@ -342,14 +342,14 @@ func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 }
 
 // deletedPrincipalResponse rejects a request that grants permissions to a deleted
-// service principal, which the API no longer accepts.
+// service principal, which the API answers with 404 and the principal's name.
 func (s *FakeWorkspace) deletedPrincipalResponse(update permissionsUpdate) *Response {
 	for _, acl := range update.request.AccessControlList {
 		_, principal := iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 		if s.deletedPrincipalApps[principal] {
-			return &Response{StatusCode: 400, Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("service principal %q does not exist", principal),
+			return &Response{StatusCode: 404, Body: map[string]string{
+				"error_code": "RESOURCE_DOES_NOT_EXIST",
+				"message":    fmt.Sprintf("Principal: %s does not exist", principal),
 			}}
 		}
 	}

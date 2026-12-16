@@ -1860,12 +1860,13 @@ func extractReferences(root dyn.Value, node string, stateType reflect.Type) (map
 	return refs, nil
 }
 
-// isRunAsField reports whether the field path is the resource's run_as field: a resource
-// that runs as the principal needs its role grants before it runs, which the dependency on
-// the principal's permissions node orders.
+// isRunAsField reports whether the field path sets the principal that the resource runs
+// as: such a resource needs the principal's role grants before it runs, which the
+// dependency on the principal's permissions node orders. Alerts' deprecated
+// run_as_user_name also names the principal and requires its User role.
 func isRunAsField(fieldPath string) bool {
 	first, _, _ := strings.Cut(fieldPath, ".")
-	return first == "run_as"
+	return first == "run_as" || first == "run_as_user_name"
 }
 
 // dynPathToStructPath converts a dyn.Path to a structpath.PathNode.
