@@ -23,14 +23,22 @@ func ParseJSON(source string, data []byte) (*yaml.Node, error) {
 
 	lines := newLineIndex(data)
 	node, err := decodeJSONValue(decoder, lines)
-	if err == nil && decoder.More() {
-		err = errors.New("unexpected additional content")
+	offset := decoder.InputOffset()
+	if err == nil {
+		// Anything but whitespace after the top-level value is an error. decoder.More() alone reports false
+		// for a stray '}' or ']' and would drop what follows it, so require the next token to be EOF.
+		// More() is still called for its side effect: it skips the whitespace, so the offset points at the content.
+		decoder.More()
+		offset = decoder.InputOffset()
+		if _, tokenErr := decoder.Token(); !errors.Is(tokenErr, io.EOF) {
+			err = errors.New("unexpected additional content")
+		}
 	}
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			err = errors.New("unexpected end of JSON input")
 		}
-		line, column := lines.position(decoder.InputOffset())
+		line, column := lines.position(offset)
 		return nil, fmt.Errorf("error decoding JSON at %s: %w", diag.Location{File: source, Line: line, Column: column}, err)
 	}
 	return node, nil
