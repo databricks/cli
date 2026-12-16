@@ -262,7 +262,7 @@ func joinAlertFileLines(text string, lines []string, textField, linesField strin
 	return sb.String(), nil
 }
 
-func invalidAlertFileDiag(alertKey, filePath string, alertV dyn.Value, err error) diag.Diagnostics {
+func invalidAlertFileDiag(alertKey, filePath string, alertV structvar.View, err error) diag.Diagnostics {
 	return diag.Diagnostics{
 		{
 			ID:        diag.ID(""),
