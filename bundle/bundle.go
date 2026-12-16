@@ -25,6 +25,7 @@ import (
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/cache"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/fileset"
 	"github.com/databricks/cli/libs/locker"
 	"github.com/databricks/cli/libs/log"
@@ -173,6 +174,12 @@ type Bundle struct {
 	// target that sets it. The rename runs for every target before one is
 	// selected; SelectTarget reports only the selected target's warning.
 	TargetComputeIdWarnings map[string]diag.Diagnostics
+
+	// InlinedVariableReferences lists the references to complex variables that
+	// SelectTarget replaced with the variable's value, to merge a target override
+	// into it. The sensitive variable check reads them, since the reference itself
+	// is gone from the configuration.
+	InlinedVariableReferences []InlinedVariableReference
 
 	// Target stores a snapshot of the Root.Bundle.Target configuration when it was selected by SelectTarget.
 	Target *config.Target `json:"target_config,omitempty" bundle:"internal"`
@@ -536,4 +543,11 @@ func (b *Bundle) IsImmutableFolder() bool {
 // workspace directly instead of uploaded copies.
 func (b *Bundle) IsSourceLinkedDeployment() bool {
 	return b.SyncMode() == config.SyncModeInPlace
+}
+
+// InlinedVariableReference is a reference to Variable at Path that SelectTarget
+// replaced with the variable's value.
+type InlinedVariableReference struct {
+	Path     dyn.Path
+	Variable string
 }

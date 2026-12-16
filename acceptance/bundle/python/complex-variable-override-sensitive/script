@@ -1,0 +1,5 @@
+# A target override of custom_tags inlines the value of creds at target selection;
+# the secret added from Python makes creds sensitive only later, which must still fail.
+trace musterr uv run $UV_ARGS -q $CLI bundle validate 2>&1 | contains.py '!my-python-secret-value'
+
+rm -fr __pycache__

@@ -41,6 +41,7 @@ type variableReference struct {
 
 func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
 	refs := variableReferences(b.Config.Value())
+	refs = append(refs, inlinedReferences(b)...)
 
 	err := inferSensitiveVariables(b, refs)
 	if err != nil {
@@ -98,6 +99,21 @@ func variableReferences(root dyn.Value) []variableReference {
 	return refs
 }
 
+// inlinedReferences returns the references that target selection replaced with the
+// variable's value (see SelectTarget), so a variable found sensitive only later, for
+// example from a secret defined in Python, is still reported where it was used.
+func inlinedReferences(b *bundle.Bundle) []variableReference {
+	var refs []variableReference
+	for _, r := range b.InlinedVariableReferences {
+		v, err := dyn.GetByPath(b.Config.Value(), r.Path)
+		if err != nil {
+			continue
+		}
+		refs = append(refs, variableReference{path: r.Path, name: r.Variable, value: v})
+	}
+	return refs
+}
+
 // inferSensitiveVariables marks every variable referenced from a sensitive resource
 // field as sensitive, so the marker does not have to be repeated on such a variable.
 func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) error {
@@ -116,6 +132,27 @@ func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) error {
 		}
 		return root, nil
 	})
+}
+
+// SensitiveVariables returns the variables that are sensitive in the configuration
+// root: marked with "sensitive: true" or referenced from a sensitive resource field,
+// as [SensitiveVariableReferences] infers it. Target sections are not read; pass a
+// target's value as root to get those its references make sensitive.
+func SensitiveVariables(root dyn.Value) map[string]bool {
+	out := map[string]bool{}
+	if m, ok := root.Get("variables").AsMap(); ok {
+		for _, pair := range m.Pairs() {
+			if sensitive, ok := pair.Value.Get("sensitive").AsBool(); ok && sensitive {
+				out[pair.Key.MustString()] = true
+			}
+		}
+	}
+	for _, r := range variableReferences(root) {
+		if dresources.IsSensitiveResourceField(r.path) {
+			out[r.name] = true
+		}
+	}
+	return out
 }
 
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {

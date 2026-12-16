@@ -17,3 +17,9 @@ for target in reference sensitive required lookup scalar_in_file; do
   title "Target override of a value set to a complex variable: $target"
   trace musterr $CLI bundle validate -t $target
 done
+
+for dir in inferred_sensitive inferred_sensitive_in_target; do
+  cd ../$dir
+  title "Target override of a value set to a variable that a secret's value makes sensitive: $dir"
+  trace musterr $CLI bundle validate
+done

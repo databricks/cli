@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -12,8 +13,14 @@ import (
 )
 
 // VariableValueFunc returns the value a variable gets, given its name and its
-// definition in the configuration, the way SetVariables assigns it.
-type VariableValueFunc func(name string, definition dyn.Value) (dyn.Value, error)
+// definition in the configuration, the way SetVariables assigns it; path is where the
+// value is inlined. It returns
+// [ErrSensitiveVariable] for a sensitive variable: inlining its value would hide the
+// reference from the check that it is only used in sensitive fields.
+type VariableValueFunc func(path dyn.Path, name string, definition dyn.Value) (dyn.Value, error)
+
+// ErrSensitiveVariable is returned by a [VariableValueFunc] for a sensitive variable.
+var ErrSensitiveVariable = errors.New("sensitive variable")
 
 // inlineOverriddenComplexVariables replaces, in root, each pure reference to a complex
 // variable that target overrides with a map or a sequence by the variable's value.
@@ -51,7 +58,7 @@ func inlineAt(variables, base, target dyn.Value, path dyn.Path, variableValue Va
 		if !ok {
 			return base, false, nil
 		}
-		value, err := complexVariableValue(variables.Get(name), name, ref, variableValue)
+		value, err := complexVariableValue(path, variables.Get(name), name, ref, variableValue)
 		if err == nil && value.Kind() != target.Kind() {
 			err = fmt.Errorf("it is set to %s, whose value is a %s, and the target sets a %s", ref, value.Kind(), target.Kind())
 		}
@@ -140,13 +147,11 @@ func complexVariableReference(variables dyn.Value, ref string) (string, bool) {
 
 // complexVariableValue returns the map or sequence value of the complex variable
 // that ref refers to.
-func complexVariableValue(definition dyn.Value, name, ref string, variableValue VariableValueFunc) (dyn.Value, error) {
-	// Inlining would hide the reference from the check that a sensitive variable is
-	// only used in sensitive fields, and print its value.
-	if sensitive, _ := definition.Get("sensitive").AsBool(); sensitive {
+func complexVariableValue(path dyn.Path, definition dyn.Value, name, ref string, variableValue VariableValueFunc) (dyn.Value, error) {
+	value, err := variableValue(path, name, definition)
+	if errors.Is(err, ErrSensitiveVariable) {
 		return dyn.InvalidValue, fmt.Errorf("it is set to %s, a sensitive variable", ref)
 	}
-	value, err := variableValue(name, definition)
 	if err != nil {
 		return dyn.InvalidValue, err
 	}

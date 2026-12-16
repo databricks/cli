@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
@@ -50,7 +51,7 @@ func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
 
 	// Merge specified target into root configuration structure.
-	mergeDiags, err := b.Config.MergeTargetOverrides(m.name, targetVariableValue(ctx, b, m.name))
+	mergeDiags, err := b.Config.MergeTargetOverrides(m.name, targetVariableValue(ctx, b, m.name, b.Config.Value()))
 	diags = diags.Extend(mergeDiags)
 	if err != nil {
 		return diags.Extend(diag.FromErr(fmt.Errorf("failed to perform target override for target=%s: %w", m.name, err)))
@@ -79,12 +80,21 @@ func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 
 // targetVariableValue returns the value SetVariables assigns to a variable of the
 // target, for target overrides of values set to a complex variable.
-func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string) config.VariableValueFunc {
+// root is the configuration before the target is merged.
+func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string, root dyn.Value) config.VariableValueFunc {
 	readFile := sync.OnceValues(func() (dyn.Value, error) {
 		v, diags := readVariablesFromFile(b, target)
 		return v, diags.Error()
 	})
-	return func(name string, definition dyn.Value) (dyn.Value, error) {
+	sensitive := sync.OnceValue(func() map[string]bool {
+		out := validate.SensitiveVariables(root)
+		maps.Copy(out, validate.SensitiveVariables(root.Get("targets").Get(target)))
+		return out
+	})
+	return func(path dyn.Path, name string, definition dyn.Value) (dyn.Value, error) {
+		if sensitive()[name] {
+			return dyn.InvalidValue, config.ErrSensitiveVariable
+		}
 		var v variable.Variable
 		if err := convert.ToTyped(&v, definition); err != nil {
 			return dyn.InvalidValue, err
@@ -98,6 +108,7 @@ func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string) c
 		if err != nil {
 			return dyn.InvalidValue, err
 		}
+		b.InlinedVariableReferences = append(b.InlinedVariableReferences, bundle.InlinedVariableReference{Path: path, Variable: name})
 		return definition.Get("value"), nil
 	}
 }

@@ -129,3 +129,21 @@ Error: failed to perform target override for target=scalar_in_file: cannot merge
 Name: errors
 
 Found 1 error
+
+=== Target override of a value set to a variable that a secret's value makes sensitive: inferred_sensitive
+
+>>> musterr [CLI] bundle validate
+Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.with_creds.custom_tags: it is set to ${var.creds}, a sensitive variable
+
+Name: inferred-sensitive
+
+Found 1 error
+
+=== Target override of a value set to a variable that a secret's value makes sensitive: inferred_sensitive_in_target
+
+>>> musterr [CLI] bundle validate
+Error: failed to perform target override for target=dev: cannot merge the target override into resources.clusters.with_creds.custom_tags: it is set to ${var.creds}, a sensitive variable
+
+Name: inferred-sensitive-in-target
+
+Found 1 error
