@@ -103,7 +103,7 @@ type ProcessOptions struct {
 	ReadPlanPath string
 
 	// PlanOutput is the file "bundle plan" writes its JSON plan to, when its stdout is one. The
-	// files' hash leaves it out, as it does every saved plan (see files.PlanSync).
+	// files' hash leaves it out (see files.RegisterFilesNode).
 	PlanOutput os.FileInfo
 
 	// PostStateFunc is called at the end of ProcessBundleRet, within the state lifecycle scope
@@ -624,13 +624,16 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
-	// Plan and deploy register the node that records the hash of the files the deploy uploads,
-	// so both compute the same node. A deploy from a saved plan applies the hash the plan holds.
+	// Plan and deploy register the node that records the hash of the files and artifacts the
+	// deploy uploads, so both compute the same node. A deploy from a saved plan applies the hash
+	// the plan holds.
 	if opts.Deploy || opts.PreDeployChecks {
-		bundle.ApplyContext(ctx, b, files.PlanSync(opts.PlanOutput))
-		if logdiag.HasError(ctx) {
+		ctx, err = files.RegisterFilesNode(ctx, b, libs, opts.PlanOutput)
+		if err != nil {
+			logdiag.LogError(ctx, err)
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
+		cmd.SetContext(ctx)
 	}
 
 	if opts.Deploy {

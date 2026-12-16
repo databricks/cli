@@ -64,8 +64,8 @@ It is useful for previewing changes before running 'bundle deploy'.`,
 			},
 		}
 		// A JSON plan redirected to a file in the bundle's directory is still empty while the
-		// files' hash is computed, so the hash leaves that file out, as the deploy leaves out every
-		// file that holds a plan. A text plan is a file like any other.
+		// files' hash is computed, so the hash leaves that file out. A text plan is a file like
+		// any other.
 		if root.OutputType(cmd) == flags.OutputJSON {
 			opts.PlanOutput, _ = os.Stdout.Stat()
 		}
