@@ -335,7 +335,7 @@ func (s *FakeWorkspace) PipelineGetUpdate(pipelineId, updateId string) Response 
 
 	// Check if the update exists
 	update, updateExists := s.PipelineUpdates[updateId]
-	if !updateExists || update.PipelineId != pipelineId {
+	if !updateExists {
 		return Response{
 			StatusCode: 404,
 			Body:       map[string]string{"message": fmt.Sprintf("The specified update %s was not found.", updateId)},
