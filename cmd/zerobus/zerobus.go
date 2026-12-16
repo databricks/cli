@@ -15,7 +15,10 @@ var Spec = root.CommandSpec{
 	Use:     "zerobus",
 	Short:   "Write data to Unity Catalog tables with Zerobus",
 	GroupID: GroupID,
-	Build: func(ctx context.Context, cmd *cobra.Command) {
-		cmd.AddCommand(root.NewCommand(ctx, ingestSpec))
-	},
+	Build:   buildGroup,
+}
+
+func buildGroup(ctx context.Context, cmd *cobra.Command) {
+	cmd.RunE = root.ReportUnknownSubcommand
+	cmd.AddCommand(root.NewCommand(ctx, ingestSpec))
 }
