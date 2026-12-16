@@ -8,5 +8,8 @@ Error: received HTML response instead of JSON
 
 >>> [CLI] cluster-policies list -o json
 [
-  
+  {
+    "name": "a policy",
+    "policy_id": "a-policy"
+  }
 ]
