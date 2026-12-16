@@ -5,23 +5,24 @@ import (
 
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structwalk"
 )
 
-// RedactSensitiveConfigValues walks the bundle config and replaces the
-// value of every field declared as sensitive_fields for its resource type with
-// "[redacted]". It also redacts every sensitive variable, since variables are the
-// standard mechanism for supplying secret values and their resolved values must
-// not appear in the output of `bundle validate -o json`.
-func RedactSensitiveConfigValues(root *config.Root) (*config.Root, error) {
+// RedactSensitiveConfigValues returns the bundle config as a dynamic value with
+// the value of every field declared as sensitive_fields for its resource type
+// replaced by "[redacted]". It also redacts every sensitive variable, since
+// variables are the standard mechanism for supplying secret values and their
+// resolved values must not appear in the output of `bundle validate -o json`.
+func RedactSensitiveConfigValues(root *config.Root) (dyn.Value, error) {
 	fields := getSensitiveFields()
 
 	for resourceType, fieldRules := range fields {
 		resources, err := structaccess.GetByString(root, "resources."+resourceType)
 		if err != nil {
-			return nil, err
+			return dyn.InvalidValue, err
 		}
 		err = structwalk.Walk(resources, func(path *structpath.PathNode, val any, _ *reflect.StructField) {
 			for _, fieldRule := range fieldRules {
@@ -33,32 +34,43 @@ func RedactSensitiveConfigValues(root *config.Root) (*config.Root, error) {
 			}
 		})
 		if err != nil {
-			return nil, err
+			return dyn.InvalidValue, err
 		}
 	}
 
-	redactSensitiveVariables(root)
-
-	return root, nil
+	v, err := convert.FromTyped(root, root.Value())
+	if err != nil {
+		return dyn.InvalidValue, err
+	}
+	return redactSensitiveVariables(root, v)
 }
 
 const sensitiveRedactedMarker = "[redacted]"
 
-// redactSensitiveVariables redacts the variables marked sensitive. The default is
+// redactSensitiveVariables redacts the variables marked sensitive in v. The default is
 // redacted too: it may reference another sensitive variable and has been resolved
-// to the secret by the time the config is rendered.
-func redactSensitiveVariables(root *config.Root) {
-	for _, variable := range root.Variables {
+// to the secret by the time the config is rendered. It works on the dynamic value
+// because a default or value can be of any type (a complex variable holds a map or
+// a list): replacing it with a string in the typed config makes the conversion fail
+// with an error that quotes the secret.
+func redactSensitiveVariables(root *config.Root, v dyn.Value) (dyn.Value, error) {
+	for name, variable := range root.Variables {
 		if variable == nil || !config.IsExplicitlyEnabled(variable.Sensitive) {
 			continue
 		}
-		if variable.Default != nil {
-			variable.Default = sensitiveRedactedMarker
-		}
-		if variable.Value != nil {
-			variable.Value = sensitiveRedactedMarker
+		for _, field := range []string{"default", "value"} {
+			p := dyn.NewPath(dyn.Key("variables"), dyn.Key(name), dyn.Key(field))
+			old, err := dyn.GetByPath(v, p)
+			if err != nil || old.Kind() == dyn.KindNil {
+				continue
+			}
+			v, err = dyn.SetByPath(v, p, dyn.NewValue(sensitiveRedactedMarker, old.Locations()))
+			if err != nil {
+				return dyn.InvalidValue, err
+			}
 		}
 	}
+	return v, nil
 }
 
 // getSensitiveFields returns the map of resource type to list of sensitive fields.
