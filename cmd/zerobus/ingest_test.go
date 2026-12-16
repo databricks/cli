@@ -343,8 +343,14 @@ func TestIngestTemplateRecordCount(t *testing.T) {
 		count int
 		want  string
 	}{
-		{count: 1, want: "Ingested 1 record (0 bytes) into t in 0 ms.\n"},
-		{count: 2, want: "Ingested 2 records (0 bytes) into t in 0 ms.\n"},
+		{
+			count: 1,
+			want:  "Ingested 1 record (0 bytes) into t in 0 ms.\n",
+		},
+		{
+			count: 2,
+			want:  "Ingested 2 records (0 bytes) into t in 0 ms.\n",
+		},
 	} {
 		ctx, out := cmdio.NewTestContextWithStdout(t.Context())
 		require.NoError(t, cmdio.RenderWithTemplate(ctx, ingestResult{Records: tc.count, Table: "t"}, "", ingestTemplate))
