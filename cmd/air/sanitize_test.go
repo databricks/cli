@@ -121,8 +121,8 @@ func TestModelServingMessagesEscapeControlCharacters(t *testing.T) {
 	assert.EqualError(t, servesErr, "endpoint "+controlEscaped+" was changed to serve version "+controlEscaped+" of main.models.other and "+controlEscaped+" while air serve waited for it")
 	assert.EqualError(t, checkKind(dedicated, false), "endpoint "+controlEscaped+" serves on dedicated compute, and this version is served on serving compute; an endpoint can't change between the two, so set endpoint_name to another name")
 	assert.EqualError(t, checkReplaceable(endpoint, "main.models.qwen"), "endpoint "+controlEscaped+" serves version "+controlEscaped+" of main.models.other and "+controlEscaped+", and air serve replaces only a single version of main.models.qwen; set endpoint_name to another name, or change this endpoint with databricks serving-endpoints update-config")
-	assert.Equal(t, "Warning: updating endpoint "+controlEscaped+" replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, with no environment variables.", replaceWarning(controlPayload, entity, &servingEndpoint{}))
-	assert.Equal(t, "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, and its environment variables "+controlEscaped+" are removed.", replaceWarning("qwen-chat", entity, withVars))
+	assert.Equal(t, "Warning: updating endpoint "+controlEscaped+" replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the config's compute, with no environment variables.", replaceWarning(controlPayload, entity, &servingEndpoint{}))
+	assert.Equal(t, "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 3 of main.models.qwen, on the config's compute, and its environment variables "+controlEscaped+" are removed.", replaceWarning("qwen-chat", entity, withVars))
 }
 
 func TestServeEscapesControlCharactersInVersionStatus(t *testing.T) {

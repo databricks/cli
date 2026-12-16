@@ -1027,9 +1027,9 @@ func TestServeOnEndpointReportsWhyAnUpdateFailed(t *testing.T) {
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
 	require.Error(t, err)
-	// The reason is the server's text: it's put on one line, without terminal
-	// escape sequences.
-	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.\n\n"+
+	// The reason is the server's text: it's put on one line, with its control
+	// characters escaped.
+	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.\\u001b[31m\n\n"+
 		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3\n"+
 		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3", err.Error())
 	code, retryable := modelErrorCode(err)
