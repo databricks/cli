@@ -9,17 +9,24 @@ variables:
     default:
       - task_key: Task_One
         spark_python_task:
-          python_file: ./main_dummy.py
+          python_file: ./databricks.yml
         job_cluster_key: Small
       - task_key: Task_Two
         depends_on:
           - task_key: Task_One
         run_if: "ALL_SUCCESS"
         spark_python_task:
-          python_file: ./main_dummy.py
+          python_file: ./databricks.yml
         job_cluster_key: Small
+  cluster:
+    type: complex
+    default:
+      spark_version: 15.4.x-scala2.12
+      num_workers: 1
 
 resources:
+  clusters:
+    my_cluster: ${var.cluster}
   jobs:
     job_one:
       tasks: ${var.job_tasks}
@@ -30,8 +37,6 @@ targets:
   dev:
     mode: development
     default: true
-    workspace:
-      host: https://...
     resources:
       jobs:
         job_one:
@@ -62,3 +67,25 @@ targets:
                 data_security_mode: USER_ISOLATION
                 runtime_engine: STANDARD
                 num_workers: 2
+
+  # Assigns job_tasks and cluster from .databricks/bundle/from_file/variable-overrides.json.
+  from_file:
+    resources:
+      clusters:
+        my_cluster:
+          num_workers: 4
+      jobs:
+        job_one:
+          tasks:
+            - task_key: Task_One
+              max_retries: 3
+            - task_key: Task_Three
+              notebook_task:
+                notebook_path: /Workspace${workspace.file_path}/three
+
+  # The variables file sets cluster to a sequence, which a map cannot be merged into.
+  wrong_kind:
+    resources:
+      clusters:
+        my_cluster:
+          num_workers: 4

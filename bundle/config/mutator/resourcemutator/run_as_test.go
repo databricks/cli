@@ -525,7 +525,7 @@ resources:
 `, tc.root, tc.target)
 			r, diags := config.LoadFromBytes("databricks.yml", []byte(yaml))
 			require.NoError(t, diags.Error())
-			require.NoError(t, r.MergeTargetOverrides("test"))
+			require.NoError(t, r.MergeTargetOverrides("test", nil))
 			b := &bundle.Bundle{Config: *r}
 			diags = bundle.Apply(t.Context(), b, SetRunAs())
 			require.NoError(t, diags.Error())

@@ -1,1 +1,13 @@
-$CLI bundle validate -o json
+summary='{
+  clusters: .resources.clusters | map_values({spark_version, num_workers}),
+  jobs: .resources.jobs | map_values([.tasks[] | {task_key, job_cluster_key, max_retries, source: (.spark_python_task.python_file // .notebook_task.notebook_path)} | with_entries(select(.value != null))])
+}'
+
+title "Target overrides merge into the variable's default"
+trace $CLI bundle validate -o json | jq "$summary"
+
+title "Target overrides merge into the value from the variables file"
+trace $CLI bundle validate -o json -t from_file | jq "$summary"
+
+title "Target override of another kind than the variable's value"
+trace musterr $CLI bundle validate -t wrong_kind

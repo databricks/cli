@@ -327,10 +327,9 @@ func (r *Root) Merge(other *Root) error {
 	})
 }
 
-func mergeField(rv, ov dyn.Value, name string) (dyn.Value, error) {
+func mergeField(rv dyn.Value, name string, override dyn.Value) (dyn.Value, error) {
 	path := dyn.NewPath(dyn.Key(name))
 	reference, _ := dyn.GetByPath(rv, path)
-	override, _ := dyn.GetByPath(ov, path)
 
 	// Merge the override into the reference.
 	var out dyn.Value
@@ -392,7 +391,10 @@ func (r *Root) VariableProvenance() map[string]variable.Provenance {
 	return r.variableProvenance
 }
 
-func (r *Root) MergeTargetOverrides(name string) error {
+// MergeTargetOverrides merges the named target into the root configuration.
+// variableFile returns the target's variable overrides file, read only when a
+// target overrides a value set to a complex variable; nil means there is none.
+func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value, error)) error {
 	root := r.value
 	target, err := dyn.GetByPath(root, dyn.NewPath(dyn.Key("targets"), dyn.Key(name)))
 	if err != nil {
@@ -406,6 +408,7 @@ func (r *Root) MergeTargetOverrides(name string) error {
 	}
 
 	// Merge fields that can be merged 1:1.
+	var deferred []deferredOverride
 	for _, f := range []string{
 		"bundle",
 		"workspace",
@@ -415,7 +418,9 @@ func (r *Root) MergeTargetOverrides(name string) error {
 		"permissions",
 		"presets",
 	} {
-		if root, err = mergeField(root, target, f); err != nil {
+		override, fieldDeferred := deferComplexVariableOverrides(root.Get("variables"), root.Get(f), target.Get(f), dyn.NewPath(dyn.Key(f)))
+		deferred = append(deferred, fieldDeferred...)
+		if root, err = mergeField(root, f, override); err != nil {
 			return fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
 		}
 	}
@@ -460,6 +465,18 @@ func (r *Root) MergeTargetOverrides(name string) error {
 
 			return root, err
 		}))
+		if err != nil {
+			return err
+		}
+	}
+
+	// Merge overrides of values set to a complex variable, now that the
+	// target's variable defaults are in place.
+	if len(deferred) > 0 {
+		if variableFile == nil {
+			variableFile = func() (dyn.Value, error) { return dyn.InvalidValue, nil }
+		}
+		root, err = mergeDeferredOverrides(root, deferred, variableFile)
 		if err != nil {
 			return err
 		}

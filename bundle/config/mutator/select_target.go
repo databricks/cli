@@ -9,6 +9,7 @@ import (
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
+	"github.com/databricks/cli/libs/dyn"
 )
 
 type selectTarget struct {
@@ -45,7 +46,10 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
 
 	// Merge specified target into root configuration structure.
-	err := b.Config.MergeTargetOverrides(m.name)
+	err := b.Config.MergeTargetOverrides(m.name, func() (dyn.Value, error) {
+		v, diags := readVariablesFromFile(b, m.name)
+		return v, diags.Error()
+	})
 	if err != nil {
 		return diags.Extend(diag.FromErr(fmt.Errorf("failed to perform target override for target=%s: %w", m.name, err)))
 	}

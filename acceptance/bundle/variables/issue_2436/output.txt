@@ -1,107 +1,94 @@
+
+=== Target overrides merge into the variable's default
+
+>>> [CLI] bundle validate -o json
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
-Error: failed to perform target override for target=dev: failed to merge target=dev field=resources: cannot merge string with sequence
-
 {
-  "bundle": {
-    "databricks_cli_version": "\u003e= 0.229.0",
-    "name": "testing-bundle"
+  "clusters": {
+    "my_cluster": {
+      "spark_version": "15.4.x-scala2.12",
+      "num_workers": 1
+    }
   },
-  "resources": {
-    "jobs": {
-      "job_one": {
-        "tasks": "${var.job_tasks}"
+  "jobs": {
+    "job_one": [
+      {
+        "task_key": "Task_One",
+        "job_cluster_key": "Medium",
+        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
       },
-      "job_two": {
-        "tasks": "${var.job_tasks}"
+      {
+        "task_key": "Task_Two",
+        "job_cluster_key": "Small",
+        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
       }
-    }
-  },
-  "targets": {
-    "dev": {
-      "default": true,
-      "mode": "development",
-      "resources": {
-        "jobs": {
-          "job_one": {
-            "job_clusters": [
-              {
-                "job_cluster_key": "Small",
-                "new_cluster": {
-                  "data_security_mode": "USER_ISOLATION",
-                  "node_type_id": "Standard_DS3_v2",
-                  "num_workers": 1,
-                  "runtime_engine": "STANDARD",
-                  "spark_version": "15.4.x-scala2.12"
-                }
-              },
-              {
-                "job_cluster_key": "Medium",
-                "new_cluster": {
-                  "data_security_mode": "USER_ISOLATION",
-                  "node_type_id": "Standard_DS5_v2",
-                  "num_workers": 1,
-                  "runtime_engine": "STANDARD",
-                  "spark_version": "14.3.x-scala2.12"
-                }
-              }
-            ],
-            "tasks": [
-              {
-                "job_cluster_key": "Medium",
-                "task_key": "Task_One"
-              }
-            ]
-          },
-          "job_two": {
-            "job_clusters": [
-              {
-                "job_cluster_key": "Small",
-                "new_cluster": {
-                  "data_security_mode": "USER_ISOLATION",
-                  "node_type_id": "Standard_DS3_v2",
-                  "num_workers": 2,
-                  "runtime_engine": "STANDARD",
-                  "spark_version": "15.4.x-scala2.12"
-                }
-              }
-            ]
-          }
-        }
+    ],
+    "job_two": [
+      {
+        "task_key": "Task_One",
+        "job_cluster_key": "Small",
+        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
       },
-      "workspace": {
-        "host": "https://..."
+      {
+        "task_key": "Task_Two",
+        "job_cluster_key": "Small",
+        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
       }
-    }
-  },
-  "variables": {
-    "job_tasks": {
-      "default": [
-        {
-          "job_cluster_key": "Small",
-          "spark_python_task": {
-            "python_file": "./main_dummy.py"
-          },
-          "task_key": "Task_One"
-        },
-        {
-          "depends_on": [
-            {
-              "task_key": "Task_One"
-            }
-          ],
-          "job_cluster_key": "Small",
-          "run_if": "ALL_SUCCESS",
-          "spark_python_task": {
-            "python_file": "./main_dummy.py"
-          },
-          "task_key": "Task_Two"
-        }
-      ],
-      "description": "Common tasks",
-      "type": "complex"
-    }
+    ]
   }
 }
 
-Exit code: 1
+=== Target overrides merge into the value from the variables file
+
+>>> [CLI] bundle validate -o json -t from_file
+Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
+
+Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/three". Please update this to "${workspace.file_path}/three".
+  at resources.jobs.job_one.tasks[3].notebook_task.notebook_path
+  in databricks.yml:84:32
+
+For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
+
+{
+  "clusters": {
+    "my_cluster": {
+      "spark_version": "16.4.x-scala2.12",
+      "num_workers": 4
+    }
+  },
+  "jobs": {
+    "job_one": [
+      {
+        "task_key": "Task_One",
+        "max_retries": 3,
+        "source": "/Shared/one"
+      },
+      {
+        "task_key": "Task_Three",
+        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/from_file/files/three"
+      }
+    ],
+    "job_two": [
+      {
+        "task_key": "Task_One",
+        "source": "/Shared/one"
+      },
+      {
+        "task_key": "Task_Three",
+        "source": "/Shared/three"
+      }
+    ]
+  }
+}
+
+=== Target override of another kind than the variable's value
+
+>>> musterr [CLI] bundle validate -t wrong_kind
+Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
+
+Error: failed to perform target override for target=wrong_kind: failed to merge target override into resources.clusters.my_cluster (set to ${var.cluster}): cannot merge sequence with map
+
+Name: testing-bundle
+
+Found 1 error and 1 warning
