@@ -166,20 +166,23 @@ func refusingServer(t *testing.T, validLogin bool) *httptest.Server {
 
 func TestModelCommandsReportARefusedLogin(t *testing.T) {
 	tests := []struct {
-		name string
-		run  func(t *testing.T, buf *bytes.Buffer, srvURL string) error
+		name  string
+		run   func(t *testing.T, buf *bytes.Buffer, srvURL string) error
+		keeps string
 	}{
 		{
 			name: "serve",
 			run: func(t *testing.T, buf *bytes.Buffer, srvURL string) error {
 				return runServeCmd(t, flags.OutputJSON, buf, srvURL, minimalServeConfig)
 			},
+			keeps: "listing the versions of main.models.qwen",
 		},
 		{
 			name: "register",
 			run: func(t *testing.T, buf *bytes.Buffer, srvURL string) error {
-				return runRegisterCmd(t, flags.OutputJSON, buf, srvURL, commandRegisterConfig)
+				return runRegisterCmd(t, flags.OutputJSON, buf, srvURL, commandRegisterConfig, "idempotency-key", "key-1")
 			},
+			keeps: "with idempotency key key-1 failed",
 		},
 	}
 	for _, tt := range tests {
@@ -190,7 +193,10 @@ func TestModelCommandsReportARefusedLogin(t *testing.T) {
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 			assert.Equal(t, "UNAUTHENTICATED", got.Error.Code)
 			assert.False(t, got.Error.Retryable)
-			assert.Contains(t, got.Error.Message, "authentication was not successful: Invalid access token.")
+			assert.Contains(t, got.Error.Message, "authentication was not successful: ")
+			// What was done, and how to continue it, is kept.
+			assert.Contains(t, got.Error.Message, tt.keeps)
+			assert.Contains(t, got.Error.Message, "Invalid access token.")
 
 			// The same answer isn't a bad login for a caller the workspace knows.
 			buf.Reset()

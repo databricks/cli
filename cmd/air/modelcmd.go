@@ -152,17 +152,19 @@ func changedFlags(cmd *cobra.Command, names ...string) map[string]bool {
 	return changed
 }
 
-// loginRefused returns the error of a current-user lookup that fails after err, a
-// 403 that carries no error code, or nil. A 403 with the server's code is a missing
-// privilege on the model, the volume or the endpoint. One without is ambiguous: the
-// gateway answers a revoked token that way, with the number 403 in the code's
-// place. As in air get, the lookup tells a bad login from anything else.
-func loginRefused(ctx context.Context, err error) error {
+// loginRefused reports whether err, a 403 that carries no error code, came from a
+// refused login. A 403 with the server's code is a missing privilege on the model,
+// the volume or the endpoint. One without is ambiguous: the gateway answers a
+// revoked token that way, with the number 403 in the code's place. As in air get, a
+// current-user lookup tells a bad login from anything else; a lookup that fails for
+// another reason decides nothing.
+func loginRefused(ctx context.Context, err error) bool {
 	apiErr, ok := errors.AsType[*apierr.APIError](err)
 	if !ok || apiErr.StatusCode != http.StatusForbidden || apiErrorCodeRe().MatchString(apiErr.ErrorCode) {
-		return nil
+		return false
 	}
-	return credentialError(ctx, cmdctx.WorkspaceClient(ctx), err)
+	credErr := credentialError(ctx, cmdctx.WorkspaceClient(ctx), err)
+	return errors.Is(credErr, apierr.ErrUnauthenticated) || errors.Is(credErr, apierr.ErrPermissionDenied)
 }
 
 // renderModelError renders a model command's failure, if any, with its JSON error
@@ -171,8 +173,10 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	if err == nil {
 		return nil
 	}
-	if credErr := loginRefused(cmd.Context(), err); credErr != nil {
-		return authError(cmd.Context(), cmd, credErr)
+	// The error keeps what was done and how to continue, such as the registration's
+	// key, so that after signing in again the same work is continued, not repeated.
+	if loginRefused(cmd.Context(), err) {
+		return renderError(cmd.Context(), cmd, codeUnauthenticated, "PERMANENT", false, fmt.Errorf("authentication was not successful: %w", err))
 	}
 	code, retryable := modelErrorCode(err)
 	kind := "PERMANENT"
