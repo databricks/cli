@@ -299,7 +299,9 @@ func (s *FakeWorkspace) pipelinePermissionsDenied(requestObjectType, objectId, t
 
 // guestCanManagePipeline reports whether a guest may manage a pipeline: with CAN_MANAGE or
 // IS_OWNER in its own entry of the pipeline's ACL, or as the creator while no owner is set.
-// Like guestHasJobAccess, it ignores the entries of groups. Call with s.mu held.
+// Like guestHasJobAccess, it ignores the entries of groups. A primary identity that is a
+// service principal has the guest's name, so the guest passes as the creator of its
+// pipelines. Call with s.mu held.
 func (s *FakeWorkspace) guestCanManagePipeline(pipelineId, principal string) bool {
 	permissions := s.Permissions["/pipelines/"+pipelineId]
 	for _, acl := range permissions.AccessControlList {
@@ -312,7 +314,13 @@ func (s *FakeWorkspace) guestCanManagePipeline(pipelineId, principal string) boo
 			}
 		}
 	}
-	return aclOwner(permissions) == "" && s.Pipelines[pipelineId].CreatorUserName == principal
+	return s.pipelineOwner(pipelineId) == principal
+}
+
+// pipelineOwner returns the principal with IS_OWNER in a pipeline's ACL or, while no owner
+// was set explicitly, the pipeline's creator. Call with s.mu held.
+func (s *FakeWorkspace) pipelineOwner(pipelineId string) string {
+	return cmp.Or(aclOwner(s.Permissions["/pipelines/"+pipelineId]), s.Pipelines[pipelineId].CreatorUserName)
 }
 
 // permissionsUpdate is a parsed PUT or PATCH request on an object's permissions.
