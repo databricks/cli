@@ -819,13 +819,10 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 			// Display text only, so a slow read delays the wait by one poll at most, and a failed
 			// one keeps the last message.
 			readCtx, cancel := context.WithTimeout(ctx, statusMessageReadTimeout)
-			out, err := latestTaskOutput(readCtx, w, run.Tasks)
+			msg, err := runStatusMessage(readCtx, w, run)
 			cancel()
 			if err == nil {
-				message = ""
-				if out != nil {
-					message = normalizeStatusMessage(out.StatusMessage)
-				}
+				message = msg
 			}
 		}
 		pendingPolls++

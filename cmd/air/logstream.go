@@ -627,18 +627,19 @@ func (st *bricklensStreamer) serverStatusMessage() string {
 	if err != nil {
 		return ""
 	}
-	return runStatusMessage(st.ctx, st.w, run)
+	msg, _ := runStatusMessage(st.ctx, st.w, run)
+	return msg
 }
 
-// runStatusMessage returns run's server-set STATUS message (normalized for display), or "" if
-// unavailable. The message lives on the latest task run's output, so a retry's new task run is
-// picked up. Best-effort: a failed fetch returns "".
-func runStatusMessage(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) string {
-	out := aiRuntimeTaskOutput(ctx, w, run)
-	if out == nil {
-		return ""
+// runStatusMessage returns run's server-set STATUS message (normalized for display), or "" if it
+// has none. The message lives on the latest task run's output, so a retry's new task run is
+// picked up.
+func runStatusMessage(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) (string, error) {
+	out, err := latestTaskOutput(ctx, w, run.Tasks)
+	if err != nil || out == nil {
+		return "", err
 	}
-	return normalizeStatusMessage(out.StatusMessage)
+	return normalizeStatusMessage(out.StatusMessage), nil
 }
 
 // logWaitingStatus prints a waiting status as a plain stderr line, for terminals
