@@ -121,8 +121,8 @@ func (s *FakeWorkspace) CatalogsUpdate(req Request, name string) Response {
 
 	applyUpdatedFields(&existing, updateRequest, fields)
 	if updateRequest.NewName != "" {
-		// UC's error names the catalog lowercased. A rename to the catalog's own name, in any
-		// case, takes no other catalog's name.
+		// UC's error names the new name lowercased. A rename to the catalog's own name, in
+		// any case, is no collision.
 		if s.catalogExists(updateRequest.NewName, name) {
 			return ucAlreadyExists("CATALOG_ALREADY_EXISTS", "Catalog", strings.ToLower(updateRequest.NewName))
 		}
@@ -162,7 +162,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 	s.moveConnections(oldCatalogName+".", newCatalogName+".")
 	s.moveGrantsUnder(oldCatalogName+".", newCatalogName+".")
 	for key, schema := range s.Schemas {
-		if schema.CatalogName != oldCatalogName {
+		if !strings.EqualFold(schema.CatalogName, oldCatalogName) {
 			continue
 		}
 		delete(s.Schemas, key)
@@ -171,7 +171,7 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		s.Schemas[schema.FullName] = schema
 	}
 	for key, volume := range s.Volumes {
-		if volume.CatalogName != oldCatalogName {
+		if !strings.EqualFold(volume.CatalogName, oldCatalogName) {
 			continue
 		}
 		delete(s.Volumes, key)
@@ -200,14 +200,14 @@ func (s *FakeWorkspace) moveCatalogChildren(oldCatalogName, newCatalogName strin
 		s.Functions[strings.ToLower(function.FullName)] = function
 	}
 	for key, model := range s.RegisteredModels {
-		if model.CatalogName != oldCatalogName {
+		if !strings.EqualFold(model.CatalogName, oldCatalogName) {
 			continue
 		}
 		model.CatalogName = newCatalogName
 		s.moveRegisteredModel(key, model)
 	}
 	for key, secret := range s.UCSecrets {
-		if secret.CatalogName != oldCatalogName {
+		if !strings.EqualFold(secret.CatalogName, oldCatalogName) {
 			continue
 		}
 		delete(s.UCSecrets, key)
@@ -228,12 +228,12 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 	delete(s.Grants, grantsKey("catalog", name))
 	if req.URL.Query().Get("force") == "true" {
 		for key, schema := range s.Schemas {
-			if schema.CatalogName == name {
+			if strings.EqualFold(schema.CatalogName, name) {
 				delete(s.Schemas, key)
 			}
 		}
 		for key, volume := range s.Volumes {
-			if volume.CatalogName == name {
+			if strings.EqualFold(volume.CatalogName, name) {
 				s.removeVolume(key)
 			}
 		}
@@ -250,13 +250,13 @@ func (s *FakeWorkspace) CatalogsDelete(req Request, name string) Response {
 		s.deleteConnections(name + ".")
 		s.deleteGrantsUnder(name + ".")
 		for key, model := range s.RegisteredModels {
-			if model.CatalogName == name {
+			if strings.EqualFold(model.CatalogName, name) {
 				delete(s.RegisteredModels, key)
 				delete(s.RegisteredModelVersions, key)
 			}
 		}
 		for key, secret := range s.UCSecrets {
-			if secret.CatalogName == name {
+			if strings.EqualFold(secret.CatalogName, name) {
 				delete(s.UCSecrets, key)
 			}
 		}

@@ -1,0 +1,115 @@
+
+=== every pipeline, in one page
+
+>>> [CLI] pipelines list-pipelines
+[
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "run-a",
+    "pipeline_id": "[UUID][0]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  },
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "stop-b",
+    "pipeline_id": "[UUID][1]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  },
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "run-c",
+    "pipeline_id": "[UUID][2]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  }
+]
+
+=== the query flags go in the request for each page
+
+>>> [CLI] pipelines list-pipelines --filter name LIKE 'run%' --max-results 1
+[
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "run-a",
+    "pipeline_id": "[UUID][0]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  },
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "run-c",
+    "pipeline_id": "[UUID][2]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  }
+]
+
+=== --limit caps the results across pages
+
+>>> [CLI] pipelines list-pipelines --max-results 1 --limit 2
+[
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "run-a",
+    "pipeline_id": "[UUID][0]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  },
+  {
+    "creator_user_name": "[USERNAME]",
+    "name": "stop-b",
+    "pipeline_id": "[UUID][1]",
+    "run_as_user_name": "[USERNAME]",
+    "state": "IDLE"
+  }
+]
+
+=== Recorded requests
+
+>>> print_requests.py --get //pipelines
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "filter": "name LIKE 'run%'",
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "filter": "name LIKE 'run%'",
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "max_results": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "max_results": "1",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines",
+  "q": {
+    "max_results": "1",
+    "page_token": "2"
+  }
+}

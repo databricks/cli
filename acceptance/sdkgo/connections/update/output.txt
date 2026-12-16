@@ -19,9 +19,18 @@
   "updated_by": "[USERNAME]"
 }
 
+=== The connection is stored under its new name only
+
+>>> [CLI] connections get renamed
+json.name = "renamed";
+json.owner = "other@example.com";
+
+>>> musterr [CLI] connections get myconn
+Error: Connection 'myconn' does not exist.
+
 === Recorded requests
 
->>> print_requests.py --get //unity-catalog/connections
+>>> print_requests.py //unity-catalog/connections
 {
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/connections/myconn",
