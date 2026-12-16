@@ -95,3 +95,13 @@ func TestExitStatusUnknownSubcommandOfGroup(t *testing.T) {
 	root.SetErr(&discard{})
 	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), root, []string{"jobs", "nope"})))
 }
+
+func TestExitStatusErrorFromPreRunHook(t *testing.T) {
+	ctx := t.Context()
+	// An unclassified error from before the body started is a usage error, such as a pre-run
+	// hook rejecting conflicting flags, but a CLI defect stays a generic failure.
+	assert.Equal(t, exitcode.Usage, ExitStatus(withExitStatus(ctx, errors.New("--profile conflicts with --host"), false)))
+	assert.Equal(t, exitcode.Failure, ExitStatus(withExitStatus(ctx, &InvariantError{Err: errors.New("x was not built")}, false)))
+	// A classified error keeps its class.
+	assert.Equal(t, exitcode.Auth, ExitStatus(withExitStatus(ctx, &apierr.APIError{StatusCode: 401}, false)))
+}

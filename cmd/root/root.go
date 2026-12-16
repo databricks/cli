@@ -208,6 +208,10 @@ func withExitStatus(ctx context.Context, err error, runStarted bool) error {
 	if _, ok := errors.AsType[*InvalidArgsError](err); ok {
 		return exitcode.AsUsage(err)
 	}
+	// A CLI defect stays a generic failure even when a pre-run hook hits it.
+	if _, ok := errors.AsType[*InvariantError](err); ok {
+		return err
+	}
 	if !runStarted && exitcode.FromError(err) == exitcode.Failure {
 		return exitcode.AsUsage(err)
 	}
