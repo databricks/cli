@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -586,10 +588,14 @@ func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool)
 
 // preferredOver breaks a tie between two override files that hold the same part of a
 // new field's path: the one that writes it itself, not through an anchor or a merge key,
-// then the first in file order.
+// then a YAML file over a JSON one, then the first in file order.
 func (r *blockResolver) preferredOver(block, other sourceBlock, path *structpath.PatternNode) bool {
 	if writes, otherWrites := r.writesItself(block, path), r.writesItself(other, path); writes != otherWrites {
 		return writes
+	}
+	// The edit is saved as YAML, which a .json include would not stay.
+	if isJSON, otherIsJSON := strings.EqualFold(filepath.Ext(block.file), ".json"), strings.EqualFold(filepath.Ext(other.file), ".json"); isJSON != otherIsJSON {
+		return !isJSON
 	}
 	return compareBlocks(block, other) < 0
 }
