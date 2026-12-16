@@ -246,7 +246,7 @@ func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
 	shortenProgress(t, time.Millisecond)
 	// The endpoint is created still updating, and is ready on the third read, so the
 	// first two reads see it updating. Its ready state carries a control character,
-	// which the line leaves out.
+	// which the line shows escaped.
 	endpoints := newFakeEndpoints(t, nil)
 	endpoints.finalState = serving.EndpointState{Ready: "NOT_READY\x07", ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
 	endpoints.readyAfterGets = 3
@@ -259,7 +259,7 @@ func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
 
 	lines := progressLines(stderr.String())
 	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
-	assert.Contains(t, stderr.String(), "Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS), ")
+	assert.Contains(t, stderr.String(), "Waiting for endpoint qwen-chat (NOT_READY\\u0007, IN_PROGRESS), ")
 	assert.NotContains(t, stderr.String(), "\x07")
 	assert.NotContains(t, stderr.String(), "…")
 	assert.Equal(t, "READY", serveJSON(t, &stdout).Status)
