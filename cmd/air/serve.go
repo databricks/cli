@@ -55,7 +55,35 @@ type servePlan struct {
 	// Compute is the file's compute block as written, before serving fills in its
 	// defaults; nil when the file has none.
 	Compute *serveComputeConfig `json:"compute,omitempty"`
+	// ServingCompute is the compute serving uses when the file names none; nil when it
+	// names some.
+	ServingCompute *servingComputePlan `json:"serving_compute,omitempty"`
 }
+
+// servingComputePlan is what serving does with the compute when the config names
+// none. It depends on the endpoint, which a dry run doesn't read, so each case is a
+// key. The string values are the same for every plan.
+type servingComputePlan struct {
+	// EndpointServingModel is "keeps_its_compute": an endpoint that serves one version
+	// of the model keeps the compute it has.
+	EndpointServingModel string `json:"endpoint_serving_the_model"`
+	// EndpointServingSomethingElse is "refused": an endpoint that serves another model,
+	// or this model on the other kind of compute, is refused, and not changed.
+	EndpointServingSomethingElse string `json:"endpoint_serving_something_else"`
+	// CannotKeepCompute is "asks_for_compute": when the endpoint's compute can't be
+	// kept for the version, serving asks for compute instead of changing the endpoint.
+	CannotKeepCompute string `json:"when_compute_cannot_be_kept"`
+	// EndpointServingNothing is the compute a new endpoint, or one serving nothing,
+	// gets: the default for the version's kind.
+	EndpointServingNothing defaultCompute `json:"endpoint_serving_nothing"`
+}
+
+// Values of servingComputePlan's cases.
+const (
+	keepsItsCompute    = "keeps_its_compute"
+	refusedEndpoint    = "refused"
+	askForComputeValue = "asks_for_compute"
+)
 
 // serveOptions are the `air serve` flags.
 type serveOptions struct {
@@ -297,6 +325,14 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
 	}
+	if !cfg.namesCompute() {
+		plan.ServingCompute = &servingComputePlan{
+			EndpointServingModel:         keepsItsCompute,
+			EndpointServingSomethingElse: refusedEndpoint,
+			CannotKeepCompute:            askForComputeValue,
+			EndpointServingNothing:       defaultComputeForKinds(),
+		}
+	}
 	if jsonOut {
 		return renderEnvelope(ctx, serveResult{Status: "DRY_RUN_OK", DryRun: true, Plan: &plan})
 	}
@@ -309,7 +345,7 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 		// against it only when serving.
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s. An endpoint that serves one version of %s keeps its compute. A new endpoint, or one serving nothing, gets the default for the version's kind: %s. Serving refuses an endpoint that serves another model, or %s on the other kind of compute. When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing it. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint, cfg.UCModel, describeDefaultCompute(), cfg.UCModel))
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil

@@ -254,6 +254,41 @@ func (c *serveConfig) namesCompute() bool {
 	return c.Compute != nil && *c.Compute != serveComputeConfig{}
 }
 
+// defaultCompute is the compute a new endpoint gets when the config names none, for
+// each kind of version. It is a compute block, so it reads like the file's, and it
+// is what a dry run's plan reports.
+type defaultCompute struct {
+	// Command is for a version registered with a command.
+	Command serveComputeConfig `json:"command"`
+	// Dedicated is for a checkpoint registered without engine, served with dedicated
+	// inference.
+	Dedicated serveComputeConfig `json:"dedicated"`
+	// Other is for any other version: one replica on CPU.
+	Other serveComputeConfig `json:"other"`
+}
+
+// defaultComputeForKinds is the default compute of each kind of version, from the
+// defaults above.
+func defaultComputeForKinds() defaultCompute {
+	replicas := func(accelerator string) serveComputeConfig {
+		minReplicas, maxReplicas := wholeNumber(defaultReplicas), wholeNumber(defaultReplicas)
+		return serveComputeConfig{GPU: &serveGPUConfig{AcceleratorType: &accelerator, MinReplicas: &minReplicas, MaxReplicas: &maxReplicas}}
+	}
+	mode := defaultMode
+	minUnits, maxUnits := wholeNumber(defaultModelUnits), wholeNumber(defaultModelUnits)
+	return defaultCompute{
+		Command:   replicas(defaultCommandAccelerator),
+		Dedicated: serveComputeConfig{Mode: &mode, ModelUnits: &serveModelUnitsConfig{MinUnits: &minUnits, MaxUnits: &maxUnits}},
+		Other:     replicas(acceleratorCPU),
+	}
+}
+
+// describeDefaultCompute says defaultComputeForKinds in words, for a dry run's text.
+func describeDefaultCompute() string {
+	return fmt.Sprintf("%s with %d replica(s) for a version registered with a command, %d model units in %s mode for a checkpoint registered without engine, or %s with %d replica(s) for any other version",
+		defaultCommandAccelerator, defaultReplicas, defaultModelUnits, defaultMode, acceleratorCPU, defaultReplicas)
+}
+
 // servedEntity is the entity the endpoint serves for version, which pkg describes:
 // dedicated compute for a dedicated checkpoint, and serving compute for any other
 // version. A compute block of the other kind is refused.
