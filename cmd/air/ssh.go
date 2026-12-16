@@ -802,7 +802,7 @@ const statusMessageReadTimeout = 2 * time.Second
 // runAliveCheck reports an error once the run has ended, so the client stops waiting for a
 // server that will never start. While the run appears not to have started, which for a new
 // session is mostly the wait for compute, its status is AIR's own status message, such as its
-// capacity wait, else a neutral one, read with `air run --watch`'s helper and throttle. Unlike
+// capacity wait, else a neutral one, read with `air run --watch`'s helper and refresh count. Unlike
 // `--watch`, which follows a run until it ends, it shows no status once the run is running, when
 // the wait is for the SSH server, and it keeps the last message when a read fails, since a
 // failed read says nothing about the wait.
@@ -842,7 +842,8 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		if latest := latestTaskRunID(run.Tasks); latest != taskRunID {
 			taskRunID, message, pendingPolls = latest, "", 0
 		}
-		// Refreshed every few polls only, as `air run --watch` does, since the wait can be long.
+		// Refreshed every few polls only, since the wait can be long. With this wait's 2 s poll
+		// that is about every 10 s, against about 5 s in `air run --watch`.
 		if pendingPolls%statusMessageRefreshEveryNPolls == 0 {
 			// Display text only, so a slow read delays the wait by one poll at most, and a failed
 			// one keeps the last message.
