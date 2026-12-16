@@ -32,6 +32,7 @@
       "label": "${resources.catalogs.pipeline_catalog.id}"
     }
   ],
+  "resources.internal_files.bundle": null,
   "resources.pipelines.load": [
     {
       "node": "resources.catalogs.pipeline_catalog.grants",

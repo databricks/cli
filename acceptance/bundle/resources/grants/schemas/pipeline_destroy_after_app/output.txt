@@ -12,6 +12,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> jq .state | map_values(.depends_on) .databricks/bundle/default/resources.json
 {
+  "resources.internal_files.bundle": null,
   "resources.pipelines.load": [
     {
       "node": "resources.schemas.src",
@@ -48,6 +49,7 @@ Resources: 1 created, 1 changed, 0 deleted, 2 unchanged
       "label": "${resources.pipelines.load.name}"
     }
   ],
+  "resources.internal_files.bundle": null,
   "resources.pipelines.load": [
     {
       "node": "resources.schemas.src",
