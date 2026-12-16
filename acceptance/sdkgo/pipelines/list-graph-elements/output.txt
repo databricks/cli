@@ -178,10 +178,15 @@
   }
 ]
 
+=== an update without a recorded graph
+
+>>> musterr [CLI] pipelines list-graph-elements [UUID][0] [UUID][2]
+Error: GRAPH_NOT_READY: The graph of update [UUID][2] is not available.
+
 === a pipeline that doesn't exist
 
->>> musterr [CLI] pipelines list-graph-elements [UUID][2] [UUID][1]
-Error: The specified pipeline [UUID][2] was not found.
+>>> musterr [CLI] pipelines list-graph-elements [UUID][3] [UUID][1]
+Error: The specified pipeline [UUID][3] was not found.
 
 === Recorded requests
 
@@ -238,5 +243,9 @@ Error: The specified pipeline [UUID][2] was not found.
 }
 {
   "method": "GET",
-  "path": "/api/2.0/pipelines/[UUID][2]/updates/[UUID][1]/graph/elements"
+  "path": "/api/2.0/pipelines/[UUID][0]/updates/[UUID][2]/graph/elements"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/pipelines/[UUID][3]/updates/[UUID][1]/graph/elements"
 }

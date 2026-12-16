@@ -371,15 +371,6 @@ func pipelineGraphKey(pipelineId, updateId string) string {
 	return pipelineId + "/" + updateId
 }
 
-func pipelineNotFound(pipelineId string) Response {
-	return Response{
-		StatusCode: 404,
-		Body: map[string]string{
-			"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
-		},
-	}
-}
-
 // PipelineGraphRecord records the graph of an update, as a pipeline does when the update
 // finishes, since the fake has no engine to derive it from the pipeline's source.
 func (s *FakeWorkspace) PipelineGraphRecord(req Request) Response {
@@ -387,7 +378,12 @@ func (s *FakeWorkspace) PipelineGraphRecord(req Request) Response {
 
 	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
 	if _, exists := s.Pipelines[pipelineId]; !exists {
-		return pipelineNotFound(pipelineId)
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
+			},
+		}
 	}
 
 	var graph pipelines.ListGraphElementsResponse
@@ -402,19 +398,33 @@ func (s *FakeWorkspace) PipelineGraphRecord(req Request) Response {
 }
 
 // PipelineListGraphElements pages through the graph recorded for an update, page_size
-// elements at a time. The fake doesn't model the listing of updates, which tests stub,
-// so it takes any update ID, and answers for one without a recorded graph as the API
-// does for an update whose graph isn't written yet.
+// elements at a time. Tests stub the listing of updates, which the fake doesn't model,
+// so it serves a recorded graph for any update ID. Without one, it answers not found
+// for an update it didn't start, and otherwise as the API does for an update whose
+// graph isn't written yet.
 func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
 	defer s.LockUnlock()()
 
 	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
 	if _, exists := s.Pipelines[pipelineId]; !exists {
-		return pipelineNotFound(pipelineId)
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
+			},
+		}
 	}
 
 	elements, ok := s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)]
 	if !ok {
+		if _, exists := s.PipelineUpdates[updateId]; !exists {
+			return Response{
+				StatusCode: 404,
+				Body: map[string]string{
+					"message": fmt.Sprintf("The specified update %s was not found.", updateId),
+				},
+			}
+		}
 		return Response{
 			StatusCode: 404,
 			Body: map[string]string{

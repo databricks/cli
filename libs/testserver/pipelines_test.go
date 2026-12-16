@@ -190,13 +190,22 @@ func TestPipelineListGraphElements(t *testing.T) {
 	other := workspace.PipelineCreate(Request{Body: []byte(`{"name": "other"}`)})
 	require.Zero(t, other.StatusCode)
 	otherPipelineId := other.Body.(pipelines.CreatePipelineResponse).PipelineId
+	started := workspace.PipelineStartUpdate(Request{Body: []byte(`{}`)}, pipelineId)
+	require.Zero(t, started.StatusCode)
+	updateId := started.Body.(pipelines.StartUpdateResponse).UpdateId
+	started = workspace.PipelineStartUpdate(Request{Body: []byte(`{}`)}, pipelineId)
+	require.Zero(t, started.StatusCode)
+	noGraphUpdateId := started.Body.(pipelines.StartUpdateResponse).UpdateId
 	graph := `{"graph_elements": [
 		{"identifier": "a"},
 		{"identifier": "b"},
 		{"identifier": "c"}
 	]}`
-	record := pipelineGraphRequest(pipelineId, "update-1", nil, graph)
-	require.Zero(t, workspace.PipelineGraphRecord(record).StatusCode)
+	// A test that stubs the listing of updates records graphs for IDs the fake didn't start.
+	for _, id := range []string{updateId, "stubbed-update"} {
+		record := pipelineGraphRequest(pipelineId, id, nil, graph)
+		require.Zero(t, workspace.PipelineGraphRecord(record).StatusCode)
+	}
 
 	tests := []struct {
 		name            string
@@ -211,13 +220,13 @@ func TestPipelineListGraphElements(t *testing.T) {
 		{
 			name:            "every element in one page",
 			pipelineId:      pipelineId,
-			updateId:        "update-1",
+			updateId:        updateId,
 			wantIdentifiers: []string{"a", "b", "c"},
 		},
 		{
 			name:            "page_size pages the elements",
 			pipelineId:      pipelineId,
-			updateId:        "update-1",
+			updateId:        updateId,
 			query:           url.Values{"page_size": {"2"}},
 			wantIdentifiers: []string{"a", "b"},
 			wantNextToken:   "2",
@@ -225,36 +234,51 @@ func TestPipelineListGraphElements(t *testing.T) {
 		{
 			name:            "the next page",
 			pipelineId:      pipelineId,
-			updateId:        "update-1",
+			updateId:        updateId,
 			query:           url.Values{"page_size": {"2"}, "page_token": {"2"}},
 			wantIdentifiers: []string{"c"},
 		},
 		{
 			name:        "a page token that isn't one",
 			pipelineId:  pipelineId,
-			updateId:    "update-1",
+			updateId:    updateId,
 			query:       url.Values{"page_token": {"x"}},
 			wantStatus:  400,
 			wantMessage: "Invalid page_token",
 		},
 		{
-			name:        "an update without a recorded graph",
-			pipelineId:  pipelineId,
-			updateId:    "update-2",
-			wantStatus:  404,
-			wantMessage: "GRAPH_NOT_READY: The graph of update update-2 is not available.",
+			name:            "a graph recorded for an update the fake didn't start",
+			pipelineId:      pipelineId,
+			updateId:        "stubbed-update",
+			wantIdentifiers: []string{"a", "b", "c"},
 		},
 		{
-			name:        "the graph of an update of another pipeline",
-			pipelineId:  otherPipelineId,
-			updateId:    "update-1",
+			name:       "an update without a recorded graph",
+			pipelineId: pipelineId,
+			updateId:   noGraphUpdateId,
+			wantStatus: 404,
+			wantMessage: "GRAPH_NOT_READY: The graph of update " + noGraphUpdateId +
+				" is not available.",
+		},
+		{
+			name:        "an update the fake didn't start, without a recorded graph",
+			pipelineId:  pipelineId,
+			updateId:    "non-existent-update",
 			wantStatus:  404,
-			wantMessage: "GRAPH_NOT_READY: The graph of update update-1 is not available.",
+			wantMessage: "The specified update non-existent-update was not found.",
+		},
+		{
+			name:       "the graph of an update of another pipeline",
+			pipelineId: otherPipelineId,
+			updateId:   updateId,
+			wantStatus: 404,
+			wantMessage: "GRAPH_NOT_READY: The graph of update " + updateId +
+				" is not available.",
 		},
 		{
 			name:        "a pipeline that doesn't exist",
 			pipelineId:  "non-existent-pipeline",
-			updateId:    "update-1",
+			updateId:    updateId,
 			wantStatus:  404,
 			wantMessage: "The specified pipeline non-existent-pipeline was not found.",
 		},

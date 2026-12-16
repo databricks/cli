@@ -4,6 +4,7 @@ PIPELINE_ID=$($CLI pipelines create --json '{"name": "graph"}' | jq -r .pipeline
 UPDATE_ID=$($CLI pipelines start-update $PIPELINE_ID | jq -r .update_id)
 GRAPH_PATH="/__testserver/pipelines/$PIPELINE_ID/updates/$UPDATE_ID/graph"
 MSYS_NO_PATHCONV=1 $CLI api post "$GRAPH_PATH" --json @graph.json > LOG.record
+NO_GRAPH_UPDATE_ID=$($CLI pipelines start-update $PIPELINE_ID | jq -r .update_id)
 rm -f "$OUT_REQUESTS"
 
 title "the graph of an update, in one page"
@@ -18,6 +19,9 @@ trace $CLI pipelines list-graph-elements $PIPELINE_ID $UPDATE_ID --page-size 2 -
 title "--page-token starts at a later page"
 trace $CLI pipelines list-graph-elements $PIPELINE_ID $UPDATE_ID \
     --page-size 2 --page-token 4
+
+title "an update without a recorded graph"
+trace musterr $CLI pipelines list-graph-elements $PIPELINE_ID $NO_GRAPH_UPDATE_ID
 
 title "a pipeline that doesn't exist"
 trace musterr $CLI pipelines list-graph-elements \
