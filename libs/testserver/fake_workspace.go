@@ -324,6 +324,16 @@ type FakeWorkspace struct {
 	// ID (see marketplace_listings.go).
 	MarketplaceListings map[string]marketplace.Listing
 
+	// The Marketplace objects of the provider and exchange APIs, keyed by ID (see
+	// marketplace.go).
+	MarketplaceProviders        map[string]marketplace.ProviderInfo
+	MarketplaceFiles            map[string]marketplace.FileInfo
+	MarketplaceExchanges        map[string]marketplace.Exchange
+	MarketplaceExchangeFilters  map[string]marketplace.ExchangeFilter
+	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
+	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
+	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
+
 	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
 	CustomLlms map[string]agentbricks.CustomLlm
 
@@ -793,6 +803,11 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RegisteredModelVersions:            map[string]int{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
+		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
+		MarketplaceFiles:                   map[string]marketplace.FileInfo{},
+		MarketplaceExchanges:               map[string]marketplace.Exchange{},
+		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
+		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
 		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
 		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}

@@ -1,0 +1,10 @@
+$CLI provider-exchanges create --json '{"exchange": {"name": "partners", "comment": "Listings for our partners"}}' > LOG.partners
+$CLI provider-exchanges create --json '{"exchange": {"name": "resellers"}}' > LOG.resellers
+rm -f "$OUT_REQUESTS"
+
+trace $CLI provider-exchanges list
+# One exchange per page, so the second request carries the page token.
+trace $CLI provider-exchanges list --page-size 1
+
+title "Recorded requests"
+trace print_requests.py --get //marketplace-exchange
