@@ -11,6 +11,7 @@ import (
 
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/client"
@@ -182,6 +183,9 @@ type endpointConfig struct {
 // its units and profile, and any other by its workload type and concurrency range.
 // State is how its deployment is going, with the server's reason when it failed.
 type observedEntity struct {
+	// Name is the served entity's name. air serve sends none, so the server gives the
+	// model's name and version.
+	Name                      string                    `json:"name"`
 	EntityName                string                    `json:"entity_name"`
 	EntityVersion             string                    `json:"entity_version"`
 	WorkloadType              string                    `json:"workload_type"`
@@ -403,7 +407,7 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 			if own == nil {
 				return endpoint, nil
 			}
-			return nil, retries.Halt(updateFailure(endpoint, *own, state))
+			return nil, retries.Halt(updateFailure(endpoint, *own, state, e.w.Config.Profile))
 		default:
 			return nil, retries.Continues(string(state))
 		}
@@ -417,23 +421,61 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 // the pending config, with the reason in that entity's state; a reason there for
 // anything but entity is another update's. The deployment ends failed or aborted,
 // such as when no capacity came or the server didn't start in time; both say why.
-func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate) error {
+// A failed deployment also gets the logs commands, with profile, unless the served
+// name is in the current config; see servedModelLogsHint.
+func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, profile string) error {
 	ended := fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state)
 	if state != serving.EndpointStateConfigUpdateUpdateFailed {
 		return ended
 	}
+	var logs string
 	for _, served := range pendingEntities(endpoint) {
 		stopped := served.State != nil && (served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed ||
 			served.State.Deployment == serving.ServedModelStateDeploymentDeploymentAborted)
 		if !stopped || !strings.EqualFold(served.EntityName, entity.EntityName) || served.EntityVersion != entity.EntityVersion {
 			continue
 		}
+		failed := served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
+		// The logs commands read the current config when the served name is in it, so
+		// they would show that version, not this failed one. The Serving UI pointer stays
+		// for that case.
+		running := slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
 		// The reason is the server's text, shown on one line.
 		if reason := stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " ")); reason != "" {
 			ended = fmt.Errorf("the endpoint's update ended in %s: %s", state, reason)
+			if failed && running {
+				ended = fmt.Errorf("%w\n\nCheck its events and logs in the Serving UI", ended)
+			}
+		}
+		// An aborted deployment names no logs: the state doesn't say that it started a
+		// server, and its reason is already in the message.
+		if failed && !running {
+			logs = servedModelLogsHint(profile, stripControl(endpoint.Name), stripControl(served.Name))
 		}
 	}
+	if logs != "" {
+		return withCode(codeEndpointUpdateFailed, false, fmt.Errorf("%w\n\n%s", ended, logs))
+	}
 	return withCode(codeEndpointUpdateFailed, false, ended)
+}
+
+// servedModelLogsHint names the two commands that read the logs of served on endpoint,
+// with the profile air serve ran with, so they reach the same workspace. The service
+// logs hold why the model server didn't start and the build logs why the image didn't
+// build. The state doesn't tell those apart, so both are named.
+func servedModelLogsHint(profile, endpoint, served string) string {
+	return "To read the service logs, run:\n  " + servingEndpointsCommand(profile, "logs", endpoint, served) +
+		"\nTo read the build logs, run:\n  " + servingEndpointsCommand(profile, "build-logs", endpoint, served)
+}
+
+// servingEndpointsCommand is the `databricks serving-endpoints` command line that runs
+// subcommand for served on endpoint, with profile when one is set.
+func servingEndpointsCommand(profile, subcommand, endpoint, served string) string {
+	args := []string{"databricks", "serving-endpoints", subcommand, shellquote.BashArg(endpoint), shellquote.BashArg(served)}
+	if profile != "" {
+		args = append(args, "-p", shellquote.BashArg(profile))
+	}
+	return strings.Join(args, " ")
 }
 
 // waitServes waits until the endpoint's update finishes, then checks that it

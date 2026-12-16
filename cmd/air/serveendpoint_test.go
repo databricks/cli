@@ -186,6 +186,7 @@ func (f *fakeEndpoints) decode(w http.ResponseWriter, r *http.Request, v any) bo
 // observeServing is a served entity with serving compute, as the endpoint reports it.
 func observeServing(e serving.ServedEntityInput) observedEntity {
 	return observedEntity{
+		Name:                      servedName(e.EntityName, e.EntityVersion),
 		EntityName:                e.EntityName,
 		EntityVersion:             e.EntityVersion,
 		WorkloadType:              string(e.WorkloadType),
@@ -201,6 +202,7 @@ func observeDedicated(entities []dedicatedServedEntity) []observedEntity {
 	var out []observedEntity
 	for _, e := range entities {
 		out = append(out, observedEntity{
+			Name:                  servedName(e.EntityName, e.EntityVersion),
 			EntityName:            e.EntityName,
 			EntityVersion:         e.EntityVersion,
 			ProvisionedModelUnits: e.ProvisionedModelUnits,
@@ -210,10 +212,17 @@ func observeDedicated(entities []dedicatedServedEntity) []observedEntity {
 	return out
 }
 
+// servedName is the name the server gives a served entity air serve sends without
+// one: the last part of the model's Unity Catalog name, and its version.
+func servedName(entityName, version string) string {
+	return entityName[strings.LastIndex(entityName, ".")+1:] + "-" + version
+}
+
 // observe is entity as the endpoint reports it once it serves it.
 func observe(entity servedEntity) observedEntity {
 	if entity.Dedicated != nil {
 		return observedEntity{
+			Name:                  servedName(entity.EntityName, entity.EntityVersion),
 			EntityName:            entity.EntityName,
 			EntityVersion:         entity.EntityVersion,
 			ProvisionedModelUnits: entity.Dedicated.ProvisionedModelUnits,
@@ -221,6 +230,7 @@ func observe(entity servedEntity) observedEntity {
 		}
 	}
 	return observedEntity{
+		Name:                      servedName(entity.EntityName, entity.EntityVersion),
 		EntityName:                entity.EntityName,
 		EntityVersion:             entity.EntityVersion,
 		WorkloadType:              entity.Serving.WorkloadType,
@@ -892,7 +902,9 @@ func TestServeOnEndpointReportsWhyAnUpdateFailed(t *testing.T) {
 	require.Error(t, err)
 	// The reason is the server's text: it's put on one line, without terminal
 	// escape sequences.
-	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.", err.Error())
+	assert.Equal(t, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3). Please see service logs.\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3", err.Error())
 	code, retryable := modelErrorCode(err)
 	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
 	assert.False(t, retryable)
@@ -910,6 +922,20 @@ func TestServeOnEndpointReportsWhyAnUpdateOfAnEndpointFailed(t *testing.T) {
 	assert.Equal(t, "2", fake.endpoint.Config.ServedEntities[0].EntityVersion)
 }
 
+func TestServeOnEndpointNamesTheLogsOfAFailedUpdate(t *testing.T) {
+	fake := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	fake.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	fake.failure = "Model server crashed before it became ready (exit code 3)."
+	srv := fake.start()
+	w := newTestWorkspaceClient(t, srv.URL)
+	w.Config.Profile = "dev"
+
+	_, err := serveOnEndpoint(withDeadline(t), w, "qwen-chat", testEntity("3"), true, nil, nil, nil)
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev")
+}
+
 func TestUpdateFailure(t *testing.T) {
 	failed := func(version string, deployment serving.ServedModelStateDeployment) *servingEndpoint {
 		pending := observe(testEntity(version))
@@ -917,6 +943,14 @@ func TestUpdateFailure(t *testing.T) {
 		return &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
 	}
 	const noReason = "; check its events and logs in the Serving UI"
+	// The version is also served under its name, so the logs commands read that
+	// version, not the failed one.
+	servedAlready := failed("3", serving.ServedModelStateDeploymentDeploymentFailed)
+	servedAlready.Config = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("3"))}}
+	// Without a reason, the endpoint has no message of its own to point at the logs.
+	silent := failed("3", serving.ServedModelStateDeploymentDeploymentFailed)
+	silent.Config = servedAlready.Config
+	silent.PendingConfig.ServedEntities[0].State.DeploymentStateMessage = ""
 	for _, tt := range []struct {
 		name      string
 		endpoint  *servingEndpoint
@@ -929,12 +963,28 @@ func TestUpdateFailure(t *testing.T) {
 			name:     "the version's deployment failed",
 			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentFailed),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
-			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.",
+			message: "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\n" +
+				"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3 -p dev\n" +
+				"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3 -p dev",
+			code: "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "the version's deployment failed, and the endpoint also serves it under the same name",
+			endpoint: servedAlready,
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\nCheck its events and logs in the Serving UI",
 			code:     "ENDPOINT_UPDATE_FAILED",
 		},
 		{
 			name:     "the reason is for another version, left by an earlier update",
 			endpoint: failed("2", serving.ServedModelStateDeploymentDeploymentFailed),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "the version's deployment failed without a reason, and the endpoint also serves it under the same name",
+			endpoint: silent,
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
 			code:     "ENDPOINT_UPDATE_FAILED",
@@ -971,7 +1021,7 @@ func TestUpdateFailure(t *testing.T) {
 			retryable: true,
 		},
 	} {
-		err := updateFailure(tt.endpoint, testEntity("3"), tt.state)
+		err := updateFailure(tt.endpoint, testEntity("3"), tt.state, "dev")
 		assert.EqualError(t, err, tt.message, tt.name)
 		code, retryable := modelErrorCode(err)
 		assert.Equal(t, tt.code, code, tt.name)

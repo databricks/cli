@@ -473,7 +473,9 @@ func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 	// The same update would fail the same way, so nothing says to run it again.
 	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
 	assert.False(t, got.Error.Retryable)
-	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).", got.Error.Message)
+	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).\n\n"+
+		"To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-4\n"+
+		"To read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-4", got.Error.Message)
 }
 
 func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
