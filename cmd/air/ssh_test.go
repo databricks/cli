@@ -507,7 +507,8 @@ func TestRunAliveCheckKeepsWaitingOnAnErrorThatMayPass(t *testing.T) {
 
 	status, err := runAliveCheck(w, 42)(t.Context())
 	assert.NoError(t, err)
-	assert.Empty(t, status)
+	// Nothing says the run is running yet, so the wait isn't put on the SSH server.
+	assert.Equal(t, waitingForWorkloadStatus, status)
 }
 
 func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.T) {

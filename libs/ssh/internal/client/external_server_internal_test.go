@@ -153,7 +153,7 @@ func TestWaitStatusUpdaterUpdatesTheSpinnerOnATerminal(t *testing.T) {
 	update("Waiting for compute...")
 	update("Waiting for compute...")
 
-	// No text until a check has read the run, so the SSH text never stands in for a GPU wait.
+	// A repeated status updates the spinner once.
 	assert.Equal(t, []string{"Waiting for compute..."}, spun)
 	assert.Empty(t, out.String())
 }

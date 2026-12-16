@@ -795,7 +795,9 @@ const statusMessageReadTimeout = 2 * time.Second
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) (string, error) {
 	// status is the last status returned, kept while a read fails, since a failed read says
 	// nothing about whether the run started. message is AIR's last status message.
-	var status, message string
+	// Neutral until a read shows the run running, so a failed first read doesn't blame SSH.
+	status := waitingForWorkloadStatus
+	var message string
 	pendingPolls := 0
 	// The task run the message was read from. An `air ssh` run never retries, but a preempted
 	// attempt is requeued as a new task run, which has its own.
