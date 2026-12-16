@@ -80,8 +80,12 @@ Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-service-princ
 Error: cannot update resources.service_principals.sp1: updating id=[SP1_ID]: the workspace did not apply the requested display name "test-sp-renamed-[UNIQUE_NAME]": identity-federated workspaces manage service principal display names at the account level; set display_name back to "test-sp-[UNIQUE_NAME]" or rename the principal at the account level
 
 Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> [CLI] bundle plan
 update service_principals.sp1
+  ~ display_name:
+      - "test-sp-[UNIQUE_NAME]"
+      + "test-sp-renamed-[UNIQUE_NAME]"
 
 Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
