@@ -2,15 +2,13 @@ package config
 
 import (
 	"fmt"
-	"reflect"
+	"slices"
 
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
 	"github.com/databricks/cli/libs/dyn/dynvar"
-	"github.com/databricks/cli/libs/structs/structaccess"
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 // VariableValueFunc returns the value a variable gets, given its name and its
@@ -64,15 +62,9 @@ func inlineAt(variables, base, target dyn.Value, path dyn.Path, variableValue Va
 		value = dyn.NewValue(value.Value(), base.Locations())
 
 		// The target override is normalized to the field's type; a variable's value is not.
-		// A field of type any (a policy definition) takes any value.
-		typ, err := structaccess.TypeAt(reflect.TypeFor[Root](), structPath(path))
+		value, err = normalizeAt(value, path, diags)
 		if err != nil {
 			return dyn.InvalidValue, false, err
-		}
-		if typ.Kind() != reflect.Interface {
-			var normalizeDiags diag.Diagnostics
-			value, normalizeDiags = convert.NormalizeAt(reflect.New(typ).Elem().Interface(), value, path)
-			*diags = diags.Extend(normalizeDiags)
 		}
 
 		// The value can itself refer to complex variables the target overrides.
@@ -114,14 +106,16 @@ func inlineAt(variables, base, target dyn.Value, path dyn.Path, variableValue Va
 	return dyn.NewValue(*out, base.Locations()), true, nil
 }
 
-// structPath converts a path of keys, as inlineAt builds it, to a struct path. It
-// lives here because the converter that also handles indices is in bundle/direct.
-func structPath(path dyn.Path) *structpath.PathNode {
-	var p *structpath.PathNode
-	for _, c := range path {
-		p = structpath.NewStringKey(p, c.Key())
+// normalizeAt normalizes v to the type of the field at path in [Root], and appends the
+// warnings to diags.
+func normalizeAt(v dyn.Value, path dyn.Path, diags *diag.Diagnostics) (dyn.Value, error) {
+	wrapped := v
+	for _, c := range slices.Backward(path) {
+		wrapped = dyn.V(map[string]dyn.Value{c.Key(): wrapped})
 	}
-	return p
+	normalized, normalizeDiags := convert.Normalize(Root{}, wrapped)
+	*diags = diags.Extend(normalizeDiags)
+	return dyn.GetByPath(normalized, path)
 }
 
 // complexVariableReference returns the variable name if ref is exactly ${var.<name>}
