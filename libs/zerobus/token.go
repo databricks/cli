@@ -49,8 +49,6 @@ type TokenSource struct {
 	HTTPClient *http.Client
 	// Store optionally caches tokens across commands.
 	Store storage.Store
-	// Cached reports whether the current token came from the store.
-	Cached bool
 
 	token         string
 	invalidated   bool
@@ -78,7 +76,7 @@ func (s *TokenSource) Token(ctx context.Context) (string, error) {
 			log.Debugf(ctx, "zerobus token cache: lookup: %v", err)
 		}
 		if err == nil && e.Token != nil && e.Token.AccessToken != "" && time.Until(e.Token.Expiry) > minTokenLifetime {
-			s.token, s.Cached = e.Token.AccessToken, true
+			s.token = e.Token.AccessToken
 			return s.token, nil
 		}
 	}
@@ -148,7 +146,7 @@ func (s *TokenSource) Refresh(ctx context.Context) (string, error) {
 	if decodeErr != nil || r.AccessToken == "" {
 		return "", &TokenError{Source: s.Source, Table: s.Table, StatusCode: resp.StatusCode, decodeErr: decodeErr}
 	}
-	s.token, s.Cached = r.AccessToken, false
+	s.token = r.AccessToken
 	var seconds int64
 	if s.Store != nil && json.Unmarshal(r.ExpiresIn, &seconds) == nil && seconds > 0 {
 		// Cache failures do not change the result of the token request.
@@ -177,7 +175,7 @@ func (s *TokenSource) GetHeaders(ctx context.Context, tableName string) (map[str
 // Invalidate implements the SDK HeadersProvider: the server rejected the token,
 // so the next GetHeaders deletes it from the store and mints again.
 func (s *TokenSource) Invalidate(context.Context, string) {
-	s.token, s.Cached = "", false
+	s.token = ""
 	// Never read a rejected token again, even if deletion fails. Delete on the
 	// next Token call because the SDK invokes Invalidate on its receive path.
 	s.invalidated, s.pendingDelete = true, true
