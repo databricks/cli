@@ -642,6 +642,9 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestUpdate(req Request, lis
 	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
 		return *errResponse
 	}
+	// findMarketplaceListing takes the lock to read the caller's own listings, so it runs
+	// before the lock is held.
+	listing, _ := s.findMarketplaceListing(listingID)
 
 	defer s.LockUnlock()()
 
@@ -658,7 +661,6 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestUpdate(req Request, lis
 	if request.Share != nil && request.Status != marketplace.PersonalizationRequestStatusFulfilled {
 		return marketplaceInvalid(fmt.Sprintf("Share id: %s is only permitted if fulfilling", request.Share.Name))
 	}
-	listing, _ := findMarketplaceListing(listingID)
 	if request.Share == nil && request.Status == marketplace.PersonalizationRequestStatusFulfilled && len(listing.content) > 0 {
 		return marketplaceInvalid("Share is required when fulfilling share-based listings")
 	}

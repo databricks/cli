@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -255,6 +257,18 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("POST", "/api/2.0/policies/clusters/delete", func(req Request) any { return req.Workspace.ClusterPoliciesDelete(req) })
 	server.Handle("GET", "/api/2.0/policies/clusters/get", func(req Request) any {
 		return req.Workspace.ClusterPoliciesGet(req, req.URL.Query().Get("policy_id"))
+	})
+	server.Handle("GET", "/api/2.0/policies/clusters/get-compliance", func(req Request) any {
+		return req.Workspace.ClusterComplianceGet(req)
+	})
+	server.Handle("GET", "/api/2.0/policies/clusters/list-compliance", func(req Request) any {
+		return req.Workspace.ClusterComplianceList(req)
+	})
+	server.Handle("POST", "/api/2.0/policies/clusters/enforce-compliance", func(req Request) any {
+		return req.Workspace.ClusterComplianceEnforce(req)
+	})
+	server.Handle("POST", "/api/2.0/policies/clusters:cancelPendingClusterEnforcement", func(req Request) any {
+		return req.Workspace.ClusterComplianceCancelPending(req)
 	})
 
 	server.Handle("GET", "/api/2.0/policy-families", func(req Request) any { return PolicyFamiliesList(req) })
@@ -584,6 +598,10 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.JobsReset(req)
 	})
 
+	server.Handle("POST", "/api/2.2/jobs/update", func(req Request) any {
+		return req.Workspace.JobsUpdate(req)
+	})
+
 	server.Handle("GET", "/api/2.0/jobs/get", func(req Request) any {
 		return req.Workspace.JobsGet(req)
 	})
@@ -630,6 +648,10 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(req Request) any {
 		return req.Workspace.JobsGetRunOutput(req)
+	})
+
+	server.Handle("GET", "/api/2.2/jobs/runs/export", func(req Request) any {
+		return req.Workspace.JobsExportRun(req)
 	})
 
 	server.Handle("GET", "/api/2.2/jobs/runs/list", func(req Request) any {
@@ -706,6 +728,9 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}/published", func(req Request) any {
 		return req.Workspace.DashboardGetPublished(req)
 	})
+	server.Handle("GET", "/api/2.0/lakeview/dashboards/{dashboard_id}/published/tokeninfo", func(req Request) any {
+		return req.Workspace.DashboardGetPublishedTokenInfo(req)
+	})
 	server.Handle("DELETE", "/api/2.0/lakeview/dashboards/{dashboard_id}/published", func(req Request) any {
 		return req.Workspace.DashboardUnpublish(req)
 	})
@@ -771,6 +796,11 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}", func(req Request) any {
 		return req.Workspace.PipelineGetUpdate(req.Vars["pipeline_id"], req.Vars["update_id"])
 	})
+
+	server.Handle(
+		"GET", "/api/2.0/pipelines/{pipeline_id}/updates/{update_id}/graph/elements",
+		func(req Request) any { return req.Workspace.PipelineListGraphElements(req) },
+	)
 
 	server.Handle("POST", "/api/2.0/pipelines/{pipeline_id}/stop", func(req Request) any {
 		return req.Workspace.PipelineStop(req.Vars["pipeline_id"])
@@ -1396,10 +1426,10 @@ func AddDefaultHandlers(server *Server) {
 		return MarketplaceProvidersGet(req.Vars["id"])
 	})
 	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/fulfillments", func(req Request) any {
-		return MarketplaceFulfillmentsList(req, req.Vars["listing_id"])
+		return req.Workspace.MarketplaceFulfillmentsList(req, req.Vars["listing_id"])
 	})
 	server.Handle("GET", marketplaceConsumer+"/listings/{listing_id}/content", func(req Request) any {
-		return MarketplaceListingContentGet(req, req.Vars["listing_id"])
+		return req.Workspace.MarketplaceListingContentGet(req, req.Vars["listing_id"])
 	})
 	server.Handle("POST", marketplaceConsumer+"/listings/{listing_id}/installations", func(req Request) any {
 		return req.Workspace.MarketplaceInstallationsCreate(req, req.Vars["listing_id"])
@@ -1425,6 +1455,35 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", marketplaceConsumer+"/personalization-requests", func(req Request) any {
 		return req.Workspace.MarketplacePersonalizationRequestsList(req)
 	})
+	server.Handle("GET", marketplaceConsumer+"/listings", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingList(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings:batchGet", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingBatchGet(req)
+	})
+	server.Handle("GET", marketplaceConsumer+"/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingGet(req.Vars["id"])
+	})
+	server.Handle("GET", marketplaceConsumer+"/search-listings", func(req Request) any {
+		return req.Workspace.MarketplaceConsumerListingSearch(req)
+	})
+
+	// Marketplace listings, as their provider sees them:
+	server.Handle("POST", "/api/2.0/marketplace-provider/listing", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/listings", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingList(req)
+	})
+	server.Handle("GET", "/api/2.0/marketplace-provider/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingGet(req.Vars["id"])
+	})
+	server.Handle("PUT", "/api/2.0/marketplace-provider/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingUpdate(req, req.Vars["id"])
+	})
+	server.Handle("DELETE", "/api/2.0/marketplace-provider/listings/{id}", func(req Request) any {
+		return req.Workspace.MarketplaceProviderListingDelete(req.Vars["id"])
+	})
 
 	// SQL Statement Execution lifecycle. Tests program these by registering
 	// matchers via Server.HandleSQL / HandleSQLPattern (see statements.go).
@@ -1438,6 +1497,16 @@ func AddDefaultHandlers(server *Server) {
 	server.Handle("GET", "/api/2.0/sql/statements/{statement_id}", server.sqlGetStatement)
 	server.Handle("GET", "/api/2.0/sql/statements/{statement_id}/result/chunks/{chunk_index}", server.sqlGetStatementResultChunk)
 	server.Handle("POST", "/api/2.0/sql/statements/{statement_id}/cancel", server.sqlCancelStatement)
+	server.Handle("POST", "/api/2.0/sql/warehouses/{warehouse_id}/statements", server.sqlExecuteStatementOnWarehouse)
+	server.Handle("GET", "/api/2.0/sql/warehouses/{warehouse_id}/statements/{statement_id}", server.sqlOnStatementWarehouse(server.sqlGetStatement))
+	server.Handle("GET", "/api/2.0/sql/warehouses/{warehouse_id}/statements/{statement_id}/result/chunks/{chunk_index}", server.sqlOnStatementWarehouse(server.sqlGetStatementResultChunk))
+	server.Handle("POST", "/api/2.0/sql/warehouses/{warehouse_id}/statements/{statement_id}/cancel", server.sqlOnStatementWarehouse(server.sqlCancelStatement))
+
+	// A literal integer selects itself, in a column named after it, as a warehouse does.
+	selectLiteral := regexp.MustCompile(`(?i)^SELECT\s+(\d+)$`)
+	server.sqlHandler.HandleFallbackPattern(selectLiteral, func(req testsql.Request) testsql.Result {
+		return testsql.Result{Columns: []string{req.Match[1]}, Rows: [][]string{{req.Match[1]}}}
+	})
 
 	// The fake keeps no tables or functions, so the statements acceptance scripts
 	// run to set them up succeed without effect.
@@ -1532,6 +1601,64 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.WorkspaceSettingPatch(req)
 	})
 
+	server.Handle("GET", "/api/2.1/settings-metadata", func(req Request) any {
+		return req.Workspace.WorkspaceSettingsMetadataList(req)
+	})
+
+	server.Handle("POST", "/api/2.0/credentials-manager/exchange-tokens/token", func(req Request) any {
+		return req.Workspace.CredentialsManagerExchangeToken(req)
+	})
+
+	// Notification destinations:
+	server.Handle("POST", "/api/2.0/notification-destinations", func(req Request) any {
+		return req.Workspace.NotificationDestinationCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/notification-destinations", func(req Request) any {
+		return req.Workspace.NotificationDestinationList(req)
+	})
+	server.Handle("GET", "/api/2.0/notification-destinations/{id}", func(req Request) any {
+		return req.Workspace.NotificationDestinationGet(req)
+	})
+	server.Handle("PATCH", "/api/2.0/notification-destinations/{id}", func(req Request) any {
+		return req.Workspace.NotificationDestinationUpdate(req)
+	})
+	server.Handle("DELETE", "/api/2.0/notification-destinations/{id}", func(req Request) any {
+		return req.Workspace.NotificationDestinationDelete(req)
+	})
+
+	// Delta Sharing recipients, their activation links and their federation policies:
+	server.Handle("POST", "/api/2.1/unity-catalog/recipients", func(req Request) any {
+		return req.Workspace.RecipientCreate(req)
+	})
+	// A whole activation link spans several path segments, which the handlers answer as
+	// the backend does.
+	server.Handle("GET", "/api/2.1/unity-catalog/public/data_sharing_activation_info/{activation_url...}", func(req Request) any {
+		return server.RecipientActivationUrlInfo(req)
+	})
+	server.Handle("GET", "/api/2.1/unity-catalog/public/data_sharing_activation/{activation_url...}", func(req Request) any {
+		return server.RecipientRetrieveToken(req)
+	})
+	server.Handle("POST", "/api/2.0/data-sharing/recipients/{recipient_name}/federation-policies", func(req Request) any {
+		return req.Workspace.RecipientFederationPolicyCreate(req)
+	})
+	server.Handle("GET", "/api/2.0/data-sharing/recipients/{recipient_name}/federation-policies", func(req Request) any {
+		return req.Workspace.RecipientFederationPolicyList(req)
+	})
+	server.Handle("GET", "/api/2.0/data-sharing/recipients/{recipient_name}/federation-policies/{name}", func(req Request) any {
+		return req.Workspace.RecipientFederationPolicyGet(req)
+	})
+	server.Handle("DELETE", "/api/2.0/data-sharing/recipients/{recipient_name}/federation-policies/{name}", func(req Request) any {
+		return req.Workspace.RecipientFederationPolicyDelete(req)
+	})
+
+	// Resource quotas:
+	server.Handle("GET", "/api/2.1/unity-catalog/resource-quotas/all-resource-quotas", func(req Request) any {
+		return req.Workspace.ResourceQuotaList(req)
+	})
+	server.Handle("GET", "/api/2.1/unity-catalog/resource-quotas/{parent_securable_type}/{parent_full_name}/{quota_name}", func(req Request) any {
+		return req.Workspace.ResourceQuotaGet(req)
+	})
+
 	// Secrets ACLs:
 	server.Handle("GET", "/api/2.0/secrets/acls/get", func(req Request) any {
 		return req.Workspace.SecretsAclsGet(req)
@@ -1573,9 +1700,56 @@ func AddDefaultHandlers(server *Server) {
 		return req.Workspace.SecretsUcDeleteSecret(req)
 	})
 
-	// Groups:
-	server.Handle("POST", "/api/2.0/preview/scim/v2/Groups", func(req Request) any {
-		return req.Workspace.GroupsCreate(req)
+	// SCIM users, groups and service principals:
+	for _, resourceType := range slices.Sorted(maps.Keys(scimResourceTypes)) {
+		path := "/api/2.0/preview/scim/v2/" + resourceType
+		server.Handle("POST", path, func(req Request) any {
+			return req.Workspace.SCIMCreate(resourceType, req)
+		})
+		server.Handle("GET", path, func(req Request) any {
+			return req.Workspace.SCIMList(resourceType, req)
+		})
+		server.Handle("GET", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMGet(resourceType, req)
+		})
+		server.Handle("PUT", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMReplace(resourceType, req)
+		})
+		server.Handle("PATCH", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMPatch(resourceType, req)
+		})
+		server.Handle("DELETE", path+"/{id}", func(req Request) any {
+			return req.Workspace.SCIMDelete(resourceType, req)
+		})
+	}
+
+	// Access control:
+	server.Handle("GET", "/api/2.0/access-control/check-policy-v2", func(req Request) any {
+		return req.Workspace.CheckPolicy(req)
+	})
+
+	server.Handle("POST", "/api/2.0/access-control/restricted-sharing-groups", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupCreate(req)
+	})
+
+	server.Handle("GET", "/api/2.0/access-control/restricted-sharing-groups", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupList(req)
+	})
+
+	server.Handle("GET", "/api/2.0/access-control/restricted-sharing-groups/{id}", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupGet(req)
+	})
+
+	server.Handle("DELETE", "/api/2.0/access-control/restricted-sharing-groups/{id}", func(req Request) any {
+		return req.Workspace.RestrictedSharingGroupDelete(req)
+	})
+
+	server.Handle("POST", "/api/2.0/permissionmigration", func(req Request) any {
+		return req.Workspace.MigratePermissions(req)
+	})
+
+	server.Handle("GET", "/api/2.0/accounts/{account_id}/oauth2/published-apps", func(req Request) any {
+		return listPublishedOAuthApps(req)
 	})
 
 	// Database Instances:
@@ -1813,6 +1987,22 @@ func AddDefaultHandlers(server *Server) {
 
 	server.Handle("PUT", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}", func(req Request) any {
 		return req.Workspace.SetPermissions(req)
+	})
+
+	server.Handle("PATCH", "/api/2.0/permissions/{object_type}/{object_id}", func(req Request) any {
+		return req.Workspace.UpdatePermissions(req)
+	})
+
+	server.Handle("PATCH", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}", func(req Request) any {
+		return req.Workspace.UpdatePermissions(req)
+	})
+
+	server.Handle("GET", "/api/2.0/permissions/{object_type}/{object_id}/permissionLevels", func(req Request) any {
+		return req.Workspace.GetPermissionLevels(req)
+	})
+
+	server.Handle("GET", "/api/2.0/permissions/{prefix}/{object_type}/{object_id}/permissionLevels", func(req Request) any {
+		return req.Workspace.GetPermissionLevels(req)
 	})
 
 	// Postgres Operations (must be before specific resource routes):

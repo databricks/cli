@@ -1,6 +1,10 @@
 bundle:
   name: test-bundle
 
+sync:
+  exclude:
+    - databricks-empty.yml
+
 resources:
   secret_scopes:
     my_scope:
