@@ -138,8 +138,10 @@ func SensitiveVariables(b *bundle.Bundle) map[string]bool {
 }
 
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {
-	v, ok := b.Config.Variables[name]
-	return ok && config.IsExplicitlyEnabled(v.Sensitive)
+	// A variable declared without a body is nil until InitializeVariables runs, and
+	// SensitiveVariables can run after loading stopped before that.
+	v := b.Config.Variables[name]
+	return v != nil && config.IsExplicitlyEnabled(v.Sensitive)
 }
 
 // IsSensitiveLocation reports whether a value at path p may hold a secret: it is part
