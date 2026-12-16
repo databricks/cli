@@ -116,6 +116,33 @@ func TestApplyChangesToYAML_SelectedJSONFile(t *testing.T) {
 `, fileChanges[0].ModifiedContent)
 }
 
+func TestApplyChangesToYAML_SelectedJSONFileWithYAMLComments(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	jsonPath := filepath.Join(tmpDir, "custom.json")
+	require.NoError(t, os.WriteFile(jsonPath, []byte(`# kept by hand
+{"bundle": {"name": "selected"}, "resources": {"jobs": {"job": {"name": "job", "timeout_seconds": 3600}}}}
+`), 0o644))
+
+	b, err := bundle.Load(ctx, jsonPath)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.False(t, logdiag.HasError(ctx))
+
+	changes := Changes{
+		"resources.jobs.job": ResourceChanges{
+			"timeout_seconds": &ConfigChangeDesc{Operation: OperationReplace, Value: 7200},
+		},
+	}
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, _, _, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+
+	// Rewriting the file whole would drop its comment, so the apply fails and nothing is saved.
+	_, err = ApplyChangesToYAML(ctx, b, fieldChanges)
+	assert.ErrorContains(t, err, "the file is not JSON")
+}
+
 func TestApplyChangesToYAML_IncludedJSONFileWithoutSelectedFile(t *testing.T) {
 	ctx := logdiag.InitContext(t.Context())
 	tmpDir := t.TempDir()

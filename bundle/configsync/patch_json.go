@@ -22,12 +22,8 @@ func encodeJSON(original []byte, doc *yaml.Node) ([]byte, error) {
 	value, err := hujson.Parse(original)
 	if err != nil {
 		// The YAML loader also reads files that are not JSON, such as ones with
-		// YAML comments: write those out whole.
-		out, err := indentJSON(updated.Pack(), "")
-		if err != nil {
-			return nil, err
-		}
-		return append(out, '\n'), nil
+		// YAML comments. Rewriting those whole would drop their comments and layout.
+		return nil, fmt.Errorf("the file is not JSON, so it cannot be updated in place: %w", err)
 	}
 	if err := mergeJSON(&value, updated, ""); err != nil {
 		return nil, err
