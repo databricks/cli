@@ -997,7 +997,7 @@ func (s *FakeWorkspace) executePythonWheelTask(jobSettings *jobs.JobSettings, ta
 	}
 	defer cleanupRuntime()
 
-	output, err := cmd.CombinedOutput()
+	output, err := s.runTaskProcess(cmd)
 	if err != nil {
 		return string(output), newTaskFailure(err, string(output))
 	}
@@ -1152,7 +1152,7 @@ func (s *FakeWorkspace) executeNotebookTask(task jobs.Task, notebookParams map[s
 	}
 	defer cleanupRuntime()
 
-	output, err := cmd.CombinedOutput()
+	output, err := s.runTaskProcess(cmd)
 	if err != nil {
 		return nil, newTaskFailure(err, string(output))
 	}
@@ -1203,18 +1203,17 @@ func (s *FakeWorkspace) executeSparkPythonTask(jobSettings *jobs.JobSettings, ta
 		return "", fmt.Errorf("failed to write python file: %w", err)
 	}
 
-	// On serverless the task's environment installs its wheels. Other dependencies,
-	// such as PyPI packages, need the network, which this offline run does not model.
-	if task.EnvironmentKey != "" {
-		var whlPaths []string
-		for _, dep := range taskWheels(jobSettings, task) {
-			if filePath, _ := patchwheel.SplitWheelExtras(dep); strings.HasSuffix(filePath, ".whl") {
-				whlPaths = append(whlPaths, dep)
-			}
+	// The task's wheels: its environment's on serverless, its libraries on a cluster.
+	// Other dependencies, such as PyPI packages, need the network, which this offline
+	// run does not model.
+	var whlPaths []string
+	for _, dep := range taskWheels(jobSettings, task) {
+		if filePath, _ := patchwheel.SplitWheelExtras(dep); strings.HasSuffix(filePath, ".whl") {
+			whlPaths = append(whlPaths, dep)
 		}
-		if err := s.installWheels(env, whlPaths); err != nil {
-			return "", err
-		}
+	}
+	if err := s.installWheels(env, whlPaths); err != nil {
+		return "", err
 	}
 
 	runArgs := []string{pythonFile}
@@ -1227,7 +1226,7 @@ func (s *FakeWorkspace) executeSparkPythonTask(jobSettings *jobs.JobSettings, ta
 	}
 	defer cleanupRuntime()
 
-	output, err := cmd.CombinedOutput()
+	output, err := s.runTaskProcess(cmd)
 	if err != nil {
 		return string(output), newTaskFailure(err, string(output))
 	}

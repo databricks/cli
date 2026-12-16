@@ -104,6 +104,18 @@ func (s *FakeWorkspace) prepareTaskProcess(cmd *exec.Cmd) (func(), error) {
 	return cleanup, nil
 }
 
+// runTaskProcess runs a job task's process, which the caller started preparing
+// with the workspace lock held (run-now runs tasks before it returns). With
+// JobTaskRuntime the task is the CLI under test, which calls this server, so the
+// lock is released while it runs.
+func (s *FakeWorkspace) runTaskProcess(cmd *exec.Cmd) ([]byte, error) {
+	if s.jobTaskRuntime {
+		s.mu.Unlock()
+		defer s.mu.Lock()
+	}
+	return cmd.CombinedOutput()
+}
+
 // writeTaskRuntimeFiles writes what the task's sandbox binds: the workspace
 // filesystem's token and host files in procDir, an /etc/hosts that maps
 // runtimeWorkspaceHostname to the loopback address, and proxy's certificate.
