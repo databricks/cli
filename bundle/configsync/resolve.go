@@ -434,7 +434,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// Applying this change would mean guessing a location. Leave it
 				// unapplied; a later run can pick it up.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
-				if errors.Is(err, errTopLevelStillApplies) && !configChange.remoteUnchanged {
+				if errors.Is(err, errTopLevelStillApplies) {
 					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				skipped++
@@ -461,7 +461,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
-				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) && !configChange.remoteUnchanged {
+				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) {
 					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
 				}
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
