@@ -1,5 +1,6 @@
 apply-environment [UUID][0]: Using the modular Go SDK for pipelines commands
 delete [UUID][1]: Using the modular Go SDK for pipelines commands
+list-graph-elements [UUID][0] [UUID][2]: Using the modular Go SDK for pipelines commands
 list-pipeline-events [UUID][0]: Using the modular Go SDK for pipelines commands
 list-pipelines: Using the modular Go SDK for pipelines commands
 start-update [UUID][0]: Using the modular Go SDK for pipelines commands
