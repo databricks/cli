@@ -305,7 +305,7 @@ ai-search get-index: modular
 ai-search list-endpoints: modular
 ai-search list-indexes: modular
 ai-search metrics-endpoint: classic-only: flag --granularity is a duration, which the modular path doesn't parse yet
-ai-search query-index: classic-only: request field score_threshold is a float32 in sdk-go, which rounds or refuses some values that the classic float64 keeps, such as 0.30000001 and 1e39
+ai-search query-index: classic-only: the items of request field query_vector are float32s in sdk-go, which round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39
 ai-search remove-data: modular
 ai-search scan-index: modular
 ai-search sync-index: modular
@@ -1334,7 +1334,7 @@ vector-search-indexes delete-data-vector-index: modular
 vector-search-indexes delete-index: modular
 vector-search-indexes get-index: modular
 vector-search-indexes list-indexes: modular
-vector-search-indexes query-index: classic-only: request field score_threshold is a float32 in sdk-go, which rounds or refuses some values that the classic float64 keeps, such as 0.30000001 and 1e39
+vector-search-indexes query-index: classic-only: the items of request field query_vector are float32s in sdk-go, which round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39
 vector-search-indexes query-next-page: modular
 vector-search-indexes scan-index: modular
 vector-search-indexes sync-index: modular
