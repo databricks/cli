@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -336,16 +337,19 @@ func TestSpellCLINamesThePATHBinaryDatabricks(t *testing.T) {
 	lookPath := func(string) (string, error) { return onPath, nil }
 
 	// A shell that passes the PATH binary's full path still gets the short name.
-	got, ok := spellCLI("linux", onPath, lookPath)
+	got, ok := spellCLI(runtime.GOOS, onPath, lookPath)
 	assert.Equal(t, "databricks", got)
 	assert.True(t, ok)
 
-	// Any other binary keeps its path, since `databricks` would run a different build.
-	got, _ = spellCLI("linux", other, lookPath)
-	assert.Equal(t, other, got)
+	// Any other binary keeps its path, spelled as cliInvocationFor spells it on this platform,
+	// since `databricks` would run a different build.
+	want, _ := cliInvocationFor(runtime.GOOS, other)
+	require.NotEqual(t, "databricks", want)
+	got, _ = spellCLI(runtime.GOOS, other, lookPath)
+	assert.Equal(t, want, got)
 
-	got, _ = spellCLI("linux", other, func(string) (string, error) { return "", exec.ErrNotFound })
-	assert.Equal(t, other, got)
+	got, _ = spellCLI(runtime.GOOS, other, func(string) (string, error) { return "", exec.ErrNotFound })
+	assert.Equal(t, want, got)
 }
 
 func TestAirRunCommandNamesTheInvokedCLI(t *testing.T) {
@@ -353,6 +357,10 @@ func TestAirRunCommandNamesTheInvokedCLI(t *testing.T) {
 	t.Cleanup(func() { cliArg0 = saved })
 	cliArg0 = "./databricks"
 	assert.Equal(t, "./databricks air ssh --run 42 -p dev", airRunCommand("dev", "ssh", "--run", "42"))
+
+	// No quoting keeps a control character literal, so the hint falls back to the bare name.
+	cliArg0 = "./a\tb/databricks"
+	assert.Equal(t, "databricks air ssh --run 42 -p dev", airRunCommand("dev", "ssh", "--run", "42"))
 }
 
 func TestMakeInteractiveRejectsNonPositiveStartupTimeout(t *testing.T) {

@@ -944,8 +944,8 @@ func retryDefaultsNote(cfg *runConfig) string {
 	return fmt.Sprintf("Note: the YAML does not set max_retries, so the job uses the `air run` default\n(max_retries: %d, retry_on_timeout: %t). Edit databricks.yml to change it.", defaultMaxRetries, defaultMaxRetries > 0)
 }
 
-// cliArg0 is the binary's name as the user typed it. Tests set it, since the test binary's own
-// path would otherwise show up in every hint.
+// cliArg0 is argv[0]: the path or name the shell ran this binary by, which PowerShell expands to a
+// full path. Tests set it, since the test binary's own path would otherwise show up in every hint.
 var cliArg0 = os.Args[0]
 
 // cliInvocation is how the user should spell this binary in a follow-up command, quoted for
