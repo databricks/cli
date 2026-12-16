@@ -158,8 +158,8 @@ var (
 
 // WaitOptions changes how [WaitForPipelineUpdate] handles errors.
 type WaitOptions struct {
-	// KeepWaitingOnEventsError makes a failed read of the progress events a warning, so that the
-	// wait still ends with the state of the update.
+	// KeepWaitingOnEventsError makes a failed read of the progress or error events a warning, so
+	// that the wait still ends with the state of the update.
 	KeepWaitingOnEventsError bool
 }
 
@@ -212,7 +212,10 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 			log.Infof(ctx, "Update has failed!")
 			err := logErrorEvent(ctx, w, pipelineID, updateID)
 			if err != nil {
-				return state, err
+				if !opts.KeepWaitingOnEventsError || ctx.Err() != nil {
+					return state, err
+				}
+				log.Warnf(ctx, "Could not read the error events of update %s: %s", updateID, err)
 			}
 			return state, ErrUpdateFailed
 		}
