@@ -204,7 +204,7 @@ func TestGlobMatcher(t *testing.T) {
 // go-gitignore fails here instead of silently dropping files.
 func TestPatternCanMatchUnderAgreesWithGitignore(t *testing.T) {
 	paths := []string{"locked/b.txt", "locked/x/b.txt", "locked/dist/a.whl", "locked/a.txt", "locked/.databricks/bundle/dev/s.json", "locked/other/c.txt"}
-	for _, pattern := range []string{"/a.txt", "/a.txt ", "/my project/.databricks/bundle/dev/*.*", "other/*.txt", "dist/*.whl", ".databricks/bundle/dev/*.*", "/dist/", "/x/y/*.txt", "!/locked/b.txt", "/a-b_c.txt", "/l?cked/b.txt"} {
+	for _, pattern := range []string{"/a.txt", "/a.txt ", "/my project/.databricks/bundle/dev/*.*", "other/*.txt", "dist/*.whl", ".databricks/bundle/dev/*.*", "/dist/", "/x/y/*.txt", "!/locked/b.txt", "/a-b_c.txt", "/l?cked/b.txt", "# locked", "#locked/b.txt", "/src/**/*.py", "src/**/*.py", "/src/**", "/x/**/y/b.txt"} {
 		require.False(t, patternCanMatchUnder(pattern, "locked"), pattern)
 		matcher := newIncluder([]string{pattern})
 		for _, p := range paths {
@@ -213,7 +213,7 @@ func TestPatternCanMatchUnderAgreesWithGitignore(t *testing.T) {
 	}
 	// "/l/***" matches "locked/b.txt": go-gitignore joins "**" to the previous segment.
 	require.False(t, newIncluder([]string{"/l/***"}).ignore("locked/b.txt"))
-	for _, pattern := range []string{"*.txt", "b.txt", "x/b.txt", "/locked", "locked/*.txt", "/lock*", "/", "**/*.txt", "/l+cked/b.txt", "/a|locked/b.txt", "/l/***", "/locked/**", "l/**.*"} {
+	for _, pattern := range []string{"*.txt", "b.txt", "x/b.txt", "/locked", "locked/*.txt", "/lock*", "/", "**/*.txt", "/l+cked/b.txt", "/a|locked/b.txt", "/l/***", "/locked/**", "l/**.*", " #locked/*.txt", "/\uFFFDlocked/b.txt", "/**/b.txt", "**/*.txt", "/l**/b.txt"} {
 		require.True(t, patternCanMatchUnder(pattern, "locked"), pattern)
 	}
 }
