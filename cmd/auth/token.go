@@ -28,6 +28,11 @@ import (
 
 const unauthenticatedErrorCode = "UNAUTHENTICATED"
 
+// allAuthTypesFlag makes `auth token` return a token for the auth types that
+// don't use `databricks auth login`, such as OAuth M2M and workload identity
+// federation. It is hidden until it becomes the default.
+const allAuthTypesFlag = "experimental-all-auth-types"
+
 // oauthNotConfiguredCompatSubstring is the text older SDKs look for in an
 // `auth token` error to try their next auth method instead of failing (see
 // loadToken).
@@ -62,6 +67,11 @@ and secret is not supported.`,
 	cmd.Flags().BoolVar(&forceRefresh, "force-refresh", false,
 		"Force a token refresh even if the cached token is still valid.")
 
+	var allAuthTypes bool
+	cmd.Flags().BoolVar(&allAuthTypes, allAuthTypesFlag, false,
+		"Also return tokens for auth types that don't use `databricks auth login`, such as OAuth M2M.")
+	cmd.Flags().MarkHidden(allAuthTypesFlag)
+
 	cmd.PreRunE = profileHostConflictCheck
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -79,6 +89,7 @@ and secret is not supported.`,
 			args:               args,
 			tokenTimeout:       tokenTimeout,
 			forceRefresh:       forceRefresh,
+			allAuthTypes:       allAuthTypes,
 			profiler:           profile.DefaultProfiler,
 			tokenStore:         tokenStore,
 			mode:               mode,
@@ -143,6 +154,10 @@ type loadTokenArgs struct {
 
 	// forceRefresh forces a token refresh even if the cached token is still valid.
 	forceRefresh bool
+
+	// allAuthTypes returns tokens for targets that use another auth type than
+	// databricks-cli from the CLI's credentials chain, as other commands use it.
+	allAuthTypes bool
 
 	// profiler is the profiler to use for reading the host and account ID from the .databrickscfg file.
 	profiler profile.Profiler
@@ -303,9 +318,16 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		}
 	}
 
-	// Check if the resolved profile uses M2M authentication (client credentials).
-	// The auth token command only supports U2M OAuth tokens.
-	if existingProfile != nil && existingProfile.HasClientCredentials {
+	if args.allAuthTypes {
+		cfg, err := resolveTargetConfig(args.profileName, args.authArguments)
+		if err != nil {
+			return nil, err
+		}
+		if usesNonInteractiveAuth(cfg) {
+			return nonInteractiveToken(ctx, cfg, args.tokenTimeout)
+		}
+	} else if existingProfile != nil && existingProfile.HasClientCredentials {
+		// Without allAuthTypes, the command only supports U2M OAuth tokens.
 		return nil, fmt.Errorf(
 			"profile %q uses M2M authentication (client_id/client_secret). "+
 				"`databricks auth token` only supports U2M (user-to-machine) authentication tokens. "+
@@ -372,6 +394,62 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		return nil, fmt.Errorf("%w. %s", err, helpMsg)
 	}
 	return t, nil
+}
+
+// resolveTargetConfig resolves the SDK config of the target that loadToken
+// selected. A profile's auth wins over auth env vars, as with --profile in other
+// commands; without a profile, the config comes from the environment.
+func resolveTargetConfig(profileName string, authArgs *auth.AuthArguments) (*config.Config, error) {
+	cfg := &config.Config{}
+	if profileName != "" {
+		cfg.Profile = profileName
+		cfg.Loaders = databrickscfg.ProfileAuthLoaders
+	} else {
+		cfg.Host = authArgs.Host
+		cfg.AccountID = authArgs.AccountID
+		cfg.WorkspaceID = authArgs.WorkspaceID
+	}
+	if err := cfg.EnsureResolved(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// usesNonInteractiveAuth reports whether cfg selects an auth type other than
+// databricks-cli: through auth_type, or, without one, through a client secret,
+// which the credentials chain tries before databricks-cli. Every other config
+// keeps the U2M path, so tokens from `databricks auth login` behave as before.
+func usesNonInteractiveAuth(cfg *config.Config) bool {
+	if cfg.AuthType != "" {
+		return cfg.AuthType != authTypeDatabricksCLI
+	}
+	return cfg.ClientSecret != "" || cfg.AzureClientSecret != ""
+}
+
+// nonInteractiveToken gets a token from the CLI's credentials chain, which
+// other commands use to authenticate. It caches no token: every call mints a
+// new one, so --force-refresh needs no handling here. The SDK resolves the
+// credentials with a context of its own, so the timeout is applied around the
+// whole call.
+func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.Duration) (*oauth2.Token, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	type result struct {
+		token *oauth2.Token
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		t, err := cfg.GetTokenSource().Token(ctx)
+		done <- result{t, err}
+	}()
+	select {
+	case r := <-done:
+		return r.token, r.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("timed out after %s waiting for a token", timeout)
+	}
 }
 
 // envProfileTargetConflict reports an error when the profile named by

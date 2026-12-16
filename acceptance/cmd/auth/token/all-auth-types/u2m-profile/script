@@ -1,0 +1,5 @@
+# The flag keeps the U2M path for profiles that use `databricks auth login`.
+setup_test_profile
+setup_test_token_cache
+
+trace $CLI auth token --profile test-profile --experimental-all-auth-types | jq .access_token

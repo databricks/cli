@@ -1,0 +1,3 @@
+
+>>> [CLI] auth token --profile test-profile --experimental-all-auth-types
+"cached-access-token"
