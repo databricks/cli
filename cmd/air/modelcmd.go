@@ -127,16 +127,16 @@ type waitDisplay struct {
 }
 
 // newWaitDisplay returns the display of a wait that starts in state waiting. On a
-// terminal, text output shows the state on a spinner, and JSON output shows nothing,
-// as before. Where stderr isn't a terminal (or TERM is dumb), a line goes to stderr
-// every modelProgressInterval until done, with the last state set and the time
-// waited, so a request that outlasts the interval still shows. Lines and notes share
-// a lock, so the timer never interleaves with a note. The states end in an ellipsis
-// for the spinner, which a line leaves out.
-func newWaitDisplay(ctx context.Context, show bool, waiting string) waitDisplay {
+// terminal, the state shows on a spinner when spinner is set, and nothing shows
+// otherwise. Where stderr isn't a terminal (or TERM is dumb), a line goes to stderr
+// every modelProgressInterval until done, in either output mode, with the last state
+// set and the time waited, so a request that outlasts the interval still shows. Lines
+// and notes share a lock, so the timer never interleaves with a note. The states end
+// in an ellipsis for the spinner, which a line leaves out.
+func newWaitDisplay(ctx context.Context, spinner bool, waiting string) waitDisplay {
 	if cmdio.GetInteractiveMode(ctx) != cmdio.InteractiveModeNone {
 		note := func(line string) { cmdio.LogString(ctx, line) }
-		if !show {
+		if !spinner {
 			return waitDisplay{update: func(string) {}, note: note, done: func() {}}
 		}
 		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())

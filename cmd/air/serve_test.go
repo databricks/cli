@@ -242,7 +242,7 @@ func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
 // A serve --watch that waits for the endpoint prints a line about the wait on stderr
 // for each interval, and stdout keeps its envelope.
 func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
-	shortenProgress(t)
+	shortenProgress(t, time.Millisecond)
 	// The endpoint is created still updating, and is ready on the third read, so the
 	// first two reads see it updating. Its ready state carries a control character,
 	// which the line leaves out.
@@ -267,7 +267,7 @@ func TestServeWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
 // A serve without --watch that waits behind another update prints lines about the
 // wait on stderr in text mode too, and stdout keeps the text it always printed.
 func TestServeWaitLogsProgressOnNonTerminalStderrInTextMode(t *testing.T) {
-	shortenProgress(t)
+	shortenProgress(t, time.Millisecond)
 	existing := endpointServing(resizedEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
 	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(resizedEntity("2"))}}
 	endpoints := newFakeEndpoints(t, existing)

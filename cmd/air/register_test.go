@@ -60,12 +60,12 @@ func runModelCmdIn(t *testing.T, ctx context.Context, cmd *cobra.Command, out fl
 	return cmd.RunE(cmd, nil)
 }
 
-// shortenProgress makes a wait print a progress line every millisecond, so a short
-// test sees several.
-func shortenProgress(t *testing.T) {
+// shortenProgress makes a wait print a progress line every interval, so a short test
+// sees several.
+func shortenProgress(t *testing.T, interval time.Duration) {
 	t.Helper()
 	original := modelProgressInterval
-	modelProgressInterval = time.Millisecond
+	modelProgressInterval = interval
 	t.Cleanup(func() { modelProgressInterval = original })
 }
 
@@ -274,59 +274,63 @@ func TestRegisterPrintsTheKeyBeforeRegisteringInJSONMode(t *testing.T) {
 }
 
 // A registration that waits on its weights prints a line about the wait on stderr
-// every interval, in both output modes, and stdout keeps its output.
-func TestRegisterWaitLogsProgressOnNonTerminalStderr(t *testing.T) {
-	tests := []struct {
-		name   string
-		output flags.Output
-	}{
-		{
-			name:   "text",
-			output: flags.OutputText,
-		},
-		{
-			name:   "json",
-			output: flags.OutputJSON,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			shortenProgress(t)
-			srv, fake := registerServer(t, stagingInProgress)
-			fake.statuses = []string{statusInProgress, statusInProgress, statusInProgress, statusSucceeded}
-			fake.statusDelay = 5 * time.Millisecond
+// every interval, and stdout keeps the text it always printed.
+func TestRegisterWaitLogsProgressOnNonTerminalStderrInTextMode(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{statusInProgress, statusInProgress, statusInProgress, statusSucceeded}
+	fake.statusDelay = 5 * time.Millisecond
 
-			var stdout, stderr bytes.Buffer
-			ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
-			require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), tt.output, &stdout, srv.URL,
-				"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputText, &stdout, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
 
-			lines := progressLines(stderr.String())
-			require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
-			// A tick before the first response shows the initial state, so any line may
-			// be the first; the wait's state shows on some of them.
-			assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
-			assert.Contains(t, stderr.String(), "Registering a version of main.models.qwen with idempotency key key-1\n")
-			assert.NotContains(t, stdout.String(), "so far")
-			if tt.output == flags.OutputJSON {
-				var got struct {
-					Data registerResult `json:"data"`
-				}
-				require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
-				assert.Equal(t, "READY", got.Data.Status)
-			} else {
-				assert.Contains(t, stdout.String(), "Version 3 of main.models.qwen is ready. To serve it, run:\n")
-			}
-		})
+	lines := progressLines(stderr.String())
+	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
+	// A tick before the first response shows the initial state, so any line may
+	// be the first; the wait's state shows on some of them.
+	assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
+	assert.Contains(t, stderr.String(), "Registering a version of main.models.qwen with idempotency key key-1\n")
+	assert.Equal(t, "Version 3 of main.models.qwen is ready. To serve it, run:\n  databricks air serve --uc-model main.models.qwen --endpoint-name <endpoint> --model-version 3\n", stdout.String())
+}
+
+// The JSON counterpart of TestRegisterWaitLogsProgressOnNonTerminalStderrInTextMode:
+// stdout is the envelope alone, and the progress lines are on stderr.
+func TestRegisterWaitLogsProgressOnNonTerminalStderrInJSONMode(t *testing.T) {
+	shortenProgress(t, time.Millisecond)
+	srv, fake := registerServer(t, stagingInProgress)
+	fake.statuses = []string{statusInProgress, statusInProgress, statusInProgress, statusSucceeded}
+	fake.statusDelay = 5 * time.Millisecond
+
+	var stdout, stderr bytes.Buffer
+	ctx := cmdio.InContext(fastRetries(t.Context()), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+	require.NoError(t, runModelCmdIn(t, ctx, newRegisterCommandWithPollInterval(time.Millisecond), flags.OutputJSON, &stdout, srv.URL,
+		"file", writeConfigFile(t, "register.yaml", commandRegisterConfig), "idempotency-key", "key-1"))
+
+	lines := progressLines(stderr.String())
+	require.GreaterOrEqual(t, len(lines), 2, "stderr: %s", stderr.String())
+	// A tick before the first response shows the initial state, so any line may
+	// be the first; the wait's state shows on some of them.
+	assert.Contains(t, stderr.String(), "Copying the weights into version 3 of main.models.qwen (IN_PROGRESS), ")
+	assert.Contains(t, stderr.String(), "Registering a version of main.models.qwen with idempotency key key-1\n")
+	var got struct {
+		Data registerResult `json:"data"`
 	}
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
+	assert.Equal(t, registerResult{
+		Status:         "READY",
+		UCModel:        "main.models.qwen",
+		ModelVersion:   "3",
+		ModelID:        "m-1",
+		IdempotencyKey: "key-1",
+	}, got.Data)
 }
 
 // A status call that takes several intervals still gets a line for each interval,
 // so the wait shows it hasn't stopped, and each line carries the last state seen.
 func TestRegisterWaitLogsWhileOneStatusCallStalls(t *testing.T) {
-	original := modelProgressInterval
-	modelProgressInterval = 10 * time.Millisecond
-	t.Cleanup(func() { modelProgressInterval = original })
+	shortenProgress(t, 10*time.Millisecond)
 	srv, fake := registerServer(t, stagingInProgress)
 	fake.statusDelay = 100 * time.Millisecond
 
@@ -342,7 +346,7 @@ func TestRegisterWaitLogsWhileOneStatusCallStalls(t *testing.T) {
 
 // On a terminal the spinner shows the wait, so stderr gets no progress lines.
 func TestRegisterWaitShowsNoProgressLinesOnATerminal(t *testing.T) {
-	shortenProgress(t)
+	shortenProgress(t, time.Millisecond)
 	srv, fake := registerServer(t, stagingInProgress)
 	fake.statuses = []string{statusInProgress, statusSucceeded}
 
