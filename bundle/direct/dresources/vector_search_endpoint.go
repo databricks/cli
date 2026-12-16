@@ -80,7 +80,7 @@ func (r *ResourceVectorSearchEndpoint) DoRead(ctx context.Context, id string) (*
 	return newVectorSearchEndpointRemote(info), nil
 }
 
-func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, config *vectorsearch.CreateEndpoint) (string, *VectorSearchEndpointRemote, error) {
+func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, saver *StateSaver, config *vectorsearch.CreateEndpoint) (string, *VectorSearchEndpointRemote, error) {
 	create := func(ctx context.Context) (*vectorsearch.EndpointInfo, error) {
 		waiter, err := r.client.VectorSearchEndpoints.CreateEndpoint(ctx, *config)
 		if err != nil {
@@ -113,18 +113,21 @@ func (r *ResourceVectorSearchEndpoint) DoCreate(ctx context.Context, config *vec
 			return "", nil, err
 		}
 	}
-	return config.Name, newVectorSearchEndpointRemote(info), nil
-}
 
-func (r *ResourceVectorSearchEndpoint) WaitAfterCreate(ctx context.Context, id string, config *vectorsearch.CreateEndpoint) (*VectorSearchEndpointRemote, error) {
-	info, err := r.client.VectorSearchEndpoints.WaitGetEndpointVectorSearchEndpointOnline(ctx, config.Name, 60*time.Minute, nil)
-	if err != nil {
-		return nil, err
+	remote, err := waitAfterCreate(ctx, saver, config.Name, config, func(ctx context.Context) (*VectorSearchEndpointRemote, error) {
+		online, err := r.client.VectorSearchEndpoints.WaitGetEndpointVectorSearchEndpointOnline(ctx, config.Name, 60*time.Minute, nil)
+		if err != nil {
+			return nil, err
+		}
+		return newVectorSearchEndpointRemote(online), nil
+	})
+	if remote == nil {
+		remote = newVectorSearchEndpointRemote(info)
 	}
-	return newVectorSearchEndpointRemote(info), nil
+	return config.Name, remote, err
 }
 
-func (r *ResourceVectorSearchEndpoint) DoUpdate(ctx context.Context, id string, config *vectorsearch.CreateEndpoint, entry *PlanEntry) (*VectorSearchEndpointRemote, error) {
+func (r *ResourceVectorSearchEndpoint) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *vectorsearch.CreateEndpoint, entry *PlanEntry) (*VectorSearchEndpointRemote, error) {
 	if entry.Changes.HasChange(pathBudgetPolicyId) {
 		_, err := r.client.VectorSearchEndpoints.UpdateEndpointBudgetPolicy(ctx, vectorsearch.PatchEndpointBudgetPolicyRequest{
 			EndpointName:   id,

@@ -38,7 +38,7 @@ Resources:
 Bundle "test_sql_warehouse" path: /Workspace/Users/[USERNAME]/.bundle/test_sql_warehouse/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test_sql_warehouse/default/files...
 Created sql_warehouses.test_sql_warehouse
-Files: 10 uploaded, 0 deleted
+Files: 16 uploaded, 0 deleted
 Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Verify the create request

@@ -8,5 +8,5 @@
 #
 # Deliberately per-config rather than Env in the directory's test.toml: this index is three
 # orders of magnitude slower than the next slowest config (cluster, ~100s), and capping every
-# config would leave nothing exercising a real WaitAfterCreate against a real backend.
+# config would leave nothing exercising a real create wait against a real backend.
 export DATABRICKS_BUNDLE_RESOURCE_MAX_WAIT=30

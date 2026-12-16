@@ -99,7 +99,7 @@ func createTestProject(t *testing.T, s *projectCreateScript, projectID string) (
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	setForTest(t, &branchReadyPollInterval, time.Millisecond)
 	r := (&ResourcePostgresProject{}).New(s.client())
-	return r.DoCreate(ctx, &PostgresProjectState{ProjectId: projectID})
+	return r.DoCreate(ctx, nil, &PostgresProjectState{ProjectId: projectID})
 }
 
 func TestPostgresProjectCreateUsesProjectCreatedDespiteTimeout(t *testing.T) {

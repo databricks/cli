@@ -26,7 +26,6 @@ fault.py "POST /api/2.0/lakeview/dashboards/*/published" 400 0 1
 update_file.py databricks.yml "my dashboard" "my dashboard renamed"
 
 # Deploy: PATCH succeeds (bumping the remote etag) but publish fails.
-# SaveState is only called on success, so state retains the pre-PATCH etag.
 musterr trace $CLI bundle deploy
 trace print_requests.py //lakeview/dashboards
 # The PATCH bumped the remote etag to ETAG_2; retry until it is visible (eventual consistency).
@@ -36,21 +35,12 @@ trace $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
 trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
 trace $CLI bundle plan -o json | nostamp | gron.py | grep -E "etag|published"
 
-# Bug: re-running deploy fails with "modified remotely" because the stored etag
-# (pre-PATCH) no longer matches the remote etag (bumped by the PATCH above).
-# No API writes are attempted — the stale published content is stuck.
-musterr trace $CLI bundle deploy
+# The update saved the draft's new etag as unpublished before the publish failed, so a plain
+# deploy republishes instead of reporting the update's own change as a remote modification.
+trace $CLI bundle deploy
 trace print_requests.py //lakeview/dashboards
-trace $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
-trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
-
-# --force bypasses the etag check and forces a full re-deploy (PATCH + POST /published),
-# which fixes the stale published content.
-trace $CLI bundle deploy --force
-trace print_requests.py //lakeview/dashboards
-# --force did another PATCH; retry until the new etag is visible (eventual consistency).
+# The deploy did another PATCH; retry until the new etag is visible (eventual consistency).
 ETAG_3=$(retry --until-not "$ETAG_2" $CLI lakeview get $DASHBOARD_ID | jq -r '.etag')
 add_repl "$ETAG_3" ETAG_3
-trace $CLI lakeview get $DASHBOARD_ID | jq '{display_name, etag}'
 trace $CLI lakeview get-published $DASHBOARD_ID | jq '{display_name}'
 trace $CLI bundle plan

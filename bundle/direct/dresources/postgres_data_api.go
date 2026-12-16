@@ -116,7 +116,7 @@ func (r *ResourcePostgresDataApi) DoRead(ctx context.Context, id string) (*Postg
 
 // DoCreate enables the Data API on the parent database. If it is already
 // enabled the API returns ALREADY_EXISTS; adopt it with `bundle deployment bind`.
-func (r *ResourcePostgresDataApi) DoCreate(ctx context.Context, config *PostgresDataApiState) (string, *PostgresDataApiRemote, error) {
+func (r *ResourcePostgresDataApi) DoCreate(ctx context.Context, saver *StateSaver, config *PostgresDataApiState) (string, *PostgresDataApiRemote, error) {
 	waiter, err := r.client.Postgres.CreateDataApi(ctx, postgres.CreateDataApiRequest{
 		Parent: config.Parent,
 		DataApi: postgres.DataApi{
@@ -135,6 +135,10 @@ func (r *ResourcePostgresDataApi) DoCreate(ctx context.Context, config *Postgres
 		return "", nil, err
 	}
 
+	// A database has one Data API, named after it: record it before the create operation finishes.
+	if err := saver.SaveState(ctx, config.Parent+"/data-api", config); err != nil {
+		return "", nil, err
+	}
 	result, err := waitCreateOperation(ctx, waiter.Wait)
 	if err != nil {
 		return "", nil, err
@@ -144,7 +148,7 @@ func (r *ResourcePostgresDataApi) DoCreate(ctx context.Context, config *Postgres
 	return remote.Name, remote, nil
 }
 
-func (r *ResourcePostgresDataApi) DoUpdate(ctx context.Context, id string, config *PostgresDataApiState, _ *PlanEntry) (*PostgresDataApiRemote, error) {
+func (r *ResourcePostgresDataApi) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PostgresDataApiState, _ *PlanEntry) (*PostgresDataApiRemote, error) {
 	waiter, err := r.client.Postgres.UpdateDataApi(ctx, postgres.UpdateDataApiRequest{
 		Name: id,
 		DataApi: postgres.DataApi{

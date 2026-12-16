@@ -43,7 +43,7 @@ func createTestPostgresCatalog(t *testing.T, ucCreatedAt int64, ucCreatedBy stri
 
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	ctx = WithCurrentUser(ctx, testPostgresCatalogDeployer)
-	_, _, err = (&ResourcePostgresCatalog{}).New(client).DoCreate(ctx, &PostgresCatalogState{CatalogId: "cat"})
+	_, _, err = (&ResourcePostgresCatalog{}).New(client).DoCreate(ctx, nil, &PostgresCatalogState{CatalogId: "cat"})
 	return creates, err
 }
 

@@ -12,7 +12,7 @@ trap cleanup EXIT
 title "a run that finishes FAILED fails the deploy"
 musterr trace $CLI bundle deploy
 
-# The framework saves the run id before WaitAfterCreate, so FAILED vs SUCCESS is drift.
+# DoCreate saves the run id before waiting for the run, so FAILED vs SUCCESS is drift.
 title "the failed run is recorded, and not having succeeded is drift"
 trace read_id.py my_run
 trace $CLI bundle plan -o json | nostamp | jq '.plan["resources.job_runs.my_run"]'

@@ -109,7 +109,7 @@ func (r *ResourcePostgresSnapshotSchedule) updateSnapshotSchedule(ctx context.Co
 	return waiter.Wait(ctx)
 }
 
-func (r *ResourcePostgresSnapshotSchedule) DoCreate(ctx context.Context, config *PostgresSnapshotScheduleState) (string, *PostgresSnapshotScheduleRemote, error) {
+func (r *ResourcePostgresSnapshotSchedule) DoCreate(ctx context.Context, _ *StateSaver, config *PostgresSnapshotScheduleState) (string, *PostgresSnapshotScheduleRemote, error) {
 	// The schedule exists implicitly for every branch; "creating" the resource
 	// means setting its cadences via UpdateSnapshotSchedule.
 	result, err := r.updateSnapshotSchedule(ctx, snapshotScheduleName(config.Branch), config.Schedule)
@@ -121,7 +121,7 @@ func (r *ResourcePostgresSnapshotSchedule) DoCreate(ctx context.Context, config 
 	return remote.Name, remote, nil
 }
 
-func (r *ResourcePostgresSnapshotSchedule) DoUpdate(ctx context.Context, id string, config *PostgresSnapshotScheduleState, _ *PlanEntry) (*PostgresSnapshotScheduleRemote, error) {
+func (r *ResourcePostgresSnapshotSchedule) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PostgresSnapshotScheduleState, _ *PlanEntry) (*PostgresSnapshotScheduleRemote, error) {
 	result, err := r.updateSnapshotSchedule(ctx, id, config.Schedule)
 	if err != nil {
 		return nil, err

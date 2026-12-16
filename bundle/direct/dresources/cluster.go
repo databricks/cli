@@ -40,7 +40,7 @@ type ClusterState struct {
 	Lifecycle *StateLifecycle `json:"lifecycle,omitempty"`
 
 	// Libraries are installed via the Libraries API, not the cluster spec, and managed as
-	// part of the cluster (see reconcileLibraries and the install in WaitAfterCreate).
+	// part of the cluster (see reconcileLibraries and the install in waitAfterCreate).
 	Libraries []compute.Library `json:"libraries,omitempty"`
 }
 
@@ -224,12 +224,19 @@ func (r *ResourceCluster) readLibraries(ctx context.Context, id string) ([]compu
 	return libraries, nil
 }
 
-func (r *ResourceCluster) DoCreate(ctx context.Context, config *ClusterState) (string, *ClusterRemote, error) {
+func (r *ResourceCluster) DoCreate(ctx context.Context, saver *StateSaver, config *ClusterState) (string, *ClusterRemote, error) {
 	wait, err := r.client.Clusters.Create(ctx, makeCreateCluster(&config.ClusterSpec))
 	if err != nil {
 		return "", nil, err
 	}
-	return wait.ClusterId, nil, nil
+	id := wait.ClusterId
+
+	// If the wait below fails, the next plan finds the libraries and lifecycle not applied in
+	// the remote state and applies them.
+	_, err = waitAfterCreate(ctx, saver, id, config, func(ctx context.Context) (*ClusterRemote, error) {
+		return nil, r.waitAfterCreate(ctx, id, config)
+	})
+	return id, nil, err
 }
 
 // changedTopLevelFields returns the top-level fields that entry changes.
@@ -300,13 +307,48 @@ func (r *ResourceCluster) resize(ctx context.Context, id string, config *Cluster
 	return false, nil
 }
 
-func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (*ClusterRemote, error) {
-	resized, err := r.resize(ctx, id, config, entry)
-	if err != nil {
+func (r *ResourceCluster) DoUpdate(ctx context.Context, saver *StateSaver, id string, config *ClusterState, entry *PlanEntry) (*ClusterRemote, error) {
+	changed, err := r.applyUpdate(ctx, id, config, entry)
+	if err != nil || config.Lifecycle == nil || config.Lifecycle.Started == nil {
 		return nil, err
 	}
 
+	// A resize is not waited for: the cluster stays usable while it resizes. If resize fell back to
+	// clusters/edit, the cluster had stopped after the plan read it as running, so applyUpdate did
+	// not start it and waiting for RUNNING would fail.
+	if isResize(entry) {
+		return nil, nil
+	}
+
+	// Record the requests applyUpdate sent before waiting, so a wait that fails leaves them
+	// recorded and the next deploy does not send them again.
+	if changed {
+		if err := saver.SaveState(ctx, id, config); err != nil {
+			return nil, err
+		}
+	}
+	_, err = waitAfterUpdate(ctx, id, func(ctx context.Context) (struct{}, error) {
+		if *config.Lifecycle.Started {
+			_, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
+			return struct{}{}, err
+		}
+		_, err := r.client.Clusters.WaitGetClusterTerminated(ctx, id, clusterWaitTimeout, nil)
+		return struct{}{}, err
+	})
+	return nil, err
+}
+
+// applyUpdate sends the resize or edit, library and start/stop requests of an update, without
+// waiting for the lifecycle to settle. changed reports whether it sent any of them.
+func (r *ResourceCluster) applyUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (changed bool, err error) {
+	resized, err := r.resize(ctx, id, config, entry)
+	if err != nil {
+		return false, err
+	}
+	changed = resized
+
 	if !resized && hasClusterSpecChanges(entry) {
+		changed = true
 		// Same retry as in TF provider logic
 		// https://github.com/databricks/terraform-provider-databricks/blob/3eecd0f90cf99d7777e79a3d03c41f9b2aafb004/clusters/resource_cluster.go#L624
 		_, err := retries.Poll(ctx, clusterWaitTimeout, func() (*compute.WaitGetClusterRunning[struct{}], *retries.Err) {
@@ -323,7 +365,7 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 			return nil, retries.Halt(err)
 		})
 		if err != nil {
-			return nil, err
+			return false, err
 		}
 	}
 
@@ -331,78 +373,60 @@ func (r *ResourceCluster) DoUpdate(ctx context.Context, id string, config *Clust
 	// changed (same name+version, non-dev mode) is not detected here, so it is not reinstalled.
 	// Dev mode handles this via patchwheel (a source-derived version bump).
 	if entry.Changes.HasChange(librariesPath) {
+		changed = true
 		if err := r.reconcileLibraries(ctx, id, config.Libraries, entry); err != nil {
-			return nil, err
+			return false, err
 		}
 		// Installs apply live on a running cluster. Uninstalls are marked UNINSTALL_ON_RESTART
 		// by the backend and take effect at the cluster's next restart; the bundle never restarts it.
 		if err := r.waitForInstall(ctx, id, config.Libraries); err != nil {
-			return nil, err
+			return false, err
 		}
 	}
 
 	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
-		return nil, nil
+		return changed, nil
 	}
 
 	desiredStarted := *config.Lifecycle.Started
 	alreadyRunning := remoteClusterIsRunning(entry)
 	if desiredStarted && !alreadyRunning {
-		// lifecycle.started=true: fire Start; WaitAfterUpdate polls for RUNNING.
+		// lifecycle.started=true: fire Start; DoUpdate waits for RUNNING.
+		changed = true
 		_, err := r.client.Clusters.Start(ctx, compute.StartCluster{ClusterId: id})
-		return nil, err
+		if err != nil {
+			return false, err
+		}
 	} else if !desiredStarted && alreadyRunning {
-		// lifecycle.started=false: fire Delete; WaitAfterUpdate polls for TERMINATED.
+		// lifecycle.started=false: fire Delete; DoUpdate waits for TERMINATED.
+		changed = true
 		// Note: Delete terminates the cluster; permanent removal is a separate API (permanent-delete).
 		_, err := r.client.Clusters.Delete(ctx, compute.DeleteCluster{ClusterId: id})
-		return nil, err
+		if err != nil {
+			return false, err
+		}
 	}
 
-	return nil, nil
+	return changed, nil
 }
 
-// WaitAfterUpdate waits for the cluster to reach the desired lifecycle state after DoUpdate.
-func (r *ResourceCluster) WaitAfterUpdate(ctx context.Context, id string, config *ClusterState, entry *PlanEntry) (*ClusterRemote, error) {
-	if config.Lifecycle == nil || config.Lifecycle.Started == nil {
-		return nil, nil
-	}
-
-	// A resize is not waited for: the cluster stays usable while it resizes. If resize fell back to
-	// clusters/edit, the cluster had stopped after the plan read it as running, so DoUpdate did not
-	// start it and waiting for RUNNING would fail.
-	if isResize(entry) {
-		return nil, nil
-	}
-
-	if *config.Lifecycle.Started {
-		_, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
-		return nil, err
-	}
-
-	_, err := r.client.Clusters.WaitGetClusterTerminated(ctx, id, clusterWaitTimeout, nil)
-	return nil, err
-}
-
-// WaitAfterCreate waits for the cluster to reach RUNNING state (clusters always start on creation).
-// When lifecycle.started=false, it then terminates the cluster.
-func (r *ResourceCluster) WaitAfterCreate(ctx context.Context, id string, config *ClusterState) (*ClusterRemote, error) {
+// waitAfterCreate waits for the cluster to reach RUNNING state (clusters always start on creation),
+// installs its libraries, and terminates it when lifecycle.started=false.
+func (r *ResourceCluster) waitAfterCreate(ctx context.Context, id string, config *ClusterState) error {
 	// Always wait for RUNNING first: clusters start in PENDING state and must be polled.
 	_, err := r.client.Clusters.WaitGetClusterRunning(ctx, id, clusterWaitTimeout, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	// Install libraries once the cluster is running: installs only progress on a running cluster.
-	// TODO: Wait is supposed to be side effect free, but in this case moving it to
-	// the create will cause a wait for libraries to be installed befor the cluster is installed.
-	// this increases the risk of losing the cluster. This is a limitation
 	if len(config.Libraries) > 0 {
 		err = r.client.Libraries.Install(ctx, compute.InstallLibraries{ClusterId: id, Libraries: config.Libraries})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := r.waitForInstall(ctx, id, config.Libraries); err != nil {
-			return nil, err
+			return err
 		}
 	}
 
@@ -411,13 +435,13 @@ func (r *ResourceCluster) WaitAfterCreate(ctx context.Context, id string, config
 		// Note: Delete terminates the cluster; permanent removal is a separate API (permanent-delete).
 		deleteWaiter, err := r.client.Clusters.Delete(ctx, compute.DeleteCluster{ClusterId: id})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		_, err = deleteWaiter.GetWithTimeout(clusterWaitTimeout)
-		return nil, err
+		return err
 	}
 
-	return nil, nil
+	return nil
 }
 
 func (r *ResourceCluster) DoDelete(ctx context.Context, id string, _ *ClusterState) error {

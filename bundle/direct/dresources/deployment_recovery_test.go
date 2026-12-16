@@ -130,7 +130,7 @@ func listJobIDs(t *testing.T, client *databricks.WorkspaceClient, name string) [
 // a lookup that misses the job may make one more.
 func TestJobCreateRecoveryRepeatsOnce(t *testing.T) {
 	s := &stampedCreateServer{failCount: 3}
-	_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(recoveryContext(t, []string{"etl"}, nil), nil, stampedJob("etl", testDeploymentID, testVersionID))
 	requireStatus(t, err, 504)
 	assert.Equal(t, 2, s.creates)
 }
@@ -140,7 +140,7 @@ func TestJobCreateRecoveryRepeatsOnce(t *testing.T) {
 func TestJobCreateRecoveryLooksAgainBeforeRepeating(t *testing.T) {
 	s := &stampedCreateServer{failCount: 1, landsLate: true}
 	client := s.client(t)
-	_, _, err := (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	_, _, err := (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), nil, stampedJob("etl", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 1, s.creates)
 	assert.Len(t, listJobIDs(t, client, "etl"), 1)
@@ -154,13 +154,13 @@ func TestJobCreateRecoveryIgnoresOtherDeployments(t *testing.T) {
 	client := s.client(t)
 	ctx := recoveryContext(t, []string{"etl"}, nil)
 	r := (&ResourceJob{}).New(client)
-	cloneID, _, err := r.DoCreate(ctx, stampedJob("etl", "2002", testVersionID))
+	cloneID, _, err := r.DoCreate(ctx, nil, stampedJob("etl", "2002", testVersionID))
 	require.NoError(t, err)
-	earlierID, _, err := r.DoCreate(ctx, stampedJob("etl", testDeploymentID, "6"))
+	earlierID, _, err := r.DoCreate(ctx, nil, stampedJob("etl", testDeploymentID, "6"))
 	require.NoError(t, err)
 
 	s.failCount, s.creates = 1, 0
-	id, _, err := r.DoCreate(ctx, stampedJob("etl", testDeploymentID, testVersionID))
+	id, _, err := r.DoCreate(ctx, nil, stampedJob("etl", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.creates)
 	assert.NotEqual(t, cloneID, id)
@@ -202,7 +202,7 @@ func TestJobCreateNotRecovered(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &stampedCreateServer{failCount: 1, applied: true}
-			_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(tc.ctx(t), tc.settings)
+			_, _, err := (&ResourceJob{}).New(s.client(t)).DoCreate(tc.ctx(t), nil, tc.settings)
 			requireStatus(t, err, 504)
 			assert.Equal(t, 1, s.creates)
 		})
@@ -231,15 +231,15 @@ func TestPipelineCreateRecoveryIgnoresOtherDeployments(t *testing.T) {
 	r := (&ResourcePipeline{}).New(client)
 	clone := stampedPipeline("ingest_raw", "2002", testVersionID)
 	clone.AllowDuplicateNames = true
-	cloneID, _, err := r.DoCreate(ctx, clone)
+	cloneID, _, err := r.DoCreate(ctx, nil, clone)
 	require.NoError(t, err)
-	_, _, err = r.DoCreate(ctx, stampedPipeline("ingestXraw", testDeploymentID, testVersionID))
+	_, _, err = r.DoCreate(ctx, nil, stampedPipeline("ingestXraw", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 
 	s.failCount, s.creates = 1, 0
 	ours := stampedPipeline("ingest_raw", testDeploymentID, testVersionID)
 	ours.AllowDuplicateNames = true
-	id, _, err := r.DoCreate(ctx, ours)
+	id, _, err := r.DoCreate(ctx, nil, ours)
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.creates)
 	assert.NotEqual(t, cloneID, id)
@@ -253,7 +253,7 @@ func TestPipelineCreateRecoveryAfterNameCollision(t *testing.T) {
 	s := &stampedCreateServer{failCount: 1, applied: true, staleLists: 1}
 	client := s.client(t)
 	ctx := recoveryContext(t, nil, []string{"ingest_raw"})
-	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, stampedPipeline("ingest_raw", testDeploymentID, testVersionID))
+	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, nil, stampedPipeline("ingest_raw", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 2, s.creates)
 	assert.Equal(t, []string{id}, listPipelineIDs(t, client, "ingest_raw"))
@@ -263,7 +263,7 @@ func TestPipelineCreateRecoveryOfQuotedName(t *testing.T) {
 	s := &stampedCreateServer{failCount: 1, applied: true}
 	client := s.client(t)
 	ctx := recoveryContext(t, nil, []string{"it's"})
-	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, stampedPipeline("it's", testDeploymentID, testVersionID))
+	id, _, err := (&ResourcePipeline{}).New(client).DoCreate(ctx, nil, stampedPipeline("it's", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 1, s.creates)
 	assert.Equal(t, []string{id}, listPipelineIDs(t, client, "it's"))
@@ -274,7 +274,7 @@ func TestPipelineCreateNotRecoveredForWildcardName(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := &stampedCreateServer{failCount: 1, applied: true}
 			ctx := recoveryContext(t, nil, []string{name})
-			_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(ctx, stampedPipeline(name, testDeploymentID, testVersionID))
+			_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(ctx, nil, stampedPipeline(name, testDeploymentID, testVersionID))
 			requireStatus(t, err, 504)
 			assert.Equal(t, 1, s.creates)
 		})
@@ -305,7 +305,7 @@ func TestJobCreateRecoveryMatchesFromList(t *testing.T) {
 	testserver.AddDefaultHandlers(server)
 	client, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "testtoken"})
 	require.NoError(t, err)
-	_, _, err = (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), stampedJob("etl", testDeploymentID, testVersionID))
+	_, _, err = (&ResourceJob{}).New(client).DoCreate(recoveryContext(t, []string{"etl"}, nil), nil, stampedJob("etl", testDeploymentID, testVersionID))
 	require.NoError(t, err)
 	assert.Equal(t, 0, gets)
 }
@@ -321,7 +321,7 @@ func TestPipelineCreateRecoveryWithDuplicateNamesRepeatsOnce(t *testing.T) {
 	s := &stampedCreateServer{failCount: 3}
 	config := stampedPipeline("ingest_raw", testDeploymentID, testVersionID)
 	config.AllowDuplicateNames = true
-	_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(recoveryContext(t, nil, []string{"ingest_raw"}), config)
+	_, _, err := (&ResourcePipeline{}).New(s.client(t)).DoCreate(recoveryContext(t, nil, []string{"ingest_raw"}), nil, config)
 	requireStatus(t, err, 504)
 	assert.Equal(t, 2, s.creates)
 }

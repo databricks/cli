@@ -82,7 +82,7 @@ func createTestRole(t *testing.T, s *roleCreateScript, replaceExisting bool) (st
 	t.Helper()
 	ctx := env.Set(t.Context(), retry.IntervalMsVariable, "1")
 	r := (&ResourcePostgresRole{}).New(s.client())
-	return r.DoCreate(ctx, &PostgresRoleState{RoleId: "owner", Parent: testRoleParent, ReplaceExisting: &replaceExisting})
+	return r.DoCreate(ctx, nil, &PostgresRoleState{RoleId: "owner", Parent: testRoleParent, ReplaceExisting: &replaceExisting})
 }
 
 func TestPostgresRoleCreateUsesRoleCreatedDespiteError(t *testing.T) {

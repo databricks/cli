@@ -123,7 +123,7 @@ func (r *ResourcePostgresRole) DoRead(ctx context.Context, id string) (*Postgres
 	return makePostgresRoleRemote(role), nil
 }
 
-func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRoleState) (string, *PostgresRoleRemote, error) {
+func (r *ResourcePostgresRole) DoCreate(ctx context.Context, saver *StateSaver, config *PostgresRoleState) (string, *PostgresRoleRemote, error) {
 	req := postgres.CreateRoleRequest{
 		RoleId: config.RoleId,
 		Parent: config.Parent,
@@ -145,7 +145,14 @@ func (r *ResourcePostgresRole) DoCreate(ctx context.Context, config *PostgresRol
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateRole(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, saver, config, req, start, err)
+	}
+	// The name is known before the create operation finishes: record it, so a wait that fails or
+	// is interrupted leaves the resource tracked rather than failing the next deploy with "already exists".
+	if req.RoleId != "" {
+		if err := saver.SaveState(ctx, req.Parent+"/roles/"+req.RoleId, config); err != nil {
+			return "", nil, err
+		}
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -166,7 +173,7 @@ func (r *ResourcePostgresRole) waitCreated(ctx context.Context, waiter postgres.
 // recoverFailedCreate handles a create request that failed; see recoverCreate. Role
 // creates on a just-created branch are answered with 500 INTERNAL_ERROR now and then, and the
 // request may have created the role anyway, so look for it before repeating the request.
-func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req postgres.CreateRoleRequest, start time.Time, createErr error) (string, *PostgresRoleRemote, error) {
+func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, saver *StateSaver, config *PostgresRoleState, req postgres.CreateRoleRequest, start time.Time, createErr error) (string, *PostgresRoleRemote, error) {
 	if req.RoleId == "" {
 		return "", nil, createErr
 	}
@@ -193,6 +200,9 @@ func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req post
 			if err != nil {
 				return nil, err
 			}
+			if err := saver.SaveState(ctx, name, config); err != nil {
+				return nil, err
+			}
 			return func() (*PostgresRoleRemote, error) { return r.waitCreated(ctx, waiter) }, nil
 		},
 	}, createErr)
@@ -202,7 +212,7 @@ func (r *ResourcePostgresRole) recoverFailedCreate(ctx context.Context, req post
 	return remote.Name, remote, nil
 }
 
-func (r *ResourcePostgresRole) DoUpdate(ctx context.Context, id string, config *PostgresRoleState, entry *PlanEntry) (*PostgresRoleRemote, error) {
+func (r *ResourcePostgresRole) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PostgresRoleState, entry *PlanEntry) (*PostgresRoleRemote, error) {
 	// Build update mask from fields that have action="update" in the changes map.
 	// Prefix with "spec." because the API expects paths relative to the Role
 	// object, not relative to our flattened state type.

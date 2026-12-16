@@ -93,7 +93,7 @@ func (r *ResourceSecretScope) DoRead(ctx context.Context, id string) (*SecretSco
 	return nil, apierr.ErrNotFound
 }
 
-func (r *ResourceSecretScope) DoCreate(ctx context.Context, state *SecretScopeConfig) (string, *SecretScopeRemote, error) {
+func (r *ResourceSecretScope) DoCreate(ctx context.Context, _ *StateSaver, state *SecretScopeConfig) (string, *SecretScopeRemote, error) {
 	err := r.client.Secrets.CreateScope(ctx, state.CreateScope)
 	if err != nil {
 		return "", nil, err

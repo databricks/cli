@@ -138,7 +138,7 @@ func (r *ResourcePostgresEndpoint) waitForReconciliation(ctx context.Context, na
 	}
 }
 
-func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *PostgresEndpointState) (string, *PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, saver *StateSaver, config *PostgresEndpointState) (string, *PostgresEndpointRemote, error) {
 	req := postgres.CreateEndpointRequest{
 		EndpointId: config.EndpointId,
 		Parent:     config.Parent,
@@ -161,7 +161,14 @@ func (r *ResourcePostgresEndpoint) DoCreate(ctx context.Context, config *Postgre
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateEndpoint(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, saver, config, req, start, err)
+	}
+	// The name is known before the create operation finishes: record it, so a wait that fails or
+	// is interrupted leaves the resource tracked rather than failing the next deploy with "already exists".
+	if req.EndpointId != "" {
+		if err := saver.SaveState(ctx, req.Parent+"/endpoints/"+req.EndpointId, config); err != nil {
+			return "", nil, err
+		}
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -181,7 +188,7 @@ func (r *ResourcePostgresEndpoint) waitCreated(ctx context.Context, waiter postg
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req postgres.CreateEndpointRequest, start time.Time, createErr error) (string, *PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, saver *StateSaver, config *PostgresEndpointState, req postgres.CreateEndpointRequest, start time.Time, createErr error) (string, *PostgresEndpointRemote, error) {
 	if req.EndpointId == "" {
 		return "", nil, createErr
 	}
@@ -201,6 +208,9 @@ func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req 
 		alreadyExists:   isAlreadyExists,
 		createdByCaller: nil,
 		use: func(ctx context.Context, found *postgres.Endpoint) (*PostgresEndpointRemote, error) {
+			if err := saver.SaveState(ctx, name, config); err != nil {
+				return nil, err
+			}
 			// The endpoint is ours either way, so a wait that ends early only warns: state still
 			// records the endpoint, and the next deploy does not fail with "already exists".
 			remote, err := r.waitForReconciliation(ctx, found.Name)
@@ -216,6 +226,9 @@ func (r *ResourcePostgresEndpoint) recoverFailedCreate(ctx context.Context, req 
 		create: func(ctx context.Context) (func() (*PostgresEndpointRemote, error), error) {
 			waiter, err := r.client.Postgres.CreateEndpoint(ctx, req)
 			if err != nil {
+				return nil, err
+			}
+			if err := saver.SaveState(ctx, name, config); err != nil {
 				return nil, err
 			}
 			return func() (*PostgresEndpointRemote, error) { return r.waitCreated(ctx, waiter) }, nil
@@ -234,7 +247,7 @@ var endpointOneofGroups = map[string]string{
 	"suspend_timeout_duration": "suspension",
 }
 
-func (r *ResourcePostgresEndpoint) DoUpdate(ctx context.Context, id string, config *PostgresEndpointState, entry *PlanEntry) (*PostgresEndpointRemote, error) {
+func (r *ResourcePostgresEndpoint) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PostgresEndpointState, entry *PlanEntry) (*PostgresEndpointRemote, error) {
 	// Build update mask from fields that have action="update" in the changes map.
 	// This excludes immutable fields and fields that haven't changed.
 	// Prefix with "spec." because the API expects paths relative to the Endpoint object,

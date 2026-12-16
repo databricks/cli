@@ -108,7 +108,7 @@ func (r *ResourcePostgresBranch) DoRead(ctx context.Context, id string) (*Postgr
 	return makePostgresBranchRemote(branch), nil
 }
 
-func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresBranchState) (string, *PostgresBranchRemote, error) {
+func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, saver *StateSaver, config *PostgresBranchState) (string, *PostgresBranchRemote, error) {
 	req := postgres.CreateBranchRequest{
 		BranchId: config.BranchId,
 		Parent:   config.Parent,
@@ -131,7 +131,14 @@ func (r *ResourcePostgresBranch) DoCreate(ctx context.Context, config *PostgresB
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateBranch(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, saver, config, req, start, err)
+	}
+	// The name is known before the create operation finishes: record it, so a wait that fails or
+	// is interrupted leaves the resource tracked rather than failing the next deploy with "already exists".
+	if req.BranchId != "" {
+		if err := saver.SaveState(ctx, req.Parent+"/branches/"+req.BranchId, config); err != nil {
+			return "", nil, err
+		}
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -158,7 +165,7 @@ var (
 )
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req postgres.CreateBranchRequest, start time.Time, createErr error) (string, *PostgresBranchRemote, error) {
+func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, saver *StateSaver, config *PostgresBranchState, req postgres.CreateBranchRequest, start time.Time, createErr error) (string, *PostgresBranchRemote, error) {
 	// A branch found after a replace may predate it, and repeating a replace is safe.
 	if req.ReplaceExisting {
 		return "", nil, retrySafe(createErr)
@@ -175,11 +182,17 @@ func (r *ResourcePostgresBranch) recoverFailedCreate(ctx context.Context, req po
 		alreadyExists:   isPostgresAlreadyExists,
 		createdByCaller: nil,
 		use: func(ctx context.Context, branch *postgres.Branch) (*PostgresBranchRemote, error) {
+			if err := saver.SaveState(ctx, name, config); err != nil {
+				return nil, err
+			}
 			return r.useRecoveredBranch(ctx, branch, createErr)
 		},
 		create: func(ctx context.Context) (func() (*PostgresBranchRemote, error), error) {
 			waiter, err := r.client.Postgres.CreateBranch(ctx, req)
 			if err != nil {
+				return nil, err
+			}
+			if err := saver.SaveState(ctx, name, config); err != nil {
 				return nil, err
 			}
 			return func() (*PostgresBranchRemote, error) { return r.waitCreated(ctx, waiter) }, nil
@@ -199,8 +212,8 @@ func readBranch(ctx context.Context, client *databricks.WorkspaceClient, name st
 
 // useRecoveredBranch returns the branch recoverFailedCreate found, once it is READY.
 //
-// The wait is inline rather than in WaitAfterCreate, like the wait for the create operation on the
-// success path: a WaitAfterCreate would read every created branch once more. Once the branch is
+// The wait reuses the branch the recovery found, like the wait for the create operation on the
+// success path, instead of reading it once more. Once the branch is
 // known to be ours, it is returned even when the wait ends early, so that state records it and the
 // next deploy does not fail with ALREADY_EXISTS.
 func (r *ResourcePostgresBranch) useRecoveredBranch(ctx context.Context, branch *postgres.Branch, createErr error) (*PostgresBranchRemote, error) {
@@ -260,7 +273,7 @@ var branchOneofGroups = map[string]string{
 	"ttl":         "expiration",
 }
 
-func (r *ResourcePostgresBranch) DoUpdate(ctx context.Context, id string, config *PostgresBranchState, entry *PlanEntry) (*PostgresBranchRemote, error) {
+func (r *ResourcePostgresBranch) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PostgresBranchState, entry *PlanEntry) (*PostgresBranchRemote, error) {
 	// Build the mask from the plan's change list and prefix with "spec." (the
 	// API expects paths relative to Branch). The API rejects mask entries
 	// that aren't also populated in the request body, and a wildcard "*"

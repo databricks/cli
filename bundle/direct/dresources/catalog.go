@@ -66,7 +66,7 @@ func (r *ResourceCatalog) DoRead(ctx context.Context, id string) (*catalog.Catal
 	return r.client.Catalogs.GetByName(ctx, id)
 }
 
-func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (string, *catalog.CatalogInfo, error) {
+func (r *ResourceCatalog) DoCreate(ctx context.Context, _ *StateSaver, config *CatalogState) (string, *catalog.CatalogInfo, error) {
 	create := func(ctx context.Context) (*catalog.CatalogInfo, error) {
 		return r.client.Catalogs.Create(ctx, config.CreateCatalog)
 	}
@@ -127,7 +127,7 @@ func (r *ResourceCatalog) DoCreate(ctx context.Context, config *CatalogState) (s
 var catalogForceSend = []string{"Comment", "CustomMaxRetentionHours"}
 
 // DoUpdate updates the catalog in place and returns remote state.
-func (r *ResourceCatalog) DoUpdate(ctx context.Context, id string, config *CatalogState, _ *PlanEntry) (*catalog.CatalogInfo, error) {
+func (r *ResourceCatalog) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *CatalogState, _ *PlanEntry) (*catalog.CatalogInfo, error) {
 	updateRequest := catalog.UpdateCatalog{
 		Comment:                      config.Comment,
 		CustomMaxRetentionHours:      config.CustomMaxRetentionHours,

@@ -1,0 +1,25 @@
+envsubst < databricks.yml.tmpl > databricks.yml
+
+cleanup() {
+    trace $CLI bundle destroy --auto-approve
+    rm -f "$OUT_REQUESTS"
+}
+trap cleanup EXIT
+
+# The cluster is created, but the wait for it to start fails, so neither its libraries nor
+# lifecycle.started=false are applied.
+title "The wait after the create fails"
+trace fault.py "GET /api/2.1/clusters/get" 400 0 1
+musterr trace $CLI bundle deploy
+CLUSTER_ID=$(read_id.py mycluster)
+trace $CLI clusters get "$CLUSTER_ID" | jq .state
+trace $CLI libraries cluster-status "$CLUSTER_ID" | jq -c '[.[].library]'
+rm -f "$OUT_REQUESTS"
+
+title "The next deploy installs the libraries and stops the cluster"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace print_requests.py //clusters //libraries
+trace $CLI clusters get "$CLUSTER_ID" | jq .state
+trace $CLI libraries cluster-status "$CLUSTER_ID" | jq -c '[.[].library]'
+trace $CLI bundle plan

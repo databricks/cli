@@ -62,7 +62,7 @@ func (r *ResourceSchema) DoRead(ctx context.Context, id string) (*catalog.Schema
 	return r.client.Schemas.GetByFullName(ctx, id)
 }
 
-func (r *ResourceSchema) DoCreate(ctx context.Context, config *SchemaState) (string, *catalog.SchemaInfo, error) {
+func (r *ResourceSchema) DoCreate(ctx context.Context, _ *StateSaver, config *SchemaState) (string, *catalog.SchemaInfo, error) {
 	create := func(ctx context.Context) (*catalog.SchemaInfo, error) {
 		return r.client.Schemas.Create(ctx, config.CreateSchema)
 	}
@@ -124,7 +124,7 @@ func makeUpdateSchema(id, newName string, config *catalog.CreateSchema) catalog.
 }
 
 // DoUpdate updates the schema in place and returns remote state.
-func (r *ResourceSchema) DoUpdate(ctx context.Context, id string, config *SchemaState, _ *PlanEntry) (*catalog.SchemaInfo, error) {
+func (r *ResourceSchema) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *SchemaState, _ *PlanEntry) (*catalog.SchemaInfo, error) {
 	response, err := r.client.Schemas.Update(ctx, makeUpdateSchema(id, "", &config.CreateSchema))
 	if err != nil || response == nil {
 		return nil, err

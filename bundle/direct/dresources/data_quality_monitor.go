@@ -34,7 +34,7 @@ func (r *ResourceDataQualityMonitor) DoRead(ctx context.Context, id string) (*da
 	})
 }
 
-func (r *ResourceDataQualityMonitor) DoCreate(ctx context.Context, config *dataquality.Monitor) (string, *dataquality.Monitor, error) {
+func (r *ResourceDataQualityMonitor) DoCreate(ctx context.Context, _ *StateSaver, config *dataquality.Monitor) (string, *dataquality.Monitor, error) {
 	resp, err := r.client.DataQuality.CreateMonitor(ctx, dataquality.CreateMonitorRequest{
 		Monitor: *config,
 	})
@@ -44,7 +44,7 @@ func (r *ResourceDataQualityMonitor) DoCreate(ctx context.Context, config *dataq
 	return resources.DataQualityMonitorID(resp.ObjectType, resp.ObjectId), resp, nil
 }
 
-func (r *ResourceDataQualityMonitor) DoUpdate(ctx context.Context, id string, config *dataquality.Monitor, _ *PlanEntry) (*dataquality.Monitor, error) {
+func (r *ResourceDataQualityMonitor) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *dataquality.Monitor, _ *PlanEntry) (*dataquality.Monitor, error) {
 	objectType, objectID, err := resources.ParseDataQualityMonitorID(id)
 	if err != nil {
 		return nil, err

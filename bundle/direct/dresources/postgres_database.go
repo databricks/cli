@@ -98,7 +98,7 @@ func (r *ResourcePostgresDatabase) DoRead(ctx context.Context, id string) (*Post
 	return makePostgresDatabaseRemote(database), nil
 }
 
-func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *PostgresDatabaseState) (string, *PostgresDatabaseRemote, error) {
+func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, saver *StateSaver, config *PostgresDatabaseState) (string, *PostgresDatabaseRemote, error) {
 	req := postgres.CreateDatabaseRequest{
 		DatabaseId: config.DatabaseId,
 		Parent:     config.Parent,
@@ -120,7 +120,14 @@ func (r *ResourcePostgresDatabase) DoCreate(ctx context.Context, config *Postgre
 	start := time.Now()
 	waiter, err := r.client.Postgres.CreateDatabase(ctx, req)
 	if err != nil {
-		return r.recoverFailedCreate(ctx, req, start, err)
+		return r.recoverFailedCreate(ctx, saver, config, req, start, err)
+	}
+	// The name is known before the create operation finishes: record it, so a wait that fails or
+	// is interrupted leaves the resource tracked rather than failing the next deploy with "already exists".
+	if req.DatabaseId != "" {
+		if err := saver.SaveState(ctx, req.Parent+"/databases/"+req.DatabaseId, config); err != nil {
+			return "", nil, err
+		}
 	}
 	remote, err := r.waitCreated(ctx, waiter)
 	if err != nil {
@@ -139,7 +146,7 @@ func (r *ResourcePostgresDatabase) waitCreated(ctx context.Context, waiter postg
 }
 
 // recoverFailedCreate handles a create request that failed; see recoverCreate.
-func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req postgres.CreateDatabaseRequest, start time.Time, createErr error) (string, *PostgresDatabaseRemote, error) {
+func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, saver *StateSaver, config *PostgresDatabaseState, req postgres.CreateDatabaseRequest, start time.Time, createErr error) (string, *PostgresDatabaseRemote, error) {
 	if req.DatabaseId == "" {
 		return "", nil, createErr
 	}
@@ -166,6 +173,9 @@ func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req 
 			if err != nil {
 				return nil, err
 			}
+			if err := saver.SaveState(ctx, name, config); err != nil {
+				return nil, err
+			}
 			return func() (*PostgresDatabaseRemote, error) { return r.waitCreated(ctx, waiter) }, nil
 		},
 	}, createErr)
@@ -175,7 +185,7 @@ func (r *ResourcePostgresDatabase) recoverFailedCreate(ctx context.Context, req 
 	return remote.Name, remote, nil
 }
 
-func (r *ResourcePostgresDatabase) DoUpdate(ctx context.Context, id string, config *PostgresDatabaseState, entry *PlanEntry) (*PostgresDatabaseRemote, error) {
+func (r *ResourcePostgresDatabase) DoUpdate(ctx context.Context, _ *StateSaver, id string, config *PostgresDatabaseState, entry *PlanEntry) (*PostgresDatabaseRemote, error) {
 	// Build update mask from fields that have action="update" in the changes map.
 	// This excludes immutable fields and fields that haven't changed.
 	// Prefix with "spec." because the API expects paths relative to the Database object,
