@@ -14,9 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Fixtures are the published repository advisories of jackc/pgx,
-// open-telemetry/opentelemetry-go, and grpc/grpc-go, as returned by the GitHub
-// REST API.
+// Fixtures are the published repository advisories of jackc/pgx and
+// open-telemetry/opentelemetry-go, as returned by the GitHub REST API.
+// grpc.json holds two grpc/grpc-go advisories that list several patched
+// versions, trimmed to the fields repoadvisory reads.
 const (
 	pgxRepo  = "jackc/pgx"
 	otelRepo = "open-telemetry/opentelemetry-go"
@@ -189,9 +190,6 @@ func TestAffectedByPatchedVersionList(t *testing.T) {
 			want: map[string]string{
 				"GHSA-c8wq-grc8-qgrw": "v1.84.1",
 				"GHSA-2v4p-qf9q-27wj": "v1.82.2",
-				"GHSA-qc2q-p7wx-3px3": "v1.83.1",
-				"GHSA-vp52-pcj8-j9qc": "v1.83.1",
-				"GHSA-hrxh-6v49-42gf": "v1.82.1",
 			},
 		},
 		{
