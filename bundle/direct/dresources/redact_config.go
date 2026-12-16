@@ -16,7 +16,8 @@ import (
 // replaced by "[redacted]". It also redacts every sensitive variable, since
 // variables are the standard mechanism for supplying secret values and their
 // resolved values must not appear in the output of `bundle validate -o json`.
-func RedactSensitiveConfigValues(root *config.Root) (dyn.Value, error) {
+// sensitiveVariables names the variables to redact.
+func RedactSensitiveConfigValues(root *config.Root, sensitiveVariables map[string]bool) (dyn.Value, error) {
 	fields := getSensitiveFields()
 
 	for resourceType, fieldRules := range fields {
@@ -42,22 +43,19 @@ func RedactSensitiveConfigValues(root *config.Root) (dyn.Value, error) {
 	if err != nil {
 		return dyn.InvalidValue, err
 	}
-	return redactSensitiveVariables(root, v)
+	return redactSensitiveVariables(v, sensitiveVariables)
 }
 
 const sensitiveRedactedMarker = "[redacted]"
 
-// redactSensitiveVariables redacts the variables marked sensitive in v. The default is
+// redactSensitiveVariables redacts the sensitive variables in v. The default is
 // redacted too: it may reference another sensitive variable and has been resolved
 // to the secret by the time the config is rendered. It works on the dynamic value
 // because a default or value can be of any type (a complex variable holds a map or
 // a list): replacing it with a string in the typed config makes the conversion fail
 // with an error that quotes the secret.
-func redactSensitiveVariables(root *config.Root, v dyn.Value) (dyn.Value, error) {
-	for name, variable := range root.Variables {
-		if variable == nil || !config.IsExplicitlyEnabled(variable.Sensitive) {
-			continue
-		}
+func redactSensitiveVariables(v dyn.Value, sensitiveVariables map[string]bool) (dyn.Value, error) {
+	for name := range sensitiveVariables {
 		for _, field := range []string{"default", "value"} {
 			p := dyn.NewPath(dyn.Key("variables"), dyn.Key(name), dyn.Key(field))
 			old, err := dyn.GetByPath(v, p)
