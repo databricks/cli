@@ -493,6 +493,16 @@ func TestServeConfigTabIndentation(t *testing.T) {
 	})
 }
 
+func TestServeConfigSuggestsByParts(t *testing.T) {
+	_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "endpoint"; did you mean "endpoint_name"? Run "databricks air serve -h config" for the list of fields`)
+
+	// model is a part of uc_model and of model_version, so it gets no suggestion.
+	_, err = loadServeConfigText(t, "uc_model: main.models.qwen\nmodel: qwen-chat\n")
+	require.ErrorContains(t, err, `line 2: unknown field "model"; run "databricks air serve -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
+
 func TestLoadServeConfigFromFlags(t *testing.T) {
 	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "main.models.qwen", endpoint: "qwen-chat", modelVersion: "4"})
 	require.NoError(t, err)

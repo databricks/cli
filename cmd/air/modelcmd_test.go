@@ -18,13 +18,51 @@ import (
 	"time"
 
 	"github.com/databricks/cli/cmd/root"
+	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
 )
+
+// A wait's display writes nothing until modelProgressInterval has passed, however
+// many updates it gets.
+func TestWaitDisplayWritesNothingWithinAnInterval(t *testing.T) {
+	original := modelProgressInterval
+	modelProgressInterval = time.Hour
+	t.Cleanup(func() { modelProgressInterval = original })
+
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
+	defer display.done()
+	for range 100 {
+		display.update("Waiting for endpoint qwen-chat (NOT_READY, IN_PROGRESS)…")
+	}
+	assert.Empty(t, stderr.String())
+}
+
+// A wait's display writes lines on its own, and writes none once done returns.
+func TestWaitDisplayStopsWithTheWait(t *testing.T) {
+	original := modelProgressInterval
+	modelProgressInterval = time.Millisecond
+	t.Cleanup(func() { modelProgressInterval = original })
+
+	var stderr bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, io.Discard, &stderr, cmdio.TestOptions{}))
+	display := newWaitDisplay(ctx, false, "Waiting for endpoint qwen-chat")
+	time.Sleep(50 * time.Millisecond)
+	display.done()
+	written := stderr.String()
+	require.NotEmpty(t, written)
+	assert.Contains(t, written, "Waiting for endpoint qwen-chat, ")
+
+	time.Sleep(20 * time.Millisecond)
+	assert.Equal(t, written, stderr.String())
+}
 
 func TestStoppedWaiting(t *testing.T) {
 	assert.NoError(t, stoppedWaiting(t.Context(), errors.New("boom")))
@@ -313,4 +351,24 @@ func TestValidateUCModelName(t *testing.T) {
 	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`"} {
 		assert.ErrorContains(t, validateUCModelName(name, "--uc-model"), "--uc-model must be a Unity Catalog model name", name)
 	}
+}
+
+// TestFlagErrorWithoutOutputFlag checks that a model command without the output flag, which
+// only a root command defines, reports a flag error in root's text instead of failing.
+func TestFlagErrorWithoutOutputFlag(t *testing.T) {
+	parent := &cobra.Command{Use: "databricks", SilenceErrors: true, SilenceUsage: true}
+	parent.AddCommand(newServeCommand())
+	parent.SetArgs([]string{"serve", "--replicas", "2"})
+	err := parent.Execute()
+	require.ErrorContains(t, err, "unknown flag: --replicas")
+}
+
+// TestFlagErrorWithoutParent checks that a model command run alone reports a flag error as
+// cobra does, with no usage.
+func TestFlagErrorWithoutParent(t *testing.T) {
+	cmd := newServeCommand()
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--replicas", "2"})
+	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
 }
