@@ -1,7 +1,7 @@
 envsubst '$UNIQUE_NAME' < databricks.yml.tmpl > databricks.yml
-# Set before the trap, so cleanup can check the path even when the first deploy fails.
-# jq on Windows ends lines with CRLF; strip the CR so it does not end up in the path.
-FILE_PATH=$($CLI bundle validate -o json | jq -r .workspace.file_path | tr -d '\r')
+# workspace.file_path for the default target. Set before the trap, so cleanup can check the
+# path even when the first deploy fails.
+FILE_PATH="/Workspace/Users/${CURRENT_USER_NAME}/.bundle/files-node-wsfs-${UNIQUE_NAME}/default/files"
 
 cleanup() {
     title "After destroy the bundle's files are gone"
