@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
@@ -64,9 +65,24 @@ func withCode(code string, retryable bool, err error) error {
 	return &modelError{code: code, retryable: retryable, err: err}
 }
 
+// notifyStop returns a context canceled on the first signal that asks the CLI to
+// stop: notifyInterrupt with the CLI's own list, which leaves the terminal closing
+// out for a command run under nohup. Besides Ctrl-C these are SIGTERM, which a
+// canceled CI job, `timeout` and a container that shuts down send, and the
+// terminal closing. Unhandled, they kill the command before it prints anything,
+// which in JSON mode leaves no error and no command to continue with.
+//
+// The command then ends as it does on Ctrl-C: with the INTERRUPTED error and the
+// status of a failed command, not the status of a process the signal killed. A
+// reader of the JSON gets one answer for every way the wait is stopped.
+func notifyStop(parent context.Context) (context.Context, context.CancelFunc) {
+	return notifyInterrupt(parent, process.InterruptSignals()...)
+}
+
 // stoppedWaiting returns why a model command stopped waiting, or nil if it didn't.
 // The SDK's endpoint poller reports a canceled context as its own timeout, so the
-// context decides between Ctrl-C and --timeout.
+// context decides between a stop signal (Ctrl-C, SIGTERM, the terminal closing)
+// and --timeout.
 func stoppedWaiting(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
