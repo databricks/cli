@@ -431,8 +431,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				if !errors.Is(err, errAmbiguousBlock) && !errors.Is(err, errTopLevelStillApplies) {
 					return nil, nil, 0, err
 				}
-				// Applying this change would mean guessing a location. Leave it
-				// unapplied; a later run can pick it up.
+				// Applying this change would mean guessing a location, or, for a field the
+				// top level and the target's override both set, changing other targets. Leave
+				// it unapplied; a later run can pick up the first, while the second stays
+				// skipped until the configuration changes.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
 				if errors.Is(err, errTopLevelStillApplies) {
 					unwrittenRemovals = append(unwrittenRemovals, fieldPath)
@@ -595,6 +597,15 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
+		// The add half of a rename is written through its remove half, so it is left
+		// unapplied with it. Done first, so the rollback below does not count it again.
+		for removePath, rename := range renames.byRemovePath {
+			if remove := resourceChanges[removePath]; remove.Operation == OperationSkip {
+				add := resourceChanges[rename.addPath]
+				add.Operation, add.Reason = OperationSkip, remove.Reason
+			}
+		}
+
 		if slices.ContainsFunc(unwrittenRemovals, func(fieldPath string) bool { return !hasAncestor(fieldPath, removedPaths) }) {
 			result = result[:resourceStart]
 			removedPaths = nil
@@ -603,15 +614,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, "another change to the resource is left unapplied")
 					skipped++
 				}
-			}
-		}
-
-		// The add half of a rename is written through its remove half, so it is left
-		// unapplied with it.
-		for removePath, rename := range renames.byRemovePath {
-			if remove := resourceChanges[removePath]; remove.Operation == OperationSkip {
-				add := resourceChanges[rename.addPath]
-				add.Operation, add.Reason = OperationSkip, remove.Reason
 			}
 		}
 
