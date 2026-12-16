@@ -1,1 +1,1 @@
-* While a `databricks air ssh` run waits for compute, the startup spinner now says so, instead of `Waiting for the SSH server to start...`. ([#9052](https://github.com/databricks/cli/pull/9052))
+* While a `databricks air ssh` run has not started, the startup spinner now shows the run's own status, such as its wait for compute capacity, instead of `Waiting for the SSH server to start...`. ([#9052](https://github.com/databricks/cli/pull/9052))
