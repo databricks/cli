@@ -38,7 +38,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
+	"github.com/databricks/databricks-sdk-go/service/sharing"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -269,7 +271,9 @@ type FakeWorkspace struct {
 	JobRuns               map[int64]jobs.Run
 	JobRunOutputs         map[int64]jobs.RunOutput
 	JobRunIdempotency     map[string]int64
+	JobTaskRunNotebooks   map[int64]string
 	Pipelines             map[string]pipelines.GetPipelineResponse
+	PipelineGraphs        map[string][]pipelines.GraphElement // By pipelineGraphKey.
 	PipelineUpdates       map[string]pipelines.UpdateInfo
 	PipelineEventLog      map[string][]pipelines.PipelineEvent // By pipeline ID, oldest first.
 	Monitors              map[string]catalog.MonitorInfo
@@ -313,6 +317,9 @@ type FakeWorkspace struct {
 	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
 	// marketplace listings, keyed by ID. A consumer sees only its own.
 	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+	// MarketplaceListings holds the listings that the caller's provider profiles own, keyed by
+	// ID (see marketplace_listings.go).
+	MarketplaceListings map[string]marketplace.Listing
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -340,6 +347,20 @@ type FakeWorkspace struct {
 
 	// WorkspaceSettings holds settings written through the settings v2 public API, keyed by name.
 	WorkspaceSettings map[string]settingsv2.Setting
+
+	NotificationDestinations map[string]settings.NotificationDestination
+
+	// Recipients holds the Delta Sharing recipients, keyed by name.
+	Recipients map[string]sharing.RecipientInfo
+	// RecipientActivationTokens maps the token of each unused activation link to its
+	// recipient.
+	RecipientActivationTokens map[string]string
+	// RecipientFederationPolicies is keyed by "<recipient name>/<policy name>".
+	RecipientFederationPolicies map[string]sharing.FederationPolicy
+
+	// clusterPendingEnforcements holds the policy enforcements that wait for a cluster to
+	// terminate, keyed by cluster ID.
+	clusterPendingEnforcements map[string]pendingClusterEnforcement
 
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
@@ -639,8 +660,10 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		JobRuns:               map[int64]jobs.Run{},
 		JobRunOutputs:         map[int64]jobs.RunOutput{},
 		JobRunIdempotency:     map[string]int64{},
+		JobTaskRunNotebooks:   map[int64]string{},
 		Grants:                map[string][]catalog.PrivilegeAssignment{},
 		Pipelines:             map[string]pipelines.GetPipelineResponse{},
+		PipelineGraphs:        map[string][]pipelines.GraphElement{},
 		PipelineUpdates:       map[string]pipelines.UpdateInfo{},
 		PipelineEventLog:      map[string][]pipelines.PipelineEvent{},
 		Monitors:              map[string]catalog.MonitorInfo{},
@@ -680,6 +703,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
+		NotificationDestinations:  map[string]settings.NotificationDestination{},
+		Recipients:                map[string]sharing.RecipientInfo{},
+		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
@@ -705,6 +731,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
+		MarketplaceListings:       map[string]marketplace.Listing{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},
@@ -732,6 +759,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RegisteredModelVersions:            map[string]int{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
+		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
+		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}
 }
 
