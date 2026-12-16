@@ -1,5 +1,4 @@
-Badness = "A cluster policy permission that names no principal passes bundle validate and is sent to the backend. The local test server ignores the entry, so the next plan sees it in the config but not in the workspace and fails. Expected: bundle validate rejects the permission, as it does for secret scopes ('secret scope permission principal is required')."
+Badness = "A cluster policy permission that names no principal passes bundle validate and is sent to the backend. A real workspace rejects it at deploy ('Principal name not defined (400 INVALID_PARAMETER_VALUE)'). The local test server accepts it and drops the entry, so here the next plan sees it in the config but not in the workspace and fails. Expected: bundle validate rejects the permission, as it does for secret scopes ('secret scope permission principal is required')."
 
-# The outcome of sending a permission with no principal is the test server's.
+# Local only: the test server accepts the entry, while a real workspace rejects it at deploy.
 Cloud = false
-RecordRequests = true
