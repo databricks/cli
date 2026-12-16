@@ -1,6 +1,8 @@
 # Service principals are managed by the direct deployment engine.
 Cloud = false
 
-# Deployment history has no "service_principals." resource-key prefix yet, so the
-# history variant would only record a warning; see the genie_agents resource tests.
-EnvMatrixExclude.no_service_principal_dms = ["DMS=true"]
+# Recording is off explicitly: the deployment history service has no "service_principals."
+# resource-key prefix yet, so recording warns on every deploy, and an empty DMS would ask
+# the workspace, whose cloud test workspaces are enrolled, so local and cloud runs would
+# differ. Both keep history off; see the genie_agents resource tests.
+EnvMatrix.DMS = ["false"]
