@@ -13,7 +13,7 @@ update_file.py databricks.yml '#ADD_APP#' ''
 
 title "Deploy migrates to direct, creates the app and grants its service principal"
 trace $CLI bundle deploy
-trace print_requests.py //unity-catalog/permissions | gron.py | grep principal
+trace print_requests.py //unity-catalog/permissions | gron.py | grep changes
 rm -f "$OUT_REQUESTS"
 
 title "Redeploy is a no-op"

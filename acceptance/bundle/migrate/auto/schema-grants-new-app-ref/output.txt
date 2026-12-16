@@ -18,8 +18,12 @@ Files: 2 uploaded, 0 deleted
 Resources: 1 created, 1 changed, 0 deleted, 1 unchanged
 
 >>> print_requests.py //unity-catalog/permissions
+json.body.changes[0].add[0] = "USE_SCHEMA";
 json.body.changes[0].principal = "[UUID]";
+json.body.changes[0].remove[0] = "ALL_PRIVILEGES";
+json.body.changes[1].add[0] = "USE_SCHEMA";
 json.body.changes[1].principal = "account users";
+json.body.changes[1].remove[0] = "ALL_PRIVILEGES";
 
 === Redeploy is a no-op
 
