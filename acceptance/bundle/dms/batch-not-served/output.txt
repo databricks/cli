@@ -1,0 +1,62 @@
+
+=== The service does not serve BatchUpdateOperations: every batch POST is answered 404 ENDPOINT_NOT_FOUND
+
+>>> fault.py POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUpdate 404 0 1000 ENDPOINT_NOT_FOUND
+
+=== Deploy two jobs: one batch POST fails, then each job is recorded with its own UpdateOperation PATCH
+
+>>> [CLI] bundle deploy
+Bundle "dms-batch-not-served-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served-[UNIQUE_NAME]/default/files...
+Created jobs.bar
+Created jobs.foo
+Files: 2 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> batch_posts
+1
+
+>>> print_requests.py --dms --method PATCH //versions/1/operations --sort --del-body state --oneline
+{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.bar", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "name": "deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.bar", "resource_id": "[BAR_ID]", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
+{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "name": "deployments/[DEPLOYMENT_ID]/versions/1/operations/jobs.foo", "resource_id": "[FOO_ID]", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
+
+=== Change both jobs and deploy again: again one failed batch POST, then a PATCH per job for version 2
+
+>>> update_file.py databricks.yml name: foo-v1 name: foo-v2
+
+>>> update_file.py databricks.yml name: bar-v1 name: bar-v2
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served-[UNIQUE_NAME]/default/files...
+Updated jobs.bar
+Updated jobs.foo
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 2 changed, 0 deleted, 0 unchanged
+
+>>> batch_posts
+1
+
+>>> print_requests.py --dms --method PATCH //versions/2/operations --sort --del-body state --oneline
+{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.bar", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "name": "deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.bar", "resource_id": "[BAR_ID]", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
+{"method": "PATCH", "path": "/api/2.0/bundle/deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo", "q": {"update_mask": "state,error_message,resource_id,status"}, "body": {"error_message": "", "name": "deployments/[DEPLOYMENT_ID]/versions/2/operations/jobs.foo", "resource_id": "[FOO_ID]", "sequence_id": 0, "status": "OPERATION_STATUS_SUCCEEDED"}}
+
+=== The service lists both jobs at version 2
+
+>>> MSYS_NO_PATHCONV=1 [CLI] bundle-deployments list-resources deployments/[DEPLOYMENT_ID] -o json
+[
+  {
+    "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "last_version_id": "2",
+    "resource_key": "jobs.bar"
+  },
+  {
+    "last_action_type": "OPERATION_ACTION_TYPE_UPDATE",
+    "last_version_id": "2",
+    "resource_key": "jobs.foo"
+  }
+]
+
+=== The plan shows no changes
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
