@@ -22,10 +22,14 @@ func NewSSHSetupCommand(deps CommandDependencies) *cobra.Command {
 		Use: "ssh-setup [sandbox-id]", Short: "Configure native SSH tools for a sandbox",
 		Long: `Create a local SSH Host entry for native ssh, scp, sftp, and tools that use SSH.
 
-The CLI creates or reuses a local key. On each connection, the generated
+The CLI creates or reuses a local ECDSA P-384 key. On each connection, the generated
 ProxyCommand prepares the sandbox and opens authenticated WebSocket port forwarding.
 Pass --profile with a named Databricks profile so later connections select the same workspace.
 Databricks CLI and that profile's credentials must remain available locally.
+
+To migrate an existing Ed25519 SSH configuration to ECDSA P-384, rerun ssh-setup
+with the explicit sandbox ID, the same --name and --profile, and --overwrite.
+Keep --releases-dir if the original setup used it.
 
 Examples:
   databricks sandbox ssh-setup happy-panda-1234 --name my-sandbox --profile my-workspace

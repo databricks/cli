@@ -1,0 +1,33 @@
+
+>>> [CLI] service-principals-v2 get [SP_ID]
+{
+  "active": true,
+  "applicationId": "[UUID]",
+  "displayName": "setup",
+  "entitlements": [
+    {
+      "value": "workspace-access"
+    }
+  ],
+  "id": "[SP_ID]",
+  "schemas": [
+    "urn:ietf:params:scim:schemas:core:2.0:ServicePrincipal"
+  ]
+}
+
+=== a service principal that doesn't exist
+
+>>> musterr [CLI] service-principals-v2 get 1234
+Error: ServicePrincipal with id 1234 not found.
+
+=== Recorded requests
+
+>>> print_requests.py --get //scim/v2/ServicePrincipals
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/1234"
+}
