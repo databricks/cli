@@ -1,6 +1,7 @@
 package variable
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 )
@@ -76,7 +77,7 @@ func (v *Variable) HasValue() bool {
 
 func (v *Variable) Set(val VariableValue) error {
 	if v.HasValue() {
-		return fmt.Errorf("variable has already been assigned value: %s", v.Value)
+		return errors.New("variable has already been assigned a value")
 	}
 
 	if v.IsComplexValued() && v.Type != VariableTypeComplex {

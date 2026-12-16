@@ -73,7 +73,13 @@ func TestRedactSensitiveConfigValues(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			require.NoError(t, tc.root.Mutate(func(v dyn.Value) (dyn.Value, error) { return v, nil }))
-			v, err := RedactSensitiveConfigValues(&tc.root)
+			sensitive := map[string]bool{}
+			for name, variable := range tc.root.Variables {
+				if config.IsExplicitlyEnabled(variable.Sensitive) {
+					sensitive[name] = true
+				}
+			}
+			v, err := RedactSensitiveConfigValues(&tc.root, sensitive)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, v.Get("variables").AsAny())
 			for name := range tc.root.Resources.Secrets {
