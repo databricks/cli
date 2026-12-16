@@ -24,6 +24,5 @@ title "Destroy, then the same with an endpoint created 90 seconds before the req
 trace $CLI bundle destroy --auto-approve
 fault.py "POST /api/2.0/vector-search/endpoints" 504 0 1 TEMPORARILY_UNAVAILABLE
 hook.py --clock-offset-ms -90000 "POST /api/2.0/vector-search/endpoints" 0 1 "POST /api/2.0/vector-search/endpoints" "{\"name\": \"$ENDPOINT\", \"endpoint_type\": \"STANDARD\"}"
-DATABRICKS_AUTO_DEPLOY_ATTEMPT=attempt trace musterr $CLI bundle deploy
-printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+trace musterr $CLI bundle deploy
 trace $CLI bundle plan

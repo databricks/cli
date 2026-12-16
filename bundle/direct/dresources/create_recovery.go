@@ -10,7 +10,6 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
-	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
@@ -198,10 +197,10 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 	// our request would have failed with "already exists" only if it reached that check.
 	created, ok := rc.createTime(found)
 	if !ok {
-		return logdiag.UserError{Err: &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}}
+		return &recoveryError{msg: rc.name + " exists but has no create time, so it is not known to be created by this deployment", err: createErr}
 	}
 	if created.Before(rc.start.Add(-createTimeSkew)) {
-		return logdiag.UserError{Err: &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}}
+		return &recoveryError{msg: rc.name + " exists but was not created by this deployment", err: createErr}
 	}
 	if rc.createdByCaller != nil {
 		ours, err := rc.createdByCaller(ctx, found)
@@ -210,7 +209,7 @@ func (rc createRecovery[T, R]) checkCreatedInWindow(ctx context.Context, found *
 			return createErr
 		}
 		if !ours {
-			return logdiag.UserError{Err: &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}}
+			return &recoveryError{msg: rc.name + " exists but was created by another user", err: createErr}
 		}
 	}
 	return nil
@@ -233,10 +232,13 @@ func isUncertainCreateError(ctx context.Context, err error) bool {
 	}
 	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
 		// Match the status, not apierr.ErrCancelled: a mapped error_code takes precedence over it.
-		return apiErr.StatusCode == retry.StatusCanceled
+		return apiErr.StatusCode == statusCanceled
 	}
 	return httptransport.IsStreamError(err)
 }
+
+// statusCanceled is the non-standard status the API uses for CANCELLED.
+const statusCanceled = 499
 
 // isUncertainRead reports whether the lookup after a failed create is worth repeating.
 func isUncertainRead(ctx context.Context, err error) bool {

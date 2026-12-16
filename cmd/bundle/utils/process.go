@@ -149,18 +149,10 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		cmd.SetContext(ctx)
 	}
 
-	if attempt, _ := env.AutoDeployAttempt(ctx); opts.Deploy && attempt != "" {
+	validating := true
+	if attempt, _ := env.AutoDeployAttempt(ctx); opts.Deploy && !opts.IsPipelinesCLI && attempt != "" {
 		defer func() {
-			if retErr == nil {
-				return
-			}
-			causes := []error{retErr}
-			if logdiag.HasError(ctx) {
-				causes = logdiag.GetErrorCauses(ctx)
-			} else if errors.Is(retErr, root.ErrAlreadyPrinted) {
-				return
-			}
-			if phases.IsUserDeployError(causes) {
+			if validating && retErr != nil {
 				retErr = &root.ExitStatusError{Status: 2, Err: retErr}
 			}
 		}()
@@ -296,6 +288,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// background until the state mode is chosen below.
 	var recordsHistory <-chan phases.HistoryDecision
 
+	// Deploy pulls state between initialization and the shared validation checks.
+	validating = false
 	if shouldReadState {
 		// PullResourcesState depends on stateFiler which needs b.Config.Workspace.StatePath which is set in phases.Initialize
 		stateDesc = statemgmt.PullResourcesState(ctx, b, statemgmt.AlwaysPull(opts.AlwaysPull))
@@ -335,6 +329,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		opts.PreDeployChecks = true
 	}
 
+	validating = true
 	if opts.FastValidate {
 		t1 := time.Now()
 		bundle.ApplyContext(ctx, b, validate.FastValidate())
@@ -363,6 +358,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	validating = false
 	var libs phases.LibLocationMap
 
 	if opts.Build {

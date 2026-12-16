@@ -14,6 +14,17 @@ targets:
       jobs:
         foo:
           name: foo-outage
+  rejected:
+    resources:
+      jobs:
+        foo:
+          name: foo-rejected
+  invalid-artifact:
+    workspace:
+      artifact_path: /Volumes/too-short
+  validation-outage:
+    workspace:
+      artifact_path: /Volumes/main/default/validation
   broken:
     resources:
       jobs:

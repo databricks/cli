@@ -212,7 +212,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		if failedDependency != nil {
 			// TODO: this should be a warning
-			logdiag.LogError(ctx, logdiag.FollowOnError{Err: fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency)})
+			logdiag.LogError(ctx, fmt.Errorf("%s: dependency failed: %s", errorPrefix, *failedDependency))
 			return false
 		}
 
@@ -455,7 +455,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 	})
 
 	if logdiag.HasError(ctx) {
-		return nil, logdiag.FollowOnError{Err: errors.New("planning failed")}
+		return nil, errors.New("planning failed")
 	}
 
 	if err := b.addParentMoves(plan); err != nil {

@@ -2,7 +2,6 @@ package artifacts
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -53,11 +52,7 @@ func (m *cleanUp) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics 
 
 	err := client.Mkdir(ctx, libraries.InternalDirName)
 	if err != nil {
-		return diag.Diagnostics{{
-			Severity: diag.Error,
-			Summary:  fmt.Sprintf("unable to create directory for %s: %v", uploadPath, err),
-			Cause:    err,
-		}}
+		return diag.Errorf("unable to create directory for %s: %v", uploadPath, err)
 	}
 
 	return nil

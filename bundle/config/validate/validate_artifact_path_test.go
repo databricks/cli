@@ -44,15 +44,15 @@ func TestValidateArtifactPathWithVolumeInBundle(t *testing.T) {
 	ctx := t.Context()
 	m := mocks.NewMockWorkspaceClient(t)
 	api := m.GetMockVolumesAPI()
-	cause := &apierr.APIError{StatusCode: 404}
-	api.EXPECT().ReadByName(mock.Anything, "catalogN.schemaN.volumeN").Return(nil, cause)
+	api.EXPECT().ReadByName(mock.Anything, "catalogN.schemaN.volumeN").Return(nil, &apierr.APIError{
+		StatusCode: 404,
+	})
 	b.SetWorkpaceClient(m.WorkspaceClient)
 
 	diags := ValidateArtifactPath().Apply(ctx, b)
 	assert.Equal(t, diag.Diagnostics{{
 		Severity: diag.Error,
 		Summary:  "volume catalogN.schemaN.volumeN does not exist",
-		Cause:    cause,
 		Locations: []diag.Location{
 			{File: "file", Line: 1, Column: 1},
 			{File: "file", Line: 2, Column: 2},
@@ -78,12 +78,11 @@ func TestValidateArtifactPath(t *testing.T) {
 	}
 
 	bundletest.SetLocation(b, "workspace.artifact_path", []diag.Location{{File: "file", Line: 1, Column: 1}})
-	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string, cause error) {
+	assertDiags := func(t *testing.T, diags diag.Diagnostics, expected string) {
 		assert.Len(t, diags, 1)
 		assert.Equal(t, diag.Diagnostics{{
 			Severity:  diag.Error,
 			Summary:   expected,
-			Cause:     cause,
 			Locations: []diag.Location{{File: "file", Line: 1, Column: 1}},
 			Paths:     structpath.NewPathSlice("workspace", "artifact_path"),
 		}}, diags)
@@ -91,13 +90,11 @@ func TestValidateArtifactPath(t *testing.T) {
 
 	ctx := t.Context()
 
-	cases := []struct {
-		name            string
+	tcases := []struct {
 		err             error
 		expectedSummary string
 	}{
 		{
-			name: "permission denied",
 			err: &apierr.APIError{
 				StatusCode: 403,
 				Message:    "User does not have USE SCHEMA on Schema 'catalogN.schemaN'",
@@ -105,14 +102,12 @@ func TestValidateArtifactPath(t *testing.T) {
 			expectedSummary: "cannot access volume catalogN.schemaN.volumeN: User does not have USE SCHEMA on Schema 'catalogN.schemaN'",
 		},
 		{
-			name: "not found",
 			err: &apierr.APIError{
 				StatusCode: 404,
 			},
 			expectedSummary: "volume catalogN.schemaN.volumeN does not exist",
 		},
 		{
-			name: "server error",
 			err: &apierr.APIError{
 				StatusCode: 500,
 				Message:    "Internal Server Error",
@@ -121,16 +116,14 @@ func TestValidateArtifactPath(t *testing.T) {
 		},
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			m := mocks.NewMockWorkspaceClient(t)
-			api := m.GetMockVolumesAPI()
-			api.EXPECT().ReadByName(mock.Anything, "catalogN.schemaN.volumeN").Return(nil, tc.err)
-			b.SetWorkpaceClient(m.WorkspaceClient)
+	for _, tc := range tcases {
+		m := mocks.NewMockWorkspaceClient(t)
+		api := m.GetMockVolumesAPI()
+		api.EXPECT().ReadByName(mock.Anything, "catalogN.schemaN.volumeN").Return(nil, tc.err)
+		b.SetWorkpaceClient(m.WorkspaceClient)
 
-			diags := ValidateArtifactPath().Apply(ctx, b)
-			assertDiags(t, diags, tc.expectedSummary, tc.err)
-		})
+		diags := ValidateArtifactPath().Apply(ctx, b)
+		assertDiags(t, diags, tc.expectedSummary)
 	}
 }
 

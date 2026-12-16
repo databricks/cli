@@ -28,10 +28,6 @@ type Diagnostic struct {
 
 	// A diagnostic ID. Only used for select diagnostic messages.
 	ID ID
-
-	// Cause is the error behind the diagnostic, if any. It keeps the error chain so a caller can
-	// still read an API error's status after the message is rendered.
-	Cause error
 }
 
 // Errorf creates a new error diagnostic.
@@ -54,7 +50,6 @@ func FromErr(err error) Diagnostics {
 			Severity: Error,
 			Summary:  FormatAPIErrorSummary(err),
 			Detail:   FormatAPIErrorDetails(err),
-			Cause:    err,
 		},
 	}
 }

@@ -82,7 +82,6 @@ func (l *checkDashboardsModifiedRemotely) Apply(ctx context.Context, b *bundle.B
 				Detail:    err.Error(),
 				Paths:     []*structpath.PathNode{path},
 				Locations: []diag.Location{loc},
-				Cause:     err,
 			})
 			continue
 		}
