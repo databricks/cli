@@ -2,6 +2,6 @@ Cloud = true
 
 RecordRequests = false
 
-Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", "build.sh", "dist", "lib"]
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup", "build.sh", "dist"]
 
 Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

@@ -1,7 +1,4 @@
 envsubst < databricks.yml.tmpl > databricks.yml
-mkdir -p lib
-touch lib/helper.whl
-echo 'print("hello")' > main.py
 
 trace $CLI bundle deploy
 job_id="$(read_id.py my_job)"
