@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structtag"
 	"github.com/databricks/cli/libs/structs/structwalk"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 )
 
 // ConvertResourceToValue serializes a bundle resource of the given resource key
@@ -31,6 +32,9 @@ import (
 // A resource missing a field its schema requires is rejected: the workspace did not
 // return it, and the file would not deploy.
 func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error) {
+	if e, ok := resource.(*resources.MlflowExperiment); ok {
+		resource = withoutSystemTags(e)
+	}
 	skip := append([]string{"lifecycle"}, assignedFields(resource)...)
 	v, err := yamlsaver.ConvertToMapValue(resource, yamlsaver.NewOrder(nil), skip, make(map[string]dyn.Value))
 	if err != nil {
@@ -106,7 +110,13 @@ func assignedFields(resource any) []string {
 		// The workspace derives the full name and metastore, places the model in its
 		// schema's managed storage and makes its creator the owner; create sends them all.
 		// A storage location set on create reads back the same, so it is dropped as well.
-		return []string{"full_name", "metastore_id", "owner", "storage_location"}
+		// Aliases point at versions, which another target does not have, and without an
+		// aliases section deploy leaves the ones MLflow clients move alone.
+		return []string{"aliases", "full_name", "metastore_id", "owner", "storage_location"}
+	case *resources.Cluster:
+		// What the cluster reports includes the libraries job runs installed on it; without
+		// a libraries section deploy leaves them alone.
+		return []string{"libraries"}
 	case *resources.MlflowExperiment:
 		// An experiment created without an artifact location gets one named after its ID.
 		if strings.HasPrefix(r.ArtifactLocation, "dbfs:/databricks/mlflow-tracking/") {
@@ -114,6 +124,22 @@ func assignedFields(resource any) []string {
 		}
 	}
 	return nil
+}
+
+// experimentSystemTags are the tags MLflow puts on every experiment itself.
+var experimentSystemTags = []string{"mlflow.experiment.sourceName", "mlflow.experimentType", "mlflow.ownerEmail", "mlflow.ownerId"}
+
+// withoutSystemTags returns a copy of e without experimentSystemTags, which name the
+// source experiment's owner and cannot be set.
+func withoutSystemTags(e *resources.MlflowExperiment) *resources.MlflowExperiment {
+	c := *e
+	c.Tags = slices.DeleteFunc(slices.Clone(e.Tags), func(t ml.ExperimentTag) bool {
+		return slices.Contains(experimentSystemTags, t.Key)
+	})
+	if len(c.Tags) == 0 {
+		c.Tags = nil
+	}
+	return &c
 }
 
 // structPath converts p, a path in a dyn value, to the form the lifecycle rules match.

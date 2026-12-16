@@ -1,1 +1,1 @@
-* Add `databricks bundle generate <resource>` subcommands for every bundle resource type. ([#7365](https://github.com/databricks/cli/pull/7365))
+* Add `databricks bundle generate <resource>` subcommands for every bundle resource type except secret scopes, secrets, vector search indexes and Genie agents. ([#7365](https://github.com/databricks/cli/pull/7365))

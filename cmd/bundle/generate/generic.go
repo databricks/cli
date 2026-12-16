@@ -38,12 +38,19 @@ var generatorIDFlags = map[string]string{
 }
 
 // notGenerated lists the resource keys without a generate command: job runs are
-// triggered rather than imported, and snapshots are internal. Every other type in
-// dresources.SupportedResources without a registered generator gets the generic
-// command, which does not download files or watch like the registered ones do.
+// triggered rather than imported, and snapshots are internal. The others have
+// engine state that does not map onto their configuration yet, so readResource
+// would reject every one; a secret's read would also fetch its value. Every other
+// type in dresources.SupportedResources without a registered generator gets the
+// generic command, which does not download files or watch like the registered
+// ones do.
 var notGenerated = map[string]bool{
 	"job_runs":                     true,
 	"internal_immutable_snapshots": true,
+	"genie_agents":                 true,
+	"secret_scopes":                true,
+	"secrets":                      true,
+	"vector_search_indexes":        true,
 }
 
 // aliasFlag makes --alias parse as --name on cmd. pflag resolves names through the

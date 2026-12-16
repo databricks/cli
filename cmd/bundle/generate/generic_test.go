@@ -176,6 +176,9 @@ func TestNewGenerateCommandsCoversEveryResourceType(t *testing.T) {
 	assert.True(t, names["external-location"].HasAlias("external_locations"))
 
 	assert.NotContains(t, names, "job-run")
+	for _, name := range []string{"genie-agent", "secret", "secret-scope", "vector-search-index"} {
+		assert.NotContains(t, names, name)
+	}
 	for name := range names {
 		assert.NotContains(t, name, ".")
 	}

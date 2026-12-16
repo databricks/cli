@@ -5,7 +5,9 @@ import (
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/database"
+	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,7 +102,16 @@ func TestConvertResourceToValueDropsWorkspaceSetFields(t *testing.T) {
 				Owner: "someone@example.com", StorageLocation: "s3://metastore/models/1234", CreatedBy: "someone@example.com",
 				Aliases: []catalog.RegisteredModelAlias{{AliasName: "champion", VersionNum: 1, CatalogName: "main", Id: "5678"}},
 			},
-			keys: []string{"aliases", "catalog_name", "name", "schema_name"},
+			keys: []string{"catalog_name", "name", "schema_name"},
+		},
+		{
+			name:        "cluster libraries",
+			resourceKey: "clusters",
+			resource: &resources.Cluster{
+				ClusterName: "c",
+				Libraries:   []compute.Library{{Whl: "/Workspace/job/task.whl"}},
+			},
+			keys: []string{"cluster_name"},
 		},
 		{
 			name:        "default experiment artifact location",
@@ -130,13 +141,32 @@ func TestConvertResourceToValueDropsWorkspaceSetFields(t *testing.T) {
 		})
 	}
 
-	// Inside a list, only the output-only fields of each element go.
-	v, err := ConvertResourceToValue("registered_models", &resources.RegisteredModel{
-		CatalogName: "main", SchemaName: "s", Name: "m",
-		Aliases: []catalog.RegisteredModelAlias{{AliasName: "champion", VersionNum: 1, CatalogName: "main", Id: "5678"}},
+	// Inside an object, only its output-only fields go.
+	v, err := ConvertResourceToValue("database_instances", &resources.DatabaseInstance{
+		Name:              "db",
+		ParentInstanceRef: &database.DatabaseInstanceRef{Name: "parent", Uid: "1234", EffectiveLsn: "0/1"},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"alias_name": "champion", "version_num": int64(1)}, v.Get("aliases").Index(0).AsAny())
+	assert.Equal(t, map[string]any{"name": "parent"}, v.Get("parent_instance_ref").AsAny())
+
+	// The tags MLflow sets on every experiment go, the user's stay.
+	experiment := &resources.MlflowExperiment{Name: "/Users/someone/e"}
+	experiment.Tags = []ml.ExperimentTag{
+		{Key: "mlflow.ownerId", Value: "1234"},
+		{Key: "mlflow.ownerEmail", Value: "someone@example.com"},
+		{Key: "mlflow.experiment.sourceName", Value: "/Users/someone/e"},
+		{Key: "mlflow.experimentType", Value: "MLFLOW_EXPERIMENT"},
+		{Key: "team", Value: "ml"},
+	}
+	v, err = ConvertResourceToValue("experiments", experiment)
+	require.NoError(t, err)
+	assert.Equal(t, []any{map[string]any{"key": "team", "value": "ml"}}, v.Get("tags").AsAny())
+	assert.Len(t, experiment.Tags, 5)
+
+	experiment.Tags = experiment.Tags[:4]
+	v, err = ConvertResourceToValue("experiments", experiment)
+	require.NoError(t, err)
+	assert.False(t, v.Get("tags").IsValid())
 }
 
 func TestConvertResourceToValueRejectsMissingRequiredFields(t *testing.T) {

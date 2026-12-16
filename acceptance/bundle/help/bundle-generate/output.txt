@@ -40,7 +40,6 @@ Available Commands:
   external-location          Generate bundle configuration for an external location
   feature                    Generate bundle configuration for a feature
   feature-spec               Generate bundle configuration for a feature spec
-  genie-agent                Generate bundle configuration for a genie agent
   genie-space                Generate configuration for a Genie space
   instance-pool              Generate bundle configuration for an instance pool
   job                        Generate bundle configuration for a job
@@ -63,12 +62,9 @@ Available Commands:
   quality-monitor            Generate bundle configuration for a quality monitor
   registered-model           Generate bundle configuration for a registered model
   schema                     Generate bundle configuration for a schema
-  secret                     Generate bundle configuration for a secret
-  secret-scope               Generate bundle configuration for a secret scope
   sql-warehouse              Generate bundle configuration for a sql warehouse
   synced-database-table      Generate bundle configuration for a synced database table
   vector-search-endpoint     Generate bundle configuration for a vector search endpoint
-  vector-search-index        Generate bundle configuration for a vector search index
   volume                     Generate bundle configuration for a volume
 
 Flags:

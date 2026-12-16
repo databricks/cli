@@ -9,7 +9,7 @@ EnvMatrix.DMS = []
 EnvMatrixExclude.no_job_run = ["INPUT_CONFIG=job_run.yml.tmpl"]
 EnvMatrixExclude.no_job_run_job_ref = ["INPUT_CONFIG=job_run_job_ref.yml.tmpl"]
 
-# TODO: these types fail generate because the deployment engine state does not map onto the
+# TODO: these types have no generate command yet: the deployment engine state does not map onto the
 # bundle resource. Fix the adapters, then drop the exclusion.
 # Secret scopes: state uses scope/scope_backend_type, the resource name/backend_type.
 EnvMatrixExclude.secret_scope_todo = ["INPUT_CONFIG=secret_scope.yml.tmpl"]
