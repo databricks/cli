@@ -11,7 +11,12 @@ import (
 )
 
 // One instance per value of SELFTEST_VARIANT in the dependent test's environment.
-var Fixture = internal.Fixture{Vary: []string{"SELFTEST_VARIANT"}, Run: run, Uses: regexp.MustCompile(`\bSELFTEST_(FILE|PLAIN)\b|\bselftest-fixture-tool\b`)}
+var Fixture = internal.Fixture{
+	Vary:    []string{"SELFTEST_VARIANT"},
+	Run:     run,
+	Uses:    regexp.MustCompile(`\bSELFTEST_(FILE|PLAIN)\b|\bselftest-fixture-tool\b`),
+	Sources: []string{"acceptance/fixtures/selftest/"},
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	file := filepath.Join(fx.CacheDir, "variant.txt")

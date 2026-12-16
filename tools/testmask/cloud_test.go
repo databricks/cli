@@ -112,6 +112,11 @@ func TestNeedsCloudRun(t *testing.T) {
 			name: "cleanup after the cloud run",
 			file: "acceptance/cleanup/main.go",
 		},
+		{
+			// Which tests a fixture selects is up to their test.toml files, which this doesn't read.
+			name: "fixture of the harness",
+			file: "acceptance/fixtures/ptytest/README.md",
+		},
 	}
 
 	for _, tt := range tests {

@@ -12,7 +12,13 @@ import (
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`)}
+// python/, which the wheel is built from, is not a source: the changed-test selection only
+// goes by files under acceptance/, which tools/testmask already runs the cloud tests for.
+var Fixture = internal.Fixture{
+	Run:     run,
+	Uses:    regexp.MustCompile(`\bDATABRICKS_BUNDLES_WHEEL\b`),
+	Sources: []string{"acceptance/fixtures/wheel/"},
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if path := fx.Getenv("ACC_WHEELPATH"); path != "" {

@@ -14,7 +14,11 @@ import (
 	"github.com/databricks/cli/libs/atomicfile"
 )
 
-var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bFAKE_AGENT_DIR\b`)}
+var Fixture = internal.Fixture{
+	Run:     run,
+	Uses:    regexp.MustCompile(`\bFAKE_AGENT_DIR\b`),
+	Sources: []string{"acceptance/fixtures/fakeagent/", "acceptance/internal/fakeagent/"},
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	built := filepath.Join(fx.CacheDir, "fakeagent"+internal.ExeSuffix)

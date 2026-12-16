@@ -11,7 +11,11 @@ import (
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bSELECTION\b`)}
+var Fixture = internal.Fixture{
+	Run:     run,
+	Uses:    regexp.MustCompile(`\bSELECTION\b`),
+	Sources: []string{"acceptance/fixtures/selection/", "acceptance/internal/selection/"},
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	path := filepath.Join(fx.CacheDir, "selection"+internal.ExeSuffix)

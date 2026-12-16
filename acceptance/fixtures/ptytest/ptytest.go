@@ -11,7 +11,11 @@ import (
 	"github.com/databricks/cli/acceptance/internal"
 )
 
-var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bptytest\b`)}
+var Fixture = internal.Fixture{
+	Run:     run,
+	Uses:    regexp.MustCompile(`\bptytest\b`),
+	Sources: []string{"acceptance/fixtures/ptytest/", "acceptance/internal/ptytest/"},
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	err := fx.GoBuild(ctx, fx.TestRoot, filepath.Join(fx.CacheDir, "ptytest"+internal.ExeSuffix), nil, nil, "./internal/ptytest")

@@ -43,6 +43,11 @@ type Fixture struct {
 	// Uses matches a script that uses the fixture's artifacts, so that a test that does
 	// without subscribing fails with the line to add rather than with "command not found".
 	Uses *regexp.Regexp
+
+	// Sources are the directories, relative to the repository root and ending in "/", that
+	// the fixture is implemented in or builds. A change under one makes the changed-test
+	// selection (internal/selection) pick the tests that subscribe to the fixture.
+	Sources []string
 }
 
 // FixtureContext is what the runner passes to a fixture.

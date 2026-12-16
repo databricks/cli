@@ -215,7 +215,7 @@ func FindTestDirs(root string) ([]string, error) {
 // tools/testmask makes the same comparison to skip the PR cloud run when it has no test to
 // run (GetFilesChangedFromMain; the tools module cannot import this package). Keep the two
 // in sync.
-func FromGit(root string, testDirs map[string]bool, limit int) (Result, error) {
+func FromGit(root string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) (Result, error) {
 	out, err := exec.Command("git", "diff", "--name-status", "--merge-base", "-M", "origin/main").Output()
 	if err != nil {
 		// A failed diff (most commonly a missing origin/main in a shallow CI checkout)
@@ -234,7 +234,7 @@ func FromGit(root string, testDirs map[string]bool, limit int) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return FromDiff(root, diff, testDirs, limit), nil
+	return FromDiff(root, diff, testDirs, fixtures, limit), nil
 }
 
 // withoutAddedExclusions ignores invariant configs that only disable more variants:
@@ -388,18 +388,25 @@ type changedDir struct {
 	// output was regenerated.
 	fixture   bool
 	generated bool
+
+	// subscribed is set when a source of a harness fixture the test subscribes to changed
+	// (internal.Fixture.Sources): the test runs on what the fixture builds.
+	subscribed bool
 }
 
 // The cap takes the highest scoring dirs, and the scores add up, so a dir that changed in
 // several ways outranks one that changed in a single way. A new test is the most likely to
 // be broken, while a dir where nothing but the golden output changed scores lowest: that
 // usually follows a change elsewhere in the tree and lands on hundreds of dirs at once,
-// which would otherwise fill the quota with tests this branch never edited.
+// which would otherwise fill the quota with tests this branch never edited. A change to a
+// fixture also lands on every test that subscribes to it, so those tests rank below the ones
+// the branch edited.
 const (
-	scoreNewTest   = 5
-	scoreChange    = 5
-	scoreGenerated = 1
-	scoreMoved     = 1
+	scoreNewTest    = 5
+	scoreChange     = 5
+	scoreSubscribed = 2
+	scoreGenerated  = 1
+	scoreMoved      = 1
 )
 
 func (d *changedDir) score(newVariant bool) int {
@@ -415,6 +422,9 @@ func (d *changedDir) score(newVariant bool) int {
 	}
 	if d.fixture {
 		score += scoreChange
+	}
+	if d.subscribed {
+		score += scoreSubscribed
 	}
 	if d.generated {
 		score += scoreGenerated
@@ -509,13 +519,15 @@ func markChanged(dirs changedDirs, dir, path string) *changedDir {
 
 // FromDiff selects among testDirs the tests touched by `git diff --name-status` output,
 // keeping at most limit of them in the order documented on the score constants. root is the
-// acceptance directory, read for the variants each test dir runs.
+// acceptance directory, read for the variants each test dir runs and the fixtures it
+// subscribes to. fixtures are the harness fixtures by the names test.toml uses.
 //
 // tools/testmask/cloud.go repeats which files select a test, to skip the PR cloud run when it
 // has no test to run. A file that selects a test here must select one there too. Both are
 // tested on the cases in testdata/cloud_run.toml; add one for a new rule.
-func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
+func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]internal.Fixture, limit int) Result {
 	dirs := changedDirs{}
+	changedFixtures := map[string]bool{}
 
 	for line := range strings.SplitSeq(diff, "\n") {
 		// A rename line carries both paths ("R100\told\tnew"); the last field is the
@@ -526,6 +538,15 @@ func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 		}
 		status := fields[0]
 		path := fields[len(fields)-1]
+
+		// Both paths of a rename: a file that left a fixture changed it as well.
+		for name, fixture := range fixtures {
+			for _, changed := range fields[1:] {
+				if isFixtureSource(fixture, changed) {
+					changedFixtures[name] = true
+				}
+			}
+		}
 
 		// A rename also changes the dir the file left: it lost an input and may no longer
 		// pass. It only counts while that test dir still exists, so moving a whole dir does
@@ -594,6 +615,22 @@ func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 		}
 	}
 
+	if len(changedFixtures) > 0 {
+		configs := subscriptions{}
+		for dir := range testDirs {
+			for name, enabled := range configs.fixturesOf(root, dir) {
+				if enabled && changedFixtures[name] {
+					d := dirs.get(dir)
+					// The test runs on what the fixture builds, whichever variant it is.
+					d.allVariants = true
+					d.filters = nil
+					d.subscribed = true
+					d.nonRenameChange = true
+				}
+			}
+		}
+	}
+
 	tests := make([]Test, 0, len(dirs))
 	for _, dir := range slices.Sorted(maps.Keys(dirs)) {
 		d := dirs[dir]
@@ -618,4 +655,39 @@ func FromDiff(root, diff string, testDirs map[string]bool, limit int) Result {
 	dropped := max(len(tests)-limit, 0)
 	tests = tests[:len(tests)-dropped]
 	return Result{Selected: tests, Dropped: dropped, Limit: limit}
+}
+
+// isFixtureSource reports whether the repo-relative path is under one of the fixture's Sources.
+func isFixtureSource(fixture internal.Fixture, path string) bool {
+	path = filepath.ToSlash(path)
+	for _, source := range fixture.Sources {
+		if strings.HasPrefix(path, source) {
+			return true
+		}
+	}
+	return false
+}
+
+// subscriptions caches the Fixtures map of each directory, merged from the test.toml files
+// from root down to it, as the harness merges them: a key set closer to the test wins.
+type subscriptions map[string]map[string]bool
+
+// fixturesOf returns the fixtures the test dir subscribes to. A test.toml that does not parse
+// adds nothing; the harness reports it when it runs the test.
+func (s subscriptions) fixturesOf(root, dir string) map[string]bool {
+	if merged, ok := s[dir]; ok {
+		return merged
+	}
+	var merged map[string]bool
+	if dir == "." || dir == "" {
+		merged = map[string]bool{}
+	} else {
+		merged = maps.Clone(s.fixturesOf(root, filepath.ToSlash(filepath.Dir(dir))))
+	}
+	var config struct{ Fixtures map[string]bool }
+	if _, err := toml.DecodeFile(filepath.Join(root, dir, internal.ConfigFilename), &config); err == nil {
+		maps.Copy(merged, config.Fixtures)
+	}
+	s[dir] = merged
+	return merged
 }

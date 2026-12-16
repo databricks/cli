@@ -19,6 +19,11 @@ const cloudSelectTarget = "cloud-select"
 // not in a test directory, yet changing one selects those tests, which run on cloud.
 const invariantConfigsPrefix = "acceptance/bundle/invariant/configs/"
 
+// fixturesPrefix holds the fixtures of the acceptance harness. A change to a fixture selects
+// the tests that subscribe to it, and which tests those are is up to test.toml files this
+// does not read, so any change there counts as one that selects a cloud test.
+const fixturesPrefix = "acceptance/fixtures/"
+
 // NeedsCloudRun reports whether the PR cloud run has anything to run. files are the files in
 // which the checked-out commit differs from main (GetFilesChangedFromMain), and root is the
 // root of that checkout.
@@ -29,7 +34,7 @@ const invariantConfigsPrefix = "acceptance/bundle/invariant/configs/"
 // to run. Whatever is in doubt counts as a cloud test: skipping the run must never cost a test.
 func NeedsCloudRun(root string, files []string) bool {
 	for _, file := range files {
-		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantConfigsPrefix) {
+		if isCloudRunPlumbing(file) || strings.HasPrefix(file, invariantConfigsPrefix) || strings.HasPrefix(file, fixturesPrefix) {
 			return true
 		}
 		if !strings.HasPrefix(file, "acceptance/") {

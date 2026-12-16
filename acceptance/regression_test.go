@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	allfixtures "github.com/databricks/cli/acceptance/fixtures"
 	"github.com/databricks/cli/acceptance/internal"
 	"github.com/databricks/cli/acceptance/internal/selection"
 	"github.com/stretchr/testify/require"
@@ -339,7 +340,7 @@ func runRegression(t *testing.T) {
 		limit = regrDefaultLimit
 	}
 
-	result, err := selection.FromGit(".", testDirsSet, limit)
+	result, err := selection.FromGit(".", testDirsSet, allfixtures.All, limit)
 	require.NoError(t, err)
 	fmt.Println(result.Counts())
 	if len(result.Selected) == 0 {

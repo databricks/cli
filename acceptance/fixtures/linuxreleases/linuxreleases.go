@@ -16,7 +16,11 @@ import (
 	"github.com/databricks/cli/libs/atomicfile"
 )
 
-var Fixture = internal.Fixture{Run: run, Uses: regexp.MustCompile(`\bCLI_RELEASES_DIR\b`)}
+var Fixture = internal.Fixture{
+	Run:     run,
+	Uses:    regexp.MustCompile(`\bCLI_RELEASES_DIR\b`),
+	Sources: []string{"acceptance/fixtures/linuxreleases/"},
+}
 
 func run(ctx context.Context, fx *internal.FixtureContext) (internal.FixtureExports, error) {
 	if fx.Getenv("CLOUD_ENV") == "" || fx.Getenv("ACC_USEVERSION") != "" {
