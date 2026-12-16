@@ -1,1 +1,1 @@
-* Experimental: with `DATABRICKS_CLI_GO_SDK=modular`, `pipelines start-update` sends its request through the modular Go SDK (`github.com/databricks/sdk-go`), with and without `--wait`. Unset or `legacy`, it uses the classic SDK, and its output is unchanged.
+* Experimental: with `DATABRICKS_CLI_GO_SDK=modular`, `pipelines start-update` sends its request through the modular Go SDK (`github.com/databricks/sdk-go`), with and without `--wait`. Unset or `legacy`, it uses the classic SDK, and its output is unchanged. ([#9031](https://github.com/databricks/cli/pull/9031))
