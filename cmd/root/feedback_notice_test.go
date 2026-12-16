@@ -107,11 +107,11 @@ func TestFeedbackNoticeForAPIErrors(t *testing.T) {
 			err: &apierr.APIError{StatusCode: 403, Message: "bad"},
 		},
 		"sdk-go 500": {
-			err:    sdkgoapierr.FromHTTPError(500, nil, []byte(`{"error_code": "INTERNAL_ERROR", "message": "bad"}`)),
+			err:    sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500, Body: []byte(`{"error_code": "INTERNAL_ERROR", "message": "bad"}`)}),
 			notice: true,
 		},
 		"sdk-go 400": {
-			err: sdkgoapierr.FromHTTPError(400, nil, []byte(`{"error_code": "INVALID_PARAMETER_VALUE", "message": "bad"}`)),
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 400, Body: []byte(`{"error_code": "INVALID_PARAMETER_VALUE", "message": "bad"}`)}),
 		},
 		"untyped": {
 			err: errors.New("boom"),
