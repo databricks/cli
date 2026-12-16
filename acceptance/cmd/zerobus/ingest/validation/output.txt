@@ -29,14 +29,15 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
 
   databricks zerobus ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
-The Zerobus endpoint comes from --endpoint, else from the profile key
-zerobus_endpoint. One of them is required.
+The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 
 Exit codes:
 
   0   all records written
   1   unexpected error
-  10  configuration error: the endpoint is missing or invalid
+  10  configuration error: the profile has no zerobus_endpoint, or it is not
+      valid (not https, no numeric workspace ID first, or for another workspace
+      than the profile's workspace_id)
   11  the profile is not an OAuth M2M (service principal) profile, or the
       credentials are set in environment variables
   13  Zerobus reports that the service principal may not write to the table
@@ -54,7 +55,6 @@ Usage:
   databricks zerobus ingest TABLE [flags]
 
 Flags:
-      --endpoint string     Zerobus endpoint, e.g. https://<workspace-id>.zerobus.<region>.<cloud domain> (profile key zerobus_endpoint)
       --file string         Read records from this file (- for stdin)
   -h, --help[=true|false]   help for ingest
       --json string         Records as an inline JSON object, array, or JSON Lines
@@ -84,7 +84,7 @@ Exit code: 11
 === an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read
 
 >>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL
-Error: pass the Zerobus endpoint with --endpoint, or set zerobus_endpoint in the profile
+Error: the profile SERVICE_PRINCIPAL has no zerobus_endpoint. Add `zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>` to it
 
 Exit code: 10
 
@@ -95,72 +95,65 @@ Error: no records to ingest
 
 Exit code: 15
 
-=== the endpoint flag overrides the profile
-
->>> [CLI] zerobus ingest main.default.events --json [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT --endpoint https://1234.zerobus.us-west-2.cloud.databricks.test
-Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test (from --endpoint) is for workspace 1234, but the profile is for workspace [WORKSPACE_ID]. Use the endpoint of the profile's workspace, or the profile of the endpoint's workspace
-
-Exit code: 10
-
 === an endpoint without a workspace ID
 
->>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://zerobus.test
-Error: the Zerobus endpoint https://zerobus.test (from --endpoint) doesn't start with a workspace ID. Pass a full https://<workspace-id>.zerobus.<region>.<cloud domain> endpoint with --endpoint, or set zerobus_endpoint in the profile
+>>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --profile NO_WORKSPACE_ID
+Error: the Zerobus endpoint https://zerobus.test does not start with a numeric workspace ID. Set zerobus_endpoint in the profile NO_WORKSPACE_ID to https://<workspace-id>.zerobus.<region>.<cloud domain>
 
 Exit code: 10
 
 === an endpoint of another workspace
 
->>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint https://1234.zerobus.us-west-2.cloud.databricks.test
-Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test (from --endpoint) is for workspace 1234, but the profile is for workspace [WORKSPACE_ID]. Use the endpoint of the profile's workspace, or the profile of the endpoint's workspace
+>>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --profile OTHER_WORKSPACE
+Error: the Zerobus endpoint https://1234.zerobus.us-west-2.cloud.databricks.test is for workspace 1234, but the profile OTHER_WORKSPACE is for workspace [WORKSPACE_ID]. Set zerobus_endpoint in the profile OTHER_WORKSPACE to the endpoint for its workspace
 
 Exit code: 10
 
 === a record that is not a JSON object
 
->>> [CLI] zerobus ingest main.default.events --json [{"id": 1}, 2] --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+>>> [CLI] zerobus ingest main.default.events --json [{"id": 1}, 2] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: record 2 is not a JSON object
 
 Exit code: 15
 
 === no records
 
->>> [CLI] zerobus ingest main.default.events --json [] --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+>>> [CLI] zerobus ingest main.default.events --json [] --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: no records to ingest
 
 Exit code: 15
 
 === an empty --json value does not read stdin
 
->>> [CLI] zerobus ingest main.default.events --json  --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+>>> [CLI] zerobus ingest main.default.events --json  --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: the --json value is empty. Pass records with --json, or omit --json to read them from stdin
 
 Exit code: 15
 
 === an empty --file value does not read stdin
 
->>> [CLI] zerobus ingest main.default.events --file  --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+>>> [CLI] zerobus ingest main.default.events --file  --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: the --file value is empty. Pass a file path, - for stdin, or omit --file to read from stdin
 
 Exit code: 15
 
 === credentials from the environment are refused
 
->>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+>>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"}
 Error: databricks zerobus ingest reads the service principal from a profile, but the environment sets DATABRICKS_CLIENT_ID environment variable, DATABRICKS_CLIENT_SECRET environment variable. Unset the variables, and pass the profile with --profile
 
 Exit code: 11
 
 === a table that is not catalog.schema.table is refused before the input is read
 
->>> [CLI] zerobus ingest main.events --profile SERVICE_PRINCIPAL --endpoint https://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
+>>> [CLI] zerobus ingest main.events --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 Error: table must be in catalog.schema.table form, got "main.events"
 
 Exit code: 15
 
 === an endpoint that is not https is refused
 
->>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --profile SERVICE_PRINCIPAL --endpoint http://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test
-Error: the Zerobus endpoint http://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test (from --endpoint) must start with https://. Pass an https endpoint with --endpoint, or set zerobus_endpoint in the profile
+>>> [CLI] zerobus ingest main.default.events --json {"id": 1, "name": "alice"} --profile HTTP_ENDPOINT
+Error: the Zerobus endpoint http://[WORKSPACE_ID].zerobus.us-west-2.cloud.databricks.test must start with https://. Set zerobus_endpoint in the profile HTTP_ENDPOINT to a valid https URL
 
 Exit code: 10
