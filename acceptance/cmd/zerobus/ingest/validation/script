@@ -11,43 +11,43 @@ title "help"
 trace $CLI zerobus ingest --help
 
 title "a profile that is not OAuth M2M is refused"
-trace musterr $CLI zerobus ingest main.default.events --json "$ROW" --profile my-workspace
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile my-workspace
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "an endpoint is required; DATABRICKS_ZEROBUS_ENDPOINT is not read"
-trace musterr DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" $CLI zerobus ingest main.default.events --json "$ROW" --profile SERVICE_PRINCIPAL
+trace musterr DATABRICKS_ZEROBUS_ENDPOINT="$ENDPOINT" $CLI zerobus ingest main.default.events --records "$ROW" --profile SERVICE_PRINCIPAL
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "the profile endpoint is used"
-trace musterr $CLI zerobus ingest main.default.events --json '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+trace musterr $CLI zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "an endpoint without a workspace ID"
-trace musterr $CLI zerobus ingest main.default.events --json "$ROW" --profile NO_WORKSPACE_ID
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile NO_WORKSPACE_ID
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "an endpoint of another workspace"
-trace musterr $CLI zerobus ingest main.default.events --json "$ROW" --profile OTHER_WORKSPACE
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile OTHER_WORKSPACE
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "a record that is not a JSON object"
-trace musterr $CLI zerobus ingest main.default.events --json '[{"id": 1}, 2]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+trace musterr $CLI zerobus ingest main.default.events --records '[{"id": 1}, 2]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "no records"
-trace musterr $CLI zerobus ingest main.default.events --json '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+trace musterr $CLI zerobus ingest main.default.events --records '[]' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "an empty --json value does not read stdin"
-trace musterr $CLI zerobus ingest main.default.events --json '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"$ROW"
+title "an empty --records value does not read stdin"
+trace musterr $CLI zerobus ingest main.default.events --records '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
-title "an empty --file value does not read stdin"
-trace musterr $CLI zerobus ingest main.default.events --file '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"$ROW"
+title "an empty --path value does not read stdin"
+trace musterr $CLI zerobus ingest main.default.events --path '' --profile SERVICE_PRINCIPAL_WITH_ENDPOINT <<<"$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "credentials from the environment are refused"
-trace musterr DATABRICKS_HOST="$FAKE_HOST" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret $CLI zerobus ingest main.default.events --json "$ROW"
+trace musterr DATABRICKS_HOST="$FAKE_HOST" DATABRICKS_CLIENT_ID=env-client DATABRICKS_CLIENT_SECRET=env-secret $CLI zerobus ingest main.default.events --records "$ROW"
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "a table that is not catalog.schema.table is refused before the input is read"
@@ -55,5 +55,26 @@ trace musterr $CLI zerobus ingest main.events --profile SERVICE_PRINCIPAL_WITH_E
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
 
 title "an endpoint that is not https is refused"
-trace musterr $CLI zerobus ingest main.default.events --json "$ROW" --profile HTTP_ENDPOINT
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --profile HTTP_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+
+title "both input sources are rejected"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "unknown file extension"
+trace musterr $CLI zerobus ingest main.default.events --path rows.csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "unsupported format"
+trace musterr $CLI zerobus ingest main.default.events --records "$ROW" --format csv --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "JSON input from a file"
+trace musterr $CLI zerobus ingest main.default.events --path rows.json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
+printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"
+
+title "JSON input with an explicit format"
+trace musterr $CLI zerobus ingest main.default.events --path rows.data --format json --profile SERVICE_PRINCIPAL_WITH_ENDPOINT
 printf '\nExit code: %s\n' "$MUSTERR_EXIT_CODE"

@@ -73,7 +73,7 @@ func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	// time, so the other-workspace guard only applies when the ID is known. With
 	// no ID the run must reach the input read and fail there with exit 15. The
 	// upper-case scheme also proves that the https check ignores case.
-	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]")
+	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "")
 	exitErr, ok := errors.AsType[*zb.ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 15, exitErr.Code)
@@ -158,7 +158,7 @@ func TestRunIngestResult(t *testing.T) {
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
-			args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--json", `{"id":1}`}
+			args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--records", `{"id":1}`}
 			if tc.json {
 				args = append(args, "-o", "json")
 			}
@@ -194,7 +194,7 @@ func TestRunIngestResult(t *testing.T) {
 }
 
 // newRunCommand returns an ingest command with a service principal client and
-// the records set as --json.
+// the records set as --records.
 func newRunCommand(t *testing.T, records string) *cobra.Command {
 	path := filepath.Join(t.TempDir(), "databrickscfg")
 	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
@@ -207,7 +207,127 @@ func newRunCommand(t *testing.T, records string) *cobra.Command {
 	}}
 	cmd := &cobra.Command{Use: "ingest"}
 	ingestSpec.Build(t.Context(), cmd)
-	require.NoError(t, cmd.Flags().Set("json", records))
+	require.NoError(t, cmd.Flags().Set("records", records))
 	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), w))
 	return cmd
+}
+
+func TestValidateInputFormat(t *testing.T) {
+	for name, tc := range map[string]struct {
+		path      string
+		format    string
+		formatSet bool
+		wantError string
+	}{
+		"inline or stdin": {},
+		"stdin path": {
+			path: "-",
+		},
+		"json extension": {
+			path: "rows.json",
+		},
+		"jsonl extension": {
+			path: "rows.jsonl",
+		},
+		"ndjson extension": {
+			path: "rows.ndjson",
+		},
+		"uppercase extension": {
+			path: "rows.JSON",
+		},
+		"unknown extension": {
+			path:      "rows.csv",
+			wantError: "Set --format to json",
+		},
+		"missing extension": {
+			path:      "rows",
+			wantError: "Set --format to json",
+		},
+		"explicit json overrides extension": {
+			path:      "rows.csv",
+			format:    "json",
+			formatSet: true,
+		},
+		"unsupported format": {
+			format:    "csv",
+			formatSet: true,
+			wantError: "only supported value",
+		},
+		"empty format": {
+			formatSet: true,
+			wantError: "only supported value",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := validateInputFormat(tc.path, tc.format, tc.formatSet)
+			if tc.wantError == "" {
+				require.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tc.wantError)
+			}
+		})
+	}
+}
+
+func TestOpenInput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rows.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"file":1}`), 0o600))
+	for name, tc := range map[string]struct {
+		flag      string
+		value     string
+		want      string
+		wantError string
+	}{
+		"stdin by default": {
+			want: `{"stdin":1}`,
+		},
+		"stdin by path": {
+			flag:  "path",
+			value: "-",
+			want:  `{"stdin":1}`,
+		},
+		"inline records": {
+			flag:  "records",
+			value: `{"inline":1}`,
+			want:  `{"inline":1}`,
+		},
+		"file": {
+			flag:  "path",
+			value: path,
+			want:  `{"file":1}`,
+		},
+		"empty records": {
+			flag:      "records",
+			wantError: "the --records value is empty",
+		},
+		"empty path": {
+			flag:      "path",
+			wantError: "the --path value is empty",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := &cobra.Command{}
+			ingestSpec.Build(t.Context(), cmd)
+			cmd.SetIn(strings.NewReader(`{"stdin":1}`))
+			var path, records string
+			if tc.flag != "" {
+				require.NoError(t, cmd.Flags().Set(tc.flag, tc.value))
+				if tc.flag == "path" {
+					path = tc.value
+				} else {
+					records = tc.value
+				}
+			}
+			in, err := openInput(cmd, path, records)
+			if tc.wantError != "" {
+				assert.ErrorContains(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			defer in.Close()
+			got, err := io.ReadAll(in)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(got))
+		})
+	}
 }

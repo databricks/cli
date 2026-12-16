@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -49,12 +50,14 @@ var ingestSpec = root.CommandSpec{
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
-	var file, jsonInput string
+	var path, records, format string
 	cmd.Long = `Load JSON records into a Unity Catalog table with Zerobus, with no SQL
 warehouse, cluster or Volume. TABLE is the full name of the table, catalog.schema.table.
 
-Records are read from --json, --file, or stdin, as a JSON array or as JSON
-Lines (one object per line). Each record must be a JSON object; records are
+Records are read from --records, --path, or stdin, as a JSON array or as JSON
+Lines (one object per line). With --path, the format is inferred from the
+.json, .jsonl, or .ndjson extension, unless --format is set to json. Inline
+records and stdin use json. Each record must be a JSON object; records are
 sent unchanged and the server validates them against the table schema.
 
 Records are sent in one request with the Zerobus SDK unary client, so they land
@@ -75,14 +78,14 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   client_secret    = <client-secret>
   zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
-  databricks zerobus ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
+  databricks zerobus ingest main.default.events --path events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint comes from the required profile key zerobus_endpoint.
 
 Exit codes:
 
   0   all records written
-  1   unexpected error
+  1   unexpected error or flag error
   10  configuration error: the profile has no zerobus_endpoint, or it is not
       valid (not https, no numeric workspace ID first, or for another workspace
       than the profile's workspace_id)
@@ -95,17 +98,18 @@ Exit codes:
 
 Examples:
 
-  databricks zerobus ingest main.default.events --json '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
-  databricks zerobus ingest main.default.events --file events.jsonl -p SERVICE_PRINCIPAL
+  databricks zerobus ingest main.default.events --records '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
+  databricks zerobus ingest main.default.events --path events.jsonl -p SERVICE_PRINCIPAL
   cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL`
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.PreRunE = root.MustWorkspaceClient
-	cmd.Flags().StringVar(&file, "file", "", "Read records from this file (- for stdin)")
-	cmd.Flags().StringVar(&jsonInput, "json", "", "Records as an inline JSON object, array, or JSON Lines")
-	cmd.MarkFlagsMutuallyExclusive("file", "json")
+	cmd.Flags().StringVar(&path, "path", "", "Read records from this file (- for stdin)")
+	cmd.Flags().StringVar(&records, "records", "", "Records as an inline JSON object, array, or JSON Lines")
+	cmd.Flags().StringVar(&format, "format", "", "Input format (json)")
+	cmd.MarkFlagsMutuallyExclusive("path", "records")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		return withExitStatus(run(cmd, args, file, jsonInput))
+		return withExitStatus(run(cmd, args, path, records, format))
 	}
 }
 
@@ -118,7 +122,7 @@ func withExitStatus(err error) error {
 	return err
 }
 
-func run(cmd *cobra.Command, args []string, file, jsonInput string) error {
+func run(cmd *cobra.Command, args []string, path, records, format string) error {
 	ctx := cmd.Context()
 	w := cmdctx.WorkspaceClient(ctx)
 	table := args[0]
@@ -153,7 +157,11 @@ func run(cmd *cobra.Command, args []string, file, jsonInput string) error {
 		return zb.WithExit(zb.ExitConfig, fmt.Errorf("the Zerobus endpoint %s is for workspace %s, but the profile %s is for workspace %s. Set zerobus_endpoint in the profile %s to the endpoint for its workspace", endpoint, workspaceID, profile, w.Config.WorkspaceID, profile))
 	}
 
-	in, err := openInput(cmd, file, jsonInput)
+	if err := validateInputFormat(path, format, cmd.Flags().Changed("format")); err != nil {
+		return zb.WithExit(zb.ExitInvalidInput, err)
+	}
+
+	in, err := openInput(cmd, path, records)
 	if err != nil {
 		return zb.WithExit(zb.ExitInvalidInput, err)
 	}
@@ -271,20 +279,38 @@ func profileValue(ctx context.Context, cfg *config.Config, key string) string {
 	return file.Section(cfg.Profile).Key(key).String()
 }
 
+func validateInputFormat(path, format string, formatSet bool) error {
+	if formatSet {
+		if format != "json" {
+			return fmt.Errorf("unsupported format %q. Set --format to json (the only supported value)", format)
+		}
+		return nil
+	}
+	if path == "" || path == "-" {
+		return nil
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".json", ".jsonl", ".ndjson":
+		return nil
+	default:
+		return fmt.Errorf("cannot infer the format of %q. Set --format to json", filepath.ToSlash(path))
+	}
+}
+
 // openInput returns the records source. An empty flag value is an error, not
-// a request for stdin: `--json "$VAR"` with an unset VAR would otherwise read
+// a request for stdin: `--records "$VAR"` with an unset VAR would otherwise read
 // stdin without the user noticing.
-func openInput(cmd *cobra.Command, file, jsonInput string) (io.ReadCloser, error) {
+func openInput(cmd *cobra.Command, path, records string) (io.ReadCloser, error) {
 	switch {
-	case cmd.Flags().Changed("json") && jsonInput == "":
-		return nil, errors.New("the --json value is empty. Pass records with --json, or omit --json to read them from stdin")
-	case cmd.Flags().Changed("json"):
-		return io.NopCloser(strings.NewReader(jsonInput)), nil
-	case cmd.Flags().Changed("file") && file == "":
-		return nil, errors.New("the --file value is empty. Pass a file path, - for stdin, or omit --file to read from stdin")
-	case file == "" || file == "-":
+	case cmd.Flags().Changed("records") && records == "":
+		return nil, errors.New("the --records value is empty. Pass records with --records, or omit --records to read them from stdin")
+	case cmd.Flags().Changed("records"):
+		return io.NopCloser(strings.NewReader(records)), nil
+	case cmd.Flags().Changed("path") && path == "":
+		return nil, errors.New("the --path value is empty. Pass a file path, - for stdin, or omit --path to read from stdin")
+	case path == "" || path == "-":
 		return io.NopCloser(cmd.InOrStdin()), nil
 	default:
-		return os.Open(file)
+		return os.Open(path)
 	}
 }
