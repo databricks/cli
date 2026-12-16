@@ -22,8 +22,10 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/execv"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/cli/libs/skills"
@@ -153,6 +155,60 @@ func globalPluginRecorded(ctx context.Context, agentName string) bool {
 // the context. It holds the signal that stopped auto-install, if one did.
 type caughtSignalKey struct{}
 
+// runStartedKey is the context key of the *bool that execute puts in the context. markRunStart's
+// wrappers set it when a command's Run or RunE starts.
+type runStartedKey struct{}
+
+// markRunStart wraps the Run or RunE of c and every command under it to record in the context
+// that the command body started. Cobra rejects an unknown command, a bad flag, a wrong number of
+// arguments and a missing required flag before that, with errors of no type of their own, so an
+// error from before the body started is how execute tells a usage error.
+func markRunStart(c *cobra.Command) {
+	if runE := c.RunE; runE != nil {
+		c.RunE = func(cmd *cobra.Command, args []string) error {
+			setRunStarted(cmd)
+			return runE(cmd, args)
+		}
+	} else if run := c.Run; run != nil {
+		c.Run = func(cmd *cobra.Command, args []string) {
+			setRunStarted(cmd)
+			run(cmd, args)
+		}
+	}
+	for _, sub := range c.Commands() {
+		markRunStart(sub)
+	}
+}
+
+func setRunStarted(cmd *cobra.Command) {
+	if started, ok := cmd.Context().Value(runStartedKey{}).(*bool); ok {
+		*started = true
+	}
+}
+
+// withExitStatus returns err with the exit status that its error chain alone does not show: the
+// status of the first error a command printed as a diagnostic (logdiag) before returning
+// ErrAlreadyPrinted, and Usage for an unclassified error from before the command body started,
+// which is cobra rejecting the command line or a pre-run hook rejecting the configuration it was
+// given (a profile that doesn't exist, conflicting flags). A status the command chose stays.
+func withExitStatus(ctx context.Context, err error, runStarted bool) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := errors.AsType[*ExitStatusError](err); ok {
+		return err
+	}
+	if errors.Is(err, ErrAlreadyPrinted) {
+		if code := logdiag.FirstErrorExitCode(ctx); code != 0 {
+			return &ExitStatusError{Status: code, Err: err}
+		}
+	}
+	if !runStarted && exitcode.FromError(err) == exitcode.Failure {
+		return exitcode.AsUsage(err)
+	}
+	return err
+}
+
 // deferredHintKey is the context key of the *func(failed bool) that execute puts
 // in the context. It holds an install hint withheld until the command ends
 // (see startAgentHint and agents.MaybeHint).
@@ -236,6 +292,9 @@ Stack Trace:
 	ctx = context.WithValue(ctx, logFileKey{}, &logFile)
 	var caught os.Signal
 	ctx = context.WithValue(ctx, caughtSignalKey{}, &caught)
+	var runStarted bool
+	ctx = context.WithValue(ctx, runStartedKey{}, &runStarted)
+	markRunStart(cmd)
 	var deferredHint func(failed bool)
 	ctx = context.WithValue(ctx, deferredHintKey{}, &deferredHint)
 	// A command that hands the process to another program through execv never
@@ -301,6 +360,7 @@ Stack Trace:
 		deferredHint(err != nil)
 	}
 
+	err = withExitStatus(cmd.Context(), err, runStarted)
 	exitCode := ExitStatus(err)
 
 	// Log exit status and error

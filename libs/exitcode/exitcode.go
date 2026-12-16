@@ -1,0 +1,118 @@
+// Package exitcode maps a command's error to the process exit status, so that a
+// script can tell what kind of failure it was without parsing the message.
+// docs/output.md lists the codes for users; they are part of the CLI's
+// interface, so a code keeps its meaning once released.
+package exitcode
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"os/exec"
+
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
+)
+
+const (
+	// Failure is any failure not classified below, including CLI defects.
+	Failure = 1
+
+	// Usage is a command line or configuration the CLI rejects before
+	// contacting a service: an unknown command or flag, a missing argument, a
+	// bundle configuration that does not validate.
+	Usage = 2
+
+	// FileSystem is a file or directory that is missing or not accessible, or
+	// a program the command runs that is not installed.
+	FileSystem = 3
+
+	// Auth is missing or rejected credentials: no authentication is
+	// configured, or a service answered 401 or 403.
+	Auth = 4
+
+	// Rejected is a request a service refused for a reason a retry won't fix:
+	// any other 4xx answer, such as 400, 404 or 409.
+	Rejected = 5
+
+	// Transient is a failure a retry may fix: a 408, 429 or 5xx answer, a
+	// network error, or a timeout.
+	Transient = 6
+)
+
+// usageError marks an error as a usage error; see Usage.
+type usageError struct{ err error }
+
+func (e *usageError) Error() string { return e.err.Error() }
+
+func (e *usageError) Unwrap() error { return e.err }
+
+// AsUsage marks err as a usage error. Errors from argument and flag parsing
+// carry no type of their own, so the code that knows a failure is a usage
+// error marks it.
+func AsUsage(err error) error {
+	return &usageError{err: err}
+}
+
+// FromError returns the exit status for err: 0 for nil, and otherwise the
+// first of the codes above whose condition the error chain meets, in the
+// order they are checked below.
+func FromError(err error) int {
+	if err == nil {
+		return 0
+	}
+
+	if _, ok := errors.AsType[*usageError](err); ok {
+		return Usage
+	}
+
+	// A service's answer decides first, even when a wrapper around it also
+	// matches a file system condition below.
+	if apiErr, ok := errors.AsType[*apierr.APIError](err); ok {
+		return fromStatus(apiErr.StatusCode)
+	}
+
+	if errors.Is(err, config.ErrCannotConfigureDefault) {
+		return Auth
+	}
+
+	if errors.Is(err, context.DeadlineExceeded) {
+		return Transient
+	}
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return Transient
+	}
+	// The concrete types, not the net.Error interface: syscall.Errno implements
+	// that interface too, so it would match every file system error.
+	if _, ok := errors.AsType[*net.OpError](err); ok {
+		return Transient
+	}
+	if _, ok := errors.AsType[*net.DNSError](err); ok {
+		return Transient
+	}
+
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, exec.ErrNotFound) {
+		return FileSystem
+	}
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
+		return FileSystem
+	}
+
+	return Failure
+}
+
+func fromStatus(status int) int {
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return Auth
+	case status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= http.StatusInternalServerError:
+		return Transient
+	case status >= http.StatusBadRequest:
+		return Rejected
+	default:
+		return Failure
+	}
+}

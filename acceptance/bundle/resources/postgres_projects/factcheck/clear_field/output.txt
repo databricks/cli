@@ -5,7 +5,7 @@ update-project update_mask=spec.enable_pg_native_login body={"spec":{"enable_pg_
 update-project update_mask=spec.enable_pg_native_login body={"spec":{}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":true,"status":true}
 update-project update_mask=spec.enable_pg_native_login body={"spec":{"enable_pg_native_login":true}}
 {"spec":true,"status":true}
@@ -42,7 +42,7 @@ update-branch update_mask=spec.is_protected body={"spec":{"is_protected":true}}
 update-branch update_mask=spec.is_protected body={"spec":{}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":true,"status":true}
 update-branch update_mask=spec.is_protected body={"spec":{"is_protected":true}}
 {"spec":true,"status":true}
@@ -59,7 +59,7 @@ update-endpoint update_mask=spec.disabled body={"spec":{"disabled":true}}
 update-endpoint update_mask=spec.disabled body={"spec":{}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":true,"status":true}
 update-endpoint update_mask=spec.disabled body={"spec":{"disabled":true}}
 {"spec":true,"status":true}
@@ -86,7 +86,7 @@ update-role update_mask=spec.attributes.createdb body={"spec":{"attributes":{"cr
 update-role update_mask=spec.attributes.createdb body={"spec":{"attributes":{}}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":true,"status":true}
 update-role update_mask=spec.attributes.createdb body={"spec":{"attributes":{"createdb":true}}}
 {"spec":true,"status":true}
@@ -103,14 +103,14 @@ update-role update_mask=spec.attributes.createdb body={"spec":{"attributes":{"cr
 update-role update_mask=spec.attributes body={"spec":{"attributes":{"createdb":false}}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":true,"status":true}
 update-role update_mask=spec.attributes.createdb body={"spec":{"attributes":{"createdb":true}}}
 {"spec":true,"status":true}
 update-role update_mask=* body={"spec":{"attributes":{"createdb":false}}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":true,"status":true}
 update-role update_mask=spec.attributes.createdb body={"spec":{"attributes":{"createdb":true}}}
 {"spec":true,"status":true}
@@ -133,7 +133,7 @@ update-database update_mask=spec.postgres_database body={"spec":{"postgres_datab
 update-database update_mask=spec.postgres_database body={"spec":{"role":"projects/factcheck-clear-[UNIQUE_NAME]/branches/production/roles/factcheck-role"}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":"factcheck_db2","status":"factcheck_db2"}
 update-database update_mask=spec.postgres_database body={"spec":{"postgres_database":"factcheck_db2"}}
 {"spec":"factcheck_db2","status":"factcheck_db2"}
@@ -144,5 +144,5 @@ update-database update_mask=spec.postgres_database body={"spec":{"postgres_datab
 update-database update_mask=* body={"spec":{"role":"projects/factcheck-clear-[UNIQUE_NAME]/branches/production/roles/factcheck-role"}}
 Error: Field '[SPEC_FIELD]' is in update_mask but not provided in request
 
-Exit code: 1
+Exit code: 5
 {"spec":"factcheck_db2","status":"factcheck_db2"}

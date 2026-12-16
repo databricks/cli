@@ -32,9 +32,10 @@ type LogDiagData struct {
 	Collect   bool
 	Collected []diag.Diagnostic
 
-	// Summary and ID of the first error diagnostic logged, if any.
-	FirstErrorSummary string
-	FirstErrorID      diag.ID
+	// Summary, ID and exit status of the first error diagnostic logged, if any.
+	FirstErrorSummary  string
+	FirstErrorID       diag.ID
+	FirstErrorExitCode int
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -148,6 +149,20 @@ func GetFirstErrorID(ctx context.Context) diag.ID {
 	return val.FirstErrorID
 }
 
+// FirstErrorExitCode returns the exit status of the first error diagnostic logged, or 0 if none
+// was logged or ctx has no diagnostics state: a command that reports its errors as diagnostics
+// returns only that it failed, and this says how.
+func FirstErrorExitCode(ctx context.Context) int {
+	val, ok := ctx.Value(key).(*LogDiagData)
+	if !ok {
+		return 0
+	}
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	return val.FirstErrorExitCode
+}
+
 func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	val := read(ctx)
 	val.mu.Lock()
@@ -159,6 +174,7 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
 			val.FirstErrorID = d.ID
+			val.FirstErrorExitCode = d.ExitStatus()
 		}
 	case diag.Warning:
 		val.Warnings += 1

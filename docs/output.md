@@ -10,7 +10,8 @@ We try to adhere to the following rules:
 * On success, the command's primary output is written to standard output.
   This is required to make commands composable in scripts.
 * On error, the command's error message is written to standard error
-  and the command exits with a non-zero exit code.
+  and the command exits with a non-zero exit code that says what kind of
+  failure it was (see [Exit codes](#exit-codes)).
 * Progress reporting may be provided to standard error,
   iff standard error is a TTY _and_ logging is disabled _or_ the logging
   output is different from standard error.
@@ -18,3 +19,19 @@ We try to adhere to the following rules:
   If enabled, it writes to standard error by default.
   Logging is **only** an aid to investigate issues and must not be relied
   on for command output, command errors, or progress reporting.
+
+## Exit codes
+
+| Code | Meaning |
+| ---- | ------- |
+| 0 | Success. |
+| 1 | Any failure not listed below, including CLI defects. |
+| 2 | Usage: the CLI rejected the command line or the configuration before contacting a service, such as an unknown command or flag, a missing argument, or a bundle configuration that does not validate. |
+| 3 | File system: a file or directory is missing or not accessible, or a program the command runs is not installed. |
+| 4 | Authentication: no credentials are configured, or a service answered 401 or 403. |
+| 5 | Rejected: a service refused the request for a reason a retry won't fix, such as 400, 404 or 409. |
+| 6 | Transient: a retry may succeed, after a 408, 429 or 5xx answer, a network error or a timeout. |
+
+A command that runs another program, such as `bundle run` with a script,
+exits with that program's exit code, which can be any value. Code meanings
+are part of the CLI's interface and don't change once released.

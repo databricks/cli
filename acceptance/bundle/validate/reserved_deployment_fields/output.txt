@@ -24,4 +24,4 @@ Workspace:
 
 Found 4 errors
 
-Exit code: 1
+Exit code: 2

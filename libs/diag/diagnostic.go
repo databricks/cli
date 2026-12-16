@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/structs/structpath"
 )
 
@@ -28,6 +29,24 @@ type Diagnostic struct {
 
 	// A diagnostic ID. Only used for select diagnostic messages.
 	ID ID
+
+	// ExitCode is the process exit status for this diagnostic, from the error it was made from
+	// (FromErr). Zero when it was not made from an error; see ExitStatus.
+	ExitCode int
+}
+
+// ExitStatus returns the process exit status for d. A diagnostic made from an error has its
+// error's code. One that was not, but points into the configuration, reports a configuration
+// that does not validate, which is a usage error; any other is a generic failure.
+func (d Diagnostic) ExitStatus() int {
+	switch {
+	case d.ExitCode != 0:
+		return d.ExitCode
+	case len(d.Locations) > 0 || len(d.Paths) > 0:
+		return exitcode.Usage
+	default:
+		return exitcode.Failure
+	}
 }
 
 // Errorf creates a new error diagnostic.
@@ -50,6 +69,7 @@ func FromErr(err error) Diagnostics {
 			Severity: Error,
 			Summary:  FormatAPIErrorSummary(err),
 			Detail:   FormatAPIErrorDetails(err),
+			ExitCode: exitcode.FromError(err),
 		},
 	}
 }

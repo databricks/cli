@@ -1,0 +1,85 @@
+package exitcode
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"testing"
+
+	"github.com/databricks/databricks-sdk-go/apierr"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/stretchr/testify/assert"
+)
+
+func apiError(status int) error {
+	return fmt.Errorf("calling the service: %w", &apierr.APIError{StatusCode: status, ErrorCode: "X", Message: "m"})
+}
+
+func TestFromError(t *testing.T) {
+	_, statErr := os.Stat("/no/such/path/for/exitcode/test")
+
+	tests := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"nil", nil, 0},
+		{"unclassified", errors.New("boom"), Failure},
+		{"canceled", context.Canceled, Failure},
+
+		{"usage", AsUsage(errors.New("unknown flag: --x")), Usage},
+		{"usage wrapped", fmt.Errorf("w: %w", AsUsage(errors.New("x"))), Usage},
+
+		{"missing file", statErr, FileSystem},
+		{"permission", fmt.Errorf("w: %w", fs.ErrPermission), FileSystem},
+		{"program not installed", &exec.Error{Name: "terraform", Err: exec.ErrNotFound}, FileSystem},
+
+		{"no credentials", fmt.Errorf("w: %w", config.ErrCannotConfigureDefault), Auth},
+		{"401", apiError(401), Auth},
+		{"403", apiError(403), Auth},
+
+		{"400", apiError(400), Rejected},
+		{"404", apiError(404), Rejected},
+		{"409", apiError(409), Rejected},
+
+		{"408", apiError(408), Transient},
+		{"429", apiError(429), Transient},
+		{"500", apiError(500), Transient},
+		{"503", apiError(503), Transient},
+		{"deadline", fmt.Errorf("w: %w", context.DeadlineExceeded), Transient},
+		{"url error", &url.Error{Op: "Get", URL: "https://x.test", Err: errors.New("connection refused")}, Transient},
+		{"dns error", &net.DNSError{Err: "no such host", Name: "x.test"}, Transient},
+
+		{"status without class", apiError(302), Failure},
+
+		// A service's answer decides, even when a wrapper also matches a file
+		// system condition.
+		{"api error joined with not exist", errors.Join(fs.ErrNotExist, apiError(400)), Rejected},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, FromError(tt.err))
+		})
+	}
+}
+
+func TestAsUsageKeepsChain(t *testing.T) {
+	inner := errors.New("inner")
+	err := AsUsage(inner)
+	assert.Equal(t, "inner", err.Error())
+	assert.ErrorIs(t, err, inner)
+}
+
+func TestFromErrorNetworkTypes(t *testing.T) {
+	// syscall.Errno satisfies net.Error, so a network check on that interface
+	// would classify every file system error as transient.
+	_, statErr := os.Stat("/no/such/path/for/exitcode/test")
+	assert.Equal(t, FileSystem, FromError(statErr))
+	assert.Equal(t, Transient, FromError(&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}))
+}
