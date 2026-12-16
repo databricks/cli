@@ -242,9 +242,9 @@ func runBundleDeploy(cmd *cobra.Command, opts bundleDeployOptions) error {
 // update deploys it, but a create deploys it in WaitAfterCreate, which a max wait can skip
 // or cut short without an error. A delete is recorded too: a saved plan can delete an app
 // that the current config still defines. So is a state-only entry, which sends no request:
-// a re-key, or an update the deploy lowered to a skip once references resolved. The app's
-// active deployment can't tell either: creating an app with compute can deploy it from its
-// source_code_path, without its config (command, env).
+// an update that only records changed depends_on edges, or one the deploy lowered to a skip
+// once references resolved. The app's active deployment can't tell either: creating an app
+// with compute can deploy it from its source_code_path, without its config (command, env).
 func deployStepDeployedApp(b *bundle.Bundle, appKey string) bool {
 	key := "resources.apps." + appKey
 	if _, applied := b.DeploymentBundle.DeployDurations.Load(key); !applied {

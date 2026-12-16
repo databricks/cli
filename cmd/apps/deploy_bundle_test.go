@@ -299,7 +299,7 @@ func TestDeployStepDeployedApp(t *testing.T) {
 			applied: true,
 		},
 		{
-			// A re-key, or an update lowered to a skip at apply: no request was sent.
+			// An edge-only update, or an update lowered to a skip at apply: no request was sent.
 			name:      "state-only update",
 			action:    deployplan.Update,
 			applied:   true,
