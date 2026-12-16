@@ -313,6 +313,9 @@ type FakeWorkspace struct {
 	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
 	// marketplace listings, keyed by ID. A consumer sees only its own.
 	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+	// MarketplaceListings holds the listings that the caller's provider profiles own, keyed by
+	// ID (see marketplace_listings.go).
+	MarketplaceListings map[string]marketplace.Listing
 
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
@@ -705,6 +708,7 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Alerts:                    map[string]sql.AlertV2{},
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
+		MarketplaceListings:       map[string]marketplace.Listing{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},
