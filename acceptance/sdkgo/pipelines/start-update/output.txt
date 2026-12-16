@@ -18,6 +18,20 @@
 >>> musterr [CLI] pipelines start-update [UUID][3]
 Error: The specified pipeline [UUID][3] was not found.
 
+=== --wait logs the update's URL and returns once the update completes
+
+>>> [CLI] pipelines start-update [UUID][0] --wait --timeout 5m
+{
+  "update_id": "[UUID][4]"
+}
+Update URL: [DATABRICKS_URL]/pipelines/[UUID][0]/updates/[UUID][4]
+
+
+=== --timeout requires --wait
+
+>>> musterr [CLI] pipelines start-update [UUID][0] --timeout 5m
+Error: --timeout requires --wait
+
 === Recorded requests
 
 >>> print_requests.py //pipelines
@@ -43,5 +57,10 @@ Error: The specified pipeline [UUID][3] was not found.
 {
   "method": "POST",
   "path": "/api/2.0/pipelines/[UUID][3]/updates",
+  "body": {}
+}
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID][0]/updates",
   "body": {}
 }
