@@ -394,6 +394,31 @@ func (s *FakeWorkspace) dashboardEntry(filePath string) (FileEntry, bool) {
 	return entry, true
 }
 
+// DashboardExists reports whether get-status of filePath resolves to a dashboard through the path
+// Lakeview returns for it, which FileExists misses because the workspace object is stored under
+// the /Workspace spelling. A repo, directory or file at the exact path wins, as in
+// WorkspaceGetStatus.
+func (s *FakeWorkspace) DashboardExists(filePath string) bool {
+	if !strings.HasPrefix(filePath, "/") {
+		return false
+	}
+	cleaned := path.Clean(filePath)
+
+	defer s.LockUnlock()()
+
+	if _, ok := s.repoIdByPath[cleaned]; ok {
+		return false
+	}
+	if _, ok := s.directories[cleaned]; ok {
+		return false
+	}
+	if _, ok := s.files[cleaned]; ok {
+		return false
+	}
+	_, ok := s.dashboardEntry(cleaned)
+	return ok
+}
+
 // bumpEtag advances the etag, as the cloud does on every write. ok is false, with the response to
 // return, when the stored etag is not a number.
 func (d *fakeDashboard) bumpEtag() (Response, bool) {
