@@ -531,7 +531,8 @@ func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.
 }
 
 func TestRunAliveCheckKeepsItsStatusWhenAReadFails(t *testing.T) {
-	// A failed read says nothing about whether the run started, so the spinner keeps its text.
+	// A failed read says nothing about whether the run started, so the spinner keeps the status
+	// it last had, here AIR's own capacity message.
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
 	reads := 0
@@ -540,9 +541,12 @@ func TestRunAliveCheckKeepsItsStatusWhenAReadFails(t *testing.T) {
 		if reads == 2 {
 			return testserver.Response{StatusCode: 500, Body: map[string]string{"error_code": "INTERNAL_ERROR", "message": "try again"}}
 		}
-		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStatePending}, Tasks: []jobs.RunTask{{RunId: 43}}}
 	})
-	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123", RetryTimeoutSeconds: 1})
+	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+		return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": "STATUS: Waiting for GPU compute capacity to become available."}}
+	})
+	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 	require.NoError(t, err)
 	check := runAliveCheck(w, 42)
 
@@ -551,8 +555,8 @@ func TestRunAliveCheckKeepsItsStatusWhenAReadFails(t *testing.T) {
 	second, err := check(t.Context())
 	require.NoError(t, err)
 
-	assert.Equal(t, waitingForWorkloadStatus, first)
-	assert.Equal(t, first, second)
+	assert.Equal(t, waitingForComputeStatus, first)
+	assert.Equal(t, waitingForComputeStatus, second)
 }
 
 func TestRunAliveCheckRefreshesAIRsStatusEveryFewPolls(t *testing.T) {
