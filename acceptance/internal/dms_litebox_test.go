@@ -25,6 +25,16 @@ func TestToLiteboxCase(t *testing.T) {
 			want: `{"path":"/Workspace` + caseHome + `/.bundle/x","parent":"` + caseHome + `"}`,
 		},
 		{
+			name: "doubled slashes",
+			in:   `{"path":"//Workspace/Users/tester@databricks.com/x","p":"//Users/tester@databricks.com"}`,
+			want: `{"path":"//Workspace` + caseHome + `/x","p":"/` + caseHome + `"}`,
+		},
+		{
+			name: "doubled slash inside another path",
+			in:   "/Shared//Users/tester@databricks.com/x",
+			want: "/Shared//Users/tester@databricks.com/x",
+		},
+		{
 			name: "longer user name",
 			in:   "/Users/tester@databricks.com.other/x",
 			want: "/Users/tester@databricks.com.other/x",

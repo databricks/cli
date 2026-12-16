@@ -206,8 +206,9 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	}
 
 	// If we are not recording requests, and no custom server stubs are configured,
-	// use the default shared server.
-	if len(config.Server) == 0 && !recordRequests {
+	// use the default shared server. On Litebox a dedicated server keys the case
+	// folder by this test even when the test sends a fixed token.
+	if len(config.Server) == 0 && !recordRequests && loadDMSLiteboxSettings(t) == nil {
 		cfg := &sdkconfig.Config{
 			Host:  env.Get(t.Context(), "DATABRICKS_DEFAULT_HOST"),
 			Token: token,

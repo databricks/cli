@@ -34,8 +34,8 @@ var liteboxPermissionTypes = []string{"directories", "files", "notebooks", "work
 //
 // caseToken is the token of the test that owns a dedicated server, so that
 // requests the test sends with another token, such as a fixed one in its
-// .databrickscfg, stay in its own case folder. The shared default server passes
-// "" and keys each request by its own token.
+// .databrickscfg, stay in its own case folder. The shared default server, which
+// no test uses on Litebox, passes "" and keys each request by its own token.
 func configureDMSLitebox(t *testing.T, server *testserver.Server, caseToken string) {
 	t.Helper()
 	settings := loadDMSLiteboxSettings(t)
@@ -197,8 +197,9 @@ func postLitebox(ctx context.Context, client *http.Client, base *url.URL, path s
 }
 
 // toLiteboxCase replaces liteboxHome with caseHome in each path that starts with
-// it, optionally after "/Workspace", and continues with "/" or ends. Paths such
-// as "/Users/tester@databricks.com.other" or "/Shared/Users/tester@databricks.com"
+// it, optionally after "/Workspace" and with doubled slashes, which the workspace
+// API collapses, and continues with "/" or ends. Paths such as
+// "/Users/tester@databricks.com.other" or "/Shared/Users/tester@databricks.com"
 // stay as they are.
 func toLiteboxCase(s, caseHome string) string {
 	var out strings.Builder
@@ -210,7 +211,8 @@ func toLiteboxCase(s, caseHome string) string {
 		}
 		end := i + len(liteboxHome)
 		out.WriteString(s[:i])
-		before := strings.TrimSuffix(s[:i], "/Workspace")
+		before := strings.TrimRight(s[:i], "/")
+		before = strings.TrimRight(strings.TrimSuffix(before, "/Workspace"), "/")
 		startsPath := before == "" || !isPathByte(before[len(before)-1])
 		endsHome := end == len(s) || s[end] == '/' || !isPathByte(s[end])
 		if startsPath && endsHome {
@@ -343,12 +345,10 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 				if json.Unmarshal(req.Body, &input) == nil && req.Workspace.FileExists(input.Path) {
 					return local(req)
 				}
-				if !input.Recursive {
-					// File contents live only in testserver, so Litebox would delete a
-					// folder that still holds files, which a real workspace refuses.
-					if response, ok := local(req).(testserver.Response); ok && response.StatusCode == http.StatusBadRequest {
-						return response
-					}
+				// Litebox holds only the folders, so a folder whose files live in testserver
+				// looks empty to it. testserver refuses that delete without changing anything.
+				if !input.Recursive && req.Workspace.DirectoryHasChildren(input.Path) {
+					return local(req)
 				}
 				response := handler(req).(testserver.Response)
 				if response.StatusCode >= 200 && response.StatusCode < 300 {
