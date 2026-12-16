@@ -116,8 +116,8 @@ func runMcpSignInCommand(cmd *cobra.Command, service string, action mcpSignInAct
 		return errors.Join(runErr, err)
 	}
 	if runErr != nil {
-		// The cause stays in the chain, so the exit status is the one text mode exits with.
-		return errors.Join(root.ErrAlreadyPrinted, runErr)
+		// It exits with the status of the cause, as text mode does.
+		return root.AlreadyPrinted(runErr)
 	}
 	return nil
 }

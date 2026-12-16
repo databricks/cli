@@ -131,7 +131,7 @@ A global-scope uninstall that removes anything also turns off the automatic
 installation of Databricks AI tools on CLI upgrades; 'databricks aitools auto-install enable'
 turns it back on.
 
-The command exits with code 1 when every removal it attempts fails.
+The command exits with a non-zero code when every removal it attempts fails.
 
 Usage:
   databricks aitools uninstall [flags]
@@ -382,7 +382,7 @@ A global-scope uninstall that removes anything also turns off the automatic
 installation of Databricks AI tools on CLI upgrades; 'databricks aitools auto-install enable'
 turns it back on.
 
-The command exits with code 1 when every removal it attempts fails.
+The command exits with a non-zero code when every removal it attempts fails.
 
 Usage:
   databricks experimental aitools uninstall [flags]

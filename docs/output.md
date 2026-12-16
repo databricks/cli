@@ -28,15 +28,19 @@ We try to adhere to the following rules:
 | 1 | Any failure not listed below, including CLI defects. |
 | 2 | Usage: the CLI rejected the command line or the bundle configuration, such as an unknown command or flag, a missing argument, or a bundle configuration that does not validate. |
 | 3 | File system: a file or directory is missing or not accessible, or a program the command runs is not installed. |
-| 4 | Authentication: no credentials are configured, or a service answered 401 or 403. |
+| 4 | Authentication: no credentials are configured, a login is missing or expired, or a service answered 401 or 403. |
 | 5 | Rejected: a service refused the request for a reason a retry won't fix, such as 400, 404 or 409. |
 | 6 | Transient: a retry may succeed, after a 408, 429 or 5xx answer, a network error or a timeout. |
 
 A request that failed with 6 may still have taken effect, so retry a command
 that creates or changes something only if repeating it is safe.
 
+A rate limit exits 6 whatever status the service answered with, such as a
+403 that a service uses for one.
+
 A failure that the CLI can't classify exits 1, so a script should treat any
 non-zero code as a failure. A command that hands the process over to another
 program, such as `bundle run` with a script, exits with that program's exit
-code, which can be any value. Code meanings are part of the CLI's interface
-and don't change once released.
+code, which can be any value. A command that documents exit codes of its own
+uses those instead. Code meanings are part of the CLI's interface and don't
+change once released.

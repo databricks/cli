@@ -198,8 +198,8 @@ when entries have drifted or cannot be checked; an entry or agent config that ca
 				return errors.Join(err, renderErr)
 			}
 			if err != nil {
-				// The cause stays in the chain, so the exit status is the one text mode exits with.
-				return errors.Join(root.ErrAlreadyPrinted, err)
+				// It exits with the status of the cause, as text mode does.
+				return root.AlreadyPrinted(err)
 			}
 			return nil
 		},
