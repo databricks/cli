@@ -400,10 +400,16 @@ type FakeWorkspace struct {
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
 
-	Groups map[string]iam.Group
 	// groupMembers holds, per principal (see principalOf), the IDs of the groups that principal
 	// belongs to; the parent-groups endpoint lists exactly these for the caller's principal.
 	groupMembers map[string]map[string]bool
+
+	// scim holds the Users, Groups and ServicePrincipals of the SCIM API, keyed by
+	// resource type, then by ID.
+	scim map[string]map[string]scimResource
+
+	// RestrictedSharingGroups holds the IDs of the SCIM groups that are restricted.
+	RestrictedSharingGroups map[string]bool
 
 	Repos map[string]workspace.RepoInfo
 
@@ -734,8 +740,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
 		Permissions:               map[string]iam.ObjectPermissions{},
-		Groups:                    map[string]iam.Group{},
 		groupMembers:              map[string]map[string]bool{},
+		scim:                      newSCIMStore(),
+		RestrictedSharingGroups:   map[string]bool{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},

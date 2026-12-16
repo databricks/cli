@@ -1,52 +1,10 @@
 package testserver
 
 import (
-	"encoding/json"
-	"fmt"
 	"maps"
 	"slices"
 	"strconv"
-
-	"github.com/databricks/databricks-sdk-go/service/iam"
 )
-
-func (s *FakeWorkspace) GroupsCreate(req Request) Response {
-	defer s.LockUnlock()()
-
-	var request iam.Group
-	if err := json.Unmarshal(req.Body, &request); err != nil {
-		return Response{
-			Body:       fmt.Sprintf("internal error: %s", err),
-			StatusCode: 500,
-		}
-	}
-
-	// Generate an ID for the group
-	groupId := strconv.FormatInt(nextID(), 10)
-
-	group := iam.Group{
-		Id:          groupId,
-		DisplayName: request.DisplayName,
-	}
-
-	if s.Groups == nil {
-		s.Groups = make(map[string]iam.Group)
-	}
-
-	s.Groups[groupId] = group
-
-	// A member that is the caller makes the caller a member of the new group, so acceptance
-	// tests can set group membership declaratively.
-	for _, member := range request.Members {
-		if member.Value == userForToken(req.Token).Id {
-			s.addMember(req.Token, groupId)
-		}
-	}
-
-	return Response{
-		Body: group,
-	}
-}
 
 // usersGroupId is the workspace-local users group. Every workspace identity is a member of it,
 // so the fake lists it for every caller, as a real workspace does.
@@ -83,7 +41,9 @@ func (s *FakeWorkspace) IdentityMeTransitiveParentGroups(token string) any {
 	parents := make([]map[string]any, 0, len(ids)+1)
 	parents = append(parents, map[string]any{"group_id": usersGroupId, "group_name": "users"})
 	for _, id := range ids {
-		parents = append(parents, map[string]any{"group_id": id, "group_name": s.Groups[id].DisplayName})
+		if group, ok := s.scimResources("Groups")[id]; ok {
+			parents = append(parents, map[string]any{"group_id": id, "group_name": group["displayName"]})
+		}
 	}
 	return map[string]any{"me_transitive_parent_groups": parents}
 }
@@ -95,13 +55,9 @@ func (s *Server) AddGroups(token string, member, nonMember []string) {
 	defer ws.LockUnlock()()
 	for _, name := range slices.Concat(member, nonMember) {
 		id := strconv.FormatInt(nextID(), 10)
-		ws.Groups[id] = iam.Group{Id: id, DisplayName: name}
-	}
-	for _, name := range member {
-		for id, group := range ws.Groups {
-			if group.DisplayName == name {
-				ws.addMember(token, id)
-			}
+		ws.scimResources("Groups")[id] = scimResource{"id": id, "displayName": name}
+		if slices.Contains(member, name) {
+			ws.addMember(token, id)
 		}
 	}
 }
