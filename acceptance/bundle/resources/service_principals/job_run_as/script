@@ -14,44 +14,7 @@ add_repl "$DIR_ID" DIR_ID
 trace print_requests.py //permissions/directories
 
 title "Deploy the jobs that run as the principal"
-trace update_file.py databricks.yml "#ADD_JOBS#
-#  jobs:
-#    job_top_level_run_as:
-#      name: job-top-level-run-as
-#      tasks:
-#        - task_key: t1
-#          existing_cluster_id: \"0717-132531-5opeqon1\"
-#          spark_python_task:
-#            python_file: ./hello.py
-#    job_own_run_as:
-#      name: job-own-run-as
-#      tags:
-#        service_principal_id: \${resources.service_principals.sp1.id}
-#      run_as:
-#        service_principal_name: \${resources.service_principals.sp1.application_id}
-#      tasks:
-#        - task_key: t1
-#          existing_cluster_id: \"0717-132531-5opeqon1\"
-#          spark_python_task:
-#            python_file: ./hello.py" "  jobs:
-    job_top_level_run_as:
-      name: job-top-level-run-as
-      tasks:
-        - task_key: t1
-          existing_cluster_id: \"0717-132531-5opeqon1\"
-          spark_python_task:
-            python_file: ./hello.py
-    job_own_run_as:
-      name: job-own-run-as
-      tags:
-        service_principal_id: \${resources.service_principals.sp1.id}
-      run_as:
-        service_principal_name: \${resources.service_principals.sp1.application_id}
-      tasks:
-        - task_key: t1
-          existing_cluster_id: \"0717-132531-5opeqon1\"
-          spark_python_task:
-            python_file: ./hello.py"
+trace update_file.py databricks.yml '#ADD_JOBS#' ''
 rm -f "$OUT_REQUESTS"
 trace RETRY_MAX_ATTEMPTS=10 RETRY_INTERVAL_MS=3000 retry $CLI bundle deploy -qq
 
@@ -77,8 +40,7 @@ title "Validation skips folder comparison when state is unavailable"
 rm -f "$OUT_REQUESTS"
 fault.py "GET /api/2.0/workspace/export" 403 0 1 PERMISSION_DENIED
 trace $CLI bundle validate
-trace print_requests.py --get //api/2.0/workspace/export
-trace print_requests.py --get //permissions/directories
+trace print_requests.py --get --sort //api/2.0/workspace/export //permissions/directories
 
 title "Destroy the resources"
 trace $CLI bundle destroy --auto-approve

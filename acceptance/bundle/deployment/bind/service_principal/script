@@ -1,4 +1,3 @@
-
 cleanup() {
     $CLI service-principals-v2 delete "$SP_ID" || true
 }

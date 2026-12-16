@@ -40,44 +40,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 === Deploy the jobs that run as the principal
 
->>> update_file.py databricks.yml #ADD_JOBS#
-#  jobs:
-#    job_top_level_run_as:
-#      name: job-top-level-run-as
-#      tasks:
-#        - task_key: t1
-#          existing_cluster_id: "0717-132531-5opeqon1"
-#          spark_python_task:
-#            python_file: ./hello.py
-#    job_own_run_as:
-#      name: job-own-run-as
-#      tags:
-#        service_principal_id: ${resources.service_principals.sp1.id}
-#      run_as:
-#        service_principal_name: ${resources.service_principals.sp1.application_id}
-#      tasks:
-#        - task_key: t1
-#          existing_cluster_id: "0717-132531-5opeqon1"
-#          spark_python_task:
-#            python_file: ./hello.py   jobs:
-    job_top_level_run_as:
-      name: job-top-level-run-as
-      tasks:
-        - task_key: t1
-          existing_cluster_id: "0717-132531-5opeqon1"
-          spark_python_task:
-            python_file: ./hello.py
-    job_own_run_as:
-      name: job-own-run-as
-      tags:
-        service_principal_id: ${resources.service_principals.sp1.id}
-      run_as:
-        service_principal_name: ${resources.service_principals.sp1.application_id}
-      tasks:
-        - task_key: t1
-          existing_cluster_id: "0717-132531-5opeqon1"
-          spark_python_task:
-            python_file: ./hello.py
+>>> update_file.py databricks.yml #ADD_JOBS# 
 
 >>> RETRY_MAX_ATTEMPTS=10 RETRY_INTERVAL_MS=3000 retry [CLI] bundle deploy -qq
 
@@ -142,7 +105,7 @@ Workspace:
 
 Validation OK!
 
->>> print_requests.py --get //api/2.0/workspace/export
+>>> print_requests.py --get --sort //api/2.0/workspace/export //permissions/directories
 {
   "method": "GET",
   "path": "/api/2.0/workspace/export",
@@ -160,7 +123,17 @@ Validation OK!
   }
 }
 
->>> print_requests.py --get //permissions/directories
-File [OUTPUT_DIR]/out.requests.txt not found
+=== Destroy the resources
 
-Exit code: 1
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.jobs.job_own_run_as
+  delete resources.jobs.job_top_level_run_as
+  delete resources.service_principals.sp1
+
+This action will result in the deletion of the following service principals, which are removed from the workspace, stop authenticating, and fail every job or other resource that runs as them:
+  delete resources.service_principals.sp1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-service-principal-run-as/default
+
+Destroy: 3 deleted

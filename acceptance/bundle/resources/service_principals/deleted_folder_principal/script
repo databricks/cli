@@ -13,14 +13,18 @@ KEPT_APP_ID=$($CLI service-principals-v2 get "$KEPT_SP_ID" | jq -r .applicationI
 add_repl "$KEPT_APP_ID" KEPT_APP_ID
 trace folder_acls
 
-title "Delete the principal outside the bundle"
+title "Delete two principals outside the bundle"
 trace $CLI service-principals-v2 delete "$SP_ID"
+PINNED_SP_ID=$(read_id.py sp3)
+trace $CLI service-principals-v2 delete "$PINNED_SP_ID"
 
-title "Recreate the principal and restore folder access"
+title "Recreate the principals and restore folder access"
 trace $CLI bundle deploy
 NEW_SP_ID=$(read_id.py sp1)
 NEW_APP_ID=$($CLI service-principals-v2 get "$NEW_SP_ID" | jq -r .applicationId)
 add_repl "$NEW_APP_ID" NEW_APP_ID
+RECREATED_SP_ID=$(read_id.py sp3)
+trace $CLI service-principals-v2 get "$RECREATED_SP_ID" | jq -r .applicationId
 trace folder_acls
 
 title "Redeploy without changes"
