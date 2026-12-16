@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"testing"
 
@@ -13,6 +14,10 @@ import (
 )
 
 func TestDescribeAPIError(t *testing.T) {
+	postReq := &http.Request{Method: http.MethodPost, URL: &url.URL{Path: "/api/2.0/x", RawQuery: "q=1"}}
+	emptyPathReq := &http.Request{Method: http.MethodGet, URL: &url.URL{}}
+	emptyMethodReq := &http.Request{URL: &url.URL{Path: "/api/2.0/x"}}
+
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -25,28 +30,43 @@ func TestDescribeAPIError(t *testing.T) {
 		},
 		{
 			name: "has a message",
-			err:  sdkgoapierr.FromHTTPError(403, nil, []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED", "message": "no access"}`)}),
 			want: "no access",
 		},
 		{
-			name: "empty message",
-			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"error_code": "INTERNAL_ERROR"}`)),
+			name: "empty message with request",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 500, Body: []byte(`{"error_code": "INTERNAL_ERROR"}`)}),
+			want: "API request failed with 500 Internal Server Error (INTERNAL_ERROR) from POST /api/2.0/x",
+		},
+		{
+			name: "empty message without request",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500, Body: []byte(`{"error_code": "INTERNAL_ERROR"}`)}),
 			want: "API request failed with 500 Internal Server Error (INTERNAL_ERROR)",
 		},
 		{
 			name: "legacy integer error code",
-			err:  sdkgoapierr.FromHTTPError(400, nil, []byte(`{"error_code": 400}`)),
-			want: "API request failed with 400 Bad Request (400)",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 400, Body: []byte(`{"error_code": 400}`)}),
+			want: "API request failed with 400 Bad Request (400) from POST /api/2.0/x",
 		},
 		{
 			name: "no error code",
-			err:  sdkgoapierr.FromHTTPError(499, nil, []byte(`{}`)),
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 499, Body: []byte(`{}`)}),
 			want: "API request failed with 499",
 		},
 		{
-			name: "whitespace message",
-			err:  sdkgoapierr.FromHTTPError(500, nil, []byte(`{"message": "\n"}`)),
+			name: "request missing path omits endpoint",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: emptyPathReq, StatusCode: 500, Body: []byte(`{}`)}),
 			want: "API request failed with 500 Internal Server Error",
+		},
+		{
+			name: "request missing method omits endpoint",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: emptyMethodReq, StatusCode: 500, Body: []byte(`{}`)}),
+			want: "API request failed with 500 Internal Server Error",
+		},
+		{
+			name: "whitespace message",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 500, Body: []byte(`{"message": "\n"}`)}),
+			want: "API request failed with 500 Internal Server Error from POST /api/2.0/x",
 		},
 		{
 			name: "not an HTTP error",
@@ -55,13 +75,13 @@ func TestDescribeAPIError(t *testing.T) {
 		},
 		{
 			name: "body isn't JSON",
-			err:  sdkgoapierr.FromHTTPError(502, nil, []byte(`<html></html>`)),
-			want: "API request failed with 502 Bad Gateway",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 502, Body: []byte(`<html></html>`)}),
+			want: "API request failed with 502 Bad Gateway from POST /api/2.0/x",
 		},
 		{
 			name: "wrapped with own text",
-			err:  fmt.Errorf("creating thing: %w", sdkgoapierr.FromHTTPError(500, nil, nil)),
-			want: "creating thing: " + sdkgoapierr.FromHTTPError(500, nil, nil).Error(),
+			err:  fmt.Errorf("creating thing: %w", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500})),
+			want: "creating thing: " + sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 500}).Error(),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
