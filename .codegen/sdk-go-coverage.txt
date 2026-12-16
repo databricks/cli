@@ -33,6 +33,7 @@ account disaster-recovery get-failover-group: modular
 account disaster-recovery get-stable-url: modular
 account disaster-recovery list-failover-groups: modular
 account disaster-recovery list-stable-urls: modular
+account disaster-recovery refresh-asset-replication-config: modular
 account disaster-recovery update-failover-group: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 account encryption-keys create: modular
 account encryption-keys delete: modular
@@ -303,6 +304,7 @@ ai-search get-endpoint: modular
 ai-search get-index: modular
 ai-search list-endpoints: modular
 ai-search list-indexes: modular
+ai-search metrics-endpoint: classic-only: flag --granularity is a duration, which the modular path doesn't parse yet
 ai-search query-index: classic-only: request field score_threshold is a float32 in sdk-go, which rounds or refuses some values that the classic float64 keeps, such as 0.30000001 and 1e39
 ai-search remove-data: modular
 ai-search scan-index: modular
@@ -810,6 +812,7 @@ lakewatch get-alert-config: modular
 lakewatch get-builtin-parser-version: modular
 lakewatch get-builtin-parser: modular
 lakewatch get-common-config: modular
+lakewatch get-content-library-rule: modular
 lakewatch get-datasource-config: modular
 lakewatch get-datasource: modular
 lakewatch get-parser-version: modular
@@ -818,6 +821,7 @@ lakewatch get-rule-config: modular
 lakewatch get-rule: modular
 lakewatch list-builtin-parser-versions: modular
 lakewatch list-builtin-parsers: modular
+lakewatch list-content-library-rules: modular
 lakewatch list-datasources: modular
 lakewatch list-parser-versions: modular
 lakewatch list-parsers: modular
@@ -911,11 +915,12 @@ pipelines get-permission-levels: classic-only: no sdk-go method for GET /api/2.0
 pipelines get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/pipelines/{}
 pipelines get-update: classic-only: response field update.config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines get: classic-only: response field spec.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
+pipelines list-graph-elements: modular
 pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
 pipelines list-updates: classic-only: response field updates[*].config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/pipelines/{}
-pipelines start-update: modular
+pipelines start-update: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/pipelines/{}
 pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
@@ -996,6 +1001,7 @@ postgres update-migration: classic-only: positional argument update_mask: reques
 postgres update-project: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 postgres update-role: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 postgres update-snapshot-schedule: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+postgres update-synced-table: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
 provider-exchange-filters create: modular
 provider-exchange-filters delete: modular
 provider-exchange-filters list: modular
@@ -1032,6 +1038,7 @@ provider-providers update: modular
 providers create: modular
 providers delete: modular
 providers get: modular
+providers list-provider-share-asset-global-distribution-statuses: modular
 providers list-provider-share-assets: modular
 providers list-shares: modular
 providers list: modular
@@ -1221,7 +1228,10 @@ settings sql-results-download update: classic-only: no sdk-go method for PATCH /
 shares create: modular
 shares delete: modular
 shares get: modular
+shares list-asset-global-distribution-statuses: modular
+shares list-share-global-distribution-regions: modular
 shares list-shares: modular
+shares refresh-global-distribution: modular
 shares share-permissions: modular
 shares update-permissions: modular
 shares update: classic-only: path parameter name is name_arg in sdk-go, whose --json also takes a field name, which the classic --json drops
@@ -1373,6 +1383,7 @@ workspace-entity-tag-assignments delete-tag-assignment: modular
 workspace-entity-tag-assignments get-tag-assignment: modular
 workspace-entity-tag-assignments list-tag-assignments: modular
 workspace-entity-tag-assignments update-tag-assignment: classic-only: positional argument update_mask: request field update_mask has type string in the classic SDK and field_mask in sdk-go
+workspace-files-v2 list-objects: modular
 workspace-iam-v2 create-direct-group-member-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 create-group-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/groups
 workspace-iam-v2 create-service-principal-proxy: classic-only: no sdk-go method for POST /api/2.0/identity/service-principals
@@ -1390,6 +1401,8 @@ workspace-iam-v2 get-external-group-proxy: classic-only: no sdk-go method for GE
 workspace-iam-v2 get-external-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-service-principals/*}
 workspace-iam-v2 get-external-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=external-users/*}
 workspace-iam-v2 get-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}
+workspace-iam-v2 get-me-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}
+workspace-iam-v2 get-me-transitive-parent-group-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me/transitive-parent-groups/*}
 workspace-iam-v2 get-service-principal-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=service-principals/*}
 workspace-iam-v2 get-user-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=users/*}
 workspace-iam-v2 get-workspace-access-detail-local: classic-only: no sdk-go method for GET /api/2.0/identity/{=workspace-access-details/*}
@@ -1398,6 +1411,7 @@ workspace-iam-v2 get-workspace-assignment-proxy: classic-only: no sdk-go method 
 workspace-iam-v2 get-workspace-identity-detail: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*/workspace-identity-detail}
 workspace-iam-v2 list-direct-group-members-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=groups/*}/direct-members
 workspace-iam-v2 list-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/groups
+workspace-iam-v2 list-me-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=me}/transitive-parent-groups
 workspace-iam-v2 list-service-principals-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/service-principals
 workspace-iam-v2 list-transitive-parent-groups-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/{=principals/*}/transitive-parent-groups
 workspace-iam-v2 list-users-proxy: classic-only: no sdk-go method for GET /api/2.0/identity/users
@@ -1415,3 +1429,14 @@ workspace-iam-v2 update-workspace-identity-detail: classic-only: no sdk-go metho
 workspace-settings-v2 get-public-workspace-setting: modular
 workspace-settings-v2 list-workspace-settings-metadata: modular
 workspace-settings-v2 patch-public-workspace-setting: modular
+zero-ops create-zero-ops-agent: classic-only: positional argument run_as: request field run_as has type non-scalar in the classic SDK and object in sdk-go
+zero-ops delete-zero-ops-agent: modular
+zero-ops get-permission-levels: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}/permissionLevels
+zero-ops get-permissions: classic-only: no sdk-go method for GET /api/2.0/permissions/zero-ops-agents/{}
+zero-ops get-zero-ops-agent-notification-subscription: modular
+zero-ops get-zero-ops-agent: modular
+zero-ops list-zero-ops-agents: modular
+zero-ops set-permissions: classic-only: no sdk-go method for PUT /api/2.0/permissions/zero-ops-agents/{}
+zero-ops update-permissions: classic-only: no sdk-go method for PATCH /api/2.0/permissions/zero-ops-agents/{}
+zero-ops update-zero-ops-agent-notification-subscription: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
+zero-ops update-zero-ops-agent: classic-only: positional argument update_mask: request field update_mask is a field_mask, which the modular path doesn't parse yet
