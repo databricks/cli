@@ -721,8 +721,16 @@ func TestUpdateFailure(t *testing.T) {
 			code:     "ENDPOINT_UPDATE_FAILED",
 		},
 		{
-			name:     "the version's deployment didn't fail",
+			// Such as no capacity, or a server that didn't start in time.
+			name:     "the version's deployment was aborted",
 			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentAborted),
+			state:    serving.EndpointStateConfigUpdateUpdateFailed,
+			message:  "the endpoint's update ended in UPDATE_FAILED: Model server crashed.",
+			code:     "ENDPOINT_UPDATE_FAILED",
+		},
+		{
+			name:     "the version's deployment hadn't ended",
+			endpoint: failed("3", serving.ServedModelStateDeploymentDeploymentCreating),
 			state:    serving.EndpointStateConfigUpdateUpdateFailed,
 			message:  "the endpoint's update ended in UPDATE_FAILED" + noReason,
 			code:     "ENDPOINT_UPDATE_FAILED",

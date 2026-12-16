@@ -352,15 +352,17 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 // retryable: whether another try helps depends on why it failed, which the error
 // says when the endpoint reports it. A failed update keeps what it was deploying in
 // the pending config, with the reason in that entity's state; a reason there for
-// anything but entity is another update's.
+// anything but entity is another update's. The deployment ends failed or aborted,
+// such as when no capacity came or the server didn't start in time; both say why.
 func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate) error {
 	ended := fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state)
 	if state != serving.EndpointStateConfigUpdateUpdateFailed {
 		return ended
 	}
 	for _, served := range pendingEntities(endpoint) {
-		failed := served.State != nil && served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
-		if !failed || !strings.EqualFold(served.EntityName, entity.EntityName) || served.EntityVersion != entity.EntityVersion {
+		stopped := served.State != nil && (served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed ||
+			served.State.Deployment == serving.ServedModelStateDeploymentDeploymentAborted)
+		if !stopped || !strings.EqualFold(served.EntityName, entity.EntityName) || served.EntityVersion != entity.EntityVersion {
 			continue
 		}
 		// The reason is the server's text, shown on one line.
