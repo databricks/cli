@@ -54,6 +54,9 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
   ]
 }
 
+>>> print_state.py --no-dms
+false
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 

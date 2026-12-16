@@ -341,6 +341,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}
 
 	// Persist the feature fence remotely before history can record pending adoption state.
+	// Finalize drops it again when the deploy leaves no pending observation.
 	for _, action := range plan.GetActions() {
 		if !plan.Plan[action.ResourceKey].Import || !b.DeploymentBundle.StateDB.RecordsHistory() {
 			continue

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -160,26 +161,38 @@ func TestRecordFailureAdoptionProvenance(test *testing.T) {
 		name       string
 		saveActual bool
 		shadow     bool
+		rejected   bool
 		remote     any
 		wantState  string
 		wantError  string
+		wantFence  bool
 	}{
 		{
 			name:      "repeated failure uses the freshest observation",
 			remote:    &emptyIDState{Name: "fresh remote observation"},
 			wantState: `{"state":{"name":"fresh remote observation"},"adoption_pending":true}`,
+			wantFence: true,
 		},
 		{
 			name:      "snapshot error retains the earlier pending observation",
 			remote:    make(chan string),
 			wantState: `{"state":{"name":"earlier observation"},"adoption_pending":true}`,
 			wantError: "json: unsupported type: chan string",
+			wantFence: true,
 		},
 		{
 			name:       "successful real write wins over the failure fallback",
 			saveActual: true,
 			remote:     &emptyIDState{Name: "pre-write observation"},
 			wantState:  `{"state":{"name":"actual successful write"}}`,
+		},
+		{
+			name:       "rejected write keeps the fence over the earlier pending observation",
+			saveActual: true,
+			rejected:   true,
+			remote:     &emptyIDState{Name: "pre-write observation"},
+			wantState:  `{"state":{"name":"actual successful write"}}`,
+			wantFence:  true,
 		},
 		{
 			name:       "shadow buffer keeps the real write instead of the pending fallback",
@@ -202,13 +215,18 @@ func TestRecordFailureAdoptionProvenance(test *testing.T) {
 			}
 			data.State[unit.ResourceKey] = dstate.ResourceEntry{ID: "remote-id", State: json.RawMessage(`{"name":"earlier observation"}`), AdoptionPending: true}
 			db := &dstate.DeploymentState{}
-			db.OpenWithData(filepath.Join(test.TempDir(), "resources.json"), data)
+			path := filepath.Join(test.TempDir(), "resources.json")
+			db.OpenWithData(path, data)
 			require.NoError(test, db.UpgradeToWrite())
 			db.InitializeOperationBuffer(ctx, "deployment", 2, 1)
 			var recorded bundledeployments.UpdateOperationRequest
+			var recordErr error
+			if testCase.rejected {
+				recordErr = errors.New("operation rejected")
+			}
 			client.GetMockBundleDeploymentsAPI().EXPECT().UpdateOperation(mock.Anything, mock.Anything).
 				Run(func(_ context.Context, request bundledeployments.UpdateOperationRequest) { recorded = request }).
-				Return(&bundledeployments.Operation{SequenceId: 1}, nil)
+				Return(&bundledeployments.Operation{SequenceId: 1}, recordErr)
 			if testCase.saveActual {
 				require.NoError(test, db.SaveState(ctx, unit.ResourceKey, "remote-id", &emptyIDState{Name: "actual successful write"}, nil))
 			}
@@ -220,13 +238,23 @@ func TestRecordFailureAdoptionProvenance(test *testing.T) {
 				assert.ErrorContains(test, err, testCase.wantError)
 			}
 			_, err = db.Finalize(ctx)
-			require.NoError(test, err)
+			if testCase.rejected {
+				assert.ErrorContains(test, err, "operation rejected")
+			} else {
+				require.NoError(test, err)
+			}
 			require.NotNil(test, recorded.Operation)
 			assert.Equal(test, bundledeployments.OperationStatusOperationStatusFailed, recorded.Operation.Status)
 			assert.Equal(test, cause.Error(), recorded.Operation.ErrorMessage)
 			assert.Equal(test, "remote-id", recorded.Operation.ResourceId)
 			assert.JSONEq(test, testCase.wantState, recorded.Operation.State)
 			assert.ElementsMatch(test, []string{"status", "error_message", "state", "resource_id"}, recorded.UpdateMask.Paths)
+			raw, err := os.ReadFile(path)
+			require.NoError(test, err)
+			var persisted dstate.Database
+			require.NoError(test, json.Unmarshal(raw, &persisted))
+			_, fenced := persisted.Features[dstate.FeatureAdoptionProvenance]
+			assert.Equal(test, testCase.wantFence, fenced)
 		})
 	}
 }

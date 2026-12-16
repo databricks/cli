@@ -111,8 +111,9 @@ managed.
 Deployment history persists the `adoption_provenance` feature to the workspace
 after approval and before writable staging, including for matching state-only
 adoption. A failure to save or upload the fence stops history staging and resource
-writes. The feature is retained after adoption succeeds, and older CLIs without
-support refuse the target even when no pending entries remain. Existing unmarked
+writes. The deploy drops the feature again when it leaves no pending entry, so
+older CLIs without support refuse the target only while a failed adoption is
+pending. Existing unmarked
 snapshots retain their previous managed-state semantics; they are not inferred to
 be failed adoptions.
 

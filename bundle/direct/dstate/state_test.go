@@ -94,20 +94,27 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 		name    string
 		mode    Mode
 		history bool
+		pending bool
 	}{
 		{
 			name: "file-only adoption adds no feature",
 			mode: ReadingFile,
 		},
 		{
-			name:    "shadow WAL persists the fence without resource writes",
+			name:    "shadow WAL drops the fence when nothing is pending",
 			mode:    ReadingFile,
 			history: true,
 		},
 		{
-			name:    "service-only tombstone preserves the fence",
+			name:    "service-only tombstone drops the fence when nothing is pending",
 			mode:    WritingDeploymentHistoryOnly,
 			history: true,
+		},
+		{
+			name:    "service-only tombstone keeps the fence for a pending observation",
+			mode:    WritingDeploymentHistoryOnly,
+			history: true,
+			pending: true,
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -116,6 +123,9 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			require.NoError(test, db.Open(test.Context(), path, testCase.mode, WithRecovery(false), OpenDmsArgs{}))
 			if testCase.history && testCase.mode == ReadingFile {
 				db.Data.Features = map[string]struct{}{FeatureDeploymentHistoryShadow: {}}
+			}
+			if testCase.pending {
+				db.Data.State["resources.schemas.foo.grants"] = ResourceEntry{ID: "schema/main.foo", State: json.RawMessage(`{}`), AdoptionPending: true}
 			}
 			db.EnableAdoptionProvenance()
 			_, hasFeature := db.StateFeatures()[FeatureAdoptionProvenance]
@@ -131,7 +141,7 @@ func TestAdoptionProvenanceFeature(test *testing.T) {
 			var persisted Database
 			require.NoError(test, json.Unmarshal(raw, &persisted))
 			_, hasFeature = persisted.Features[FeatureAdoptionProvenance]
-			assert.Equal(test, testCase.history, hasFeature)
+			assert.Equal(test, testCase.pending, hasFeature)
 			if testCase.mode == WritingDeploymentHistoryOnly {
 				assert.Empty(test, persisted.State)
 			}

@@ -611,6 +611,9 @@ Resources: 0 created, 1 changed, 0 deleted, 1 unchanged
   ]
 }
 
+>>> MSYS_NO_PATHCONV=1 [CLI] workspace export /Workspace/Users/[USERNAME]/.bundle/dms-adopt-grants-[UNIQUE_NAME]/default/state/resources.json --format RAW
+false
+
 >>> [CLI] bundle plan
 Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
 

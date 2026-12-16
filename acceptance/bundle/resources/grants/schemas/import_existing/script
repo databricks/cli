@@ -30,6 +30,7 @@ if [ "$DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY" = true ]; then
 fi
 trace print_requests.py //unity-catalog/permissions
 trace print_state.py | jq '.state["resources.schemas.grants_schema.grants"]'
+trace print_state.py --no-dms | jq '(.features // {}) | has("adoption_provenance")'
 trace $CLI bundle plan
 
 title "Empty the adopted grants and verify revocation"
