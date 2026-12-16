@@ -290,7 +290,8 @@ type Bundle struct {
 // file in it that DATABRICKS_BUNDLE_ROOT selects.
 func Load(ctx context.Context, path string) (*Bundle, error) {
 	root, selected := path, ""
-	if stat, err := os.Stat(path); err == nil && !stat.IsDir() {
+	selectedStat, err := os.Stat(path)
+	if err == nil && !selectedStat.IsDir() {
 		root = filepath.Dir(path)
 		selected = filepath.Clean(path)
 	}
@@ -299,7 +300,9 @@ func Load(ctx context.Context, path string) (*Bundle, error) {
 		BundleRoot:     vfs.MustNew(root),
 	}
 	configFile, err := config.FileNames.FindInPath(root)
-	if selected != "" && configFile != selected {
+	// Compare files, not names: a symlink, or another case of the name on a
+	// case-insensitive file system, still names the file the directory loads.
+	if selected != "" && (err != nil || !isFile(configFile, selectedStat)) {
 		b.SelectedConfigFile = selected
 		configFile, err = selected, nil
 	}
@@ -308,6 +311,11 @@ func Load(ctx context.Context, path string) (*Bundle, error) {
 	}
 	log.Debugf(ctx, "Found bundle root at %s (file %s)", b.BundleRootPath, configFile)
 	return b, nil
+}
+
+func isFile(path string, info os.FileInfo) bool {
+	stat, err := os.Stat(path)
+	return err == nil && os.SameFile(stat, info)
 }
 
 // RootConfigFile returns the path to the bundle's root configuration file.

@@ -72,6 +72,58 @@ resources:
 	assert.NotContains(t, modified, blankLineMarker)
 }
 
+func TestApplyChangesToYAML_SelectedJSONFile(t *testing.T) {
+	ctx := logdiag.InitContext(t.Context())
+	tmpDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "databricks.yml"), []byte("bundle:\n  name: other\n"), 0o644))
+	original := `{
+  "bundle": {"name": "selected"},
+  "resources": {"jobs": {"job": {"name": "job", "timeout_seconds": 3600, "max_concurrent_runs": 9007199254740993, "email_notifications": {"no_alert_for_skipped_runs": true}}}}
+}
+`
+	jsonPath := filepath.Join(tmpDir, "custom.json")
+	require.NoError(t, os.WriteFile(jsonPath, []byte(original), 0o644))
+
+	b, err := bundle.Load(ctx, jsonPath)
+	require.NoError(t, err)
+	mutator.DefaultMutators(ctx, b)
+	require.False(t, logdiag.HasError(ctx))
+
+	changes := Changes{
+		"resources.jobs.job": ResourceChanges{
+			"timeout_seconds": &ConfigChangeDesc{Operation: OperationReplace, Value: 7200},
+		},
+	}
+	preResolved, _ := LoadPreResolvedConfig(ctx, b)
+	fieldChanges, skippedResources, skipped, err := ResolveChanges(ctx, b, changes, preResolved, nil)
+	require.NoError(t, err)
+	require.Empty(t, skippedResources)
+	require.Empty(t, skipped)
+
+	fileChanges, err := ApplyChangesToYAML(ctx, b, fieldChanges)
+	require.NoError(t, err)
+	require.Len(t, fileChanges, 1)
+	assert.Equal(t, jsonPath, fileChanges[0].Path)
+	assert.Equal(t, `{
+  "bundle": {
+    "name": "selected"
+  },
+  "resources": {
+    "jobs": {
+      "job": {
+        "name": "job",
+        "timeout_seconds": 7200,
+        "max_concurrent_runs": 9007199254740993,
+        "email_notifications": {
+          "no_alert_for_skipped_runs": true
+        }
+      }
+    }
+  }
+}
+`, fileChanges[0].ModifiedContent)
+}
+
 // for readability of test cases
 func nl(s string) string {
 	return strings.TrimPrefix(s, "\n")

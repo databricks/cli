@@ -1,1 +1,1 @@
-* Support pointing `DATABRICKS_BUNDLE_ROOT` at a YAML or JSON bundle configuration file instead of its directory.
+* Support pointing `DATABRICKS_BUNDLE_ROOT` at a YAML or JSON bundle configuration file instead of its directory. A file next to another bundle's keeps its own local state; keep each file out of the other's `include` globs.

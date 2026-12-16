@@ -99,7 +99,7 @@ func resolveTrigger(b *bundle.Bundle) (trigger, error) {
 	// The trigger names the configuration file, and nothing confirms that the service deploys
 	// one that directory discovery would not load, rather than the directory's own.
 	if b.SelectedConfigFile != "" {
-		return trigger{}, fmt.Errorf("auto-deploy does not support the configuration file %s that %s selects. Point %s at the bundle directory instead", filepath.Base(b.SelectedConfigFile), env.RootVariable, env.RootVariable)
+		return trigger{}, fmt.Errorf("auto-deploy does not support the configuration file %s that %s selects. To use auto-deploy, move it to a directory of its own as databricks.yml", filepath.Base(b.SelectedConfigFile), env.RootVariable)
 	}
 
 	configFile, err := config.FileNames.FindInPath(b.BundleRootPath)

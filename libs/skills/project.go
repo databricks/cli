@@ -228,10 +228,19 @@ func mergeScans(a, b ProjectScan) ProjectScan {
 // commands). It reports false when there is none, and then the root is dir.
 func bundleRoot(ctx context.Context, dir string) (string, bool) {
 	// As the bundle commands do, DATABRICKS_BUNDLE_ROOT counts only when it holds a
-	// bundle file; otherwise the search goes on from dir. A root at or above the
-	// home folder is no signal for hints, so the search stops below it.
-	if root, ok := bundleenv.Root(ctx); ok && !atOrAboveHome(ctx, root) {
-		if _, err := config.FileNames.FindInPath(root); err == nil {
+	// bundle file or is one, whose folder is then the root; otherwise the search goes
+	// on from dir. A root at or above the home folder is no signal for hints, so the
+	// search stops below it.
+	if root, ok := bundleenv.Root(ctx); ok {
+		var found bool
+		if stat, err := os.Stat(root); err == nil && stat.Mode().IsRegular() {
+			found = config.IsConfigFile(root)
+			root = filepath.Dir(root)
+		} else {
+			_, err := config.FileNames.FindInPath(root)
+			found = err == nil
+		}
+		if found && !atOrAboveHome(ctx, root) {
 			return root, true
 		}
 	}

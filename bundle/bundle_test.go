@@ -115,6 +115,20 @@ func TestLoadSelectedConfigFile(t *testing.T) {
 	}
 }
 
+func TestLoadAliasOfConventionalFile(t *testing.T) {
+	ctx := t.Context()
+	projectDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "databricks.yml"), nil, 0o644))
+	if err := os.Symlink("databricks.yml", filepath.Join(projectDir, "link.yml")); err != nil {
+		t.Skipf("cannot create a symlink: %s", err)
+	}
+
+	b, err := Load(ctx, filepath.Join(projectDir, "link.yml"))
+	require.NoError(t, err)
+	assert.Empty(t, b.SelectedConfigFile)
+	assert.Equal(t, "bundle", b.CacheDirName())
+}
+
 func TestBundleLocalStateDirOverride(t *testing.T) {
 	ctx := t.Context()
 	projectDir := t.TempDir()

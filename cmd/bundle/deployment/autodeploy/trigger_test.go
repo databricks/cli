@@ -47,7 +47,7 @@ func TestResolveTriggerSelectedConfigFile(t *testing.T) {
 	b := &bundle.Bundle{InGitRepo: &inGitRepo, SelectedConfigFile: "project/custom.json"}
 	b.Config.Bundle.Git.OriginURL = "https://github.com/org/repo"
 	_, err := resolveTrigger(b)
-	assert.EqualError(t, err, "auto-deploy does not support the configuration file custom.json that DATABRICKS_BUNDLE_ROOT selects. Point DATABRICKS_BUNDLE_ROOT at the bundle directory instead")
+	assert.EqualError(t, err, "auto-deploy does not support the configuration file custom.json that DATABRICKS_BUNDLE_ROOT selects. To use auto-deploy, move it to a directory of its own as databricks.yml")
 }
 
 func TestQuote(t *testing.T) {
