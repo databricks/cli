@@ -647,7 +647,8 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestUpdate(req Request, lis
 	if errResponse := parseMarketplaceRequest(req, &request); errResponse != nil {
 		return *errResponse
 	}
-	// Looked up before the lock, which the lookup of a provider's own listing takes.
+	// findMarketplaceListing takes the lock to read the caller's own listings, so it runs
+	// before the lock is held.
 	listing, _ := s.findMarketplaceListing(listingID)
 
 	defer s.LockUnlock()()
