@@ -1,4 +1,5 @@
-# Invariant to test: every deployed resource can be generated back into a bundle that validates.
+# Invariant to test: every deployed resource can be generated back into a bundle that validates,
+# and a resource of the generic generate command, bound to the deployed one, plans no change.
 
 invariant_setup
 
