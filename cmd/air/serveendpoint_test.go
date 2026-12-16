@@ -886,7 +886,7 @@ func TestServeOnEndpointReportsAFailedUpdate(t *testing.T) {
 	srv := fake.start()
 
 	_, err := serveOnEndpoint(withDeadline(t), newTestWorkspaceClient(t, srv.URL), "qwen-chat", testEntity("3"), true, nil, nil, nil)
-	assert.ErrorContains(t, err, "the endpoint's update ended in UPDATE_FAILED; check its events and logs in the Serving UI")
+	assert.ErrorContains(t, err, "the endpoint's update ended in UPDATE_FAILED\n\nCheck its events and logs in the Serving UI")
 	code, retryable := modelErrorCode(err)
 	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", code)
 	assert.False(t, retryable)
@@ -942,7 +942,7 @@ func TestUpdateFailure(t *testing.T) {
 		pending.State = &serving.ServedModelState{Deployment: deployment, DeploymentStateMessage: "Model server crashed."}
 		return &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
 	}
-	const noReason = "; check its events and logs in the Serving UI"
+	const noReason = "\n\nCheck its events and logs in the Serving UI"
 	// The version is also served under its name, so the logs commands read that
 	// version, not the failed one.
 	servedAlready := failed("3", serving.ServedModelStateDeploymentDeploymentFailed)
@@ -1021,12 +1021,70 @@ func TestUpdateFailure(t *testing.T) {
 			retryable: true,
 		},
 	} {
-		err := updateFailure(tt.endpoint, testEntity("3"), tt.state, "dev")
+		err := updateFailure(tt.endpoint, testEntity("3"), tt.state, "linux", "dev")
 		assert.EqualError(t, err, tt.message, tt.name)
 		code, retryable := modelErrorCode(err)
 		assert.Equal(t, tt.code, code, tt.name)
 		assert.Equal(t, tt.retryable, retryable, tt.name)
 	}
+}
+
+// wantLogsHint is the hint for version qwen-3 of qwen-chat, with args after each command.
+func wantLogsHint(args string) string {
+	return "To read the service logs, run:\n  databricks serving-endpoints logs qwen-chat qwen-3" + args +
+		"\nTo read the build logs, run:\n  databricks serving-endpoints build-logs qwen-chat qwen-3" + args
+}
+
+func TestServedModelLogsHint(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		goos    string
+		profile string
+		want    string
+	}{
+		{
+			name:    "a POSIX shell quotes a profile with a space",
+			goos:    "linux",
+			profile: "my dev",
+			want:    wantLogsHint(" -p 'my dev'"),
+		},
+		{
+			name:    "cmd.exe and PowerShell quote it in double quotes",
+			goos:    "windows",
+			profile: "my dev",
+			want:    wantLogsHint(` -p "my dev"`),
+		},
+		{
+			name:    "a control character is left out of the profile",
+			goos:    "linux",
+			profile: "dev\x1b[31m",
+			want:    wantLogsHint(" -p dev"),
+		},
+		{
+			name:    "no profile",
+			goos:    "linux",
+			profile: "",
+			want:    wantLogsHint(""),
+		},
+		{
+			// PowerShell expands $ inside double quotes, so no quoting keeps it literal.
+			name:    "a profile cmd.exe and PowerShell can't quote gets no hint",
+			goos:    "windows",
+			profile: "dev$1",
+			want:    "",
+		},
+	} {
+		assert.Equal(t, tt.want, servedModelLogsHint(tt.goos, tt.profile, "qwen-chat", "qwen-3"), tt.name)
+	}
+}
+
+func TestUpdateFailureWithoutLogsCommandsWhenTheProfileCannotBeQuoted(t *testing.T) {
+	pending := observe(testEntity("3"))
+	pending.State = &serving.ServedModelState{Deployment: serving.ServedModelStateDeploymentDeploymentFailed, DeploymentStateMessage: "Model server crashed."}
+	endpoint := &servingEndpoint{Name: "qwen-chat", PendingConfig: &endpointConfig{ServedEntities: []observedEntity{pending}}}
+
+	err := updateFailure(endpoint, testEntity("3"), serving.EndpointStateConfigUpdateUpdateFailed, "windows", "dev$1")
+	assert.EqualError(t, err, "the endpoint's update ended in UPDATE_FAILED: Model server crashed.\n\nCheck its events and logs in the Serving UI")
 }
 
 func TestServeOnEndpointReportsAnEndpointThatIsNotReady(t *testing.T) {

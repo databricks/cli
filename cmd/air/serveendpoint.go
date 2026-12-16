@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -407,7 +408,7 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 			if own == nil {
 				return endpoint, nil
 			}
-			return nil, retries.Halt(updateFailure(endpoint, *own, state, e.w.Config.Profile))
+			return nil, retries.Halt(updateFailure(endpoint, *own, state, runtime.GOOS, e.w.Config.Profile))
 		default:
 			return nil, retries.Continues(string(state))
 		}
@@ -421,61 +422,74 @@ func waitNotUpdating(ctx context.Context, e *endpointAPI, name string, progress 
 // the pending config, with the reason in that entity's state; a reason there for
 // anything but entity is another update's. The deployment ends failed or aborted,
 // such as when no capacity came or the server didn't start in time; both say why.
-// A failed deployment also gets the logs commands, with profile, unless the served
-// name is in the current config; see servedModelLogsHint.
-func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, profile string) error {
-	ended := fmt.Errorf("the endpoint's update ended in %s; check its events and logs in the Serving UI", state)
+// A failed deployment also gets the logs commands, quoted for goos's shell and with
+// profile, unless the served name is in the current config; see servedModelLogsHint.
+func updateFailure(endpoint *servingEndpoint, entity servedEntity, state serving.EndpointStateConfigUpdate, goos, profile string) error {
 	if state != serving.EndpointStateConfigUpdateUpdateFailed {
-		return ended
+		return fmt.Errorf("the endpoint's update ended in %s\n\n%s", state, servingUIPointer)
 	}
-	var logs string
+	var reason, hint string
+	var failed bool
 	for _, served := range pendingEntities(endpoint) {
 		stopped := served.State != nil && (served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed ||
 			served.State.Deployment == serving.ServedModelStateDeploymentDeploymentAborted)
 		if !stopped || !strings.EqualFold(served.EntityName, entity.EntityName) || served.EntityVersion != entity.EntityVersion {
 			continue
 		}
-		failed := served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
-		// The logs commands read the current config when the served name is in it, so
-		// they would show that version, not this failed one. The Serving UI pointer stays
-		// for that case.
-		running := slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
 		// The reason is the server's text, shown on one line.
-		if reason := stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " ")); reason != "" {
-			ended = fmt.Errorf("the endpoint's update ended in %s: %s", state, reason)
-			if failed && running {
-				ended = fmt.Errorf("%w\n\nCheck its events and logs in the Serving UI", ended)
-			}
-		}
-		// An aborted deployment names no logs: the state doesn't say that it started a
-		// server, and its reason is already in the message.
+		reason = stripControl(strings.Join(strings.Fields(served.State.DeploymentStateMessage), " "))
+		failed = served.State.Deployment == serving.ServedModelStateDeploymentDeploymentFailed
+		// The logs commands read the current config when the served name is in it, so
+		// they would show that version, not this failed one. An aborted deployment names
+		// no logs: the state doesn't say that it started a server, and its reason is
+		// already in the message.
+		running := slices.ContainsFunc(currentEntities(endpoint), func(o observedEntity) bool { return o.Name == served.Name })
+		hint = ""
 		if failed && !running {
-			logs = servedModelLogsHint(profile, stripControl(endpoint.Name), stripControl(served.Name))
+			hint = servedModelLogsHint(goos, profile, stripControl(endpoint.Name), stripControl(served.Name))
 		}
 	}
-	if logs != "" {
-		return withCode(codeEndpointUpdateFailed, false, fmt.Errorf("%w\n\n%s", ended, logs))
+	message := fmt.Sprintf("the endpoint's update ended in %s", state)
+	if reason != "" {
+		message += ": " + reason
 	}
-	return withCode(codeEndpointUpdateFailed, false, ended)
+	switch {
+	case hint != "":
+		message += "\n\n" + hint
+	case failed || reason == "":
+		message += "\n\n" + servingUIPointer
+	}
+	return withCode(codeEndpointUpdateFailed, false, errors.New(message))
 }
+
+// servingUIPointer says where to look when the error names no logs command.
+const servingUIPointer = "Check its events and logs in the Serving UI"
 
 // servedModelLogsHint names the two commands that read the logs of served on endpoint,
-// with the profile air serve ran with, so they reach the same workspace. The service
-// logs hold why the model server didn't start and the build logs why the image didn't
-// build. The state doesn't tell those apart, so both are named.
-func servedModelLogsHint(profile, endpoint, served string) string {
-	return "To read the service logs, run:\n  " + servingEndpointsCommand(profile, "logs", endpoint, served) +
-		"\nTo read the build logs, run:\n  " + servingEndpointsCommand(profile, "build-logs", endpoint, served)
-}
-
-// servingEndpointsCommand is the `databricks serving-endpoints` command line that runs
-// subcommand for served on endpoint, with profile when one is set.
-func servingEndpointsCommand(profile, subcommand, endpoint, served string) string {
-	args := []string{"databricks", "serving-endpoints", subcommand, shellquote.BashArg(endpoint), shellquote.BashArg(served)}
-	if profile != "" {
-		args = append(args, "-p", shellquote.BashArg(profile))
+// quoted for goos's shell and with profile, so they reach the same workspace. The
+// service logs hold why the model server didn't start and the build logs why the image
+// didn't build; the state doesn't tell those apart, so both are named. It is empty when
+// a value can't be quoted for that shell: a command without the profile would reach
+// another workspace.
+func servedModelLogsHint(goos, profile, endpoint, served string) string {
+	var args []string
+	for _, value := range []string{endpoint, served} {
+		quoted, ok := shellquote.Arg(goos, value)
+		if !ok {
+			return ""
+		}
+		args = append(args, quoted)
 	}
-	return strings.Join(args, " ")
+	if profile != "" {
+		quoted, ok := shellquote.Arg(goos, stripControl(profile))
+		if !ok {
+			return ""
+		}
+		args = append(args, "-p", quoted)
+	}
+	logs := strings.Join(append([]string{"databricks", "serving-endpoints", "logs"}, args...), " ")
+	build := strings.Join(append([]string{"databricks", "serving-endpoints", "build-logs"}, args...), " ")
+	return "To read the service logs, run:\n  " + logs + "\nTo read the build logs, run:\n  " + build
 }
 
 // waitServes waits until the endpoint's update finishes, then checks that it
