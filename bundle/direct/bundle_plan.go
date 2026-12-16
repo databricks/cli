@@ -410,10 +410,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			// Found at a new ID: the state has to follow it there (see PlanEntry.ChangesID).
 			action = deployplan.GetHigherAction(action, deployplan.Update)
 		}
-		entry.Action = action
-		// Only a Skip turns into a state-only update below, and a Skip changes no ID, so this holds.
-		changesID := entry.ChangesID()
-		if changesID && adapter.HasIDFromState() && entry.Changes.HasOnlySingleReason(deployplan.ReasonParentRenamed) {
+		// Below, only a Skip turns into a state-only update, and a Skip changes no ID.
+		entry.ChangesID = action == deployplan.Update && (entry.ID != "" || entry.Changes.HasIDChange())
+		if entry.ChangesID && adapter.HasIDFromState() && entry.Changes.HasOnlySingleReason(deployplan.ReasonParentRenamed) {
 			// The backend already moved the resource with its renamed parent, or the plan found it
 			// at its new ID: applying only records the state under the ID IDFromState gives it.
 			entry.StateOnly = true
@@ -445,7 +444,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 
 		// Validate that resources without DoUpdate don't have update actions. A state-only update
 		// never calls it.
-		if action == deployplan.Update && !entry.StateOnly && !changesID && !adapter.HasDoUpdate() {
+		if action == deployplan.Update && !entry.StateOnly && !entry.ChangesID && !adapter.HasDoUpdate() {
 			logdiag.LogError(ctx, fmt.Errorf("%s: resource does not support update action but plan produced update", errorPrefix))
 			return false
 		}
@@ -571,14 +570,20 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		} else if reason, ok := shouldSkip(generatedCfg, path, ch); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
-		} else if classifyIDField(cfg, path, ch) {
-			if ch.Action == deployplan.Recreate && followsParentRename(adapter, path, parentRenames[pathString], ch) {
+		} else if action, reason, ok := classifyIDField(cfg, path, ch); ok {
+			ch.Action = action
+			ch.Reason = reason
+			// classifyIDField returns Update only for a rename of an updatable_id_fields field.
+			ch.ChangesID = action == deployplan.Update
+			if action == deployplan.Recreate && followsParentRename(adapter, path, parentRenames[pathString], ch) {
 				ch.Action = deployplan.Update
 				ch.ChangesID = true
 				ch.Reason = deployplan.ReasonParentRenamed
 			}
-		} else if classifyIDField(generatedCfg, path, ch) {
-			// classifyIDField has set the action and the reason.
+		} else if action, reason, ok := classifyIDField(generatedCfg, path, ch); ok {
+			ch.Action = action
+			ch.Reason = reason
+			ch.ChangesID = action == deployplan.Update
 		} else if reason, ok := shouldSkipBackendDefault(cfg, path, ch); ok {
 			ch.Action = deployplan.Skip
 			ch.Reason = reason
@@ -728,31 +733,24 @@ func shouldSkip(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNo
 //     resource-gone. Skip.
 //   - Local change: provided_id_fields recreate (delete + create); updatable_id_fields
 //     rename with an update that changes the ID (DoUpdateWithID).
-//
-// It sets ch's action and reason when it returns true.
-func classifyIDField(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc) bool {
+func classifyIDField(cfg *dresources.ResourceLifecycleConfig, path *structpath.PathNode, ch *deployplan.ChangeDesc) (deployplan.ActionType, string, bool) {
 	if cfg == nil {
-		return false
+		return deployplan.Undefined, "", false
 	}
 	localChange := !structdiff.IsEqual(ch.Old, ch.New)
 	if reason, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
-		ch.Action = deployplan.Skip
 		if localChange {
-			ch.Action = deployplan.Recreate
+			return deployplan.Recreate, reason, true
 		}
-		ch.Reason = reason
-		return true
+		return deployplan.Skip, reason, true
 	}
 	if reason, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
-		ch.Action = deployplan.Skip
 		if localChange {
-			ch.Action = deployplan.Update
-			ch.ChangesID = true
+			return deployplan.Update, reason, true
 		}
-		ch.Reason = reason
-		return true
+		return deployplan.Skip, reason, true
 	}
-	return false
+	return deployplan.Undefined, "", false
 }
 
 // parentRenames returns the fields of resourceKey whose whole value is a reference to a
@@ -793,11 +791,11 @@ func (b *DeploymentBundle) renameChange(resourceKey, field string) (*deployplan.
 	defer b.Plan.ReadUnlockEntry(resourceKey)
 
 	// A missing entry is reported by resolveReferences.
-	if entry == nil || !entry.ChangesID() {
+	if entry == nil || !entry.ChangesID {
 		return nil, nil
 	}
 	change := entry.Changes[field]
-	if change == nil || !change.ChangesID {
+	if change == nil || change.Action != deployplan.Update || !change.ChangesID {
 		return nil, nil
 	}
 	return change, nil
@@ -1010,7 +1008,7 @@ func RecordMissingInternalIDs(plan *deployplan.Plan, data *dstate.Database) erro
 	}
 	b := DeploymentBundle{Adapters: adapters}
 	for resourceKey, entry := range plan.Plan {
-		if entry.Action != deployplan.Update || !entry.StateOnly || entry.ChangesID() {
+		if entry.Action != deployplan.Update || !entry.StateOnly || entry.ChangesID {
 			continue
 		}
 		if _, ok := data.State[resourceKey]; !ok {
@@ -1479,7 +1477,7 @@ func (b *DeploymentBundle) LookupReferencePreDeploy(ctx context.Context, path *s
 	// A state-only update changes nothing remotely either (unlike a state-only
 	// update that changes the ID, whose remote state predates its parent's rename).
 	canReadRemoteCache := targetAction == deployplan.Skip ||
-		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID()) ||
+		(targetAction == deployplan.Update && targetEntry.StateOnly && !targetEntry.ChangesID) ||
 		(targetEntry.KeepsID() && (adapter.FieldTriggersRecreate(fieldPath) || adapter.FieldIsStableOutput(fieldPath)))
 
 	if configValidErr != nil && remoteValidErr == nil {

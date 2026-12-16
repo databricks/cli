@@ -56,9 +56,9 @@ func (d *DeploymentUnit) Deploy(ctx context.Context, db *dstate.DeploymentState,
 		return d.Recreate(ctx, db, oldID, newState)
 	case deployplan.Update:
 		switch {
-		case planEntry.ChangesID() && planEntry.StateOnly:
+		case planEntry.ChangesID && planEntry.StateOnly:
 			return d.Rekey(ctx, db, oldID, newState, planEntry)
-		case planEntry.ChangesID():
+		case planEntry.ChangesID:
 			return d.UpdateWithID(ctx, db, oldID, newState, planEntry)
 		case planEntry.StateOnly:
 			return d.RecordState(ctx, db, oldID, newState, planEntry)

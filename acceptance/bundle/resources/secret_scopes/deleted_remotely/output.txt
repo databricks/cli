@@ -59,6 +59,7 @@ test-scope
         }
       ],
       "action": "update",
+      "changes_id": true,
       "new_state": {
         "value": {
           "scope_name": "",

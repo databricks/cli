@@ -348,7 +348,7 @@ func TestRemoteAlreadySetGuards(t *testing.T) {
 }
 
 // TestFollowsParentRename pins when an ID field that references a renamed parent is
-// re-keyed (update_id) instead of recreated: only a provided_id_field that is also one of the
+// re-keyed (an update that changes the ID) instead of recreated: only a provided_id_field that is also one of the
 // resource's parent_id_fields, of a resource with DoUpdateWithID, and only if it was under that
 // parent before the rename.
 func TestFollowsParentRename(t *testing.T) {
@@ -1033,8 +1033,9 @@ func TestAddParentMoves(t *testing.T) {
 			schemaEntry := &deployplan.PlanEntry{Action: deployplan.Skip}
 			if tt.schemaRenamed {
 				schemaEntry = &deployplan.PlanEntry{
-					Action:  deployplan.Update,
-					Changes: deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"}},
+					Action:    deployplan.Update,
+					ChangesID: true,
+					Changes:   deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Old: "s1", New: "s1-renamed"}},
 				}
 			}
 			plan := deployplan.NewPlanDirect()

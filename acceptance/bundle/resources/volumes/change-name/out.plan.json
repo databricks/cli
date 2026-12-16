@@ -6,6 +6,7 @@
   "plan": {
     "resources.volumes.volume1": {
       "action": "update",
+      "changes_id": true,
       "new_state": {
         "value": {
           "catalog_name": "main",

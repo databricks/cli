@@ -73,6 +73,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   },
   "resources.schemas.schema1": {
     "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "catalog_name": "main",

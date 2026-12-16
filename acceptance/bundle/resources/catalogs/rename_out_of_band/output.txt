@@ -51,6 +51,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
       }
     ],
     "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -97,6 +98,7 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
       }
     ],
     "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {

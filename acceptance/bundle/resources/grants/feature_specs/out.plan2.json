@@ -67,6 +67,7 @@
         }
       ],
       "action": "update",
+      "changes_id": true,
       "new_state": {
         "value": {
           "securable_type": "function",

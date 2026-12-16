@@ -92,6 +92,7 @@ Exit code: [KILLED]
       }
     ],
     "action": "update",
+    "changes_id": true,
     "new_state": {
       "value": {
         "catalog_name": "main",

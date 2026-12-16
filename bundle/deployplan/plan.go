@@ -217,6 +217,10 @@ type PlanEntry struct {
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
+	// ChangesID is set on an Update that gives the resource a new ID: one of its changes does (see
+	// ChangeDesc.ChangesID), or the plan found it at another ID than the one in state (ID). Applying
+	// it calls DoUpdateWithID, or only re-keys the state if StateOnly is also set.
+	ChangesID bool `json:"changes_id,omitempty"`
 	// Gone is set on Delete entries when the resource no longer exists remotely: planning
 	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
 	// an older CLI whose create step failed after the delete). Applying such an entry only
@@ -282,23 +286,6 @@ func (e *PlanEntry) IsStateOnly() bool {
 	return e.Gone || e.StateOnly
 }
 
-// ChangesID reports whether applying this update gives the resource a new ID: one of its changes
-// does (see ChangeDesc.ChangesID), or the plan found it at another ID than the one in state.
-func (e *PlanEntry) ChangesID() bool {
-	if e.Action != Update {
-		return false
-	}
-	if e.ID != "" {
-		return true
-	}
-	for _, change := range e.Changes {
-		if change.ChangesID {
-			return true
-		}
-	}
-	return false
-}
-
 // KeepsID reports whether the resource has the same ID after this entry is applied, so a
 // reference to its ID can be resolved before deploy.
 func (e *PlanEntry) KeepsID() bool {
@@ -306,7 +293,7 @@ func (e *PlanEntry) KeepsID() bool {
 	case Create, Recreate, Delete:
 		return false
 	default:
-		return !e.ChangesID()
+		return !e.ChangesID
 	}
 }
 
@@ -406,6 +393,16 @@ func (c *Changes) HasChangeExcept(prefixes ...string) bool {
 	return false
 }
 
+// HasIDChange reports whether an update in c gives the resource a new ID (see ChangeDesc.ChangesID).
+func (c Changes) HasIDChange() bool {
+	for _, change := range c {
+		if change.Action == Update && change.ChangesID {
+			return true
+		}
+	}
+	return false
+}
+
 // HasOnlySingleReason reports whether every actionable change has the given reason. It also holds
 // when no change is actionable.
 func (c *Changes) HasOnlySingleReason(reason string) bool {
@@ -425,7 +422,7 @@ func (p *Plan) GetActions() []Action {
 			ActionType:  entry.Action,
 			Gone:        entry.Gone,
 			StateOnly:   entry.StateOnly,
-			ChangesID:   entry.ChangesID(),
+			ChangesID:   entry.ChangesID,
 		})
 	}
 

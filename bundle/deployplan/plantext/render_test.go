@@ -719,13 +719,15 @@ func TestPlanLines(t *testing.T) {
 			name: "rename: the renamed resource and one that follows it with its own change; one that only follows it needs -v",
 			plan: map[string]*deployplan.PlanEntry{
 				"resources.catalogs.sales": {
-					Action: deployplan.Update,
+					Action:    deployplan.Update,
+					ChangesID: true,
 					Changes: deployplan.Changes{
 						"name": {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "sales_dev", New: "sales"},
 					},
 				},
 				"resources.schemas.orders": {
-					Action: deployplan.Update,
+					Action:    deployplan.Update,
+					ChangesID: true,
 					Changes: deployplan.Changes{
 						"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "sales_dev", New: "sales"},
 						"name":         {Action: deployplan.Update, ChangesID: true, Reason: "id_changes", Old: "orders", New: "orders_v2"},
@@ -734,6 +736,7 @@ func TestPlanLines(t *testing.T) {
 				},
 				"resources.volumes.landing": {
 					Action:    deployplan.Update,
+					ChangesID: true,
 					StateOnly: true,
 					Changes: deployplan.Changes{
 						"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "sales_dev", New: "sales"},
@@ -821,8 +824,9 @@ func TestPlanLines(t *testing.T) {
 			name: "a reference from new_state replaces the placeholder",
 			plan: map[string]*deployplan.PlanEntry{
 				"resources.feature_specs.f.grants": {
-					Action:   deployplan.Update,
-					NewState: &structvar.StructVarJSON{Refs: map[string]string{"full_name": "${resources.feature_specs.f.id}"}},
+					Action:    deployplan.Update,
+					ChangesID: true,
+					NewState:  &structvar.StructVarJSON{Refs: map[string]string{"full_name": "${resources.feature_specs.f.id}"}},
 					Changes: deployplan.Changes{
 						"full_name": {Action: deployplan.Update, ChangesID: true, Old: "main.s.f", New: ""},
 					},
@@ -896,7 +900,8 @@ func examplePlan() *deployplan.Plan {
 			},
 		},
 		"resources.volumes.landing": {
-			Action: deployplan.Update,
+			Action:    deployplan.Update,
+			ChangesID: true,
 			Changes: deployplan.Changes{
 				"name": {Action: deployplan.Update, ChangesID: true, Old: "raw", New: "landing"},
 			},
@@ -1003,6 +1008,7 @@ func TestRenderResources(t *testing.T) {
 	plan := examplePlan()
 	plan.Plan["resources.schemas.rekeyed"] = &deployplan.PlanEntry{
 		Action:    deployplan.Update,
+		ChangesID: true,
 		StateOnly: true,
 		Changes: deployplan.Changes{
 			"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "a", New: "b"},
@@ -1051,13 +1057,15 @@ func TestPlanLinesSkippedFields(t *testing.T) {
 			},
 		},
 		"resources.volumes.v": {
-			Action: deployplan.Update,
+			Action:    deployplan.Update,
+			ChangesID: true,
 			Changes: deployplan.Changes{
 				"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},
 			},
 		},
 		"resources.volumes.w": {
 			Action:    deployplan.Update,
+			ChangesID: true,
 			StateOnly: true,
 			Changes: deployplan.Changes{
 				"catalog_name": {Action: deployplan.Update, ChangesID: true, Reason: deployplan.ReasonParentRenamed, Old: "dev", New: "prod"},

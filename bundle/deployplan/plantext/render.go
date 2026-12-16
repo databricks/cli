@@ -212,7 +212,7 @@ func entryFieldLines(entry *deployplan.PlanEntry, verbose bool) ([]line, error) 
 }
 
 func isRekey(entry *deployplan.PlanEntry) bool {
-	return entry.StateOnly && entry.ChangesID()
+	return entry.StateOnly && entry.ChangesID
 }
 
 // showsFields reports whether the fields of a resource are listed. For a create
@@ -323,7 +323,7 @@ func fieldLines(indent, name string, change *deployplan.ChangeDesc, opts fieldOp
 		// The backend moves the resource with its parent: this field changes
 		// without a request of its own.
 		notes = append(notes, line{{"parent renamed", styleDim}})
-	case change.ChangesID:
+	case change.Action == deployplan.Update && change.ChangesID:
 		label = "changes ID"
 	}
 

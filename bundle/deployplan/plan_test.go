@@ -196,7 +196,7 @@ func TestCountApplied(t *testing.T) {
 		},
 		{
 			name:    "re-key applied is unchanged",
-			entry:   deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", StateOnly: true, Attempted: true},
+			entry:   deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true, StateOnly: true, Attempted: true},
 			applied: true,
 			want:    deployplan.AppliedCounts{ActionCounts: deployplan.ActionCounts{Unchanged: 1}},
 		},
@@ -383,6 +383,7 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 		},
 		"resources.jobs.rekeyed": {
 			Action:    deployplan.Update,
+			ChangesID: true,
 			StateOnly: true,
 			Attempted: true,
 		},
@@ -436,43 +437,33 @@ func TestCountAppliedTopLevelDeletes(t *testing.T) {
 	}
 }
 
-func TestPlanEntryChangesIDAndKeepsID(t *testing.T) {
-	idChange := deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true, Old: "a", New: "b"}}
-	plainChange := deployplan.Changes{"comment": {Action: deployplan.Update, Old: "a", New: "b"}}
+func TestPlanEntryKeepsID(t *testing.T) {
 	tests := []struct {
-		name      string
-		entry     deployplan.PlanEntry
-		changesID bool
-		keepsID   bool
+		name  string
+		entry deployplan.PlanEntry
+		want  bool
 	}{
 		{
-			name:    "skip",
-			entry:   deployplan.PlanEntry{Action: deployplan.Skip},
-			keepsID: true,
+			name:  "skip",
+			entry: deployplan.PlanEntry{Action: deployplan.Skip},
+			want:  true,
 		},
 		{
-			name:    "update",
-			entry:   deployplan.PlanEntry{Action: deployplan.Update, Changes: plainChange},
-			keepsID: true,
+			name:  "update",
+			entry: deployplan.PlanEntry{Action: deployplan.Update},
+			want:  true,
 		},
 		{
-			name:      "update of an ID field",
-			entry:     deployplan.PlanEntry{Action: deployplan.Update, Changes: idChange},
-			changesID: true,
-		},
-		{
-			name:      "update of a resource found at another ID",
-			entry:     deployplan.PlanEntry{Action: deployplan.Update, ID: "new-id", Changes: plainChange},
-			changesID: true,
-		},
-		{
-			// addParentMoves sets ID on a recreate; the recreate gives a new ID anyway.
-			name:  "recreate at another ID",
-			entry: deployplan.PlanEntry{Action: deployplan.Recreate, ID: "new-id", Changes: idChange},
+			name:  "update that changes the ID",
+			entry: deployplan.PlanEntry{Action: deployplan.Update, ChangesID: true},
 		},
 		{
 			name:  "create",
 			entry: deployplan.PlanEntry{Action: deployplan.Create},
+		},
+		{
+			name:  "recreate",
+			entry: deployplan.PlanEntry{Action: deployplan.Recreate},
 		},
 		{
 			name:  "delete",
@@ -481,8 +472,38 @@ func TestPlanEntryChangesIDAndKeepsID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.changesID, tt.entry.ChangesID())
-			assert.Equal(t, tt.keepsID, tt.entry.KeepsID())
+			assert.Equal(t, tt.want, tt.entry.KeepsID())
+		})
+	}
+}
+
+func TestChangesHasIDChange(t *testing.T) {
+	tests := []struct {
+		name    string
+		changes deployplan.Changes
+		want    bool
+	}{
+		{
+			name:    "update of an ID field",
+			changes: deployplan.Changes{"name": {Action: deployplan.Update, ChangesID: true}},
+			want:    true,
+		},
+		{
+			name:    "update of another field",
+			changes: deployplan.Changes{"comment": {Action: deployplan.Update}},
+		},
+		{
+			// A flag left on a change that is no longer an update moves no ID.
+			name:    "skipped change with the flag",
+			changes: deployplan.Changes{"name": {Action: deployplan.Skip, ChangesID: true}},
+		},
+		{
+			name: "no changes",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.changes.HasIDChange())
 		})
 	}
 }

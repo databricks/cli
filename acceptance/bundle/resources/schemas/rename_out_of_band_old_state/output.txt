@@ -120,6 +120,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
   "resources.schemas.schema1": {
     "id": "main.test-schema-renamed-[UNIQUE_NAME]",
     "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
@@ -164,6 +165,7 @@ Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
       }
     ],
     "action": "update",
+    "changes_id": true,
     "state_only": true,
     "new_state": {
       "value": {
