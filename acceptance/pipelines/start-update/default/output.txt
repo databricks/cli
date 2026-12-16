@@ -27,3 +27,11 @@ Error: --timeout requires --wait
 
 >>> musterr [CLI] pipelines start-update [UUID][0] --wait --timeout=-1s
 Error: --timeout must not be negative
+
+=== The flags are checked before authentication
+
+>>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] pipelines start-update [UUID][0] --timeout 5m
+Error: --timeout requires --wait
+
+>>> musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN [CLI] pipelines start-update [UUID][0] --wait --no-wait
+Error: if any flags in the group [wait no-wait] are set none of the others can be; [no-wait wait] were all set
