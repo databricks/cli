@@ -1,0 +1,16 @@
+
+>>> [CLI] warehouses get-default-warehouse-override default-warehouse-overrides/user-1
+{
+  "default_warehouse_override_id": "user-1",
+  "name": "default-warehouse-overrides/user-1",
+  "type": "CUSTOM",
+  "warehouse_id": "w1"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //default-warehouse-overrides
+{
+  "method": "GET",
+  "path": "/api/warehouses/v1/default-warehouse-overrides/user-1"
+}

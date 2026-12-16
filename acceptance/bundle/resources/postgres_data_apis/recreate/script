@@ -13,7 +13,7 @@ trace retry $CLI postgres get-data-api "${branch_name}/databases/first-database/
 
 title "Moving the Data API to another database recreates it"
 trace update_file.py databricks.yml 'postgres_databases.first.name' 'postgres_databases.second.name'
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 print_postgres_requests recreate

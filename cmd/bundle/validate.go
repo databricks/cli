@@ -38,6 +38,15 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle) error {
 	return nil
 }
 
+// checkIncludeReferences rejects --include-references for an output format
+// that has no place to show them.
+func checkIncludeReferences(cmd *cobra.Command, includeReferences bool) error {
+	if includeReferences && root.OutputType(cmd) != flags.OutputJSON {
+		return errors.New("--include-references requires --output json")
+	}
+	return nil
+}
+
 func newValidateCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "validate",
@@ -56,15 +65,23 @@ Please run this command before deploying to ensure configuration quality.`,
 	}
 
 	var includeLocations bool
+	var includeReferences bool
 	var strict bool
 	cmd.Flags().BoolVar(&includeLocations, "include-locations", false, "Include location information in the output")
 	cmd.Flags().MarkHidden("include-locations")
+	cmd.Flags().BoolVar(&includeReferences, "include-references", false, "Include information about ${...} references in the JSON output")
+	cmd.Flags().MarkHidden("include-references")
 	cmd.Flags().BoolVar(&strict, "strict", false, "Treat warnings as errors")
 
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if err := checkIncludeReferences(cmd, includeReferences); err != nil {
+			return err
+		}
+
 		b, err := utils.ProcessBundle(cmd, utils.ProcessOptions{
-			Validate:         true,
-			IncludeLocations: includeLocations,
+			Validate:          true,
+			IncludeLocations:  includeLocations,
+			IncludeReferences: includeReferences,
 		})
 		ctx := cmd.Context()
 
