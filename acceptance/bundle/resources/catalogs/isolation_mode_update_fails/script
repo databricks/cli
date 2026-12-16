@@ -16,5 +16,5 @@ trace $CLI bundle plan
 title "The next deploy sets isolation_mode"
 trace $CLI bundle deploy
 trace print_requests.py //unity-catalog/catalogs
-trace $CLI catalogs get mycatalog | jq '{name, isolation_mode}'
+trace $CLI catalogs get mycatalog | catalog_fields
 trace $CLI bundle plan
