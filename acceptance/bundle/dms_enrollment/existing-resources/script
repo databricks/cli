@@ -4,11 +4,11 @@ DATABRICKS_BUNDLE_DEPLOYMENT_HISTORY=false trace $CLI bundle deploy
 title "The workspace is enrolled: the first recording deploy has no deployment_id at plan time, so nothing changes"
 trace $CLI bundle deploy
 
-add_repl.py "$($CLI bundle plan -o json | gron.py | grep 'jobs.foo.changes.deployment.deployment_id.new' | cut -d'"' -f2)" DMS_DEPLOYMENT_ID
-
 title "Attaching the deployment_id to resources whose remote has none is not a change"
-trace $CLI bundle plan
-$CLI bundle plan -o json | gron.py | grep -E '(foo|bar)\.(action|changes\.deployment\.deployment_id\.(action|reason))'
+$CLI bundle plan -o json > plan.json
+add_repl.py "$(jq -r '.plan["resources.jobs.foo"].changes["deployment.deployment_id"].new' plan.json)" DMS_DEPLOYMENT_ID
+jq '.plan | map_values({action, deployment_id: .changes["deployment.deployment_id"]})' plan.json
+rm plan.json
 
 rm -f "$OUT_REQUESTS"
 
