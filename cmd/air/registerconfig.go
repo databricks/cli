@@ -101,7 +101,7 @@ func (c *registerConfig) validate() error {
 	if err := validateModelSource("model_source", c.ModelSource); err != nil {
 		return err
 	}
-	if err := validateUCModelName(c.UCModel, "uc_model"); err != nil {
+	if err := validateUCModelName(c.UCModel, "uc_model", ""); err != nil {
 		return err
 	}
 	if c.Engine == nil {

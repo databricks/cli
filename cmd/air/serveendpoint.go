@@ -314,8 +314,8 @@ func serveOnEndpoint(ctx context.Context, w *databricks.WorkspaceClient, name st
 		return false, err
 	}
 	if endpoint == nil {
-		// The server refuses a reserved name only when it creates the endpoint, so the
-		// check is made here, before the create is sent.
+		// The server checks an endpoint name's create rules only when it creates the
+		// endpoint, so they are checked here, after the lookup and before the create.
 		if err := validateNewEndpointName(name); err != nil {
 			return false, withCode(codeInvalidArgs, false, err)
 		}

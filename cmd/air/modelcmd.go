@@ -243,14 +243,15 @@ func renderModelError(cmd *cobra.Command, err error) error {
 	return renderError(cmd.Context(), cmd, code, kind, retryable, err)
 }
 
-// registeredModelRe matches <catalog>.<schema>.<model>: three parts, none with a
-// whitespace or control character, '.', '/' or backtick.
+// registeredModelRe matches <catalog>.<schema>.<model>: three parts, none with
+// whitespace, an ASCII control character, '.', '/' or backtick.
 var registeredModelRe = sync.OnceValue(func() *regexp.Regexp {
 	const part = "[^\\s\\x00-\\x1f\\x7f./`]+"
 	return regexp.MustCompile("^" + part + "\\." + part + "\\." + part + "$")
 })
 
-// maxUCNameLength is the most characters each part of a Unity Catalog name may have.
+// maxUCNameLength is the most UTF-16 code units each part of a Unity Catalog name may
+// have, as serverLength counts them.
 const maxUCNameLength = 255
 
 // modelVersionRe matches a Unity Catalog model version number.
@@ -263,73 +264,106 @@ const (
 	taskAudioTranslations   = "llm/v1/audio/translations"
 )
 
-// endpointNameCharsRe matches the characters a serving endpoint name may hold. The
-// name is part of the API's URL paths, so nothing else may reach a request.
+// endpointNameCharsRe matches the characters a serving endpoint name may hold. The name
+// is part of the URL paths of the requests that look up and update an endpoint, so a
+// name with any other character is refused before a request is sent.
 var endpointNameCharsRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]+$`) })
 
 // maxEndpointNameLength is the most characters a serving endpoint name may have. Its
 // characters are ASCII, so bytes and characters count the same.
 const maxEndpointNameLength = 63
 
-// validateEndpointName checks a serving endpoint name from field, the YAML field or a
-// flag. The server refuses a name that doesn't start and end with a letter or digit,
-// or that is longer than maxEndpointNameLength, when an endpoint is created, and a name
-// that can't be an endpoint at all is refused here before anything is sent.
-func validateEndpointName(field, name string) error {
-	if name == "" || !endpointNameCharsRe().MatchString(name) {
-		return fmt.Errorf("%s must be a serving endpoint name of letters, digits, '-' and '_', got %q", field, name)
+// externalModelQueryRouter is the server's own router endpoint. The server refuses it by
+// a feature flag, not by its name, so the name rules leave it to the server.
+const externalModelQueryRouter = "databricks-query-router"
+
+// endpointNameProblems lists each rule the server applies when it creates an endpoint
+// that name breaks, in the order the server states them. The server checks these on
+// create only, so an update of an existing endpoint isn't refused for them. name is
+// never empty: the config requires it.
+func endpointNameProblems(name string) []string {
+	var problems []string
+	if !endpointNameCharsRe().MatchString(name) {
+		problems = append(problems, "it has a character other than a letter, digit, '-' or '_'")
 	}
 	if !isLetterOrDigit(name[0]) {
-		return fmt.Errorf("%s must start with a letter or digit, got %q", field, name)
+		problems = append(problems, "it doesn't start with a letter or digit")
 	}
 	if !isLetterOrDigit(name[len(name)-1]) {
-		return fmt.Errorf("%s must end with a letter or digit, got %q", field, name)
+		problems = append(problems, "it doesn't end with a letter or digit")
 	}
 	if len(name) > maxEndpointNameLength {
-		return fmt.Errorf("%s is too long: a serving endpoint name has at most %d characters, got %d", field, maxEndpointNameLength, len(name))
+		problems = append(problems, fmt.Sprintf("it's longer than %d characters", maxEndpointNameLength))
 	}
-	return nil
-}
-
-// validateNewEndpointName refuses a name the server reserves for its own endpoints, in
-// any capitalization: "new", and names that start with "databricks-". The server
-// checks these only when it creates an endpoint, so air serve checks them only where
-// it creates one, and an endpoint that exists under such a name can still be updated.
-// The router endpoint is exempt from the prefix: the server refuses it by a feature
-// flag, which is left to the server.
-func validateNewEndpointName(name string) error {
 	if strings.EqualFold(name, "new") {
-		return fmt.Errorf("can't create an endpoint named %q: it's a reserved name, so choose another name with --endpoint-name or endpoint_name", name)
+		problems = append(problems, `"new" is a reserved name`)
 	}
 	if strings.HasPrefix(strings.ToLower(name), "databricks-") && name != externalModelQueryRouter {
-		return fmt.Errorf("can't create an endpoint named %q: names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization, so choose another name with --endpoint-name or endpoint_name", name)
+		problems = append(problems, "names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization")
 	}
-	return nil
+	return problems
 }
 
-// externalModelQueryRouter is the server's own router endpoint, named by the server.
-const externalModelQueryRouter = "databricks-query-router"
+// validateNewEndpointName refuses a name that the server refuses when it creates an
+// endpoint. It is called where air serve creates one, after the endpoint lookup.
+func validateNewEndpointName(name string) error {
+	problems := endpointNameProblems(name)
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("can't create an endpoint named %q: %s; choose another name with --endpoint-name or endpoint_name", name, strings.Join(problems, "; "))
+}
+
+// validateEndpointNamePath refuses a name with a character its URL path can't carry. It
+// is checked before any request uses the name, since a lookup or an update of an
+// endpoint sends the name in its path.
+func validateEndpointNamePath(name string) error {
+	if endpointNameCharsRe().MatchString(name) {
+		return nil
+	}
+	return fmt.Errorf("the endpoint name %q has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name", name)
+}
+
+// endpointNameWarnings are the sentences a dry run gives for the create rules a name
+// breaks. The server refuses such a name only when it creates an endpoint, so the name
+// works only for an endpoint that already exists.
+func endpointNameWarnings(name string) []string {
+	problems := endpointNameProblems(name)
+	if len(problems) == 0 {
+		return nil
+	}
+	warnings := make([]string, 0, len(problems)+1)
+	for _, problem := range problems {
+		warnings = append(warnings, fmt.Sprintf("Serving refuses endpoint name %q when it creates an endpoint: %s.", name, problem))
+	}
+	return append(warnings, fmt.Sprintf("Endpoint name %q works only if an endpoint with that name already exists.", name))
+}
 
 // isLetterOrDigit reports whether the ASCII byte c is a letter or a digit.
 func isLetterOrDigit(c byte) bool {
 	return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-// validateUCModelName checks a Unity Catalog model name from source, the YAML field
-// or a flag. Unity Catalog also reserves '@' and ':' in a model's own name, and
-// limits the length of each part of the name.
-func validateUCModelName(name, source string) error {
+// servedVersionHint is the pinHint of air serve: a version is pinned with a flag or
+// field, not in the model's name.
+const servedVersionHint = ", and to serve a version pin it with --model-version (or model_version) instead"
+
+// validateUCModelName checks a Unity Catalog model name from source, the YAML field or
+// a flag. Unity Catalog also reserves '@' and ':' in a model's own name, and limits the
+// length of each part of the name. pinHint, when set, says how to serve a version of
+// the model: only air serve serves versions, so only it passes one.
+func validateUCModelName(name, source, pinHint string) error {
 	if !registeredModelRe().MatchString(name) {
 		return fmt.Errorf("%s must be a Unity Catalog model name as <catalog>.<schema>.<model>, got %q", source, name)
 	}
 	parts := strings.Split(name, ".")
 	if strings.ContainsAny(parts[2], "@:") {
-		return fmt.Errorf("%s can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got %q", source, name)
+		return fmt.Errorf("%s can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them%s, got %q", source, pinHint, name)
 	}
 	kinds := []string{"catalog", "schema", "model"}
 	for i, part := range parts {
 		if n := serverLength(part); n > maxUCNameLength {
-			return fmt.Errorf("%s: the %s name must be at most %d characters, got %d", source, kinds[i], maxUCNameLength, n)
+			return fmt.Errorf("%s: the %s name is too long for Unity Catalog, which allows %d UTF-16 code units, got %d", source, kinds[i], maxUCNameLength, n)
 		}
 	}
 	return nil

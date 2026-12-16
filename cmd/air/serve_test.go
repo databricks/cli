@@ -647,108 +647,175 @@ func TestServeRefusesABlankVersionInTheFile(t *testing.T) {
 	assert.Contains(t, got.Error.Message, "model_version is empty")
 }
 
-// A name the server refuses fails the dry run, from the flag, the file or --override,
-// before anything is sent.
-func TestServeDryRunRefusesAnEndpointNameTheServerRefuses(t *testing.T) {
+// A model name the server refuses fails the dry run, before anything is sent.
+func TestServeDryRunRefusesAModelNameTheServerRefuses(t *testing.T) {
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "uc-model", "main.models.qwen:v1", "dry-run", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Contains(t, got.Error.Message, `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:v1"`)
+}
+
+// The dry run doesn't refuse an endpoint name that the server refuses on create. It
+// notes each create rule the name breaks, in the JSON plan's warnings.
+func TestServeDryRunNotesTheCreateRulesAnEndpointNameBreaks(t *testing.T) {
+	long := "air-caj-" + strings.Repeat("x", 60)
 	tests := []struct {
-		name    string
-		config  string
-		flags   []string
-		wantErr string
+		name         string
+		config       string
+		flags        []string
+		wantWarnings []string
 	}{
 		{
-			name:    "flag too long",
-			config:  minimalServeConfig,
-			flags:   []string{"endpoint-name", "air-caj-" + strings.Repeat("x", 60)},
-			wantErr: "--endpoint-name is too long: a serving endpoint name has at most 63 characters, got 68",
+			name:  "flag longer than 63 characters",
+			flags: []string{"endpoint-name", long},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "` + long + `" when it creates an endpoint: it's longer than 63 characters.`,
+				`Endpoint name "` + long + `" works only if an endpoint with that name already exists.`,
+			},
 		},
 		{
-			name:    "flag starts with a dash",
-			config:  minimalServeConfig,
-			flags:   []string{"endpoint-name", "-air-caj"},
-			wantErr: `--endpoint-name must start with a letter or digit, got "-air-caj"`,
+			name:  "flag starts with a dash",
+			flags: []string{"endpoint-name", "-air-caj"},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "-air-caj" when it creates an endpoint: it doesn't start with a letter or digit.`,
+				`Endpoint name "-air-caj" works only if an endpoint with that name already exists.`,
+			},
 		},
 		{
-			name:    "file starts with a dash",
-			config:  "uc_model: main.models.qwen\nendpoint_name: -air-caj\n",
-			wantErr: `endpoint_name must start with a letter or digit, got "-air-caj"`,
+			name:   "file starts with a dash",
+			config: "uc_model: main.models.qwen\nendpoint_name: -air-caj\n",
+			wantWarnings: []string{
+				`Serving refuses endpoint name "-air-caj" when it creates an endpoint: it doesn't start with a letter or digit.`,
+				`Endpoint name "-air-caj" works only if an endpoint with that name already exists.`,
+			},
 		},
 		{
-			name:    "override ends with a dash",
-			config:  minimalServeConfig,
-			flags:   []string{"override", "endpoint_name=air-caj-"},
-			wantErr: `endpoint_name must end with a letter or digit, got "air-caj-"`,
+			name:  "override ends with a dash",
+			flags: []string{"override", "endpoint_name=air-caj-"},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "air-caj-" when it creates an endpoint: it doesn't end with a letter or digit.`,
+				`Endpoint name "air-caj-" works only if an endpoint with that name already exists.`,
+			},
 		},
 		{
-			name:    "flag model with a colon",
-			config:  minimalServeConfig,
-			flags:   []string{"uc-model", "main.models.qwen:v1"},
-			wantErr: `--uc-model can't have '@' or ':' in its model name, which Unity Catalog reserves: remove them, and to serve a version pin it with --model-version (or model_version) instead, got "main.models.qwen:v1"`,
+			name:  "flag is the reserved name",
+			flags: []string{"endpoint-name", "New"},
+			wantWarnings: []string{
+				`Serving refuses endpoint name "New" when it creates an endpoint: "new" is a reserved name.`,
+				`Endpoint name "New" works only if an endpoint with that name already exists.`,
+			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			config := tt.config
+			if config == "" {
+				config = minimalServeConfig
+			}
 			var buf bytes.Buffer
-			err := runServeCmd(t, flags.OutputJSON, &buf, "", tt.config, append(tt.flags, "dry-run", "true")...)
-			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
-			var got errorEnvelope
-			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
-			assert.Contains(t, got.Error.Message, tt.wantErr)
+			require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", config, append(tt.flags, "dry-run", "true")...))
+			got := serveJSON(t, &buf)
+			assert.Equal(t, "DRY_RUN_OK", got.Status)
+			assert.Equal(t, tt.wantWarnings, got.Plan.Warnings)
 		})
 	}
 }
 
-// The server refuses a reserved name only when it creates the endpoint, so air serve
-// refuses it there, before the create is sent. The dry run accepts it.
-func TestServeRefusesAReservedEndpointNameOnCreate(t *testing.T) {
-	for _, name := range []string{"New", "Databricks-Qwen"} {
-		t.Run(name, func(t *testing.T) {
+// The server checks an endpoint name's create rules only when it creates the endpoint,
+// so air serve refuses such a name there, after the endpoint lookup and before the
+// create is sent. The dry run accepts it.
+func TestServeRefusesAnEndpointNameOnCreate(t *testing.T) {
+	tests := []struct {
+		name    string
+		wantErr string
+	}{
+		{
+			name:    "New",
+			wantErr: `serving version 4 of main.models.qwen on endpoint New failed: can't create an endpoint named "New": "new" is a reserved name; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "Databricks-Qwen",
+			wantErr: `serving version 4 of main.models.qwen on endpoint Databricks-Qwen failed: can't create an endpoint named "Databricks-Qwen": names that start with 'databricks-' are reserved for Databricks endpoints, in any capitalization; choose another name with --endpoint-name or endpoint_name`,
+		},
+		{
+			name:    "-air-caj",
+			wantErr: `serving version 4 of main.models.qwen on endpoint -air-caj failed: can't create an endpoint named "-air-caj": it doesn't start with a letter or digit; choose another name with --endpoint-name or endpoint_name`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			endpoints := newFakeEndpoints(t, nil)
 			srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 			var buf bytes.Buffer
-			require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "endpoint-name", name, "dry-run", "true"))
+			require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", minimalServeConfig, "endpoint-name", tt.name, "dry-run", "true"))
 			assert.Equal(t, "DRY_RUN_OK", serveJSON(t, &buf).Status)
 
 			buf.Reset()
-			err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "endpoint-name", name)
+			err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "endpoint-name", tt.name)
 			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 			var got errorEnvelope
 			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
 			assert.False(t, got.Error.Retryable)
-			assert.Contains(t, got.Error.Message, "can't create an endpoint named \""+name+"\"")
-			assert.Contains(t, got.Error.Message, "choose another name with --endpoint-name or endpoint_name")
+			assert.Equal(t, tt.wantErr, got.Error.Message)
 			assert.Empty(t, endpoints.writes)
 		})
 	}
 }
 
-// An endpoint that exists under a reserved name is updated, as the server allows.
-func TestServeUpdatesAnEndpointWithAReservedName(t *testing.T) {
-	existing := endpointServing(testEntity("2"), readyState)
-	existing.Name = "New"
-	endpoints := newFakeEndpoints(t, existing)
-	srv, _ := serveServer(t, endpoints, commandMLmodel)
+// An endpoint that exists is updated under its name, whichever create rules the name
+// breaks: the server checks them on create only.
+func TestServeUpdatesAnEndpointWhoseNameBreaksCreateRules(t *testing.T) {
+	for _, name := range []string{"New", "-air-caj"} {
+		t.Run(name, func(t *testing.T) {
+			existing := endpointServing(testEntity("2"), readyState)
+			existing.Name = name
+			endpoints := newFakeEndpoints(t, existing)
+			srv, _ := serveServer(t, endpoints, commandMLmodel)
 
-	var buf bytes.Buffer
-	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "endpoint-name", "New", "watch", "true", "override", "compute.gpu.min_replicas=2"))
-	assert.Equal(t, []string{"update"}, endpoints.writes)
+			var buf bytes.Buffer
+			require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "endpoint-name", name, "watch", "true", "override", "compute.gpu.min_replicas=2"))
+			assert.Equal(t, []string{"update"}, endpoints.writes)
+		})
+	}
 }
 
-// The text dry run says that serving refuses a reserved name unless the endpoint
-// already exists, and says nothing about other names.
-func TestServeDryRunSaysAReservedNameWorksOnlyForAnExistingEndpoint(t *testing.T) {
-	const line = `Dry run: serving refuses "New" when it creates an endpoint, so this works only if an endpoint with that name already exists.`
-
+// The text dry run notes what serving refuses on create, and says nothing about a name
+// that breaks no create rule.
+func TestServeDryRunSaysWhatServingRefusesOnCreate(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "endpoint-name", "New", "dry-run", "true"))
-	assert.Contains(t, buf.String(), line)
+	assert.Contains(t, buf.String(), `Serving refuses endpoint name "New" when it creates an endpoint: "new" is a reserved name.`)
+	assert.Contains(t, buf.String(), `Endpoint name "New" works only if an endpoint with that name already exists.`)
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.NotContains(t, buf.String(), "serving refuses")
+	assert.NotContains(t, buf.String(), "Serving refuses")
+}
+
+// A name with a character its URL path can't carry is refused before any request, so
+// the lookup never sends it to another path.
+func TestServeRefusesAnEndpointNameWithAPathCharacterBeforeAnyRequest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The SDK's own discovery request is not the command's: only the API's paths count.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "endpoint-name", "x/../../jobs")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Contains(t, got.Error.Message, `the endpoint name "x/../../jobs" has a character other than a letter, digit, '-' or '_': set --endpoint-name or endpoint_name to another name`)
 }
 
 func TestServeDryRunNeedsNoWorkspace(t *testing.T) {

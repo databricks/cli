@@ -55,6 +55,9 @@ type servePlan struct {
 	// Compute is the file's compute block as written, before serving fills in its
 	// defaults; nil when the file has none.
 	Compute *serveComputeConfig `json:"compute,omitempty"`
+	// Warnings are plain sentences about the endpoint name: the rules serving applies
+	// when it creates an endpoint, which the name breaks.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // serveOptions are the `air serve` flags.
@@ -157,12 +160,7 @@ func validateServeFlags(opts serveOptions) error {
 		}
 	}
 	if opts.ucModel != "" {
-		if err := validateUCModelName(opts.ucModel, "--"+ucModelFlag); err != nil {
-			return err
-		}
-	}
-	if opts.endpoint != "" {
-		if err := validateEndpointName("--"+endpointNameFlag, opts.endpoint); err != nil {
+		if err := validateUCModelName(opts.ucModel, "--"+ucModelFlag, servedVersionHint); err != nil {
 			return err
 		}
 	}
@@ -231,6 +229,9 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 	if opts.dryRun {
 		return renderServeDryRun(ctx, cfg, jsonOut)
 	}
+	if err := validateEndpointNamePath(cfg.Endpoint); err != nil {
+		return withCode(codeInvalidArgs, false, err)
+	}
 
 	w := cmdctx.WorkspaceClient(ctx)
 	ctx, cancel := context.WithTimeout(ctx, opts.timeout)
@@ -295,7 +296,7 @@ func runServe(cmd *cobra.Command, opts serveOptions) error {
 
 // renderServeDryRun reports what a valid config serves, without changing anything.
 func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) error {
-	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute}
+	plan := servePlan{UCModel: cfg.UCModel, Endpoint: cfg.Endpoint, Compute: cfg.Compute, Warnings: endpointNameWarnings(cfg.Endpoint)}
 	if cfg.ModelVersion != nil {
 		plan.ModelVersion = *cfg.ModelVersion
 	}
@@ -313,8 +314,8 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 	} else {
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	}
-	if validateNewEndpointName(cfg.Endpoint) != nil {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: serving refuses %q when it creates an endpoint, so this works only if an endpoint with that name already exists.", cfg.Endpoint))
+	for _, warning := range plan.Warnings {
+		cmdio.LogString(ctx, warning)
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil
