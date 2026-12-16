@@ -1,5 +1,5 @@
 bundle:
-  name: dms-batch-not-served-$UNIQUE_NAME
+  name: dms-batch-not-served
 experimental:
   deployment_history: true
 

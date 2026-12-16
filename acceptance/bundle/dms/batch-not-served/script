@@ -1,5 +1,3 @@
-envsubst < databricks.yml.tmpl > databricks.yml
-
 # print_requests.py splits a batch into one line per update it holds, and which updates share a
 # batch depends on timing, so count the raw batch POSTs instead. One writer sends them in order,
 # so a deploy sends exactly one before it records the rest through UpdateOperation.
@@ -13,7 +11,7 @@ trace fault.py "POST /api/2.0/bundle/deployments/*/versions/*/operations:batchUp
 title "Deploy two jobs: one batch POST fails, then each job is recorded with its own UpdateOperation PATCH"
 trace $CLI bundle deploy
 replace_ids.py
-deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-batch-not-served-${UNIQUE_NAME}/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
+deployment_id=$(MSYS_NO_PATHCONV=1 $CLI workspace get-status "/Workspace/Users/${CURRENT_USER_NAME}/.bundle/dms-batch-not-served/default/state/resources.deployment.json" | python3 -c 'import sys, json; print(json.load(sys.stdin)["object_id"])')
 add_repl "$deployment_id" DEPLOYMENT_ID
 trace batch_posts
 trace print_requests.py --dms --method PATCH //versions/1/operations --sort --del-body state --oneline
@@ -26,7 +24,7 @@ trace batch_posts
 trace print_requests.py --dms --method PATCH //versions/2/operations --sort --del-body state --oneline
 
 title "The service lists both jobs at version 2"
-trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | jq -S 'map({resource_key, last_version_id, last_action_type}) | sort_by(.resource_key)'
+trace MSYS_NO_PATHCONV=1 $CLI bundle-deployments list-resources "deployments/${deployment_id}" -o json | deployment_resource_fields
 
 title "The plan shows no changes"
 trace $CLI bundle plan

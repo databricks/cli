@@ -6,11 +6,11 @@
 === Deploy two jobs: one batch POST fails, then each job is recorded with its own UpdateOperation PATCH
 
 >>> [CLI] bundle deploy
-Bundle "dms-batch-not-served-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served-[UNIQUE_NAME]/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served-[UNIQUE_NAME]/default/files...
+Bundle "dms-batch-not-served" path: /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served/default/files...
 Created jobs.bar
 Created jobs.foo
-Files: 2 uploaded, 0 deleted
+Files: 1 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> batch_posts
@@ -27,7 +27,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> update_file.py databricks.yml name: bar-v1 name: bar-v2
 
 >>> [CLI] bundle deploy
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served-[UNIQUE_NAME]/default/files...
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/dms-batch-not-served/default/files...
 Updated jobs.bar
 Updated jobs.foo
 Files: 1 uploaded, 0 deleted

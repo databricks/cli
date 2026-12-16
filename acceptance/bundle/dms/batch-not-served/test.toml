@@ -1,3 +1,4 @@
-# Local only: a cloud workspace serves BatchUpdateOperations, and fault.py registers its rule on
-# the fake, which a cloud run does not have.
+# Local only: a cloud workspace and Litebox both serve BatchUpdateOperations, and fault.py
+# registers its rule on the fake, which neither has.
 Cloud = false
+Litebox = false
