@@ -130,9 +130,10 @@ func TestIsNotConnected(t *testing.T) {
 
 func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	// The first workspace call after the local checks, which an external server skips.
+	// The first workspace calls after the local checks, which an external server skips: the
+	// current-user read on identity/me and its SCIM /Me fallback, both denied.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/api/2.0/identity/me", r.URL.Path)
+		assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"error_code":"PERMISSION_DENIED","message":"unavailable"}`))
@@ -151,7 +152,7 @@ func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 // the scope: a missing scope fails before any key is generated or written.
 func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/2.0/identity/me", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

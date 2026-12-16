@@ -86,6 +86,7 @@ func (m *populateCurrentUser) Apply(ctx context.Context, b *bundle.Bundle) diag.
 
 	b.Telemetry.CurrentUserFromSCIMFallback = new(userFromSCIM)
 	b.Telemetry.CurrentUserGroupsFromSCIMFallback = new(groupsFromSCIM)
+	b.Telemetry.CurrentUserIdentityMeFailed = iamutil.IdentityMeFailedInProcess()
 
 	b.Config.Workspace.CurrentUser = &config.User{
 		ShortName:          iamutil.GetShortUserName(user),

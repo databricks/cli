@@ -339,3 +339,4 @@
 5485 telemetry.current_user_groups_from_scim_fallback
 5486 telemetry.current_user_groups_from_scim_fallback=true
 5487 telemetry.current_user_groups_from_scim_fallback=false
+5488 telemetry.current_user_identity_me_failed

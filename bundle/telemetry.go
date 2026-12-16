@@ -171,13 +171,17 @@ type Telemetry struct {
 
 	// Which API served the current user on this deploy, recorded on every read of the
 	// current user. Both are set, so false means identity/me served it.
-	//   - current_user_from_scim_fallback: the user came from SCIM /Me, because identity/me is
-	//     not enabled in the workspace.
+	//   - current_user_from_scim_fallback: the user came from SCIM /Me, because identity/me
+	//     failed or is not enabled in the workspace.
 	//   - current_user_groups_from_scim_fallback: the groups came from the SCIM /Me response,
-	//     because identity/me or its parent-groups endpoint is not enabled. False when the
+	//     because identity/me or its parent-groups endpoint failed. False when the
 	//     parent-groups endpoint served them, or when they could not be read.
 	CurrentUserFromSCIMFallback       *bool
 	CurrentUserGroupsFromSCIMFallback *bool
+	// CurrentUserIdentityMeFailed reports that an identity/me read was attempted and failed in
+	// this process, so a SCIM fallback a failure caused can be told apart from one served from
+	// the per-workspace memo or the current-user cache.
+	CurrentUserIdentityMeFailed bool
 }
 
 // BoolValues returns the flags that have a metric tag as deploy-event entries, in

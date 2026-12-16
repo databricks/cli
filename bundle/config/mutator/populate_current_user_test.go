@@ -26,7 +26,7 @@ func newPopulateBundle(t *testing.T, server *testserver.Server, groups ...string
 	// The cache tests assert cache hits, so the cache is on whatever the environment says.
 	t.Setenv("DATABRICKS_CACHE_ENABLED", "true")
 	t.Setenv("DATABRICKS_CACHE_DIR", t.TempDir())
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	testserver.AddDefaultHandlers(server)
 	server.AddGroups("test-token", groups, nil)
 	w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "test-token"})
@@ -51,11 +51,17 @@ func TestPopulateCurrentUserSetsGroups(t *testing.T) {
 	assert.Equal(t, []string{"alpha", "users", "zeta"}, names)
 }
 
-// A failed parent-groups read leaves the groups empty and only logs, and the current user is still set.
-func TestPopulateCurrentUserSkipsGroupsWhenReadFails(t *testing.T) {
+// A failed parent-groups read falls back to the SCIM groups read, so the command still passes
+// and the groups are not left unknown when SCIM serves them.
+func TestPopulateCurrentUserGroupsFallbackOnFailure(t *testing.T) {
 	server := testserver.New(t)
+	var scimCalls atomic.Int32
 	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(testserver.Request) any {
 		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "denied"}}
+	})
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
+		scimCalls.Add(1)
+		return map[string]any{"userName": req.Workspace.MeUser(req.Token).UserName, "groups": []map[string]any{{"display": "scim-group"}}}
 	})
 	b := newPopulateBundle(t, server, "testgroup")
 
@@ -63,9 +69,14 @@ func TestPopulateCurrentUserSkipsGroupsWhenReadFails(t *testing.T) {
 	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
 	require.NoError(t, diags.Error())
 	assert.Empty(t, diags)
-	assert.Nil(t, b.Config.Workspace.CurrentUser.Groups)
-	assert.True(t, b.CurrentUserGroupsUnknown)
+	assert.False(t, b.CurrentUserGroupsUnknown)
 	assert.Equal(t, "tester@databricks.com", b.Config.Workspace.CurrentUser.UserName)
+	require.Len(t, b.Config.Workspace.CurrentUser.Groups, 1)
+	assert.Equal(t, "scim-group", b.Config.Workspace.CurrentUser.Groups[0].Display)
+	require.NotNil(t, b.Telemetry.CurrentUserGroupsFromSCIMFallback)
+	assert.True(t, *b.Telemetry.CurrentUserGroupsFromSCIMFallback)
+	assert.True(t, b.Telemetry.CurrentUserIdentityMeFailed)
+	assert.Equal(t, int32(1), scimCalls.Load())
 }
 
 // The groups are cached with the principal, so a second command with the same
@@ -136,6 +147,7 @@ func TestPopulateCurrentUserFallsBackToSCIMWhenIdentityMeNotEnabled(t *testing.T
 	assert.True(t, *b.Telemetry.CurrentUserFromSCIMFallback)
 	require.NotNil(t, b.Telemetry.CurrentUserGroupsFromSCIMFallback)
 	assert.True(t, *b.Telemetry.CurrentUserGroupsFromSCIMFallback)
+	assert.True(t, b.Telemetry.CurrentUserIdentityMeFailed)
 }
 
 // A workspace that serves identity/me records that the user did not come from the fallback.
@@ -148,6 +160,7 @@ func TestPopulateCurrentUserRecordsIdentityMeAsSource(t *testing.T) {
 	assert.False(t, *b.Telemetry.CurrentUserFromSCIMFallback)
 	require.NotNil(t, b.Telemetry.CurrentUserGroupsFromSCIMFallback)
 	assert.False(t, *b.Telemetry.CurrentUserGroupsFromSCIMFallback)
+	assert.False(t, b.Telemetry.CurrentUserIdentityMeFailed)
 }
 
 // A cache hit reports the source of the read that filled the cache, so the metrics do not
@@ -177,24 +190,24 @@ func TestPopulateCurrentUserCacheKeepsSource(t *testing.T) {
 	assert.True(t, *second.Telemetry.CurrentUserFromSCIMFallback)
 }
 
-// Only a not-enabled identity/me falls back. A forbidden read fails the command, and SCIM is
-// not asked for the user in its place.
-func TestPopulateCurrentUserDoesNotFallBackOnForbidden(t *testing.T) {
+// Any identity/me failure falls back, a forbidden read included: the user comes from SCIM /Me,
+// and the failure is reported in the deploy telemetry.
+func TestPopulateCurrentUserFallsBackOnForbidden(t *testing.T) {
 	server := testserver.New(t)
-	var scimCalls atomic.Int32
 	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any {
 		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "denied"}}
 	})
 	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(req testserver.Request) any {
-		scimCalls.Add(1)
 		return req.Workspace.MeUser(req.Token)
 	})
 	b := newPopulateBundle(t, server, "testgroup")
 
 	diags := bundle.Apply(t.Context(), b, PopulateCurrentUser())
-	require.Error(t, diags.Error())
-	assert.Nil(t, b.Config.Workspace.CurrentUser)
-	assert.Equal(t, int32(0), scimCalls.Load())
+	require.NoError(t, diags.Error())
+	assert.Equal(t, "tester@databricks.com", b.Config.Workspace.CurrentUser.UserName)
+	require.NotNil(t, b.Telemetry.CurrentUserFromSCIMFallback)
+	assert.True(t, *b.Telemetry.CurrentUserFromSCIMFallback)
+	assert.True(t, b.Telemetry.CurrentUserIdentityMeFailed)
 }
 
 // A failed groups read does not fail the fallback: the groups come from the SCIM response, and
@@ -237,9 +250,10 @@ func TestPopulateCurrentUserRejectsGroupPrincipalWhenGroupsReadFails(t *testing.
 
 // A failed groups read does not fail the command or leave the user uncached: the user is cached
 // with the groups marked unknown, so the next command reads neither identity/me nor the groups.
+// Unknown needs both reads to fail: a parent-groups failure alone falls back to SCIM /Me.
 func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
 	server := testserver.New(t)
-	var meCalls, parentCalls atomic.Int32
+	var meCalls, parentCalls, scimCalls atomic.Int32
 	server.Handle("GET", "/api/2.0/identity/me", func(req testserver.Request) any {
 		meCalls.Add(1)
 		return req.Workspace.IdentityMe(req.Token)
@@ -248,6 +262,10 @@ func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
 		parentCalls.Add(1)
 		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "denied"}}
 	})
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
+		scimCalls.Add(1)
+		return testserver.Response{StatusCode: http.StatusForbidden, Body: map[string]any{"error_code": "PERMISSION_DENIED", "message": "scim denied"}}
+	})
 	first := newPopulateBundle(t, server, "alpha")
 
 	diags := bundle.Apply(t.Context(), first, PopulateCurrentUser())
@@ -255,6 +273,7 @@ func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
 	assert.Empty(t, diags)
 	assert.True(t, first.CurrentUserGroupsUnknown)
 	assert.Nil(t, first.Config.Workspace.CurrentUser.Groups)
+	assert.True(t, first.Telemetry.CurrentUserIdentityMeFailed)
 
 	second := &bundle.Bundle{Config: config.Root{}}
 	second.Cache = first.Cache
@@ -265,15 +284,21 @@ func TestPopulateCurrentUserCachesUnknownGroups(t *testing.T) {
 	assert.Equal(t, "tester@databricks.com", second.Config.Workspace.CurrentUser.UserName)
 	assert.Equal(t, int32(1), meCalls.Load())
 	assert.Equal(t, int32(1), parentCalls.Load())
+	assert.Equal(t, int32(1), scimCalls.Load())
 }
 
 // A groups read that fails with a server error is not retried, and the command still succeeds.
+// The SCIM groups read it falls back to makes one attempt too.
 func TestPopulateCurrentUserGroups500DoesNotFailCommand(t *testing.T) {
 	server := testserver.New(t)
-	var parentCalls atomic.Int32
+	var parentCalls, scimCalls atomic.Int32
 	server.Handle("GET", "/api/2.0/identity/me/transitive-parent-groups", func(testserver.Request) any {
 		parentCalls.Add(1)
 		return testserver.Response{StatusCode: http.StatusInternalServerError, Body: map[string]any{"error_code": "INTERNAL_ERROR"}}
+	})
+	server.Handle("GET", "/api/2.0/preview/scim/v2/Me", func(testserver.Request) any {
+		scimCalls.Add(1)
+		return testserver.Response{StatusCode: http.StatusServiceUnavailable, Body: map[string]any{"error_code": "TEMPORARILY_UNAVAILABLE"}}
 	})
 	b := newPopulateBundle(t, server, "alpha")
 
@@ -281,4 +306,5 @@ func TestPopulateCurrentUserGroups500DoesNotFailCommand(t *testing.T) {
 	require.NoError(t, diags.Error())
 	assert.True(t, b.CurrentUserGroupsUnknown)
 	assert.Equal(t, int32(1), parentCalls.Load())
+	assert.Equal(t, int32(1), scimCalls.Load())
 }

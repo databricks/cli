@@ -27,7 +27,7 @@ import (
 // identity/me with user, so the current-user reads of the session cleanup succeed.
 func identityMeClient(t *testing.T, user string) *mocks.MockWorkspaceClient {
 	t.Helper()
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/2.0/identity/me" {
 			http.NotFound(w, r)

@@ -7,10 +7,10 @@ import (
 	"github.com/databricks/cli/libs/iamutil"
 )
 
-// IsolateNotEnabledMemo forgets the not-enabled answers now and again when t ends, so a test does
-// not see the answers of an earlier test whose server had the same address.
-func IsolateNotEnabledMemo(t testing.TB) {
+// IsolateSCIMFallbackMemo forgets the fallen-back reads now and again when t ends, so a test
+// does not see the answers of an earlier test whose server had the same address.
+func IsolateSCIMFallbackMemo(t testing.TB) {
 	t.Helper()
-	iamutil.ForgetNotEnabled()
-	t.Cleanup(iamutil.ForgetNotEnabled)
+	iamutil.ForgetSCIMFallback()
+	t.Cleanup(iamutil.ForgetSCIMFallback)
 }

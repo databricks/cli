@@ -423,9 +423,14 @@ func TestPrepareSSHIdentityUsesWorkspaceAndCaller(t *testing.T) {
 			_, _ = io.WriteString(w, `{}`)
 			return
 		}
-		assert.Equal(t, "/api/2.0/identity/me", r.URL.Path)
+		// The current-user read tries identity/me and falls back to SCIM /Me on any failure.
+		assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)
 		if failure {
 			http.Error(w, `{"error_code":"PERMISSION_DENIED","message":"denied"}`, http.StatusForbidden)
+			return
+		}
+		if r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
+			_, _ = io.WriteString(w, `{"id":"caller","userName":"sandbox-user@example.test"}`)
 			return
 		}
 		_, _ = io.WriteString(w, `{"user":{"user_id":"caller","username":"sandbox-user@example.test"}}`)

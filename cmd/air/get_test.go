@@ -92,13 +92,17 @@ func TestGetRunNotFound(t *testing.T) {
 }
 
 // identityMeConfig returns a config whose identity/me call answers with resp.
+// identityMeConfig answers both current-user APIs with resp: a probe reads identity/me first
+// and falls back to SCIM /Me on any failure, so both must answer for the failure to surface.
 func identityMeConfig(t *testing.T, resp testserver.Response) *config.Config {
 	t.Helper()
 	server := testserver.New(t)
 	t.Cleanup(server.Close)
-	server.Handle("GET", "/api/2.0/identity/me", func(testserver.Request) any {
-		return resp
-	})
+	for _, path := range []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"} {
+		server.Handle("GET", path, func(testserver.Request) any {
+			return resp
+		})
+	}
 	return &config.Config{Host: server.URL, Token: "token"}
 }
 

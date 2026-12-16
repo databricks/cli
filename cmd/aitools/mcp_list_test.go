@@ -1530,7 +1530,8 @@ func TestAddChecksUsesTheRequirementTheServiceHasNow(t *testing.T) {
 func TestAddChecksRejectedTokenFailsTheTokenCheck(t *testing.T) {
 	home := withHome(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/2.0/identity/me" {
+		// The token check reads identity/me and falls back to SCIM /Me; both reject the token.
+		if r.URL.Path == "/api/2.0/identity/me" || r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error_code":"UNAUTHENTICATED","message":"Invalid access token."}`))
@@ -1608,7 +1609,8 @@ func TestAddChecksAuthWarningNamesPinnedConfigFile(t *testing.T) {
 func TestAddChecksAuthWarningNamesFileTheShellNames(t *testing.T) {
 	home := withHome(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/2.0/identity/me" {
+		// The token check reads identity/me and falls back to SCIM /Me; both reject the token.
+		if r.URL.Path == "/api/2.0/identity/me" || r.URL.Path == "/api/2.0/preview/scim/v2/Me" {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"error_code":"UNAUTHENTICATED","message":"Invalid access token."}`))

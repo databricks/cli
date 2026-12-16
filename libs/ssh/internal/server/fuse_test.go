@@ -98,7 +98,8 @@ func TestFuseUserInfo(t *testing.T) {
 				c, err := databricks.NewWorkspaceClient(&databricks.Config{
 					Host: "https://workspace.test", HostMetadataResolver: noHostMetadata, Token: "test-token",
 					HTTPTransport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-						assert.Equal(t, "/api/2.0/identity/me", r.URL.Path)
+						// The user read tries identity/me and falls back to SCIM /Me on a failure.
+						assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)
 						if tc.status == 0 {
 							<-r.Context().Done()
 							return nil, r.Context().Err()

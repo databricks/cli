@@ -67,6 +67,11 @@ func addTestIdentityMe(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"user":{"user_id":"1","username":"me@example.test","account_user_status":"ACTIVE"}}`))
 	})
+	// The SCIM /Me fallback, which a current-user read turns to when identity/me fails.
+	mux.HandleFunc("GET /api/2.0/preview/scim/v2/Me", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"1","userName":"me@example.test"}`))
+	})
 }
 
 func proxyModeTestOptions(t *testing.T) ClientOptions {
@@ -101,7 +106,7 @@ func expectProxyModeStartup(m *mocks.MockWorkspaceClient) {
 // exiting on its first API call, so the IDE's reconnect can reattach to the running server.
 func TestRunProxyModeRetriesStartupWhileOffline(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	// Only identity/me succeeds; the capabilities probe and websocket dial get 404.
 	mux := http.NewServeMux()
@@ -109,7 +114,7 @@ func TestRunProxyModeRetriesStartupWhileOffline(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	m := newProxyModeTestClient(t, srv)
-	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstUserReadRequest{}
 	expectProxyModeStartup(m)
 
 	opts := proxyModeTestOptions(t)
@@ -121,14 +126,14 @@ func TestRunProxyModeRetriesStartupWhileOffline(t *testing.T) {
 // Without a deadline (outside proxy mode) the startup keeps failing on the first offline error.
 func TestRunProxyModeWithoutDeadlineFailsFastWhileOffline(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	mux := http.NewServeMux()
 	addTestIdentityMe(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	m := newProxyModeTestClient(t, srv)
-	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstUserReadRequest{}
 
 	err := Run(cmdio.MockDiscard(t.Context()), m.WorkspaceClient, proxyModeTestOptions(t))
 	var dnsErr *net.DNSError
@@ -404,7 +409,7 @@ func TestRetryInitialDialWhileOffline(t *testing.T) {
 // the test.
 func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	// The server's /metadata endpoint, reached through the driver proxy.
 	mux := http.NewServeMux()
@@ -415,7 +420,7 @@ func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	m := newProxyModeTestClient(t, srv)
-	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstUserReadRequest{}
 	m.GetMockWorkspaceAPI().EXPECT().Download(mock.Anything, mock.Anything).
 		Return(io.NopCloser(strings.NewReader(`{"port": 7772}`)), nil).Once()
 
@@ -430,13 +435,13 @@ func TestEnsureSSHServerIsRunningRetriesOfflineLookup(t *testing.T) {
 // A lookup still offline when the retries end fails the startup instead of reading as "no
 // server running". Jobs.Submit has no mock expectation, so a submit fails the test.
 func TestEnsureSSHServerIsRunningFailsOnOfflineLookupAfterDeadline(t *testing.T) {
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	mux := http.NewServeMux()
 	addTestIdentityMe(mux)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	m := newProxyModeTestClient(t, srv)
-	m.WorkspaceClient.Config.HTTPTransport = &failFirstIdentityMeRequest{}
+	m.WorkspaceClient.Config.HTTPTransport = &failFirstUserReadRequest{}
 
 	// The deadline has passed, so the failed lookup is not retried.
 	opts := ClientOptions{ClusterID: "cluster-123", StartupDeadline: time.Now()}
@@ -689,12 +694,23 @@ func (f *failFirstCapabilitiesProbe) RoundTrip(req *http.Request) (*http.Respons
 	return http.DefaultTransport.RoundTrip(req)
 }
 
-type failFirstIdentityMeRequest struct {
-	failed atomic.Bool
+// failFirstUserReadRequest fails the first request to each current-user API, identity/me and
+// the SCIM /Me fallback, as the laptop does while the network is down, so an offline read
+// fails on both before a retry succeeds.
+type failFirstUserReadRequest struct {
+	identityFailed atomic.Bool
+	scimFailed     atomic.Bool
 }
 
-func (f *failFirstIdentityMeRequest) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Path == "/api/2.0/identity/me" && f.failed.CompareAndSwap(false, true) {
+func (f *failFirstUserReadRequest) RoundTrip(req *http.Request) (*http.Response, error) {
+	offline := false
+	switch req.URL.Path {
+	case "/api/2.0/identity/me":
+		offline = f.identityFailed.CompareAndSwap(false, true)
+	case "/api/2.0/preview/scim/v2/Me":
+		offline = f.scimFailed.CompareAndSwap(false, true)
+	}
+	if offline {
 		return nil, offlineDialError()
 	}
 	return http.DefaultTransport.RoundTrip(req)
@@ -704,7 +720,7 @@ func (f *failFirstIdentityMeRequest) RoundTrip(req *http.Request) (*http.Respons
 // whole session without resume, and the next network drop would end it.
 func TestRunProxyModeRetriesOfflineCapabilitiesProbe(t *testing.T) {
 	shortenOfflineBackoff(t)
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 
 	var dialedResumable atomic.Bool
 	mux := http.NewServeMux()

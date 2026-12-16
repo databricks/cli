@@ -685,7 +685,7 @@ func TestWaitForSubmittedServerClassifiesGetServerMetadataErrors(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			iamutiltest.IsolateNotEnabledMemo(t)
+			iamutiltest.IsolateSCIMFallbackMemo(t)
 			ctx := cmdio.MockDiscard(t.Context())
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Contains(t, []string{"/api/2.0/identity/me", "/api/2.0/preview/scim/v2/Me"}, r.URL.Path)
@@ -1648,7 +1648,7 @@ func fakeIDECommand(t *testing.T) (command, argsFile string) {
 // user never asks for one.
 func identityMeClient(t *testing.T) (*databricks.WorkspaceClient, *atomic.Int32) {
 	t.Helper()
-	iamutiltest.IsolateNotEnabledMemo(t)
+	iamutiltest.IsolateSCIMFallbackMemo(t)
 	var lookups atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/2.0/identity/me" {
