@@ -1,0 +1,1 @@
+* `bundle deployment bind` discards a temporary state left by an earlier bind that was stopped at the confirmation prompt. Before, the leftover file failed the next bind, or committed the aborted binding on a bundle without a state file. ([#7813](https://github.com/databricks/cli/pull/7813))
