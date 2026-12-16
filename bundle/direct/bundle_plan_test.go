@@ -1066,3 +1066,39 @@ func TestAddParentMoves(t *testing.T) {
 		})
 	}
 }
+
+func TestStampDeploymentIdForFirstVersion(t *testing.T) {
+	tests := []struct {
+		name     string
+		saved    string
+		expected string
+	}{
+		{
+			name:     "fills a missing id",
+			expected: "created",
+		},
+		{
+			name:     "replaces a fallback id from saved state",
+			saved:    "recorded",
+			expected: "created",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			const key = "resources.jobs.foo"
+			plan := deployplan.NewPlanDirect()
+			plan.Plan[key] = &deployplan.PlanEntry{
+				Action:   deployplan.Update,
+				NewState: &structvar.StructVarJSON{Value: []byte(`{"name":"foo"}`)},
+			}
+			b := &DeploymentBundle{Plan: plan}
+			job := &jobs.JobSettings{Name: "foo", Deployment: &jobs.JobDeployment{Kind: jobs.JobDeploymentKindBundle, DeploymentId: tc.saved}}
+			b.StateCache.Store(key, structvar.NewStructVar(job, nil))
+
+			require.NoError(t, b.StampDeploymentIdForFirstVersion("created"))
+
+			assert.Equal(t, tc.expected, job.Deployment.DeploymentId)
+			assert.Contains(t, string(plan.Plan[key].NewState.Value), `"deployment_id":"`+tc.expected+`"`)
+		})
+	}
+}
