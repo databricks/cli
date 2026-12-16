@@ -80,7 +80,7 @@ func (e servedEntity) withComputeOf(name string, served []observedEntity) (serve
 		return e, nil
 	}
 	s := served[0]
-	name = stripControl(name)
+	name = textutil.EscapeControlOneLine(name)
 	if e.Dedicated != nil {
 		if s.ProvisionedModelUnits <= 0 || s.ComputeProfile == "" {
 			return e, fmt.Errorf("endpoint %s doesn't report its model units, so they can't be kept: set compute.model_units to say what it should serve on", name)
@@ -647,9 +647,9 @@ func eventsCommand(goos, profile, name string) string {
 	return strings.Join(args, " ")
 }
 
-// oneLine is s on one line, without terminal escape sequences or control characters.
+// oneLine is s on one line, with terminal control characters escaped.
 func oneLine(s string) string {
-	return stripControl(strings.Join(strings.Fields(s), " "))
+	return textutil.EscapeControlOneLine(strings.Join(strings.Fields(s), " "))
 }
 
 // Limits on the service log lines and event texts an update error shows: at most maxLogLines
