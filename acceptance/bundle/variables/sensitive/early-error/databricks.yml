@@ -1,0 +1,17 @@
+bundle:
+  name: sensitive-early-error
+
+variables:
+  early_credential:
+    description: Sensitive because it is used as the value of a secret.
+
+resources:
+  secrets:
+    example_secret:
+      name: example_secret
+      catalog_name: main
+      schema_name: default
+      value: ${var.early_credential}
+  jobs:
+    # Fails initialization before the variable is marked sensitive.
+    undefined_job:
