@@ -826,8 +826,7 @@ func TestPlanReasons(t *testing.T) {
 				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
 			},
 			classic: "request field name is a string in the classic SDK, which sends " +
-				"the text as given, and bytes in sdk-go, which sends them as canonical base64 " +
-				"and leaves out an empty value, " +
+				"the text as given, and bytes in sdk-go, which sends them as canonical base64, " +
 				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
@@ -839,7 +838,7 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "positional argument id: request field id is a string in the " +
 				"classic SDK, which sends the text as given, and bytes in sdk-go, " +
-				"which sends them as canonical base64 and leaves out an empty value, " +
+				"which sends them as canonical base64, " +
 				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
