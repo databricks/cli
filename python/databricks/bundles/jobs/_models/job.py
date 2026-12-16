@@ -102,9 +102,9 @@ class Job(Resource):
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-    Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-    supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-    uses the default cost-optimized performance level without additional cost-saving optimizations.
+    Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+    `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations.
     """
 
     email_notifications: VariableOrOptional[JobEmailNotifications] = None
@@ -196,9 +196,9 @@ class Job(Resource):
     The performance mode on a serverless job. This field determines the level of compute performance or cost-efficiency for the run.
     The performance target does not apply to tasks that run on Serverless GPU compute.
     
-    * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-    * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-    * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+    * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+    * `STANDARD`: Starts in a few minutes with standard execution times.
+    * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
     """
 
     permissions: VariableOrList[JobPermission] = field(default_factory=list)
@@ -247,10 +247,8 @@ class Job(Resource):
 
     triggers: VariableOrList[TriggerConfiguration] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
-    the same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the "Multiple Triggers" feature preview.
+    List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
+    the same request as the legacy `schedule`, `trigger`, or `continuous` fields.
     """
 
     usage_policy_id: VariableOrOptional[str] = None
@@ -302,9 +300,9 @@ class JobDict(TypedDict, total=False):
     :meta private: [EXPERIMENTAL]
     
     [Private Preview] The window the run aims to finish within, in hours, for a Cost-optimized serverless run.
-    Required only when `performance_target` is `COST_OPTIMIZED`. Must be one of the
-    supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`. `NO_FLEXIBILITY` means the run
-    uses the default cost-optimized performance level without additional cost-saving optimizations.
+    Must be one of the supported values: `NO_FLEXIBILITY`, `4h`, `12h`, `24h`, `72h`.
+    `NO_FLEXIBILITY` means the run uses the default cost-optimized performance level without
+    additional cost-saving optimizations.
     """
 
     email_notifications: VariableOrOptional[JobEmailNotificationsParam]
@@ -394,9 +392,9 @@ class JobDict(TypedDict, total=False):
     The performance mode on a serverless job. This field determines the level of compute performance or cost-efficiency for the run.
     The performance target does not apply to tasks that run on Serverless GPU compute.
     
-    * `PERFORMANCE_OPTIMIZED`: Prioritizes fast startup and execution times through rapid scaling and optimized cluster performance.
-    * `STANDARD`: Enables cost-efficient execution of serverless workloads.
-    * `COST_OPTIMIZED`: Enables lower job costs by optimizing compute for your selected target duration time. Must provide a duration target.
+    * `PERFORMANCE_OPTIMIZED`: Prioritizes fast compute startup and execution times.
+    * `STANDARD`: Starts in a few minutes with standard execution times.
+    * `COST_OPTIMIZED`: Prioritizes the lowest cost. Startup and execution times are longer and can vary.
     """
 
     permissions: VariableOrList[JobPermissionParam]
@@ -445,10 +443,8 @@ class JobDict(TypedDict, total=False):
 
     triggers: VariableOrList[TriggerConfigurationParam]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Beta] List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
-    the same request as the legacy `schedule`, `trigger`, or `continuous` fields. Gated behind the "Multiple Triggers" feature preview.
+    List of triggers attached to this job. A run starts when any active trigger evaluates to true. Cannot be set in
+    the same request as the legacy `schedule`, `trigger`, or `continuous` fields.
     """
 
     usage_policy_id: VariableOrOptional[str]
