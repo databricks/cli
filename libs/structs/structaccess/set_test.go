@@ -925,3 +925,40 @@ func TestCyclicEmbedTerminates(t *testing.T) {
 	require.Error(t, structaccess.SetByString(target, "nope", "x"))
 	require.Error(t, structaccess.ValidateByString(reflect.TypeFor[cyclicEmbed](), "nope"))
 }
+
+// SeenOuter reaches SeenX twice: directly, and again through SeenY. encoding/json visits each
+// embedded type once, so it only looks for "field" under the shallower SeenX, and when that
+// SeenX has no SeenZ the field is absent even though SeenY's copy has one.
+type SeenOuter struct {
+	*SeenX
+	SeenY
+}
+
+type SeenY struct {
+	*SeenX
+}
+
+type SeenX struct {
+	*SeenZ
+}
+
+type SeenZ struct {
+	Field string `json:"field,omitempty"`
+}
+
+func TestGetSet_EmbeddedTypeIsVisitedOnce(t *testing.T) {
+	target := &SeenOuter{
+		SeenX: &SeenX{},
+		SeenY: SeenY{SeenX: &SeenX{SeenZ: &SeenZ{Field: "deep"}}},
+	}
+
+	// encoding/json oracle: the second SeenX is not visited, so "field" is absent.
+	blob, err := json.Marshal(target)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{}`, string(blob))
+
+	_, err = structaccess.GetByString(target, "field")
+	require.Error(t, err)
+	require.Error(t, structaccess.SetByString(target, "field", "x"))
+	assert.Equal(t, "deep", target.SeenY.Field)
+}
