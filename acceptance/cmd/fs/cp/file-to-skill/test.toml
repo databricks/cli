@@ -1,0 +1,5 @@
+# The CI guard that fs cp uploads to and downloads from a UC Skill's bundle path
+# on a real workspace. The test accounts need the UC Skills Beta: without it,
+# the create call fails with the server's error.
+Cloud = true
+Ignore = ["downloaded.txt"]

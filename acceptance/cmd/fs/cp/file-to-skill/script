@@ -1,13 +1,31 @@
 CATALOG_NAME="main"
 SCHEMA_NAME="default"
 SKILL_NAME="fs-cp-test-${UNIQUE_NAME}"
+SKILL="${CATALOG_NAME}.${SCHEMA_NAME}.${SKILL_NAME}"
+DIR="dbfs:/Skills/${CATALOG_NAME}/${SCHEMA_NAME}/${SKILL_NAME}"
 
-# Create target directory. UC Skills are served by the Files API, so unlike the
-# Volumes tests there is no catalog object to create first.
-$CLI fs mkdir dbfs:/Skills/${CATALOG_NAME}/${SCHEMA_NAME}/${SKILL_NAME}
+# The CLI has no command for UC Skills, so the skill is created, finalized and
+# deleted with the REST API (/api/2.1/unity-catalog/skills, in Beta).
+skill_fields() {
+  jq '{name, bundle_name, description} | with_entries(select(.value != null))'
+}
 
-# Upload a local file into the skill bundle.
-trace $CLI fs cp local.txt dbfs:/Skills/${CATALOG_NAME}/${SCHEMA_NAME}/${SKILL_NAME}/README.md
+cleanup() {
+  MSYS_NO_PATHCONV=1 $CLI api delete "/api/2.1/unity-catalog/skills/${SKILL}" >>LOG.cleanup 2>&1 || true
+}
+trap cleanup EXIT
 
-# Verify file was uploaded correctly.
-trace $CLI fs cat dbfs:/Skills/${CATALOG_NAME}/${SCHEMA_NAME}/${SKILL_NAME}/README.md
+title "Creating the skill provisions its bundle path under /Skills/"
+MSYS_NO_PATHCONV=1 trace $CLI api post "/api/2.1/unity-catalog/skills?parent=schemas/${CATALOG_NAME}.${SCHEMA_NAME}&skill_id=${SKILL_NAME}" --json '{"skill": {}}' | skill_fields
+
+title "Upload the bundle files"
+trace $CLI fs cp SKILL.md ${DIR}/SKILL.md
+trace $CLI fs cp local.txt ${DIR}/README.md
+
+title "Finalizing reads name and description from SKILL.md"
+MSYS_NO_PATHCONV=1 trace $CLI api post "/api/2.1/unity-catalog/skills/${SKILL}/finalize" | skill_fields
+
+title "The files read back the same"
+trace $CLI fs cat ${DIR}/README.md
+trace $CLI fs cp ${DIR}/README.md downloaded.txt
+cmp downloaded.txt local.txt
