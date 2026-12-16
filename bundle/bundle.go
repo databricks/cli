@@ -133,6 +133,12 @@ type Bundle struct {
 	// Exclusively use this field for filesystem operations.
 	BundleRoot vfs.Path
 
+	// SelectedConfigFile is the root configuration file that DATABRICKS_BUNDLE_ROOT
+	// selects in [BundleRootPath] when it is not the one of [config.FileNames] that
+	// the directory alone loads. It is empty otherwise; [Bundle.RootConfigFile]
+	// returns the file either way.
+	SelectedConfigFile string
+
 	// SyncRootPath is the local path to the root directory of files that are synchronized to the workspace.
 	// By default, it is the same as [BundleRootPath].
 	// If it is different, it must be an ancestor to [BundleRootPath].
@@ -280,17 +286,36 @@ type Bundle struct {
 	Bitmap *bitmap.Builder
 }
 
+// Load loads the bundle at path: its root directory, or the root configuration
+// file in it that DATABRICKS_BUNDLE_ROOT selects.
 func Load(ctx context.Context, path string) (*Bundle, error) {
-	b := &Bundle{
-		BundleRootPath: filepath.Clean(path),
-		BundleRoot:     vfs.MustNew(path),
+	root, selected := path, ""
+	if stat, err := os.Stat(path); err == nil && !stat.IsDir() {
+		root = filepath.Dir(path)
+		selected = filepath.Clean(path)
 	}
-	configFile, err := config.FileNames.FindInPath(path)
+	b := &Bundle{
+		BundleRootPath: filepath.Clean(root),
+		BundleRoot:     vfs.MustNew(root),
+	}
+	configFile, err := config.FileNames.FindInPath(root)
+	if selected != "" && configFile != selected {
+		b.SelectedConfigFile = selected
+		configFile, err = selected, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	log.Debugf(ctx, "Found bundle root at %s (file %s)", b.BundleRootPath, configFile)
 	return b, nil
+}
+
+// RootConfigFile returns the path to the bundle's root configuration file.
+func (b *Bundle) RootConfigFile() (string, error) {
+	if b.SelectedConfigFile != "" {
+		return b.SelectedConfigFile, nil
+	}
+	return config.FileNames.FindInPath(b.BundleRootPath)
 }
 
 // MustLoad returns a bundle configuration.
@@ -304,13 +329,12 @@ func MustLoad(ctx context.Context) *Bundle {
 		return nil
 	}
 
-	logdiag.SetRoot(ctx, root)
-
 	b, err := Load(ctx, root)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
+	logdiag.SetRoot(ctx, b.BundleRootPath)
 	return b
 }
 
@@ -331,13 +355,12 @@ func TryLoad(ctx context.Context) *Bundle {
 		return nil
 	}
 
-	logdiag.SetRoot(ctx, root)
-
 	b, err := Load(ctx, root)
 	if err != nil {
 		logdiag.LogError(ctx, err)
 		return nil
 	}
+	logdiag.SetRoot(ctx, b.BundleRootPath)
 	return b
 }
 
@@ -397,6 +420,11 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			".databricks",
 			"bundle",
 		)
+		// A selected configuration file can sit next to another bundle's. State pull
+		// prefers local state, so sharing the cache would deploy with the other's state.
+		if b.SelectedConfigFile != "" {
+			cacheDirName += "-" + filepath.Base(b.SelectedConfigFile)
+		}
 	}
 
 	// Fixed components of the result path.

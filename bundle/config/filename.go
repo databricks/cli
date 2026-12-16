@@ -16,6 +16,15 @@ var FileNames = ConfigFileNames{
 	"bundle.yaml",
 }
 
+// IsConfigFile reports whether path has the extension of a bundle configuration file.
+func IsConfigFile(path string) bool {
+	switch filepath.Ext(path) {
+	case ".yml", ".yaml", ".json":
+		return true
+	}
+	return false
+}
+
 func (c ConfigFileNames) FindInPath(path string) (string, error) {
 	result := ""
 

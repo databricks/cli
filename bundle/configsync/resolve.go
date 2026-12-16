@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -848,7 +847,7 @@ func isContainer(value any) bool {
 // entry there cannot make a Python file count as configuration.
 func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 	files := map[string]bool{}
-	if root, err := config.FileNames.FindInPath(b.BundleRootPath); err == nil {
+	if root, err := b.RootConfigFile(); err == nil {
 		files[root] = true
 	}
 	for _, include := range b.Config.Include {

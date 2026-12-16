@@ -1,0 +1,7 @@
+bundle:
+  name: conventional
+
+resources:
+  jobs:
+    conventional_job:
+      name: conventional job

@@ -14,26 +14,26 @@ import (
 
 // getRootEnv returns the value of the bundle root environment variable
 // if it is set and points to a directory that contains a bundle configuration
-// file. If the environment variable is set but does not point to such a
-// directory, it returns diagnostics. If the environment variable is not set,
-// it returns an empty string.
+// file, or to a bundle configuration file itself. If the environment variable
+// is set but points to neither, it returns diagnostics. If the environment
+// variable is not set, it returns an empty string.
 func getRootEnv(ctx context.Context) (string, diag.Diagnostics) {
 	path, ok := env.Root(ctx)
 	if !ok {
 		return "", nil
 	}
 	stat, err := os.Stat(path)
-	if err == nil && !stat.IsDir() {
-		err = errors.New("not a directory")
+	if err == nil && !stat.IsDir() && (!stat.Mode().IsRegular() || !config.IsConfigFile(path)) {
+		err = errors.New("not a directory or a .yml, .yaml or .json file")
 	}
-	if err == nil {
+	if err == nil && stat.IsDir() {
 		_, err = config.FileNames.FindInPath(path)
 	}
 	if err != nil {
 		return "", diag.Diagnostics{{
 			Severity: diag.Error,
 			Summary:  fmt.Sprintf(`Invalid bundle root %s="%s": %s`, env.RootVariable, path, err),
-			Detail:   fmt.Sprintf("The %s environment variable must point to an existing directory that contains a bundle configuration file.", env.RootVariable),
+			Detail:   fmt.Sprintf("The %s environment variable must point to an existing directory that contains a bundle configuration file, or to a bundle configuration file.", env.RootVariable),
 		}}
 	}
 	return path, nil

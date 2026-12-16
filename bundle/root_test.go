@@ -51,6 +51,17 @@ func TestRootFromEnvIsFile(t *testing.T) {
 	require.Contains(t, diags[0].Summary, "Invalid bundle root")
 }
 
+func TestRootFromEnvIsConfigFile(t *testing.T) {
+	ctx := t.Context()
+	file := filepath.Join(t.TempDir(), "custom.json")
+	require.NoError(t, os.WriteFile(file, []byte("{}"), 0o644))
+	t.Setenv(env.RootVariable, file)
+
+	root, diags := mustGetRoot(ctx)
+	require.NoError(t, diags.Error())
+	require.Equal(t, file, root)
+}
+
 func TestRootIfEnvIsEmpty(t *testing.T) {
 	ctx := t.Context()
 	dir := ""
