@@ -440,10 +440,8 @@ func cancelOnSignal(ctx context.Context, sigCh <-chan os.Signal, proxyMode bool,
 	select {
 	case sig := <-sigCh:
 		if proxyMode && sig == syscall.SIGHUP {
-			// ssh sends its ProxyCommand SIGHUP every time it exits, a normal `exit` included,
-			// and the ProxyCommand's stderr is the user's terminal. The proxy can't tell that
-			// from other hangups (ssh killed, terminal closed), which are quiet too and show
-			// only in the debug log.
+			// The ProxyCommand's stderr is the user's terminal. Other hangups (ssh killed,
+			// terminal closed) can't be told apart, so they are quiet too.
 			log.Debugf(ctx, "ProxyCommand received %s, cleaning up", sig)
 		} else {
 			cmdio.LogString(ctx, "Received termination signal, cleaning up...")
