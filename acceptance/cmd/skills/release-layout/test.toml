@@ -1,0 +1,12 @@
+# Serves the shared release fixture as the latest release v1.0.0 from a local
+# server the script starts and stops. The ref is not pinned, so the test covers
+# the lookup of the latest release and the layout a user's cache has.
+GOOS.windows = false
+Ignore = [
+    "srv",
+    "server.log",
+]
+
+Env.DATABRICKS_SKILLS_DIR = ""
+Env.DATABRICKS_SKILLS_REF = ""
+Env.DATABRICKS_SKILLS_TEST_PINNED_CACHE = "release"

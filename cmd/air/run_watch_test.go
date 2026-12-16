@@ -108,7 +108,7 @@ func watchServerMLflow(t *testing.T, resultState string) *httptest.Server {
 func runWatchCmdWithConfig(t *testing.T, out flags.Output, buf *bytes.Buffer, srvURL, config string) error {
 	t.Helper()
 	cfgPath := writeConfigFile(t, "run.yaml", config)
-	cmd := withOutput(newRunCommand(), out)
+	cmd := withOutput(newRunCommand(true), out)
 	require.NoError(t, cmd.Flags().Set("file", cfgPath))
 	require.NoError(t, cmd.Flags().Set("watch", "true"))
 
@@ -236,7 +236,7 @@ func TestRunWatchDryRunSkipsSubmit(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	cfgPath := writeConfigFile(t, "run.yaml", minimalConfig)
-	cmd := withOutput(newRunCommand(), flags.OutputText)
+	cmd := withOutput(newRunCommand(true), flags.OutputText)
 	require.NoError(t, cmd.Flags().Set("file", cfgPath))
 	require.NoError(t, cmd.Flags().Set("watch", "true"))
 	require.NoError(t, cmd.Flags().Set("dry-run", "true"))
@@ -271,7 +271,7 @@ func TestRunWatchJSONMLflowFallbackTerminalEnvelope(t *testing.T) {
 }
 
 func TestRunWatchFlagRegistered(t *testing.T) {
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	f := cmd.Flags().Lookup("watch")
 	require.NotNil(t, f)
 	assert.Equal(t, "false", f.DefValue)

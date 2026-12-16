@@ -1,6 +1,5 @@
 ---
 description: Rules for implementing resources in bundle/direct/dresources
-globs: bundle/direct/dresources/**/*.go
 paths:
   - "bundle/direct/dresources/**/*.go"
 ---

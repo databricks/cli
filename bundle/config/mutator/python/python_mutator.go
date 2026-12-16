@@ -266,10 +266,11 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	// mutateDiags is used because Mutate returns 'error' instead of 'diag.Diagnostics'
 	var mutateDiags diag.Diagnostics
 	var result applyPythonOutputResult
+	var before, after dyn.Value
 	mutateDiagsHasError := errors.New("unexpected error")
 
 	err = b.Config.Mutate(func(leftRoot dyn.Value) (dyn.Value, error) {
-		pythonPath, err := detectExecutable(ctx, opts.venvPath)
+		pythonPath, err := detectExecutable(ctx, b.BundleRootPath, opts.venvPath)
 		if err != nil {
 			return dyn.InvalidValue, fmt.Errorf("failed to get Python interpreter path: %w", err)
 		}
@@ -288,6 +289,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 			authEnv:        authEnv,
 		})
 		mutateDiags = diags
+		b.Telemetry.MarkYAMLDuplicateKeys(diags)
 		if diags.HasError() {
 			return dyn.InvalidValue, mutateDiagsHasError
 		}
@@ -297,6 +299,7 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 		if err != nil {
 			return dyn.InvalidValue, fmt.Errorf("internal error when merging output of Python mutator: %w", err)
 		}
+		before, after = leftRoot, newRoot
 
 		for _, resourceKey := range result.AddedResources.ToArray() {
 			log.Debugf(ctx, "added resource at 'resources.%s.%s'", resourceKey.Type, resourceKey.Name)
@@ -350,6 +353,12 @@ func (m *pythonMutator) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagno
 	if logdiag.HasError(ctx) {
 		return mutateDiags
 	}
+
+	// Record what Python wrote, before the defaults of added resources are filled in:
+	// the resources it added, and the fields it set or changed on existing ones.
+	// Comparing with the config Python received leaves out the defaults those
+	// already had.
+	b.Bitmap.MarkChanges(before, after)
 
 	resourcemutator.NormalizeAndInitializeResources(ctx, b, result.AddedResources)
 	if logdiag.HasError(ctx) {
@@ -550,9 +559,11 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to get absolute path: %w", err))
 	}
 
-	generated, err := yamlloader.LoadYAML(virtualPath, outputFile)
+	// Python code can produce a duplicate key: json.dump writes the keys 1 and "1"
+	// of one dict as the same string.
+	generated, dupDiags, err := yamlloader.LoadYAMLWithDiagnostics(virtualPath, outputFile)
 	if err != nil {
-		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to parse output file: %w", err))
+		return dyn.InvalidValue, dupDiags.Extend(diag.FromErr(fmt.Errorf("failed to parse output file: %w", err)))
 	}
 
 	// generated has diag.Location as if it comes from generated YAML file
@@ -562,7 +573,28 @@ func loadOutput(rootPath string, outputFile io.Reader, locations *pythonLocation
 		return dyn.InvalidValue, diag.FromErr(fmt.Errorf("failed to update locations: %w", err))
 	}
 
-	return strictNormalize(config.Root{}, generatedWithLocations)
+	normalized, diags := strictNormalize(config.Root{}, generatedWithLocations)
+	return normalized, diags.Extend(pythonDuplicateKeyWarnings(dupDiags, locations))
+}
+
+// pythonDuplicateKeyWarnings points duplicate key warnings at the Python code
+// that defined the value, instead of the generated output, which is deleted.
+func pythonDuplicateKeyWarnings(diags diag.Diagnostics, locations *pythonLocations) diag.Diagnostics {
+	for i, d := range diags {
+		d.Detail = "Python code wrote the key twice to one mapping, for example as the keys 1 and \"1\" of a dict. A future release will reject duplicate keys."
+		d.Locations = removeVirtualLocations(d.Locations)
+		if len(d.Paths) == 1 {
+			if path, ok := dyn.FromStructPath(d.Paths[0]); ok && len(path) > 0 {
+				// The position of the first key is in the generated output too.
+				d.Summary = fmt.Sprintf("duplicate key %q; the last value is used", path[len(path)-1].Key())
+				if loc, ok := findPythonLocation(locations, path); ok {
+					d.Locations = []diag.Location{loc}
+				}
+			}
+		}
+		diags[i] = d
+	}
+	return diags
 }
 
 func strictNormalize(dst any, generated dyn.Value) (dyn.Value, diag.Diagnostics) {
@@ -604,7 +636,11 @@ func loadDiagnosticsFile(path string) (diag.Diagnostics, error) {
 }
 
 // detectExecutable lookups Python interpreter in virtual environment, or if not set, in PATH.
-func detectExecutable(ctx context.Context, venvPath string) (string, error) {
+// A relative venvPath is relative to the bundle root, not to the current directory,
+// because bundle commands can run from any directory inside the bundle.
+// The returned path is absolute: the interpreter runs with the bundle root as its working
+// directory, where a path relative to the current directory would not resolve.
+func detectExecutable(ctx context.Context, bundleRootPath, venvPath string) (string, error) {
 	if venvPath == "" {
 		interpreter, err := python.DetectExecutable(ctx)
 		if err != nil {
@@ -614,5 +650,21 @@ func detectExecutable(ctx context.Context, venvPath string) (string, error) {
 		return interpreter, nil
 	}
 
-	return python.DetectVEnvExecutable(venvPath)
+	if isRelativeToBundleRoot(venvPath) {
+		venvPath = filepath.Join(bundleRootPath, venvPath)
+	}
+
+	interpreter, err := python.DetectVEnvExecutable(venvPath)
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.Abs(interpreter)
+}
+
+// isRelativeToBundleRoot reports whether path can be joined with the bundle root.
+// Windows paths that are not absolute but still name a drive (C:venv) or the root
+// of the current drive (\venv) keep their meaning.
+func isRelativeToBundleRoot(path string) bool {
+	return !filepath.IsAbs(path) && filepath.VolumeName(path) == "" && !strings.HasPrefix(filepath.ToSlash(path), "/")
 }

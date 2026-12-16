@@ -1,1 +1,7 @@
   No sandboxes found.
+
+>>> [CLI] sandbox list --json
+[]
+
+>>> [CLI] sandbox list -o json
+[]

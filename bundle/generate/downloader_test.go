@@ -581,3 +581,32 @@ func TestDownloader_CleanupOldFiles(t *testing.T) {
 	assert.NoFileExists(t, oldDashboard)
 	assert.FileExists(t, unrelated)
 }
+
+func TestDownloader_AddFile(t *testing.T) {
+	downloader := NewDownloader(nil, "src", ".")
+	target := filepath.Join("src", "main.py")
+
+	require.NoError(t, downloader.addFile(target, exportFile{path: "/Users/me/etl/main"}))
+	// The same notebook, named with and without the /Workspace alias.
+	require.NoError(t, downloader.addFile(target, exportFile{path: "/Workspace/Users/me/etl/main"}))
+	require.NoError(t, downloader.addFile(target, exportFile{path: "/Users/me/etl/main"}))
+
+	err := downloader.addFile(target, exportFile{path: "/Shared/etl/main"})
+	assert.EqualError(t, err, "/Users/me/etl/main and /Shared/etl/main would both be saved as src/main.py; rename one of them in the workspace and update the task or library that refers to it")
+}
+
+func TestDownloader_MarkFileForDownload_Collision(t *testing.T) {
+	ctx := t.Context()
+	m := mocks.NewMockWorkspaceClient(t)
+	downloader := NewDownloader(m.WorkspaceClient, "src", ".")
+
+	for _, p := range []string{"/p/bronze/t.py", "/p/silver/t.py"} {
+		m.GetMockWorkspaceAPI().EXPECT().GetStatusByPath(ctx, p).Return(&workspace.ObjectInfo{Path: p}, nil)
+	}
+
+	bronze := "/p/bronze/t.py"
+	require.NoError(t, downloader.markFileForDownload(ctx, &bronze))
+	silver := "/p/silver/t.py"
+	err := downloader.markFileForDownload(ctx, &silver)
+	assert.EqualError(t, err, "/p/bronze/t.py and /p/silver/t.py would both be saved as src/t.py; rename one of them in the workspace and update the task or library that refers to it")
+}

@@ -1,0 +1,7 @@
+bundle:
+  name: in-root
+  name: in-root
+
+# A clean file loaded after databricks.yml must not clear the bit.
+include:
+  - resources.yml

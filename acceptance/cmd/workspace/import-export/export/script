@@ -1,0 +1,52 @@
+trap cleanup EXIT
+
+$CLI workspace mkdirs "$DIR/export"
+
+title "export prints a file or notebook on stdout, or writes it with --file"
+for name in script.sh file-a pyNotebook.py sqlNotebook.sql rNotebook.r scalaNotebook.scala; do
+    $CLI workspace import "$DIR/export/$name" --file "fixtures/$name" --format AUTO
+done
+# No trace on commands whose stdout and stderr are captured: trace writes to stderr.
+echo "export script.sh: stdout is the uploaded file, stderr is empty"
+$CLI workspace export "$DIR/export/script.sh" > tmp-stdout.txt 2> tmp-stderr.txt
+cmp fixtures/script.sh tmp-stdout.txt
+assert_empty tmp-stderr.txt
+echo "export file-a: stdout is the uploaded file"
+$CLI workspace export "$DIR/export/file-a" > tmp-stdout.txt
+cmp fixtures/file-a tmp-stdout.txt
+echo "export pyNotebook: stdout is the uploaded notebook"
+$CLI workspace export "$DIR/export/pyNotebook" > tmp-stdout.txt
+cmp fixtures/pyNotebook.py tmp-stdout.txt
+echo "export pyNotebook --format JUPYTER: stdout is a Jupyter notebook"
+$CLI workspace export "$DIR/export/pyNotebook" --format JUPYTER > tmp-stdout.txt
+jupyter_fields tmp-stdout.txt
+
+mkdir -p "$TEST_TMP_DIR/export"
+echo "export --file: stdout is empty, the file has the content"
+$CLI workspace export "$DIR/export/file-a" --file "$TEST_TMP_DIR/export/file.txt" > tmp-stdout.txt
+assert_empty tmp-stdout.txt
+cmp fixtures/file-a "$TEST_TMP_DIR/export/file.txt"
+$CLI workspace export "$DIR/export/pyNotebook" --file "$TEST_TMP_DIR/export/pyNb.py" > tmp-stdout.txt
+assert_empty tmp-stdout.txt
+cmp fixtures/pyNotebook.py "$TEST_TMP_DIR/export/pyNb.py"
+$CLI workspace export "$DIR/export/pyNotebook" --format JUPYTER --file "$TEST_TMP_DIR/export/jupyterNb.ipynb" > tmp-stdout.txt
+assert_empty tmp-stdout.txt
+jupyter_fields "$TEST_TMP_DIR/export/jupyterNb.ipynb"
+
+title "export-dir keeps existing local files without --overwrite"
+mkdir -p "$TEST_TMP_DIR/export/keep" "$TEST_TMP_DIR/export/overwrite"
+cp fixtures/local-file-a "$TEST_TMP_DIR/export/keep/file-a"
+cp fixtures/local-file-a "$TEST_TMP_DIR/export/overwrite/file-a"
+trace $CLI workspace export-dir "$DIR/export" "$TEST_TMP_DIR/export/keep"
+trace cat "$TEST_TMP_DIR/export/keep/file-a"
+echo
+
+title "export-dir --overwrite replaces existing local files"
+trace $CLI workspace export-dir "$DIR/export" "$TEST_TMP_DIR/export/overwrite" --overwrite
+cmp fixtures/file-a "$TEST_TMP_DIR/export/overwrite/file-a"
+echo "header-only notebooks are exported with their language's header:"
+for name in pyNotebook.py sqlNotebook.sql rNotebook.r scalaNotebook.scala; do
+    echo "--- $name"
+    cat "$TEST_TMP_DIR/export/overwrite/$name"
+    cmp "fixtures/$name" "$TEST_TMP_DIR/export/overwrite/$name"
+done

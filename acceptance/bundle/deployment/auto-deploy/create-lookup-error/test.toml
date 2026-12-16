@@ -1,0 +1,9 @@
+[[Server]]
+Pattern = "GET /api/2.0/git-webhooks/webhook-triggers"
+Response.StatusCode = 500
+Response.Body = '''
+{
+  "error_code": "INTERNAL_ERROR",
+  "message": "Internal error."
+}
+'''

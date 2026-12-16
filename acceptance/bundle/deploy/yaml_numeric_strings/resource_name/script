@@ -1,0 +1,12 @@
+title "deploy with the scope name quoted as the number 007 is formatted"
+update_file.py databricks.yml 'name: 007' 'name: "7"'
+trace $CLI bundle deploy
+trace $CLI secrets put-secret 7 my-key --string-value my-secret-value
+trace $CLI secrets list-scopes -o json | jq -r '.[].name'
+update_file.py databricks.yml 'name: "7"' 'name: 007'
+
+title "the unquoted number keeps the scope and its secret"
+trace $CLI bundle plan
+trace $CLI bundle deploy
+trace $CLI secrets list-scopes -o json | jq -r '.[].name'
+trace $CLI secrets get-secret 7 my-key | jq -r .value

@@ -17,7 +17,7 @@ type QualityMonitorState struct {
 	TableName string `json:"table_name"`
 }
 
-// We need to provide these custom marshaller from CreateMonitor takes over and ignores TableName field
+// We need to provide these custom marshaler from CreateMonitor takes over and ignores TableName field
 func (s *QualityMonitorState) UnmarshalJSON(b []byte) error {
 	return marshal.Unmarshal(b, s)
 }

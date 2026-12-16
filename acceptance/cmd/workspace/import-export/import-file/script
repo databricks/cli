@@ -1,0 +1,22 @@
+trap cleanup EXIT
+
+$CLI workspace mkdirs "$DIR/file-source"
+$CLI workspace mkdirs "$DIR/file-auto"
+
+title "import --file with --language creates a notebook"
+trace $CLI workspace import "$DIR/file-source/pyNotebook" --file import_dir/pyNotebook.py --language PYTHON
+trace $CLI workspace import "$DIR/file-source/scalaNotebook" --file import_dir/scalaNotebook.scala --language SCALA
+show "$DIR/file-source/pyNotebook"
+show "$DIR/file-source/scalaNotebook"
+
+title "import --file without --language or --format expects a zip archive"
+trace musterr $CLI workspace import "$DIR/file-source/scalaNotebook-error" --file import_dir/scalaNotebook.scala
+
+title "import --file --format AUTO: a notebook only for a source extension and notebook content"
+trace $CLI workspace import "$DIR/file-auto/py-nb-as-file" --file import_dir/pyNotebook.py --format AUTO
+trace $CLI workspace import "$DIR/file-auto/py-nb-as-notebook.py" --file import_dir/pyNotebook.py --format AUTO
+trace $CLI workspace import "$DIR/file-auto/not-a-notebook.py" --file import_dir/file-a --format AUTO
+trace $CLI workspace list "$DIR/file-auto" -o json | workspace_list_fields
+show "$DIR/file-auto/py-nb-as-file"
+show "$DIR/file-auto/py-nb-as-notebook"
+show "$DIR/file-auto/not-a-notebook.py"

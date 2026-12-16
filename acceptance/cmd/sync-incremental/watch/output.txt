@@ -1,0 +1,96 @@
+
+=== Initial sync of an empty directory
+
+>>> wait_for_sync 0
+{"put":null,"delete":null}
+
+>>> remote_tree
+
+=== New file
+
+>>> wait_for_sync 1
+{"put":["foo.txt"],"delete":null}
+
+>>> remote_tree
+FILE foo.txt
+
+>>> remote_foo
+
+>>> snapshot_files
+foo.txt
+
+>>> snapshot_target
+[DATABRICKS_URL]
+/Users/[USERNAME]/sync-[UNIQUE_NAME]
+
+=== Write to file
+
+>>> wait_for_sync 2
+{"put":["foo.txt"],"delete":null}
+
+>>> remote_foo
+{"statement": "Mi Gente"}
+>>> snapshot_files
+foo.txt
+
+=== Write again
+
+>>> wait_for_sync 3
+{"put":["foo.txt"],"delete":null}
+
+>>> remote_foo
+{"statement": "Young Dumb & Broke"}
+=== Delete
+
+>>> wait_for_sync 4
+{"put":null,"delete":["foo.txt"]}
+
+>>> remote_tree
+
+>>> snapshot_files
+
+>>> snapshot_target
+[DATABRICKS_URL]
+/Users/[USERNAME]/sync-[UNIQUE_NAME]
+
+=== New plain Python file
+
+>>> wait_for_sync 5
+{"put":["bar.py"],"delete":null}
+
+>>> remote_tree
+FILE bar.py
+
+>>> remote_status bar.py bar
+FILE bar.py
+bar does not exist
+
+=== Adding the header turns the file into a notebook
+
+>>> wait_for_sync 6
+{"put":["bar.py"],"delete":["bar.py"]}
+
+>>> remote_tree
+NOTEBOOK bar PYTHON
+
+>>> remote_status bar.py bar
+bar.py does not exist
+NOTEBOOK bar
+
+=== Removing the header turns the notebook back into a plain file
+
+>>> wait_for_sync 7
+{"put":["bar.py"],"delete":["bar"]}
+
+>>> remote_tree
+FILE bar.py
+
+>>> remote_status bar.py bar
+FILE bar.py
+bar does not exist
+
+>>> remote_content bar.py
+# No longer a notebook
+=== The loop runs until a poll fails: removing the source directory stops it
+
+>>> retry --until Error: cannot list files cat LOG.watch.stderr

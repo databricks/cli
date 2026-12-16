@@ -1,0 +1,134 @@
+
+=== Accept: application/json is sent (the raw response target must not drop it)
+
+OK: Accept header present
+
+=== A literal 'null' --json sends no request body (not the bytes "null")
+
+>>> print_requests.py //test/req --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/req"
+}
+
+=== Query parameters in the path and a --json body are both sent
+
+>>> print_requests.py //test/req --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/req",
+  "q": {
+    "foo": "bar",
+    "x": "1"
+  },
+  "body": {
+    "hello": "world"
+  }
+}
+
+=== Malformed --json is rejected client-side with a positioned error
+Error: error decoding JSON at (inline):1:8: invalid character ',' looking for beginning of value
+
+=== --json @file is the body of a POST
+
+>>> [CLI] api post /api/2.0/test/echo --json @body.json
+{
+  "ok": true
+}
+
+>>> print_requests.py //test/echo --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/echo",
+  "body": {
+    "name": "from-file",
+    "tags": [
+      "x",
+      "y"
+    ],
+    "nested": {
+      "k": true
+    }
+  }
+}
+
+=== --json @file on a GET with an object field is rejected: a query parameter cannot hold it
+Error: --json field "nested" for a GET request is an object, but query parameters can only be strings, numbers or booleans; put its fields in the path's query string instead
+
+=== --json on a GET with an array field is rejected
+Error: --json field "tags" for a GET request is an array, but query parameters can only be strings, numbers or booleans; put it in the path's query string instead (for example ?tags=a&tags=b)
+
+=== --json @- reads the body from stdin
+
+>>> [CLI] api post /api/2.0/test/echo --json @-
+{
+  "ok": true
+}
+
+>>> print_requests.py //test/echo --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/echo",
+  "body": {
+    "a": 1
+  }
+}
+
+=== Malformed --json @- is rejected with stdin as the source
+Error: error decoding JSON at (stdin):1:8: invalid character ',' looking for beginning of value
+
+=== --json on a GET whose path already has a query string adds to it
+
+>>> [CLI] api get /api/2.0/test/echo?a=1 --json {"b": 2}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "a": "1",
+    "b": "2"
+  }
+}
+
+=== --json scalars on a GET: null is dropped, other zero values are kept
+
+>>> [CLI] api get /api/2.0/test/echo --json {"flag": true, "off": false, "n": 0, "empty": "", "none": null}
+{
+  "ok": true
+}
+
+>>> print_requests.py --get //test/echo --del-field headers
+{
+  "method": "GET",
+  "path": "/api/2.0/test/echo",
+  "q": {
+    "empty": "",
+    "flag": "true",
+    "n": "0",
+    "off": "false"
+  }
+}
+
+=== --json that is not an object is sent verbatim on a POST
+
+>>> [CLI] api post /api/2.0/test/echo --json [1, 2]
+{
+  "ok": true
+}
+
+>>> print_requests.py //test/echo --del-field headers
+{
+  "method": "POST",
+  "path": "/api/2.0/test/echo",
+  "body": [
+    1,
+    2
+  ]
+}
+
+=== --json that is not an object is rejected on a GET
+Error: --json for a GET request must be a JSON object: its fields are sent as query parameters

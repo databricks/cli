@@ -2,6 +2,7 @@ package paths
 
 import (
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynvar"
 )
 
 type jobRewritePattern struct {
@@ -120,5 +121,43 @@ func VisitJobPaths(value dyn.Value, fn VisitFunc) (dyn.Value, error) {
 		}
 	}
 
+	for _, block := range sqlConditionBlockPatterns() {
+		newValue, err = dyn.MapByPattern(newValue, block, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+			return mapUnlessReference(v, p, sqlConditionFilePath, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+				return fn(p, TranslateModeFile, v)
+			})
+		})
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+	}
+
 	return newValue, nil
+}
+
+var sqlConditionFilePath = dyn.NewPath(dyn.Key("sql_condition"), dyn.Key("file"), dyn.Key("path"))
+
+func sqlConditionBlockPatterns() []dyn.Pattern {
+	job := dyn.NewPattern(dyn.Key("resources"), dyn.Key("jobs"), dyn.AnyKey())
+	return []dyn.Pattern{
+		job.Append(dyn.Key("schedule")),
+		job.Append(dyn.Key("trigger")),
+		job.Append(dyn.Key("triggers"), dyn.AnyIndex()),
+	}
+}
+
+// mapUnlessReference applies fn to the value at rel inside v. It leaves v unchanged if a
+// block on the way is a pure reference (e.g. "${resources.jobs.base.trigger}"): references
+// to resources are resolved after paths are translated, and the referenced block has its
+// own paths translated where it is defined.
+func mapUnlessReference(v dyn.Value, p, rel dyn.Path, fn dyn.MapFunc) (dyn.Value, error) {
+	if len(rel) == 0 {
+		return fn(p, v)
+	}
+	if s, ok := v.AsString(); ok && dynvar.IsPureVariableReference(s) {
+		return v, nil
+	}
+	return dyn.MapByPath(v, rel[:1], func(_ dyn.Path, child dyn.Value) (dyn.Value, error) {
+		return mapUnlessReference(child, p.Append(rel[0]), rel[1:], fn)
+	})
 }

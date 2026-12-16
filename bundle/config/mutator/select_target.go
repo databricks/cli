@@ -35,13 +35,19 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	// Get specified target
 	target, ok := b.Config.Targets[m.name]
 	if !ok {
-		return diag.Errorf("%s: no such target. Available targets: %s", m.name, strings.Join(slices.Collect(maps.Keys(b.Config.Targets)), ", "))
+		return diag.Diagnostics{{
+			Severity: diag.Error,
+			Summary:  fmt.Sprintf("%s: no such target. Available targets: %s", m.name, strings.Join(slices.Sorted(maps.Keys(b.Config.Targets)), ", ")),
+			ID:       diag.NoSuchTarget,
+		}}
 	}
+
+	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
 
 	// Merge specified target into root configuration structure.
 	err := b.Config.MergeTargetOverrides(m.name)
 	if err != nil {
-		return diag.FromErr(fmt.Errorf("failed to perform target override for target=%s: %w", m.name, err))
+		return diags.Extend(diag.FromErr(fmt.Errorf("failed to perform target override for target=%s: %w", m.name, err)))
 	}
 
 	// Store specified target in configuration for reference.
@@ -62,5 +68,5 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	b.Config.Targets = nil
 	b.Config.Environments = nil
 
-	return nil
+	return diags
 }

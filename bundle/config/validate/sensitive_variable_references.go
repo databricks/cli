@@ -12,7 +12,6 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
-	"github.com/databricks/cli/libs/structs/structpath"
 )
 
 type sensitiveVariableReferences struct{}
@@ -50,7 +49,7 @@ func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle)
 
 	var diags diag.Diagnostics
 	for _, r := range refs {
-		if !isSensitiveVariable(b, r.name) || isSensitiveLocation(b, r.path) {
+		if !isSensitiveVariable(b, r.name) || IsSensitiveLocation(b, r.path) {
 			continue
 		}
 		diags = append(diags, diag.Diagnostic{
@@ -87,7 +86,7 @@ func variableReferences(root dyn.Value) []variableReference {
 			return nil
 		}
 		for _, r := range ref.References() {
-			name, ok := referencedVariable(r)
+			name, ok := dynvar.VariableName(r)
 			if !ok {
 				continue
 			}
@@ -106,7 +105,7 @@ func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) error {
 		for _, r := range refs {
 			// A reference to an undeclared variable is reported by variable resolution.
 			v, ok := b.Config.Variables[r.name]
-			if !ok || config.IsExplicitlyEnabled(v.Sensitive) || !isSensitiveResourceField(r.path) {
+			if !ok || config.IsExplicitlyEnabled(v.Sensitive) || !dresources.IsSensitiveResourceField(r.path) {
 				continue
 			}
 			var err error
@@ -124,44 +123,11 @@ func isSensitiveVariable(b *bundle.Bundle, name string) bool {
 	return ok && config.IsExplicitlyEnabled(v.Sensitive)
 }
 
-// referencedVariable returns the variable a reference like "var.foo" or
-// "variables.foo.value" points to.
-func referencedVariable(ref string) (string, bool) {
-	p, err := dyn.NewPathFromString(ref)
-	if err != nil || len(p) < 2 {
-		return "", false
-	}
-	switch p[0].Key() {
-	case "var", "variables":
-		return p[1].Key(), true
-	default:
-		return "", false
-	}
-}
-
-// isSensitiveLocation reports whether a value at path p may hold a secret: it is part
+// IsSensitiveLocation reports whether a value at path p may hold a secret: it is part
 // of the definition of a sensitive variable or a sensitive resource field.
-func isSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
+func IsSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
 	if len(p) >= 2 && p[0].Key() == "variables" {
 		return isSensitiveVariable(b, p[1].Key())
 	}
-	return isSensitiveResourceField(p)
-}
-
-// isSensitiveResourceField reports whether p is a field under resources.<type>.<key>
-// that the resource type declares as sensitive.
-func isSensitiveResourceField(p dyn.Path) bool {
-	if len(p) < 4 || p[0].Key() != "resources" {
-		return false
-	}
-	field, err := structpath.ParsePath(p[3:].String())
-	if err != nil {
-		return false
-	}
-	for _, rule := range dresources.GetResourceConfig(p[1].Key()).SensitiveFields {
-		if field.HasPatternPrefix(rule.Field) {
-			return true
-		}
-	}
-	return false
+	return dresources.IsSensitiveResourceField(p)
 }

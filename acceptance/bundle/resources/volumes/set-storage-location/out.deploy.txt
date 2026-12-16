@@ -1,5 +1,6 @@
 
 >>> musterr [CLI] bundle deploy
+Bundle "testbundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/testbundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/testbundle-[UNIQUE_NAME]/default/files...
 Created schemas.myschema
 Error: cannot create resources.volumes.volume1: CreateVolume storage_location can not be provided. (400 INVALID_PARAMETER_VALUE)
@@ -10,3 +11,4 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: CreateVolume storage_location can not be provided.
 
 Files: 3 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

@@ -1,0 +1,31 @@
+
+=== deploy with the scope name quoted as the number 007 is formatted
+
+>>> [CLI] bundle deploy
+Bundle "resource-name" path: /Workspace/Users/[USERNAME]/.bundle/resource-name/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
+Created secret_scopes.my_scope
+Created secret_scopes.my_scope.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] secrets put-secret 7 my-key --string-value my-secret-value
+
+>>> [CLI] secrets list-scopes -o json
+7
+
+=== the unquoted number keeps the scope and its secret
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 2 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/resource-name/default/files...
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 2 unchanged
+
+>>> [CLI] secrets list-scopes -o json
+7
+
+>>> [CLI] secrets get-secret 7 my-key
+bXktc2VjcmV0LXZhbHVl

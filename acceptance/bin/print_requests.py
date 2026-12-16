@@ -86,7 +86,7 @@ from pathlib import Path
 
 # I've originally tried ADD_PREFIX to be empty, so you can just do "print_requests.py /jobs"
 # However, that causes test to fail on Windows CI because "/jobs" becomes "C:/Program Files/Git/jobs"
-# This behaviour can be disabled with MSYS_NO_PATHCONV=1 but that causes other failures, so we require extra slash here.
+# This behavior can be disabled with MSYS_NO_PATHCONV=1 but that causes other failures, so we require extra slash here.
 ADD_PREFIX = "/"
 NEGATE_PREFIX = "^/"
 

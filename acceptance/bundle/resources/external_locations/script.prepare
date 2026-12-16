@@ -1,0 +1,6 @@
+# external_location_fields is the allow-list of external location fields the
+# acceptance tests assert on. Anything the backend returns outside this list is
+# dropped, so a new field in the API response does not break the golden.
+external_location_fields() {
+    jq '{name, read_only, fallback}'
+}

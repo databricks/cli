@@ -1,6 +1,5 @@
 ---
 description: Style Guide for Go
-globs: **/*.go
 paths:
   - "**/*.go"
 ---

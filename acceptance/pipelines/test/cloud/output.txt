@@ -1,0 +1,20 @@
+
+=== Run pipeline tests and write JUnit XML
+
+>>> print_requests.py //updates
+{
+  "method": "POST",
+  "path": "/api/2.0/pipelines/[UUID]/updates",
+  "body": {
+    "test_only": true,
+    "test_options": {}
+  }
+}
+
+=== JUnit XML report (without volatile durations)
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="my_pipeline" tests="1" failures="0" errors="0" skipped="0">
+    <testcase classname="tests.test_orders" name="test_daily_totals" time="[DURATION]"></testcase>
+  </testsuite>
+</testsuites>

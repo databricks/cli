@@ -6,11 +6,11 @@ Patching whl file with a dynamic version suffix.
 
 When developing a DAB, users want to redeploy a wheel without updating a version in pyproject.toml / setup.py manually.
 
-However, installing the same version with pip causes pip to skip the install. Databricks envs follow this behaviour.
+However, installing the same version with pip causes pip to skip the install. Databricks envs follow this behavior.
 
 For this reason, we've modified default-python template to auto-update the version https://github.com/databricks/cli/pull/1034
 
-However, that makes it tied to setup.py / setuptools and puts onus on users to keep this behaviour.
+However, that makes it tied to setup.py / setuptools and puts onus on users to keep this behavior.
 
 This package removes the constraint on how the wheel is built and allows adding dynamic part as a post-build step.
 

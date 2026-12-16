@@ -69,7 +69,7 @@ trace set_action
 trace musterr $CLI bundle deploy --auto-approve
 
 title "Removing all three satisfies the cascade but empties the set, which the update endpoint"
-title "refuses in favour of the delete endpoint. None of the four refusals wrote anything, so"
+title "refuses in favor of the delete endpoint. None of the four refusals wrote anything, so"
 title "restoring the config plans nothing."
 render drop-all.yml.tmpl
 trace $CLI bundle plan -o json > out.plan.json

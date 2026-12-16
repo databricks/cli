@@ -1,3 +1,6 @@
+# Listens on an IPv4 loopback port; serverless DBR refuses most of them (its test servers use [::1]).
+RunsOnDbr = false
+
 # The server and its signal handling run inside Linux sandboxes.
 GOOS.windows = false
 GOOS.darwin = false

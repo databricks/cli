@@ -3,7 +3,7 @@ package cmdiotest_test
 import (
 	"testing"
 
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -12,17 +12,17 @@ import (
 // with Ctrl+C after typing a few characters.
 func TestSecretBaseline_CtrlC(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewSecret(t, "Personal access token")
-	tm.WaitFor("Personal access token")
+	tm := newSecret(t, "Personal access token")
+	tm.WaitForScreen("Personal access token")
 	tm.Golden("01-empty")
 
 	tm.Type("abc")
 	tm.Golden("02-after-typing")
 
-	tm.Type(termtest.KeyCtrlC)
+	tm.Type(termemu.KeyCtrlC)
 
 	v, err := tm.Result()
 	require.Error(t, err)
 	assert.EqualError(t, err, "^C")
-	assert.Empty(t, v, "snapshot:\n%s", tm.Snapshot())
+	assert.Empty(t, v, "snapshot:\n%s", tm.Snapshot().Text())
 }

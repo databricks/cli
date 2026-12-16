@@ -1,0 +1,46 @@
+# `auth login` asks whether to install Databricks AI tools only when stdin,
+# stdout and stderr are all terminals. ptytest gives the CLI a terminal on
+# stdin and stderr, and on stdout too unless --stdout redirects it to a file.
+# It answers the profile name prompt with Enter. Everything else would let the
+# login ask: the user never answered, Cursor's config dir exists and the gate
+# is on.
+use_home home
+gate true
+# A fake browser that performs a GET on the authorization URL and follows the
+# redirect back to localhost.
+export BROWSER="browser.py"
+
+title "control: all three streams are terminals, so the login asks"
+# --wait-timeout 20s covers the browser round-trip the login makes before it asks the question.
+trace ptytest --wait-timeout 20s -- $CLI auth login --host $DATABRICKS_HOST <<'TAPE'
+wait "profile name"
+key Enter
+wait "Install? [y/n]"
+snapshot consent-card
+# KILL is teardown, not a user action: the question waits for an answer that this test never gives.
+signal KILL
+expect-signal KILL
+TAPE
+
+# Start over: the first login saved its profile, whose name the profile name
+# prompt would no longer suggest, and it showed the question.
+rm -f "${USERPROFILE:-$HOME}/.databrickscfg"
+use_home home
+gate true
+
+# Like `databricks auth login --host <ws> > login.log` in a terminal. The
+# login exits on its own, so expect-exit fails if it is waiting on a question.
+title "stdout is a file: the login saves the profile and asks nothing"
+# --wait-timeout 20s covers the browser round-trip, as in the control.
+trace ptytest --wait-timeout 20s --stdout LOG.stdout --raw LOG.stdout-redirected -- $CLI auth login --host $DATABRICKS_HOST <<'TAPE'
+wait "profile name"
+key Enter
+expect-exit 0
+TAPE
+# The question goes to the terminal on stderr, so the raw bytes show whether it was asked.
+contains.py '!Install? [y/n]' < LOG.stdout-redirected > /dev/null
+trace cat LOG.stdout
+# Print the whole file rather than grep the profile section by name: the name is the one auth-login-yes's Badness note
+# calls a bug, and a fix to it would make a name-based grep exit 1 and abort the script before the golden updates.
+trace cat "${USERPROFILE:-$HOME}/.databrickscfg"
+trace auto_install_state

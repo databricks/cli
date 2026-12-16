@@ -16,7 +16,6 @@ import (
 	"github.com/databricks/cli/bundle/deploy/snapshot"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/libraries"
-	"github.com/databricks/cli/bundle/metrics"
 	"github.com/databricks/cli/bundle/permissions"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -63,7 +62,7 @@ func approvalForDeploy(ctx context.Context, b *bundle.Bundle, plan *deployplan.P
 func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	// Apply resources and capture post-apply state. Finalize flushes the WAL to disk and
 	// returns the state; called even if Apply failed so partial progress is saved.
-	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, reportPerResource(b))
+	b.DeploymentBundle.Apply(ctx, b.WorkspaceClient(ctx), plan, b.Config.Workspace.CurrentUser.UserName, reportPerResource(b))
 	state, err := b.DeploymentBundle.StateDB.Finalize(ctx)
 	// Capture the finalized state for deploy telemetry. It carries each
 	// resource's state-size in bytes (from the WAL replay Finalize just
@@ -72,6 +71,9 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	if err != nil {
 		logdiag.LogError(ctx, err)
 	}
+	// A first deploy starts without a state, so the command carries no lineage yet. Report
+	// the one it saved, so this deploy can be joined with the deployment's later commands.
+	statemgmt.ReportSavedLineage(ctx, b)
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
@@ -105,8 +107,9 @@ func logFileSummary(ctx context.Context, b *bundle.Bundle) {
 	cmdio.LogString(ctx, fmt.Sprintf("Files: %d uploaded, %d deleted", b.FileCounts.Uploaded, b.FileCounts.Deleted))
 }
 
-// logDeploySummary prints the resource summary line. -qq drops it too. The direct engine
-// prints each per-resource applied line itself as it goes, so there are none to report here.
+// logDeploySummary prints the resource summary line. -qq drops it too. The counts reflect
+// what Apply actually did (CountApplied), so the line is accurate on a partial failure too;
+// per-resource applied lines are printed by the engine as it goes, not here.
 func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	if b.Quiet >= bundle.QuietAll {
 		return
@@ -114,11 +117,21 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 
 	logFileSummary(ctx, b)
 
-	counts := plan.CountActions()
+	if len(plan.Plan) > 0 && logdiag.HasError(ctx) && !plan.HasAttempted() {
+		return
+	}
+
+	counts := plan.CountApplied(&b.DeploymentBundle.DeployDurations)
 	summary := fmt.Sprintf("Resources: %d created, %d changed, %d deleted, %d unchanged", counts.Create, counts.Change, counts.Delete, counts.Unchanged)
+	if counts.Failed > 0 {
+		summary += fmt.Sprintf(", %d failed", counts.Failed)
+	}
+	if counts.Unbound > 0 {
+		summary += fmt.Sprintf(", %d removed from state", counts.Unbound)
+	}
 	// Gate on the plan's own NotSelected (not b.Select) so the suffix survives a
-	// deploy from a --plan file, where --select was applied at plan time and
-	// b.Select is empty here. NotSelected is only ever set by FilterToSelected.
+	// deploy from a --plan file, where --select may have been applied only at plan
+	// time. NotSelected is only ever set by FilterToSelected.
 	if plan.NotSelected > 0 {
 		summary += fmt.Sprintf(", %d not selected", plan.NotSelected)
 	}
@@ -134,6 +147,16 @@ func uploadLibraries(ctx context.Context, b *bundle.Bundle, libs map[string][]li
 		artifacts.CleanUp(),
 		libraries.Upload(libs),
 	)
+}
+
+// uploadPlanLibraries is uploadLibraries for a saved plan. When --select left resources
+// out of the plan, it keeps the files already uploaded, which those resources still run.
+func uploadPlanLibraries(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan, libs map[string][]libraries.LocationToUpdate) {
+	cleanUp := artifacts.CleanUp()
+	if plan.NotSelected > 0 {
+		cleanUp = artifacts.CleanUpKeepingFiles()
+	}
+	bundle.ApplySeqContext(ctx, b, cleanUp, libraries.Upload(libs))
 }
 
 // The deploy phase deploys artifacts and resources.
@@ -167,15 +190,20 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		bundle.ApplyContext(ctx, b, lock.Release(lock.GoalDeploy))
 	}()
 
+	if !b.HasRemoteDeploymentState && b.Quiet < bundle.QuietSummary {
+		cmdio.LogString(ctx, fmt.Sprintf("Bundle %q path: %s", b.Config.Bundle.Name, b.Config.Workspace.RootPath))
+	}
+
 	immutable := b.IsImmutableFolder()
 
 	if !immutable {
 		if plan != nil {
 			// Applying a saved plan: upload the local artifact files the plan was
-			// computed against. LocalLibraryPaths expands any library globs that
-			// haven't been processed yet and computes patched paths for
-			// dynamic_version wheels from the cache left by "bundle plan".
-			planLocalPaths, err := libraries.LocalLibraryPaths(ctx, b)
+			// computed against. PlanLocalLibraryPaths expands any library globs that
+			// haven't been processed yet, computes patched paths for dynamic_version
+			// wheels from the cache left by "bundle plan", and adds or reports any
+			// other file the plan's resources reference.
+			planLocalPaths, err := libraries.PlanLocalLibraryPaths(ctx, b, plan)
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				return
@@ -184,7 +212,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			for _, p := range planLocalPaths {
 				planLibs[p] = nil
 			}
-			uploadLibraries(ctx, b, planLibs)
+			uploadPlanLibraries(ctx, b, plan, planLibs)
 		} else {
 			uploadLibraries(ctx, b, libs)
 		}
@@ -199,10 +227,9 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 	}
 
 	// From here on the files are uploaded, so report them however the rest of the
-	// deploy turns out. Deferred rather than repeated at each of the returns below, so
-	// that a new early return cannot silently drop it. On success logDeploySummary
-	// prints this line itself, between the per-resource lines and the resource summary,
-	// and sets the flag so the defer does not print it twice.
+	// deploy turns out. After deployCore, Deploy reports them between the per-resource
+	// lines and the resource summary and sets this flag, even on failure. The defer
+	// covers earlier returns without repeating this report at each one.
 	filesReported := false
 	defer func() {
 		if !filesReported {
@@ -215,7 +242,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 		deploy.StateUpdate(),
 		deploy.StatePush(),
 		permissions.ApplyWorkspaceRootPermissions(),
-		metrics.TrackUsedCompute(),
+		trackUsedComputeMutator(),
 		deploy.ResourcePathMkdir(),
 	)
 
@@ -264,7 +291,7 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 			logdiag.LogError(ctx, err)
 			return
 		}
-		cmdio.LogString(ctx, "Deployment cancelled!")
+		cmdio.LogString(ctx, "Deployment canceled!")
 		return
 	}
 
@@ -321,19 +348,16 @@ func Deploy(ctx context.Context, b *bundle.Bundle, outputHandler sync.OutputHand
 
 	deployCore(ctx, b, plan)
 
+	// Report what was deployed, mirroring "bundle plan". Printed before the postdeploy
+	// script so the deploy's own report is not interleaved with post-deploy output. The
+	// counts come from CountApplied, so partial resource or state-persistence failures
+	// still report the resources that were applied.
+	filesReported = true
+	logDeploySummary(ctx, b, plan)
+
 	if logdiag.HasError(ctx) {
 		return
 	}
-
-	// Report what was deployed, mirroring "bundle plan". Printed before the
-	// postdeploy script so the deploy's own report is not interleaved with
-	// post-deploy output: the script's lines and the migration's below both follow
-	// it, and neither reads as belonging to the deploy. The resources were applied
-	// above, so the counts are accurate however the script turns out, and its error
-	// still propagates. Earlier failures report the files only, since the plan
-	// counts would then describe what was intended rather than what was applied.
-	filesReported = true
-	logDeploySummary(ctx, b, plan)
 
 	bundle.ApplyContext(ctx, b, scripts.Execute(config.ScriptPostDeploy))
 }

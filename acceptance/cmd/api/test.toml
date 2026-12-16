@@ -38,3 +38,42 @@ Response.Body = '{}'
 [[Server]]
 Pattern = "GET /api/2.0/preview/accounts/access-control/rule-sets"
 Response.Body = '{}'
+
+# /api/2.0/test/echo accepts every method; tests assert on the recorded request.
+# A string body gets no Content-Type from the test server (net/http sniffs it as
+# text/plain), so the JSON fixtures set it explicitly.
+[[Server]]
+Pattern = "GET /api/2.0/test/echo"
+Response.Body = '{"ok": true}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "HEAD /api/2.0/test/echo"
+Response.Body = '{"ok": true}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "POST /api/2.0/test/echo"
+Response.Body = '{"ok": true}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "PUT /api/2.0/test/echo"
+Response.Body = '{"ok": true}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "PATCH /api/2.0/test/echo"
+Response.Body = '{"ok": true}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "DELETE /api/2.0/test/echo"
+Response.Body = '{"ok": true}'
+Response.Headers = { "Content-Type" = ["application/json"] }
+
+[[Server]]
+Pattern = "GET /api/2.0/test/err404"
+Response.StatusCode = 404
+Response.Body = '{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Not found"}'
+Response.Headers = { "Content-Type" = ["application/json"] }

@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,9 +16,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/databricks/cli/libs/databrickscfg/profile"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/sdkgo"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/sdk-go/core/apierr"
@@ -27,7 +27,6 @@ import (
 	"github.com/databricks/sdk-go/core/ops"
 	files "github.com/databricks/sdk-go/files/v2"
 	"github.com/databricks/sdk-go/options/call"
-	"github.com/databricks/sdk-go/options/client"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -292,18 +291,10 @@ type filesAPIError struct {
 }
 
 func (e filesAPIError) Error() string {
-	status := e.err.HTTPStatusCode()
-	msg := fmt.Sprintf("%s %s: Files API returned HTTP %d", e.op, e.absPath, status)
-	// Non-standard codes such as 520 have no status text.
-	if text := http.StatusText(status); text != "" {
-		msg += " " + text
-	}
+	msg := fmt.Sprintf("%s %s: Files API returned HTTP %s", e.op, e.absPath, diag.FormatHTTPStatus(e.err.HTTPStatusCode()))
 	// A JSON body can carry an error_code without a message.
-	var body struct {
-		ErrorCode string `json:"error_code"`
-	}
-	if json.Unmarshal(e.err.HTTPBody(), &body) == nil && body.ErrorCode != "" {
-		msg += " (" + body.ErrorCode + ")"
+	if code := sdkgo.APIErrorCode(e.err); code != "" {
+		msg += " (" + code + ")"
 	}
 	return msg
 }
@@ -317,7 +308,7 @@ func (e filesAPIError) Unwrap() error {
 func describeFilesError(err error, op, absPath string) error {
 	// Only a bare error: a wrapped one already has context from its wrapper.
 	aerr, ok := err.(*apierr.APIError) //nolint:errorlint // must not match wrapped errors
-	if !ok || aerr.Message() != "" || aerr.HTTPStatusCode() < 0 {
+	if !ok || sdkgo.HasAPIErrorMessage(aerr) || aerr.HTTPStatusCode() < 0 {
 		return err
 	}
 	return filesAPIError{op: op, absPath: absPath, err: aerr}
@@ -359,19 +350,10 @@ func newTransferClient(n int) *http.Client {
 // newFilesAPIClient builds the files/v2 client from the CLI's already resolved
 // config, reusing its auth instead of re-reading a profile. cfg is passed by
 // pointer because config.Config embeds a sync.Mutex and must not be copied.
+// It takes only sdkgo.ConfigOptions because the filer retries its calls itself
+// and relies on the files/v2 call timeouts.
 func newFilesAPIClient(ctx context.Context, cfg *config.Config) (*files.Client, error) {
-	copts := []client.Option{
-		client.WithHost(cfg.Host),
-		client.WithCredentials(configCredentials{cfg: cfg}),
-		client.WithoutConfigFile(),
-		client.WithoutEnv(),
-	}
-	// The workspace routing header is needed on unified ("SPOG") hosts; the CLI's
-	// "none" sentinel means "no workspace ID", so it is not forwarded.
-	if id := cfg.WorkspaceID; id != "" && id != profile.WorkspaceIDNone {
-		copts = append(copts, client.WithWorkspaceID(id))
-	}
-	return files.NewClient(ctx, copts...)
+	return files.NewClient(ctx, sdkgo.ConfigOptions(cfg)...)
 }
 
 func (w *FilesClient) Write(ctx context.Context, name string, reader io.Reader, mode ...WriteMode) error {
@@ -688,7 +670,7 @@ func (w *FilesClient) recursiveDelete(ctx context.Context, name string) error {
 	group.SetLimit(maxFilesRequestsInFlight)
 
 	for _, file := range filesToDelete {
-		// Skip the file if the context has already been cancelled.
+		// Skip the file if the context has already been canceled.
 		select {
 		case <-groupCtx.Done():
 			continue

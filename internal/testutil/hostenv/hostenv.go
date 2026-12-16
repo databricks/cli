@@ -114,17 +114,26 @@ func Isolate() (finish func(code int) int) {
 	}
 }
 
-func isolate() (check func() error) {
+// UnsetSDKEnv unsets the DATABRICKS_* and SDK credential variables, so a test
+// that builds an SDK config cannot pick up the workspace, profile or
+// credentials of the machine it runs on. Call it from TestMain, before m.Run,
+// in a package whose tests still reach other hosts or write to HOME, which
+// Isolate reports as failures. Tests keep setting what they need with t.Setenv.
+func UnsetSDKEnv() {
 	for _, kv := range os.Environ() {
 		key, _, _ := strings.Cut(kv, "=")
 		if strings.HasPrefix(key, "DATABRICKS_") {
 			os.Unsetenv(key)
 		}
 	}
-	for _, key := range hostAgentEnv {
+	for _, key := range hostSDKEnv {
 		os.Unsetenv(key)
 	}
-	for _, key := range hostSDKEnv {
+}
+
+func isolate() (check func() error) {
+	UnsetSDKEnv()
+	for _, key := range hostAgentEnv {
 		os.Unsetenv(key)
 	}
 	useragent.ClearCache()

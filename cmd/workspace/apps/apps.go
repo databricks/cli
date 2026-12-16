@@ -385,7 +385,9 @@ func newCreateUpdate() *cobra.Command {
     UPDATE_MASK: Comma-separated names of the app fields to update, such as description
       or resources. A field named in the mask but absent from app is
       cleared, except compute_size, which resets to MEDIUM. Sent in the
-      request body together with app.
+      request body together with app. Name custom_domains explicitly to
+      update it; a * mask excludes it. Apps in a space can update
+      description and, when supported by the space, resources.
 
       The field mask must be a single string, with multiple fields separated by
       commas (no spaces). The field path is relative to the resource object,
@@ -552,7 +554,8 @@ func newDeleteAppThumbnail() *cobra.Command {
 	cmd.Short = `Delete an app thumbnail.`
 	cmd.Long = `Delete an app thumbnail.
 
-  Deletes the thumbnail for an app.
+  Deletes the thumbnail for an app. Requires the CAN MANAGE permission on the
+  app.
 
   Arguments:
     NAME: The name of the app.`
@@ -1877,8 +1880,14 @@ func newUpdate() *cobra.Command {
 	cmd.Short = `Update an app.`
 	cmd.Long = `Update an app.
 
-  Updates the app with the supplied name. This is a full replacement: fields
-  omitted from the request are cleared, so send the complete app.
+  Updates the app with the supplied name. Omitted description, resources,
+  user_api_scopes, telemetry_export_destinations, and git_repository are
+  cleared. Include their current values to preserve them. Clearing
+  git_repository also resets the default git source and source code path, and
+  the request is rejected when git-backed apps are enforced for the workspace.
+  Omission behavior for other fields is field-specific. For partial updates, use
+  the Create an app update API (POST /api/2.0/apps/{app_name}/update) with an
+  explicit update_mask.
 
   Arguments:
     NAME: The name of the app. The name must contain only lowercase alphanumeric
@@ -2042,7 +2051,9 @@ func newUpdateAppThumbnail() *cobra.Command {
 	cmd.Short = `Update an app thumbnail.`
 	cmd.Long = `Update an app thumbnail.
 
-  Updates the thumbnail for an app.
+  Sets or replaces the thumbnail for an app. Requires the CAN MANAGE permission
+  on the app. The response is an empty object and does not include the stored
+  image.
 
   Arguments:
     NAME: The name of the app.`

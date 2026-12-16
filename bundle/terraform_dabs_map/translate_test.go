@@ -74,7 +74,7 @@ func TestTerraformPathToDABs(t *testing.T) {
 			dabsPath: "format",
 		},
 
-		// After an unrecognised segment, remaining segments pass through as-is
+		// After an unrecognized segment, remaining segments pass through as-is
 		{
 			group:    "jobs",
 			terrPath: "task.new_cluster.node_type_id",
@@ -140,7 +140,7 @@ func TestTerraformPathToDABs(t *testing.T) {
 		},
 
 		// TF root-level paths (status, timestamps, IDs) pass through unchanged and
-		// round-trip correctly: DABsPathToTerraform recognises them as root fields.
+		// round-trip correctly: DABsPathToTerraform recognizes them as root fields.
 		{
 			group:    "postgres_projects",
 			terrPath: "status.display_name",

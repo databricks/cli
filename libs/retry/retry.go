@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -28,13 +30,19 @@ const defaultInterval = 15 * time.Second
 
 // interval returns the pause between attempts: the override in milliseconds if set and valid, 15s otherwise.
 func interval(ctx context.Context) time.Duration {
+	return Interval(ctx, defaultInterval)
+}
+
+// Interval returns the override from IntervalMsVariable if set and valid, d otherwise. It lets
+// callers with their own pause, like libs/httptransport.RetryReads, keep tests fast.
+func Interval(ctx context.Context, d time.Duration) time.Duration {
 	v, ok := env.Lookup(ctx, IntervalMsVariable)
 	if !ok {
-		return defaultInterval
+		return d
 	}
 	ms, err := strconv.Atoi(v)
 	if err != nil {
-		return defaultInterval
+		return d
 	}
 	return time.Duration(ms) * time.Millisecond
 }
@@ -74,6 +82,10 @@ func isInactivityTimeout(err error) bool {
 	return strings.HasPrefix(msg, "request timed out after ") && strings.HasSuffix(msg, " of inactivity")
 }
 
+// connectionLostMessage is the error net/http gives when the HTTP/2 health check closes a
+// connection whose ping went unanswered.
+const connectionLostMessage = "http2: client connection lost"
+
 // isConnectionLost reports whether the HTTP/2 health check closed the connection because a ping went
 // unanswered (see libs/httptransport). It replaces the inactivity timeout for a request on
 // a dead connection, with the same uncertainty about whether the server applied it, and the retry
@@ -83,7 +95,7 @@ func isInactivityTimeout(err error) bool {
 // no sentinel error or type for it.
 func isConnectionLost(err error) bool {
 	urlErr, ok := errors.AsType[*url.Error](err)
-	return ok && urlErr.Err.Error() == "http2: client connection lost"
+	return ok && urlErr.Err.Error() == connectionLostMessage
 }
 
 // transientReadMessages are the transport errors, matched by message, that are worth retrying on
@@ -100,9 +112,10 @@ var transientReadMessages = []string{"REFUSED_STREAM", "unexpected EOF"}
 // (connection reset/refused, i/o timeout, TLS handshake) for its full RetryTimeout, so retrying
 // every *url.Error would restart that multi-minute loop; these are the gaps it leaves. net/http
 // bundles unexported http2 types, so we match the message, as the SDK does for its own transient
-// url errors.
+// url errors. It also covers a response body cut off mid-read (isCutBody), which the SDK returns
+// outside any *url.Error.
 func IsTransientRead(ctx context.Context, err error) bool {
-	if IsTransient(ctx, err) {
+	if IsTransient(ctx, err) || isCutBody(err) {
 		return true
 	}
 	if _, ok := errors.AsType[*url.Error](err); !ok {
@@ -113,10 +126,43 @@ func IsTransientRead(ctx context.Context, err error) bool {
 	})
 }
 
+// isCutBody reports whether err is a response body cut off mid-read: the connection closed early
+// (unexpected EOF), an HTTP/2 stream reset, a TCP reset, or a connection the HTTP/2 health check
+// dropped (see isConnectionLost). libs/httptransport.RetryReads retries these for reads outside
+// retry.With, and the SDK returns them as "response body: <error>". Beyond the dropped connection,
+// it matches what libs/hostmetadata treats as a closed connection. The http2 errors are matched by
+// message, as httptransport.IsStreamError does, since net/http bundles the http2 types.
+func isCutBody(err error) bool {
+	if err == nil {
+		return false
+	}
+	// A failure before the body, such as a reset while sending the request, comes in a *url.Error
+	// and the SDK already retried it.
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	msg := err.Error()
+	if errors.Is(err, io.ErrUnexpectedEOF) || strings.Contains(msg, "stream error: stream ID ") || strings.HasSuffix(msg, connectionLostMessage) {
+		return true
+	}
+	opErr, ok := errors.AsType[*net.OpError](err)
+	return ok && opErr.Op == "read"
+}
+
 // With retries fn while check returns true for the error, up to MaxRetries times.
-func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func() (T, error)) (T, error) {
+//
+// A read's fn makes its calls with the context it is given: that context tells
+// libs/httptransport.RetryReads to leave the retries to With, so a read that keeps failing is sent
+// MaxRetries+1 times, not that many times per attempt, and keeps With's longer schedule. A write's
+// fn ignores it and uses the caller's context, so that the reads the write makes along the way,
+// such as waiting for the resource, keep the transport's retries.
+func With[T any](ctx context.Context, check func(context.Context, error) bool, fn func(context.Context) (T, error)) (T, error) {
+	fnCtx := context.WithValue(ctx, retriedByCallerKey{}, true)
 	for attempt := 0; ; attempt++ {
-		result, err := fn()
+		result, err := fn(fnCtx)
 		if err == nil || attempt >= MaxRetries || !check(ctx, err) {
 			return result, err
 		}
@@ -127,14 +173,44 @@ func With[T any](ctx context.Context, check func(context.Context, error) bool, f
 	}
 }
 
+type retriedByCallerKey struct{}
+
+// RetriedByCaller reports whether ctx comes from With, whose caller retries the call itself.
+func RetriedByCaller(ctx context.Context) bool {
+	v, _ := ctx.Value(retriedByCallerKey{}).(bool)
+	return v
+}
+
+// Delete retries a delete while it fails with a transient error, up to MaxRetries times. An error
+// that isMissing accepts counts as success on a retry, since the earlier attempt may have deleted
+// the target before its response was lost. On the first attempt that error is returned, since
+// nothing says the target was ever deleted.
+func Delete(ctx context.Context, isMissing func(error) bool, fn func() error) error {
+	retried := false
+	_, err := With(ctx, IsTransient, func(context.Context) (struct{}, error) {
+		err := fn()
+		if retried && isMissing(err) {
+			return struct{}{}, nil
+		}
+		retried = true
+		return struct{}{}, err
+	})
+	return err
+}
+
 // Pause reports that the call that failed with err is retried and waits out the pause between
 // attempts, for callers that run their own retry loop. It returns ctx.Err() if ctx is done first.
 func Pause(ctx context.Context, err error) error {
+	return PauseFor(ctx, err, interval(ctx))
+}
+
+// PauseFor is Pause with a pause of d.
+func PauseFor(ctx context.Context, err error, d time.Duration) error {
 	log.Warnf(ctx, "%s", retryMessage(err))
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(interval(ctx)):
+	case <-time.After(d):
 		return nil
 	}
 }

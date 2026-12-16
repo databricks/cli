@@ -16,7 +16,8 @@ var ErrManifestTooLarge = fmt.Errorf("skills manifest is larger than %d MiB", Ma
 // Stages of fetching skills content, recorded on FetchError so a failed
 // release lookup can be told apart from a failed download.
 const (
-	// FetchStageRelease: resolving the latest skills release on api.github.com.
+	// FetchStageRelease: resolving the latest skills release from the version
+	// file the skills repo publishes.
 	FetchStageRelease = "release"
 	// FetchStageManifest: downloading the skills manifest.
 	FetchStageManifest = "manifest"

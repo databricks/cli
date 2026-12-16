@@ -1,6 +1,5 @@
 ---
 description: Style Guide for Python
-globs: **/*.py
 paths:
   - "**/*.py"
 ---

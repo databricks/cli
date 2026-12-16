@@ -2,6 +2,7 @@
 === Initial deployment with suspend_timeout_duration: 300s
 
 >>> [CLI] bundle deploy
+Bundle "update-postgres-endpoint-suspend-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/update-postgres-endpoint-suspend-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-endpoint-suspend-[UNIQUE_NAME]/default/files...
 Created postgres_branches.main
 Created postgres_endpoints.my_endpoint
@@ -32,10 +33,9 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan
 update postgres_endpoints.my_endpoint
+  ~ suspend_timeout_duration: "300s" → "600s"
 
 Plan: 0 to add, 1 to change, 0 to delete, 2 unchanged
-
->>> [CLI] bundle plan -o json
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/update-postgres-endpoint-suspend-[UNIQUE_NAME]/default/files...

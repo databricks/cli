@@ -1,0 +1,118 @@
+
+=== A bundle without triggers
+
+>>> [CLI] bundle deployment auto-deploy list
+Target  Branch  Deploy as  Trigger ID
+
+=== Another bundle in the same repository, whose trigger is not this bundle's
+
+>>> withdir other [CLI] bundle deployment auto-deploy create
+Pushes to branch main now deploy target dev as you.
+Trigger ID: [UUID][0]
+{
+  "method": "PUT",
+  "path": "/api/2.0/git-webhooks",
+  "body": {
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "other/databricks.yml",
+        "deployment_mode": "dev"
+      }
+    }
+  }
+}
+
+=== The triggers of this bundle's targets
+
+>>> [CLI] bundle deployment auto-deploy list
+Target  Branch  Deploy as                             Trigger ID
+dev     main    you or a user (not shown)             [UUID][1]
+prod    main    [UUID][2]  [UUID][3]
+
+>>> [CLI] bundle deployment auto-deploy list -o json
+[
+  {
+    "name": "webhook-triggers/[UUID][1]",
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "dev"
+      },
+      "trigger_id": "[UUID][1]"
+    }
+  },
+  {
+    "name": "webhook-triggers/[UUID][3]",
+    "repo_url": "https://github.com/acme/repo",
+    "git_provider": "GITHUB",
+    "trigger_config": {
+      "push_event": {
+        "branch": "main"
+      },
+      "dabs_deploy": {
+        "bundle_yml_repo_path": "databricks.yml",
+        "deployment_mode": "prod",
+        "deploy_as": {
+          "service_principal_client_id": "[UUID][2]"
+        }
+      },
+      "trigger_id": "[UUID][3]"
+    }
+  }
+]
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\"",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\"",
+    "page_token": "2"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\""
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\"",
+    "page_token": "1"
+  }
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/git-webhooks/webhook-triggers",
+  "q": {
+    "filter": "repo_url = \"https://github.com/acme/repo\" AND trigger_config.dabs_deploy.bundle_yml_repo_path = \"databricks.yml\"",
+    "page_token": "2"
+  }
+}

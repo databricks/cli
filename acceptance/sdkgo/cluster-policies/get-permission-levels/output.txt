@@ -1,0 +1,20 @@
+
+=== get-permission-levels
+
+>>> [CLI] cluster-policies get-permission-levels [UUID]
+{
+  "permission_levels": [
+    {
+      "description": "Can use the policy",
+      "permission_level": "CAN_USE"
+    }
+  ]
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //permissions/cluster-policies
+{
+  "method": "GET",
+  "path": "/api/2.0/permissions/cluster-policies/[UUID]/permissionLevels"
+}

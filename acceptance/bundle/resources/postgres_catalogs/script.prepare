@@ -4,3 +4,10 @@
 catalog_fields() {
     jq '{catalog_id, name, status: (.status | {branch, postgres_database, project})}'
 }
+
+# uc_catalog_fields projects the Unity Catalog catalog that a postgres catalog registers to what
+# create recovery reads from it: its create time and creator. created_by_is_deployer compares
+# before output replacement, which renders several forms of the deployer's name as [USERNAME].
+uc_catalog_fields() {
+    jq --arg me "$CURRENT_USER_NAME" '{name, catalog_type, created_by, created_by_is_deployer: (.created_by == $me), has_created_at: (.created_at > 0)}'
+}

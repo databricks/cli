@@ -29,6 +29,7 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reads (dynamic): resources.internal_immutable_snapshots (and other internal keys)
 		// Warns and removes any internal resource fields set by the user.
 		mutator.RejectInternalResources(),
+		resourcemutator.RejectConfiguredAppThumbnail(),
 
 		// Reads (dynamic): resource.*.*
 		// Checks that none of resources.<type>.<key> is nil. Raises error otherwise.
@@ -162,9 +163,19 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// After PythonMutator, mutators must not change bundle resources, or such changes are not
 		// going to be visible in Python code.
 
+		// Reads (dynamic and typed): resources.*.** (searches for ${resources.*} references), resources.*.*.{grants,permissions,lifecycle.depends_on}
+		// Updates (typed): resources.pipelines.*.lifecycle.depends_on (adds the grants and permissions of the resources a pipeline depends on)
+		// Runs after all Python mutators so that it sees the final config, including pipelines and grants added from Python.
+		resourcemutator.CapturePipelineDependencies(),
+
 		// Warn when the deprecated pipeline-level development property is set by the user.
 		// Must run after PythonMutator to see development values set by Python mutators.
 		validate.PipelineDevelopmentDeprecated(),
+
+		// Store job_runs on_value_change values in triggers_state. Must run after
+		// PythonMutator: triggers_state is not declared by the PyDABs JobRunLifecycle
+		// model, so exposing it to Python would fail resource loading.
+		mutator.ResolveJobRunValueTriggers(),
 
 		// Compute resources.volumes.*.volume_path and resolve references to it. Must run after
 		// PythonMutator: volume_path is computed and read-only, not declared by the PyDABs Volume
@@ -215,6 +226,11 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Reject configured job_runs.idempotency_token; the CLI sets it on run-now.
 		validate.ValidateJobRunIdempotencyToken(),
 
+		// Reads (dynamic): resources.*.*
+		// Rejects resource keys containing "*"; they can't be referenced and --select treats "*" as a pattern.
+		// Runs after PythonMutator so resources defined in Python are checked too.
+		validate.NoStarInResourceKey(),
+
 		// Reads (dynamic): resources.postgres_data_apis.*
 		// Rejects a Data API that sets nothing besides parent; the API would reject it at deploy time.
 		validate.PostgresDataApiSettings(),
@@ -237,6 +253,13 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		permissions.PermissionDiagnostics(),
 
 		mutator.TranslatePaths(),
+
+		// Reads (dynamic): resources.apps.*.thumbnail_path
+		// Updates (dynamic): resources.apps.*.thumbnail
+		// Must run after PythonMutator: thumbnail is internal and not declared by the PyDABs App
+		// model, so exposing it to Python would fail resource loading. And after TranslatePaths,
+		// which makes thumbnail_path relative to the sync root for apps from YAML and Python alike.
+		resourcemutator.ConfigureAppThumbnail(),
 
 		// Reads (typed): b.Config.Experimental.PythonWheelWrapper, b.Config.Workspace.SyncMode (checks Python wheel wrapper and deployment mode settings)
 		// Reads (dynamic): resources.jobs.*.tasks (checks for tasks with local libraries and incompatible DBR versions)
@@ -284,4 +307,8 @@ func Initialize(ctx context.Context, b *bundle.Bundle) {
 		// Executes the post_init script hook defined in the bundle configuration
 		scripts.Execute(config.ScriptPostInit),
 	)
+
+	// Variables have their final values now; record them for the fields that
+	// were set through a ${var.*} reference.
+	b.Bitmap.ResolveVariables(b.Config.Value())
 }

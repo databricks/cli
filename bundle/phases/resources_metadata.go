@@ -24,7 +24,7 @@ import (
 //
 // Sizes come from b.Metrics.ResourceState, whose entries already carry
 // StateSizeBytes from the WAL replay the direct deploy performed, so nothing is
-// marshalled, read, or parsed here. Terraform leaves those zero.
+// marshaled, read, or parsed here. Terraform leaves those zero.
 //
 // Returns nil when the bundle declares no resources and none are in state.
 func collectResourcesMetadata(ctx context.Context, b *bundle.Bundle) *protos.BundleResourcesMetadata {

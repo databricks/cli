@@ -2,6 +2,7 @@ package config
 
 import (
 	"io/fs"
+	"net/http"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -361,10 +362,17 @@ func TestWorkspaceClientUsesHealthCheckedTransport(t *testing.T) {
 	w := Workspace{Profile: "secure"}
 	client, err := w.Client(t.Context())
 	require.NoError(t, err)
-	assert.Same(t, httptransport.HealthChecked(false), client.Config.HTTPTransport)
+	assert.Same(t, httptransport.HealthChecked(false), unwrapTransport(t, client.Config.HTTPTransport))
 
 	w = Workspace{Profile: "insecure"}
 	client, err = w.Client(t.Context())
 	require.NoError(t, err)
-	assert.Same(t, httptransport.HealthChecked(true), client.Config.HTTPTransport)
+	assert.Same(t, httptransport.HealthChecked(true), unwrapTransport(t, client.Config.HTTPTransport))
+}
+
+// unwrapTransport returns the transport under httptransport.RetryReads.
+func unwrapTransport(t *testing.T, rt http.RoundTripper) http.RoundTripper {
+	wrapper, ok := rt.(interface{ Unwrap() http.RoundTripper })
+	require.True(t, ok, "%T is not wrapped by httptransport.RetryReads", rt)
+	return wrapper.Unwrap()
 }

@@ -57,6 +57,7 @@ IMPORTERS = [
     "./cmd/apps",
     "./cmd/experimental",
     "./cmd/root",
+    "./cmd/skills",
     "./cmd/version",
 ]
 
@@ -65,6 +66,7 @@ IMPORTERS = [
 ACCEPTANCE = [
     "TestAccept/apps",
     "TestAccept/cmd/aitools",
+    "TestAccept/cmd/skills",
     "TestAccept/experimental/aitools",
     "TestAccept/help$",
     "TestAccept/cmd/version",
@@ -213,17 +215,17 @@ def test_failures(output):
 def select_packages(dirs):
     """Return the ./dir package patterns among dirs outside PACKAGES.
 
-    The acceptance package runs the whole acceptance suite and integration tests
-    need a workspace, so both are left to aitools-full; tools/ is its own module.
+    The acceptance package runs the whole acceptance suite, so it is left to
+    aitools-full; tools/ is its own module.
 
     >>> select_packages(["./libs/telemetry", "./cmd/aitools", "./acceptance", "./acceptance/internal",
-    ...                  "./integration/cmd", "./tools/testmask"])
+    ...                  "./tools/testmask"])
     ['./libs/telemetry']
     """
     return sorted(
         d
         for d in dirs
-        if d.removeprefix("./").split("/")[0] not in ("acceptance", "integration", "tools")
+        if d.removeprefix("./").split("/")[0] not in ("acceptance", "tools")
         and not any((d + "/").startswith(p.removesuffix("...")) for p in PACKAGES)
     )
 

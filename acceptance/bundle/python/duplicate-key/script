@@ -1,0 +1,4 @@
+# A duplicate key in the output of Python code is a warning; the last value is used.
+trace uv run $UV_ARGS -q $CLI bundle validate --output json | jq .resources.jobs.my_job.tags
+
+rm -fr .databricks __pycache__

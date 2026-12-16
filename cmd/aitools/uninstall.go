@@ -114,7 +114,7 @@ The command exits with code 1 when every removal it attempts fails.`,
 					return err
 				}
 				if !proceed {
-					cmdio.LogString(ctx, cancelledMessage)
+					cmdio.LogString(ctx, canceledMessage)
 					funnel.finishWith(ctx, protos.AitoolsCommandOutcomeCancelled, protos.AitoolsErrorCategoryUnspecified)
 					return nil
 				}
@@ -142,8 +142,10 @@ The command exits with code 1 when every removal it attempts fails.`,
 			// one counts too: the update it runs re-adds removed skills. A run
 			// that removed nothing (a mistyped skill, nothing installed) does not.
 			if scope == installer.ScopeGlobal && (result.PluginsRemoved > 0 || result.SkillsChanged > 0) {
-				if err := autoinstall.SetOptedOut(ctx, true); err != nil {
+				if previous, err := autoinstall.SetConsent(ctx, autoinstall.ConsentOptedOut); err != nil {
 					log.Warnf(ctx, "Could not turn off the automatic installation of Databricks AI tools: %v", err)
+				} else {
+					autoinstall.LogConsent(ctx, protos.AitoolsConsentOccasionUninstall, autoinstall.ConsentOptedOut, previous)
 				}
 			}
 			// A plugin or skill that could not be removed is only a warning, unless

@@ -15,7 +15,7 @@ const (
 	AitoolsMcpOperationSignOut      AitoolsMcpOperation = "SIGN_OUT"
 	AitoolsMcpOperationProxyStarted AitoolsMcpOperation = "PROXY_STARTED"
 	// AitoolsMcpOperationSignInPrompted is logged for each authenticate call that showed the sign-in page, with the
-	// state of the sign-in when that call's wait ended. A retry after a cancelled call logs its own event.
+	// state of the sign-in when that call's wait ended. A retry after a canceled call logs its own event.
 	AitoolsMcpOperationSignInPrompted AitoolsMcpOperation = "SIGN_IN_PROMPTED"
 )
 

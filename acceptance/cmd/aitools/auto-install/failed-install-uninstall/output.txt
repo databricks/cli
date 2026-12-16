@@ -1,0 +1,34 @@
+
+>>> [CLI] aitools auto-install enable
+Automatic installation of Databricks AI tools is enabled.
+
+=== the first install fails part-way: an HTTP 500 on the last skill's file
+
+>>> [CLI] current-user me
+
+>>> cursor_skills
+databricks-a
+databricks-b
+
+>>> auto_install_state
+{
+  "last_version": "1.30.0",
+  "attempts": 1,
+  "last_attempt": "[LAST_ATTEMPT]",
+  "consented": true,
+  "installing": true,
+  "install_state_digest": "[INSTALL_STATE_DIGEST]",
+  "id": "treatment-machine"
+}
+
+=== the user can still remove what the failed install left
+
+>>> [CLI] aitools uninstall --scope=global
+Uninstalled 2 skills.
+uninstall exit code: 0
+
+>>> cursor_skills
+(no skills)
+
+>>> agent_skills .databricks/aitools
+(no skills)

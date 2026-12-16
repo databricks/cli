@@ -39,10 +39,7 @@ Example:
 			if err != nil {
 				return err
 			}
-			api, err := newSandboxAPI(w)
-			if err != nil {
-				return err
-			}
+			api := newSandboxAPI(w)
 			entry, err := api.get(ctx, sandboxID)
 			if err != nil {
 				if errors.Is(err, apierr.ErrNotFound) {
@@ -54,7 +51,7 @@ Example:
 			if err := setDefault(ctx, profile, sandboxID); err != nil {
 				return fmt.Errorf("failed to set default: %w", err)
 			}
-			_ = upsertSandbox(ctx, profile, entry.SandboxID, entry.Name)
+			_ = upsertSandbox(ctx, profile, sandboxResourceID(entry), sandboxLabel(entry))
 			fmt.Fprintf(cmd.OutOrStdout(), "Default sandbox set to: %s\n", sandboxID)
 			return nil
 		},

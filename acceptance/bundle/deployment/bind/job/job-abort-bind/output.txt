@@ -7,11 +7,10 @@ Error: this bind operation requires user confirmation, but the current console d
 To proceed, use --auto-approve after reviewing the plan above.
 
 
-Exit code: 1
-
 === Deploy bundle:
 
 >>> [CLI] bundle deploy --force-lock
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bind-job-[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bind-job-[UNIQUE_NAME]/files...
 Created jobs.foo
 Files: 2 uploaded, 0 deleted

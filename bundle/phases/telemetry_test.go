@@ -129,9 +129,9 @@ func TestAiRuntimeTaskMetrics(t *testing.T) {
 	}}}
 
 	tests := []struct {
-		name                          string
-		jobs                          map[string]*resources.Job
-		present, scheduled, multitask bool
+		name                 string
+		jobs                 map[string]*resources.Job
+		scheduled, multitask []bool
 	}{
 		{
 			name: "no jobs",
@@ -142,38 +142,43 @@ func TestAiRuntimeTaskMetrics(t *testing.T) {
 			jobs: map[string]*resources.Job{"j": {JobSettings: jobs.JobSettings{Tasks: []jobs.Task{{TaskKey: "notebook"}}}}},
 		},
 		{
-			name:    "single task",
-			jobs:    map[string]*resources.Job{"j": aiRuntimeJob(false)},
-			present: true,
+			name:      "single task",
+			jobs:      map[string]*resources.Job{"j": aiRuntimeJob(false)},
+			scheduled: []bool{false}, multitask: []bool{false},
 		},
 		{
-			name:    "multi-task",
-			jobs:    map[string]*resources.Job{"j": aiRuntimeJob(true)},
-			present: true, multitask: true,
+			name:      "multi-task",
+			jobs:      map[string]*resources.Job{"j": aiRuntimeJob(true)},
+			scheduled: []bool{false}, multitask: []bool{true},
 		},
 		{
-			name:    "scheduled single task",
-			jobs:    map[string]*resources.Job{"j": scheduledJob},
-			present: true, scheduled: true,
+			name:      "scheduled single task",
+			jobs:      map[string]*resources.Job{"j": scheduledJob},
+			scheduled: []bool{true}, multitask: []bool{false},
 		},
 		{
-			name:    "for_each nested ai_runtime_task",
-			jobs:    map[string]*resources.Job{"j": forEachJob},
-			present: true,
+			name:      "for_each nested ai_runtime_task",
+			jobs:      map[string]*resources.Job{"j": forEachJob},
+			scheduled: []bool{false}, multitask: []bool{false},
 		},
 		{
-			name:    "nil job is skipped",
-			jobs:    map[string]*resources.Job{"j": nil, "k": aiRuntimeJob(false)},
-			present: true,
+			name:      "nil job is skipped",
+			jobs:      map[string]*resources.Job{"j": nil, "k": aiRuntimeJob(false)},
+			scheduled: []bool{false}, multitask: []bool{false},
+		},
+		{
+			name:      "jobs that differ record both values",
+			jobs:      map[string]*resources.Job{"j": scheduledJob, "k": aiRuntimeJob(true)},
+			scheduled: []bool{true, false}, multitask: []bool{true, false},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			present, scheduled, multitask := aiRuntimeTaskMetrics(tc.jobs)
-			assert.Equal(t, tc.present, present, "present")
-			assert.Equal(t, tc.scheduled, scheduled, "scheduled")
-			assert.Equal(t, tc.multitask, multitask, "multitask")
+			var telemetry bundle.Telemetry
+			aiRuntimeTaskMetrics(tc.jobs, &telemetry)
+			assert.Equal(t, tc.scheduled, telemetry.AiRuntimeTaskScheduled.Values(), "scheduled")
+			assert.Equal(t, tc.multitask, telemetry.AiRuntimeTaskMultitask.Values(), "multitask")
 		})
 	}
 }
@@ -203,4 +208,55 @@ func TestPydabsMetrics(t *testing.T) {
 
 	b := &bundle.Bundle{Config: config.Root{Experimental: &config.Experimental{Python: pythonConfig}}, Metrics: metrics}
 	assert.Equal(t, expected, pydabsMetrics(b))
+}
+
+func TestTrackedFileCountBucket(t *testing.T) {
+	tests := []struct {
+		count int64
+		want  protos.GitTrackedFileCountBucket
+	}{
+		{0, protos.GitTrackedFileCountUnder1K},
+		{999, protos.GitTrackedFileCountUnder1K},
+		{1_000, protos.GitTrackedFileCount1KTo5K},
+		{4_999, protos.GitTrackedFileCount1KTo5K},
+		{5_000, protos.GitTrackedFileCount5KTo10K},
+		{10_000, protos.GitTrackedFileCount10KTo20K},
+		{19_999, protos.GitTrackedFileCount10KTo20K},
+		{20_000, protos.GitTrackedFileCount20KTo50K},
+		{50_000, protos.GitTrackedFileCount50KTo100K},
+		{99_999, protos.GitTrackedFileCount50KTo100K},
+		{100_000, protos.GitTrackedFileCount100KTo500K},
+		{499_999, protos.GitTrackedFileCount100KTo500K},
+		{500_000, protos.GitTrackedFileCount500KTo1M},
+		{1_000_000, protos.GitTrackedFileCountOver1M},
+		{5_000_000, protos.GitTrackedFileCountOver1M},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, trackedFileCountBucket(tt.count), "count %d", tt.count)
+	}
+}
+
+func TestPackSizeBucket(t *testing.T) {
+	const mb = int64(1 << 20)
+	tests := []struct {
+		size int64
+		want protos.GitPackSizeBucket
+	}{
+		{0, protos.GitPackSizeUnder10MB},
+		{10*mb - 1, protos.GitPackSizeUnder10MB},
+		{10 * mb, protos.GitPackSize10MBTo100MB},
+		{100 * mb, protos.GitPackSize100MBTo500MB},
+		{500*mb - 1, protos.GitPackSize100MBTo500MB},
+		{500 * mb, protos.GitPackSize500MBTo1GB},
+		{1024 * mb, protos.GitPackSize1GBTo2GB},
+		{2048*mb - 1, protos.GitPackSize1GBTo2GB},
+		{2048 * mb, protos.GitPackSize2GBTo5GB},
+		{5*1024*mb - 1, protos.GitPackSize2GBTo5GB},
+		{5 * 1024 * mb, protos.GitPackSize5GBTo20GB},
+		{20 * 1024 * mb, protos.GitPackSizeOver20GB},
+		{100 * 1024 * mb, protos.GitPackSizeOver20GB},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, packSizeBucket(tt.size), "size %d", tt.size)
+	}
 }

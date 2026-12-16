@@ -326,9 +326,9 @@ func promptForConfirmationCode(ctx context.Context, da u2m.DeviceAuthorization, 
 	}
 
 	// A blank line is sent like any other code, so the server rejects it and
-	// it counts as one of the attempts. A cancelled read fails the login, so
+	// it counts as one of the attempts. A canceled read fails the login, so
 	// stdin is not read again after it.
-	code, err := cmdio.AskCancellable(ctx, "Confirmation code", "")
+	code, err := cmdio.AskCancelable(ctx, "Confirmation code", "")
 	if err != nil {
 		return "", fmt.Errorf("reading confirmation code: %w", err)
 	}

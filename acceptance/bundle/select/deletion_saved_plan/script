@@ -15,7 +15,7 @@ trace $CLI bundle deploy
 replace_ids.py
 
 # Remove 'gone' from config. It is now orphaned in state and planned for deletion.
-envsubst '$UNIQUE_NAME' < databricks.yml.after.tmpl > databricks.yml
+grep -v REMOVE_GONE databricks.yml > tmp.yml && mv tmp.yml databricks.yml
 
 # Filter the plan to the deletion and serialize it. (Kept out of recorded output:
 # the JSON embeds remote state that differs between local and cloud.)

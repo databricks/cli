@@ -111,7 +111,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 	for i, dep := range deps {
 		lp := p.Append(dyn.Index(i))
 		path := dep.MustString()
-		if !IsLibraryLocal(path) {
+		if !IsEnvironmentDependencyLocal(path) {
 			output = append(output, dep)
 			continue
 		}
@@ -213,6 +213,21 @@ var clusterLibrariesPattern = dyn.NewPattern(
 	dyn.AnyKey(),
 	dyn.Key("libraries"),
 )
+
+// FieldPatterns returns the fields that hold library paths, which the build points at
+// the uploaded libraries.
+func FieldPatterns() []dyn.Pattern {
+	return []dyn.Pattern{
+		taskLibrariesPattern,
+		forEachTaskLibrariesPattern,
+		aiRuntimeCodeSourcePattern,
+		forEachAiRuntimeCodeSourcePattern,
+		envDepsPattern,
+		pipelineEnvDepsPattern,
+		pipelineTestingEnvDepsPattern,
+		clusterLibrariesPattern,
+	}
+}
 
 func (e *expand) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	expanders := []expandPattern{

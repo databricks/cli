@@ -1,0 +1,40 @@
+# deploy --plan with a plan that --select made partial must not delete files the
+# resources it leaves out still run. Job b is not selected and still runs the wheel
+# from its last deploy.
+trap "rm -fr dist" EXIT
+mkdir dist
+cp $TESTDIR/../../../artifacts/whl_prebuilt_multiple/dist/my_test_code-0.0.1-py3-none-any.whl dist/
+$CLI bundle deploy > LOG.deploy 2>&1
+INTERNAL="$($CLI bundle validate -o json | jq -r .workspace.artifact_path)/.internal"
+
+title "Build 0.0.2, change job a, and plan only job a"
+# Not a dynamic_version wheel, so only the file name matters.
+cp dist/my_test_code-0.0.1-py3-none-any.whl dist/my_test_code-0.0.2-py3-none-any.whl
+update_file.py databricks.yml "name: job-a" "name: job-a-renamed"
+rm -f "$OUT_REQUESTS"
+$CLI bundle plan --select jobs.a -o json > tmp.plan.json 2>>LOG.plan
+trace $CLI bundle deploy --plan tmp.plan.json
+
+title "The upload directory is not emptied"
+trace print_requests.py //workspace/delete //.internal/my_test_code | jq -c '[.method, .path, .body.path]'
+
+title "Job b still runs the wheel from its last deploy, which is still uploaded"
+trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].libraries[].whl'
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL" -o json | jq -r '.[].path' | sort
+
+title "A partial plan does not accept an uploaded copy for a planned wheel that is gone locally"
+# The upload directory still has 0.0.2 from the deploy above, but it may be another
+# build than the one the plan was made against.
+update_file.py databricks.yml "name: job-b" "name: job-b-renamed"
+$CLI bundle plan --select jobs.b -o json > tmp.plan.json 2>>LOG.plan
+mv dist/my_test_code-0.0.2-py3-none-any.whl dist.keep.whl
+musterr trace $CLI bundle deploy --plan tmp.plan.json
+trace print_requests.py //workspace/delete //.internal/ //api/2.2/jobs | jq -c '[.method, .path, .body.path]'
+mv dist.keep.whl dist/my_test_code-0.0.2-py3-none-any.whl
+
+title "A full plan cleans up again: job b moves to 0.0.2 and 0.0.1 is removed"
+$CLI bundle plan -o json > tmp.plan.json 2>>LOG.plan
+rm dist/my_test_code-0.0.1-py3-none-any.whl
+trace $CLI bundle deploy --plan tmp.plan.json
+trace $CLI jobs get "$(read_id.py b)" | jq -r '.settings.tasks[].libraries[].whl'
+trace MSYS_NO_PATHCONV=1 $CLI workspace list "$INTERNAL" -o json | jq -r '.[].path' | sort

@@ -26,10 +26,7 @@ var Spec = root.CommandSpec{
 	Use:     "genie-agents",
 	Short:   `Genie provides a no-code experience for business users, powered by AI/BI.`,
 	GroupID: "dashboards",
-
-	// This service is being previewed; hide from help output.
-	Hidden: true,
-	Build:  buildCommand,
+	Build:   buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
@@ -41,8 +38,8 @@ func buildCommand(ctx context.Context, cmd *cobra.Command) {
 	cmd.RunE = root.ReportUnknownSubcommand
 
 	cmd.Annotations = map[string]string{
-		"launch_stage":         "PRIVATE_PREVIEW",
-		"launch_stage_display": "Private Preview",
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
 	}
 
 	// Add methods
@@ -89,24 +86,25 @@ func newCreateGenieAgent() *cobra.Command {
 
   Arguments:
     DISPLAY_NAME: Display name of the Genie Agent. Must be unique within its folder
-      (effective_parent_path): a create, rename, or move that would collide with
-      an existing Genie Agent's name in the target folder is rejected with
+      (effective_parent_path): a create, rename, or move that would collide
+      with an existing Genie Agent's name in the target folder is rejected with
       ALREADY_EXISTS.
 
       The maximum length is 63 characters. Requests with a longer value are
       rejected with INVALID_PARAMETER_VALUE.
-    DEFINITION: The definition of the Genie Agent: its sample questions, data sources,
+    DEFINITION: The definition of the Genie Agent: its sample questions, resources,
       instructions, and benchmarks. Create requires at least one table, volume,
-      MCP connection, or sub-agent in data_sources. Returned on get and on
-      list with GENIE_AGENT_VIEW_FULL. Create and update return a submitted
-      definition unchanged; one the service would store differently, or with a
-      column config the workspace can't keep (unknown column, or a display name
-      while those are disabled), is rejected with INVALID_PARAMETER_VALUE.
-    WAREHOUSE_ID: Warehouse associated with the Genie Agent.`
+      MCP connection, or sub-agent in resources. Returned on get and on list
+      with GENIE_AGENT_VIEW_FULL. Create and update return a submitted
+      definition unchanged. A definition that the service would not store
+      exactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example
+      a column config for a column that doesn't exist, or a column display name
+      when display names are disabled for the workspace.
+    WAREHOUSE_ID: The ID of the SQL warehouse the Genie Agent uses to run queries.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -198,8 +196,8 @@ func newDeleteGenieAgent() *cobra.Command {
       agents/{genie_agent_id}.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -257,8 +255,8 @@ func newGetGenieAgent() *cobra.Command {
       agents/{genie_agent_id}.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -328,8 +326,8 @@ func newListGenieAgents() *cobra.Command {
   integration (for example, from a dashboard) are not listed.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -416,24 +414,25 @@ func newUpdateGenieAgent() *cobra.Command {
       naming fields explicitly: with *, any field added to Genie Agent later
       is also replaced, so a client unaware of it may clear it.
     DISPLAY_NAME: Display name of the Genie Agent. Must be unique within its folder
-      (effective_parent_path): a create, rename, or move that would collide with
-      an existing Genie Agent's name in the target folder is rejected with
+      (effective_parent_path): a create, rename, or move that would collide
+      with an existing Genie Agent's name in the target folder is rejected with
       ALREADY_EXISTS.
 
       The maximum length is 63 characters. Requests with a longer value are
       rejected with INVALID_PARAMETER_VALUE.
-    DEFINITION: The definition of the Genie Agent: its sample questions, data sources,
+    DEFINITION: The definition of the Genie Agent: its sample questions, resources,
       instructions, and benchmarks. Create requires at least one table, volume,
-      MCP connection, or sub-agent in data_sources. Returned on get and on
-      list with GENIE_AGENT_VIEW_FULL. Create and update return a submitted
-      definition unchanged; one the service would store differently, or with a
-      column config the workspace can't keep (unknown column, or a display name
-      while those are disabled), is rejected with INVALID_PARAMETER_VALUE.
-    WAREHOUSE_ID: Warehouse associated with the Genie Agent.`
+      MCP connection, or sub-agent in resources. Returned on get and on list
+      with GENIE_AGENT_VIEW_FULL. Create and update return a submitted
+      definition unchanged. A definition that the service would not store
+      exactly as submitted is rejected with INVALID_PARAMETER_VALUE, for example
+      a column config for a column that doesn't exist, or a column display name
+      when display names are disabled for the workspace.
+    WAREHOUSE_ID: The ID of the SQL warehouse the Genie Agent uses to run queries.`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {

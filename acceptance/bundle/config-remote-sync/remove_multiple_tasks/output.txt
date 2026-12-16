@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created jobs.my_job
 Created jobs.readd_job
@@ -74,7 +75,7 @@ Resource: resources.jobs.rename_job
 -            notebook_path: /Users/{{workspace_user_name}}/c
 -
      # A removal, an addition into the slot it frees, and a replace of the task after
-     # it, all in one sync. The replace comes from a rename synced earlier without a
+     # it, all in one sync. The replaced task was renamed in an earlier sync without a
 @@ -51,5 +28,5 @@
            notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/a
@@ -89,7 +90,7 @@ my_job remote: keep
 rename_job config: keep y
 rename_job remote: keep y
 
-=== Without deploying, remove a and add m remotely in readd_job
+=== Without deploying, remove a, add m and edit z remotely in readd_job
 
 === Sync readd_job again
 Detected changes in 1 resource(s):
@@ -97,7 +98,7 @@ Detected changes in 1 resource(s):
 Resource: resources.jobs.readd_job
   tasks[task_key='a']: remove
   tasks[task_key='m']: add
-  tasks[task_key='z']: replace
+  tasks[task_key='z'].max_retries: add
 
 
 
@@ -106,20 +107,19 @@ Resource: resources.jobs.readd_job
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -25,8 +25,8 @@
+@@ -25,8 +25,9 @@
      readd_job:
        tasks:
 -        - task_key: a
 -          notebook_task:
 -            notebook_path: /Users/{{workspace_user_name}}/a
--        - task_key: z
--          notebook_task:
 +        - notebook_task:
 +            notebook_path: /Users/[USERNAME]/m
 +          task_key: m
-+        - notebook_task:
+         - task_key: z
+           notebook_task:
              notebook_path: /Users/{{workspace_user_name}}/k
-+          task_key: z
++          max_retries: 2
 readd_job config: m z
 readd_job remote: m z
 
