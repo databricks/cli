@@ -285,13 +285,13 @@ func TestServeConfigRefusesAReplicaRangeForACommand(t *testing.T) {
 		{
 			name:    "a range",
 			text:    gpuServeConfig,
-			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 2: version 3 of main.models.qwen is served by its command, which Model Serving runs on a fixed number of replicas. Set both to the count you want, or min_replicas to 0 where your workspace lets such an endpoint scale to zero",
 		},
 		{
-			// min_replicas defaults to 1.
+			// min_replicas defaults to 1, which the error says: the file never set it.
 			name:    "only max_replicas",
 			text:    minimalServeConfig + "compute: {gpu: {max_replicas: 5}}\n",
-			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 and 5",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas, got 1 (its default) and 5: ",
 		},
 	}
 	for _, tt := range tests {
@@ -393,12 +393,18 @@ func TestServeConfigValidation(t *testing.T) {
 		{
 			name:    "a range on an H100",
 			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, min_replicas: 1, max_replicas: 2}}\n",
-			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 and 2. Set both to the count you want",
 		},
 		{
 			name:    "scale to zero on an H100",
 			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_8xH100, min_replicas: 0}}\n",
 			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_8xH100",
+		},
+		{
+			// min_replicas defaults to 1, which the error says: the file never set it.
+			name:    "only max_replicas on an H100",
+			text:    minimalServeConfig + "compute: {gpu: {accelerator_type: GPU_1xH100, max_replicas: 5}}\n",
+			wantErr: "compute.gpu.min_replicas must equal max_replicas on GPU_1xH100, because endpoints there don't scale; got 1 (its default) and 5. Set both to the count you want",
 		},
 		{
 			name:    "half a replica",
