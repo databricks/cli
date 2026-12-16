@@ -42,7 +42,7 @@ for _ in $(seq 100); do
   sleep 0.1
 done
 title "A normal exit prints no termination message, though the proxy got the hangup"
-contains.py "ProxyCommand received hangup" "!Received termination signal" <LOG.connect >/dev/null
+contains.py "ProxyCommand received hangup" "!Received termination signal" <LOG.connect >LOG.connect-check
 
 title "Without HostKeyAlias, strict checking rejects the key pinned under the cluster ID"
 update_file.py "$HOST_CONFIG" $'    HostKeyAlias '"$TEST_DEFAULT_CLUSTER_ID"$'\n' ""
