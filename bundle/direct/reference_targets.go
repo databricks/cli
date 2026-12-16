@@ -21,7 +21,9 @@ import (
 //
 // A reference to the id of a resource planned for deletion is left to
 // [deployplan.Plan.CheckReferencesToDeleted]: its resolution is delayed until apply, so it
-// only matters when the referring resource stays in the plan after --select.
+// only matters when the referring resource stays in the plan after --select. When another
+// reference already fails the plan, the id ones are reported with it, so that one run lists
+// every reference to fix.
 func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error {
 	// Destroy plans without a config: every entry is a delete.
 	if configRoot == nil {
@@ -29,6 +31,7 @@ func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error
 	}
 
 	var errs []error
+	failsPlan := false
 	for _, node := range slices.Sorted(maps.Keys(plan.Plan)) {
 		entry := plan.Plan[node]
 		if entry.Action == deployplan.Delete {
@@ -52,10 +55,17 @@ func checkReferenceTargets(configRoot *config.Root, plan *deployplan.Plan) error
 					continue
 				}
 				errs = append(errs, fmt.Errorf("cannot plan %s: %s refers to %s, which is not defined in the bundle configuration", node, dep.Label, dep.Node))
-			case target.Action == deployplan.Delete && !isIDReference(dep.Label):
+				failsPlan = true
+			case target.Action == deployplan.Delete:
 				errs = append(errs, deployplan.ReferenceToDeletedError(node, dep))
+				if !isIDReference(dep.Label) {
+					failsPlan = true
+				}
 			}
 		}
+	}
+	if !failsPlan {
+		return nil
 	}
 	return errors.Join(errs...)
 }

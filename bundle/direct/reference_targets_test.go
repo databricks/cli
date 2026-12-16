@@ -53,3 +53,19 @@ func TestCheckReferenceTargetsLeavesTerraformReferences(t *testing.T) {
 	}
 	assert.NoError(t, checkReferenceTargets(&config.Root{}, plan))
 }
+
+// When a field reference fails the plan, the id references to deleted resources are
+// reported with it, so that one run lists every reference to fix.
+func TestCheckReferenceTargetsReportsIDReferencesWithFieldReference(t *testing.T) {
+	plan := deployplan.NewPlanDirect()
+	plan.Plan["resources.jobs.gone"] = &deployplan.PlanEntry{Action: deployplan.Delete}
+	plan.Plan["resources.jobs.by_id"] = &deployplan.PlanEntry{
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.gone", Label: "${resources.jobs.gone.id}"}},
+	}
+	plan.Plan["resources.jobs.by_name"] = &deployplan.PlanEntry{
+		DependsOn: []deployplan.DependsOnEntry{{Node: "resources.jobs.gone", Label: "${resources.jobs.gone.name}"}},
+	}
+	err := checkReferenceTargets(&config.Root{}, plan)
+	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_name: ${resources.jobs.gone.name} refers to resources.jobs.gone")
+	assert.ErrorContains(t, err, "cannot plan resources.jobs.by_id: ${resources.jobs.gone.id} refers to resources.jobs.gone")
+}
