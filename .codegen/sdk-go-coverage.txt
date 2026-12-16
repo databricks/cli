@@ -915,7 +915,7 @@ pipelines list-pipeline-events: modular
 pipelines list-pipelines: modular
 pipelines list-updates: classic-only: response field updates[*].config.clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
 pipelines set-permissions: modular
-pipelines start-update: modular
+pipelines start-update: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines stop: classic-only: the override hook in overrides.go has no modular counterpart
 pipelines update-permissions: modular
 pipelines update: classic-only: request field clusters[*].azure_attributes.capacity_reservation_group isn't in sdk-go's pipelines/v2.PipelinesAzureAttributes
