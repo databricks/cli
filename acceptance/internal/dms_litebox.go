@@ -5,11 +5,16 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +147,45 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 				}
 				return response
 			}
+		case "/api/2.0/snapshots":
+			local := h
+			h = func(req testserver.Request) any {
+				response := handler(req).(testserver.Response)
+				if response.StatusCode < 200 || response.StatusCode >= 300 {
+					return response
+				}
+				// Litebox holds the snapshot's folder, which get-status reads; testserver
+				// keeps the record that the inspect and break glass APIs read. Both must
+				// name the same folder, or a later read finds the snapshot missing, so
+				// check Litebox's folder before testserver records one.
+				expected, err := expectedSnapshotPath(req)
+				var liteboxPath string
+				if err == nil {
+					liteboxPath, err = snapshotPath(response.Body)
+				}
+				if err == nil && liteboxPath != expected {
+					err = fmt.Errorf("snapshot paths differ: Litebox created %s, testserver expects %s", liteboxPath, expected)
+				}
+				if err != nil {
+					return liteboxFailure(err)
+				}
+				result := local(req)
+				body := result
+				if r, ok := result.(testserver.Response); ok {
+					if r.StatusCode < 200 || r.StatusCode >= 300 {
+						return r
+					}
+					body = r.Body
+				}
+				localPath, err := snapshotPath(body)
+				if err == nil && localPath != liteboxPath {
+					err = fmt.Errorf("snapshot paths differ: Litebox created %s, testserver %s", liteboxPath, localPath)
+				}
+				if err != nil {
+					return liteboxFailure(err)
+				}
+				return result
+			}
 		case "/api/2.0/workspace/get-status":
 			local := h
 			h = func(req testserver.Request) any {
@@ -187,6 +231,62 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 		}
 		notFound(w, r)
 	}
+}
+
+// snapshotRoot is the root that testserver's snapshot root path API returns.
+const snapshotRoot = "/Workspace/Users/" + testserver.SnapshotRootUUID + "/.snapshots/"
+
+// expectedSnapshotPath is the content folder that testserver's snapshot create handler
+// records for the request's relative_path. It refuses a relative_path that path.Clean
+// changes, since testserver's workspace cleans the path it creates.
+func expectedSnapshotPath(req testserver.Request) (string, error) {
+	_, params, err := mime.ParseMediaType(req.Headers.Get("Content-Type"))
+	if err != nil {
+		return "", fmt.Errorf("read snapshot create request: %w", err)
+	}
+	mr := multipart.NewReader(bytes.NewReader(req.Body), params["boundary"])
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			return "", fmt.Errorf("read relative_path of snapshot create request: %w", err)
+		}
+		if part.FormName() != "relative_path" {
+			continue
+		}
+		relativePath, err := io.ReadAll(part)
+		if err != nil {
+			return "", fmt.Errorf("read relative_path of snapshot create request: %w", err)
+		}
+		expected := snapshotRoot + string(relativePath) + "/snapshot"
+		if path.Clean(expected) != expected {
+			return "", fmt.Errorf("snapshot relative_path %q is not a clean path", relativePath)
+		}
+		return expected, nil
+	}
+}
+
+// snapshotPath reads snapshot.path from a snapshot create response: Litebox's raw body, or
+// the value testserver's handler returns.
+func snapshotPath(body any) (string, error) {
+	raw, ok := body.([]byte)
+	if !ok {
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
+			return "", err
+		}
+	}
+	var created struct {
+		Snapshot struct {
+			Path string `json:"path"`
+		} `json:"snapshot"`
+	}
+	if err := json.Unmarshal(raw, &created); err != nil {
+		return "", fmt.Errorf("read snapshot create response: %w", err)
+	}
+	if created.Snapshot.Path == "" {
+		return "", errors.New("snapshot create response has no snapshot path")
+	}
+	return created.Snapshot.Path, nil
 }
 
 func liteboxFailure(err error) testserver.Response {
