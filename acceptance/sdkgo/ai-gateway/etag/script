@@ -24,3 +24,45 @@ trace $CLI ai-gateway delete-mcp-service mcp-services/main.default.canonical --e
 
 title "Recorded requests"
 trace print_requests.py --method DELETE //unity-catalog
+
+# The creates below name their services json-*, apart from the deletes' ones above, and
+# their output is in out.create-*, since the test server returns the etag that it got.
+
+# KD-31: an etag in the body of a create that the server takes, whose canonical base64
+# the modular command sends: unpadded, with padding that doesn't complete the last group
+# of 4 characters or goes past it, URL-safe, plain text that is URL-safe base64, and
+# nonzero padding bits.
+title "create with an etag that the server decodes from other base64 text"
+{
+    trace $CLI ai-gateway create-mcp-service schemas/main.default json-unpadded --json '{"etag": "ZWNobyBoaQ"}'
+    trace $CLI ai-gateway create-mcp-service schemas/main.default json-short-padding --json '{"etag": "ZWNobyBoaQ="}'
+    trace $CLI ai-gateway create-mcp-service schemas/main.default json-long-padding --json '{"etag": "ZWNobyBoaQ==="}'
+    trace $CLI ai-gateway create-mcp-service schemas/main.default json-url-safe --json '{"etag": "ZWNobyB-Pn4_"}'
+    trace $CLI ai-gateway create-mcp-service schemas/main.default json-text --json '{"etag": "etag-1"}'
+    trace $CLI ai-gateway create-mcp-service schemas/main.default json-nonzero-bits --json '{"etag": "ZWNobyBoaR=="}'
+} &> out.create-decoded.$DATABRICKS_CLI_GO_SDK.txt
+
+# KD-32: an etag in the body of a create that the server refuses, which the modular
+# command refuses before it sends a request: a line break, and a last group of 4
+# characters that holds one character.
+title "create with an etag that the server refuses"
+{
+    trace_fails_on_modular $CLI ai-gateway create-mcp-service schemas/main.default json-line-break --json '{"etag": "ZWNo\nbyBoaQ=="}'
+    trace_fails_on_modular $CLI ai-gateway create-mcp-service schemas/main.default json-short-group --json '{"etag": "ZWNob"}'
+} &> out.create-refused.$DATABRICKS_CLI_GO_SDK.txt
+
+title "Recorded requests of the known differences of the creates"
+print_requests.py //unity-catalog &> out.create-requests.$DATABRICKS_CLI_GO_SDK.txt
+
+# An empty etag, which both SDKs send as "" and the server takes.
+title "create with an empty etag"
+trace $CLI ai-gateway create-mcp-service schemas/main.default json-empty --json '{"etag": ""}'
+trace $CLI ai-gateway create-model-provider-service schemas/main.default json-empty --json '{"etag": ""}'
+trace $CLI ai-gateway create-model-service schemas/main.default json-empty --json '{"etag": ""}'
+trace $CLI ai-gateway create-skill schemas/main.default json-empty --json '{"etag": ""}'
+
+title "create with an etag in canonical base64"
+trace $CLI ai-gateway create-mcp-service schemas/main.default json-canonical --json '{"etag": "ZWNobyBoaQ=="}'
+
+title "Recorded requests of the creates"
+trace print_requests.py //unity-catalog

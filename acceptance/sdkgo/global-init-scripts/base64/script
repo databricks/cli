@@ -8,23 +8,29 @@ trace $CLI global-init-scripts update ABCDEF0123456789 update-line-break $'ZWNob
 trace $CLI global-init-scripts create --json '{"name": "json-space", "script": "ZWNo byBoaQ=="}'
 
 # KD-32: a script that the server refuses, which the modular command refuses before it
-# sends a request: unpadded, URL-safe, plain text and empty, as an argument, and a line
-# break inside a group of 4 characters, empty and missing, in --json, for which the
-# legacy command sends an empty script.
+# sends a request: unpadded, URL-safe and plain text, as an argument, and a line break
+# inside a group of 4 characters in --json.
 title "create and update with a script that the server refuses"
 {
     trace_fails_on_modular $CLI global-init-scripts create unpadded ZWNobyBoaQ
     trace_fails_on_modular $CLI global-init-scripts create url-safe ZWNobyB-Pn4_
     trace_fails_on_modular $CLI global-init-scripts create text 'echo hi'
-    trace_fails_on_modular $CLI global-init-scripts create empty ''
-    trace_fails_on_modular $CLI global-init-scripts update ABCDEF0123456789 update-empty ''
     trace_fails_on_modular $CLI global-init-scripts create --json '{"name": "json-line-break", "script": "ZWN\nobyBoaQ=="}'
-    trace_fails_on_modular $CLI global-init-scripts update ABCDEF0123456789 --json '{"name": "json-empty", "script": ""}'
-    trace_fails_on_modular $CLI global-init-scripts update ABCDEF0123456789 --json '{"name": "json-missing"}'
 } &> out.refused.$DATABRICKS_CLI_GO_SDK.txt
 
 title "Recorded requests of the known differences"
 print_requests.py //global-init-scripts &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+
+# An empty script, as an argument and in --json, and a --json without one, which both
+# SDKs send as "" and an update doesn't take as keeping the script. The test server takes
+# it, which the real server refuses with 400 INVALID_PARAMETER_VALUE on either SDK.
+title "create and update with an empty script"
+trace $CLI global-init-scripts create empty ''
+trace $CLI global-init-scripts update ABCDEF0123456789 update-empty ''
+trace $CLI global-init-scripts create --json '{"name": "json-empty", "script": ""}'
+trace $CLI global-init-scripts update ABCDEF0123456789 --json '{"name": "update-json-empty", "script": ""}'
+trace $CLI global-init-scripts create --json '{"name": "json-missing"}'
+trace $CLI global-init-scripts update ABCDEF0123456789 --json '{"name": "update-json-missing"}'
 
 title "create with a script in canonical base64"
 trace $CLI global-init-scripts create canonical ZWNobyBoaQ==

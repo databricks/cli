@@ -374,13 +374,12 @@ func TestPlanDecodesBase64IntoABytesField(t *testing.T) {
 	assert.Equal(t, "[]byte", plan.Args[1].GoType)
 	assert.Equal(t, "DecodeJacksonBase64", plan.Args[1].Decoder)
 
-	// The command sets the required owner to its zero value, as the classic SDK sends it,
-	// and refuses an empty script, which sdk-go leaves out.
-	require.Len(t, plan.Required, 1)
+	// The command sets the required owner and script to their zero values, as the classic
+	// SDK sends them.
+	require.Len(t, plan.Required, 2)
 	assert.Equal(t, "Owner", plan.Required[0].Climod.Go)
-	require.Len(t, plan.RequiredBytes, 1)
-	assert.Equal(t, "Script", plan.RequiredBytes[0].Climod.Go)
-	assert.Equal(t, "[]byte", plan.RequiredBytes[0].GoType)
+	assert.Equal(t, "Script", plan.Required[1].Climod.Go)
+	assert.Equal(t, "[]byte", plan.Required[1].GoType)
 }
 
 // TestBase64DecodersNameBytesFields checks that each key of base64Decoders names a bytes
@@ -402,9 +401,6 @@ func TestBase64DecodersNameBytesFields(t *testing.T) {
 		require.NotNil(t, f, key)
 		assert.Equal(t, sdkgo.JSONTypeBytes, f.Type, key)
 		assert.Contains(t, decoders, decoder, key)
-	}
-	for key := range emptyBytesTaken {
-		assert.Contains(t, base64Decoders, key)
 	}
 }
 
@@ -1138,8 +1134,7 @@ func TestPlanReasons(t *testing.T) {
 				fields["name"] = &sdkgo.Field{Go: "Name", Type: sdkgo.JSONTypeBytes}
 			},
 			classic: "request field name is a string in the classic SDK, which sends " +
-				"the text as given, and bytes in sdk-go, which sends them as canonical base64 " +
-				"and leaves out an empty value, " +
+				"the text as given, and bytes in sdk-go, which sends them as canonical base64, " +
 				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
@@ -1151,7 +1146,7 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "positional argument id: request field id is a string in the " +
 				"classic SDK, which sends the text as given, and bytes in sdk-go, " +
-				"which sends them as canonical base64 and leaves out an empty value, " +
+				"which sends them as canonical base64, " +
 				"and cligen doesn't know which base64 text its server takes",
 		},
 		{
@@ -1162,19 +1157,6 @@ func TestPlanReasons(t *testing.T) {
 			},
 			classic: "--json field parts[*].label is bytes in sdk-go, " +
 				"and cligen doesn't know which base64 text its server takes",
-		},
-		{
-			name: "a --json bytes field whose server takes an empty value",
-			change: func(p *modularPlanner, _ *MethodJSON) {
-				fields := p.climod.Schemas["widgets/v1.Part"].Fields
-				fields["label"] = &sdkgo.Field{Go: "Label", Type: sdkgo.JSONTypeBytes}
-				p.base64Decoders = map[string]string{
-					"widgets/v1.Part.label": "DecodeProtoJSONBase64",
-				}
-				p.emptyBytesTaken = map[string]bool{"widgets/v1.Part.label": true}
-			},
-			classic: "--json field parts[*].label is bytes in sdk-go, " +
-				"which doesn't send an empty one that its server takes",
 		},
 		{
 			name: "a --json list of bytes",

@@ -744,22 +744,19 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $mod.Required }}
 
 		// The classic SDK sends a required field that nothing sets as its zero value.
+		{{- /* sdk-go sends a bytes field that isn't nil as "", the classic zero value, from
+		       aigateway v0.28.0, apps v0.18.0, files v0.15.0 and globalinitscripts v0.10.0
+		       on, so a group's switch to the modular path must require one of those or a
+		       later release. A decoder such as DecodeJacksonBase64 returns nil for empty
+		       text, such as an empty positional argument, so the field can still be nil
+		       here. */}}
 		{{- range $mod.Required }}
 		if {{.Target}} == nil {
+			{{- if eq .GoType "[]byte" }}
+			{{.Target}} = []byte{}
+			{{- else }}
 			{{.Target}} = new({{.GoType}})
-		}
-		{{- end }}
-		{{- end }}
-		{{- if $mod.RequiredBytes }}
-
-		// The classic SDK sends a required bytes field that is empty as "", and sdk-go
-		// leaves it out of the request, which an update takes as keeping its value.
-		{{- /* The error names the request field, as the --json diagnostic does, since an
-		       empty positional argument and --json with the field empty or left out all
-		       reach the check. */}}
-		{{- range $mod.RequiredBytes }}
-		if len({{.Target}}) == 0 {
-			return errors.New("invalid {{.Field.Name}}: must not be empty")
+			{{- end }}
 		}
 		{{- end }}
 		{{- end }}

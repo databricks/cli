@@ -106,8 +106,8 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 // text of a bytes field, which sdk-go's UnmarshalJSON decodes back to them. The classic
 // command sends the text as the user gives it, and decode takes the text that the
 // field's server takes, so the server decodes the same bytes from either request. It
-// fails on text that decode refuses. An empty field stays empty, which sdk-go leaves
-// out; the command refuses an empty required one (RequiredBytes in cligen).
+// fails on text that decode refuses. An empty field stays empty, which sdk-go sends as
+// "", as the classic command does.
 func canonicalBase64(
 	decode func(string) ([]byte, error), v dyn.Value, path dyn.Path,
 ) (dyn.Value, diag.Diagnostics) {

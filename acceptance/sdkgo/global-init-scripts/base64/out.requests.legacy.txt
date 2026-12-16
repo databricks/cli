@@ -58,39 +58,7 @@
   "method": "POST",
   "path": "/api/2.0/global-init-scripts",
   "body": {
-    "name": "empty",
-    "script": ""
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
-  "body": {
-    "name": "update-empty",
-    "script": ""
-  }
-}
-{
-  "method": "POST",
-  "path": "/api/2.0/global-init-scripts",
-  "body": {
     "name": "json-line-break",
     "script": "ZWN\nobyBoaQ=="
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
-  "body": {
-    "name": "json-empty",
-    "script": ""
-  }
-}
-{
-  "method": "PATCH",
-  "path": "/api/2.0/global-init-scripts/ABCDEF0123456789",
-  "body": {
-    "name": "json-missing",
-    "script": ""
   }
 }
