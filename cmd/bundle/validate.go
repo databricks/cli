@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config/validate"
 	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/render"
@@ -35,7 +36,7 @@ func renderJsonOutput(cmd *cobra.Command, b *bundle.Bundle, withVariableOrigins 
 			return err
 		}
 	}
-	converted, err := dresources.RedactSensitiveConfigValues(&b.Config)
+	converted, err := dresources.RedactSensitiveConfigValues(&b.Config, validate.SensitiveVariables(b))
 	if err != nil {
 		return err
 	}

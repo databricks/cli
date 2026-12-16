@@ -118,6 +118,25 @@ func inferSensitiveVariables(b *bundle.Bundle, refs []variableReference) error {
 	})
 }
 
+// SensitiveVariables returns the names of the variables that are sensitive: marked
+// "sensitive: true", or referenced from a sensitive resource field in the config as it
+// is now. The second part matters when a command stopped with an error before this
+// mutator inferred the marker: the reference is still unresolved then.
+func SensitiveVariables(b *bundle.Bundle) map[string]bool {
+	names := map[string]bool{}
+	for name := range b.Config.Variables {
+		if isSensitiveVariable(b, name) {
+			names[name] = true
+		}
+	}
+	for _, r := range variableReferences(b.Config.Value()) {
+		if dresources.IsSensitiveResourceField(r.path) {
+			names[r.name] = true
+		}
+	}
+	return names
+}
+
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {
 	v, ok := b.Config.Variables[name]
 	return ok && config.IsExplicitlyEnabled(v.Sensitive)
