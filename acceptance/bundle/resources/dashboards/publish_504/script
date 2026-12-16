@@ -37,3 +37,18 @@ trace $CLI bundle deploy
 trace show_requests | sort
 trace $CLI bundle destroy --auto-approve
 rm -f "$OUT_REQUESTS"
+
+title "Every publish attempt after an update times out: deploy fails and records the update's etag"
+trace $CLI bundle deploy
+rm -f "$OUT_REQUESTS"
+update_file.py databricks.yml "display_name: test-dashboard" "display_name: test-dashboard-renamed"
+fault.py "POST /api/2.0/lakeview/dashboards/*/published" 504 0 3 DEADLINE_EXCEEDED
+musterr trace $CLI bundle deploy
+trace show_requests | sort
+trace $CLI bundle plan
+
+title "The next deploy publishes the renamed dashboard"
+trace $CLI bundle deploy
+trace show_requests | sort
+trace $CLI bundle destroy --auto-approve
+rm -f "$OUT_REQUESTS"

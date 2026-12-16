@@ -368,7 +368,11 @@ func (r *ResourceDashboard) DoUpdate(ctx context.Context, id string, config *Das
 	var publishResp *dashboards.PublishedDashboard
 	// Note, today config.Published is always true (we do not have this field in input config).
 	if config.Published {
-		publishResp, err = r.publishDashboard(ctx, id, config)
+		// The framework does not retry an update that returns a partial state, so retry the
+		// publish here, as DoCreate does.
+		publishResp, err = retry.With(ctx, retry.IsTransient, func(context.Context) (*dashboards.PublishedDashboard, error) {
+			return r.publishDashboard(ctx, id, config)
+		})
 		if err != nil {
 			// The update moved the etag. Recording it keeps the next plan from reporting the
 			// dashboard as modified remotely, and the next deploy republishes it.

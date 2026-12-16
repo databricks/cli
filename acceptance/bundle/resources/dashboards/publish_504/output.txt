@@ -102,3 +102,67 @@ The following resources will be deleted:
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 
 Destroy: 1 deleted
+
+=== Every publish attempt after an update times out: deploy fails and records the update's etag
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created dashboards.dashboard1
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+Warn: deploying resources.dashboards.dashboard1: retrying after 504 Gateway Timeout from POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+Error: cannot update resources.dashboards.dashboard1: updating id=[DASHBOARD_ID]: Fault injected by test. (504 DEADLINE_EXCEEDED)
+
+Endpoint: POST [DATABRICKS_URL]/api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+HTTP Status: 504 Gateway Timeout
+API error_code: DEADLINE_EXCEEDED
+API message: Fault injected by test.
+
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
+
+>>> show_requests
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+PATCH /api/2.0/lakeview/dashboards/[DASHBOARD_ID] warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+
+>>> [CLI] bundle plan
+update dashboards.dashboard1
+  ~ published: false → true
+
+Plan: 0 to add, 1 to change, 0 to delete, 0 unchanged
+
+=== The next deploy publishes the renamed dashboard
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Updated dashboards.dashboard1
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
+
+>>> show_requests
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+GET /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published
+PATCH /api/2.0/lakeview/dashboards/[DASHBOARD_ID] warehouse_id=warehouse-1234 embed_credentials=null
+POST /api/2.0/lakeview/dashboards/[DASHBOARD_ID]/published warehouse_id=warehouse-1234 embed_credentials=false
+
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.dashboards.dashboard1
+
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Destroy: 1 deleted

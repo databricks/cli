@@ -199,7 +199,7 @@ func (d *DeploymentUnit) Update(ctx context.Context, db *dstate.DeploymentState,
 		return fmt.Errorf("internal error: DoUpdate not implemented for resource %s", d.ResourceKey)
 	}
 
-	remoteState, err := retry.With(ctx, retry.IsTransient, func(context.Context) (any, error) {
+	remoteState, err := retry.With(ctx, isTransientNotPartial, func(context.Context) (any, error) {
 		return d.Adapter.DoUpdate(ctx, id, newState, planEntry)
 	})
 	if err != nil {
@@ -533,6 +533,15 @@ func (d *DeploymentUnit) saveState(ctx context.Context, db *dstate.DeploymentSta
 		return fmt.Errorf("redacting state: %w", err)
 	}
 	return db.SaveState(ctx, d.ResourceKey, newID, compacted, dependsOn)
+}
+
+// isTransientNotPartial is retry.IsTransient, except for an update that was partly applied: its
+// partial state is recorded instead, since a repeated attempt that fails earlier would lose it.
+func isTransientNotPartial(ctx context.Context, err error) bool {
+	if _, ok := errors.AsType[*dresources.PartialStateError](err); ok {
+		return false
+	}
+	return retry.IsTransient(ctx, err)
 }
 
 // savePartialState records the state that a failed DoCreate or DoUpdate reports with
