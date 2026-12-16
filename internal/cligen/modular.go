@@ -108,6 +108,18 @@ type ModularFieldJSON struct {
 	// without --json, it returns the legacy command's invalid <ARG> error, since fmt.Sscan
 	// can't scan a message or a list.
 	Unscannable bool
+
+	// Parents are the messages that hold the field of a nested path parameter through a
+	// pointer, outermost first, which the command allocates when they are nil.
+	Parents []ModularParentJSON
+}
+
+// ModularParentJSON is a message that holds a request field through a pointer.
+type ModularParentJSON struct {
+	// Target is the pointer as a Go expression, such as "createReq.Budget", and Type is
+	// the qualified type of its message.
+	Target string
+	Type   string
 }
 
 // ModularFlagJSON is a request field that a flag sets.
@@ -236,12 +248,23 @@ func newModularJSON(
 		if fp.InBody {
 			holder = mod.Body
 		}
+		var parents []ModularParentJSON
+		for _, parent := range fp.Parents {
+			holder += "." + parent.Go
+			if parent.Pointer {
+				parents = append(parents, ModularParentJSON{
+					Target: holder,
+					Type:   imports.qualify(parent.Ref),
+				})
+			}
+		}
 		f := ModularFieldJSON{
 			Field:       fp.Field,
 			Target:      holder + "." + fp.Climod.Go,
 			Pointer:     fp.Climod.Pointer,
 			GoType:      fp.GoType,
 			Unscannable: fp.Unscannable,
+			Parents:     parents,
 		}
 		// The template never writes an Unscannable field's type, such as the enum of a list
 		// of enums, so importing its package would leave the import unused.

@@ -325,7 +325,8 @@ func renderRegisterDryRun(ctx context.Context, cfg *registerConfig, opts registe
 }
 
 // registerVersion registers the version and makes it ready to serve, showing
-// progress on a spinner when show is true. Its errors say how to continue.
+// progress on a spinner in a terminal, or as lines on a stderr that isn't one. Its
+// errors say how to continue.
 func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *registerConfig, opts registerOptions, key string, pollInterval time.Duration, show bool) (*registerModelPackageResponse, error) {
 	// Printed to stderr in every output mode, before the first request, so a run
 	// that is killed can still be continued with this key.
@@ -333,15 +334,11 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	req := cfg.registrationRequest(key)
 	req.RetryFailedStaging = opts.retryFailedStaging
 
-	progress := func(*registerModelPackageResponse) {}
-	if show {
-		sp := cmdio.NewSpinner(ctx, cmdio.WithElapsedTime())
-		defer sp.Close()
-		progress = func(resp *registerModelPackageResponse) {
-			sp.Update(registrationProgress(cfg, resp))
-		}
-	}
-	resp, err := registerAndFinalize(ctx, w, req, pollInterval, progress)
+	display := newWaitDisplay(ctx, show, "Registering a version of "+cfg.UCModel)
+	defer display.done()
+	resp, err := registerAndFinalize(ctx, w, req, pollInterval, func(resp *registerModelPackageResponse) {
+		display.update(registrationProgress(cfg, resp))
+	})
 	if err == nil {
 		return resp, nil
 	}

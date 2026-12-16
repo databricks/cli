@@ -698,6 +698,11 @@ func new{{.PascalName}}Modular() *cobra.Command {
 		{{- if $optionalIfJsonIsUsed }}
 			if !cmd.Flags().Changed("json") {
 		{{- end }}
+		{{- range $a.Parents }}
+			if {{.Target}} == nil {
+				{{.Target}} = &{{.Type}}{}
+			}
+		{{- end }}
 		{{- if $a.Unscannable }}
 				// The legacy command's fmt.Sscan fails on a message or a list.
 				return fmt.Errorf("invalid {{$a.Field.ConstantName}}: %s", args[{{$i}}])
