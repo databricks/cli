@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/auth"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go"
@@ -272,5 +271,5 @@ func (p modelServingPoller) post(ctx context.Context, path string, body, out any
 	_, err := retry.With(ctx, transientModelRequest, func(context.Context) (struct{}, error) {
 		return struct{}{}, p.api.Do(ctx, http.MethodPost, path, p.headers, nil, body, out)
 	})
-	return root.DescribeEmptyAPIError(err)
+	return describeEmptyAPIError(err)
 }

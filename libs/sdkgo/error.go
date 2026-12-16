@@ -20,7 +20,7 @@ func (e *describedError) Unwrap() error { return e.err }
 
 // DescribeAPIError gives an API error of the modular Go SDK (github.com/databricks/sdk-go)
 // the text of a classic one: its message, or, when it has none, the description of
-// DescribeEmptyAPIError in cmd/root. sdk-go's error carries no request, so that description
+// describeEmptyAPIError in cmd/root. sdk-go's error carries no request, so that description
 // names no endpoint. The text is built from the error's parts, since sdk-go's own text is a
 // placeholder.
 //

@@ -535,7 +535,7 @@ func TestServeDescribesAFailureWithoutAMessage(t *testing.T) {
 		{
 			name:     "updating the endpoint",
 			timesOut: "PUT /serving-endpoints/",
-			existing: endpointServing(testEntity("2"), readyState),
+			existing: endpointServing(resizedEntity("2"), readyState),
 			wantErr:  serving + "PUT /api/2.0/serving-endpoints/qwen-chat/config\n",
 		},
 		{

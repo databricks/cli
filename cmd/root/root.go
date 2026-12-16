@@ -273,7 +273,7 @@ Stack Trace:
 	if err != nil && !errors.Is(err, ErrAlreadyPrinted) {
 		err = sdkgo.UnwrapTransportError(err)
 		err = sdkgo.DescribeAPIError(err)
-		err = DescribeEmptyAPIError(err)
+		err = describeEmptyAPIError(err)
 		if cmdctx.HasConfigUsed(cmd.Context()) {
 			cfg := cmdctx.ConfigUsed(cmd.Context())
 			err = auth.EnrichAuthError(cmd.Context(), cfg, err)

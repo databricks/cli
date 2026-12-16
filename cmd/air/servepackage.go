@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/files"
@@ -49,7 +48,7 @@ func readVersionPackage(ctx context.Context, w *databricks.WorkspaceClient, mode
 		return versionPackage{}, withCode(codeInvalidArgs, false, fmt.Errorf("%s doesn't exist or has no MLmodel, so air serve can't tell what serves it", described))
 	}
 	if err != nil {
-		return versionPackage{}, fmt.Errorf("reading the MLmodel of %s: %w", described, root.DescribeEmptyAPIError(err))
+		return versionPackage{}, fmt.Errorf("reading the MLmodel of %s: %w", described, describeEmptyAPIError(err))
 	}
 	defer resp.Contents.Close()
 	content, err := io.ReadAll(io.LimitReader(resp.Contents, maxMLmodelBytes+1))
