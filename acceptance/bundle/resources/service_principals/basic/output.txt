@@ -59,12 +59,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 >>> [CLI] service-principals-v2 get [SP1_ID]
 {
   "displayName": "[acc] sp [UNIQUE_NAME]",
-  "active": true,
-  "entitlements": [
-    {
-      "value": "workspace-access"
-    }
-  ]
+  "active": true
 }
 
 === Plan shows no changes after the deploy

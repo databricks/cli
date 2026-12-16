@@ -21,7 +21,9 @@ title "Verify the create request"
 trace print_requests.py //scim/v2/ServicePrincipals
 
 title "Read the service principal"
-trace $CLI service-principals-v2 get "$SP_ID" | sp_fields
+# The workspace grants the configured entitlements a moment after the create, so the
+# read prints only the fields that are present immediately.
+trace $CLI service-principals-v2 get "$SP_ID" | jq '{displayName, active}'
 
 title "Plan shows no changes after the deploy"
 trace $CLI bundle plan
