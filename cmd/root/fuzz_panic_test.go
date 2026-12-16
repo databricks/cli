@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/dbr"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/config"
@@ -64,6 +65,7 @@ type leafCommand struct {
 
 func newFuzzHarness(t *testing.T) *fuzzHarness {
 	t.Helper()
+	t.Chdir(t.TempDir())
 
 	wc, err := databricks.NewWorkspaceClient((*databricks.Config)(&config.Config{
 		Host:          "https://fuzz.invalid",
@@ -85,7 +87,7 @@ func newFuzzHarness(t *testing.T) *fuzzHarness {
 	// Pre-install everything auto-generated RunE bodies reach for into a base
 	// context. Cobra propagates this into subcommands during execute, so we
 	// don't need a PersistentPreRunE to re-install it per invocation.
-	baseCtx := t.Context()
+	baseCtx := dbr.MockRuntime(t.Context(), dbr.Environment{})
 	baseCtx = logdiag.InitContext(baseCtx)
 	baseCtx = cmdctx.SetWorkspaceClient(baseCtx, wc)
 	baseCtx = cmdctx.SetAccountClient(baseCtx, ac)

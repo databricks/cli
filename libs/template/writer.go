@@ -125,12 +125,9 @@ func (tmpl *defaultWriter) promptForInput(ctx context.Context, reader Reader) er
 
 	if source, ok := readerFs.(gitCopyFS); ok {
 		tmpl.name = Custom
-		var prefix string
-		if tmpl.outputDir == "" {
-			prefix, err = gitCopyDirectoryName(source.gitURL, source.templateDir)
-			if err != nil {
-				return err
-			}
+		prefix, err := gitCopyDirectoryName(source.gitURL, source.templateDir)
+		if err != nil {
+			return err
 		}
 		tmpl.renderer, err = newRenderer(ctx, tmpl.config.values, nil, readerFs, templateDirName, libraryDirName)
 		if err != nil {

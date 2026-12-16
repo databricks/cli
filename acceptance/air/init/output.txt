@@ -69,14 +69,45 @@ From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
 {
-  "outputs": [
-    "python-quickstart/README.md",
-    "python-quickstart/main.py",
-    "python-quickstart/workload.yaml"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "python-quickstart/README.md",
+      "python-quickstart/main.py",
+      "python-quickstart/workload.yaml"
+    ]
+  }
 }
 
 >>> ls configured/python-quickstart
+README.md
+main.py
+workload.yaml
+{"template_name":"air-basic"}
+
+=== an empty output directory keeps the quickstart in the current directory
+
+>>> [CLI] air init --output-dir  -o json
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+{
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "python-quickstart/README.md",
+      "python-quickstart/main.py",
+      "python-quickstart/workload.yaml"
+    ]
+  }
+}
+
+>>> ls empty-output-quickstart/python-quickstart
 README.md
 main.py
 workload.yaml
@@ -92,11 +123,15 @@ From the output directory, run:
   cd python-quickstart
   databricks air run -f workload.yaml --watch
 {
-  "outputs": [
-    "python-quickstart/README.md",
-    "python-quickstart/main.py",
-    "python-quickstart/workload.yaml"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "python-quickstart/README.md",
+      "python-quickstart/main.py",
+      "python-quickstart/workload.yaml"
+    ]
+  }
 }
 
 >>> ls empty-recipe-quickstart/python-quickstart
@@ -146,25 +181,32 @@ existing content
 >>> [CLI] air init https://example.test/air-template --recipe nested --output-dir schema-copy -o json
 ✨ Successfully initialized template
 {
-  "outputs": [
-    "databricks_template_schema.json",
-    "template/example.txt.tmpl"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "nested/databricks_template_schema.json",
+      "nested/template/example.txt.tmpl"
+    ]
+  }
 }
 
->>> cmp ../custom/databricks_template_schema.json schema-copy/databricks_template_schema.json
+>>> cmp ../custom/databricks_template_schema.json schema-copy/nested/databricks_template_schema.json
 
->>> cmp ../custom/template/example.txt.tmpl schema-copy/template/example.txt.tmpl
+>>> cmp ../custom/template/example.txt.tmpl schema-copy/nested/template/example.txt.tmpl
 
->>> test ! -e schema-copy/example.txt
+>>> test ! -e schema-copy/nested/example.txt
 {"template_name":"custom"}
 
 === cookbook recipe and branch
 
->>> [CLI] air init --recipe recipe --branch main --output-dir git-output
+>>> [CLI] air init --recipe recipe --branch test-branch --output-dir git-output
 ✨ Successfully initialized template
 
->>> cmp ../plain/README.md git-output/README.md
+>>> cat git-output/recipe/ref.txt
+existing content
+
+>>> cmp ../existing.yaml git-output/recipe/ref.txt
 {"template_name":"custom"}
 
 === cookbook recipe and tag
@@ -172,7 +214,10 @@ existing content
 >>> [CLI] air init --recipe recipe --tag v1 --output-dir git-tag-output
 ✨ Successfully initialized template
 
->>> cmp ../plain/README.md git-tag-output/README.md
+>>> cat git-tag-output/recipe/ref.txt
+This is plain text, not Go template syntax: {{ unclosed
+
+>>> cmp ../plain/nested/message.tmpl git-tag-output/recipe/ref.txt
 {"template_name":"custom"}
 
 === bundle init still renders a Git template
@@ -190,26 +235,70 @@ custom_value
 >>> [CLI] air init --recipe recipe --output-dir plain-output -o json
 ✨ Successfully initialized template
 {
-  "outputs": [
-    "README.md",
-    "library/macros.tmpl",
-    "nested/message.tmpl",
-    "{{literal}}/value.txt"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "recipe/README.md",
+      "recipe/library/macros.tmpl",
+      "recipe/nested/message.tmpl",
+      "recipe/ref.txt",
+      "recipe/{{literal}}/value.txt"
+    ]
+  }
 }
 
->>> cmp ../plain/README.md plain-output/README.md
+>>> cmp ../plain/README.md plain-output/recipe/README.md
 
->>> cmp ../plain/nested/message.tmpl plain-output/nested/message.tmpl
+>>> cmp ../plain/nested/message.tmpl plain-output/recipe/nested/message.tmpl
 
->>> cmp ../plain/library/macros.tmpl plain-output/library/macros.tmpl
+>>> cmp ../plain/library/macros.tmpl plain-output/recipe/library/macros.tmpl
 
->>> cmp ../plain/{{literal}}/value.txt plain-output/{{literal}}/value.txt
+>>> cmp ../plain/{{literal}}/value.txt plain-output/recipe/{{literal}}/value.txt
 
->>> cat plain-output/README.md
+>>> cat plain-output/recipe/README.md
 # Plain recipe
 
 Jinja: {{ message['content'] }}
+
+>>> cat plain-output/recipe/ref.txt
+Repository root file
+{"template_name":"custom"}
+
+=== JSON output is a parseable AIR envelope
+
+>>> [CLI] air init --recipe recipe --output-dir json-check -o json
+✨ Successfully initialized template
+
+>>> jq -e .data.outputs json-success
+[
+  "recipe/README.md",
+  "recipe/library/macros.tmpl",
+  "recipe/nested/message.tmpl",
+  "recipe/ref.txt",
+  "recipe/{{literal}}/value.txt"
+]
+
+>>> jq -e .v == 1 and (.ts | type == "string") json-success
+true
+{"template_name":"custom"}
+
+=== two recipes share an output parent
+
+>>> [CLI] air init --recipe recipe --output-dir shared
+✨ Successfully initialized template
+
+>>> [CLI] air init --recipe recipe-two --output-dir shared
+✨ Successfully initialized template
+
+>>> ls -A shared
+recipe
+recipe-two
+
+>>> cmp ../plain/README.md shared/recipe/README.md
+
+>>> cmp ../plain/README.md shared/recipe-two/README.md
+{"template_name":"custom"}
 {"template_name":"custom"}
 
 === cookbook recipe defaults to a source-named folder
@@ -217,12 +306,17 @@ Jinja: {{ message['content'] }}
 >>> [CLI] air init --recipe recipe -o json
 ✨ Successfully initialized template
 {
-  "outputs": [
-    "recipe/README.md",
-    "recipe/library/macros.tmpl",
-    "recipe/nested/message.tmpl",
-    "recipe/{{literal}}/value.txt"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "recipe/README.md",
+      "recipe/library/macros.tmpl",
+      "recipe/nested/message.tmpl",
+      "recipe/ref.txt",
+      "recipe/{{literal}}/value.txt"
+    ]
+  }
 }
 
 >>> ls -A plain-current
@@ -231,20 +325,25 @@ recipe
 >>> cmp ../plain/README.md plain-current/recipe/README.md
 {"template_name":"custom"}
 
-=== an explicit empty output directory uses the current directory
+=== an explicit empty output directory uses the current directory as parent
 
 >>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir  -o json
 ✨ Successfully initialized template
 {
-  "outputs": [
-    "README.md",
-    "library/macros.tmpl",
-    "nested/message.tmpl",
-    "{{literal}}/value.txt"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "recipe/README.md",
+      "recipe/library/macros.tmpl",
+      "recipe/nested/message.tmpl",
+      "recipe/ref.txt",
+      "recipe/{{literal}}/value.txt"
+    ]
+  }
 }
 
->>> cmp ../plain/README.md plain-empty-output/README.md
+>>> cmp ../plain/README.md plain-empty-output/recipe/README.md
 {"template_name":"custom"}
 
 === plain Git root defaults to a repository-named folder
@@ -252,13 +351,22 @@ recipe
 >>> [CLI] air init https://example.test/plain-template -o json
 ✨ Successfully initialized template
 {
-  "outputs": [
-    "plain-template/recipe/README.md",
-    "plain-template/recipe/library/macros.tmpl",
-    "plain-template/recipe/nested/message.tmpl",
-    "plain-template/recipe/{{literal}}/value.txt",
-    "plain-template/root.txt"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "plain-template/recipe-two/README.md",
+      "plain-template/recipe-two/library/macros.tmpl",
+      "plain-template/recipe-two/nested/message.tmpl",
+      "plain-template/recipe-two/{{literal}}/value.txt",
+      "plain-template/recipe/README.md",
+      "plain-template/recipe/library/macros.tmpl",
+      "plain-template/recipe/nested/message.tmpl",
+      "plain-template/recipe/ref.txt",
+      "plain-template/recipe/{{literal}}/value.txt",
+      "plain-template/root.txt"
+    ]
+  }
 }
 
 >>> ls -A plain-default-root
@@ -274,18 +382,27 @@ plain-template
 >>> [CLI] air init https://example.test/plain-template --recipe  --output-dir empty-recipe-root -o json
 ✨ Successfully initialized template
 {
-  "outputs": [
-    "recipe/README.md",
-    "recipe/library/macros.tmpl",
-    "recipe/nested/message.tmpl",
-    "recipe/{{literal}}/value.txt",
-    "root.txt"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "plain-template/recipe-two/README.md",
+      "plain-template/recipe-two/library/macros.tmpl",
+      "plain-template/recipe-two/nested/message.tmpl",
+      "plain-template/recipe-two/{{literal}}/value.txt",
+      "plain-template/recipe/README.md",
+      "plain-template/recipe/library/macros.tmpl",
+      "plain-template/recipe/nested/message.tmpl",
+      "plain-template/recipe/ref.txt",
+      "plain-template/recipe/{{literal}}/value.txt",
+      "plain-template/root.txt"
+    ]
+  }
 }
 
->>> cmp ../root.txt empty-recipe-root/root.txt
+>>> cmp ../root.txt empty-recipe-root/plain-template/root.txt
 
->>> test ! -e empty-recipe-root/.git
+>>> test ! -e empty-recipe-root/plain-template/.git
 {"template_name":"custom"}
 
 === plain Git repository root excludes Git metadata
@@ -293,41 +410,49 @@ plain-template
 >>> [CLI] air init https://example.test/plain-template --output-dir plain-root -o json
 ✨ Successfully initialized template
 {
-  "outputs": [
-    "recipe/README.md",
-    "recipe/library/macros.tmpl",
-    "recipe/nested/message.tmpl",
-    "recipe/{{literal}}/value.txt",
-    "root.txt"
-  ]
+  "v": 1,
+  "ts": "[TIMESTAMP]",
+  "data": {
+    "outputs": [
+      "plain-template/recipe-two/README.md",
+      "plain-template/recipe-two/library/macros.tmpl",
+      "plain-template/recipe-two/nested/message.tmpl",
+      "plain-template/recipe-two/{{literal}}/value.txt",
+      "plain-template/recipe/README.md",
+      "plain-template/recipe/library/macros.tmpl",
+      "plain-template/recipe/nested/message.tmpl",
+      "plain-template/recipe/ref.txt",
+      "plain-template/recipe/{{literal}}/value.txt",
+      "plain-template/root.txt"
+    ]
+  }
 }
 
 >>> ls -A plain-root
-recipe
-root.txt
+plain-template
 
->>> test ! -e plain-root/.git
+>>> test ! -e plain-root/plain-template/.git
 
->>> cmp ../root.txt plain-root/root.txt
+>>> cmp ../root.txt plain-root/plain-template/root.txt
 {"template_name":"custom"}
 
 === plain Git directory does not overwrite existing files
 
 >>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir collision/plain
-Error: failed to initialize template, one or more files already exist: nested/message.tmpl
+Error: failed to initialize template, one or more files already exist: recipe/nested/message.tmpl
 
->>> ls -A collision/plain
+>>> ls -A collision/plain/recipe
 nested
 
->>> ls -A collision/plain/nested
+>>> ls -A collision/plain/recipe/nested
 message.tmpl
 
->>> cat collision/plain/nested/message.tmpl
+>>> cat collision/plain/recipe/nested/message.tmpl
 existing content
 
->>> test ! -e collision/plain/README.md
+>>> test ! -e collision/plain/recipe/README.md
 
->>> test ! -e collision/plain/library
+>>> test ! -e collision/plain/recipe/library
 
 === source-named folder does not overwrite existing files
 
@@ -343,6 +468,50 @@ existing content
 >>> test ! -e collision-default/recipe/README.md
 
 >>> test ! -e collision-default/recipe/library
+
+=== JSON argument error
+
+>>> [CLI] air init air-basic -o json
+
+>>> jq -e .v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-argument
+true
+
+>>> jq -c {v, error} json-argument
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"argument must be a Git repository URL; omit it to use the built-in quickstart","retryable":false}}
+
+=== JSON missing recipe error
+
+>>> [CLI] air init --recipe recipe-typo --output-dir missing-json -o json
+
+>>> jq -e .v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-missing
+true
+
+>>> jq -c {v, error} json-missing
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"--recipe \"recipe-typo\" does not exist in the repository","retryable":false}}
+
+>>> test ! -e missing-json
+
+=== JSON collision error
+
+>>> [CLI] air init --recipe recipe --output-dir collision/plain -o json
+
+>>> jq -e .v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false) json-collision
+true
+
+>>> jq -c {v, error} json-collision
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"failed to initialize template, one or more files already exist: recipe/nested/message.tmpl","retryable":false}}
+
+=== JSON flag and argument-count errors
+
+>>> [CLI] air init -o json --template-dir recipe
+
+>>> jq -c {v, error} json-flag
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"unknown flag: --template-dir; run \"databricks air init -h\" for the list of flags","retryable":false}}
+
+>>> [CLI] air init one two -o json
+
+>>> jq -c {v, error} json-args
+{"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"accepts at most 1 arg(s), received 2","retryable":false}}
 
 === bundle init still requires a template schema
 
@@ -369,12 +538,13 @@ Usage:
 Examples:
   databricks air init
   databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
   databricks air init https://github.com/my/repository --recipe examples/training
 
 Flags:
       --branch string       Git branch to copy from
   -h, --help[=true|false]   help for init
-      --output-dir string   Directory to write the quickstart or copied files to
+      --output-dir string   Parent directory for the quickstart or copied recipe
       --recipe string       Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given
       --tag string          Git tag to copy from
 
@@ -398,12 +568,13 @@ Usage:
 Examples:
   databricks air init
   databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
   databricks air init https://github.com/my/repository --recipe examples/training
 
 Flags:
       --branch string       Git branch to copy from
   -h, --help[=true|false]   help for init
-      --output-dir string   Directory to write the quickstart or copied files to
+      --output-dir string   Parent directory for the quickstart or copied recipe
       --recipe string       Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given
       --tag string          Git tag to copy from
 

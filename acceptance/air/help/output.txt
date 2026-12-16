@@ -55,7 +55,7 @@ and workload.yaml. No download or input prompts are required.
 
 Use --recipe to copy a directory from the AI Runtime Cookbook, or pass GIT_URL
 to copy from another Git repository. Files are copied as-is into a source-named
-folder by default; with --output-dir, they go directly into that directory.
+folder in the current directory, or under --output-dir when specified.
 
 Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.
 
@@ -65,12 +65,13 @@ Usage:
 Examples:
   databricks air init
   databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
   databricks air init https://github.com/my/repository --recipe examples/training
 
 Flags:
       --branch string       Git branch to copy from
   -h, --help[=true|false]   help for init
-      --output-dir string   Directory to write the quickstart or copied files to
+      --output-dir string   Parent directory for the quickstart or copied recipe
       --recipe string       Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given
       --tag string          Git tag to copy from
 

@@ -115,16 +115,16 @@ func TestGitCopyDirectoryOutputPlacement(t *testing.T) {
 			gitURL:      "https://example.test/org/repo.git",
 			templateDir: "recipe",
 			outputDir:   "output",
-			wantPath:    "output/file.txt",
-			wantOutput:  "file.txt",
+			wantPath:    "output/recipe/file.txt",
+			wantOutput:  "recipe/file.txt",
 		},
 		{
 			name:        "explicit current directory",
 			gitURL:      "https://example.test/org/repo.git",
 			templateDir: "recipe",
 			outputDir:   ".",
-			wantPath:    "file.txt",
-			wantOutput:  "file.txt",
+			wantPath:    "recipe/file.txt",
+			wantOutput:  "recipe/file.txt",
 		},
 		{
 			name:      "underivable default name",
@@ -132,11 +132,10 @@ func TestGitCopyDirectoryOutputPlacement(t *testing.T) {
 			wantError: true,
 		},
 		{
-			name:       "explicit output does not require a repository name",
-			gitURL:     "https://example.test/",
-			outputDir:  "output",
-			wantPath:   "output/file.txt",
-			wantOutput: "file.txt",
+			name:      "explicit output still requires a repository name",
+			gitURL:    "https://example.test/",
+			outputDir: "output",
+			wantError: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -156,7 +155,7 @@ func TestGitCopyDirectoryOutputPlacement(t *testing.T) {
 			require.NoError(t, writer.Configure(ctx, "", tc.outputDir))
 			err := writer.Materialize(ctx, reader)
 			if tc.wantError {
-				assert.EqualError(t, err, "cannot determine the source directory name; specify --output-dir")
+				assert.EqualError(t, err, "cannot determine the source directory name; select a named directory or repository")
 				entries, err := os.ReadDir(".")
 				require.NoError(t, err)
 				assert.Empty(t, entries)

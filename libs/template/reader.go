@@ -264,12 +264,12 @@ func gitCopyDirectoryName(gitURL, templateDir string) (string, error) {
 		_, repoPath, ok := gitHostAndPath(gitURL)
 		// Stripping a final ".git" component can leave an empty repository name.
 		if !ok || strings.HasSuffix(repoPath, "/") {
-			return "", errors.New("cannot determine the source directory name; specify --output-dir")
+			return "", errors.New("cannot determine the source directory name; select a named directory or repository")
 		}
 		name = path.Base(repoPath)
 	}
 	if name == "." || !filepath.IsLocal(name) || filepath.Base(name) != name {
-		return "", errors.New("cannot determine the source directory name; specify --output-dir")
+		return "", errors.New("cannot determine the source directory name; select a named directory or repository")
 	}
 	return name, nil
 }

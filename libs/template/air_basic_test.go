@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAirBasicInteractiveInit(t *testing.T) {
+func TestAirBasicMaterializesQuickstart(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIO(strings.NewReader(""), &stdout, &stderr))
 	ctx = cmdctx.SetWorkspaceClient(ctx, &databricks.WorkspaceClient{

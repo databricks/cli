@@ -13,13 +13,26 @@ git config --global url."file://$(pwd)/remote".insteadOf https://example.test/ai
 
 mkdir plain-remote
 cp -r plain plain-remote/recipe
+cp -r plain plain-remote/recipe-two
 cp root.txt plain-remote/root.txt
+cp root.txt plain-remote/recipe/ref.txt
 git -C plain-remote init -q -b main
 git -C plain-remote config user.name Tester
 git -C plain-remote config user.email tester@example.test
-git -C plain-remote add recipe root.txt
-git -C plain-remote commit -qm 'Add plain recipe'
+git -C plain-remote add recipe recipe-two root.txt
+git -C plain-remote commit -qm 'Add plain recipes'
+git -C plain-remote checkout -qb test-branch
+cp existing.yaml plain-remote/recipe/ref.txt
+git -C plain-remote add recipe/ref.txt
+git -C plain-remote commit -qm 'Set branch content'
+git -C plain-remote checkout -q main
+cp plain/nested/message.tmpl plain-remote/recipe/ref.txt
+git -C plain-remote add recipe/ref.txt
+git -C plain-remote commit -qm 'Set tag content'
 git -C plain-remote tag v1
+cp root.txt plain-remote/recipe/ref.txt
+git -C plain-remote add recipe/ref.txt
+git -C plain-remote commit -qm 'Set default content'
 git config --global url."file://$(pwd)/plain-remote".insteadOf https://example.test/plain-template
 git config --global --add url."file://$(pwd)/plain-remote".insteadOf https://github.com/databricks-solutions/ai-runtime-cookbook
 
@@ -52,6 +65,12 @@ trace $CLI air init --output-dir configured -o json
 trace ls configured/python-quickstart
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
+title "an empty output directory keeps the quickstart in the current directory"
+mkdir empty-output-quickstart
+withdir empty-output-quickstart trace $CLI air init --output-dir "" -o json
+trace ls empty-output-quickstart/python-quickstart
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
 title "an empty recipe uses the built-in quickstart"
 mkdir empty-recipe-quickstart
 withdir empty-recipe-quickstart trace $CLI air init --recipe "" -o json
@@ -69,19 +88,21 @@ done
 
 title "Git directory containing a schema is copied literally"
 trace $CLI air init https://example.test/air-template --recipe nested --output-dir schema-copy -o json
-trace cmp ../custom/databricks_template_schema.json schema-copy/databricks_template_schema.json
-trace cmp ../custom/template/example.txt.tmpl schema-copy/template/example.txt.tmpl
-trace test ! -e schema-copy/example.txt
+trace cmp ../custom/databricks_template_schema.json schema-copy/nested/databricks_template_schema.json
+trace cmp ../custom/template/example.txt.tmpl schema-copy/nested/template/example.txt.tmpl
+trace test ! -e schema-copy/nested/example.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "cookbook recipe and branch"
-trace $CLI air init --recipe recipe --branch main --output-dir git-output
-trace cmp ../plain/README.md git-output/README.md
+trace $CLI air init --recipe recipe --branch test-branch --output-dir git-output
+trace cat git-output/recipe/ref.txt
+trace cmp ../existing.yaml git-output/recipe/ref.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "cookbook recipe and tag"
 trace $CLI air init --recipe recipe --tag v1 --output-dir git-tag-output
-trace cmp ../plain/README.md git-tag-output/README.md
+trace cat git-tag-output/recipe/ref.txt
+trace cmp ../plain/nested/message.tmpl git-tag-output/recipe/ref.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "bundle init still renders a Git template"
@@ -91,11 +112,26 @@ print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}
 
 title "cookbook recipe is copied literally to the output directory"
 trace $CLI air init --recipe recipe --output-dir plain-output -o json
-trace cmp ../plain/README.md plain-output/README.md
-trace cmp ../plain/nested/message.tmpl plain-output/nested/message.tmpl
-trace cmp ../plain/library/macros.tmpl plain-output/library/macros.tmpl
-trace cmp '../plain/{{literal}}/value.txt' 'plain-output/{{literal}}/value.txt'
-trace cat plain-output/README.md
+trace cmp ../plain/README.md plain-output/recipe/README.md
+trace cmp ../plain/nested/message.tmpl plain-output/recipe/nested/message.tmpl
+trace cmp ../plain/library/macros.tmpl plain-output/recipe/library/macros.tmpl
+trace cmp '../plain/{{literal}}/value.txt' 'plain-output/recipe/{{literal}}/value.txt'
+trace cat plain-output/recipe/README.md
+trace cat plain-output/recipe/ref.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "JSON output is a parseable AIR envelope"
+trace $CLI air init --recipe recipe --output-dir json-check -o json > json-success
+trace jq -e '.data.outputs' json-success
+trace jq -e '.v == 1 and (.ts | type == "string")' json-success
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "two recipes share an output parent"
+trace $CLI air init --recipe recipe --output-dir shared
+trace $CLI air init --recipe recipe-two --output-dir shared
+trace ls -A shared
+trace cmp ../plain/README.md shared/recipe/README.md
+trace cmp ../plain/README.md shared/recipe-two/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "cookbook recipe defaults to a source-named folder"
@@ -105,10 +141,10 @@ trace ls -A plain-current
 trace cmp ../plain/README.md plain-current/recipe/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "an explicit empty output directory uses the current directory"
+title "an explicit empty output directory uses the current directory as parent"
 mkdir plain-empty-output
 withdir plain-empty-output trace $CLI air init https://example.test/plain-template --recipe recipe --output-dir "" -o json
-trace cmp ../plain/README.md plain-empty-output/README.md
+trace cmp ../plain/README.md plain-empty-output/recipe/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "plain Git root defaults to a repository-named folder"
@@ -121,26 +157,26 @@ print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}
 
 title "an empty recipe with a Git URL copies the repository root"
 trace $CLI air init https://example.test/plain-template --recipe "" --output-dir empty-recipe-root -o json
-trace cmp ../root.txt empty-recipe-root/root.txt
-trace test ! -e empty-recipe-root/.git
+trace cmp ../root.txt empty-recipe-root/plain-template/root.txt
+trace test ! -e empty-recipe-root/plain-template/.git
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "plain Git repository root excludes Git metadata"
 trace $CLI air init https://example.test/plain-template --output-dir plain-root -o json
 trace ls -A plain-root
-trace test ! -e plain-root/.git
-trace cmp ../root.txt plain-root/root.txt
+trace test ! -e plain-root/plain-template/.git
+trace cmp ../root.txt plain-root/plain-template/root.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "plain Git directory does not overwrite existing files"
-mkdir -p collision/plain/nested
-cp ../existing.yaml collision/plain/nested/message.tmpl
+mkdir -p collision/plain/recipe/nested
+cp ../existing.yaml collision/plain/recipe/nested/message.tmpl
 musterr trace $CLI air init https://example.test/plain-template --recipe recipe --output-dir collision/plain
-trace ls -A collision/plain
-trace ls -A collision/plain/nested
-trace cat collision/plain/nested/message.tmpl
-trace test ! -e collision/plain/README.md
-trace test ! -e collision/plain/library
+trace ls -A collision/plain/recipe
+trace ls -A collision/plain/recipe/nested
+trace cat collision/plain/recipe/nested/message.tmpl
+trace test ! -e collision/plain/recipe/README.md
+trace test ! -e collision/plain/recipe/library
 
 title "source-named folder does not overwrite existing files"
 mkdir -p collision-default/recipe/nested
@@ -150,6 +186,28 @@ trace ls -A collision-default/recipe
 trace cat collision-default/recipe/nested/message.tmpl
 trace test ! -e collision-default/recipe/README.md
 trace test ! -e collision-default/recipe/library
+
+title "JSON argument error"
+musterr trace $CLI air init air-basic -o json > json-argument
+trace jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-argument
+trace jq -c '{v, error}' json-argument
+
+title "JSON missing recipe error"
+musterr trace $CLI air init --recipe recipe-typo --output-dir missing-json -o json > json-missing
+trace jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-missing
+trace jq -c '{v, error}' json-missing
+trace test ! -e missing-json
+
+title "JSON collision error"
+musterr trace $CLI air init --recipe recipe --output-dir collision/plain -o json > json-collision
+trace jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-collision
+trace jq -c '{v, error}' json-collision
+
+title "JSON flag and argument-count errors"
+musterr trace $CLI air init -o json --template-dir recipe > json-flag
+trace jq -c '{v, error}' json-flag
+musterr trace $CLI air init one two -o json > json-args
+trace jq -c '{v, error}' json-args
 
 title "bundle init still requires a template schema"
 musterr trace $CLI bundle init https://example.test/plain-template --template-dir recipe --output-dir bundle-plain

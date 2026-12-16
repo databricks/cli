@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/template"
 	"github.com/spf13/cobra"
@@ -24,63 +23,66 @@ and workload.yaml. No download or input prompts are required.
 
 Use --recipe to copy a directory from the AI Runtime Cookbook, or pass GIT_URL
 to copy from another Git repository. Files are copied as-is into a source-named
-folder by default; with --output-dir, they go directly into that directory.
+folder in the current directory, or under --output-dir when specified.
 
 Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 		Example: `  databricks air init
   databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init --recipe getting-started/ray/train --output-dir projects  # creates projects/train
   databricks air init https://github.com/my/repository --recipe examples/training`,
-		Args:    root.MaximumNArgs(1),
-		PreRunE: root.MustWorkspaceClient,
+		Args: func(cmd *cobra.Command, args []string) error {
+			err := root.MaximumNArgs(1)(cmd, args)
+			if err != nil && jsonOutput(cmd) {
+				return renderInvalidArgs(cmd, err)
+			}
+			return err
+		},
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			if err := root.MustWorkspaceClient(cmd, args); err != nil {
+				return renderWorkspaceClientError(cmd.Context(), cmd, err)
+			}
+			return nil
+		},
 	}
-	cmd.Flags().StringVar(&outputDir, "output-dir", "", "Directory to write the quickstart or copied files to")
+	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
+	cmd.Flags().StringVar(&outputDir, "output-dir", "", "Parent directory for the quickstart or copied recipe")
 	cmd.Flags().StringVar(&recipe, "recipe", "", "Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given")
 	cmd.Flags().StringVar(&tag, "tag", "", "Git tag to copy from")
 	cmd.Flags().StringVar(&branch, "branch", "", "Git branch to copy from")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		ctx := cmd.Context()
 		if tag != "" && branch != "" {
-			return errors.New("only one of --tag or --branch can be specified")
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("only one of --tag or --branch can be specified"))
 		}
 		templatePath := string(template.AirBasic)
 		if len(args) > 0 {
 			if !template.IsGitRepoUrl(args[0]) {
-				return errors.New("argument must be a Git repository URL; omit it to use the built-in quickstart")
+				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("argument must be a Git repository URL; omit it to use the built-in quickstart"))
 			}
 			templatePath = args[0]
 		} else if recipe != "" {
 			templatePath = aiRuntimeCookbookURL
 		}
 		if (tag != "" || branch != "") && !template.IsGitRepoUrl(templatePath) {
-			return errors.New("--branch and --tag require --recipe or a Git repository URL")
-		}
-		resolvedOutputDir := outputDir
-		if cmd.Flags().Changed("output-dir") && resolvedOutputDir == "" {
-			resolvedOutputDir = "."
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, errors.New("--branch and --tag require --recipe or a Git repository URL"))
 		}
 		r := template.Resolver{
 			TemplatePathOrUrl: templatePath,
-			OutputDir:         resolvedOutputDir,
+			OutputDir:         outputDir,
 			TemplateDir:       recipe,
 			Tag:               tag,
 			Branch:            branch,
 			CopyGitDirectory:  true,
 		}
-		ctx := cmd.Context()
-		tmpl, err := r.Resolve(ctx)
+		result, err := r.Initialize(ctx)
 		if err != nil {
-			return err
-		}
-		defer tmpl.Reader.Cleanup(ctx)
-		if err := tmpl.Writer.Materialize(ctx, tmpl.Reader); err != nil {
 			if missing, ok := errors.AsType[*template.GitDirectoryNotFoundError](err); ok && recipe != "" {
-				return fmt.Errorf("--recipe %q does not exist in the repository", missing.Directory)
+				err = fmt.Errorf("--recipe %q does not exist in the repository", missing.Directory)
 			}
-			return err
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
-		tmpl.Writer.WriteLocalBundleMarkers(ctx)
-		tmpl.Writer.LogTelemetry(ctx)
 		if root.OutputType(cmd) == flags.OutputJSON {
-			return cmdio.Render(ctx, tmpl.Writer.InitResult())
+			return renderEnvelope(ctx, result)
 		}
 		return nil
 	}

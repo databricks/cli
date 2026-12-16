@@ -196,7 +196,7 @@ func TestGitCopyDirectoryName(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := gitCopyDirectoryName(tc.gitURL, tc.templateDir)
 			if tc.wantError {
-				assert.EqualError(t, err, "cannot determine the source directory name; specify --output-dir")
+				assert.EqualError(t, err, "cannot determine the source directory name; select a named directory or repository")
 				return
 			}
 			require.NoError(t, err)
