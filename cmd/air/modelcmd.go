@@ -13,7 +13,6 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -170,7 +169,7 @@ func transientModelRequest(ctx context.Context, err error) bool {
 		return true
 	}
 	// Repeating a round trip the SDK already repeats would restart its retry loop.
-	return !sdkRepeats(err) && httptransport.IsClosedConnection(err)
+	return !sdkRepeats(err) && isClosedConnection(err)
 }
 
 // sdkRepeats reports whether err is a failed round trip that the SDK repeats for

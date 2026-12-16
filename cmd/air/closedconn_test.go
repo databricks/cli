@@ -1,4 +1,4 @@
-package httptransport
+package aircmd
 
 import (
 	"errors"
@@ -59,6 +59,6 @@ func TestIsClosedConnection(t *testing.T) {
 			name: "no error",
 		},
 	} {
-		assert.Equal(t, tt.closed, IsClosedConnection(tt.err), tt.name)
+		assert.Equal(t, tt.closed, isClosedConnection(tt.err), tt.name)
 	}
 }
