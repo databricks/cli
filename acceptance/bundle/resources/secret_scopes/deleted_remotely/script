@@ -14,3 +14,13 @@ trace $CLI bundle plan
 title "deploy should recreate the scope"
 trace $CLI bundle deploy -qq
 trace $CLI secrets list-scopes -o json | jq -r '.[].name'
+
+title "save a recreate plan before remote deletion"
+trace update_file.py databricks.yml "name: test-scope" "name: test-scope-renamed"
+trace $CLI bundle plan -o json > .databricks/recreate-plan.json
+trace plan_filter.py < .databricks/recreate-plan.json
+trace $CLI secrets delete-scope test-scope
+
+title "apply the saved plan without counting a missing resource as deleted"
+trace $CLI bundle deploy --plan .databricks/recreate-plan.json 2>&1 | contains.py "Resources: 1 created, 1 changed, 0 deleted, 0 unchanged"
+trace $CLI secrets list-scopes -o json | scope_fields | gron.py | contains.py "test-scope-renamed"
