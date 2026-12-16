@@ -350,6 +350,15 @@ func TestFromDiffFixtureSources(t *testing.T) {
 	}, result.Selected)
 	assert.Equal(t, 4, result.Dropped)
 
+	// A moved test that subscribes still ranks below a test the branch edited.
+	result = selection.FromDiff(root, diffLines(
+		"R100\tacceptance/bundle/old/script\tacceptance/bundle/moved/script",
+		"M\tacceptance/internal/ptytest/terminal.go",
+		"M\tacceptance/cmd/sync/nested/databricks.yml",
+	), testDirs, fixtures, 10)
+	assert.Equal(t, selection.Test{Dir: "cmd/sync/nested", Score: 5}, result.Selected[0])
+	assert.Contains(t, result.Selected, selection.Test{Dir: "bundle/moved", Score: 3})
+
 	// A test dir nested in a subscribing one inherits the subscription.
 	result = selection.FromDiff(root, diffLines("M\tacceptance/fixtures/wheel/wheel.go"), testDirs, fixtures, 10)
 	assert.Equal(t, []selection.Test{{Dir: "cmd/sync/nested", Score: 2}, {Dir: "cmd/sync/nested/deeper", Score: 2}}, result.Selected)

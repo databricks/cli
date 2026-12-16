@@ -12,9 +12,10 @@ import (
 )
 
 var Fixture = internal.Fixture{
-	Run:     run,
-	Uses:    regexp.MustCompile(`\bSELECTION\b`),
-	Sources: []string{"acceptance/fixtures/selection/", "acceptance/internal/selection/"},
+	Run:  run,
+	Uses: regexp.MustCompile(`\bSELECTION\b`),
+	// The selection it builds reads the Sources of every registered fixture.
+	Sources: []string{"acceptance/fixtures/", "acceptance/internal/selection/"},
 }
 
 func init() {

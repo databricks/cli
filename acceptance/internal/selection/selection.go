@@ -413,6 +413,9 @@ func (d *changedDir) score(newVariant bool) int {
 	if d.moved && !d.nonRenameChange {
 		// The files of a moved dir all arrive as renames. Moving a test does not change what
 		// it does, so those renames do not also count as changes.
+		if d.subscribed {
+			return scoreMoved + scoreSubscribed
+		}
 		return scoreMoved
 	}
 
@@ -625,7 +628,6 @@ func FromDiff(root, diff string, testDirs map[string]bool, fixtures map[string]i
 					d.allVariants = true
 					d.filters = nil
 					d.subscribed = true
-					d.nonRenameChange = true
 				}
 			}
 		}
