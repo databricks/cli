@@ -1,0 +1,1 @@
+* `databricks air` hints, such as the `air ssh` reconnect and stop commands and the `air run` log-follow command, now name the CLI the way it was invoked, so a build run by path (`./databricks`) prints a command that runs that same build. ([#9050](https://github.com/databricks/cli/pull/9050))
