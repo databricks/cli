@@ -32,8 +32,17 @@ func registerServer(t *testing.T, responses ...string) (*httptest.Server, *fakeM
 }
 
 // runModelCmd runs cmd with the given flags. An empty srvURL runs it without a
-// workspace client, as --dry-run does.
+// workspace client, as --dry-run does. A dry run reads the config file for the
+// profile it checks, so the command gets a file of its own, which doesn't exist.
 func runModelCmd(t *testing.T, cmd *cobra.Command, out flags.Output, buf *bytes.Buffer, srvURL string, flagValues ...string) error {
+	t.Helper()
+	t.Setenv("DATABRICKS_CONFIG_FILE", filepath.Join(t.TempDir(), "databrickscfg"))
+	return execModelCmd(t, cmd, out, buf, srvURL, flagValues...)
+}
+
+// execModelCmd is runModelCmd without the config file: the environment decides which
+// config file the command reads.
+func execModelCmd(t *testing.T, cmd *cobra.Command, out flags.Output, buf *bytes.Buffer, srvURL string, flagValues ...string) error {
 	t.Helper()
 	// JSON tests parse buf, so stderr's progress lines go elsewhere.
 	var stderr io.Writer = buf
