@@ -47,9 +47,10 @@ func (m *sensitiveVariableReferences) Apply(_ context.Context, b *bundle.Bundle)
 		return diag.FromErr(err)
 	}
 
+	isSensitiveLocation := SensitiveLocationFunc(b)
 	var diags diag.Diagnostics
 	for _, r := range refs {
-		if !isSensitiveVariable(b, r.name) || isSensitiveLocation(b, r.path) {
+		if !isSensitiveVariable(b, r.name) || isSensitiveLocation(r.path) {
 			continue
 		}
 		diags = append(diags, diag.Diagnostic{
@@ -140,10 +141,10 @@ func SensitiveVariables(root dyn.Value) map[string]bool {
 }
 
 // SensitiveLocationFunc returns a function that reports whether a value at a path may
-// hold a secret, using the same set of sensitive variables as SensitiveVariables, so
-// that output rendered after an early error redacts the same variables everywhere.
+// hold a secret: it is part of the definition of a sensitive variable (as returned by
+// SensitiveVariables) or a sensitive resource field.
 func SensitiveLocationFunc(b *bundle.Bundle) func(dyn.Path) bool {
-	sensitive := SensitiveVariables(b)
+	sensitive := SensitiveVariables(b.Config.Value())
 	return func(p dyn.Path) bool {
 		if len(p) >= 2 && p[0].Key() == "variables" {
 			return sensitive[p[1].Key()]
@@ -153,17 +154,8 @@ func SensitiveLocationFunc(b *bundle.Bundle) func(dyn.Path) bool {
 }
 
 func isSensitiveVariable(b *bundle.Bundle, name string) bool {
-	// A variable declared without a body is nil until InitializeVariables runs, and
-	// SensitiveVariables can run after loading stopped before that.
+	// A variable declared without a body is nil until the mutator.InitializeVariables
+	// mutator runs.
 	v := b.Config.Variables[name]
 	return v != nil && config.IsExplicitlyEnabled(v.Sensitive)
-}
-
-// isSensitiveLocation reports whether a value at path p may hold a secret: it is part
-// of the definition of a sensitive variable or a sensitive resource field.
-func isSensitiveLocation(b *bundle.Bundle, p dyn.Path) bool {
-	if len(p) >= 2 && p[0].Key() == "variables" {
-		return isSensitiveVariable(b, p[1].Key())
-	}
-	return dresources.IsSensitiveResourceField(p)
 }

@@ -82,8 +82,10 @@ func TestRedactSensitiveConfigValues(t *testing.T) {
 			v, err := RedactSensitiveConfigValues(&tc.root, sensitive)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, v.Get("variables").AsAny())
-			for name := range tc.root.Resources.Secrets {
+			for name, secret := range tc.root.Resources.Secrets {
 				assert.Equal(t, "[redacted]", v.Get("resources").Get("secrets").Get(name).Get("value").AsAny())
+				// The typed config is left as it was.
+				assert.Equal(t, "top-secret", secret.Value)
 			}
 		})
 	}
