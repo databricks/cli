@@ -524,6 +524,15 @@ func TestCatalogsRejectATakenName(t *testing.T) {
 	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "other", NewName: "OTHER"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"b"}, grantPrincipals(t, w, "catalog", "other"))
+
+	// Create still matches a name exactly, so the fake can hold both pair and PAIR. A
+	// rename of pair to PAIR then still takes PAIR's name.
+	for _, name := range []string{"pair", "PAIR"} {
+		_, err = w.Catalogs.Create(ctx, catalog.CreateCatalog{Name: name})
+		require.NoError(t, err)
+	}
+	_, err = w.Catalogs.Update(ctx, catalog.UpdateCatalog{Name: "pair", NewName: "PAIR"})
+	requireAlreadyExists(t, err, "CATALOG_ALREADY_EXISTS", "Catalog 'pair' already exists")
 }
 
 func TestSchemasRejectATakenName(t *testing.T) {
