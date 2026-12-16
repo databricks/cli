@@ -1,1 +1,1 @@
-* With `DATABRICKS_CLI_GO_SDK=modular`, `cluster-policies` commands now decode a 2xx JSON body labeled `Content-Type: text/html`, and fail with `received HTML response instead of JSON` on an HTML body whatever its `Content-Type`, as the classic SDK does.
+* With `DATABRICKS_CLI_GO_SDK=modular`, `cluster-policies` commands now decode a 2xx JSON body labeled `Content-Type: text/html`, and fail with `received HTML response instead of JSON` on an HTML body whatever its `Content-Type`, as the classic SDK does. ([#9001](https://github.com/databricks/cli/pull/9001))
