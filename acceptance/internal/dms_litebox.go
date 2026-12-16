@@ -51,9 +51,6 @@ func configureDMSLitebox(t *testing.T, server *testserver.Server, caseToken stri
 		}
 		target := *dmsURL
 		target.Path, target.RawPath, target.RawQuery = r.URL.Path, r.URL.RawPath, r.URL.RawQuery
-		if path := toLiteboxCase(r.URL.Path, caseHome); path != r.URL.Path {
-			target.Path, target.RawPath = path, ""
-		}
 		query, changed := r.URL.Query(), false
 		for _, values := range query {
 			for i, value := range values {
