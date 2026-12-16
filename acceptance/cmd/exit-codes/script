@@ -1,0 +1,31 @@
+# Each failure exits with the code of its class (docs/output.md, "Exit codes").
+code() {
+    printf 'Exit code: %s\n' "$MUSTERR_EXIT_CODE"
+}
+
+title "2: unknown subcommand"
+trace musterr $CLI secrets unknown > /dev/null 2>&1
+code
+
+title "2: unknown flag"
+trace musterr $CLI current-user me --bogus > /dev/null 2>&1
+code
+
+title "3: a file the command reads is missing"
+trace musterr $CLI jobs create --json @no-such-file.json
+code
+
+title "4: the service rejects the credentials"
+fault.py "GET /api/2.0/preview/scim/v2/Me" 403 0 1
+trace musterr $CLI current-user me
+code
+
+title "5: the service rejects the request"
+fault.py "GET /api/2.0/preview/scim/v2/Me" 404 0 1
+trace musterr $CLI current-user me
+code
+
+title "6: the service fails"
+fault.py "GET /api/2.0/preview/scim/v2/Me" 500 0 3
+trace musterr $CLI current-user me
+code

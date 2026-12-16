@@ -188,7 +188,7 @@ func setRunStarted(cmd *cobra.Command) {
 
 // withExitStatus returns err with the exit status that its error chain alone does not show: the
 // status of the first error a command printed as a diagnostic (logdiag) before returning
-// ErrAlreadyPrinted, and Usage for an unclassified error from before the command body started,
+// ErrAlreadyPrinted, and Usage for an InvalidArgsError and an unclassified error from before the command body started,
 // which is cobra rejecting the command line or a pre-run hook rejecting the configuration it was
 // given (a profile that doesn't exist, conflicting flags). A status the command chose stays.
 func withExitStatus(ctx context.Context, err error, runStarted bool) error {
@@ -202,6 +202,11 @@ func withExitStatus(ctx context.Context, err error, runStarted bool) error {
 		if code := logdiag.FirstErrorExitCode(ctx); code != 0 {
 			return &ExitStatusError{Status: code, Err: err}
 		}
+	}
+	// The CLI's own argument errors are usage errors wherever they are raised: a command group's
+	// RunE reports an unknown subcommand with one, after the body started.
+	if _, ok := errors.AsType[*InvalidArgsError](err); ok {
+		return exitcode.AsUsage(err)
 	}
 	if !runStarted && exitcode.FromError(err) == exitcode.Failure {
 		return exitcode.AsUsage(err)

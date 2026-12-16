@@ -84,3 +84,14 @@ func TestExitStatusFromPrintedDiagnostic(t *testing.T) {
 
 	assert.Equal(t, exitcode.Failure, runExit(t, ok, logged(diag.Errorf("something failed")[0])))
 }
+
+func TestExitStatusUnknownSubcommandOfGroup(t *testing.T) {
+	// A command group reports an unknown subcommand from its RunE, after the body started.
+	root := &cobra.Command{Use: "databricks", SilenceUsage: true, SilenceErrors: true}
+	group := &cobra.Command{Use: "jobs", RunE: ReportUnknownSubcommand}
+	group.AddCommand(&cobra.Command{Use: "list", RunE: func(*cobra.Command, []string) error { return nil }})
+	root.AddCommand(group)
+	root.SetOut(&discard{})
+	root.SetErr(&discard{})
+	assert.Equal(t, exitcode.Usage, ExitStatus(execute(t.Context(), root, []string{"jobs", "nope"})))
+}
