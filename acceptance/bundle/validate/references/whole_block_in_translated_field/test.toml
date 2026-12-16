@@ -1,0 +1,1 @@
+Badness = "A notebook_task that is a pure reference to another job's notebook_task fails validate and plan with 'failed to normalize paths: expected a map to index ... notebook_path, found string'. Expected the reference to resolve to the referenced block, with its relative notebook_path translated where it is written."

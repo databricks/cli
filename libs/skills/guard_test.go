@@ -184,3 +184,63 @@ func writeCachedManifest(t *testing.T, ctx context.Context, manifest string, mod
 	testutil.WriteFile(t, path, manifest)
 	require.NoError(t, os.Chtimes(path, modTime, modTime))
 }
+
+func TestContextualHintEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		hints string
+		set   bool
+		value string
+		want  bool
+	}{
+		{
+			name:  "unset is on",
+			hints: "1",
+			want:  true,
+		},
+		{
+			name:  "true is on",
+			hints: "1",
+			set:   true,
+			value: "1",
+			want:  true,
+		},
+		{
+			name:  "false is off",
+			hints: "1",
+			set:   true,
+			value: "0",
+			want:  false,
+		},
+		{
+			name:  "empty is off",
+			hints: "1",
+			set:   true,
+			value: "",
+			want:  false,
+		},
+		{
+			name:  "invalid is off",
+			hints: "1",
+			set:   true,
+			value: "maybe",
+			want:  false,
+		},
+		{
+			name:  "hints off is off",
+			hints: "0",
+			set:   true,
+			value: "1",
+			want:  false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := env.Set(t.Context(), "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
+			if tc.set {
+				ctx = env.Set(ctx, contextualHintEnv, tc.value)
+			}
+			assert.Equal(t, tc.want, ContextualHintEnabled(ctx))
+		})
+	}
+}

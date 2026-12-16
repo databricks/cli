@@ -1,0 +1,6 @@
+size 8x3 cursor 4,2 visible=true alt=false
+scrollback 00 |one|
+scrollback 01 |two|
+row 00 |three   |
+row 01 |four    |
+row 02 |five    |

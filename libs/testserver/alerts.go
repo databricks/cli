@@ -191,6 +191,17 @@ func (s *FakeWorkspace) AlertsUpsert(req Request, alertId string) Response {
 		}
 	}
 
+	// The Alerts API rejects, on create and update, a run_as with no identity, e.g. run_as: {}.
+	if alert.RunAs != nil && alert.RunAs.UserName == "" && alert.RunAs.ServicePrincipalName == "" {
+		return Response{
+			StatusCode: http.StatusBadRequest,
+			Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    "run_as is provided but doesn't contain any value, please remove this field if you don't want to set it",
+			},
+		}
+	}
+
 	defer s.LockUnlock()()
 
 	if alertId != "" {

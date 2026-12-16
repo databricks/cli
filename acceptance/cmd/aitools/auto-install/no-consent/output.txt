@@ -32,6 +32,7 @@ databricks-test
 >>> auto_install_state
 {
   "last_version": "1.30.0",
+  "last_run": "[LAST_RUN]",
   "consented": true,
   "id": "treatment-machine"
 }

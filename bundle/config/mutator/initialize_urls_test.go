@@ -103,6 +103,15 @@ func TestInitializeURLs(t *testing.T) {
 						},
 					},
 				},
+				PostgresProjects: map[string]*resources.PostgresProject{
+					"postgresproject1": {
+						ID:  "projects/my-project",
+						Uid: "4a0e7c2e-1b7d-4c55-9a51-2f0c7b8d9e10",
+						PostgresProjectConfig: resources.PostgresProjectConfig{
+							ProjectId: "my-project",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -119,6 +128,7 @@ func TestInitializeURLs(t *testing.T) {
 		"schema1":            "https://mycompany.databricks.com/explore/data/catalog/schema?w=123456",
 		"cluster1":           "https://mycompany.databricks.com/compute/clusters/1017-103929-vlr7jzcf?w=123456",
 		"dashboard1":         "https://mycompany.databricks.com/dashboardsv3/01ef8d56871e1d50ae30ce7375e42478/published?w=123456",
+		"postgresproject1":   "https://mycompany.databricks.com/lakebase/projects/4a0e7c2e-1b7d-4c55-9a51-2f0c7b8d9e10?w=123456",
 	}
 
 	err := initializeForWorkspace(b, "123456", "https://mycompany.databricks.com/")

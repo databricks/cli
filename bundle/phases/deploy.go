@@ -71,6 +71,9 @@ func deployCore(ctx context.Context, b *bundle.Bundle, plan *deployplan.Plan) {
 	if err != nil {
 		logdiag.LogError(ctx, err)
 	}
+	// A first deploy starts without a state, so the command carries no lineage yet. Report
+	// the one it saved, so this deploy can be joined with the deployment's later commands.
+	statemgmt.ReportSavedLineage(ctx, b)
 
 	// Even if deployment failed, there might be updates in states that we need to upload
 	statemgmt.PushResourcesState(ctx, b)
@@ -124,8 +127,8 @@ func logDeploySummary(ctx context.Context, b *bundle.Bundle, plan *deployplan.Pl
 		summary += fmt.Sprintf(", %d failed", counts.Failed)
 	}
 	// Gate on the plan's own NotSelected (not b.Select) so the suffix survives a
-	// deploy from a --plan file, where --select was applied at plan time and
-	// b.Select is empty here. NotSelected is only ever set by FilterToSelected.
+	// deploy from a --plan file, where --select may have been applied only at plan
+	// time. NotSelected is only ever set by FilterToSelected.
 	if plan.NotSelected > 0 {
 		summary += fmt.Sprintf(", %d not selected", plan.NotSelected)
 	}

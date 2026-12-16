@@ -213,6 +213,14 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 		`{"error_code": "TOO_MANY_REQUESTS", "message": "slow down"}`)
 	unavailable := respond(http.StatusServiceUnavailable, nil,
 		`{"error_code": "TEMPORARILY_UNAVAILABLE", "message": "try again"}`)
+	// slowUnavailable answers 503 after the end of a 1s retry window.
+	slowUnavailable := func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(1200 * time.Millisecond):
+			unavailable(w, r)
+		case <-r.Context().Done():
+		}
+	}
 
 	testCases := []struct {
 		name string
@@ -241,10 +249,16 @@ func TestOptionsRetryLikeClassic(t *testing.T) {
 			wantAttempts:     2,
 		},
 		{
-			// The first retry waits at least 1s, past the end of a 1s retry window.
+			// The classic retrier (databricks-sdk-go retries.Run) waits in a select on the
+			// retry window's context and its backoff timer. The window doesn't cancel a
+			// request in flight, so a 503 that arrives after the window ends means the
+			// window has already expired when the retrier starts its backoff (at least 1s).
+			// With a 503 inside the window, the first backoff (1s plus 50-750ms of jitter)
+			// could end as little as 50ms after it, and when the runtime woke up late, past
+			// both (seen on Windows CI), the timer could win and the client retried once more.
 			name:                "503 past the retry window",
 			retryTimeoutSeconds: 1,
-			handlers:            []http.HandlerFunc{unavailable},
+			handlers:            []http.HandlerFunc{slowUnavailable},
 			wantAttempts:        1,
 			wantStatus:          http.StatusServiceUnavailable,
 		},

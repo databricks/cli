@@ -624,16 +624,20 @@ func TestSendFailingBeforeConnectingIsNotSent(t *testing.T) {
 	}
 }
 
-func TestSendTimeoutBoundsTokenAcquisition(t *testing.T) {
+// The SDK fetches tokens with context.Background(), so Send must stop waiting
+// for a token when its context ends. The test ends it once the fetch has
+// started, not with a timeout, which can also end during client setup.
+func TestSendContextBoundsTokenAcquisition(t *testing.T) {
 	server := testserver.New(t)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	ts := auth.TokenSourceFn(func(context.Context) (*oauth2.Token, error) {
+		cancel()
 		<-release
 		return nil, errors.New("token endpoint unavailable")
 	})
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
 
 	errc := make(chan error, 1)
 	go func() {
@@ -644,11 +648,86 @@ func TestSendTimeoutBoundsTokenAcquisition(t *testing.T) {
 	}()
 	select {
 	case err := <-errc:
-		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.ErrorIs(t, err, context.Canceled)
 		// The token was never fetched, so nothing was sent.
 		assert.True(t, NotSent(err))
 	case <-time.After(uploadWatchdog):
-		t.Fatal("Send did not return after its context deadline")
+		t.Fatal("Send did not return after its context ended")
+	}
+}
+
+// pastDeadlineContext reports a deadline that has passed while it is not done
+// yet, as a context is between its deadline and its timer firing.
+type pastDeadlineContext struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c pastDeadlineContext) Deadline() (time.Time, bool) {
+	return c.deadline, true
+}
+
+// A request made after the deadline fails in the SDK's rate limiter before it
+// is sent, with an error of its own. Send and Upload report it as a timeout.
+func TestRequestAfterDeadlineIsTimeout(t *testing.T) {
+	server := testserver.New(t)
+	t.Cleanup(server.Close)
+	cfg := &config.Config{Host: server.URL, Token: "token"}
+	ctx := pastDeadlineContext{Context: t.Context(), deadline: time.Now().Add(-time.Second)}
+
+	err := Send(ctx, cfg, testFeedbackLog())
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.True(t, NotSent(err))
+
+	uploadCtx := WithNewLogger(ctx)
+	uploadCtx = env.Set(uploadCtx, disableEnvVar, "")
+	uploadCtx = env.Set(uploadCtx, timeoutEnvVar, "")
+	Log(uploadCtx, protos.DatabricksCliLog{CliTestEvent: &protos.CliTestEvent{Name: protos.DummyCliEnumValue1}})
+	uploadCtx = cmdctx.SetConfigUsed(uploadCtx, cfg)
+	err = Upload(uploadCtx, protos.ExecutionContext{})
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestErrAfterDeadline(t *testing.T) {
+	past := pastDeadlineContext{Context: t.Context(), deadline: time.Now().Add(-time.Second)}
+	future, cancel := context.WithTimeout(t.Context(), time.Hour)
+	defer cancel()
+	limiterErr := errors.New("failed in rate limiter")
+	apiErr := &apierr.APIError{StatusCode: 403}
+	tests := []struct {
+		name        string
+		ctx         context.Context
+		err         error
+		wantTimeout bool
+	}{
+		{
+			name:        "error after the deadline",
+			ctx:         past,
+			err:         limiterErr,
+			wantTimeout: true,
+		},
+		{
+			name: "error before the deadline",
+			ctx:  future,
+			err:  limiterErr,
+		},
+		{
+			name: "server response after the deadline",
+			ctx:  past,
+			err:  apiErr,
+		},
+		{
+			name: "cancellation after the deadline",
+			ctx:  past,
+			err:  context.Canceled,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := errAfterDeadline(tc.ctx, tc.err)
+			assert.ErrorIs(t, err, tc.err)
+			assert.Equal(t, tc.wantTimeout, errors.Is(err, context.DeadlineExceeded))
+		})
 	}
 }
 

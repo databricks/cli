@@ -6,7 +6,7 @@ Run 'bundle deploy' to deploy changes to your workspace
 >>> print_state.py --no-dms
 [ETAG]
 
->>> [CLI] bundle plan
+>>> [CLI] bundle plan -q
 recreate dashboards.dashboard1
 
 Plan: 1 to add, 0 to change, 1 to delete, 0 unchanged

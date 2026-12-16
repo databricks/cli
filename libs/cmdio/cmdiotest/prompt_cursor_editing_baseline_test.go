@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/cmdio"
-	"github.com/databricks/cli/libs/cmdio/cmdiotest/termtest"
+	"github.com/databricks/cli/libs/termemu"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,42 +18,42 @@ import (
 // by TestPromptBaseline_DeleteKeyExits.
 func TestPromptBaseline_CursorEditing(t *testing.T) {
 	t.Parallel()
-	tm := termtest.NewPrompt(t, cmdio.PromptOptions{
+	tm := newPrompt(t, cmdio.PromptOptions{
 		Label: "Workspace name",
 	})
-	tm.WaitFor("Workspace name")
+	tm.WaitForScreen("Workspace name")
 	tm.Golden("01-empty")
 
 	tm.Type("hello world")
 	tm.Golden("02-typed")
 
-	tm.Type(termtest.KeyHome)
+	tm.Type(termemu.KeyHome)
 	tm.Type("X")
 	tm.Golden("03-insert-at-start")
 
-	tm.Type(termtest.KeyEnd)
+	tm.Type(termemu.KeyEnd)
 	tm.Type("!")
 	tm.Golden("04-insert-at-end")
 
-	tm.Type(termtest.KeyLeft)
-	tm.Type(termtest.KeyLeft)
+	tm.Type(termemu.KeyLeft)
+	tm.Type(termemu.KeyLeft)
 	tm.Type("Y")
 	tm.Golden("05-insert-mid")
 
-	tm.Type(termtest.KeyBackspace)
+	tm.Type(termemu.KeyBackspace)
 	tm.Golden("06-after-backspace")
 
-	tm.Type(termtest.KeyCtrlW)
+	tm.Type(termemu.KeyCtrlW)
 	tm.Golden("07-after-ctrl-w")
 
-	tm.Type(termtest.KeyCtrlU)
+	tm.Type(termemu.KeyCtrlU)
 	tm.Golden("08-after-ctrl-u")
 
-	tm.Type(termtest.KeyEnter)
+	tm.Type(termemu.KeyEnter)
 
 	v, err := tm.Result()
 	require.NoError(t, err, "raw output: %q", tm.Raw())
 	// The goldens above show the visible buffer is "hello worldX!" when
 	// Enter fires; that's what the prompt returns.
-	assert.Equal(t, "hello worldX!", v, "snapshot:\n%s", tm.Snapshot())
+	assert.Equal(t, "hello worldX!", v, "snapshot:\n%s", tm.Snapshot().Text())
 }

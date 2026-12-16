@@ -3,8 +3,8 @@ export DATABRICKS_BUNDLE_ENGINE=
 trace replay_tfstate.py terraform-requests.json terraform.tfstate
 replace_ids.py
 
-# Not yet deployed: both jobs get a task, and job_a's task refers to job_b's task, which the terraform
-# state does not have, so the migration cannot resolve the reference.
+# Not yet deployed: job_a gets a task whose description uses a terraform-style reference, which the
+# migration cannot resolve.
 cp databricks.yml databricks.yml.orig
 cat >> databricks.yml <<'YAML'
 targets:
@@ -14,11 +14,7 @@ targets:
         job_a:
           tasks:
             - task_key: a
-              description: ${resources.jobs.job_b.tasks[0].task_key}
-              run_job_task: {job_id: 1}
-        job_b:
-          tasks:
-            - task_key: b
+              description: ${databricks_job.job_b.name}
               run_job_task: {job_id: 1}
 YAML
 

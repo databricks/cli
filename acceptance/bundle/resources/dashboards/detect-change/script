@@ -37,7 +37,7 @@ echo "$UPDATE_RESP" | jq '{lifecycle_state}'
 add_repl "$(echo "$UPDATE_RESP" | jq -r '.etag')" ETAG_2
 
 title "Try to redeploy the bundle and confirm that the out of band modification is detected:"
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 # Save raw plan (with DMS headers), then apply nostamp for golden file
 trace $CLI bundle plan -o json > plan_raw.json
 cat plan_raw.json | nostamp > out.plan.json

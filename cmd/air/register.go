@@ -15,6 +15,8 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/shellquote"
 	"github.com/databricks/databricks-sdk-go"
+	"github.com/databricks/databricks-sdk-go/listing"
+	"github.com/databricks/databricks-sdk-go/service/files"
 	"github.com/spf13/cobra"
 )
 
@@ -226,6 +228,26 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	ctx, stop := notifyInterrupt(ctx)
 	defer stop()
 
+	if sourceIsEmpty(ctx, w, cfg.ModelSource) {
+		// Named as the user wrote it: the flag when it gave the folder.
+		field := "model_source"
+		if opts.modelSource != "" {
+			field = "--" + modelSourceFlag
+		}
+		empty := field + " " + cfg.ModelSource + " is empty"
+		// A registration continued with its key may have copied its weights already,
+		// after which the folder is free to change. A new key can't be told from
+		// one that is continued, so with a key this only warns.
+		if !opts.idempotencyKeySet {
+			return withCode(codeInvalidArgs, false, fmt.Errorf("%s: copy the checkpoint's files into it, then register", empty))
+		}
+		cmdio.LogString(ctx, fmt.Sprintf("Warning: %s. Unless this registration has copied its weights already, it fails when it copies them.", empty))
+	}
+	// Nothing has been registered yet, so there is nothing to continue.
+	if stopped := stoppedWaiting(ctx, nil); stopped != nil {
+		return fmt.Errorf("air models register %w before it registered anything", stopped)
+	}
+
 	key := effectiveIdempotencyToken(opts.idempotencyKey, nil)
 	resp, err := registerVersion(ctx, w, cfg, opts, key, pollInterval, !jsonOut)
 	if err != nil {
@@ -251,6 +273,25 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Version %s of %s is ready. To serve it, run:\n  %s\n", stripControl(resp.ModelVersion), cfg.UCModel, strings.Join(serve, " "))
 	return nil
+}
+
+// sourceProbeTimeout bounds the look at the checkpoint's folder, which runs before
+// anything is printed: the SDK repeats a throttled request for minutes.
+const sourceProbeTimeout = 15 * time.Second
+
+// sourceIsEmpty reports whether the checkpoint's folder was listed and has no
+// entries. The server accepts such a folder and fails only when it copies the
+// weights, which reads as a problem with the files' permissions and leaves a
+// version behind. Any other answer, such as a folder the caller may not list or no
+// answer in time, isn't empty: the server reads the folder itself. Nor is a folder
+// that holds only empty subfolders, which the server still fails to copy: telling
+// that apart would take a walk of the whole folder.
+func sourceIsEmpty(ctx context.Context, w *databricks.WorkspaceClient, source string) bool {
+	ctx, cancel := context.WithTimeout(ctx, sourceProbeTimeout)
+	defer cancel()
+	entries := w.Files.ListDirectoryContents(ctx, files.ListDirectoryContentsRequest{DirectoryPath: strings.TrimRight(source, "/"), PageSize: 1})
+	_, err := entries.Next(ctx)
+	return errors.Is(err, listing.ErrNoMoreItems)
 }
 
 // renderRegisterDryRun reports the registration of a valid config, without
@@ -295,11 +336,20 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 	if err == nil {
 		return resp, nil
 	}
-	resume := registerResumeCommand(w.Config.Profile, opts, key, !show)
+	resume := registerResumeCommand(w.Config.Profile, opts, key, !show, nil)
 	if errors.Is(err, errStagingFailed) {
 		retry := opts
 		retry.retryFailedStaging = true
-		return nil, withCode(codeStagingFailed, true, fmt.Errorf("copying the weights in %s into version %s of %s failed. Check that you can read every file, then run:\n  %s", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel, registerResumeCommand(w.Config.Profile, retry, key, !show)))
+		failed := fmt.Sprintf("copying the weights in %s into version %s of %s failed", cfg.ModelSource, stripControl(resp.ModelVersion), cfg.UCModel)
+		command := registerResumeCommand(w.Config.Profile, retry, key, !show, nil)
+		// The server doesn't say why a copy failed, and it can fail for reasons that
+		// aren't the files, so the files are what to check once a retry failed too.
+		// The flag is the only sign of a retry: the server's answer doesn't say whether
+		// the copy had failed before this request, so the error doesn't say "again".
+		if opts.retryFailedStaging {
+			return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. Check that you can read every file in %s, then run:\n  %s", failed, cfg.ModelSource, command))
+		}
+		return nil, withCode(codeStagingFailed, true, fmt.Errorf("%s. To copy them again, run:\n  %s\nIf that fails too, check that you can read every file in %s", failed, command, cfg.ModelSource))
 	}
 	if stopped := stoppedWaiting(ctx, err); stopped != nil {
 		continuing := ""
@@ -310,7 +360,7 @@ func registerVersion(ctx context.Context, w *databricks.WorkspaceClient, cfg *re
 		case resp.weightsState() != "":
 			continuing = " Copying the weights continues meanwhile."
 		}
-		return nil, fmt.Errorf("air models register %w while registering a version of %s.%s To continue, run:\n  %s", stopped, cfg.UCModel, continuing, resume)
+		return nil, fmt.Errorf("air models register %w while registering a version of %s.%s To continue, run:\n  %s", stopped, cfg.UCModel, continuing, registerResumeCommand(w.Config.Profile, opts, key, !show, stopped))
 	}
 	if _, ok := errors.AsType[*finalizeError](err); ok {
 		return nil, fmt.Errorf("finalizing version %s of %s failed: %w\n\nTo try again, run:\n  %s", stripControl(resp.ModelVersion), cfg.UCModel, err, resume)
@@ -338,9 +388,11 @@ func registrationProgress(cfg *registerConfig, resp *registerModelPackageRespons
 
 // registerResumeCommand is the command that continues this registration: the same
 // config (by absolute path, so it runs from any directory), overrides, flags,
-// timeout, output format and profile, with the registration's key. The inputs are
-// part of the request the key was first used with, so they must be repeated.
-func registerResumeCommand(profile string, opts registerOptions, key string, jsonOut bool) string {
+// output format and profile, with the registration's key. The inputs are part of
+// the request the key was first used with, so they must be repeated. The timeout
+// is repeated too, except one that ran out while shorter than the default, which
+// the default replaces: see resumeTimeoutArgs.
+func registerResumeCommand(profile string, opts registerOptions, key string, jsonOut bool, stopped error) string {
 	args := []string{registerCommandPath}
 	if opts.file != "" {
 		file := opts.file
@@ -362,9 +414,7 @@ func registerResumeCommand(profile string, opts registerOptions, key string, jso
 	if opts.retryFailedStaging {
 		args = append(args, "--retry-failed-staging")
 	}
-	if opts.timeout > 0 && opts.timeout != defaultRegisterTimeout {
-		args = append(args, "--timeout", opts.timeout.String())
-	}
+	args = append(args, resumeTimeoutArgs(stopped, opts.timeout, defaultRegisterTimeout)...)
 	if jsonOut {
 		args = append(args, "-o", "json")
 	}
