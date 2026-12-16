@@ -522,13 +522,13 @@ func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestin
 	var overrides []sourceBlock
 	topLevel := false
 	for block := range r.blocks {
-		// A null sets nothing: the merge keeps the value under it.
 		value, ok := r.valueAt(block, change.path)
 		switch {
-		case !ok || value.Kind() == dyn.KindNil:
+		case !ok:
 		case block.override:
 			overrides = append(overrides, block)
-		default:
+		case value.Kind() != dyn.KindNil:
+			// A top-level null sets nothing that would apply once the override is gone.
 			topLevel = true
 		}
 	}
