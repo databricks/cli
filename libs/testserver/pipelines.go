@@ -152,7 +152,7 @@ func (s *FakeWorkspace) PipelineCreate(req Request) Response {
 	if create.RunAs != nil {
 		r.RunAs = create.RunAs
 	}
-	r.RunAsUserName = "tester@databricks.com"
+	r.RunAsUserName = r.CreatorUserName
 	r.State = "IDLE"
 	r.EffectivePublishingMode = pipelines.PublishingModeDefaultPublishingMode
 
