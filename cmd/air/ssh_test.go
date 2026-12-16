@@ -327,6 +327,27 @@ func TestCLIInvocationSpellsTheCLIAsInvoked(t *testing.T) {
 	}
 }
 
+func TestSpellCLINamesThePATHBinaryDatabricks(t *testing.T) {
+	dir := t.TempDir()
+	onPath := filepath.Join(dir, "databricks")
+	other := filepath.Join(dir, "dev-databricks")
+	require.NoError(t, os.WriteFile(onPath, nil, 0o755))
+	require.NoError(t, os.WriteFile(other, nil, 0o755))
+	lookPath := func(string) (string, error) { return onPath, nil }
+
+	// A shell that passes the PATH binary's full path still gets the short name.
+	got, ok := spellCLI("linux", onPath, lookPath)
+	assert.Equal(t, "databricks", got)
+	assert.True(t, ok)
+
+	// Any other binary keeps its path, since `databricks` would run a different build.
+	got, _ = spellCLI("linux", other, lookPath)
+	assert.Equal(t, other, got)
+
+	got, _ = spellCLI("linux", other, func(string) (string, error) { return "", exec.ErrNotFound })
+	assert.Equal(t, other, got)
+}
+
 func TestAirRunCommandNamesTheInvokedCLI(t *testing.T) {
 	saved := cliArg0
 	t.Cleanup(func() { cliArg0 = saved })

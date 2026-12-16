@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -423,7 +424,7 @@ func airCancelCommand(profile, runID string) string {
 // airHintCLI is cliInvocation for an `air` hint, which falls back to "databricks" when the path
 // can't run as printed: a hint is a convenience, and the bare name was what it always printed.
 func airHintCLI() string {
-	spelled, ok := cliInvocationFor(runtime.GOOS, cliArg0)
+	spelled, ok := spellCLI(runtime.GOOS, cliArg0, exec.LookPath)
 	if !ok {
 		return "databricks"
 	}

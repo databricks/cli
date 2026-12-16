@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -951,8 +952,27 @@ var cliArg0 = os.Args[0]
 // pasting into this platform's shell. A path the shell can't run as printed is still named as
 // typed: the next steps need this build, not whichever databricks is on PATH.
 func cliInvocation() string {
-	spelled, _ := cliInvocationFor(runtime.GOOS, cliArg0)
+	spelled, _ := spellCLI(runtime.GOOS, cliArg0, exec.LookPath)
 	return spelled
+}
+
+// spellCLI is cliInvocationFor, except that an argv[0] that is the databricks found on PATH is
+// spelled "databricks": a shell such as PowerShell passes a PATH command's full path as argv[0].
+func spellCLI(goos, arg0 string, lookPath func(string) (string, error)) (string, bool) {
+	if found, err := lookPath("databricks"); err == nil && sameFile(found, arg0) {
+		return "databricks", true
+	}
+	return cliInvocationFor(goos, arg0)
+}
+
+// sameFile reports whether paths a and b name the same file, through any symlinks.
+func sameFile(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
 }
 
 // cliInvocationFor spells arg0 for a follow-up command on goos, and reports whether the shell runs
