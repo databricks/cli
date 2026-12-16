@@ -247,15 +247,17 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 // one field whose "_" parts hold the key's parts in a row.
 func suggestConfigField(name string, candidates []string, command string) (string, bool) {
 	suggestion, ok := closestConfigField(name, candidates)
+	// Only register and serve get the part match: on air run it would point env at
+	// env_variables, which is not what env usually means there.
 	if ok || (command != registerCommandPath && command != serveCommandPath) {
 		return suggestion, ok
 	}
 	return partFieldMatch(name, candidates)
 }
 
-// partFieldMatch returns the one candidate whose "_" parts hold name's parts in a row,
-// as model is in uc_model, model_version and model_source. Two candidates give no
-// suggestion, since either could be meant.
+// partFieldMatch returns the only candidate whose "_" parts contain name's parts in a
+// row. When several match, as model matches uc_model and model_version in serve, it
+// suggests none, since any of them could be meant.
 func partFieldMatch(name string, candidates []string) (string, bool) {
 	var matches []string
 	for _, c := range candidates {
