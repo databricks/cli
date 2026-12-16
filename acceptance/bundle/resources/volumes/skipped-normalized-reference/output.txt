@@ -1,0 +1,19 @@
+
+=== Deploy a mixed-case schema, a volume in it and a job reading the volume's schema_name
+
+>>> [CLI] bundle deploy
+Bundle "skipped-normalized-reference" path: /Workspace/Users/[USERNAME]/.bundle/skipped-normalized-reference/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/skipped-normalized-reference/default/files...
+Created jobs.reader
+Created schemas.schema1
+Created volumes.vol1
+Files: 1 uploaded, 0 deleted
+Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> [CLI] jobs get [READER_ID]
+schema is MySCHEMA_skipped
+
+=== UC lowercases the volume's schema_name, but the volume is skipped and the reader keeps the configured value
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 3 unchanged

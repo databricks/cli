@@ -1,0 +1,19 @@
+bundle:
+  name: skipped-tag-added-in-config
+
+resources:
+  experiments:
+    e:
+      name: /Users/${workspace.current_user.userName}/skipped-tag-added-in-config
+      tags:
+        #TO_ADD:- key: team
+        #TO_ADD:  value: data
+        - key: owner
+          value: initial
+
+  jobs:
+    #NEW_JOB:new_job:
+    #NEW_JOB:  name: new job
+    reader:
+      name: reader
+      description: "tag is ${resources.experiments.e.tags[0].value}"
