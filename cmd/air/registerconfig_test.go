@@ -182,6 +182,21 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			opts:    registerOptions{modelSource: "models:/fraud/1", ucModel: "a.b.c"},
 			wantErr: `--model-source must name a logged model by its ID, as models:/m-<id>, got "models:/fraud/1"`,
 		},
+		{
+			name:    "a model source with a trailing space",
+			opts:    registerOptions{modelSource: "/Volumes/main/models/weights/qwen3_8b ", ucModel: "a.b.c"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "a logged model with a trailing newline",
+			opts:    registerOptions{modelSource: "models:/m-0123456789abcdef0123456789abcdef\n", ucModel: "a.b.c"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "models:/m-0123456789abcdef0123456789abcdef\n"`,
+		},
+		{
+			name:    "a quoted override with a trailing space",
+			opts:    registerOptions{overrides: []string{`model_source="/Volumes/main/models/weights/qwen3_8b "`, "uc_model=a.b.c"}},
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -189,6 +204,23 @@ func TestLoadRegisterConfigChecksFlagsByName(t *testing.T) {
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
+}
+
+// Only the ends of the source, and of its last folder name, are refused for whitespace.
+// A folder in the middle of the path may end in a space.
+func TestValidateModelSourceRefusesWhitespaceAtTheEnds(t *testing.T) {
+	for _, v := range []string{
+		"/Volumes/main/models/weights/qwen3_8b ",
+		" /Volumes/main/models/weights/qwen3_8b",
+		"/Volumes/main/models/weights/qwen3_8b\n",
+		"\t/Volumes/main/models/weights/qwen3_8b",
+		"models:/m-0123456789abcdef0123456789abcdef ",
+		"/Volumes/main/models/weights/qwen3_8b /",
+		"/Volumes/main/models/weights/ qwen3_8b",
+	} {
+		assert.ErrorContains(t, validateModelSource("--model-source", v), "--model-source can't start or end with whitespace", v)
+	}
+	assert.NoError(t, validateModelSource("--model-source", "/Volumes/main/models/weights/qwen3_8b /base"))
 }
 
 func TestValidateVolumeDirectoryNeedsAVolume(t *testing.T) {
@@ -319,6 +351,11 @@ func TestRegisterConfigValidation(t *testing.T) {
 			name:    "bad model name",
 			edit:    replaceFirst("uc_model: main.models.qwen", "uc_model: qwen"),
 			wantErr: "uc_model must be a Unity Catalog model name",
+		},
+		{
+			name:    "a quoted model source with a trailing space",
+			edit:    replaceFirst("model_source: /Volumes/main/models/weights/qwen3_8b", `model_source: "/Volumes/main/models/weights/qwen3_8b "`),
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
 		},
 		{
 			name:    "backticked model name",

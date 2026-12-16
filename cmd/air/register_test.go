@@ -371,6 +371,53 @@ func TestRegisterDryRunNeedsNoWorkspace(t *testing.T) {
 	assert.Equal(t, &registerPlan{Variant: "dedicated", Request: registerModelPackageRequest{ModelSource: "/Volumes/main/models/weights/qwen3_8b", UCModel: "main.models.qwen"}}, got.Data.Plan)
 }
 
+// A copied source with a space or newline at its end fails the dry run, from the
+// flag or --override, before anything is sent.
+func TestRegisterDryRunRefusesAModelSourceWithWhitespaceAtAnEnd(t *testing.T) {
+	tests := []struct {
+		name    string
+		flags   []string
+		wantErr string
+	}{
+		{
+			name:    "flag with a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b "},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "logged model with a trailing newline",
+			flags:   []string{"model-source", "models:/m-0123456789abcdef0123456789abcdef\n"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "models:/m-0123456789abcdef0123456789abcdef\n"`,
+		},
+		{
+			name:    "quoted override with a trailing space",
+			flags:   []string{"override", `model_source="/Volumes/main/models/weights/qwen3_8b "`},
+			wantErr: `model_source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b "`,
+		},
+		{
+			name:    "flag with a slash after a trailing space",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b /"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b /"`,
+		},
+		{
+			name:    "flag with a leading space in the last folder",
+			flags:   []string{"model-source", "/Volumes/main/models/weights/ qwen3_8b"},
+			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/ qwen3_8b"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := runRegisterCmd(t, flags.OutputJSON, &buf, "", commandRegisterConfig, append(tt.flags, "dry-run", "true")...)
+			require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+			var got errorEnvelope
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+			assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+			assert.Contains(t, got.Error.Message, tt.wantErr)
+		})
+	}
+}
+
 func TestRegisterDryRunOfALoggedModel(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runRegisterCmd(t, flags.OutputText, &buf, "", loggedModelRegisterConfig, "dry-run", "true"))
