@@ -1,0 +1,16 @@
+
+=== Describe reports an assumed group in a workspace without identity/me
+
+>>> [CLI] auth describe
+Unable to authenticate: the current identity is an assumed group, but this command needs a user or service principal; authenticate as a user or service principal (for example, select another profile with --profile)
+-----
+Current configuration:
+  ✓ host: [DATABRICKS_URL] (from DATABRICKS_HOST environment variable)
+  ✓ workspace_id: [WORKSPACE_ID]
+  ✓ token: ******** (from DATABRICKS_TOKEN environment variable)
+  ✓ profile: default
+  ✓ databricks_cli_path: [CLI]
+  ✓ auth_type: pat
+  ✓ rate_limit: 1000000000 (from DATABRICKS_RATE_LIMIT environment variable)
+  ✓ cloud: AWS
+  ✓ discovery_url: [DATABRICKS_URL]/oidc/.well-known/oauth-authorization-server

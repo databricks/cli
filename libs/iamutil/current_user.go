@@ -33,6 +33,10 @@ const (
 
 	scimMePath = "/api/2.0/preview/scim/v2/Me"
 
+	// scimGroupCallerMessage is the sentence the server answers a caller authorized by an
+	// assumed group on SCIM /Me, whose response schema fits no group.
+	scimGroupCallerMessage = "scim/Me is not supported when the caller is a group identity"
+
 	// currentUserAPIKey is the user-agent key that names the API a current-user request went to,
 	// so request logs show whether identity/me or the SCIM /Me fallback served it. The SCIM
 	// calls that stay on SCIM by design (current-user me, the workspace-ID lookup) carry no tag.
@@ -51,8 +55,9 @@ var errParentGroupsRemembered = &apierr.APIError{ErrorCode: "ENDPOINT_NOT_FOUND"
 var meNotEnabledCodes = []string{"ENDPOINT_NOT_FOUND", "FEATURE_DISABLED", "NOT_IMPLEMENTED"}
 
 // ErrGroupPrincipal is returned by the GetUserPrincipal* functions when the current request is
-// authorized by an assumed group, which has no user identity to deploy as. It is never returned on
-// the SCIM /Me fallback, which cannot report an assumed group.
+// authorized by an assumed group, which has no user identity to deploy as. Identity/me reports
+// the group; on the SCIM /Me fallback the server rejects a group caller, and that rejection is
+// reported as this error too.
 var ErrGroupPrincipal = errors.New("the current identity is an assumed group, but this command needs a user or service principal; authenticate as a user or service principal (for example, select another profile with --profile)")
 
 // identityMe is the principal returned by GET /api/2.0/identity/me. Exactly one
@@ -71,7 +76,9 @@ type currentPrincipal struct {
 
 // GetCurrentUser returns the current user. It reads the authorizing principal of the current
 // request from GET /api/2.0/identity/me, which also resolves an assumed group, and falls back
-// to SCIM /Me where identity/me is not enabled. A user from identity/me has no Groups, Roles
+// to SCIM /Me where identity/me is not enabled. An assumed group is returned as the group it
+// is from identity/me; on the SCIM fallback the server rejects a group caller, so the read
+// fails with ErrGroupPrincipal. A user from identity/me has no Groups, Roles
 // or Entitlements; GetUserPrincipalAndGroups reads the groups. A user from the SCIM fallback
 // is the SCIM response as SCIM returns it, so its fields depend on the API that answered.
 // Transient read failures are retried because this API is read-only and runs at the start of
@@ -96,8 +103,8 @@ func GetCurrentUserOnce(ctx context.Context, w *databricks.WorkspaceClient) (*ia
 
 // GetUserPrincipal is GetCurrentUser for commands that act as the current user, such
 // as bundle deployments and paths under /Workspace/Users. It returns ErrGroupPrincipal
-// when the caller is an assumed group. The SCIM fallback cannot report an assumed group,
-// so it is never rejected there.
+// when the caller is an assumed group: identity/me reports the group, and the SCIM
+// fallback's rejection of a group caller is reported the same way.
 func GetUserPrincipal(ctx context.Context, w *databricks.WorkspaceClient) (*iam.User, error) {
 	return userPrincipal(ctx, w, true, "")
 }
@@ -162,13 +169,33 @@ func readIdentityMe(ctx context.Context, w *databricks.WorkspaceClient, shouldRe
 // scimMe reads the current user from the SCIM /Me API, the fallback for workspaces where
 // identity/me is not enabled. attributes, when set, limits the response to those SCIM
 // attributes. The request carries the workspace routing header, as on identity/me, and is
-// tagged so it is told apart from the SCIM calls that stay on SCIM by design.
+// tagged so it is told apart from the SCIM calls that stay on SCIM by design. A caller
+// authorized by an assumed group is rejected by the server, so that rejection is reported
+// as ErrGroupPrincipal, as identity/me reports the group.
 func scimMe(ctx context.Context, w *databricks.WorkspaceClient, shouldRetry bool, attributes string) (*iam.User, error) {
 	c, err := newSDKClient(w, false)
 	if err != nil {
 		return nil, err
 	}
-	return scimMeWith(ctx, c, w, shouldRetry, attributes)
+	u, err := scimMeWith(ctx, c, w, shouldRetry, attributes)
+	if err != nil {
+		if scimGroupCaller(err) {
+			return nil, ErrGroupPrincipal
+		}
+		return nil, err
+	}
+	return u, nil
+}
+
+// scimGroupCaller reports whether err is SCIM /Me rejecting a caller authorized by an assumed
+// group. The server gives no other signal than this sentence on the 400, so the match stays on
+// exactly it.
+func scimGroupCaller(err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok {
+		return false
+	}
+	return apiErr.StatusCode == http.StatusBadRequest && strings.Contains(apiErr.Message, scimGroupCallerMessage)
 }
 
 // scimGroupsRead reads the groups from SCIM /Me in a single attempt, for the advisory groups
@@ -408,8 +435,9 @@ type CurrentUserAndGroups struct {
 // the call. A groups failure is reported in GroupsErr and never as the returned error.
 //
 // When identity/me is not enabled, the user and the groups come from one SCIM /Me call. When
-// only the parent-groups endpoint is not enabled, the groups come from SCIM /Me. Neither
-// fallback can detect an assumed group, so the result is the SCIM user, as before identity/me.
+// only the parent-groups endpoint is not enabled, the groups come from SCIM /Me. The server
+// rejects an assumed-group caller on SCIM /Me, so a fallback read fails with ErrGroupPrincipal
+// as identity/me does; otherwise the result is the SCIM user, as before identity/me.
 func GetUserPrincipalAndGroups(ctx context.Context, w *databricks.WorkspaceClient) (*CurrentUserAndGroups, error) {
 	if isRememberedNotEnabled(w, apiIdentityMe) {
 		log.Debugf(ctx, "identity/me is not enabled in this workspace; reading the current user from SCIM /Me")

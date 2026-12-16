@@ -673,9 +673,10 @@ func TestGetCurrentUserDoesNotFallBackOnOtherErrors(t *testing.T) {
 	}
 }
 
-// The assumed-group check does not run on the SCIM fallback, which cannot report a group.
-// Without identity/me the caller is the SCIM user, as it was before identity/me.
-func TestGetUserPrincipalFallbackHasNoAssumedGroupCheck(t *testing.T) {
+// Without identity/me, a caller the server accepts is the SCIM user, as it was before
+// identity/me. The fallback runs no group check of its own: the server rejects a group caller
+// on SCIM /Me, which the group-caller fallback test covers.
+func TestGetUserPrincipalFallbackReturnsTheSCIMUser(t *testing.T) {
 	IsolateNotEnabledMemo(t)
 	w := newWorkspaceWithSCIM(t,
 		func(testserver.Request) any { return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND") },
@@ -685,6 +686,108 @@ func TestGetUserPrincipalFallbackHasNoAssumedGroupCheck(t *testing.T) {
 	user, err := GetUserPrincipal(t.Context(), w)
 	require.NoError(t, err)
 	assert.Equal(t, "scim-user@databricks.com", user.UserName)
+}
+
+// scimGroupCallerBody is the SCIM /Me answer to a caller authorized by an assumed group, as the
+// server's SCIM error encoder writes it: the message rides in scimType, and the SDK joins it
+// with the schema-generic detail into the error message.
+var scimGroupCallerBody = map[string]any{
+	"schemas":  "urn:ietf:params:scim:api:messages:2.0:Error",
+	"scimType": scimGroupCallerMessage,
+	"detail":   "Request is unparsable, syntactically incorrect, or violates schema.",
+	"status":   "400",
+}
+
+// On the SCIM fallback the server rejects a caller authorized by an assumed group, and that
+// rejection is reported as ErrGroupPrincipal from every entry point that reads the user. The
+// 400 is not a transient read, so with the CLI's read retrier the SCIM request is made once.
+func TestUserReadsFallbackRejectsGroupCaller(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		errorCode string
+	}{
+		{name: "not found", status: http.StatusNotFound, errorCode: "ENDPOINT_NOT_FOUND"},
+		{name: "not implemented", status: http.StatusNotImplemented, errorCode: "NOT_IMPLEMENTED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads := []struct {
+				name string
+				read func(*databricks.WorkspaceClient) error
+			}{
+				{name: "GetCurrentUser", read: func(w *databricks.WorkspaceClient) error {
+					_, err := GetCurrentUser(t.Context(), w)
+					return err
+				}},
+				{name: "GetCurrentUserOnce", read: func(w *databricks.WorkspaceClient) error {
+					_, err := GetCurrentUserOnce(t.Context(), w)
+					return err
+				}},
+				{name: "GetUserPrincipal", read: func(w *databricks.WorkspaceClient) error {
+					_, err := GetUserPrincipal(t.Context(), w)
+					return err
+				}},
+				{name: "GetUserPrincipalOnce", read: func(w *databricks.WorkspaceClient) error {
+					_, err := GetUserPrincipalOnce(t.Context(), w)
+					return err
+				}},
+				{name: "GetUserPrincipalUserName", read: func(w *databricks.WorkspaceClient) error {
+					_, err := GetUserPrincipalUserName(t.Context(), w)
+					return err
+				}},
+			}
+			for _, read := range reads {
+				t.Run(read.name, func(t *testing.T) {
+					IsolateNotEnabledMemo(t)
+					var identityCalls, scimCalls atomic.Int32
+					w := newWorkspaceWithSCIM(t,
+						func(testserver.Request) any {
+							identityCalls.Add(1)
+							return notEnabledResponse(tc.status, tc.errorCode)
+						},
+						func(testserver.Request) any { return notEnabledResponse(tc.status, tc.errorCode) },
+						func(testserver.Request) any {
+							scimCalls.Add(1)
+							return testserver.Response{StatusCode: http.StatusBadRequest, Body: scimGroupCallerBody}
+						})
+					httptransport.RetryReads(w.Config)
+
+					require.ErrorIs(t, read.read(w), ErrGroupPrincipal)
+					assert.Equal(t, int32(1), identityCalls.Load())
+					assert.Equal(t, int32(1), scimCalls.Load(), "a 400 is not retried")
+				})
+			}
+		})
+	}
+}
+
+// The combined read reports the group caller on the fallback too: its single SCIM /Me call is
+// the answer, and the concurrent groups read is canceled rather than left running.
+func TestGetUserPrincipalAndGroupsFallbackRejectsGroupCaller(t *testing.T) {
+	IsolateNotEnabledMemo(t)
+	var identityCalls, scimCalls atomic.Int32
+	w := newWorkspaceWithSCIM(t,
+		func(testserver.Request) any {
+			identityCalls.Add(1)
+			return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+		},
+		func(testserver.Request) any {
+			identityCalls.Add(1)
+			return notEnabledResponse(http.StatusNotFound, "ENDPOINT_NOT_FOUND")
+		},
+		func(testserver.Request) any {
+			scimCalls.Add(1)
+			return testserver.Response{StatusCode: http.StatusBadRequest, Body: scimGroupCallerBody}
+		})
+	httptransport.RetryReads(w.Config)
+
+	res, err := getWithin(t, func() (*CurrentUserAndGroups, error) {
+		return GetUserPrincipalAndGroups(t.Context(), w)
+	})
+	assert.Nil(t, res)
+	require.ErrorIs(t, err, ErrGroupPrincipal)
+	assert.Equal(t, int32(2), identityCalls.Load(), "the user read and the groups read")
+	assert.Equal(t, int32(1), scimCalls.Load(), "a 400 is not retried")
 }
 
 // Every request that reads the current user names the API that served it in the user agent,
