@@ -22,7 +22,8 @@ type warnInternalFields struct{}
 // user's configuration sets. The CLI fills these fields in itself, so a value written by hand is
 // either overwritten or reaches the state and the API without the checks the CLI applies when it
 // sets them. They are treated like unknown fields: a warning, and the value is ignored.
-// It runs before the Python mutators, whose models don't declare internal fields.
+// It runs in ProcessStaticResources, after resources' variables are resolved and before the
+// Python mutators, whose models don't declare internal fields.
 func WarnInternalFields() bundle.Mutator {
 	return &warnInternalFields{}
 }
