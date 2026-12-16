@@ -1,0 +1,1 @@
+* `databricks ssh connect` now prints "Uploading binaries..." only when it uploads the server binaries, and not when they are already in the workspace. ([#8730](https://github.com/databricks/cli/pull/8730))

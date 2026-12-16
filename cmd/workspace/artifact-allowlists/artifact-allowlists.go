@@ -66,8 +66,10 @@ func newGet() *cobra.Command {
 	cmd.Short = `Get an artifact allowlist.`
 	cmd.Long = `Get an artifact allowlist.
 
-  Get the artifact allowlist of a certain artifact type. The caller must be a
-  metastore admin or have the **MANAGE ALLOWLIST** privilege on the metastore.
+  Get the artifact allowlist of a certain artifact type. If no allowlist is set
+  for the artifact type, the response contains no artifact matchers. The caller
+  must be a metastore admin or have the **MANAGE ALLOWLIST** privilege on the
+  metastore.
 
   Arguments:
     ARTIFACT_TYPE: The artifact type of the allowlist.

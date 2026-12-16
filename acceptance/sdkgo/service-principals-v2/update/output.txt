@@ -16,3 +16,30 @@
 Error: ServicePrincipal with id 1234 not found.
 
 === Recorded requests
+
+>>> print_requests.py //scim/v2/ServicePrincipals
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]",
+  "body": {
+    "active": true,
+    "applicationId": "[UUID]",
+    "displayName": "renamed"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/[SP_ID]",
+  "body": {
+    "active": false,
+    "applicationId": "[UUID]",
+    "displayName": "json"
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/preview/scim/v2/ServicePrincipals/1234",
+  "body": {
+    "displayName": "missing"
+  }
+}

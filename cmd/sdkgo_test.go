@@ -188,6 +188,8 @@ func TestModularCommandsMatchLegacy(t *testing.T) {
 		"permissions get-permission-levels",
 		"permissions set",
 		"permissions update",
+		"policy-families get",
+		"policy-families list",
 		"service-principals-v2 create",
 		"service-principals-v2 delete",
 		"service-principals-v2 get",
