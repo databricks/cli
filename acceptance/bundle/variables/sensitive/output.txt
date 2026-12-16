@@ -95,3 +95,55 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/sensitive-variables/default
 
 Found 1 error
+
+=== Sensitive variables of any type are redacted in validate -o json
+
+>>> [CLI] bundle validate -o json
+{
+  "credential_list": {
+    "default": "[redacted]",
+    "sensitive": true,
+    "type": "complex",
+    "value": "[redacted]"
+  },
+  "credentials": {
+    "default": "[redacted]",
+    "sensitive": true,
+    "type": "complex",
+    "value": "[redacted]"
+  },
+  "env": {
+    "default": "dev",
+    "value": "dev"
+  },
+  "pin": {
+    "default": "[redacted]",
+    "sensitive": true,
+    "value": "[redacted]"
+  }
+}
+
+=== Sensitive variables of any type are redacted in summary -o json
+
+>>> [CLI] bundle summary -o json
+{"credential_list":"[redacted]","credentials":"[redacted]","env":"dev","pin":"[redacted]"}
+
+=== A complex variable used in a secret's value is sensitive and redacted
+
+>>> [CLI] bundle validate -o json
+{
+  "credentials": {
+    "description": "Set in the variable overrides file. Sensitive because a field of it is used as the value of a secret.",
+    "sensitive": true,
+    "type": "complex",
+    "value": "[redacted]"
+  }
+}
+
+=== A variable used in a secret's value is redacted when validation fails early
+$ bundle validate -o json --var early_credential=...
+Error: job undefined_job is not defined
+  at resources.jobs.undefined_job
+  in databricks.yml:17:19
+
+{"early_credential":{"description":"Sensitive because it is used as the value of a secret.","value":"[redacted]"}}
