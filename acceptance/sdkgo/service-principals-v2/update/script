@@ -1,0 +1,16 @@
+$CLI service-principals-v2 create --display-name setup --application-id 11111111-2222-4333-8444-555555555555 > LOG.sp
+ID=$(jq -r .id LOG.sp)
+add_repl "$ID" SP_ID
+rm -f "$OUT_REQUESTS"
+
+trace $CLI service-principals-v2 update $ID --display-name renamed --application-id 11111111-2222-4333-8444-555555555555 --active
+trace $CLI service-principals-v2 update $ID --json '{"displayName": "json", "applicationId": "11111111-2222-4333-8444-555555555555", "active": false}'
+
+title "the service principal after the updates"
+$CLI service-principals-v2 get $ID | service_principal_fields
+
+title "a service principal that doesn't exist"
+trace musterr $CLI service-principals-v2 update 1234 --display-name missing
+
+title "Recorded requests"
+trace print_requests.py //scim/v2/ServicePrincipals
