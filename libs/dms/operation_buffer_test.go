@@ -486,7 +486,7 @@ func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
 	}{
 		{
 			// The first attempt's read retries; each of the two retried batches reads once. Out of
-			// attempts, each update is resent once, and read back once after it fails.
+			// attempts, each update is resent once though its PATCH fails with a 500 too, then read once.
 			name:        "batch retried, then resent per update",
 			batch:       boom,
 			wantPatches: []string{"jobs.foo", "jobs.bar"},
@@ -511,7 +511,7 @@ func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
 				mu.Lock()
 				defer mu.Unlock()
 				patches = append(patches, req.Vars["resource_key"])
-				return outdated
+				return tc.batch
 			})
 			server.Handle("GET", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
 				mu.Lock()
