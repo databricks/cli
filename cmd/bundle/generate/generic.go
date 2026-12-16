@@ -185,10 +185,7 @@ func readResource(ctx context.Context, w *databricks.WorkspaceClient, group, id 
 	if err != nil {
 		return nil, err
 	}
-	resource, err := newConfigResource(group)
-	if err != nil {
-		return nil, err
-	}
+	resource := reflect.New(adapter.InputConfigType().Elem()).Interface().(config.ConfigResource)
 	err = json.Unmarshal(data, resource)
 	if err != nil {
 		return nil, err
@@ -212,18 +209,6 @@ func readResource(ctx context.Context, w *databricks.WorkspaceClient, group, id 
 		return nil, fmt.Errorf("generating %s is not supported yet: the deployment engine state does not map onto bundle configuration", group)
 	}
 	return resource, nil
-}
-
-// newConfigResource returns a zero bundle resource of the type config.Resources
-// declares for group.
-func newConfigResource(group string) (config.ConfigResource, error) {
-	for field := range reflect.TypeFor[config.Resources]().Fields() {
-		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if name == group {
-			return reflect.New(field.Type.Elem().Elem()).Interface().(config.ConfigResource), nil
-		}
-	}
-	return nil, fmt.Errorf("internal error: no bundle resource type for %q", group)
 }
 
 // article picks the indefinite article for a lowercase title such as "experiment".

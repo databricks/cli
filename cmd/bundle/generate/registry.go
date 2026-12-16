@@ -4,10 +4,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/databricks/cli/bundle/config"
-	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/spf13/cobra"
 )
 
@@ -33,9 +31,8 @@ func registerGenerator(resourceKey string, newCommand func() *cobra.Command) {
 func NewGenerateCommands() []*cobra.Command {
 	descriptions := config.SupportedResources()
 	var cmds []*cobra.Command
-	for _, resourceKey := range slices.Sorted(maps.Keys(dresources.SupportedResources)) {
-		// Permissions and grants ("jobs.permissions") are not standalone resources.
-		if notGenerated[resourceKey] || strings.Contains(resourceKey, ".") {
+	for _, resourceKey := range slices.Sorted(maps.Keys(descriptions)) {
+		if notGenerated[resourceKey] {
 			continue
 		}
 		var cmd *cobra.Command
