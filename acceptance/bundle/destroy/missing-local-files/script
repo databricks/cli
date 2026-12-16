@@ -6,8 +6,8 @@ echo 'print("hello")' > main.py
 trace $CLI bundle deploy
 job_id="$(read_id.py my_job)"
 
-title "Destroy from a checkout without the artifact file and the task source"
-rm -rf lib main.py
+title "Destroy from a fresh checkout: no local state, artifact file or task source"
+rm -rf .databricks lib main.py
 trace $CLI bundle destroy --auto-approve
 
 title "Assert the job is deleted"

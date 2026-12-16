@@ -256,6 +256,8 @@ type Bundle struct {
 	// locally. Path translation is still needed to produce fully resolved paths for
 	// comparison with remote state, but local file validation would incorrectly fail.
 	// An artifact file that matches nothing is reported as a warning and kept as written.
+	// Also used by destroy, which uploads nothing and must work from a checkout
+	// where these files were deleted or never built.
 	SkipLocalFileValidation bool
 
 	// Tagging is used to normalize tag keys and values.
