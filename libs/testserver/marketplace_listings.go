@@ -15,8 +15,9 @@ import (
 // caller is a member of every exchange. The fake has no provider profiles or shares, so the
 // provider ID and the share that a listing names are not checked.
 
-// validateListing returns the 400 of a listing that lacks a field the API requires. The
-// messages of the listing handlers are the fake's own, not checked against the real API.
+// validateListing returns the 400 of a listing that lacks a field the API requires, or
+// that has both a share and a Git repo. The messages of the listing handlers are the
+// fake's own, not checked against the real API.
 func validateListing(listing marketplace.Listing) *Response {
 	summary := listing.Summary
 	var message string
