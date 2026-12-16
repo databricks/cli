@@ -31,11 +31,22 @@ const testDottedKeyPolicyDefinition = `{
 	"spark_conf.spark.sql.shuffle.partitions": {"type": "fixed", "value": 200}
 }`
 
+// Besides spark_version, these paths name no field of a cluster spec: a wildcard over a
+// map's keys, a virtual attribute, an array element and a log delivery alias.
+const testNoFieldPolicyDefinition = `{
+	"spark_version": {"type": "fixed", "value": "policy-version"},
+	"spark_conf.*": {"type": "fixed", "value": "any"},
+	"cluster_type": {"type": "fixed", "value": "job"},
+	"init_scripts.0.volumes.destination": {"type": "fixed", "value": "/Volumes/a/b/c/init.sh"},
+	"cluster_log_conf.path": {"type": "fixed", "value": "dbfs:/logs"}
+}`
+
 func policyWorkspace() *FakeWorkspace {
 	return &FakeWorkspace{ClusterPolicies: map[string]compute.Policy{
 		"p1":        {PolicyId: "p1", Definition: testPolicyDefinition},
 		"autoscale": {PolicyId: "autoscale", Definition: testAutoscalePolicyDefinition},
 		"dotted":    {PolicyId: "dotted", Definition: testDottedKeyPolicyDefinition},
+		"no-field":  {PolicyId: "no-field", Definition: testNoFieldPolicyDefinition},
 	}}
 }
 
@@ -99,6 +110,13 @@ func TestApplyClusterPolicy(t *testing.T) {
 			policyID: "dotted",
 			spec:     compute.ClusterSpec{PolicyId: "dotted", SparkConf: map[string]string{"spark.sql.shuffle.partitions": "8"}},
 			wantErr:  `Validation failed for spark_conf, spark.sql.shuffle.partitions must be 200 (is "8")`,
+		},
+		{
+			name:          "a path that names no field of a cluster spec leaves the spec alone",
+			policyID:      "no-field",
+			spec:          compute.ClusterSpec{PolicyId: "no-field"},
+			want:          `{"policy_id":"no-field","spark_version":"policy-version"}`,
+			wantForceSend: []string{"SparkVersion"},
 		},
 		{
 			name:     "fixed autoscale fills a spec that sets neither num_workers nor autoscale",
