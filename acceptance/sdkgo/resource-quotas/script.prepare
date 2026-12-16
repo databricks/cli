@@ -1,0 +1,7 @@
+# Creates the catalogs quotas_a, with two schemas, and quotas_b, with none.
+setup_catalogs() {
+  $CLI catalogs create quotas_a > LOG.catalog_a
+  $CLI catalogs create quotas_b > LOG.catalog_b
+  $CLI schemas create first quotas_a > LOG.first
+  $CLI schemas create second quotas_a > LOG.second
+}
