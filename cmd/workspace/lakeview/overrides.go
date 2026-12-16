@@ -5,8 +5,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The generator gives no flag to fields .codegen/cli.json marks is_computed, and it marks
-// dashboard.parent_path so because the API accepts it on create only.
+// The generator gives no flag to fields .codegen/cli.json marks is_computed, such as
+// dashboard.parent_path.
 func createOverride(cmd *cobra.Command, req *dashboards.CreateDashboardRequest) {
 	cmd.Flags().StringVar(&req.Dashboard.ParentPath, "parent-path", req.Dashboard.ParentPath, `The workspace path of the folder containing the dashboard.`)
 }
