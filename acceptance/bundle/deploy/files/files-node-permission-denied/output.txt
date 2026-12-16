@@ -19,3 +19,4 @@ They may need to redeploy the bundle to apply the new permissions.
 Please refer to https://docs.databricks.com/dev-tools/bundles/permissions.html for more on managing permissions.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

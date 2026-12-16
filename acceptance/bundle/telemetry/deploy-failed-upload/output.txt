@@ -15,6 +15,7 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: Fault injected by test.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged
 
 === Failed deploy reports the existing deployment id
 [DEPLOYMENT_ID]
