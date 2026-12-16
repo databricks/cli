@@ -26,6 +26,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/common/types/duration"
 	"github.com/databricks/databricks-sdk-go/service/apps"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -562,8 +563,16 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"instance_pools.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		pool, err := client.InstancePools.Create(ctx, compute.CreateInstancePool{
+			InstancePoolName: "pool-permissions",
+			NodeTypeId:       "i3.xlarge",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/instance-pools/pool-permissions",
+			ObjectID: "/instance-pools/" + pool.InstancePoolId,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -591,8 +600,15 @@ var testDeps = map[string]prepareWorkspace{
 	},
 
 	"sql_warehouses.permissions": func(ctx context.Context, client *databricks.WorkspaceClient) (any, error) {
+		waiter, err := client.Warehouses.Create(ctx, sql.CreateWarehouseRequest{
+			Name: "warehouse-permissions",
+		})
+		if err != nil {
+			return nil, err
+		}
+
 		return &PermissionsState{
-			ObjectID: "/sql/warehouses/warehouse-permissions",
+			ObjectID: "/sql/warehouses/" + waiter.Id,
 			EmbeddedSlice: []StatePermission{{
 				Level:    "CAN_MANAGE",
 				UserName: "user@example.com",
@@ -1343,7 +1359,7 @@ func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.W
 			remappedState = remappedStateFromUpdate
 		}
 
-		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState)
+		remoteStateFromWaitUpdate, err := adapter.WaitAfterUpdate(ctx, createdID, newState, &deployplan.PlanEntry{})
 		require.NoError(t, err)
 		if remoteStateFromWaitUpdate != nil {
 			remappedStateFromWaitUpdate, err := adapter.RemapState(remoteStateFromWaitUpdate)

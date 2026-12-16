@@ -273,6 +273,7 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 	updateId := nextUUID()
 	// GetUpdate echoes selectors; the execution engine resolves paths to tables.
 	s.PipelineUpdates[updateId] = pipelines.UpdateInfo{
+		PipelineId:                 pipelineId,
 		UpdateId:                   updateId,
 		State:                      pipelines.UpdateInfoStateCompleted,
 		FullRefresh:                start.FullRefresh,
@@ -365,4 +366,85 @@ func (s *FakeWorkspace) PipelineStop(pipelineId string) Response {
 			State:      pipelines.PipelineStateIdle,
 		},
 	}
+}
+
+func pipelineGraphKey(pipelineId, updateId string) string {
+	return pipelineId + "/" + updateId
+}
+
+// PipelineGraphRecord records the graph of an update, as a pipeline does when the update
+// finishes, since the fake has no engine to derive it from the pipeline's source.
+func (s *FakeWorkspace) PipelineGraphRecord(req Request) Response {
+	defer s.LockUnlock()()
+
+	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
+			},
+		}
+	}
+
+	var graph pipelines.ListGraphElementsResponse
+	if err := json.Unmarshal(req.Body, &graph); err != nil {
+		return Response{
+			Body:       fmt.Sprintf("cannot unmarshal request body: %s", err),
+			StatusCode: 400,
+		}
+	}
+	s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)] = graph.GraphElements
+	return Response{Body: map[string]any{}}
+}
+
+// PipelineListGraphElements pages through the graph recorded for an update, page_size
+// elements at a time. Tests stub the listing of updates, which the fake doesn't model,
+// so it serves a recorded graph for any update ID. Without one, it answers not found
+// for an update the pipeline didn't start, and GRAPH_NOT_READY for one it did.
+func (s *FakeWorkspace) PipelineListGraphElements(req Request) Response {
+	defer s.LockUnlock()()
+
+	pipelineId, updateId := req.Vars["pipeline_id"], req.Vars["update_id"]
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId),
+			},
+		}
+	}
+
+	elements, ok := s.PipelineGraphs[pipelineGraphKey(pipelineId, updateId)]
+	if !ok {
+		update, exists := s.PipelineUpdates[updateId]
+		if !exists || update.PipelineId != pipelineId {
+			return Response{
+				StatusCode: 404,
+				Body: map[string]string{
+					"message": fmt.Sprintf("The specified update %s was not found.", updateId),
+				},
+			}
+		}
+		// The status and the reason token that starts the message are those the API
+		// documents for ListGraphElements; the rest of the message is assumed, since no
+		// workspace was checked.
+		return Response{
+			StatusCode: 404,
+			Body: map[string]string{
+				"error_code": "NOT_FOUND",
+				"message": fmt.Sprintf(
+					"GRAPH_NOT_READY: The graph of update %s is not available.", updateId),
+			},
+		}
+	}
+
+	page, nextPageToken, invalid := pageByOffset(req, elements, "page_size")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: pipelines.ListGraphElementsResponse{
+		GraphElements: page,
+		NextPageToken: nextPageToken,
+	}}
 }

@@ -92,23 +92,95 @@ func joinKey(verb, path string) string {
 // pathParamNameRE matches one path parameter of a path template and captures its name.
 var pathParamNameRE = regexp.MustCompile(`\{([^}=]*)(?:=[^}]*)?\}`)
 
-// pathParamsMismatch returns why the path parameters of m, in the order of its path,
-// don't have the JSON names of cm's, or "". cli_v1 names a path parameter after its
-// OpenAPI parameter, which can differ from the field that sdk-go sends in the path, as
-// name and name_arg do, so a positional argument would set another field.
-func pathParamsMismatch(m *MethodJSON, cm *climodMethod) classicOnly {
-	matches := pathParamNameRE.FindAllStringSubmatch(m.Path, -1)
-	for i, match := range matches {
+// pathParamFields returns the sdk-go field that each path parameter of m sets, keyed by
+// cli_v1's name, or why one has no input. The field is the JSON path, from cm's request
+// down, of the path parameter at the same position of cm's path, such as "name_arg" or
+// "budget.account_id". The join matched the two paths by verb and position, while cli_v1
+// names a path parameter after its OpenAPI parameter, which can differ from sdk-go's
+// field or sit outside the message that holds it.
+func pathParamFields(m *MethodJSON, cm *climodMethod) (map[string]string, classicOnly) {
+	fields := map[string]string{}
+	for i, match := range pathParamNameRE.FindAllStringSubmatch(m.Path, -1) {
 		name := match[1]
-		if i >= len(cm.PathParams) || cm.PathParams[i] != name {
-			sdkGo := "missing"
-			if i < len(cm.PathParams) {
-				sdkGo = cm.PathParams[i]
-			}
-			return classicOnlyf("path parameter %s is %s in sdk-go", name, sdkGo)
+		if i < len(cm.PathParams) {
+			fields[name] = cm.PathParams[i]
+		}
+		hasField := slices.ContainsFunc(m.AllFields, func(f *FieldJSON) bool {
+			return f.IsPath && f.Name == name
+		})
+		// cli_v1 has no field for an account_id, which both SDKs fill from the client's
+		// account ID, sdk-go even where it nests it, as in budget.account_id.
+		if !hasField && !isAccountID(fields[name]) {
+			return nil, classicOnlyf("no input of the command sets path parameter %s", name)
 		}
 	}
-	return ""
+	return fields, ""
+}
+
+// isAccountID reports whether the JSON path of an sdk-go field names an account_id.
+func isAccountID(path string) bool {
+	return path == "account_id" || strings.HasSuffix(path, ".account_id")
+}
+
+// planPathParam returns the plan of path parameter f, which sets the field of cm's request
+// at the JSON path path. body is the plan of the request body field, or nil.
+//
+// sdk-go holds a path parameter that it nests, such as policy.policy_id, in the message
+// that --json decodes, so the path and the body have one value. The command sets the
+// positional argument after --json, so the argument replaces the value that --json gives
+// the field, and sdk-go sends the argument in both. The classic command sends the
+// argument in the path and the --json value in the body.
+func (p *modularPlanner) planPathParam(
+	cm *climodMethod, body *FieldPlan, f *FieldJSON, path string,
+) (FieldPlan, classicOnly) {
+	if path == "" {
+		return FieldPlan{}, classicOnlyf("path parameter %s isn't in sdk-go's path", f.Name)
+	}
+	fp := FieldPlan{Field: f}
+	names := strings.Split(path, ".")
+	schema := cm.Request
+	for i, name := range names[:len(names)-1] {
+		mf := p.field(schema, name)
+		if mf == nil || mf.Type != sdkgo.JSONTypeObject || mf.Ref == "" ||
+			mf.OneofVariant != "" {
+			return FieldPlan{}, classicOnlyf("path parameter %s is %s in sdk-go, "+
+				"and %s isn't a message field of sdk-go's %s", f.Name, path, name, schema)
+		}
+		// The command allocates the body's message before anything sets its fields.
+		if i == 0 && body != nil && mf == body.Climod {
+			fp.InBody = true
+		} else {
+			fp.Parents = append(fp.Parents, mf)
+		}
+		schema = mf.Ref
+	}
+	fp.Climod = p.field(schema, names[len(names)-1])
+	if fp.Climod == nil {
+		return FieldPlan{}, classicOnlyf("path parameter %s is %s in sdk-go, "+
+			"which isn't in sdk-go's %s", f.Name, path, schema)
+	}
+	return fp, ""
+}
+
+// pathParamInJSON returns why the command stays classic-only when sdk-go renames path
+// parameter name to path, such as name to name_arg, and the message that --json decodes,
+// jsonSchema, still has a field with the old name that the classic schema classicKey
+// lacks, or "". sdk-go would send that second field, as a rename for example, which the
+// classic command never sends. The field of a path parameter that sdk-go nests in the
+// body, such as policy.policy_id, passes, since the classic body holds it too, with the
+// difference that planPathParam names.
+func (p *modularPlanner) pathParamInJSON(
+	name, path, jsonSchema, classicKey string,
+) classicOnly {
+	if path == name {
+		return ""
+	}
+	mf := p.field(jsonSchema, name)
+	if mf == nil || p.classic[classicKey].Fields[name] != nil {
+		return ""
+	}
+	return classicOnlyf("path parameter %s is %s in sdk-go, whose --json also takes "+
+		"a field %s, which the classic --json drops", name, path, name)
 }
 
 // ModularPlan is how a command calls the modular Go SDK.
@@ -181,12 +253,22 @@ type FieldPlan struct {
 	// the request.
 	InBody bool
 
+	// Parents are the message fields, from the request or the body down, that lead to
+	// the field of a path parameter that sdk-go nests in a message.
+	Parents []*sdkgo.Field
+
 	// Climod is the field in climod's schema of the message that holds it.
 	Climod *sdkgo.Field
 
 	// GoType is the field's Go type, a scalar type or the climod key of an enum, or
 	// sdkGoTime for a timestamp.
 	GoType string
+}
+
+// sameField reports whether fp and other set the same field of sdk-go's request.
+func (fp FieldPlan) sameField(other FieldPlan) bool {
+	return fp.Climod == other.Climod && fp.InBody == other.InBody &&
+		slices.Equal(fp.Parents, other.Parents)
 }
 
 // sdkGoTime is sdk-go's timestamp type, core/types.Time, as a climod key.
@@ -421,7 +503,8 @@ func (p *modularPlanner) planCall(
 	if reason != "" {
 		return nil, reason
 	}
-	if reason := pathParamsMismatch(m, cm); reason != "" {
+	pathFields, reason := pathParamFields(m, cm)
+	if reason != "" {
 		return nil, reason
 	}
 	switch {
@@ -447,21 +530,31 @@ func (p *modularPlanner) planCall(
 		bodySchema = mf.Ref
 	}
 
+	// classicJSON is the classic schema that the legacy command's --json decodes into.
+	var classicJSON string
 	if m.HasJSONFlag() {
-		classicKey := pkg + "." + m.Request.PascalName
+		classicJSON = pkg + "." + m.Request.PascalName
 		if m.RequestBodyField != nil {
-			classicKey = pkg + "." + m.RequestBodyField.Entity.PascalName
+			classicJSON = pkg + "." + m.RequestBodyField.Entity.PascalName
 		}
-		if reason := p.missing("request", classicKey, bodySchema); reason != "" {
+		if reason := p.missing("request", classicJSON, bodySchema); reason != "" {
 			return nil, reason
 		}
 		plan.JSONSchema = bodySchema
 	}
 
 	// target returns the plan of request field f, which the body's message holds when
-	// cli_v1 sends it in the body.
+	// cli_v1 sends it in the body, and sdk-go's path names when it is a path parameter.
 	target := func(f *FieldJSON) (FieldPlan, classicOnly) {
-		inBody := m.RequestBodyField != nil && !f.IsPath && !f.IsQuery
+		if f.IsPath {
+			path := pathFields[f.Name]
+			fp, reason := p.planPathParam(cm, plan.Body, f, path)
+			if reason == "" && plan.JSONSchema != "" {
+				reason = p.pathParamInJSON(f.Name, path, plan.JSONSchema, classicJSON)
+			}
+			return fp, reason
+		}
+		inBody := m.RequestBodyField != nil && !f.IsQuery
 		schema := cm.Request
 		if inBody {
 			schema = bodySchema
@@ -493,6 +586,15 @@ func (p *modularPlanner) planCall(
 		fp, reason := target(f)
 		if reason != "" {
 			return nil, reason
+		}
+		// A flag can set the body's field that sdk-go nests a path parameter in, such as
+		// --clean-room-name for asset.clean_room_name, and the argument would replace the
+		// flag's value, which the classic command sends in the body.
+		for _, flag := range plan.Flags {
+			if f.IsPath && flag.sameField(fp) {
+				return nil, classicOnlyf("path parameter %s is %s in sdk-go, "+
+					"which flag --%s also sets", f.Name, pathFields[f.Name], flag.Name)
+			}
 		}
 		if reason := p.planScalar(&fp); reason != "" {
 			return nil, classicOnlyf("positional argument %s: %s", f.Name, reason)
