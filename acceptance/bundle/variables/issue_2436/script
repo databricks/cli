@@ -1,13 +1,19 @@
-summary='{
-  clusters: .resources.clusters | map_values({spark_version, num_workers}),
-  jobs: .resources.jobs | map_values([.tasks[] | {task_key, job_cluster_key, max_retries, source: (.spark_python_task.python_file // .notebook_task.notebook_path)} | with_entries(select(.value != null))])
-}'
+fields='permissions|\.(spark_version|num_workers|spark_conf.*|task_key|job_cluster_key|max_retries|python_file|notebook_path) ='
 
 title "Target overrides merge into the variable's default"
-trace $CLI bundle validate -o json | jq "$summary"
+trace $CLI bundle validate -o json | gron.py | grep -E "json\.(permissions|resources\.(cluster_policies|clusters|jobs\.job_[a-z]+\.tasks))" | grep -E "$fields|definition"
 
 title "Target overrides merge into the value from the variables file"
-trace $CLI bundle validate -o json -t from_file | jq "$summary"
+trace $CLI bundle validate -o json -t from_file | gron.py | grep -E "json\.resources\.(clusters|jobs\.job_(one|two)\.tasks)" | grep -E "$fields"
+
+title "Target overrides merge into the target's own variable default"
+trace $CLI bundle validate -o json -t target_default | gron.py | grep -E "json\.resources\.clusters" | grep -E "$fields"
 
 title "Target override of another kind than the variable's value"
 trace musterr $CLI bundle validate -t wrong_kind
+
+cd errors
+for target in reference sensitive required lookup scalar_in_file; do
+  title "Target override of a value set to a complex variable: $target"
+  trace musterr $CLI bundle validate -t $target
+done

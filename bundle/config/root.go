@@ -327,9 +327,10 @@ func (r *Root) Merge(other *Root) error {
 	})
 }
 
-func mergeField(rv dyn.Value, name string, override dyn.Value) (dyn.Value, error) {
+func mergeField(rv, ov dyn.Value, name string) (dyn.Value, error) {
 	path := dyn.NewPath(dyn.Key(name))
 	reference, _ := dyn.GetByPath(rv, path)
+	override, _ := dyn.GetByPath(ov, path)
 
 	// Merge the override into the reference.
 	var out dyn.Value
@@ -392,37 +393,20 @@ func (r *Root) VariableProvenance() map[string]variable.Provenance {
 }
 
 // MergeTargetOverrides merges the named target into the root configuration.
-// variableFile returns the target's variable overrides file, read only when a
-// target overrides a value set to a complex variable; nil means there is none.
-func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value, error)) error {
+// variableValue gives a complex variable's value; it is called only when the target
+// overrides a value set to a complex variable.
+func (r *Root) MergeTargetOverrides(name string, variableValue VariableValueFunc) (diag.Diagnostics, error) {
+	var diags diag.Diagnostics
 	root := r.value
 	target, err := dyn.GetByPath(root, dyn.NewPath(dyn.Key("targets"), dyn.Key(name)))
 	if err != nil {
-		return err
+		return diags, err
 	}
 
 	// Confirm validity of variable overrides.
 	err = validateVariableOverrides(root, target)
 	if err != nil {
-		return err
-	}
-
-	// Merge fields that can be merged 1:1.
-	var deferred []deferredOverride
-	for _, f := range []string{
-		"bundle",
-		"workspace",
-		"artifacts",
-		"resources",
-		"sync",
-		"permissions",
-		"presets",
-	} {
-		override, fieldDeferred := deferComplexVariableOverrides(root.Get("variables"), root.Get(f), target.Get(f), dyn.NewPath(dyn.Key(f)))
-		deferred = append(deferred, fieldDeferred...)
-		if root, err = mergeField(root, f, override); err != nil {
-			return fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
-		}
+		return diags, err
 	}
 
 	// Merge `variables`. This field must be overwritten if set, not merged.
@@ -466,19 +450,30 @@ func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value,
 			return root, err
 		}))
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
-	// Merge overrides of values set to a complex variable, now that the
-	// target's variable defaults are in place.
-	if len(deferred) > 0 {
-		if variableFile == nil {
-			variableFile = func() (dyn.Value, error) { return dyn.InvalidValue, nil }
-		}
-		root, err = mergeDeferredOverrides(root, deferred, variableFile)
-		if err != nil {
-			return err
+	// Merge fields that can be merged 1:1.
+	fields := []string{
+		"bundle",
+		"workspace",
+		"artifacts",
+		"resources",
+		"sync",
+		"permissions",
+		"presets",
+	}
+
+	// Runs after the `variables` merge, so the target's variable defaults apply.
+	root, diags, err = inlineOverriddenComplexVariables(root, target, fields, variableValue)
+	if err != nil {
+		return diags, err
+	}
+
+	for _, f := range fields {
+		if root, err = mergeField(root, target, f); err != nil {
+			return diags, fmt.Errorf("failed to merge target=%s field=%s: %w", name, f, err)
 		}
 	}
 
@@ -486,7 +481,7 @@ func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value,
 	if v := target.Get("run_as"); v.Kind() != dyn.KindInvalid {
 		root, err = dyn.Set(root, "run_as", v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -495,7 +490,7 @@ func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value,
 	if b := root.Get("bundle"); b.Kind() == dyn.KindInvalid || b.Kind() == dyn.KindNil {
 		root, err = dyn.Set(root, "bundle", dyn.NewValue(map[string]dyn.Value{}, b.Locations()))
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -503,7 +498,7 @@ func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value,
 	if v := target.Get("mode"); v.Kind() != dyn.KindInvalid {
 		root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("mode")), v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -511,7 +506,7 @@ func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value,
 	if v := target.Get("cluster_id"); v.Kind() != dyn.KindInvalid {
 		root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("cluster_id")), v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
@@ -525,18 +520,18 @@ func (r *Root) MergeTargetOverrides(name string, variableFile func() (dyn.Value,
 		// Merge the override into the reference.
 		out, err := merge.Merge(ref, v)
 		if err != nil {
-			return err
+			return diags, err
 		}
 
 		// Set the merged value.
 		root, err = dyn.SetByPath(root, dyn.NewPath(dyn.Key("bundle"), dyn.Key("git")), out)
 		if err != nil {
-			return err
+			return diags, err
 		}
 	}
 
 	// Convert normalized configuration tree to typed configuration.
-	return r.updateWithDynamicValue(root)
+	return diags, r.updateWithDynamicValue(root)
 }
 
 var allowedVariableDefinitions = []([]string){

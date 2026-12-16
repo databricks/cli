@@ -4,40 +4,40 @@
 >>> [CLI] bundle validate -o json
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
-{
-  "clusters": {
-    "my_cluster": {
-      "spark_version": "15.4.x-scala2.12",
-      "num_workers": 1
-    }
-  },
-  "jobs": {
-    "job_one": [
-      {
-        "task_key": "Task_One",
-        "job_cluster_key": "Medium",
-        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
-      },
-      {
-        "task_key": "Task_Two",
-        "job_cluster_key": "Small",
-        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
-      }
-    ],
-    "job_two": [
-      {
-        "task_key": "Task_One",
-        "job_cluster_key": "Small",
-        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
-      },
-      {
-        "task_key": "Task_Two",
-        "job_cluster_key": "Small",
-        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml"
-      }
-    ]
-  }
-}
+json.permissions[0].level = "CAN_MANAGE";
+json.permissions[0].user_name = "[USERNAME]";
+json.permissions[1].group_name = "viewers";
+json.permissions[1].level = "CAN_VIEW";
+json.resources.cluster_policies.my_policy.definition = "{\"num_workers\":{\"type\":\"fixed\",\"value\":2},\"spark_version\":{\"type\":\"fixed\",\"value\":\"15.4.x-scala2.12\"}}";
+json.resources.clusters.my_cluster.num_workers = 1;
+json.resources.clusters.my_cluster.permissions[0].level = "CAN_MANAGE";
+json.resources.clusters.my_cluster.permissions[0].user_name = "[USERNAME]";
+json.resources.clusters.my_cluster.permissions[1].group_name = "viewers";
+json.resources.clusters.my_cluster.permissions[1].level = "CAN_ATTACH_TO";
+json.resources.clusters.my_cluster.spark_conf.spark.speculation = "true";
+json.resources.clusters.my_cluster.spark_version = "15.4.x-scala2.12";
+json.resources.jobs.job_one.tasks[0].job_cluster_key = "Medium";
+json.resources.jobs.job_one.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml";
+json.resources.jobs.job_one.tasks[0].task_key = "Task_One";
+json.resources.jobs.job_one.tasks[1].depends_on[0].task_key = "Task_One";
+json.resources.jobs.job_one.tasks[1].job_cluster_key = "Small";
+json.resources.jobs.job_one.tasks[1].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml";
+json.resources.jobs.job_one.tasks[1].task_key = "Task_Two";
+json.resources.jobs.job_three.tasks[0].job_cluster_key = "Small";
+json.resources.jobs.job_three.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml";
+json.resources.jobs.job_three.tasks[0].task_key = "Task_One";
+json.resources.jobs.job_three.tasks[1].depends_on[0].task_key = "Task_One";
+json.resources.jobs.job_three.tasks[1].job_cluster_key = "Small";
+json.resources.jobs.job_three.tasks[1].max_retries = 2;
+json.resources.jobs.job_three.tasks[1].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml";
+json.resources.jobs.job_three.tasks[1].task_key = "Task_Two";
+json.resources.jobs.job_two.tasks[0].job_cluster_key = "Small";
+json.resources.jobs.job_two.tasks[0].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml";
+json.resources.jobs.job_two.tasks[0].task_key = "Task_One";
+json.resources.jobs.job_two.tasks[1].depends_on[0].task_key = "Task_One";
+json.resources.jobs.job_two.tasks[1].job_cluster_key = "Small";
+json.resources.jobs.job_two.tasks[1].spark_python_task.python_file = "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/dev/files/databricks.yml";
+json.resources.jobs.job_two.tasks[1].task_key = "Task_Two";
 
 === Target overrides merge into the value from the variables file
 
@@ -46,49 +46,86 @@ Warning: Ignoring Databricks CLI version constraint for development build. Requi
 
 Warning: substring "/Workspace${workspace.file_path}" found in "/Workspace${workspace.file_path}/three". Please update this to "${workspace.file_path}/three".
   at resources.jobs.job_one.tasks[3].notebook_task.notebook_path
-  in databricks.yml:84:32
+  in databricks.yml:140:32
 
 For more information, please refer to: https://docs.databricks.com/en/release-notes/dev-tools/bundles.html#workspace-paths
 
-{
-  "clusters": {
-    "my_cluster": {
-      "spark_version": "16.4.x-scala2.12",
-      "num_workers": 4
-    }
-  },
-  "jobs": {
-    "job_one": [
-      {
-        "task_key": "Task_One",
-        "max_retries": 3,
-        "source": "/Shared/one"
-      },
-      {
-        "task_key": "Task_Three",
-        "source": "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/from_file/files/three"
-      }
-    ],
-    "job_two": [
-      {
-        "task_key": "Task_One",
-        "source": "/Shared/one"
-      },
-      {
-        "task_key": "Task_Three",
-        "source": "/Shared/three"
-      }
-    ]
-  }
-}
+json.resources.clusters.my_cluster.num_workers = 4;
+json.resources.clusters.my_cluster.permissions[0].level = "CAN_MANAGE";
+json.resources.clusters.my_cluster.permissions[0].user_name = "[USERNAME]";
+json.resources.clusters.my_cluster.spark_version = "16.4.x-scala2.12";
+json.resources.jobs.job_one.tasks[0].max_retries = 3;
+json.resources.jobs.job_one.tasks[0].notebook_task.notebook_path = "/Shared/one";
+json.resources.jobs.job_one.tasks[0].task_key = "Task_One";
+json.resources.jobs.job_one.tasks[1].notebook_task.notebook_path = "/Workspace/Users/[USERNAME]/.bundle/testing-bundle/from_file/files/three";
+json.resources.jobs.job_one.tasks[1].task_key = "Task_Three";
+json.resources.jobs.job_two.tasks[0].notebook_task.notebook_path = "/Shared/one";
+json.resources.jobs.job_two.tasks[0].task_key = "Task_One";
+json.resources.jobs.job_two.tasks[1].notebook_task.notebook_path = "/Shared/three";
+json.resources.jobs.job_two.tasks[1].task_key = "Task_Three";
+
+=== Target overrides merge into the target's own variable default
+
+>>> [CLI] bundle validate -o json -t target_default
+Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
+
+json.resources.clusters.my_cluster.num_workers = 5;
+json.resources.clusters.my_cluster.permissions[0].level = "CAN_MANAGE";
+json.resources.clusters.my_cluster.permissions[0].user_name = "[USERNAME]";
+json.resources.clusters.my_cluster.spark_version = "16.4.x-scala2.12";
 
 === Target override of another kind than the variable's value
 
 >>> musterr [CLI] bundle validate -t wrong_kind
 Warning: Ignoring Databricks CLI version constraint for development build. Required: >= 0.229.0, current: [CLI_VERSION]
 
-Error: failed to perform target override for target=wrong_kind: failed to merge target override into resources.clusters.my_cluster (set to ${var.cluster}): cannot merge sequence with map
+Error: failed to perform target override for target=wrong_kind: cannot merge the target override into resources.clusters.my_cluster: it is set to ${var.cluster}, whose value is a sequence, and the target sets a map
 
 Name: testing-bundle
 
 Found 1 error and 1 warning
+
+=== Target override of a value set to a complex variable: reference
+
+>>> musterr [CLI] bundle validate -t reference
+Error: failed to perform target override for target=reference: cannot merge the target override into resources.clusters.ref: it is set to ${var.ref_cluster}, whose value is "${var.base_cluster}"; set targets.<target>.variables.ref_cluster.default to replace the whole value instead
+
+Name: errors
+
+Found 1 error
+
+=== Target override of a value set to a complex variable: sensitive
+
+>>> musterr [CLI] bundle validate -t sensitive
+Error: failed to perform target override for target=sensitive: cannot merge the target override into resources.clusters.secret: it is set to ${var.secret_cluster}, a sensitive variable
+
+Name: errors
+
+Found 1 error
+
+=== Target override of a value set to a complex variable: required
+
+>>> musterr [CLI] bundle validate -t required
+Error: failed to perform target override for target=required: cannot merge the target override into resources.clusters.required: no value assigned to required variable required_cluster. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the BUNDLE_VAR_required_cluster environment variable, or .databricks/bundle/<target>/variable-overrides.json
+
+Name: errors
+
+Found 1 error
+
+=== Target override of a value set to a complex variable: lookup
+
+>>> musterr [CLI] bundle validate -t lookup
+Error: failed to perform target override for target=lookup: cannot merge the target override into resources.clusters.from_lookup: it is set to ${var.lookup_cluster}, which is defined with a lookup
+
+Name: errors
+
+Found 1 error
+
+=== Target override of a value set to a complex variable: scalar_in_file
+
+>>> musterr [CLI] bundle validate -t scalar_in_file
+Error: failed to perform target override for target=scalar_in_file: cannot merge the target override into resources.clusters.ref: variable ref_cluster is of type complex, but the value in the variable file is not a complex type
+
+Name: errors
+
+Found 1 error

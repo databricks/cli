@@ -6,10 +6,14 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
+	"github.com/databricks/cli/bundle/config/variable"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/convert"
 )
 
 type selectTarget struct {
@@ -28,7 +32,7 @@ func (m *selectTarget) Name() string {
 	return fmt.Sprintf("SelectTarget(%s)", m.name)
 }
 
-func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnostics {
+func (m *selectTarget) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnostics {
 	if b.Config.Targets == nil {
 		return diag.Errorf("no targets defined")
 	}
@@ -46,10 +50,8 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	diags := slices.Clone(b.TargetComputeIdWarnings[m.name])
 
 	// Merge specified target into root configuration structure.
-	err := b.Config.MergeTargetOverrides(m.name, func() (dyn.Value, error) {
-		v, diags := readVariablesFromFile(b, m.name)
-		return v, diags.Error()
-	})
+	mergeDiags, err := b.Config.MergeTargetOverrides(m.name, targetVariableValue(ctx, b, m.name))
+	diags = diags.Extend(mergeDiags)
 	if err != nil {
 		return diags.Extend(diag.FromErr(fmt.Errorf("failed to perform target override for target=%s: %w", m.name, err)))
 	}
@@ -73,4 +75,29 @@ func (m *selectTarget) Apply(_ context.Context, b *bundle.Bundle) diag.Diagnosti
 	b.Config.Environments = nil
 
 	return diags
+}
+
+// targetVariableValue returns the value SetVariables assigns to a variable of the
+// target, for target overrides of values set to a complex variable.
+func targetVariableValue(ctx context.Context, b *bundle.Bundle, target string) config.VariableValueFunc {
+	readFile := sync.OnceValues(func() (dyn.Value, error) {
+		v, diags := readVariablesFromFile(b, target)
+		return v, diags.Error()
+	})
+	return func(name string, definition dyn.Value) (dyn.Value, error) {
+		var v variable.Variable
+		if err := convert.ToTyped(&v, definition); err != nil {
+			return dyn.InvalidValue, err
+		}
+		file, err := readFile()
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		fileDefault, _ := dyn.Get(file, name)
+		definition, err = setVariable(ctx, definition, &v, name, fileDefault)
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		return definition.Get("value"), nil
+	}
 }
