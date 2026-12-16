@@ -5,24 +5,30 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/databricks/cli/libs/diag"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestLogConcurrentWrites(t *testing.T) {
-	// Goroutines such as the deploy's parallel resource workers log at once, through both the
-	// styled and the raw path, to a stderr that need not be safe for concurrent writes.
+	// Goroutines such as the deploy's parallel resource workers log and print diagnostics at
+	// once, through every plain path, to a stderr that need not be safe for concurrent writes.
 	ctx, stderr := NewTestContextWithStderr(t.Context())
 	const n = 50
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() {
-			if i%2 == 0 {
+			switch i % 3 {
+			case 0:
 				LogString(ctx, "line")
-			} else {
+			case 1:
 				LogRawString(ctx, "line")
+			default:
+				assert.NoError(t, RenderDiagnostics(ctx, diag.Diagnostics{{Severity: diag.Warning, Summary: "warn"}}))
 			}
 		})
 	}
 	wg.Wait()
-	assert.Equal(t, strings.Repeat("line\n", n), stderr.String())
+	out := stderr.String()
+	assert.Equal(t, n-n/3, strings.Count(out, "line\n"))
+	assert.Equal(t, n/3, strings.Count(out, "Warning: warn\n"))
 }

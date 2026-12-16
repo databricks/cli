@@ -104,7 +104,7 @@ type stderrWrapper struct {
 // the stderr capability flag, as the Bubble Tea programs drawing on stderr do.
 // Capabilities don't change over the cmdIO's life, so the wrapper is built on
 // first use and kept. Two concurrent first callers build equivalent wrappers
-// and one wins; this avoids a lock on every LogString call.
+// and one wins; this avoids a lock just to get the wrapper.
 func (c *cmdIO) stderrWriter() io.Writer {
 	if w := c.errWriter.Load(); w != nil {
 		return w.w
