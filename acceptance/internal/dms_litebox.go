@@ -145,7 +145,9 @@ func routeLitebox(server *testserver.Server, handler testserver.HandlerFunc) {
 		case "/api/2.0/workspace/get-status":
 			local := h
 			h = func(req testserver.Request) any {
-				if req.Workspace.FileExists(req.URL.Query().Get("path")) {
+				// Lakeview creates dashboards in testserver only, so Litebox doesn't know them.
+				statusPath := req.URL.Query().Get("path")
+				if req.Workspace.FileExists(statusPath) || req.Workspace.DashboardExists(statusPath) {
 					return local(req)
 				}
 				return handler(req)
