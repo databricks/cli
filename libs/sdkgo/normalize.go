@@ -1,6 +1,8 @@
 package sdkgo
 
 import (
+	"encoding/base64"
+
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
@@ -9,7 +11,8 @@ import (
 // normalizeMessage is convert.Normalize for a message of sdk-go, whose structs have no
 // JSON tags: it walks the message by schema in m and gives the same conversions and
 // diagnostics. Each scalar, and each value that isn't the object or array its type
-// needs, goes through convert.NormalizeAt itself.
+// needs, goes through convert.NormalizeAt itself. The text of a bytes field with a
+// Base64 decoder becomes the canonical base64 of its bytes (canonicalBase64).
 func normalizeMessage(m *Mapping, schema string, src dyn.Value) (dyn.Value, diag.Diagnostics) {
 	return normalizer{mapping: m}.object(schema, src, dyn.EmptyPath)
 }
@@ -82,7 +85,13 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 			diags = diags.Append(convert.UnknownFieldWarning(pair.Key, hasValueFrom, path))
 			continue
 		}
-		nv, fieldDiags := n.field(f, pair.Value, path.Append(dyn.Key(name)))
+		fieldPath := path.Append(dyn.Key(name))
+		nv, fieldDiags := n.field(f, pair.Value, fieldPath)
+		if f.Base64 != nil && nv.Kind() == dyn.KindString {
+			var base64Diags diag.Diagnostics
+			nv, base64Diags = canonicalBase64(f.Base64, nv, fieldPath)
+			fieldDiags = fieldDiags.Extend(base64Diags)
+		}
 		diags = diags.Extend(fieldDiags)
 		// Skip the field if it cannot be normalized.
 		if !nv.IsValid() {
@@ -91,6 +100,25 @@ func (n normalizer) object(schema string, src dyn.Value, path dyn.Path) (dyn.Val
 		out.SetLoc(name, pair.Key.Locations(), nv)
 	}
 	return dyn.NewValue(out, src.Locations()), diags
+}
+
+// canonicalBase64 returns the canonical base64 of the bytes that decode takes from v, the
+// text of a bytes field, which sdk-go's UnmarshalJSON decodes back to them. The classic
+// command sends the text as the user gives it, and decode takes the text that the
+// field's server takes, so the server decodes the same bytes from either request. It
+// fails on text that decode refuses. An empty field stays empty, which sdk-go leaves
+// out; the command refuses an empty required one (RequiredBytes in cligen).
+func canonicalBase64(
+	decode func(string) ([]byte, error), v dyn.Value, path dyn.Path,
+) (dyn.Value, diag.Diagnostics) {
+	b, err := decode(v.MustString())
+	if err != nil {
+		diags := diag.Errorf("invalid %s: %s", path, err)
+		diags[0].Locations = v.Locations()
+		diags[0].Paths = dyn.ToStructPaths(path)
+		return dyn.InvalidValue, diags
+	}
+	return dyn.NewValue(base64.StdEncoding.EncodeToString(b), v.Locations()), nil
 }
 
 // dict normalizes a map, where items and ref give the type of its values.
