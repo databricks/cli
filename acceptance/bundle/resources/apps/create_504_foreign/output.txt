@@ -20,6 +20,7 @@ API error_code: RESOURCE_ALREADY_EXISTS
 API message: An app with the same name already exists: app-504-foreign
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 === The same deploy, but its create request fails with a 504 that the backend did not apply: deploy still fails
 
@@ -33,6 +34,7 @@ API error_code: DEADLINE_EXCEEDED
 API message: Fault injected by test.
 
 Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py --get --summary //api/2.0/apps
 POST /api/2.0/apps no_compute=true
