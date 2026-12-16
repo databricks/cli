@@ -5,11 +5,13 @@ package aircmd
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -31,8 +33,25 @@ func sigtermOn(t *testing.T, next http.Handler, trigger func(*http.Request) bool
 	guard := make(chan os.Signal, 1)
 	signal.Notify(guard, syscall.SIGTERM)
 	t.Cleanup(func() { signal.Stop(guard) })
-	sigterm := sync.OnceFunc(func() { assert.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM)) })
+	var sent atomic.Bool
+	sigterm := sync.OnceFunc(func() {
+		sent.Store(true)
+		assert.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
+	})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The signal cancels the command's context, which closes the connection of a
+		// request in flight, this one included, and a body still on its way then
+		// fails next's read with unexpected EOF. Reading the body here first keeps
+		// next from seeing that; a read cut short after the signal is the command
+		// stopping, not a failure.
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			if !sent.Load() {
+				assert.NoError(t, err)
+			}
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
 		if trigger(r) {
 			sigterm()
 		}
