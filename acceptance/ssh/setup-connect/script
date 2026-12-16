@@ -37,8 +37,13 @@ ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'
 
 # OpenSSH hangs up on its ProxyCommand on the way out without waiting for it, so wait for the
 # proxy to exit before reading what it wrote.
-for _ in $(seq 100); do
+command -v pgrep >/dev/null || { echo "pgrep (procps) is needed to wait for the proxy" >&2; exit 1; }
+for i in $(seq 101); do
   pgrep -f -- "--releases-dir=$PWD/releases" >/dev/null || break
+  if [ "$i" = 101 ]; then
+    echo "the proxy still runs 10s after ssh exited" >&2
+    exit 1
+  fi
   sleep 0.1
 done
 title "A normal exit prints no termination message, though the proxy got the hangup"
