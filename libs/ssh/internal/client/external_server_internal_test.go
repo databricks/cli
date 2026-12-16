@@ -125,35 +125,36 @@ func TestWaitForExternalServerShowsTheCheckStatus(t *testing.T) {
 	_, err := waitForExternalServer(t.Context(), fetch, check, update, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
-	// The default text shows during the first check, and again once the check has no status.
-	assert.Equal(t, []string{"Waiting for the SSH server to start...", "Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."}, shown)
+	// Once the check has no status, the default text applies.
+	assert.Equal(t, []string{"Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."}, shown)
 }
 
 func TestWaitStatusUpdaterPrintsEachNewStatusWithoutATerminal(t *testing.T) {
-	// With no terminal the spinner shows nothing, so each new status is its own line.
+	// With no terminal the spinner shows nothing, so each new status a check returns is its own
+	// line. The initial text isn't printed: no check has read the run yet.
 	var out bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{}))
 	var spun []string
-	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) })
+	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) }, "Waiting for the SSH server to start...")
 
-	for _, s := range []string{"Waiting for the SSH server to start...", "Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."} {
+	for _, s := range []string{"Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."} {
 		update(s)
 	}
 
 	assert.Empty(t, spun)
-	assert.Equal(t, "Waiting for the SSH server to start...\nWaiting for compute...\nWaiting for the SSH server to start...\n", out.String())
+	assert.Equal(t, "Waiting for compute...\nWaiting for the SSH server to start...\n", out.String())
 }
 
 func TestWaitStatusUpdaterUpdatesTheSpinnerOnATerminal(t *testing.T) {
 	var out bytes.Buffer
 	ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(strings.NewReader(""), &out, &out, cmdio.TestOptions{PromptSupported: true}))
 	var spun []string
-	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) })
+	update := waitStatusUpdater(ctx, func(s string) { spun = append(spun, s) }, "Waiting for the SSH server to start...")
 
 	update("Waiting for compute...")
 	update("Waiting for compute...")
 
-	assert.Equal(t, []string{"Waiting for compute..."}, spun)
+	assert.Equal(t, []string{"Waiting for the SSH server to start...", "Waiting for compute..."}, spun)
 	assert.Empty(t, out.String())
 }
 
