@@ -1,1 +1,0 @@
-* With `DATABRICKS_CLI_GO_SDK=modular`, `cluster-policies` commands now decode empty 2xx responses as empty results, add the classic SDK's `failed to unmarshal response body: ` prefix to JSON decode errors, and include `from <method> <path>` on API errors without a message. ([#8702](https://github.com/databricks/cli/pull/8702))
