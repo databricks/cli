@@ -77,14 +77,14 @@ func TestWriteRecords(t *testing.T) {
 		// The SDK error wrapper has unexported fields, so wrap the validation cause here.
 		{
 			name:     "oversize record",
-			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationPayloadTooLarge, RecordIndex: -1}),
+			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationPayloadTooLarge, RecordIndex: 0}),
 			records:  [][]byte{[]byte("1")},
 			exitCode: 15,
 			want:     "no records written: record 1 is 3 bytes, over the Zerobus payload size limit of 10420224 bytes, including JSON array brackets. Fix the input and run again",
 		},
 		{
 			name:     "oversize input",
-			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationPayloadTooLarge, RecordIndex: -1}),
+			err:      fmt.Errorf("sdk: %w", &sdk.ValidationError{Kind: sdk.ValidationPayloadTooLarge, RecordIndex: 2}),
 			exitCode: 15,
 			want:     "no records written: the input is 7 bytes, over the Zerobus payload size limit of 10420224 bytes, including JSON array brackets. Split the input into smaller runs and run again; a single record over the limit cannot be sent",
 		},
