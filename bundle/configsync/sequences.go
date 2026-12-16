@@ -250,12 +250,6 @@ func (r *blockResolver) winningBlock(value dyn.Value) (sourceBlock, bool) {
 	return sourceBlock{}, false
 }
 
-// locates reports whether a block defines value, as winningBlock finds it.
-func (r *blockResolver) locates(value dyn.Value) bool {
-	_, ok := r.winningBlock(value)
-	return ok
-}
-
 // overrideSupplies reports whether the selected target's override, in any file, defines
 // the field change addresses, merge keys included. That definition wins the target merge,
 // so writing the field at the top level would leave its value unchanged.
@@ -471,16 +465,17 @@ func routeChange(blocks *blockResolver, resolved resolvedChange, isRename bool) 
 		if blocks != nil && resolved.operation == OperationRemove {
 			return blocks.removeDestinations(resolved)
 		}
-		if blocks != nil && !blocks.locates(resolved.leaf) {
-			// A field no file defines, new or set by a preset, goes where its resource is
-			// defined, so one defined only in the target's override does not get a
-			// top-level copy that every target deploys.
-			if block, ok := blocks.newFieldBlock(resolved); ok {
-				return []routeDestination{{block: &block, path: resolved.path}}, nil
-			}
-		}
 		if blocks != nil {
-			if block, ok := blocks.winningBlock(resolved.leaf); ok {
+			block, ok := blocks.winningBlock(resolved.leaf)
+			if !ok {
+				// A field no file defines, new or set by a preset, goes where its resource
+				// is defined, so one defined only in the target's override does not get a
+				// top-level copy that every target deploys.
+				if block, ok := blocks.newFieldBlock(resolved); ok {
+					return []routeDestination{{block: &block, path: resolved.path}}, nil
+				}
+			}
+			if ok {
 				// An alias carries its anchor's location, which can be in the top-level
 				// block while the target's override writes the key, and so wins.
 				override := sourceBlock{override: true, file: block.file}
@@ -588,7 +583,7 @@ func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool)
 
 // preferredOver breaks a tie between two override files that hold the same part of a
 // new field's path: the one that writes it itself, not through an anchor or a merge key,
-// then a YAML file over a JSON one, then the first in file order.
+// then a YAML file over a JSON one, then the first by file path.
 func (r *blockResolver) preferredOver(block, other sourceBlock, path *structpath.PatternNode) bool {
 	if writes, otherWrites := r.writesItself(block, path), r.writesItself(other, path); writes != otherWrites {
 		return writes
