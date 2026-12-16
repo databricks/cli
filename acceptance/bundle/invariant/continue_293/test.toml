@@ -2,6 +2,9 @@
 # Reading state from the service finds nothing; adopting pre-DMS resources is a separate story.
 EnvMatrix.DMS = [""]
 
+# Released CLI v0.293.0: the DMS Litebox runner can't download it and puts a failing stand-in there (new cause, no tracking task yet).
+Litebox = false
+
 # $resources references to permissions and grants are not supported on v0.293.0
 EnvMatrixExclude.no_permission_ref = ["INPUT_CONFIG=job_permission_ref.yml.tmpl"]
 EnvMatrixExclude.no_cross_resource_ref = ["INPUT_CONFIG=job_cross_resource_ref.yml.tmpl"]
