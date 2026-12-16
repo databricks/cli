@@ -21,3 +21,7 @@ EnvMatrixExclude.secret_todo = ["INPUT_CONFIG=secret.yml.tmpl"]
 EnvMatrixExclude.vector_search_index_todo = ["INPUT_CONFIG=vector_search_index.yml.tmpl"]
 # Genie agents: PrepareState clears the server-set name, etag and timestamps that DoRead keeps.
 EnvMatrixExclude.genie_agent_todo = ["INPUT_CONFIG=genie_agent.yml.tmpl"]
+# Postgres catalogs and synced tables: a workspace returns them without their spec (the fake
+# server echoes it), so there is nothing to generate until the API returns it.
+EnvMatrixExclude.postgres_catalog_todo = ["INPUT_CONFIG=postgres_catalog.yml.tmpl"]
+EnvMatrixExclude.postgres_synced_table_todo = ["INPUT_CONFIG=postgres_synced_table.yml.tmpl"]

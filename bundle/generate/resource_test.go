@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/resources"
+	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/database"
@@ -122,6 +123,36 @@ func TestConvertResourceToValueDropsWorkspaceSetFields(t *testing.T) {
 			keys: []string{"name"},
 		},
 		{
+			name:        "policy family definition",
+			resourceKey: "cluster_policies",
+			resource: &resources.ClusterPolicy{
+				Name: "p", PolicyFamilyId: "personal-vm",
+				Definition: `{"spark_version":{"type":"fixed","value":"auto:latest"}}`,
+			},
+			keys: []string{"name", "policy_family_id"},
+		},
+		{
+			name:        "policy definition",
+			resourceKey: "cluster_policies",
+			resource: &resources.ClusterPolicy{
+				Name:       "p",
+				Definition: `{"spark_version":{"type":"fixed","value":"auto:latest"}}`,
+			},
+			keys: []string{"definition", "name"},
+		},
+		{
+			name:        "quality monitor failure message",
+			resourceKey: "quality_monitors",
+			resource: &resources.QualityMonitor{
+				TableName: "main.s.t",
+				CreateMonitor: catalog.CreateMonitor{
+					TableName: "main.s.t", AssetsDir: "/Workspace/m", OutputSchemaName: "main.s",
+					LatestMonitorFailureMsg: "refresh failed",
+				},
+			},
+			keys: []string{"assets_dir", "output_schema_name", "table_name"},
+		},
+		{
 			name:        "experiment artifact location",
 			resourceKey: "experiments",
 			resource: &resources.MlflowExperiment{
@@ -167,6 +198,73 @@ func TestConvertResourceToValueDropsWorkspaceSetFields(t *testing.T) {
 	v, err = ConvertResourceToValue("experiments", experiment)
 	require.NoError(t, err)
 	assert.False(t, v.Get("tags").IsValid())
+}
+
+func TestConvertResourceToValueDropsBackendDefaultProperties(t *testing.T) {
+	managed := map[string]string{
+		"unity.catalog.managed.delta.defaults.enableDeletionVectors": "true",
+		"delta.parquet.format.version.afe.internal":                  "2",
+	}
+
+	c := &resources.Catalog{Name: "main", Properties: map[string]string{
+		"unity.catalog.managed.delta.defaults.enableDeletionVectors": "true",
+		"team": "data",
+	}}
+	v, err := ConvertResourceToValue("catalogs", c)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"team": "data"}, v.Get("properties").AsAny())
+	assert.Len(t, c.Properties, 2)
+
+	s := &resources.Schema{CatalogName: "main", Name: "s", Properties: map[string]string{
+		"unity.catalog.managed.delta.defaults.enableDeletionVectors": "true",
+		"owner": "root",
+	}}
+	v, err = ConvertResourceToValue("schemas", s)
+	require.NoError(t, err)
+	assert.False(t, v.Get("properties").IsValid())
+
+	// Only the backend's owner goes; a user's stays, as do keys no rule names.
+	s.Properties = map[string]string{"owner": "someone"}
+	v, err = ConvertResourceToValue("schemas", s)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"owner": "someone"}, v.Get("properties").AsAny())
+
+	s.Properties = managed
+	v, err = ConvertResourceToValue("schemas", s)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"delta.parquet.format.version.afe.internal": "2"}, v.Get("properties").AsAny())
+}
+
+func TestMissingInputOnlyFields(t *testing.T) {
+	// The workspace returns a materialization set's features without their offline
+	// store, and an online store with only its name.
+	m := &resources.MaterializationSet{}
+	m.MaterializedFeatures = []ml.MaterializedFeature{
+		{FeatureName: "f1"},
+		{FeatureName: "f2", OnlineStoreConfig: &ml.OnlineStoreConfig{OnlineStoreName: "store"}},
+	}
+	v, err := ConvertResourceToValue("materialization_sets", m)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"materialized_features[*].offline_store_config",
+		"materialized_features[*].online_store_config.catalog_name",
+		"materialized_features[*].online_store_config.schema_name",
+		"materialized_features[*].online_store_config.table_name_prefix",
+	}, MissingInputOnlyFields("materialization_sets", v))
+
+	// Only fields under an object the resource has are named: a key read back without
+	// its plaintext value, not the other providers' keys.
+	direct := func(direct map[string]dyn.Value) dyn.Value {
+		return dyn.V(map[string]dyn.Value{"config": dyn.V(map[string]dyn.Value{
+			"custom": dyn.V(map[string]dyn.Value{"direct": dyn.V(direct)}),
+		})})
+	}
+	v = direct(map[string]dyn.Value{"base_url": dyn.V("https://example.com"), "api_key": dyn.V(map[string]dyn.Value{})})
+	assert.Equal(t, []string{"config.custom.direct.api_key.plaintext"}, MissingInputOnlyFields("model_provider_services", v))
+
+	v = direct(map[string]dyn.Value{"base_url": dyn.V("https://example.com")})
+	assert.Empty(t, MissingInputOnlyFields("model_provider_services", v))
+	assert.Empty(t, MissingInputOnlyFields("catalogs", v))
 }
 
 func TestConvertResourceToValueRejectsMissingRequiredFields(t *testing.T) {

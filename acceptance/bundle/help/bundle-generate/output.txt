@@ -51,14 +51,12 @@ Available Commands:
   model-serving-endpoint     Generate bundle configuration for a model serving endpoint
   pipeline                   Generate bundle configuration for a pipeline
   postgres-branch            Generate bundle configuration for a postgres branch
-  postgres-catalog           Generate bundle configuration for a postgres catalog
   postgres-data-api          Generate bundle configuration for a postgres data api
   postgres-database          Generate bundle configuration for a postgres database
   postgres-endpoint          Generate bundle configuration for a postgres endpoint
   postgres-project           Generate bundle configuration for a postgres project
   postgres-role              Generate bundle configuration for a postgres role
   postgres-snapshot-schedule Generate bundle configuration for a postgres snapshot schedule
-  postgres-synced-table      Generate bundle configuration for a postgres synced table
   quality-monitor            Generate bundle configuration for a quality monitor
   registered-model           Generate bundle configuration for a registered model
   schema                     Generate bundle configuration for a schema

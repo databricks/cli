@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/cmd/bundle/deployment"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/logdiag"
@@ -38,15 +39,18 @@ var generatorIDFlags = map[string]string{
 }
 
 // notGenerated lists the resource keys without a generate command: job runs are
-// triggered rather than imported, and snapshots are internal. The others have
-// engine state that does not map onto their configuration yet, so readResource
-// would reject every one; a secret's read would also fetch its value. Every other
-// type in dresources.SupportedResources without a registered generator gets the
-// generic command, which does not download files or watch like the registered
-// ones do.
+// triggered rather than imported, and snapshots are internal. Postgres catalogs and
+// synced tables are read back without their spec, so there is no configuration to
+// write. The others have engine state that does not map onto their configuration
+// yet, so readResource would reject every one; a secret's read would also fetch its
+// value. Every other type in dresources.SupportedResources without a registered
+// generator gets the generic command, which does not download files or watch like
+// the registered ones do.
 var notGenerated = map[string]bool{
 	"job_runs":                     true,
 	"internal_immutable_snapshots": true,
+	"postgres_catalogs":            true,
+	"postgres_synced_tables":       true,
 	"genie_agents":                 true,
 	"secret_scopes":                true,
 	"secrets":                      true,
@@ -171,6 +175,15 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 	}
 
 	cmdio.LogString(ctx, desc.SingularTitle+" configuration successfully saved to "+filepath.ToSlash(filename))
+	if missing := generate.MissingInputOnlyFields(group, v); len(missing) > 0 {
+		logdiag.LogDiag(ctx, diag.Diagnostic{
+			Severity: diag.Warning,
+			Summary:  "Generated configuration leaves out fields the workspace does not return",
+			Detail: fmt.Sprintf("The workspace accepts these fields but never returns them, so %s does not set them:\n  %s\n"+
+				"Add the ones the %s uses before deploying it to another target.",
+				filepath.ToSlash(filename), strings.Join(missing, "\n  "), strings.ToLower(desc.SingularTitle)),
+		})
+	}
 	warnIfNotIncluded(ctx, b, filename)
 	return key, nil
 }

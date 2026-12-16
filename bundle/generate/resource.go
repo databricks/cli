@@ -2,6 +2,7 @@ package generate
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -32,8 +33,17 @@ import (
 // A resource missing a field its schema requires is rejected: the workspace did not
 // return it, and the file would not deploy.
 func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error) {
-	if e, ok := resource.(*resources.MlflowExperiment); ok {
-		resource = withoutSystemTags(e)
+	switch r := resource.(type) {
+	case *resources.MlflowExperiment:
+		resource = withoutSystemTags(r)
+	case *resources.Catalog:
+		c := *r
+		c.Properties = withoutBackendDefaultProperties(resourceKey, r.Properties)
+		resource = &c
+	case *resources.Schema:
+		s := *r
+		s.Properties = withoutBackendDefaultProperties(resourceKey, r.Properties)
+		resource = &s
 	}
 	skip := append([]string{"lifecycle"}, assignedFields(resource)...)
 	v, err := yamlsaver.ConvertToMapValue(resource, yamlsaver.NewOrder(nil), skip, make(map[string]dyn.Value))
@@ -46,7 +56,7 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 		return dyn.InvalidValue, err
 	}
 	v, err = dyn.Walk(v, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
-		if len(p) > 0 && slices.ContainsFunc(computed, structPath(p).HasPatternPrefix) {
+		if len(p) > 0 && slices.ContainsFunc(computed, dyn.ToStructPath(p).HasPatternPrefix) {
 			return dyn.InvalidValue, dyn.ErrDrop
 		}
 		return v, nil
@@ -122,8 +132,73 @@ func assignedFields(resource any) []string {
 		if strings.HasPrefix(r.ArtifactLocation, "dbfs:/databricks/mlflow-tracking/") {
 			return []string{"artifact_location"}
 		}
+	case *resources.ClusterPolicy:
+		// A policy family's policy reads back the definition computed from the family, and
+		// create rejects a definition next to policy_family_id.
+		if r.PolicyFamilyId != "" {
+			return []string{"definition"}
+		}
+	case *resources.QualityMonitor:
+		// The message of the monitor's last failed refresh.
+		return []string{"latest_monitor_failure_msg"}
 	}
 	return nil
+}
+
+// withoutBackendDefaultProperties returns properties without the entries the deployment
+// engine treats as backend defaults, such as the UC managed defaults added to every
+// catalog and schema: declaring them would make deploy revert the backend's later changes.
+func withoutBackendDefaultProperties(resourceKey string, properties map[string]string) map[string]string {
+	rc := dresources.GetResourceConfig(resourceKey)
+	out := maps.Clone(properties)
+	maps.DeleteFunc(out, func(k, v string) bool {
+		return rc.IsBackendDefault(structpath.NewBracketString(structpath.NewDotString(nil, "properties"), k), v)
+	})
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// MissingInputOnlyFields returns the fields of v, a generated resourceKey resource, that
+// the deployment engine marks input-only and v leaves out although the object holding
+// them is there: the workspace accepts them but never returns them, so v cannot carry
+// the values the resource was created with.
+func MissingInputOnlyFields(resourceKey string, v dyn.Value) []string {
+	var missing []string
+	for _, rc := range []*dresources.ResourceLifecycleConfig{
+		dresources.GetResourceConfig(resourceKey),
+		dresources.GetGeneratedResourceConfig(resourceKey),
+	} {
+		for _, rule := range rc.IgnoreRemoteChanges {
+			if !strings.HasPrefix(rule.Reason, "input_only") && rule.Reason != "spec:input_only" {
+				continue
+			}
+			key, ok := rule.Field.StringKey()
+			if !ok || slices.Contains(missing, rule.Field.String()) {
+				continue
+			}
+			parent := rule.Field.Parent()
+			found := false
+			_, _ = dyn.Walk(v, func(p dyn.Path, pv dyn.Value) (dyn.Value, error) {
+				path := dyn.ToStructPath(p)
+				if found || path.Len() != parent.Len() || !path.HasPatternPrefix(parent) {
+					return pv, nil
+				}
+				if m, ok := pv.AsMap(); ok {
+					if _, ok := m.GetPairByString(key); !ok {
+						found = true
+					}
+				}
+				return pv, nil
+			})
+			if found {
+				missing = append(missing, rule.Field.String())
+			}
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }
 
 // experimentSystemTags are the tags MLflow puts on every experiment itself.
@@ -140,17 +215,4 @@ func withoutSystemTags(e *resources.MlflowExperiment) *resources.MlflowExperimen
 		c.Tags = nil
 	}
 	return &c
-}
-
-// structPath converts p, a path in a dyn value, to the form the lifecycle rules match.
-func structPath(p dyn.Path) *structpath.PathNode {
-	var node *structpath.PathNode
-	for _, c := range p {
-		if key := c.Key(); key != "" {
-			node = structpath.NewStringKey(node, key)
-		} else {
-			node = structpath.NewIndex(node, c.Index())
-		}
-	}
-	return node
 }
