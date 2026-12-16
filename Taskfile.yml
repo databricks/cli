@@ -473,7 +473,6 @@ tasks:
       - bundle/internal/schema/annotations*.yml
       # internal/cligen TestModularCommandsHaveSDKGoCases reads these.
       - .codegen/sdk-go-coverage.txt
-      - acceptance/test.toml
       - acceptance/script.prepare
       - acceptance/sdkgo/**
     generates:

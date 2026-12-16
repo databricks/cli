@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -40,22 +39,19 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 			"gadgets list: modular\r\n" +
 			"widgets create: modular\r\n" +
 			"widgets delete: modular\r\n" +
-			"widgets edit: modular\r\n" +
 			"widgets get-permissions: classic-only: no sdk-go method\r\n" +
 			"widgets get: modular\r\n" +
 			"widgets list: modular\r\n" +
 			"widgets reset: modular\r\n" +
 			"widgets set: modular\r\n" +
+			"widgets start: modular\r\n" +
 			"widgets update: modular\r\n",
-		"acceptance/sdkgo/widgets/test.toml":     both,
-		"acceptance/sdkgo/widgets/create/script": `trace "$CLI" widgets create --name a` + "\n",
-		// The nearest test.toml that sets the matrix wins, as the acceptance runner merges it.
-		"acceptance/sdkgo/widgets/delete/script":    "trace $CLI widgets delete 1\n",
-		"acceptance/sdkgo/widgets/delete/test.toml": `EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]`,
-		"acceptance/sdkgo/widgets/edit/script":      "trace $CLI widgets edit 1\n",
-		"acceptance/sdkgo/widgets/edit/test.toml": `EnvMatrixExclude.legacy_only = ` +
-			`["DATABRICKS_CLI_GO_SDK=modular"]`,
+		"acceptance/sdkgo/widgets/create/out.test.toml": both,
+		"acceptance/sdkgo/widgets/create/script":        `trace "$CLI" widgets create --name a` + "\n",
+		"acceptance/sdkgo/widgets/delete/out.test.toml": `EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy"]`,
+		"acceptance/sdkgo/widgets/delete/script":        "trace $CLI widgets delete 1\n",
 		// None of these lines runs get on the SDK of the matrix.
+		"acceptance/sdkgo/widgets/get/out.test.toml": both,
 		"acceptance/sdkgo/widgets/get/script": "# trace $CLI widgets get 1\n" +
 			"trace $CLI widgets get --help\n" +
 			"trace $CLI widgets get --help=true\n" +
@@ -64,26 +60,29 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 			"trace $CLI widgets get-permissions 1\n",
 		// A case of another command that also runs list is not list's case, and the runner
 		// takes no folder named script for a case.
-		"acceptance/sdkgo/widgets/errors/script":     "trace $CLI widgets list\n",
-		"acceptance/sdkgo/widgets/list/script/notes": "trace $CLI widgets list\n",
+		"acceptance/sdkgo/widgets/errors/out.test.toml": both,
+		"acceptance/sdkgo/widgets/errors/script":        "trace $CLI widgets list\n",
+		"acceptance/sdkgo/widgets/list/script/notes":    "trace $CLI widgets list\n",
 		// A script.prepare that sets the SDK for the script runs set on one SDK only, even
 		// when it doesn't end with a newline.
 		"acceptance/sdkgo/widgets/set/script.prepare": "DATABRICKS_CLI_GO_SDK=legacy",
+		"acceptance/sdkgo/widgets/set/out.test.toml":  both,
 		"acceptance/sdkgo/widgets/set/script":         "trace $CLI widgets set 1\n",
-		// An assignment before a separator holds for the rest of the script.
+		// An assignment before a separator holds for the rest of the script, and so does an
+		// unset.
+		"acceptance/sdkgo/widgets/reset/out.test.toml": both,
 		"acceptance/sdkgo/widgets/reset/script": "DATABRICKS_CLI_GO_SDK=legacy; trace $CLI widgets create\n" +
 			"trace $CLI widgets reset 1\n",
-		// A case in a folder below the command's counts. An SDK set for one setup command
-		// only keeps it, and so do an exclusion that leaves a variant on each SDK and a
-		// matrix key that a test.toml clears.
+		"acceptance/sdkgo/widgets/start/out.test.toml": both,
+		"acceptance/sdkgo/widgets/start/script":        "unset DATABRICKS_CLI_GO_SDK\ntrace $CLI widgets start 1\n",
+		// A case in a folder below the command's counts, and an SDK set for one setup command
+		// only keeps it.
+		"acceptance/sdkgo/widgets/update/no-wait/out.test.toml": both,
 		"acceptance/sdkgo/widgets/update/no-wait/script": "DATABRICKS_CLI_GO_SDK=legacy $CLI widgets create\n" +
 			"trace $CLI widgets update 1 --no-wait\n",
-		"acceptance/sdkgo/widgets/update/no-wait/test.toml": `EnvMatrix.MODE = ["a", "b"]` + "\n" +
-			"EnvMatrix.CLEARED = []\n" +
-			`EnvMatrixExclude.modular_a = ["DATABRICKS_CLI_GO_SDK=modular", "MODE=a"]`,
 		// The cases of an account group sit under acceptance/sdkgo/account.
-		"acceptance/sdkgo/account/widgets/test.toml":     both,
-		"acceptance/sdkgo/account/widgets/create/script": "trace $CLI account widgets create\n",
+		"acceptance/sdkgo/account/widgets/create/out.test.toml": both,
+		"acceptance/sdkgo/account/widgets/create/script":        "trace $CLI account widgets create\n",
 	}
 	for name, content := range files {
 		testutil.WriteFile(t, filepath.Join(root, name), content)
@@ -92,11 +91,11 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 	groups := map[string]bool{"widgets": true, "account widgets": true}
 	assert.Equal(t, []string{
 		"widgets delete",
-		"widgets edit",
 		"widgets get",
 		"widgets list",
 		"widgets reset",
 		"widgets set",
+		"widgets start",
 	}, commandsWithoutSDKGoCase(t, root, groups))
 }
 
@@ -139,15 +138,14 @@ func hasSDKGoCase(t *testing.T, root, command string) bool {
 		if err != nil || found || d.IsDir() || d.Name() != "script" {
 			return err
 		}
-		chain := caseChain(acceptance, filepath.Dir(path))
-		sdks := sdkVariants(t, chain)
+		sdks := caseSDKs(t, filepath.Dir(path))
 		if !slices.Contains(sdks, "legacy") || !slices.Contains(sdks, "modular") {
 			return nil
 		}
 		script := readScript(t, path)
 		// The runner runs the script.prepare files of the case's folders before its script.
 		var prepares strings.Builder
-		for _, d := range chain {
+		for _, d := range caseChain(acceptance, filepath.Dir(path)) {
 			// A file can end without a newline, which would join its last line to the next.
 			prepares.WriteString(readScript(t, filepath.Join(d, "script.prepare")) + "\n")
 		}
@@ -156,6 +154,18 @@ func hasSDKGoCase(t *testing.T, root, command string) bool {
 	})
 	require.NoError(t, err)
 	return found
+}
+
+// caseSDKs returns EnvMatrix.DATABRICKS_CLI_GO_SDK of the case in dir from its
+// out.test.toml, which the acceptance runner writes from the case's test.toml files and
+// their single-condition exclusions, and which CI fails on when it is out of date.
+func caseSDKs(t *testing.T, dir string) []string {
+	var config struct {
+		EnvMatrix map[string][]string
+	}
+	_, err := toml.DecodeFile(filepath.Join(dir, "out.test.toml"), &config)
+	require.NoError(t, err)
+	return config.EnvMatrix["DATABRICKS_CLI_GO_SDK"]
 }
 
 // readScript returns the script at path with each line that ends in a backslash joined to
@@ -203,7 +213,7 @@ func runsCommand(script, command string) bool {
 }
 
 // caseChain returns acceptance and each folder below it down to dir, the folders whose
-// test.toml and script.prepare files apply to the case in dir.
+// script.prepare files the runner runs before the script of the case in dir.
 func caseChain(acceptance, dir string) []string {
 	var dirs []string
 	for d := dir; ; d = filepath.Dir(d) {
@@ -214,70 +224,4 @@ func caseChain(acceptance, dir string) []string {
 	}
 	slices.Reverse(dirs)
 	return dirs
-}
-
-// sdkVariants returns the values of DATABRICKS_CLI_GO_SDK that a case runs with, as the
-// acceptance runner expands its matrix: each key of EnvMatrix and EnvMatrixExclude comes
-// from the test.toml of chain, the case's caseChain, nearest to the case that sets it, and
-// a variant that holds every pair of an exclusion is dropped. It repeats LoadConfig and
-// ExpandEnvMatrix of acceptance/internal for these two keys, since Go lets only packages
-// under acceptance import that package.
-func sdkVariants(t *testing.T, chain []string) []string {
-	matrix := map[string][]string{}
-	exclude := map[string][]string{}
-	for _, d := range chain {
-		var config struct {
-			EnvMatrix        map[string][]string
-			EnvMatrixExclude map[string][]string
-		}
-		_, err := toml.DecodeFile(filepath.Join(d, "test.toml"), &config)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		require.NoError(t, err)
-		maps.Copy(matrix, config.EnvMatrix)
-		maps.Copy(exclude, config.EnvMatrixExclude)
-	}
-
-	variants := [][]string{nil}
-	for _, key := range slices.Sorted(maps.Keys(matrix)) {
-		// The runner drops a key whose list is empty, such as one that a test.toml clears.
-		if len(matrix[key]) == 0 {
-			continue
-		}
-		var next [][]string
-		for _, v := range variants {
-			for _, value := range matrix[key] {
-				next = append(next, append(slices.Clone(v), key+"="+value))
-			}
-		}
-		variants = next
-	}
-
-	var sdks []string
-	for _, v := range variants {
-		if isExcluded(v, exclude) {
-			continue
-		}
-		for _, pair := range v {
-			if sdk, ok := strings.CutPrefix(pair, "DATABRICKS_CLI_GO_SDK="); ok {
-				sdks = append(sdks, sdk)
-			}
-		}
-	}
-	return sdks
-}
-
-// isExcluded reports whether variant holds every pair of one of the exclusions.
-func isExcluded(variant []string, exclude map[string][]string) bool {
-	for _, pairs := range exclude {
-		matches := true
-		for _, pair := range pairs {
-			matches = matches && slices.Contains(variant, pair)
-		}
-		if matches {
-			return true
-		}
-	}
-	return false
 }
