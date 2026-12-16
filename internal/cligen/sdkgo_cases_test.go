@@ -33,8 +33,10 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 	root := t.TempDir()
 	both := `EnvMatrix.DATABRICKS_CLI_GO_SDK = ["legacy", "modular"]`
 	files := map[string]string{
-		// A checkout on Windows can end the lines with CRLF.
-		coverageFile: "account widgets create: modular\r\n" +
+		// A checkout on Windows can end the lines with CRLF, and a command of no group, such
+		// as version, is in no group of modularGroups.
+		coverageFile: "version: modular\r\n" +
+			"account widgets create: modular\r\n" +
 			"gadgets list: modular\r\n" +
 			"widgets create: modular\r\n" +
 			"widgets delete: modular\r\n" +
@@ -60,8 +62,10 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 			"trace $CLI widgets get 1 \\\n  --help\n" +
 			"trace DATABRICKS_CLI_GO_SDK=legacy $CLI widgets get 1\n" +
 			"trace $CLI widgets get-permissions 1\n",
-		// A case of another command that also runs list is not list's case.
-		"acceptance/sdkgo/widgets/errors/script": "trace $CLI widgets list\n",
+		// A case of another command that also runs list is not list's case, and the runner
+		// takes no folder named script for a case.
+		"acceptance/sdkgo/widgets/errors/script":     "trace $CLI widgets list\n",
+		"acceptance/sdkgo/widgets/list/script/notes": "trace $CLI widgets list\n",
 		// A script.prepare that sets the SDK for the script runs set on one SDK only, even
 		// when it doesn't end with a newline.
 		"acceptance/sdkgo/widgets/set/script.prepare": "DATABRICKS_CLI_GO_SDK=legacy",
@@ -69,11 +73,13 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 		// An assignment before a separator holds for the rest of the script.
 		"acceptance/sdkgo/widgets/reset/script": "DATABRICKS_CLI_GO_SDK=legacy; trace $CLI widgets create\n" +
 			"trace $CLI widgets reset 1\n",
-		// A case in a folder below the command's counts, an SDK set for one setup command
-		// only keeps it, and so does an exclusion that leaves a variant on each SDK.
+		// A case in a folder below the command's counts. An SDK set for one setup command
+		// only keeps it, and so do an exclusion that leaves a variant on each SDK and a
+		// matrix key that a test.toml clears.
 		"acceptance/sdkgo/widgets/update/no-wait/script": "DATABRICKS_CLI_GO_SDK=legacy $CLI widgets create\n" +
 			"trace $CLI widgets update 1 --no-wait\n",
 		"acceptance/sdkgo/widgets/update/no-wait/test.toml": `EnvMatrix.MODE = ["a", "b"]` + "\n" +
+			"EnvMatrix.CLEARED = []\n" +
 			`EnvMatrixExclude.modular_a = ["DATABRICKS_CLI_GO_SDK=modular", "MODE=a"]`,
 		// The cases of an account group sit under acceptance/sdkgo/account.
 		"acceptance/sdkgo/account/widgets/test.toml":     both,
@@ -130,7 +136,7 @@ func hasSDKGoCase(t *testing.T, root, command string) bool {
 	}
 	found := false
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || found || d.Name() != "script" {
+		if err != nil || found || d.IsDir() || d.Name() != "script" {
 			return err
 		}
 		chain := caseChain(acceptance, filepath.Dir(path))
@@ -213,7 +219,9 @@ func caseChain(acceptance, dir string) []string {
 // sdkVariants returns the values of DATABRICKS_CLI_GO_SDK that a case runs with, as the
 // acceptance runner expands its matrix: each key of EnvMatrix and EnvMatrixExclude comes
 // from the test.toml of chain, the case's caseChain, nearest to the case that sets it, and
-// a variant that holds every pair of an exclusion is dropped.
+// a variant that holds every pair of an exclusion is dropped. It repeats LoadConfig and
+// ExpandEnvMatrix of acceptance/internal for these two keys, since Go lets only packages
+// under acceptance import that package.
 func sdkVariants(t *testing.T, chain []string) []string {
 	matrix := map[string][]string{}
 	exclude := map[string][]string{}
