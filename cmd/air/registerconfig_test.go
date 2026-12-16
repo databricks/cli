@@ -215,11 +215,14 @@ func TestValidateModelSourceRefusesWhitespaceAtTheEnds(t *testing.T) {
 		"/Volumes/main/models/weights/qwen3_8b\n",
 		"\t/Volumes/main/models/weights/qwen3_8b",
 		"models:/m-0123456789abcdef0123456789abcdef ",
-		"/Volumes/main/models/weights/qwen3_8b /",
-		"/Volumes/main/models/weights/ qwen3_8b",
 	} {
 		assert.ErrorContains(t, validateModelSource("--model-source", v), "--model-source can't start or end with whitespace", v)
 	}
+	// A space at either end of the last folder name is reported as that folder's name.
+	assert.EqualError(t, validateModelSource("--model-source", "/Volumes/main/models/weights/qwen3_8b /"),
+		`the folder name "qwen3_8b " in --model-source can't start or end with whitespace, such as a space or newline: remove it`)
+	assert.EqualError(t, validateModelSource("--model-source", "/Volumes/main/models/weights/ qwen3_8b"),
+		`the folder name " qwen3_8b" in --model-source can't start or end with whitespace, such as a space or newline: remove it`)
 	assert.NoError(t, validateModelSource("--model-source", "/Volumes/main/models/weights/qwen3_8b /base"))
 }
 

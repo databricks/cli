@@ -161,13 +161,12 @@ func validateModelSource(field, v string) error {
 	// path. A space at either end of that name is part of the name, so it is refused too.
 	trimmed := strings.TrimSuffix(v, "/")
 	if name := trimmed[strings.LastIndex(trimmed, "/")+1:]; strings.TrimSpace(name) != name {
-		return errWhitespaceAtEnd(field, v)
+		return fmt.Errorf("the folder name %q in %s can't start or end with whitespace, such as a space or newline: remove it", name, field)
 	}
 	return nil
 }
 
-// errWhitespaceAtEnd is the error for a model source with whitespace at an end of it or
-// of its last folder name.
+// errWhitespaceAtEnd is the error for a model source with whitespace at either end.
 func errWhitespaceAtEnd(field, v string) error {
 	return fmt.Errorf("%s can't start or end with whitespace, such as a space or newline: remove it, got %q", field, v)
 }

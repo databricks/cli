@@ -397,12 +397,12 @@ func TestRegisterDryRunRefusesAModelSourceWithWhitespaceAtAnEnd(t *testing.T) {
 		{
 			name:    "flag with a slash after a trailing space",
 			flags:   []string{"model-source", "/Volumes/main/models/weights/qwen3_8b /"},
-			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/qwen3_8b /"`,
+			wantErr: `the folder name "qwen3_8b " in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
 		},
 		{
 			name:    "flag with a leading space in the last folder",
 			flags:   []string{"model-source", "/Volumes/main/models/weights/ qwen3_8b"},
-			wantErr: `--model-source can't start or end with whitespace, such as a space or newline: remove it, got "/Volumes/main/models/weights/ qwen3_8b"`,
+			wantErr: `the folder name " qwen3_8b" in --model-source can't start or end with whitespace, such as a space or newline: remove it`,
 		},
 	}
 	for _, tt := range tests {
