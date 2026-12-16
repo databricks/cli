@@ -30,6 +30,23 @@ func TestMaskNotificationDestinationLeavesOutInputOnlyFields(t *testing.T) {
 	assert.Equal(t, "secret", serviceNow.OauthClientSecret, "the stored config keeps its secrets")
 }
 
+func TestNotificationDestinationUpdateOfOnlyTheIdFails(t *testing.T) {
+	workspace := NewFakeWorkspace("http://test", "dbapi123")
+	created := workspace.NotificationDestinationCreate(Request{
+		Body: []byte(`{"display_name": "On-call", "config": {"email": {"addresses": ["oncall@example.test"]}}}`),
+	})
+	require.Equal(t, 0, created.StatusCode)
+	id := created.Body.(settings.NotificationDestination).Id
+
+	response := workspace.NotificationDestinationUpdate(Request{
+		Body: []byte(`{"id": "` + id + `"}`),
+		Vars: map[string]string{"id": id},
+	})
+
+	require.Equal(t, 400, response.StatusCode)
+	assert.Equal(t, "An update must set display_name or config.", response.Body.(map[string]string)["message"])
+}
+
 func TestMaskNotificationDestinationOfDecodedRequest(t *testing.T) {
 	var config settings.Config
 	require.NoError(t, json.Unmarshal([]byte(`{"slack": {"url": "https://hooks.slack.test/x", "channel_id_set": true}}`), &config))

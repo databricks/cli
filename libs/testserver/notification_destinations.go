@@ -203,9 +203,9 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	// The modular Go SDK also sends id in the body. This assumes, pending KD-20 of
 	// libs/sdkgo/KNOWN_DIFFERENCES.md, that the server ignores it, as no workspace run
 	// has checked.
-	_, setsDisplayName := fields["display_name"]
 	_, setsConfig := fields["config"]
-	if !setsDisplayName && !setsConfig {
+	_, setsDisplayName := fields["display_name"]
+	if !setsConfig && !setsDisplayName {
 		return Response{
 			StatusCode: http.StatusBadRequest,
 			Body: map[string]string{
@@ -221,7 +221,7 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 	if !ok {
 		return notificationDestinationNotFound(req.Vars["id"])
 	}
-	if _, ok := fields["config"]; ok {
+	if setsConfig {
 		request.Config = withoutOutputOnlyFields(request.Config)
 		destinationType := notificationDestinationType(request.Config)
 		if destinationType == "" {
@@ -238,7 +238,7 @@ func (s *FakeWorkspace) NotificationDestinationUpdate(req Request) Response {
 		}
 		destination.Config = request.Config
 	}
-	if _, ok := fields["display_name"]; ok {
+	if setsDisplayName {
 		destination.DisplayName = request.DisplayName
 	}
 	s.NotificationDestinations[destination.Id] = destination
