@@ -8,6 +8,5 @@ trace $CLI cluster-policies set-permissions $ID --json '{"access_control_list": 
 title "set-permissions with the path's fields in --json"
 trace $CLI cluster-policies set-permissions $ID --json '{"request_object_type": "clusters", "request_object_id": "other", "access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}' &> out.set-permissions-path-fields.$DATABRICKS_CLI_GO_SDK.txt
 
-# KD-20: the body of a request whose method binds fields to its path.
 title "Recorded requests"
-print_requests.py //permissions/cluster-policies &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py //permissions/cluster-policies
