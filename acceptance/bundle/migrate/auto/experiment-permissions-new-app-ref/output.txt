@@ -21,7 +21,7 @@ Resources:
       URL:  (not deployed)
   Experiments:
     foo:
-      Name: /Users/[USERNAME]/test-experiment-[UNIQUE_NAME]
+      Name: /Users/[USERNAME]/test-experiment
       URL:  [DATABRICKS_URL]/ml/experiments/[FOO_ID]?w=[WORKSPACE_ID]
 
 === Deploy migrates to direct, creates the app and adds its service principal to the experiment permissions
