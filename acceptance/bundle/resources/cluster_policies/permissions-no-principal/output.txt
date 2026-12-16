@@ -2,26 +2,32 @@
 === Deploy a cluster policy with a permission that names no principal
 
 >>> [CLI] bundle validate
-Name: test-bundle
+Name: test-bundle-[UNIQUE_NAME]
 Target: default
 Workspace:
   User: [USERNAME]
-  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
 Validation OK!
 
->>> [CLI] bundle deploy
-Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
-Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+>>> musterr [CLI] bundle deploy
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created cluster_policies.mypolicy
-Created cluster_policies.mypolicy.permissions
-Files: 1 uploaded, 0 deleted
-Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+Error: cannot create resources.cluster_policies.mypolicy.permissions: Principal name not defined (400 INVALID_PARAMETER_VALUE)
+
+Endpoint: PUT [DATABRICKS_URL]/api/2.0/permissions/cluster-policies/[MYPOLICY_ID]
+HTTP Status: 400 Bad Request
+API error_code: INVALID_PARAMETER_VALUE
+API message: Principal name not defined
+
+Files: 2 uploaded, 0 deleted
+Resources: 1 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> print_requests.py //permissions
 {
   "method": "PUT",
-  "path": "/api/2.0/permissions/cluster-policies/[UUID]",
+  "path": "/api/2.0/permissions/cluster-policies/[MYPOLICY_ID]",
   "body": {
     "access_control_list": [
       {
@@ -35,10 +41,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
   }
 }
 
-=== The next plan fails
+>>> [CLI] bundle destroy --auto-approve
+The following resources will be deleted:
+  delete resources.cluster_policies.mypolicy
 
->>> musterr [CLI] bundle plan
-Error: cannot plan resources.cluster_policies.mypolicy.permissions: classifying changes: unexpected character ''' in key-value key at position 2
+All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 
-Error: planning failed
-
+Destroy: 1 deleted
