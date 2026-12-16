@@ -349,7 +349,7 @@ func TestGenerateDefaultConnectionName(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := client.GenerateDefaultConnectionName(tt.host, tt.accelerator, "", tt.environmentVersion)
+			got := client.GenerateDefaultConnectionName(tt.host, tt.accelerator, "", tt.environmentVersion, "")
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -359,33 +359,33 @@ func TestGenerateDefaultConnectionName(t *testing.T) {
 	// ignored when an existing server for the default name is reused).
 	t.Run("base environment differentiates the name", func(t *testing.T) {
 		const host = "https://my-workspace.cloud.databricks.com"
-		base := client.GenerateDefaultConnectionName(host, "", "", 0)
-		withEnv := client.GenerateDefaultConnectionName(host, "", "my-env", 0)
-		otherEnv := client.GenerateDefaultConnectionName(host, "", "other-env", 0)
+		base := client.GenerateDefaultConnectionName(host, "", "", 0, "")
+		withEnv := client.GenerateDefaultConnectionName(host, "", "my-env", 0, "")
+		otherEnv := client.GenerateDefaultConnectionName(host, "", "other-env", 0, "")
 		assert.NotEqual(t, base, withEnv, "setting --base-environment must change the default name")
 		assert.NotEqual(t, withEnv, otherEnv, "different environments must produce different names")
-		assert.Equal(t, withEnv, client.GenerateDefaultConnectionName(host, "", "my-env", 0), "must be deterministic")
+		assert.Equal(t, withEnv, client.GenerateDefaultConnectionName(host, "", "my-env", 0, ""), "must be deterministic")
 	})
 
 	// Same for an explicit environment version: without it, a connection asking for
 	// version 6 would reuse a running server started on the default version.
 	t.Run("environment version differentiates the name", func(t *testing.T) {
 		const host = "https://my-workspace.cloud.databricks.com"
-		base := client.GenerateDefaultConnectionName(host, "", "", 0)
-		v4 := client.GenerateDefaultConnectionName(host, "", "", 4)
-		v6 := client.GenerateDefaultConnectionName(host, "", "", 6)
+		base := client.GenerateDefaultConnectionName(host, "", "", 0, "")
+		v4 := client.GenerateDefaultConnectionName(host, "", "", 4, "")
+		v6 := client.GenerateDefaultConnectionName(host, "", "", 6, "")
 		assert.NotEqual(t, base, v4, "a non-default --environment-version must change the default name")
 		assert.NotEqual(t, base, v6, "a non-default --environment-version must change the default name")
 		assert.NotEqual(t, v4, v6, "different versions must produce different names")
-		assert.NotEqual(t, v6, client.GenerateDefaultConnectionName(host, "", "6", 0), "a version must not collide with a base environment named like it")
-		assert.Equal(t, v6, client.GenerateDefaultConnectionName(host, "", "", 6), "must be deterministic")
+		assert.NotEqual(t, v6, client.GenerateDefaultConnectionName(host, "", "6", 0, ""), "a version must not collide with a base environment named like it")
+		assert.Equal(t, v6, client.GenerateDefaultConnectionName(host, "", "", 6, ""), "must be deterministic")
 	})
 
 	t.Run("base environment takes precedence over environment version", func(t *testing.T) {
 		const host = "https://my-workspace.cloud.databricks.com"
-		withEnv := client.GenerateDefaultConnectionName(host, "", "my-env", 4)
-		assert.Equal(t, withEnv, client.GenerateDefaultConnectionName(host, "", "my-env", 5))
-		assert.NotEqual(t, withEnv, client.GenerateDefaultConnectionName(host, "", "other-env", 4))
+		withEnv := client.GenerateDefaultConnectionName(host, "", "my-env", 4, "")
+		assert.Equal(t, withEnv, client.GenerateDefaultConnectionName(host, "", "my-env", 5, ""))
+		assert.NotEqual(t, withEnv, client.GenerateDefaultConnectionName(host, "", "other-env", 4, ""))
 	})
 }
 
@@ -402,7 +402,7 @@ func TestGenerateDefaultConnectionNameMatchesRegex(t *testing.T) {
 	for _, host := range hosts {
 		for _, acc := range accelerators {
 			for _, env := range environments {
-				name := client.GenerateDefaultConnectionName(host, acc, env, 0)
+				name := client.GenerateDefaultConnectionName(host, acc, env, 0, "")
 				assert.Regexp(t, nameRegex, name, "host=%q accelerator=%q environment=%q name=%q", host, acc, env, name)
 			}
 		}
@@ -419,7 +419,7 @@ func TestGenerateDefaultConnectionNameDistinguishesAccelerators(t *testing.T) {
 			"GPU_1xRTX6000", "GPU_1XRTX6000",
 			"GPU_" + strings.Repeat("A", 64),
 		} {
-			name := client.GenerateDefaultConnectionName(host, acc, env, 0)
+			name := client.GenerateDefaultConnectionName(host, acc, env, 0, "")
 			assert.NotContains(t, seen, name, "%s and %s must not share a connection", acc, seen[name])
 			seen[name] = acc
 			// The secret scope must also fit the username and "-ssh-tunnel-keys".

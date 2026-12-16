@@ -1,0 +1,1 @@
+* Add the private-preview `--accelerator-pool-id` flag to `databricks ssh connect`, which runs serverless GPU compute on a GPU pool, or on-demand with `ON_DEMAND`. The pool is checked before a new server starts, and a running server is reused only on the same pool.

@@ -1,0 +1,62 @@
+
+=== A pool with idle GPUs: the pool is checked, and the server is submitted on it
+
+>>> print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
+{"method": "GET", "path": "/api/2.0/ai-training/provisioned-capacities/gpu-pool-1"}
+
+>>> print_requests.py //api/2.2/jobs/runs/submit
+{
+  "accelerator_pool_id": "gpu-pool-1",
+  "hardware_accelerator": "GPU_1xA10"
+}
+"gpu-pool-1"
+
+=== The same pool reuses the running server: no pool check and no new job
+
+>>> print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
+
+>>> print_requests.py //api/2.2/jobs/runs/submit
+
+=== A different pool on the same name is refused
+
+>>> musterr [CLI] ssh connect --name pool-test --accelerator=GPU_1xA10 --accelerator-pool-id=ON_DEMAND --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to pool-test...
+Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "pool-test" was started with accelerator pool "gpu-pool-1", but accelerator pool "ON_DEMAND" was requested. Connect with a different --name to start a server on the requested pool
+
+=== A running server that did not record its pool is refused
+
+>>> musterr [CLI] ssh connect --name pool-legacy --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-1 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to pool-legacy...
+Error: failed to ensure that ssh server is running: the running SSH server cannot serve the requested environment: the server for connection "pool-legacy" did not record its accelerator pool, so it cannot be verified as accelerator pool "gpu-pool-1". Connect with a different --name to start a server on the requested pool
+
+=== A pool that does not exist fails before a server is submitted
+
+>>> musterr [CLI] ssh connect --name pool-missing --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-missing --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to pool-missing...
+Error: failed to ensure that ssh server is running: GPU pool "gpu-pool-missing" does not exist in this workspace
+
+=== A pool with no idle GPU fails before a server is submitted
+
+>>> musterr [CLI] ssh connect --name pool-busy --accelerator=GPU_1xA10 --accelerator-pool-id=gpu-pool-busy --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Connecting to pool-busy...
+Error: failed to ensure that ssh server is running: GPU pool "gpu-pool-busy" has 0 idle GPUs, fewer than the 1 that GPU_1xA10 needs
+
+>>> print_requests.py //api/2.2/jobs/runs/submit
+
+=== ON_DEMAND is sent as is, without a pool check
+
+>>> print_requests.py --keep --get --oneline //api/2.0/ai-training/provisioned-capacities
+
+>>> print_requests.py //api/2.2/jobs/runs/submit
+{
+  "accelerator_pool_id": "ON_DEMAND",
+  "hardware_accelerator": "GPU_1xA10"
+}
+
+=== A pool needs serverless GPU compute
+
+>>> musterr [CLI] ssh connect --name pool-cpu --accelerator-pool-id=gpu-pool-1 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Error: --accelerator-pool-id can only be used with serverless GPU compute (--name and --accelerator=GPU_<type>)
+
+>>> musterr [CLI] ssh connect --cluster=[TEST_DEFAULT_CLUSTER_ID] --accelerator-pool-id=gpu-pool-1 --releases-dir=[TEST_TMP_DIR]/releases --known-hosts-dir=known-hosts -- true
+Error: --accelerator-pool-id can only be used with serverless GPU compute (--name and --accelerator=GPU_<type>)

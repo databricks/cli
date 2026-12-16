@@ -34,6 +34,7 @@ and proxies them to local SSH daemon processes.`,
 	var baseEnvironment string
 	var environmentVersion int
 	var accelerator string
+	var acceleratorPoolID string
 
 	cmd.Flags().StringVar(&clusterID, "cluster", "", "Databricks cluster ID")
 	cmd.MarkFlagRequired("cluster")
@@ -53,6 +54,7 @@ and proxies them to local SSH daemon processes.`,
 	cmd.Flags().StringVar(&baseEnvironment, "base-environment", "", "Serverless base environment the job was submitted with")
 	cmd.Flags().IntVar(&environmentVersion, "environment-version", 0, "Serverless environment version the job was submitted with")
 	cmd.Flags().StringVar(&accelerator, "accelerator", "", "Hardware accelerator the job was submitted with")
+	cmd.Flags().StringVar(&acceleratorPoolID, "accelerator-pool-id", "", "GPU pool the job was submitted with")
 
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		// The server can be executed under a directory with an invalid bundle configuration.
@@ -86,6 +88,7 @@ and proxies them to local SSH daemon processes.`,
 			BaseEnvironment:         baseEnvironment,
 			EnvironmentVersion:      environmentVersion,
 			Accelerator:             accelerator,
+			AcceleratorPoolID:       acceleratorPoolID,
 		}
 		return server.Run(ctx, wsc, opts)
 	}

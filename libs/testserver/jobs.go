@@ -924,8 +924,12 @@ func (s *FakeWorkspace) writeSSHTunnelMetadata(request jobs.SubmitRun) {
 		if v := params["accelerator"]; v != "" {
 			fields["accelerator"] = v
 		}
+		if v := params["acceleratorPoolId"]; v != "" {
+			fields["accelerator_pool_id"] = v
+		}
 		if params["serverless"] == "true" {
 			fields["environment_recorded"] = true
+			fields["accelerator_pool_recorded"] = true
 		}
 		metadata, err := json.Marshal(fields)
 		if err != nil {

@@ -50,6 +50,7 @@ type ServerOptions struct {
 	UsagePolicyID string
 	// KeepDetachedProcesses prevents idle shutdown while detached processes are running.
 	KeepDetachedProcesses bool
+	AcceleratorPoolID     string
 	// BaseEnvironment, EnvironmentVersion and Accelerator the serverless job was submitted with.
 	// Persisted to metadata.json so reconnects can tell what environment the running server has.
 	BaseEnvironment    string
@@ -94,14 +95,16 @@ func Run(ctx context.Context, client *databricks.WorkspaceClient, opts ServerOpt
 
 	// Save metadata including ClusterID (required for Driver Proxy connections in serverless mode)
 	metadata := &workspace.WorkspaceMetadata{
-		Port:                  port,
-		ClusterID:             opts.ClusterID,
-		UsagePolicyID:         opts.UsagePolicyID,
-		KeepDetachedProcesses: opts.KeepDetachedProcesses,
-		BaseEnvironment:       opts.BaseEnvironment,
-		EnvironmentVersion:    opts.EnvironmentVersion,
-		Accelerator:           opts.Accelerator,
-		EnvironmentRecorded:   opts.Serverless,
+		Port:                    port,
+		ClusterID:               opts.ClusterID,
+		UsagePolicyID:           opts.UsagePolicyID,
+		KeepDetachedProcesses:   opts.KeepDetachedProcesses,
+		BaseEnvironment:         opts.BaseEnvironment,
+		EnvironmentVersion:      opts.EnvironmentVersion,
+		Accelerator:             opts.Accelerator,
+		EnvironmentRecorded:     opts.Serverless,
+		AcceleratorPoolID:       opts.AcceleratorPoolID,
+		AcceleratorPoolRecorded: opts.Serverless,
 	}
 	err = workspace.SaveWorkspaceMetadata(ctx, client, wsHome, opts.Version, opts.SessionID, metadata)
 	if err != nil {
