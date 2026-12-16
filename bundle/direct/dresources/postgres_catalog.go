@@ -128,10 +128,11 @@ func (r *ResourcePostgresCatalog) waitCreated(ctx context.Context, waiter postgr
 }
 
 // IDFromState returns the resource name, which the bundle chooses (catalogs/ and the CatalogId) and
-// the API keeps unique. Without a CatalogId the state does not name the resource, so recovery cannot look it up.
-// Catalog creates are answered with 500 INTERNAL_ERROR now and then (observed on AWS and GCP,
-// 2026-11), and the request may have created the catalog anyway, so recovery looks for it before
-// repeating the request.
+// the API keeps unique: the CatalogId is the Unity Catalog catalog name, unique in the metastore.
+// Without a CatalogId the state does not name the resource, so recovery cannot look it up. Catalog
+// creates are answered with 500 INTERNAL_ERROR (observed on AWS and GCP, 2026-11) and 504
+// DEADLINE_EXCEEDED (observed on Azure, 2026-12) now and then, and the request may have created the
+// catalog anyway, so recovery looks for it before repeating the request.
 func (*ResourcePostgresCatalog) IDFromState(config *PostgresCatalogState) string {
 	if config.CatalogId == "" {
 		return ""
@@ -139,9 +140,23 @@ func (*ResourcePostgresCatalog) IDFromState(config *PostgresCatalogState) string
 	return "catalogs/" + config.CatalogId
 }
 
-// Creation reads the create time from the remote state.
-func (*ResourcePostgresCatalog) Creation(remote *PostgresCatalogRemote) Creation {
-	return Creation{Time: sdkTime(remote.CreateTime), HasCreator: false, By: "", ThisDeploy: false}
+// FindCreated reads the postgres catalog a create of config makes, and the create time and creator
+// of the Unity Catalog catalog it registers, which the Postgres API does not return (observed on
+// AWS, 2026-12). Both reads are repeated together on transient errors.
+func (r *ResourcePostgresCatalog) FindCreated(ctx context.Context, config *PostgresCatalogState) (string, *PostgresCatalogRemote, Creation, error) {
+	if config.CatalogId == "" {
+		return "", nil, unknownCreation, nil
+	}
+	pgCatalog, err := r.client.Postgres.GetCatalog(ctx, postgres.GetCatalogRequest{Name: "catalogs/" + config.CatalogId})
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	createdAt, createdBy, err := onlineCatalogCreation(ctx, r.client, config.CatalogId)
+	if err != nil {
+		return "", nil, unknownCreation, err
+	}
+	remote := makePostgresCatalogRemote(pgCatalog)
+	return remote.Name, remote, Creation{Time: unixMilliTime(createdAt), HasCreator: true, By: createdBy, ThisDeploy: false}, nil
 }
 
 func (r *ResourcePostgresCatalog) DoDelete(ctx context.Context, id string, _ *PostgresCatalogState) error {
