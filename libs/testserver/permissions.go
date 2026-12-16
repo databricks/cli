@@ -315,8 +315,10 @@ func parsePermissionsUpdate(req Request) (permissionsUpdate, *Response) {
 	return update, nil
 }
 
-// aclResponse converts an ACL entry of a request to the entry that the API returns.
+// aclResponse converts an ACL entry of a request to the entry that the API returns. The
+// permissions API returns service principal grants under service_principal_name.
 func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
+	acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 	display := acl.UserName
 	if display == "" {
 		display = acl.ServicePrincipalName
@@ -339,6 +341,21 @@ func aclResponse(acl iam.AccessControlRequest) iam.AccessControlResponse {
 	return response
 }
 
+// deletedPrincipalResponse rejects a request that grants permissions to a deleted
+// service principal, which the API no longer accepts.
+func (s *FakeWorkspace) deletedPrincipalResponse(update permissionsUpdate) *Response {
+	for _, acl := range update.request.AccessControlList {
+		_, principal := iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
+		if s.deletedPrincipalApps[principal] {
+			return &Response{StatusCode: 400, Body: map[string]string{
+				"error_code": "INVALID_PARAMETER_VALUE",
+				"message":    fmt.Sprintf("service principal %q does not exist", principal),
+			}}
+		}
+	}
+	return nil
+}
+
 func (s *FakeWorkspace) SetPermissions(req Request) any {
 	defer s.LockUnlock()()
 
@@ -350,22 +367,13 @@ func (s *FakeWorkspace) SetPermissions(req Request) any {
 	responseObjectID := update.objectKey()
 	existingPermissions := s.permissions(update)
 
-	// A deleted service principal can no longer be granted permissions.
-	for _, acl := range update.request.AccessControlList {
-		_, principal := iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
-		if s.deletedPrincipalApps[principal] {
-			return Response{StatusCode: 400, Body: map[string]string{
-				"error_code": "INVALID_PARAMETER_VALUE",
-				"message":    fmt.Sprintf("service principal %q does not exist", principal),
-			}}
-		}
+	if errResponse := s.deletedPrincipalResponse(update); errResponse != nil {
+		return *errResponse
 	}
 
 	// Replace the ACL with the request's.
 	existingPermissions.AccessControlList = nil
 	for _, acl := range update.request.AccessControlList {
-		// The permissions API returns service principal grants under service_principal_name.
-		acl.UserName, acl.ServicePrincipalName = iamutil.NormalizePrincipal(acl.UserName, acl.ServicePrincipalName)
 		upsertACL(&existingPermissions, aclResponse(acl))
 	}
 	existingPermissions.AccessControlList = append(existingPermissions.AccessControlList, defaultPermissions(requestObjectType)...)
@@ -501,6 +509,9 @@ func (s *FakeWorkspace) UpdatePermissions(req Request) any {
 
 	update, errResponse := parsePermissionsUpdate(req)
 	if errResponse != nil {
+		return *errResponse
+	}
+	if errResponse := s.deletedPrincipalResponse(update); errResponse != nil {
 		return *errResponse
 	}
 	permissions := s.permissions(update)
