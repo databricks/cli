@@ -18,16 +18,9 @@ import (
 // own fields are not walked.
 func PointerEmbeds(root reflect.Type) ([]string, error) {
 	var found []string
-	report := func(path *structpath.PatternNode, typ reflect.Type) {
-		where := strings.TrimPrefix(path.String(), ".")
-		if where == "" {
-			where = "(root)"
-		}
-		found = append(found, fmt.Sprintf("%s embeds %s by pointer", where, typ))
-	}
 	err := WalkType(root, func(path *structpath.PatternNode, typ reflect.Type, sf *reflect.StructField) bool {
 		if sf != nil && typ.Kind() == reflect.Pointer && structaccess.IsFlattenedEmbed(*sf) {
-			report(path, typ)
+			found = append(found, describePointerEmbed(path, typ))
 		}
 		st := typ
 		for st.Kind() == reflect.Pointer {
@@ -36,7 +29,7 @@ func PointerEmbeds(root reflect.Type) ([]string, error) {
 		if st.Kind() == reflect.Struct {
 			for field := range st.Fields() {
 				if !field.IsExported() && field.Type.Kind() == reflect.Pointer && structaccess.IsFlattenedEmbed(field) {
-					report(path, field.Type)
+					found = append(found, describePointerEmbed(path, field.Type))
 				}
 			}
 		}
@@ -44,4 +37,12 @@ func PointerEmbeds(root reflect.Type) ([]string, error) {
 	})
 	slices.Sort(found)
 	return found, err
+}
+
+func describePointerEmbed(path *structpath.PatternNode, typ reflect.Type) string {
+	where := strings.TrimPrefix(path.String(), ".")
+	if where == "" {
+		where = "(root)"
+	}
+	return fmt.Sprintf("%s embeds %s by pointer", where, typ)
 }
