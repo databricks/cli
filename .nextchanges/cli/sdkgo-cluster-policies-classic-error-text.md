@@ -1,1 +1,0 @@
-* With `DATABRICKS_CLI_GO_SDK=modular`, `cluster-policies` commands now print API errors as the legacy commands do, alone or in the name prompt's text. ([#8710](https://github.com/databricks/cli/pull/8710))
