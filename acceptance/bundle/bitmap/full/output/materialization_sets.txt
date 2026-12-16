@@ -83,3 +83,4 @@
 5471 resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.email_addresses
 5472 resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.email_addresses[*]
 5473 resources.materialization_sets.*.materialized_features[*].notifications.on_duration_warning.threshold
+5522 resources.materialization_sets.*.materialized_features[*].streaming_mode.max_rows_per_second

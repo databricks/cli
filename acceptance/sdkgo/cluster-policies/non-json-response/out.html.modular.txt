@@ -1,3 +1,3 @@
 
 >>> musterr [CLI] cluster-policies get a-policy
-Error: invalid character '<' looking for beginning of value
+Error: received HTML response instead of JSON

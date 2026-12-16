@@ -1768,7 +1768,10 @@ func newUpdateModelProviderService() *cobra.Command {
       provider type is immutable. A config or config.provider replacement
       that carries no authentication material preserves the existing
       authentication binding; input-only plaintext does not need to be read back
-      and re-sent.`
+      and re-sent for metadata-only updates. When destination credential
+      re-entry enforcement is enabled, changing the destination while retaining
+      an owned bearer Connection requires explicitly re-entering the credential
+      in the provider configuration. Re-entering the same credential is allowed.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
