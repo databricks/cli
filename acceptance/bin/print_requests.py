@@ -300,6 +300,50 @@ def fold_pending_operation_writes(requests):
     return result
 
 
+FILES_NODE_OPERATION = "/operations/internal_files.bundle"
+
+
+def files_node_writes_first(requests):
+    """Move the files node's deployment-history writes to the front of each run of consecutive
+    operation writes, keeping every other request in the order it was sent.
+
+    The files node depends on nothing and nothing depends on it, so the apply runs it alongside
+    the other resources, and its write lands before or after theirs from run to run.
+
+    >>> job = {"method": "PATCH", "path": "/v/1/operations/jobs.foo"}
+    >>> files = {"method": "PATCH", "path": "/v/1/operations/internal_files.bundle"}
+    >>> done = {"method": "POST", "path": "/v/1/complete"}
+    >>> [r["path"] for r in files_node_writes_first([job, files, done])]
+    ['/v/1/operations/internal_files.bundle', '/v/1/operations/jobs.foo', '/v/1/complete']
+    >>> files_node_writes_first([job, files]) == files_node_writes_first([files, job])
+    True
+    """
+
+    def operation_name(req):
+        if is_batch_operation_update(req):
+            return ((req.get("body") or {}).get("operation") or {}).get("name")
+        if req.get("method") == "PATCH" and "/operations/" in req.get("path", ""):
+            return req["path"]
+        return None
+
+    result = []
+    run = []
+
+    def flush():
+        result.extend(r for r in run if operation_name(r).endswith(FILES_NODE_OPERATION))
+        result.extend(r for r in run if not operation_name(r).endswith(FILES_NODE_OPERATION))
+        run.clear()
+
+    for req in requests:
+        if operation_name(req) is not None:
+            run.append(req)
+            continue
+        flush()
+        result.append(req)
+    flush()
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("path_filters", nargs="*", help="Path substring filters")
@@ -387,6 +431,7 @@ def main():
     )
     if args.fold_pending:
         filtered_requests = fold_pending_operation_writes(filtered_requests)
+    filtered_requests = files_node_writes_first(filtered_requests)
 
     for req in filtered_requests:
         body = req.get("body")
