@@ -775,8 +775,10 @@ func validSSHSessionName(name string) bool {
 }
 
 // runAliveCheck reports an error once the run has ended, so the client stops waiting for a
-// server that will never start. While the run has not started, its status says the wait is for
-// compute, which is most of a new session's wait; after that the client's own text applies.
+// server that will never start. While the run appears not to have started, which for a new
+// session is mostly the wait for compute, its status is the one `air run --watch` shows: AIR's
+// own status message, such as its capacity wait, else a neutral one. After that the client's own
+// text applies.
 func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		run, err := w.Jobs.GetRun(ctx, jobs.GetRunRequest{RunId: runID})
@@ -792,10 +794,13 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64) func(context.Cont
 		if err := runEndedError(run); err != nil {
 			return "", err
 		}
-		if runAppearsPending(run) {
-			return waitingForComputeStatus, nil
+		if !runAppearsPending(run) {
+			return "", nil
 		}
-		return "", nil
+		if msg := runStatusMessage(ctx, w, run); msg != "" {
+			return msg, nil
+		}
+		return waitingForWorkloadStatus, nil
 	}
 }
 

@@ -123,8 +123,8 @@ func TestWaitForExternalServerShowsTheCheckStatus(t *testing.T) {
 	_, err := waitForExternalServer(t.Context(), fetch, check, update, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
-	// Once the run has started, the check has no status and the default text applies.
-	assert.Equal(t, []string{"Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."}, shown)
+	// The default text shows during the first check, and again once the check has no status.
+	assert.Equal(t, []string{"Waiting for the SSH server to start...", "Waiting for compute...", "Waiting for compute...", "Waiting for the SSH server to start..."}, shown)
 }
 
 func TestWaitForExternalServerCancelled(t *testing.T) {

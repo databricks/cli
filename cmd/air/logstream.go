@@ -624,13 +624,23 @@ func (st *bricklensStreamer) waitingSpinnerText() string {
 // Best-effort: any fetch failure logs at debug and returns "".
 func (st *bricklensStreamer) serverStatusMessage() string {
 	run, err := st.w.Jobs.GetRun(st.ctx, jobs.GetRunRequest{RunId: st.req.runID})
-	if err != nil || len(run.Tasks) == 0 {
+	if err != nil {
+		return ""
+	}
+	return runStatusMessage(st.ctx, st.w, run)
+}
+
+// runStatusMessage returns run's server-set STATUS message (normalized for display), or "" if
+// unavailable. The message lives on the latest task run's output, so a retry's new task run is
+// picked up. Best-effort: any fetch failure logs at debug and returns "".
+func runStatusMessage(ctx context.Context, w *databricks.WorkspaceClient, run *jobs.Run) string {
+	if len(run.Tasks) == 0 {
 		return ""
 	}
 	taskRunID := run.Tasks[len(run.Tasks)-1].RunId
-	out, err := st.w.Jobs.GetRunOutputByRunId(st.ctx, taskRunID)
+	out, err := w.Jobs.GetRunOutputByRunId(ctx, taskRunID)
 	if err != nil {
-		log.Debugf(st.ctx, "air logs: status_message fetch failed for run %d: %v", st.req.runID, err)
+		log.Debugf(ctx, "status_message fetch failed for run %d: %v", run.RunId, err)
 		return ""
 	}
 	if out.AiRuntimeTaskOutput == nil {

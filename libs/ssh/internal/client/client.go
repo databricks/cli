@@ -2273,6 +2273,9 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 	// check and fetch run under the deadline too, so a call that hangs can't hold the wait past it.
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	const defaultStatus = "Waiting for the SSH server to start..."
+	// Shown during the first check too.
+	update(defaultStatus)
 	var lastErr error
 	for waitCtx.Err() == nil {
 		status, err := check(waitCtx)
@@ -2283,7 +2286,7 @@ func waitForExternalServer(ctx context.Context, fetch func(context.Context) (ser
 			return serverMetadata{}, fmt.Errorf("the SSH server will not start: %w", err)
 		}
 		if status == "" {
-			status = "Waiting for the SSH server to start..."
+			status = defaultStatus
 		}
 		update(status)
 		meta, err := fetch(waitCtx)

@@ -529,28 +529,63 @@ func TestRunAliveCheckEndsTheWaitWithTheBackendMessageWhenTheRunEnds(t *testing.
 	assert.EqualError(t, err, "run 42 ended (FAILED): USER_ERROR SSH_SERVER_START_FAILED: the image has no runnable /usr/sbin/sshd")
 }
 
-func TestRunAliveCheckSaysTheWaitIsForComputeUntilTheRunStarts(t *testing.T) {
+func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
+	const capacity = "STATUS: Waiting for GPU compute capacity to become available."
 	for _, tc := range []struct {
-		name  string
-		state jobs.RunLifeCycleState
-		want  string
+		name          string
+		state         jobs.RunLifeCycleState
+		taskState     jobs.RunLifeCycleState
+		statusMessage string
+		want          string
 	}{
 		{
-			name:  "pending",
-			state: jobs.RunLifeCycleStatePending,
-			want:  waitingForComputeStatus,
+			// AIR's own status names the wait; the CLI infers nothing from the state.
+			name:          "pending with AIR's capacity status",
+			state:         jobs.RunLifeCycleStatePending,
+			taskState:     jobs.RunLifeCycleStatePending,
+			statusMessage: capacity,
+			want:          waitingForComputeStatus,
 		},
 		{
-			// Once the run is running, the server is starting: the client's own text applies.
-			name:  "running",
-			state: jobs.RunLifeCycleStateRunning,
+			name:          "running with its task pending",
+			state:         jobs.RunLifeCycleStateRunning,
+			taskState:     jobs.RunLifeCycleStatePending,
+			statusMessage: capacity,
+			want:          waitingForComputeStatus,
+		},
+		{
+			// A waiting state alone doesn't say why, so the text stays neutral.
+			name:      "task waiting to retry, no status",
+			state:     jobs.RunLifeCycleStateRunning,
+			taskState: jobs.RunLifeCycleStateWaitingForRetry,
+			want:      waitingForWorkloadStatus,
+		},
+		{
+			name:  "pending with no task yet",
+			state: jobs.RunLifeCycleStatePending,
+			want:  waitingForWorkloadStatus,
+		},
+		{
+			// Once the task runs, the server is starting: the client's own text applies, whatever
+			// the last status said.
+			name:          "running",
+			state:         jobs.RunLifeCycleStateRunning,
+			taskState:     jobs.RunLifeCycleStateRunning,
+			statusMessage: capacity,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := testserver.New(t)
 			t.Cleanup(server.Close)
 			server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
-				return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: tc.state}}
+				run := jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: tc.state}}
+				if tc.taskState != "" {
+					run.Tasks = []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: tc.taskState}}}
+				}
+				return run
+			})
+			server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
+				return map[string]any{"ai_runtime_task_output": map[string]string{"status_message": tc.statusMessage}}
 			})
 			w, err := databricks.NewWorkspaceClient(&databricks.Config{Host: server.URL, Token: "token", WorkspaceID: "123"})
 			require.NoError(t, err)
