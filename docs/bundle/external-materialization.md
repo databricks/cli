@@ -60,6 +60,6 @@ def load_resources() -> Resources:
     return resources
 ```
 
-Python bundles require a `databricks-bundles` build containing [the empty-object serialization fix](https://github.com/databricks/cli/pull/8645). Older builds can drop `ExternalTrigger()` because it has no fields. Check that `databricks bundle validate --output json` retains `"external_trigger": {}` in every applicable member. An empty object selects this trigger; omitting the field does not.
+`ExternalTrigger()` serializes as `external_trigger: {}`. The empty object selects external triggering; omitting the field does not.
 
 Redeploying the same declaration leaves the set unchanged. Removing a member updates membership while preserving the retained members' external triggers. Changing an existing member between an automatic and an external trigger currently requires recreating the set; review the plan before deploying. Destroy removes the set through the usual bundle lifecycle.
