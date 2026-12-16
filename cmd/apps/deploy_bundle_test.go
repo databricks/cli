@@ -249,6 +249,7 @@ func TestDeployStepDeployedApp(t *testing.T) {
 		action    deployplan.ActionType
 		applied   bool
 		notWaited bool
+		stateOnly bool
 		noPlan    bool
 		noEntry   bool
 		want      bool
@@ -298,6 +299,13 @@ func TestDeployStepDeployedApp(t *testing.T) {
 			applied: true,
 		},
 		{
+			// A re-key, or an update lowered to a skip at apply: no request was sent.
+			name:      "state-only update",
+			action:    deployplan.Update,
+			applied:   true,
+			stateOnly: true,
+		},
+		{
 			name:    "no plan",
 			applied: true,
 			noPlan:  true,
@@ -314,7 +322,7 @@ func TestDeployStepDeployedApp(t *testing.T) {
 			if !tc.noPlan {
 				b.DeploymentBundle.Plan = &deployplan.Plan{Plan: map[string]*deployplan.PlanEntry{}}
 				if !tc.noEntry {
-					b.DeploymentBundle.Plan.Plan[key] = &deployplan.PlanEntry{Action: tc.action}
+					b.DeploymentBundle.Plan.Plan[key] = &deployplan.PlanEntry{Action: tc.action, StateOnly: tc.stateOnly}
 				}
 			}
 			if tc.applied {
