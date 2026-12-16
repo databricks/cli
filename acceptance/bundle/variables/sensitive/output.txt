@@ -154,3 +154,6 @@ Error: job undefined_job is not defined
 Error: does-not-exist.yml defined in 'include' section does not match any files
 
 {"undeclared_body":null}
+
+=== A variable used in a secret's value is redacted in references when validation fails early
+{"variables":{"default":"[redacted]"},"references":{}}
