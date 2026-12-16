@@ -13,10 +13,11 @@ import (
 // script or an agent can branch without parsing the message. The command help
 // lists them.
 const (
-	// ExitConfig is a configuration error: the endpoint is missing or invalid; the
-	// profile is an account profile or has no host; --target or --environment is
-	// set; the command runs in a bundle directory without --profile; or the profile
-	// can't be loaded.
+	// ExitConfig is a configuration error: the endpoint is invalid or can't be built;
+	// --endpoint and --region are both set; the region is invalid; the workspace host
+	// is not in a public Databricks cloud; the profile is an account profile or has
+	// no host; --target or --environment is set; the command runs in a bundle
+	// directory without --profile; or the profile can't be loaded.
 	ExitConfig = 10
 	// ExitNoCredentials is a profile that is not an OAuth M2M (service principal)
 	// profile, or credentials set in environment variables.
@@ -35,8 +36,8 @@ const (
 	// ExitPartiallyWritten is a failure after earlier batches were written. The failed
 	// batch was not written or may or may not have been written, and the rest were not sent.
 	ExitPartiallyWritten = 16
-	// ExitUnavailable is a service or token endpoint that stayed unavailable,
-	// throttled or unreachable after retries.
+	// ExitUnavailable is a service, token endpoint or workspace lookup that stayed
+	// unavailable, throttled or unreachable after retries.
 	ExitUnavailable = 17
 )
 
