@@ -3,9 +3,12 @@ package loader
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/databricks/cli/libs/exitcode"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/bundle/config"
@@ -92,7 +95,8 @@ func (m *processRootIncludes) Apply(ctx context.Context, b *bundle.Bundle) diag.
 		// If the entry is not a glob pattern and no matches found,
 		// return an error because the file defined is not found
 		if len(matches) == 0 && !strings.ContainsAny(entry, "*?[") {
-			return diag.Errorf("%s defined in 'include' section does not match any files", entry)
+			// A missing file is a file system error, as for any file the configuration names.
+			return diag.FromErr(exitcode.WithCause(entry+" defined in 'include' section does not match any files", fs.ErrNotExist))
 		}
 
 		// Filter matches to ones we haven't seen yet.
