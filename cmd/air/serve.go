@@ -67,8 +67,9 @@ type servingComputePlan struct {
 	// EndpointServingModel is "keeps_its_compute": an endpoint that serves one version
 	// of the model keeps the compute it has.
 	EndpointServingModel string `json:"endpoint_serving_the_model"`
-	// EndpointServingSomethingElse is "refused": an endpoint that serves another model,
-	// or this model on the other kind of compute, is refused, and not changed.
+	// EndpointServingSomethingElse is "refused": an endpoint that serves anything other
+	// than one version of the model, or the model on the other kind of compute, is
+	// refused, and not changed.
 	EndpointServingSomethingElse string `json:"endpoint_serving_something_else"`
 	// CannotKeepCompute is "asks_for_compute": when the endpoint's compute can't be
 	// kept for the version, serving asks for compute instead of changing the endpoint.
@@ -345,7 +346,7 @@ func renderServeDryRun(ctx context.Context, cfg *serveConfig, jsonOut bool) erro
 		// against it only when serving.
 		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s, on the compute in the file. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint))
 	} else {
-		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s. An endpoint that serves one version of %s keeps its compute. A new endpoint, or one serving nothing, gets the default for the version's kind: %s. Serving refuses an endpoint that serves another model, or %s on the other kind of compute. When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing it. Serving checks that the version can run on it.", version, cfg.UCModel, cfg.Endpoint, cfg.UCModel, describeDefaultCompute(), cfg.UCModel))
+		cmdio.LogString(ctx, fmt.Sprintf("Dry run: would serve %s of %s on endpoint %s. An endpoint that serves one version of %s keeps its compute. A new endpoint, or one serving nothing, gets the default for the version's kind: %s. Serving refuses an endpoint that serves anything other than one version of %s, or %s on the other kind of compute. When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing it. Serving checks that the version can run on the endpoint's compute.", version, cfg.UCModel, cfg.Endpoint, cfg.UCModel, describeDefaultCompute(), cfg.UCModel, cfg.UCModel))
 	}
 	cmdio.LogString(ctx, fmt.Sprintf("Dry run: configuration for endpoint %q is valid; nothing was changed.", cfg.Endpoint))
 	return nil

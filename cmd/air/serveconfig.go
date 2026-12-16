@@ -285,8 +285,16 @@ func defaultComputeForKinds() defaultCompute {
 
 // describeDefaultCompute says defaultComputeForKinds in words, for a dry run's text.
 func describeDefaultCompute() string {
-	return fmt.Sprintf("%s with %d replica(s) for a version registered with a command, %d model units in %s mode for a checkpoint registered without engine, or %s with %d replica(s) for any other version",
-		defaultCommandAccelerator, defaultReplicas, defaultModelUnits, defaultMode, acceleratorCPU, defaultReplicas)
+	return fmt.Sprintf("%s with %s for a version registered with a command, %d model units in %s mode for a checkpoint registered without engine, or %s with %s for any other version",
+		defaultCommandAccelerator, describeReplicas(defaultReplicas), defaultModelUnits, defaultMode, acceleratorCPU, describeReplicas(defaultReplicas))
+}
+
+// describeReplicas says n replicas in words, with the noun in the singular for one.
+func describeReplicas(n int) string {
+	if n == 1 {
+		return "1 replica"
+	}
+	return fmt.Sprintf("%d replicas", n)
 }
 
 // servedEntity is the entity the endpoint serves for version, which pkg describes:

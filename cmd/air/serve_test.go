@@ -648,7 +648,7 @@ func TestServeRefusesABlankVersionInTheFile(t *testing.T) {
 }
 
 // minimalDryRunText is the text dry run of minimalServeConfig, as printed.
-const minimalDryRunText = "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat. An endpoint that serves one version of main.models.qwen keeps its compute. A new endpoint, or one serving nothing, gets the default for the version's kind: GPU_1xA10 with 1 replica(s) for a version registered with a command, 600 model units in latency_sensitive mode for a checkpoint registered without engine, or CPU with 1 replica(s) for any other version. Serving refuses an endpoint that serves another model, or main.models.qwen on the other kind of compute. When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing it. Serving checks that the version can run on it.\n" +
+const minimalDryRunText = "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat. An endpoint that serves one version of main.models.qwen keeps its compute. A new endpoint, or one serving nothing, gets the default for the version's kind: GPU_1xA10 with 1 replica for a version registered with a command, 600 model units in latency_sensitive mode for a checkpoint registered without engine, or CPU with 1 replica for any other version. Serving refuses an endpoint that serves anything other than one version of main.models.qwen, or main.models.qwen on the other kind of compute. When the endpoint's compute can't be kept for the version, serving asks for compute instead of changing it. Serving checks that the version can run on the endpoint's compute.\n" +
 	"Dry run: configuration for endpoint \"qwen-chat\" is valid; nothing was changed.\n"
 
 // servingComputeJSON is the serving_compute of a plan for a config that names no compute.
@@ -714,9 +714,20 @@ func TestDefaultComputeIsWhatServingUses(t *testing.T) {
 		pkg     versionPackage
 		compute serveComputeConfig
 	}{
-		{name: "command", pkg: versionPackage{command: true}, compute: defaults.Command},
-		{name: "dedicated", pkg: versionPackage{dedicated: true}, compute: defaults.Dedicated},
-		{name: "other", pkg: versionPackage{}, compute: defaults.Other},
+		{
+			name:    "command",
+			pkg:     versionPackage{command: true},
+			compute: defaults.Command,
+		},
+		{
+			name:    "dedicated",
+			pkg:     versionPackage{dedicated: true},
+			compute: defaults.Dedicated,
+		},
+		{
+			name:    "other",
+			compute: defaults.Other,
+		},
 	} {
 		t.Run(kind.name, func(t *testing.T) {
 			none := &serveConfig{UCModel: "main.models.qwen", Endpoint: "qwen-chat"}
