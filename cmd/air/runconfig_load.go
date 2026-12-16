@@ -57,7 +57,7 @@ func loadRunConfig(path string) (*runConfig, error) {
 
 // readNonEmptyRunConfig reads a run YAML config file and rejects an empty one.
 func readNonEmptyRunConfig(path string) (*yaml.Node, []byte, error) {
-	document, raw, err := readRunConfigDocument(path)
+	document, raw, err := readRunConfigDocument(path, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -88,7 +88,7 @@ func loadRunConfigFor(ctx context.Context, path string, overrides []string, sshS
 	if len(overrides) == 0 {
 		document, validationYAML, err = readNonEmptyRunConfig(path)
 	} else {
-		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, configSchema())
+		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, configSchema(), false)
 	}
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func loadRunConfigFor(ctx context.Context, path string, overrides []string, sshS
 // entries, checked against schema, to its ordered YAML tree. It returns the tree
 // and its serialization, which the caller decodes with unknown keys rejected.
 // ctx is used only to log applied overrides.
-func readConfigWithOverrides(ctx context.Context, path string, overrides []string, schema configField) (*yaml.Node, []byte, error) {
+func readConfigWithOverrides(ctx context.Context, path string, overrides []string, schema configField, tabHint bool) (*yaml.Node, []byte, error) {
 	entries, err := parseOverrides(overrides)
 	if err != nil {
 		return nil, nil, err
@@ -108,7 +108,7 @@ func readConfigWithOverrides(ctx context.Context, path string, overrides []strin
 	if err := validateOverridePaths(entries, schema); err != nil {
 		return nil, nil, err
 	}
-	document, _, err := readRunConfigDocument(path)
+	document, _, err := readRunConfigDocument(path, tabHint)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -126,16 +126,41 @@ func readConfigWithOverrides(ctx context.Context, path string, overrides []strin
 	return document, validationYAML, nil
 }
 
-func readRunConfigDocument(path string) (*yaml.Node, []byte, error) {
+// readRunConfigDocument parses the config at path. tabHint adds the hint about tabs
+// to a syntax error; only register and serve ask for it, so air run keeps its message.
+func readRunConfigDocument(path string, tabHint bool) (*yaml.Node, []byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, err
 	}
 	var document yaml.Node
 	if err := yaml.Unmarshal(raw, &document); err != nil {
-		return nil, nil, fmt.Errorf("invalid config %s: %w", path, err)
+		return nil, nil, yamlSyntaxError(path, raw, err, tabHint)
 	}
 	return &document, raw, nil
+}
+
+// yamlSyntaxError reports a YAML syntax error in the config at path, with the parser's
+// words. A tab that indents a line is a scanner error the parser stops on, and YAML
+// takes spaces for indentation only, so that case also says how to fix it. A tab
+// elsewhere on the line, or inside a flow collection where it is legal, gets no hint.
+func yamlSyntaxError(path string, raw []byte, err error, tabHint bool) error {
+	if loadErr, ok := errors.AsType[*yaml.LoadError](err); tabHint && ok && loadErr.Stage == yaml.ScannerStage && stopsOnIndentTab(raw, loadErr.Mark) {
+		return fmt.Errorf("invalid config %s: %w; a tab can't indent YAML, use spaces", path, err)
+	}
+	return fmt.Errorf("invalid config %s: %w", path, err)
+}
+
+// stopsOnIndentTab reports whether the parser stopped on a tab in the indentation of
+// the line its mark names.
+func stopsOnIndentTab(raw []byte, mark yaml.Mark) bool {
+	lines := strings.Split(string(raw), "\n")
+	if mark.Line < 1 || mark.Line > len(lines) {
+		return false
+	}
+	text := lines[mark.Line-1]
+	indent := len(text) - len(strings.TrimLeft(text, " \t"))
+	return mark.Column >= 1 && mark.Column <= indent && text[mark.Column-1] == '\t'
 }
 
 func finishRunConfigLoad(path string, document *yaml.Node, validationYAML []byte, sshSession bool) (*runConfig, error) {

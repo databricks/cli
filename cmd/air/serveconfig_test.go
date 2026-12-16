@@ -450,6 +450,55 @@ func TestServeConfigValidation(t *testing.T) {
 	}
 }
 
+func TestServeConfigTabIndentation(t *testing.T) {
+	const hint = "a tab can't indent YAML, use spaces"
+	tests := []struct {
+		name string
+		text string
+		want string
+		// hint is set when the parser stops on a tab that indents the line.
+		hint bool
+	}{
+		{
+			name: "a tab that indents the line the parser stops on gets the hint",
+			text: "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n",
+			want: "yaml: line 4: found character that cannot start any token; " + hint,
+			hint: true,
+		},
+		{
+			name: "a tab inside a quoted value on the line the parser stops on gets none",
+			text: "uc_model: main.models.qwen\nendpoint_name: \"qwen\tchat\" x: y\n",
+			want: "yaml: line 2: mapping values are not allowed in this context",
+		},
+		{
+			name: "a tab in a flow collection, where it is legal, gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t\"3\" 4]\n",
+			want: "yaml: line 3: did not find expected ',' or ']'",
+		},
+		{
+			name: "an error after the tab in a flow collection gets none",
+			text: "uc_model: main.models.qwen\nmodel_version: [\n\t@x]\n",
+			want: "yaml: line 3: found character that cannot start any token",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := loadServeConfigText(t, tt.text)
+			require.ErrorContains(t, err, tt.want)
+			if tt.hint {
+				require.True(t, strings.HasSuffix(err.Error(), "; "+hint), err.Error())
+			} else {
+				assert.NotContains(t, err.Error(), hint)
+			}
+		})
+	}
+
+	t.Run("the hint is kept with an override", func(t *testing.T) {
+		_, err := loadServeConfigText(t, "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n", "model_version=3")
+		require.ErrorContains(t, err, "yaml: line 4: found character that cannot start any token; "+hint)
+	})
+}
+
 func TestLoadServeConfigFromFlags(t *testing.T) {
 	cfg, err := loadServeConfig(t.Context(), serveOptions{ucModel: "main.models.qwen", endpoint: "qwen-chat", modelVersion: "4"})
 	require.NoError(t, err)

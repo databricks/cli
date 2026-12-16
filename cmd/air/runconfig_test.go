@@ -430,6 +430,13 @@ func TestLoadRunConfig_UnknownFieldErrors(t *testing.T) {
 	})
 }
 
+func TestLoadRunConfig_TabIndentation(t *testing.T) {
+	path := writeConfig(t, "experiment_name: r\ncommand: x\ncompute:\n\taccelerator_type: GPU_1xA10\n")
+	_, err := loadRunConfig(path)
+	// air run keeps the parser's message: the tab hint is for register and serve.
+	require.EqualError(t, err, "invalid config "+path+": yaml: line 4: found character that cannot start any token")
+}
+
 func TestLoadRunConfig_Errors(t *testing.T) {
 	tests := []struct {
 		name    string
