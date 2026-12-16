@@ -293,10 +293,10 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		var removedPaths []*structpath.PathNode
 		var removedInheritedRunAs []string
 		wroteRunAs := false
-		// Set when a change cannot be written without changing other targets: the
-		// resource's other changes can depend on it, such as a switch from schedule to
-		// continuous, so none of them is written.
-		topLevelStillApplies := false
+		// Set when a removal from the target's override cannot be written: the resource's
+		// other changes can depend on it, such as a switch from schedule to continuous, so
+		// none of them is written.
+		leaveResource := false
 
 		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
@@ -435,7 +435,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// unapplied; a later run can pick it up.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
 				if errors.Is(err, errTopLevelStillApplies) {
-					topLevelStillApplies = true
+					leaveResource = true
 				}
 				skipped++
 				continue
@@ -461,6 +461,9 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				skipReason = "the list or its element is shared through a YAML anchor"
 			}
 			if skipReason != "" {
+				if configChange.Operation == OperationRemove && len(resolved.steps) == 0 && routesToOverride(destinations) {
+					leaveResource = true
+				}
 				leaveUnapplied(ctx, configChange, fullPath, skipReason)
 				skipped++
 				if isRename {
@@ -592,7 +595,7 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		if topLevelStillApplies {
+		if leaveResource {
 			result = result[:resourceStart]
 			removedPaths = nil
 			for _, fieldPath := range slices.Sorted(maps.Keys(resourceChanges)) {
@@ -618,6 +621,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	}
 
 	return result, skippedResources, skipped, nil
+}
+
+// routesToOverride reports whether a destination is in the target's override.
+func routesToOverride(destinations []routeDestination) bool {
+	return slices.ContainsFunc(destinations, func(d routeDestination) bool { return d.block != nil && d.block.override })
 }
 
 // removesThroughAlias reports whether a removal routed to a block goes through a node an

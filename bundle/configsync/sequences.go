@@ -522,13 +522,13 @@ func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestin
 	var overrides []sourceBlock
 	topLevel := false
 	for block := range r.blocks {
+		// A null sets nothing: the merge keeps the value under it.
 		value, ok := r.valueAt(block, change.path)
 		switch {
-		case !ok:
+		case !ok || value.Kind() == dyn.KindNil:
 		case block.override:
 			overrides = append(overrides, block)
-		case value.Kind() != dyn.KindNil:
-			// A top-level null sets nothing that would apply once the override is gone.
+		default:
 			topLevel = true
 		}
 	}
@@ -588,10 +588,17 @@ func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool)
 // new field's path: the one that writes it itself, not through an anchor or a merge key,
 // then the first in file order.
 func (r *blockResolver) preferredOver(block, other sourceBlock, path *structpath.PatternNode) bool {
-	if writes, otherWrites := r.writesKey(block, path), r.writesKey(other, path); writes != otherWrites {
+	if writes, otherWrites := r.writesItself(block, path), r.writesItself(other, path); writes != otherWrites {
 		return writes
 	}
 	return compareBlocks(block, other) < 0
+}
+
+// writesItself reports whether block writes the value at path as its own node: not an
+// alias, not anchored, not inherited through a merge key.
+func (r *blockResolver) writesItself(block sourceBlock, path *structpath.PatternNode) bool {
+	value := r.keyValue(block, path)
+	return value != nil && value.Kind != yaml.AliasNode && !hasAnchor(value)
 }
 
 // writeAddress renders the path to write, plus a fallback to try when the first does not
