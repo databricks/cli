@@ -112,7 +112,8 @@ func displayRunStatus(run *jobs.Run) string {
 }
 
 // runAppearsPending reports whether a run is pending itself, or running while
-// its lead task waits to start. It does not identify why the task is waiting.
+// its lead task's latest attempt waits to start. It does not identify why the
+// task is waiting. Missing task or state data is treated as pending.
 // A run that is queued, blocked on an upstream task or waiting to retry at run
 // level reports that state instead. A task of a multi-task run carries its own
 // state (see taskRun): PENDING while it waits to start, BLOCKED while it waits
@@ -124,11 +125,11 @@ func runAppearsPending(run *jobs.Run) bool {
 	if run.State.LifeCycleState == jobs.RunLifeCycleStatePending {
 		return true
 	}
-	task := leadTask(run)
-	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning || task == nil || task.State == nil {
+	if run.State.LifeCycleState != jobs.RunLifeCycleStateRunning {
 		return false
 	}
-	return isWaitingState(task.State.LifeCycleState)
+	task := latestTaskAttempt(run)
+	return task == nil || task.State == nil || isWaitingState(task.State.LifeCycleState)
 }
 
 // isWaitingState reports whether a task lifecycle state means it has not
@@ -147,10 +148,11 @@ func detailedDisplayRunStatus(run *jobs.Run, statusMessage string) string {
 	if run.State != nil && run.State.ResultState == "" && statusMessage != "" {
 		return statusMessage
 	}
-	if runAppearsPending(run) {
+	status := displayRunStatus(run)
+	if status == "PENDING" {
 		return waitingForWorkloadStatus
 	}
-	return displayRunStatus(run)
+	return status
 }
 
 func terminationReason(run *jobs.Run) *string {

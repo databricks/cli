@@ -74,7 +74,7 @@ func taskRun(r *jobs.Run, key string) *jobs.Run {
 		}
 	}
 	if others {
-		latest := &narrowed.Tasks[len(narrowed.Tasks)-1]
+		latest := latestTaskAttempt(&narrowed)
 		if state := taskState(r, latest); state != r.State {
 			narrowed.State = state
 			narrowed.Status = latest.Status
@@ -104,7 +104,7 @@ func defaultTaskRun(r *jobs.Run) *jobs.Run {
 // state.
 // A task waiting to start (pending, queued or waiting to retry, but not blocked
 // on an upstream task) reports PENDING, as a single-task run whose task waits
-// does (see runWaitingForCompute).
+// does (see runAppearsPending).
 func taskState(r *jobs.Run, latest *jobs.RunTask) *jobs.RunState {
 	s := latest.State
 	if s == nil {
@@ -141,6 +141,15 @@ func leadTask(r *jobs.Run) *jobs.RunTask {
 		return nil
 	}
 	return &r.Tasks[0]
+}
+
+// latestTaskAttempt returns the most recent attempt of the run's lead task.
+func latestTaskAttempt(r *jobs.Run) *jobs.RunTask {
+	lead := leadTask(r)
+	if lead == nil {
+		return nil
+	}
+	return latestTaskAttempts(r)[lead.TaskKey]
 }
 
 // firstTask returns the run's lead task (see leadTask), unwrapping a foreach
