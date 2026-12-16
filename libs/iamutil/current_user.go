@@ -40,12 +40,12 @@ func GetCurrentUser(ctx context.Context, w *databricks.WorkspaceClient) (*iam.Us
 	})
 }
 
-// meRetryBudget bounds when another attempt may start, as the 30s retries.Poll loop this replaced
-// did. An attempt that took longer is not repeated: the SDK retrying SCIM's "500
-// REQUEST_LIMIT_EXCEEDED" for its whole RetryTimeout, or an inactivity timeout. A lost connection
-// gets lostConnectionGrace more, so that one found dead after 45s is retried, and one found dead
-// on that retry is not: a /Me whose connections keep dying fails after about 1m45s (45s + 15s +
-// 45s).
+// meRetryBudget bounds how long after the first attempt started a failure is still retried, so that
+// an attempt that itself took long is not repeated: the SDK retrying SCIM's "500
+// REQUEST_LIMIT_EXCEEDED" for its whole RetryTimeout, or an inactivity timeout. It is checked before
+// retry.With's 15s pause, so a retry can start up to 45s after the first attempt. A lost connection
+// gets lostConnectionGrace more (a retry up to 90s in), because the HTTP/2 health check reports it
+// only after about 45s; one found dead on that retry is not retried.
 var (
 	meRetryBudget       = 30 * time.Second
 	lostConnectionGrace = httptransport.DeadConnectionDetection
