@@ -33,7 +33,7 @@ func ApplyWorkspaceRootPermissions() bundle.Mutator {
 // without deleted bundle principals. On success it narrows applied so the caller grants the rest
 // after deployment, and reports the principals it found missing in missing, so the caller
 // keeps them out of the post-deployment grant.
-func ApplyWorkspaceRootPermissionsWithFallback(applied *[]resources.Permission, missing *[]resources.Permission) bundle.Mutator {
+func ApplyWorkspaceRootPermissionsWithFallback(applied, missing *[]resources.Permission) bundle.Mutator {
 	return &workspaceRootPermissions{applied: applied, missing: missing}
 }
 
