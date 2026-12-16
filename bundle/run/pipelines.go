@@ -149,6 +149,13 @@ func (r *pipelineRunner) Run(ctx context.Context, opts *Options) (output.RunOutp
 	}, nil
 }
 
+// ErrUpdateFailed and ErrUpdateCanceled are returned by [WaitForPipelineUpdate] when the update
+// ends in that state.
+var (
+	ErrUpdateFailed   = errors.New("update failed")
+	ErrUpdateCanceled = errors.New("update canceled")
+)
+
 // WaitForPipelineUpdate polls the update until it ends and logs its progress events.
 // It returns the last state it read, or an empty state if polling the update fails, and an
 // error if the update fails or is canceled, after logging the error events of a failed update.
@@ -185,7 +192,7 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 
 		if state == pipelines.UpdateInfoStateCanceled {
 			log.Infof(ctx, "Update was canceled!")
-			return state, errors.New("update canceled")
+			return state, ErrUpdateCanceled
 		}
 		if state == pipelines.UpdateInfoStateFailed {
 			log.Infof(ctx, "Update has failed!")
@@ -193,7 +200,7 @@ func WaitForPipelineUpdate(ctx context.Context, w *databricks.WorkspaceClient, p
 			if err != nil {
 				return state, err
 			}
-			return state, errors.New("update failed")
+			return state, ErrUpdateFailed
 		}
 		if state == pipelines.UpdateInfoStateCompleted {
 			log.Infof(ctx, "Update has completed successfully!")
