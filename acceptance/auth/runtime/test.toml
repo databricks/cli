@@ -6,6 +6,9 @@ JobTaskRuntime = true
 GOOS.darwin = false
 GOOS.windows = false
 
+# The cloud run installs the CLI under test from its Linux release archive.
+Fixtures.linuxreleases = true
+
 Ignore = [
   "databricks.yml",
   "dist",
