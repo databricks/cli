@@ -11,7 +11,6 @@ import (
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/spf13/cobra"
@@ -116,8 +115,7 @@ Please run this command before deploying to ensure configuration quality.`,
 			} else {
 				prefix = fmt.Sprintf("%d warnings were found", numWarnings)
 			}
-			// A warning the strict mode turns into an error is a configuration that does not validate.
-			return exitcode.AsUsage(fmt.Errorf("%s. Warnings are treated as errors in strict mode", prefix))
+			return fmt.Errorf("%s. Warnings are treated as errors in strict mode", prefix)
 		}
 
 		return err

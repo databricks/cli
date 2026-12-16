@@ -12,15 +12,22 @@ import (
 	"os/exec"
 	"testing"
 
-	"github.com/databricks/cli/libs/auth/storage"
-	"github.com/databricks/cli/libs/auth/u2m"
-	"github.com/databricks/cli/libs/skills"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
 	"github.com/stretchr/testify/assert"
 )
+
+// statusErr carries the status of an HTTP response, as libs/skills.FetchError does.
+type statusErr struct {
+	status int
+	err    error
+}
+
+func (e statusErr) Error() string       { return "fetch failed" }
+func (e statusErr) Unwrap() error       { return e.err }
+func (e statusErr) HTTPStatusCode() int { return e.status }
 
 // timeoutErr is a transport error that reports a timeout, as net/http's are.
 type timeoutErr struct{}
@@ -54,14 +61,6 @@ func TestFromError(t *testing.T) {
 		{"program not installed", &exec.Error{Name: "terraform", Err: exec.ErrNotFound}, FileSystem},
 
 		{"no credentials", fmt.Errorf("w: %w", config.ErrCannotConfigureDefault), Auth},
-		{"no cached login", fmt.Errorf("w: %w", storage.ErrNotFound), Auth},
-		{"expired login", &u2m.InvalidRefreshTokenError{}, Auth},
-		// A rejected refresh token comes as an HTTP 400 from the token endpoint; it needs a login.
-		{"login with an http 400", errors.Join(&httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusBadRequest}}, storage.ErrNotFound), Auth},
-		{"skills fetch 500", &skills.FetchError{StatusCode: 500, Err: errors.New("m")}, Transient},
-		{"skills fetch rate limited", &skills.FetchError{StatusCode: 403, RateLimited: true, Err: errors.New("m")}, Transient},
-		{"skills fetch body timed out after a 200", &skills.FetchError{StatusCode: http.StatusOK, Err: fmt.Errorf("reading body: %w", context.DeadlineExceeded)}, Transient},
-		{"skills fetch without a response", &skills.FetchError{Err: &url.Error{Op: "Get", URL: "https://x.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}}, Transient},
 		{"401", apiError(401), Auth},
 		{"403", apiError(403), Auth},
 
@@ -83,6 +82,10 @@ func TestFromError(t *testing.T) {
 		{"host does not exist", &net.DNSError{Err: "no such host", Name: "x.test", IsNotFound: true}, Failure},
 		{"invalid port", &url.Error{Op: "Get", URL: "http://127.0.0.1:65536", Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.AddrError{Err: "invalid port", Addr: "127.0.0.1:65536"}}}, Failure},
 
+		{"status error 500", statusErr{status: 500}, Transient},
+		{"status error rate limited", statusErr{status: 429}, Transient},
+		{"status error without a response", statusErr{status: 0, err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, Transient},
+		{"status error body timed out after a 200", statusErr{status: http.StatusOK, err: context.DeadlineExceeded}, Transient},
 		{"newer sdk 403", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED"}`)}), Auth},
 		{"newer sdk 404", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 404, Body: []byte(`{}`)}), Rejected},
 		{"newer sdk 503", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 503, Body: []byte(`{}`)}), Transient},

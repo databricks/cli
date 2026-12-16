@@ -2,6 +2,7 @@ package deploy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -16,6 +17,9 @@ type dashboardState struct {
 	ID   string
 	ETag string
 }
+
+// errModifiedRemotely is the cause of a diagnostic for a resource modified in the workspace since the last deploy.
+var errModifiedRemotely = errors.New("modified remotely")
 
 func collectDashboardsFromState(ctx context.Context, b *bundle.Bundle) []dashboardState {
 	state := b.DeploymentBundle.ExportState(ctx)
@@ -113,6 +117,8 @@ func (l *checkDashboardsModifiedRemotely) Apply(ctx context.Context, b *bundle.B
 				"The remote modifications will be lost." + agent.AgentNotice(),
 			Paths:     []*structpath.PathNode{path},
 			Locations: []diag.Location{loc},
+			// A remote change the deployment would overwrite, not a configuration that does not validate.
+			Err: errModifiedRemotely,
 		})
 	}
 

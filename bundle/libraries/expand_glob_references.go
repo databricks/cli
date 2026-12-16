@@ -3,8 +3,11 @@ package libraries
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
+
+	"github.com/databricks/cli/libs/exitcode"
 
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
@@ -14,12 +17,14 @@ import (
 
 type expand struct{}
 
-func matchError(p dyn.Path, l []diag.Location, message string) diag.Diagnostic {
+func matchError(p dyn.Path, l []diag.Location, err error) diag.Diagnostic {
 	return diag.Diagnostic{
 		Severity:  diag.Error,
-		Summary:   message,
+		Summary:   err.Error(),
 		Locations: l,
 		Paths:     dyn.ToStructPaths(p),
+		// A library file that does not exist is a file system error, not a configuration error.
+		Err: err,
 	}
 }
 
@@ -48,7 +53,7 @@ func findMatches(ctx context.Context, b *bundle.Bundle, path string) ([]string, 
 		if isGlobPattern(path) {
 			return nil, fmt.Errorf("no files match pattern: %s", path)
 		} else {
-			return nil, fmt.Errorf("file doesn't exist %s", path)
+			return nil, exitcode.WithCause(fmt.Sprintf("file doesn't exist %s", path), fs.ErrNotExist)
 		}
 	}
 
@@ -89,7 +94,7 @@ func expandLibraries(ctx context.Context, b *bundle.Bundle, p dyn.Path, v dyn.Va
 
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
-			diags = diags.Append(matchError(lp, lib.Locations(), err.Error()))
+			diags = diags.Append(matchError(lp, lib.Locations(), err))
 			continue
 		}
 
@@ -121,7 +126,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 
 		matches, err := findMatches(ctx, b, path)
 		if err != nil {
-			diags = diags.Append(matchError(lp, dep.Locations(), err.Error()))
+			diags = diags.Append(matchError(lp, dep.Locations(), err))
 			continue
 		}
 

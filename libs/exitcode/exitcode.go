@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os/exec"
 
-	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
@@ -33,8 +32,9 @@ const (
 	FileSystem = 3
 
 	// Auth is missing or rejected credentials: no authentication is
-	// configured, a login is missing or expired, or a service answered 401 or
-	// 403.
+	// configured, a login is missing or expired (cmd/root checks that, as
+	// libs/auth/u2m depends on packages that use this one), or a service
+	// answered 401 or 403.
 	Auth = 4
 
 	// Rejected is a request a service refused for a reason a retry won't fix:
@@ -60,6 +60,21 @@ func AsUsage(err error) error {
 	return &usageError{err: err}
 }
 
+// WithCause returns an error whose text is message and whose chain holds cause, for code that writes its own message
+// for a failure: the cause still decides the exit status, and its text stays out of the message.
+func WithCause(message string, cause error) error {
+	return &causeError{message: message, cause: cause}
+}
+
+type causeError struct {
+	message string
+	cause   error
+}
+
+func (e *causeError) Error() string { return e.message }
+
+func (e *causeError) Unwrap() error { return e.cause }
+
 // FromError returns the exit status for err: 0 for nil, and otherwise the
 // first of the codes above whose condition the error chain meets, in the
 // order they are checked below.
@@ -72,9 +87,7 @@ func FromError(err error) int {
 		return Usage
 	}
 
-	// Before the HTTP status: a rejected U2M refresh token is an HTTP 400 from the
-	// token endpoint, which needs a login rather than a different request.
-	if errors.Is(err, config.ErrCannotConfigureDefault) || u2m.NeedsLogin(err) {
+	if errors.Is(err, config.ErrCannotConfigureDefault) {
 		return Auth
 	}
 

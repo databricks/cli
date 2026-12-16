@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/databricks/cli/libs/auth/storage"
+	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/logdiag"
@@ -180,4 +182,14 @@ func TestDiagnosticExitStatus(t *testing.T) {
 	err := script.Run()
 	require.Error(t, err)
 	assert.Equal(t, exitcode.Failure, diagnosticExitStatus(diag.FromErr(fmt.Errorf("failed to execute script: %w", err))[0], true))
+}
+
+func TestExitStatusLogin(t *testing.T) {
+	assert.Equal(t, exitcode.Auth, ExitStatus(fmt.Errorf("w: %w", storage.ErrNotFound)), "no cached login")
+	assert.Equal(t, exitcode.Auth, ExitStatus(&u2m.InvalidRefreshTokenError{}), "expired login")
+	// A rejected refresh token comes as an HTTP 400 from the token endpoint; it needs a login.
+	rejected := errors.Join(&apierr.APIError{StatusCode: 400}, storage.ErrNotFound)
+	assert.Equal(t, exitcode.Auth, ExitStatus(rejected))
+	// The same in a diagnostic that a bundle command printed.
+	assert.Equal(t, exitcode.Auth, diagnosticExitStatus(diag.FromErr(rejected)[0], true))
 }

@@ -3,6 +3,7 @@ package root
 import (
 	"errors"
 
+	"github.com/databricks/cli/libs/auth/u2m"
 	"github.com/databricks/cli/libs/exitcode"
 )
 
@@ -33,6 +34,16 @@ func AlreadyPrinted(cause error) error {
 func ExitStatus(err error) int {
 	if es, ok := errors.AsType[*ExitStatusError](err); ok {
 		return es.Status
+	}
+	return classify(err)
+}
+
+// classify returns the code err's chain maps to. A missing or expired U2M login is checked here, as libs/exitcode
+// cannot import libs/auth/u2m, and before the HTTP status: a rejected refresh token is an HTTP 400 from the token
+// endpoint, which needs a login rather than a different request.
+func classify(err error) int {
+	if u2m.NeedsLogin(err) {
+		return exitcode.Auth
 	}
 	return exitcode.FromError(err)
 }

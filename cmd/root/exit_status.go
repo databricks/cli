@@ -116,7 +116,7 @@ func withExitStatus(ctx context.Context, cmd *cobra.Command, err error, p phase)
 	if _, ok := errors.AsType[*InvalidArgsError](err); ok {
 		return exitcode.AsUsage(err)
 	}
-	if (p == phaseNotStarted || p == phaseHooksPassed) && exitcode.FromError(err) == exitcode.Failure {
+	if (p == phaseNotStarted || p == phaseHooksPassed) && classify(err) == exitcode.Failure {
 		return exitcode.AsUsage(err)
 	}
 	return err

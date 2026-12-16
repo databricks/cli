@@ -17,6 +17,7 @@ import (
 	"github.com/databricks/cli/bundle"
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/exitcode"
 	"github.com/databricks/cli/libs/notebook"
 )
 
@@ -206,7 +207,7 @@ func (t *translateContext) translateNotebookPath(ctx context.Context, literal, l
 	nb, _, err := notebook.DetectWithFS(t.b.SyncRoot, localRelPath)
 	if errors.Is(err, fs.ErrNotExist) {
 		if path.Ext(localFullPath) != notebook.ExtensionNone {
-			return "", &notFoundError{msg: fmt.Sprintf("notebook %s not found", literal), err: err}
+			return "", exitcode.WithCause(fmt.Sprintf("notebook %s not found", literal), err)
 		}
 
 		// Check whether a file with a notebook extension already exists. This
@@ -215,15 +216,15 @@ func (t *translateContext) translateNotebookPath(ctx context.Context, literal, l
 			literalWithExt := literal + ext
 			localRelPathWithExt := localRelPath + ext
 			if _, statErr := fs.Stat(t.b.SyncRoot, localRelPathWithExt); statErr == nil {
-				return "", &notFoundError{msg: fmt.Sprintf(`notebook %q not found. Did you mean %q?
+				return "", exitcode.WithCause(fmt.Sprintf(`notebook %q not found. Did you mean %q?
 Local notebook references are expected to contain one of the following
-file extensions: [%s]`, literal, literalWithExt, strings.Join(notebook.Extensions, ", ")), err: err}
+file extensions: [%s]`, literal, literalWithExt, strings.Join(notebook.Extensions, ", ")), err)
 			}
 		}
 
 		// Return a generic error message if no matching possible file is found.
-		return "", &notFoundError{msg: fmt.Sprintf(`notebook %q not found. Local notebook references are expected
-to contain one of the following file extensions: [%s]`, literal, strings.Join(notebook.Extensions, ", ")), err: err}
+		return "", exitcode.WithCause(fmt.Sprintf(`notebook %q not found. Local notebook references are expected
+to contain one of the following file extensions: [%s]`, literal, strings.Join(notebook.Extensions, ", ")), err)
 	}
 	if err != nil {
 		return "", fmt.Errorf("unable to determine if %s is a notebook: %w", localFullPath, err)
@@ -237,17 +238,6 @@ to contain one of the following file extensions: [%s]`, literal, strings.Join(no
 	return path.Join(t.remoteRoot, notebook.StripExtension(localRelPath)), nil
 }
 
-// notFoundError reports a file or notebook the configuration names that does not exist. It keeps the file system
-// error, which sets the exit status, without adding its text to the message.
-type notFoundError struct {
-	msg string
-	err error
-}
-
-func (e *notFoundError) Error() string { return e.msg }
-
-func (e *notFoundError) Unwrap() error { return e.err }
-
 func (t *translateContext) translateFilePath(ctx context.Context, literal, localFullPath, localRelPath string) (string, error) {
 	if t.skipLocalFileValidation {
 		return path.Join(t.remoteRoot, localRelPath), nil
@@ -255,7 +245,7 @@ func (t *translateContext) translateFilePath(ctx context.Context, literal, local
 
 	nb, _, err := notebook.DetectWithFS(t.b.SyncRoot, localRelPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", &notFoundError{msg: fmt.Sprintf("file %s not found", literal), err: err}
+		return "", exitcode.WithCause(fmt.Sprintf("file %s not found", literal), err)
 	}
 	if err != nil {
 		return "", fmt.Errorf("unable to determine if %s is not a notebook: %w", filepath.FromSlash(localFullPath), err)
@@ -306,7 +296,7 @@ func (t *translateContext) translateLocalAbsoluteDirectoryPath(ctx context.Conte
 
 	info, err := os.Stat(filepath.FromSlash(localFullPath))
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", &notFoundError{msg: fmt.Sprintf("directory %s not found", literal), err: err}
+		return "", exitcode.WithCause(fmt.Sprintf("directory %s not found", literal), err)
 	}
 	if err != nil {
 		return "", fmt.Errorf("unable to determine if %s is a directory: %w", filepath.FromSlash(localFullPath), err)

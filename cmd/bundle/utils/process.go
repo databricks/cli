@@ -176,8 +176,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}()
 	}
 
+	// MustConfigureBundle marks the errors of loading the configuration and selecting its target itself.
 	if logdiag.HasError(ctx) {
-		return b, nil, configError(ctx)
+		return b, nil, root.ErrAlreadyPrinted
 	}
 
 	variables, err := cmd.Flags().GetStringSlice("var")

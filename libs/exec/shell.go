@@ -1,9 +1,11 @@
 package exec
 
 import (
-	"errors"
 	"io"
 	"os"
+	"os/exec"
+
+	"github.com/databricks/cli/libs/exitcode"
 )
 
 type shell interface {
@@ -43,7 +45,8 @@ func findShell() (shell, error) {
 		}
 	}
 
-	return nil, errors.New("no shell found")
+	// No shell is installed: the same class as any program that is not.
+	return nil, exitcode.WithCause("no shell found", exec.ErrNotFound)
 }
 
 func createTempScript(command, extension string) (string, error) {
