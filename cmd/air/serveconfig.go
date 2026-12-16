@@ -10,8 +10,8 @@ import (
 )
 
 // This file defines the `air serve` YAML schema and its validation. Only the model
-// and the endpoint are required: what compute is used, and its defaults, follow from
-// what the version was registered for, which air serve reads from the version.
+// and the endpoint are required: the kind of compute and its defaults follow from
+// how the version was registered, which air serve reads from the version.
 
 // Compute modes, as compute.mode names them.
 const (
@@ -76,11 +76,11 @@ const replicaLimit = math.MaxInt32 / concurrencyPerReplica
 // serve on an endpoint.
 type serveConfig struct {
 	UCModel      string  `yaml:"uc_model" help:"Unity Catalog model to serve a version of, as <catalog>.<schema>.<model>." required:"yes"`
-	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, with the compute in this file replacing what it has; air serve doesn't change an endpoint that serves anything else." required:"yes"`
+	Endpoint     string  `yaml:"endpoint_name" help:"Serving endpoint to serve the version on. It is created if it doesn't exist. An endpoint that serves one version of uc_model is updated to serve this version instead, on the compute in this file, or the compute it has if the file names none; air serve doesn't change an endpoint that serves anything else." required:"yes"`
 	ModelVersion *string `yaml:"model_version" help:"Version of uc_model to serve. Leave it out to serve its newest READY version."`
 	// TODO: env_variables, with {{secrets/scope/key}} values for secrets, set on the
 	// served entity.
-	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Every field defaults from what the version was registered for."`
+	Compute *serveComputeConfig `yaml:"compute" help:"Compute to serve on: replicas in gpu, or model_units for a checkpoint registered without engine, which is served with dedicated inference. Without compute, or with a compute block that sets nothing, an endpoint that exists keeps the compute it has, and a new endpoint gets the default for the version. With it, the endpoint gets this compute, and a field left out takes its default."`
 }
 
 // serveComputeConfig is the `compute` block. A dry run's JSON plan reports it under
@@ -237,11 +237,17 @@ func (m *serveModelUnitsConfig) units() (int64, error) {
 	return int64(units), nil
 }
 
+// namesCompute reports whether the config names compute. A compute block with
+// nothing in it names none.
+func (c *serveConfig) namesCompute() bool {
+	return c.Compute != nil && *c.Compute != serveComputeConfig{}
+}
+
 // servedEntity is the entity the endpoint serves for version, which pkg describes:
 // dedicated compute for a dedicated checkpoint, and serving compute for any other
 // version. A compute block of the other kind is refused.
 func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEntity, error) {
-	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version}
+	entity := servedEntity{EntityName: c.UCModel, EntityVersion: version, KeepCompute: !c.namesCompute()}
 	var compute serveComputeConfig
 	if c.Compute != nil {
 		compute = *c.Compute
@@ -286,6 +292,7 @@ func (c *serveConfig) servedEntity(version string, pkg versionPackage) (servedEn
 		return servedEntity{}, fmt.Errorf("compute.gpu.min_replicas must equal max_replicas, got %d and %d: %s is served by its command, which Model Serving runs on a fixed number of replicas", serving.MinConcurrency/concurrencyPerReplica, serving.MaxConcurrency/concurrencyPerReplica, described)
 	}
 	entity.Serving = serving
+	entity.FixedReplicas = pkg.command
 	return entity, nil
 }
 
@@ -298,7 +305,7 @@ func serveSchema() configField {
 
     databricks air serve -h config.compute
 
-  The newest READY version, on the compute it was registered for:
+  The newest READY version, on the endpoint's compute, or the default if it is new:
     uc_model: main.serving.qwen30b_sglang
     endpoint_name: qwen3-30b-sglang
 

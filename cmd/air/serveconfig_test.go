@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// minimalServeConfig serves the newest READY version on the compute it was
-// registered for.
+// minimalServeConfig serves the newest READY version on the compute the endpoint
+// has, or the default compute if the endpoint is new.
 const minimalServeConfig = `uc_model: main.models.qwen
 endpoint_name: qwen-chat
 `
@@ -55,17 +55,17 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 		{
 			name: "a command",
 			pkg:  commandPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "GPU_MEDIUM", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true, FixedReplicas: true},
 		},
 		{
 			name: "a dedicated checkpoint",
 			pkg:  dedicatedPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Dedicated: &dedicatedCompute{ComputeProfile: "COMPUTE_PROFILE_LOW_LATENCY", ProvisionedModelUnits: 600}, KeepCompute: true},
 		},
 		{
 			name: "any other version",
 			pkg:  otherPackage,
-			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}},
+			want: servedEntity{EntityName: "main.models.qwen", EntityVersion: "3", Serving: servingCompute{WorkloadType: "CPU", MinConcurrency: 4, MaxConcurrency: 4}, KeepCompute: true},
 		},
 	}
 	for _, tt := range tests {
@@ -73,6 +73,45 @@ func TestServeConfigDefaultsFollowThePackage(t *testing.T) {
 			entity, err := cfg.servedEntity("3", tt.pkg)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, entity)
+		})
+	}
+
+	// A config that names compute replaces the endpoint's, defaults included. An
+	// override counts as naming it; a compute block with nothing in it doesn't.
+	tests2 := []struct {
+		name      string
+		config    string
+		overrides []string
+		want      bool
+	}{
+		{
+			name:   "a gpu block",
+			config: gpuServeConfig,
+		},
+		{
+			name:      "an override under compute",
+			config:    minimalServeConfig,
+			overrides: []string{"compute.gpu.max_replicas=2"},
+		},
+		{
+			name:   "an empty compute block",
+			config: minimalServeConfig + "compute: {}\n",
+			want:   true,
+		},
+		{
+			name:   "a compute key with no value",
+			config: minimalServeConfig + "compute:\n",
+			want:   true,
+		},
+	}
+	for _, tt := range tests2 {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := loadServeConfigText(t, tt.config, tt.overrides...)
+			require.NoError(t, err)
+			// A version that isn't served by its command takes the range in gpuServeConfig.
+			entity, err := cfg.servedEntity("3", otherPackage)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, entity.KeepCompute)
 		})
 	}
 }
@@ -158,6 +197,8 @@ func TestServeConfigPartialBlocksTakeDefaults(t *testing.T) {
 			entity, err := cfg.servedEntity("3", tt.pkg)
 			require.NoError(t, err)
 			tt.want.EntityName, tt.want.EntityVersion = "main.models.qwen", "3"
+			// A version served by its command runs on a fixed number of replicas.
+			tt.want.FixedReplicas = tt.pkg.command
 			assert.Equal(t, tt.want, entity)
 		})
 	}

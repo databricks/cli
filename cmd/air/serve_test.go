@@ -159,21 +159,30 @@ func TestServeText(t *testing.T) {
 }
 
 func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
-	existing := endpointServing(testEntity("2"), readyState)
+	existing := endpointServing(resizedEntity("2"), readyState)
 	existing.Config.ServedEntities[0].EnvironmentVars = map[string]string{"MODE": "fast", "HF_TOKEN": "{{secrets/serving/hf}}"}
 	endpoints := newFakeEndpoints(t, existing)
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true"))
-	assert.Contains(t, buf.String(), "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 4 of main.models.qwen, and its environment variables HF_TOKEN, MODE are removed.")
+	assert.Contains(t, buf.String(), "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 4 of main.models.qwen, on the compute it has now, and its environment variables HF_TOKEN, MODE are removed.")
 	// Values can reference secrets.
 	assert.NotContains(t, buf.String(), "secrets/serving/hf")
 	assert.Equal(t, []string{"update"}, endpoints.writes)
+	// The config names no compute, so the update carries the endpoint's own.
+	assert.Equal(t, []observedEntity{observe(resizedEntity("4"))}, endpoints.endpoint.Config.ServedEntities)
+
+	// A config that names compute says so, and replaces the endpoint's.
+	endpoints = newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	srv, _ = serveServer(t, endpoints, commandMLmodel)
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.Contains(t, buf.String(), "It will serve only version 3 of main.models.qwen, on the config's compute, with no environment variables.")
 }
 
 func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
-	endpoints := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	endpoints := newFakeEndpoints(t, endpointServing(resizedEntity("2"), readyState))
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	cmd := withOutput(newServeCommand(), flags.OutputJSON)
@@ -191,8 +200,8 @@ func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
 }
 
 func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
-	existing := endpointServing(testEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
-	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	existing := endpointServing(resizedEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(resizedEntity("2"))}}
 	endpoints := newFakeEndpoints(t, existing)
 	// The other update ends by the first poll of the wait.
 	endpoints.readyAfterGets = 2
@@ -525,12 +534,17 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute it was registered for.")
+	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
 	assert.Contains(t, buf.String(), `Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.`)
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", gpuServeConfig, "dry-run", "true"))
 	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the file. Serving checks that the version can run on it.")
+
+	// A compute block with nothing in it names no compute, as when serving.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig+"compute: {}\n", "dry-run", "true"))
+	assert.Contains(t, buf.String(), "on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
