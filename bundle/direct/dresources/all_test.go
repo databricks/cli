@@ -411,7 +411,6 @@ var testConfig map[string]any = map[string]any{
 		ACL:        []snapshot.ACLEntry{{UserName: "user@example.com", PermissionLevel: "CAN_READ"}},
 	},
 
-	// DoCreate and DoUpdate sync the local root that withTestFilesSyncOptions attaches.
 	"internal_files": &resources.Files{
 		RemotePath:  testFilesRemotePath,
 		ContentHash: "test-content-hash",
@@ -1282,12 +1281,17 @@ func prepareTestState(t *testing.T, group string, adapter *Adapter, client *data
 func testCRUD(t *testing.T, group string, adapter *Adapter, client *databricks.WorkspaceClient) {
 	newState := prepareTestState(t, group, adapter, client)
 
-	ctx, _ := withTestFilesSyncOptions(t, t.Context())
+	ctx := t.Context()
 
-	// initial DoRead() cannot find the resource
+	// initial DoRead() cannot find the resource. internal_files reads no workspace object, so
+	// it always finds its node.
 	remote, err := adapter.DoRead(ctx, "1234")
-	require.Nil(t, remote)
-	require.Error(t, err)
+	if group == "internal_files" {
+		require.NoError(t, err)
+	} else {
+		require.Nil(t, remote)
+		require.Error(t, err)
+	}
 	// TODO: if errors.Is(err, databricks.ErrResourceDoesNotExist) {... }
 
 	createdID, remoteStateFromCreate, err := adapter.DoCreate(ctx, newState)

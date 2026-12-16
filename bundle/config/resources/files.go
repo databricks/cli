@@ -20,17 +20,18 @@ const (
 	FilesRemotePathRef = "${" + FilesKey + ".remote_path}"
 )
 
-// Files is an internal resource that represents all of a bundle's synced source files
-// as one node, so their upload goes through plan and apply. It is created by the deploy
-// pipeline and is not intended to be declared in user-authored databricks.yml files.
+// Files is an internal resource that reports a bundle's synced source files and uploaded
+// artifacts as one node in the plan, and records their content hash in the state. It uploads
+// nothing: the deploy's file sync and artifact upload do. It is created by the deploy pipeline
+// and is not intended to be declared in user-authored databricks.yml files.
 type Files struct {
 	// RemotePath is the workspace directory the files are synced to: the bundle's
 	// workspace.file_path. It is the resource ID.
 	RemotePath string `json:"remote_path"`
 
-	// ContentHash is libs/sync.ContentHash over the files the sync uploads. The
-	// workspace has no such hash to read back, so it only tells the plan that the
-	// local files changed since the last deploy.
+	// ContentHash is bundle/deploy/files.ContentHash over the files the sync uploads and the
+	// artifact files the deploy uploads. The workspace has no such hash to read back, so it
+	// is only recorded, and a change to it plans an update.
 	ContentHash string `json:"content_hash"`
 
 	Lifecycle Lifecycle `json:"-"`
