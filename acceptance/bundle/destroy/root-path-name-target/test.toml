@@ -1,4 +1,6 @@
 Cloud = true
+# Litebox does not resolve //Workspace/... paths.
+Litebox = false
 
 Ignore = [
     "databricks.yml",

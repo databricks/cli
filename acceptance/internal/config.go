@@ -37,11 +37,12 @@ type TestConfig struct {
 	// If absent, default to true.
 	GOOS map[string]bool
 
-	// Every test runs locally against the fake server in libs/testserver. None of the
-	// three cloud fields that follow can prevent that: they are only consulted when
-	// CLOUD_ENV is set (an additional run against a real workspace) and can only
-	// subtract from that run. What skips a test locally is a different set entirely:
-	// GOOS, RunsOnDbr, DATABRICKS_TEST_SELECT_CHANGED.
+	// Every test runs locally against the fake server in libs/testserver. With CLOUD_ENV
+	// set (an additional run against a real workspace), the three cloud fields that
+	// follow can only subtract from that cloud run. What skips a test locally is GOOS,
+	// RunsOnDbr and DATABRICKS_TEST_SELECT_CHANGED, plus, when local DMS connection
+	// settings are found (a run against Litebox), Litebox: an unset Litebox follows
+	// Cloud there, so on Litebox a test whose Cloud isn't true is skipped.
 
 	// Which Clouds the test is enabled on. Allowed values: "aws", "azure", "gcp".
 	// If absent, default to true.
@@ -49,15 +50,16 @@ type TestConfig struct {
 	CloudEnvs map[string]bool
 
 	// If true, ALSO run this test against a real workspace when cloud env is configured.
-	// Does not affect the local run, which happens either way.
+	// Does not affect the local run, which happens either way, except on Litebox (see Litebox).
 	Cloud *bool
 
 	// Only meaningful alongside Cloud=true: the cloud run is skipped when -short is passed.
 	// This also sets -tail when -v is passed. It does not enable the cloud run on its own.
 	CloudSlow *bool
 
-	// If false, skip this test when Litebox serves DMS and the workspace API.
-	// Unlike Cloud, an unset value means the test runs.
+	// Whether to run this test when Litebox serves DMS and the workspace API.
+	// If absent, it follows Cloud: Litebox runs the tests that run against a real workspace,
+	// except IsServicePrincipal ones, since Litebox has one fixed user identity.
 	Litebox *bool
 
 	// If set, current user will be set to a service principal-like UUID instead of email (default is false)
