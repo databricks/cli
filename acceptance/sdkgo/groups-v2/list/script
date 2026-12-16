@@ -16,9 +16,8 @@ trace $CLI groups-v2 list --sort-by displayName --sort-order descending --attrib
 # The SDK starts each list at the first group, whatever --start-index says.
 trace $CLI groups-v2 list --start-index 3
 
-# KD-1: the modular error drops the scimType of the SCIM error.
 title "an invalid filter"
-trace musterr $CLI groups-v2 list --filter 'displayName' &> out.invalid-filter.$DATABRICKS_CLI_GO_SDK.txt
+trace musterr $CLI groups-v2 list --filter 'displayName'
 
 # The SDK sends count=10000 unless --count sets it, and startIndex=1 on the first page.
 title "Recorded requests"
