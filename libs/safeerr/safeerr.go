@@ -2,8 +2,8 @@
 // - the usual, accessible via Error()
 // - "safe", accessible via SafeError()
 //
-// The format string is considered safe, so it must be a string literal, never built from
-// values. The arguments to format strings are unsafe by default unless wrapped with
+// The format string is considered safe, so it must be a constant, never built from values
+// (libs/gorules enforces this). The arguments to format strings are unsafe by default unless wrapped with
 // safeerr.Safe() or implement SafeStringer() interface.
 package safeerr
 
