@@ -1,0 +1,30 @@
+
+>>> [CLI] clean-room-asset-revisions get cr NOTEBOOK_FILE analysis [UUID]
+{
+  "added_at": [UNIX_TIME_MILLIS],
+  "asset_type": "NOTEBOOK_FILE",
+  "clean_room_name": "cr",
+  "name": "analysis",
+  "notebook": {
+    "etag": "[UUID]",
+    "notebook_content": "PGh0bWw+djE8L2h0bWw+"
+  },
+  "status": "ACTIVE"
+}
+
+=== An etag that names no revision
+
+>>> musterr [CLI] clean-room-asset-revisions get cr NOTEBOOK_FILE analysis no-such-etag
+Error: Asset analysis has no revision no-such-etag
+
+=== Recorded requests
+
+>>> print_requests.py --get //clean-rooms
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis/revisions/[UUID]"
+}
+{
+  "method": "GET",
+  "path": "/api/2.0/clean-rooms/cr/assets/NOTEBOOK_FILE/analysis/revisions/no-such-etag"
+}
