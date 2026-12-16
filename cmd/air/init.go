@@ -17,13 +17,14 @@ func newInitCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init [GIT_URL]",
 		Short: "Create the AI Runtime quickstart or copy a recipe from Git",
-		Long: `Create an AI Runtime project. With neither GIT_URL nor --recipe, write the
-built-in air-basic quickstart to python-quickstart/ with README.md, main.py,
-and workload.yaml. No download or input prompts are required.
+		Long: `Create an AI Runtime project. With neither GIT_URL nor a non-empty --recipe,
+write the built-in air-basic quickstart to python-quickstart/ with README.md,
+main.py, and workload.yaml. No authentication, download, or input prompts are required.
 
 Use --recipe to copy a directory from the AI Runtime Cookbook, or pass GIT_URL
-to copy from another Git repository. Files are copied as-is into a source-named
-folder in the current directory, or under --output-dir when specified.
+to copy from another Git repository. These options require workspace authentication.
+Files are copied as-is into a source-named folder in the current directory, or
+under --output-dir when specified.
 
 Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 		Example: `  databricks air init
@@ -37,18 +38,13 @@ Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 			}
 			return err
 		},
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if err := root.MustWorkspaceClient(cmd, args); err != nil {
-				return renderWorkspaceClientError(cmd.Context(), cmd, err)
-			}
-			return nil
-		},
 	}
 	cmd.SetFlagErrorFunc(modelFlagErrorFunc)
 	cmd.Flags().StringVar(&outputDir, "output-dir", "", "Parent directory for the quickstart or copied recipe")
 	cmd.Flags().StringVar(&recipe, "recipe", "", "Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given")
 	cmd.Flags().StringVar(&tag, "tag", "", "Git tag to copy from")
 	cmd.Flags().StringVar(&branch, "branch", "", "Git branch to copy from")
+	var telemetryAuth *root.TelemetryAuth
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		if tag != "" && branch != "" {
@@ -84,10 +80,22 @@ Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 			}
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
+		telemetryAuth.WaitAtExit = true
 		if root.OutputType(cmd) == flags.OutputJSON {
 			return renderEnvelope(ctx, result)
 		}
 		return nil
+	}
+	telemetryAuth = root.WithTelemetryAuth(cmd)
+	telemetryPreRun := cmd.PreRunE
+	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 || recipe != "" {
+			if err := root.MustWorkspaceClient(cmd, args); err != nil {
+				return renderWorkspaceClientError(cmd.Context(), cmd, err)
+			}
+			return nil
+		}
+		return telemetryPreRun(cmd, args)
 	}
 	return cmd
 }

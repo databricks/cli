@@ -51,6 +51,17 @@ musterr trace $CLI air init "" --output-dir rejected-empty
 trace ls -A .
 test -z "$(ls -A .)"
 
+title "built-in quickstart without workspace credentials"
+DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_FILE="$HOME/missing-config" trace $CLI air init --output-dir no-auth -o json > no-auth-json
+trace jq -e '.v == 1 and (.data.outputs | length == 3)' no-auth-json
+trace ls no-auth/python-quickstart
+
+title "Git recipes still require workspace credentials"
+DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_FILE="$HOME/missing-config" musterr trace $CLI air init --recipe recipe -o json > no-auth-recipe-json
+trace jq -e '.error.code == "UNAUTHENTICATED"' no-auth-recipe-json
+DATABRICKS_HOST= DATABRICKS_TOKEN= DATABRICKS_CONFIG_PROFILE= DATABRICKS_CONFIG_FILE="$HOME/missing-config" musterr trace $CLI air init https://example.test/plain-template -o json > no-auth-git-json
+trace jq -e '.error.code == "UNAUTHENTICATED"' no-auth-git-json
+
 title "built-in quickstart in the current directory"
 trace $CLI air init
 trace ls python-quickstart

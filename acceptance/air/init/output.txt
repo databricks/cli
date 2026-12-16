@@ -16,6 +16,36 @@ Error: argument must be a Git repository URL; omit it to use the built-in quicks
 
 >>> ls -A .
 
+=== built-in quickstart without workspace credentials
+
+>>> [CLI] air init --output-dir no-auth -o json
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+
+>>> jq -e .v == 1 and (.data.outputs | length == 3) no-auth-json
+true
+
+>>> ls no-auth/python-quickstart
+README.md
+main.py
+workload.yaml
+
+=== Git recipes still require workspace credentials
+
+>>> [CLI] air init --recipe recipe -o json
+
+>>> jq -e .error.code == "UNAUTHENTICATED" no-auth-recipe-json
+true
+
+>>> [CLI] air init https://example.test/plain-template -o json
+
+>>> jq -e .error.code == "UNAUTHENTICATED" no-auth-git-json
+true
+
 === built-in quickstart in the current directory
 
 >>> [CLI] air init
