@@ -1,7 +1,12 @@
 Cloud = true
 CloudSlow = true
 
-# The local test server runs the job task under bubblewrap, which is Linux only.
+# Each task runs the CLI several times, including a deploy; on cloud the job also
+# waits for compute.
+Timeout = "5m"
+TimeoutCloud = "45m"
+
+# The local test server runs job tasks under bubblewrap, which is Linux only.
 JobTaskRuntime = true
 GOOS.darwin = false
 GOOS.windows = false
@@ -12,6 +17,7 @@ Fixtures.linuxreleases = true
 Ignore = [
   "databricks.yml",
   "dist",
+  "task",
 ]
 
 [[Repls]]

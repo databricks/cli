@@ -1,0 +1,40 @@
+# Databricks notebook source
+%pip install $CLI_WHEEL_WORKSPACE_PATH
+
+# COMMAND ----------
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import sysconfig
+from pathlib import Path
+
+# The same checks as the Python task, from a notebook: the workspace filesystem
+# serves the credential of the notebook command that started the CLI. The script
+# isn't on this machine's disk in every environment, so the CLI exports it.
+scripts = Path(sysconfig.get_path("scripts"))
+cli = next(
+    str(d / "databricks")
+    for d in [scripts] + [Path(p).parent.parent.parent / "bin" for p in sys.path] + [Path(p) / "bin" for p in sys.path]
+    if (d / "databricks").is_file() and str(d) != "/usr/local/bin"
+)
+env = {k: v for k, v in os.environ.items() if not k.startswith("DATABRICKS_") or k == "DATABRICKS_RUNTIME_VERSION"}
+source = subprocess.run(
+    [cli, "workspace", "export", "$TASK_DIR/cli_in_task.py", "--format", "AUTO"],
+    env=env,
+    capture_output=True,
+    text=True,
+    check=True,
+).stdout
+
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    try:
+        namespace = {"__name__": "cli_in_task"}
+        exec(compile(source, "cli_in_task.py", "exec"), namespace)
+        namespace["main"]("$TASK_DIR", "$UNIQUE_NAME", "notebook")
+    except SystemExit as e:
+        print(e)
+
+dbutils.notebook.exit(out.getvalue())

@@ -1,0 +1,87 @@
+"""Runs the CLI under test as a notebook user would, from a job task.
+
+Usage: cli_in_task.py TASK_DIR UNIQUE_NAME TASK
+
+TASK_DIR is the workspace path of this directory, which holds the inner bundle.
+TASK names the task that runs this, so that each task deploys an
+inner bundle of its own.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import sysconfig
+import tempfile
+from pathlib import Path
+
+
+def find_cli():
+    """Returns the CLI that the task's environment installed from the wheel.
+
+    Databricks compute puts a `databricks` of its own first on PATH, so this looks
+    where pip puts scripts: next to the interpreter, or beside the site-packages
+    directory that cluster and notebook-scoped libraries use.
+    """
+    candidates = [Path(sysconfig.get_path("scripts"))]
+    for entry in sys.path:
+        site = Path(entry)
+        candidates += [site / "bin", site.parent.parent.parent / "bin"]
+    for directory in candidates:
+        cli = directory / "databricks"
+        if cli.is_file() and os.access(cli, os.X_OK) and str(directory) != "/usr/local/bin":
+            return str(cli)
+    raise SystemExit("the CLI from the wheel is not installed")
+
+
+CLI = find_cli()
+
+# No DATABRICKS_* settings: the CLI must find the notebook user's credential itself.
+# Its directory comes first on PATH, so that scripts the CLI runs find it too.
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("DATABRICKS_") or k == "DATABRICKS_RUNTIME_VERSION"}
+ENV["PATH"] = os.path.dirname(CLI) + os.pathsep + ENV.get("PATH", "")
+
+
+def run(*args, cwd=None):
+    """Runs the CLI and prints what it printed, like `trace` in an acceptance script."""
+    print(f"\n>>> databricks {' '.join(args)}")
+    out = subprocess.run([CLI, *args], env=ENV, cwd=cwd, capture_output=True, text=True)
+    print(out.stdout + out.stderr, end="")
+    if out.returncode != 0:
+        print(f"\nExit code: {out.returncode}")
+    return out
+
+
+def run_json(*args):
+    out = subprocess.run([CLI, *args, "-o", "json"], env=ENV, capture_output=True, text=True)
+    if out.returncode != 0:
+        raise SystemExit(f"databricks {' '.join(args)} failed:\n{out.stderr}")
+    return json.loads(out.stdout)
+
+
+def main(task_dir, unique_name, task):
+    print("auth type:", run_json("auth", "describe")["details"]["auth_type"])
+    print("user:", run_json("current-user", "me")["userName"])
+
+    # Bundle commands write state next to databricks.yml, so work on a copy of the
+    # inner bundle. Exporting it also exercises the workspace commands.
+    work = Path(tempfile.mkdtemp())
+    try:
+        inner = work / "inner"
+        run("workspace", "export-dir", task_dir + "/inner", "inner", cwd=work)
+        variables = [f"--var=unique_name={unique_name}-{task}"]
+        run("bundle", "validate", *variables, cwd=inner)
+        run("bundle", "plan", *variables, cwd=inner)
+        run("bundle", "deploy", *variables, cwd=inner)
+        # A script that `bundle run` runs gets the CLI's credentials passed down.
+        run("bundle", "run", *variables, "whoami", cwd=inner)
+        run("bundle", "destroy", "--auto-approve", *variables, cwd=inner)
+    finally:
+        shutil.rmtree(work)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

@@ -1,0 +1,24 @@
+# Shared by the tests below: the job runs the CLI under test in a Python task and a
+# notebook task, which both run task/cli_in_task.py.
+if [ -z "${CLOUD_ENV:-}" ] && ! command -v bwrap > /dev/null; then
+  echo "SKIP_TEST bwrap (bubblewrap) not installed"
+  exit 0
+fi
+
+cp -r "$TESTDIR/../task" .
+
+if [ -n "${CLOUD_ENV:-}" ]; then
+  # Databricks compute in the test workspaces is linux/amd64.
+  cli_wheel.py dist amd64 "$CLI_RELEASES_DIR/databricks_cli_linux_amd64.zip"
+else
+  # The test server runs the tasks on this machine.
+  cli_wheel.py dist host "$CLI"
+fi
+
+# The notebook installs the wheel from where the deploy uploads it for the Python task.
+bundle_root="/Workspace/Users/$CURRENT_USER_NAME/.bundle/$UNIQUE_NAME"
+export TASK_DIR="$bundle_root/files/task"
+export CLI_WHEEL_WORKSPACE_PATH="$bundle_root/artifacts/.internal/$(basename dist/*.whl)"
+envsubst '$TASK_DIR $CLI_WHEEL_WORKSPACE_PATH $UNIQUE_NAME' < task/cli_notebook.py.tmpl > task/cli_notebook.py
+rm task/cli_notebook.py.tmpl
+envsubst < databricks.yml.tmpl > databricks.yml
