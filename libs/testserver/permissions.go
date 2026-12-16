@@ -206,8 +206,9 @@ func (s *FakeWorkspace) GetPermissions(req Request) any {
 	// fall through to the "empty ACL on miss" branch below, which is close
 	// enough. New V2 resources should add a case to permissionsParentExists,
 	// which answers GET only. A type whose PUT and PATCH on a missing object
-	// also fail, with the error verified against the backend, goes in
-	// permissionsObjectMissing instead, which answers all three.
+	// also fail, for every caller or only some, with the error verified
+	// against the backend, goes in permissionsObjectMissing instead, which
+	// answers all three per type and caller, as for a guest on a pipeline.
 	if !s.permissionsParentExists(requestObjectType, objectId) {
 		return Response{
 			StatusCode: 404,

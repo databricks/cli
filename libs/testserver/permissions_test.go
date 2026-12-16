@@ -90,7 +90,7 @@ func TestPermissionsOfMissingPipelineForAdmin(t *testing.T) {
 	workspace := NewFakeWorkspace("http://test", "dbapi123")
 
 	response := permissionsRequest(workspace, http.MethodGet, "", "pipelines", "missing", "dbapi123")
-	assert.Equal(t, 0, response.StatusCode)
+	require.Equal(t, 0, response.StatusCode)
 	assert.Equal(t, "/pipelines/missing", response.Body.(iam.ObjectPermissions).ObjectId)
 }
 
