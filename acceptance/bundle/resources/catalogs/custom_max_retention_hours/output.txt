@@ -30,16 +30,11 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle plan --output json
 {
-  "action": "update",
-  "new_state": {
-    "value": {
-      "comment": "COMMENT1",
-      "name": "test-catalog-[UNIQUE_NAME]"
-    }
-  },
+  "action": "skip",
   "changes": {
     "custom_max_retention_hours": {
-      "action": "update",
+      "action": "skip",
+      "reason": "backend_default",
       "remote": 240
     },
     "isolation_mode": {
@@ -65,8 +60,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]",
   "body": {
-    "comment": "COMMENT2",
-    "custom_max_retention_hours": 0
+    "comment": "COMMENT2"
   }
 }
 
@@ -74,7 +68,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "comment": "COMMENT2",
-  "custom_max_retention_hours": 0
+  "custom_max_retention_hours": 240
 }
 
 >>> [CLI] bundle plan
@@ -122,8 +116,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
   "method": "PATCH",
   "path": "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]",
   "body": {
-    "comment": "COMMENT2",
-    "custom_max_retention_hours": 0
+    "comment": "COMMENT2"
   }
 }
 
@@ -131,7 +124,7 @@ Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 {
   "name": "test-catalog-[UNIQUE_NAME]",
   "comment": "COMMENT2",
-  "custom_max_retention_hours": 0
+  "custom_max_retention_hours": 48
 }
 
 >>> [CLI] bundle plan
@@ -143,10 +136,19 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 
 >>> [CLI] bundle deploy
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
+Updated catalogs.catalog1
 Files: 1 uploaded, 0 deleted
-Resources: 0 created, 0 changed, 0 deleted, 1 unchanged
+Resources: 0 created, 1 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py //unity-catalog/catalogs
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/catalogs/test-catalog-[UNIQUE_NAME]",
+  "body": {
+    "comment": "COMMENT2",
+    "custom_max_retention_hours": 0
+  }
+}
 
 >>> [CLI] catalogs get test-catalog-[UNIQUE_NAME]
 {
