@@ -9,9 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// PointerEmbedInner is exported because WalkType skips unexported fields, so PointerEmbeds misses
-// an embedded *unexported struct, though encoding/json promotes its fields on Marshal (and
-// Unmarshal into it fails).
 type PointerEmbedInner struct {
 	Name string `json:"name"`
 }
@@ -27,6 +24,13 @@ type PointerEmbedOuter struct {
 	PointerEmbedByValue
 	// Neither encoding/json nor structaccess look into it.
 	Skipped struct{ *PointerEmbedInner } `json:"-"`
+	// WalkType skips unexported fields, but encoding/json promotes this one's fields on Marshal
+	// and structaccess descends it.
+	*pointerEmbedUnexported
+}
+
+type pointerEmbedUnexported struct {
+	Hidden string `json:"hidden"`
 }
 
 type PointerEmbedNamed struct {
@@ -42,6 +46,7 @@ func TestPointerEmbedsFindsFlattenedEmbedsOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"(root) embeds *structwalk_test.PointerEmbedInner by pointer",
+		"(root) embeds *structwalk_test.pointerEmbedUnexported by pointer",
 		"nested embeds *structwalk_test.PointerEmbedInner by pointer",
 	}, found)
 }
