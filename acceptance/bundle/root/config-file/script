@@ -16,3 +16,9 @@ trace DATABRICKS_BUNDLE_ROOT=project $CLI bundle deploy
 trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI bundle deploy
 trace DATABRICKS_BUNDLE_ROOT=project $CLI bundle plan
 trace find project/.databricks -name resources.json | sort
+
+title "Each root reads the variable overrides in its own local state"
+echo '{"suffix": "conventional"}' > project/.databricks/bundle/default/variable-overrides.json
+echo '{"suffix": "custom"}' > project/.databricks/bundle-custom.json/default/variable-overrides.json
+trace DATABRICKS_BUNDLE_ROOT=project $CLI bundle validate -o json | jq -c .variables.suffix.value
+trace DATABRICKS_BUNDLE_ROOT=project/custom.json $CLI bundle validate -o json | jq -c .variables.suffix.value

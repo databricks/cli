@@ -28,11 +28,11 @@ func (m *setVariables) Name() string {
 }
 
 // VariableOverridesPath is the bundle-relative path of the file that sets a target's variables.
-func VariableOverridesPath(target string) string {
-	return ".databricks/bundle/" + target + "/variable-overrides.json"
+func VariableOverridesPath(b *bundle.Bundle, target string) string {
+	return ".databricks/" + b.CacheDirName() + "/" + target + "/variable-overrides.json"
 }
 
-func setVariable(ctx context.Context, v dyn.Value, variable *variable.Variable, name string, fileDefault dyn.Value) (dyn.Value, error) {
+func setVariable(ctx context.Context, v dyn.Value, variable *variable.Variable, name string, fileDefault dyn.Value, overridesPath string) (dyn.Value, error) {
 	// case: variable already has value initialized, so skip
 	if variable.HasValue() {
 		return v, nil
@@ -93,13 +93,13 @@ func setVariable(ctx context.Context, v dyn.Value, variable *variable.Variable, 
 	}
 
 	// We should have had a value to set for the variable at this point.
-	return dyn.InvalidValue, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, VariableOverridesPath("<target>"))
+	return dyn.InvalidValue, fmt.Errorf(`no value assigned to required variable %s. Variables are usually assigned in databricks.yml, and they can be overridden using "--var", the %s environment variable, or %s`, name, VariableEnvPrefix+name, overridesPath)
 }
 
 func readVariablesFromFile(b *bundle.Bundle) (dyn.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(b.Config.Bundle.Target))
+	filePath := filepath.Join(b.BundleRootPath, VariableOverridesPath(b, b.Config.Bundle.Target))
 	if _, err := os.Stat(filePath); err != nil {
 		return dyn.InvalidValue, nil
 	}
@@ -139,7 +139,7 @@ func (m *setVariables) Apply(ctx context.Context, b *bundle.Bundle) diag.Diagnos
 			}
 
 			fileDefault, _ := dyn.Get(defaults, name)
-			return setVariable(ctx, variable, v, name, fileDefault)
+			return setVariable(ctx, variable, v, name, fileDefault, VariableOverridesPath(b, "<target>"))
 		}))
 	})
 

@@ -318,6 +318,15 @@ func (b *Bundle) RootConfigFile() (string, error) {
 	return config.FileNames.FindInPath(b.BundleRootPath)
 }
 
+// RootConfigFileName names the root configuration file in messages: the selected
+// file, or databricks.yml, the usual name.
+func (b *Bundle) RootConfigFileName() string {
+	if b.SelectedConfigFile != "" {
+		return filepath.Base(b.SelectedConfigFile)
+	}
+	return config.FileNames[0]
+}
+
 // MustLoad returns a bundle configuration.
 // The errors are recorded by logdiag, check with logdiag.HasError().
 func MustLoad(ctx context.Context) *Bundle {
@@ -404,6 +413,17 @@ func (b *Bundle) ClearWorkspaceClient(ctx context.Context) {
 	b.initClientOnce(ctx)
 }
 
+// CacheDirName names the directory under the bundle root's .databricks that holds the
+// local state and variable overrides of each target.
+func (b *Bundle) CacheDirName() string {
+	// A selected configuration file can sit next to another bundle's. State pull
+	// prefers local state, so sharing the cache would deploy with the other's state.
+	if b.SelectedConfigFile != "" {
+		return "bundle-" + filepath.Base(b.SelectedConfigFile)
+	}
+	return "bundle"
+}
+
 // LocalStateDir returns directory to use for temporary files for this bundle without creating
 // Scoped to the bundle's target.
 func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
@@ -418,13 +438,8 @@ func (b *Bundle) GetLocalStateDir(ctx context.Context, paths ...string) string {
 			b.BundleRootPath,
 			// Static cache directory.
 			".databricks",
-			"bundle",
+			b.CacheDirName(),
 		)
-		// A selected configuration file can sit next to another bundle's. State pull
-		// prefers local state, so sharing the cache would deploy with the other's state.
-		if b.SelectedConfigFile != "" {
-			cacheDirName += "-" + filepath.Base(b.SelectedConfigFile)
-		}
 	}
 
 	// Fixed components of the result path.

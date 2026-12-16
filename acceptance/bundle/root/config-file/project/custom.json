@@ -1,4 +1,5 @@
 {
   "bundle": {"name": "custom"},
-  "include": ["*.json"]
+  "include": ["*.json"],
+  "variables": {"suffix": {"default": "none"}}
 }

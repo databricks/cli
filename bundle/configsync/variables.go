@@ -135,8 +135,9 @@ func RestoreVariableReferences(ctx context.Context, b *bundle.Bundle, fieldChang
 // InvalidValue if loading fails (restoration is then skipped).
 func LoadPreResolvedConfig(ctx context.Context, b *bundle.Bundle) (merged, unselected dyn.Value) {
 	fresh := &bundle.Bundle{
-		BundleRootPath: b.BundleRootPath,
-		BundleRoot:     b.BundleRoot,
+		BundleRootPath:     b.BundleRootPath,
+		BundleRoot:         b.BundleRoot,
+		SelectedConfigFile: b.SelectedConfigFile,
 	}
 	mutator.DefaultMutators(ctx, fresh)
 	unselected = fresh.Config.Value()

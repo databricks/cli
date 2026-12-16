@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/dynvar"
 	"github.com/databricks/cli/libs/log"
@@ -851,8 +852,7 @@ func loadedConfigFiles(b *bundle.Bundle) map[string]bool {
 		files[root] = true
 	}
 	for _, include := range b.Config.Include {
-		switch filepath.Ext(include) {
-		case ".yml", ".yaml", ".json":
+		if config.IsConfigFile(include) {
 			files[filepath.Join(b.BundleRootPath, include)] = true
 		}
 	}

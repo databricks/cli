@@ -36,3 +36,11 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
 >>> find project/.databricks -name resources.json
 project/.databricks/bundle-custom.json/default/resources.json
 project/.databricks/bundle/default/resources.json
+
+=== Each root reads the variable overrides in its own local state
+
+>>> DATABRICKS_BUNDLE_ROOT=project [CLI] bundle validate -o json
+"conventional"
+
+>>> DATABRICKS_BUNDLE_ROOT=project/custom.json [CLI] bundle validate -o json
+"custom"

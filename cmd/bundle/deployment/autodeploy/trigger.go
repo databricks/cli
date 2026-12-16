@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	"github.com/databricks/cli/bundle"
+	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/bundle/config/mutator"
+	"github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/cmd/bundle/utils"
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/dyn/dynvar"
@@ -94,7 +96,13 @@ func resolveTrigger(b *bundle.Bundle) (trigger, error) {
 		return trigger{}, errors.New("auto-deploy needs the HTTPS URL of the repository, but the origin URL is not one. Set bundle.git.origin_url to the HTTPS URL")
 	}
 
-	configFile, err := b.RootConfigFile()
+	// The trigger names the configuration file, and nothing confirms that the service deploys
+	// one that directory discovery would not load, rather than the directory's own.
+	if b.SelectedConfigFile != "" {
+		return trigger{}, fmt.Errorf("auto-deploy does not support the configuration file %s that %s selects. Point %s at the bundle directory instead", filepath.Base(b.SelectedConfigFile), env.RootVariable, env.RootVariable)
+	}
+
+	configFile, err := config.FileNames.FindInPath(b.BundleRootPath)
 	if err != nil {
 		return trigger{}, err
 	}

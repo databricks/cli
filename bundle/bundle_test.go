@@ -74,29 +74,40 @@ func TestBundleLocalStateDir(t *testing.T) {
 func TestLoadSelectedConfigFile(t *testing.T) {
 	ctx := t.Context()
 	t.Setenv("DATABRICKS_BUNDLE_TMP", "")
-	projectDir := t.TempDir()
-	for _, name := range []string{"databricks.yml", "custom.json"} {
-		require.NoError(t, os.WriteFile(filepath.Join(projectDir, name), nil, 0o644))
-	}
 
 	for _, tc := range []struct {
-		name     string
-		selected string
+		desc     string
+		files    []string
+		load     string
+		selected bool
 		cacheDir string
 	}{
 		// The file the directory alone loads behaves as the directory.
-		{name: "databricks.yml", selected: "", cacheDir: "bundle"},
-		{name: "custom.json", selected: filepath.Join(projectDir, "custom.json"), cacheDir: "bundle-custom.json"},
+		{desc: "conventional file", files: []string{"databricks.yml", "custom.json"}, load: "databricks.yml", cacheDir: "bundle"},
+		{desc: "file next to databricks.yml", files: []string{"databricks.yml", "custom.json"}, load: "custom.json", selected: true, cacheDir: "bundle-custom.json"},
+		{desc: "file without a conventional root", files: []string{"custom.json"}, load: "custom.json", selected: true, cacheDir: "bundle-custom.json"},
+		// The directory alone loads nothing here, since it has two conventional roots.
+		{desc: "one of two conventional roots", files: []string{"databricks.yml", "bundle.yml"}, load: "databricks.yml", selected: true, cacheDir: "bundle-databricks.yml"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			b, err := Load(ctx, filepath.Join(projectDir, tc.name))
+		t.Run(tc.desc, func(t *testing.T) {
+			projectDir := t.TempDir()
+			for _, name := range tc.files {
+				require.NoError(t, os.WriteFile(filepath.Join(projectDir, name), nil, 0o644))
+			}
+			path := filepath.Join(projectDir, tc.load)
+
+			b, err := Load(ctx, path)
 			require.NoError(t, err)
 			assert.Equal(t, projectDir, b.BundleRootPath)
-			assert.Equal(t, tc.selected, b.SelectedConfigFile)
+			if tc.selected {
+				assert.Equal(t, path, b.SelectedConfigFile)
+			} else {
+				assert.Empty(t, b.SelectedConfigFile)
+			}
 
 			configFile, err := b.RootConfigFile()
 			require.NoError(t, err)
-			assert.Equal(t, filepath.Join(projectDir, tc.name), configFile)
+			assert.Equal(t, path, configFile)
 
 			b.Config.Bundle.Target = "default"
 			assert.Equal(t, filepath.Join(projectDir, ".databricks", tc.cacheDir, "default"), b.GetLocalStateDir(ctx))

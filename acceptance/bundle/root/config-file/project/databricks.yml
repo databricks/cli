@@ -1,6 +1,10 @@
 bundle:
   name: conventional
 
+variables:
+  suffix:
+    default: none
+
 resources:
   jobs:
     conventional_job:
