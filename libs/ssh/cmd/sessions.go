@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/ssh/internal/vscode"
 	sshWorkspace "github.com/databricks/cli/libs/ssh/internal/workspace"
-	"github.com/databricks/cli/libs/iamutil"
 	"github.com/databricks/cli/libs/ssh/keys"
 	"github.com/databricks/cli/libs/ssh/sshconfig"
 	"github.com/databricks/databricks-sdk-go"
