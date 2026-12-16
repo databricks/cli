@@ -955,7 +955,7 @@ func cliInvocation() string {
 
 // cliInvocationFor spells arg0 for a follow-up command on goos. A path-qualified argv[0]
 // (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed so copy-paste works from the same cwd; a
-// bare name resolved via PATH, or a path no quoting keeps literal, is reported as "databricks".
+// bare name resolved via PATH, or a path the shell cannot run as printed, is reported as "databricks".
 func cliInvocationFor(goos, arg0 string) string {
 	separators := "/"
 	if goos == "windows" {
@@ -965,7 +965,9 @@ func cliInvocationFor(goos, arg0 string) string {
 		return "databricks"
 	}
 	quoted, ok := shellquote.Arg(goos, arg0)
-	if !ok {
+	// PowerShell runs a quoted program name only after `&`, which cmd.exe reads as a separator, so
+	// on Windows only a path that needs no quotes is printed.
+	if !ok || (goos == "windows" && quoted != arg0) {
 		return "databricks"
 	}
 	return quoted

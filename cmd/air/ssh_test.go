@@ -296,6 +296,12 @@ func TestCLIInvocationSpellsTheCLIAsInvoked(t *testing.T) {
 			arg0: "databricks.exe",
 			want: "databricks",
 		},
+		{
+			name: "windows path with a space",
+			goos: "windows",
+			arg0: `C:\Program Files\databricks.exe`,
+			want: "databricks",
+		},
 		// No quoting keeps a % literal in cmd.exe.
 		{
 			name: "windows path no quoting keeps literal",
