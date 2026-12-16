@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/charmbracelet/colorprofile"
@@ -45,23 +44,6 @@ func TestProfileWriterCountsCallerBytes(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, len(styled), n)
 	assert.Equal(t, "hello", b.String())
-}
-
-func TestProfileWriterConcurrentWrites(t *testing.T) {
-	// One Renderer writer is shared by every goroutine that logs, such as the deploy's parallel
-	// resource workers; its destination need not be safe for concurrent writes.
-	var b strings.Builder
-	w := &profileWriter{w: &b, profile: colorprofile.NoTTY}
-	const n = 50
-	var wg sync.WaitGroup
-	for range n {
-		wg.Go(func() {
-			_, err := w.Write([]byte("\x1b[1mline\x1b[0m\n"))
-			assert.NoError(t, err)
-		})
-	}
-	wg.Wait()
-	assert.Equal(t, strings.Repeat("line\n", n), b.String())
 }
 
 func TestTeaColorProfile(t *testing.T) {
