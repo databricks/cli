@@ -1,0 +1,22 @@
+
+>>> [CLI] tables update main.default.mytable --owner someone@example.com
+
+>>> [CLI] tables update main.default.mytable --json {"owner": "other@example.com"}
+
+=== Recorded requests
+
+>>> print_requests.py --get //unity-catalog/tables
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/tables/main.default.mytable",
+  "body": {
+    "owner": "someone@example.com"
+  }
+}
+{
+  "method": "PATCH",
+  "path": "/api/2.1/unity-catalog/tables/main.default.mytable",
+  "body": {
+    "owner": "other@example.com"
+  }
+}

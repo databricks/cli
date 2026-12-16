@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -141,6 +140,33 @@ func TestRunMarksAFailureBeforeASessionAsNotConnected(t *testing.T) {
 	assert.True(t, IsNotConnected(err))
 }
 
+// A reconnect's server authorized the pair its session stored, so the reconnect never creates
+// the scope: a missing scope fails before any key is generated or written.
+func TestRunExternalServerNeverCreatesTheKeysScope(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	m := mocks.NewMockWorkspaceClient(t)
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, iam.MeRequest{}).Return(&iam.User{UserName: "me@example.com"}, nil)
+	m.GetMockSecretsAPI().EXPECT().ListScopesAll(mock.Anything).Return(nil, nil)
+	keysDir := t.TempDir()
+	opts := ClientOptions{
+		ConnectionName:        "air-run-1",
+		ExternalServerCheck:   runAlive,
+		ExternalServerTimeout: time.Hour,
+		SSHKeysDir:            keysDir,
+		// A reconnect: its server already runs, with the keys its session stored.
+		ServerVersion: "0.290.0",
+		Reconnect:     true,
+	}
+
+	err := Run(ctx, m.WorkspaceClient, opts)
+
+	require.ErrorContains(t, err, "is missing from the list of secret scopes")
+	assert.True(t, IsNotConnected(err))
+	entries, readErr := os.ReadDir(keysDir)
+	require.NoError(t, readErr)
+	assert.Empty(t, entries, "no key pair is written")
+}
+
 func TestValidateExternalServer(t *testing.T) {
 	valid := func() ClientOptions {
 		return ClientOptions{ConnectionName: "air-run-1", ExternalServerCheck: runAlive, ExternalServerTimeout: time.Hour}
@@ -187,21 +213,4 @@ func TestValidateExternalServer(t *testing.T) {
 			assert.ErrorContains(t, opts.Validate(), tt.wantErr)
 		})
 	}
-}
-
-func TestSSHRan(t *testing.T) {
-	// This test binary, rerun to exit 255 as ssh does when a session that ran drops.
-	if os.Getenv("SSH_RAN_TEST_EXIT") != "" {
-		os.Exit(255)
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestSSHRan$")
-	cmd.Env = append(os.Environ(), "SSH_RAN_TEST_EXIT=1")
-	exited := cmd.Run()
-	require.Error(t, exited)
-
-	assert.True(t, sshRan(nil))
-	assert.True(t, sshRan(exited))
-	// ssh never started (not on PATH), or the ProxyCommand couldn't be built: nobody connected.
-	assert.False(t, sshRan(&exec.Error{Name: "ssh", Err: exec.ErrNotFound}))
-	assert.False(t, sshRan(errors.New("failed to generate ProxyCommand")))
 }

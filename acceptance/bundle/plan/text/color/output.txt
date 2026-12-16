@@ -1,13 +1,13 @@
 
 === On a terminal the plan is colored
 
->>> ptytest --svg --size 100x22 -- [CLI] bundle plan
---- snapshot: color (100x22) ---
-update internal_files.bundle
-  ~ content_hash:
-      - "[CONTENT_HASH][0]"
-      + "[CONTENT_HASH][1]"
-      @ ""
+>>> ptytest --svg -- [CLI] bundle plan
+--- snapshot: color (120x40) ---
+update apps.portal
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
+
+update catalogs.sales
+  ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
   ~ description:
@@ -29,13 +29,13 @@ exit code: 0
 
 === With NO_COLOR it is the same text without colors
 
->>> ptytest --svg --size 100x22 --env NO_COLOR=1 -- [CLI] bundle plan
---- snapshot: no_color (100x22) ---
-update internal_files.bundle
-  ~ content_hash:
-      - "[CONTENT_HASH][0]"
-      + "[CONTENT_HASH][2]"
-      @ ""
+>>> ptytest --svg --env NO_COLOR=1 -- [CLI] bundle plan
+--- snapshot: no_color (120x40) ---
+update apps.portal
+  ~ user_api_scopes: ["sql", "files.files"] (remote: ["sql", "files.files", "jobs"])
+
+update catalogs.sales
+  ~ name: "sales_dev" → "sales" (changes ID)
 
 update jobs.etl
   ~ description:
@@ -63,12 +63,6 @@ update apps.portal
 
 update catalogs.sales
   ~ name: "sales_dev" → "sales" (changes ID)
-
-update internal_files.bundle
-  ~ content_hash:
-      - "[CONTENT_HASH][0]"
-      + "[CONTENT_HASH][3]"
-      @ ""
 
 update jobs.etl
   ~ description:
