@@ -10,13 +10,6 @@ resources:
           user_name: ${workspace.current_user.userName}
         - level: CAN_READ
           group_name: users
-        # - level: CAN_MANAGE
-        #   service_principal_name: ${resources.apps.reference_app.service_principal_client_id}
-
-  # apps:
-  #   reference_app:
-  #     name: reference-app-${var.unique_name}
-  #     source_code_path: ./app
 
 variables:
   unique_name:
