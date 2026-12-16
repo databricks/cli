@@ -619,7 +619,7 @@ func TestRunAliveCheckReadsAIRsStatusAfreshForALaterWait(t *testing.T) {
 	server.Handle("GET", "/api/2.2/jobs/runs/get", func(testserver.Request) any {
 		state := states[0]
 		states = states[1:]
-		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43}}}
+		return jobs.Run{RunId: 42, State: &jobs.RunState{LifeCycleState: state}, Tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: state}}}}
 	})
 	server.Handle("GET", "/api/2.2/jobs/runs/get-output", func(testserver.Request) any {
 		message := messages[0]
@@ -749,6 +749,13 @@ func TestRunAliveCheckShowsAIRsStatusUntilTheRunStarts(t *testing.T) {
 		{
 			name:  "pending with no task yet",
 			state: jobs.RunLifeCycleStatePending,
+			want:  waitingForWorkloadStatus,
+		},
+		{
+			// A queued run waits as much as a pending one: only a started one is the SSH phase.
+			name:  "queued run",
+			state: jobs.RunLifeCycleStateQueued,
+			tasks: []jobs.RunTask{{RunId: 43, State: &jobs.RunState{LifeCycleState: jobs.RunLifeCycleStateQueued}}},
 			want:  waitingForWorkloadStatus,
 		},
 		{

@@ -782,6 +782,19 @@ func validSSHSessionName(name string) bool {
 	return err == nil && len(b) == sshSessionRandomBytes && hex.EncodeToString(b) == digits
 }
 
+// attemptStarted reports whether run and its latest attempt, by attempt number as `air run --watch`
+// picks it, have started, so the wait is for the SSH server. Any other state that hasn't ended,
+// a queued or blocked run included, is still a wait for the run.
+func attemptStarted(run *jobs.Run) bool {
+	s := projectRunStatus(run)
+	return startedState(s.lifeCycleState) && startedState(s.latestTaskLifeCycleState)
+}
+
+// startedState reports whether a Jobs lifecycle state is one a started run or task is in.
+func startedState(state string) bool {
+	return state == string(jobs.RunLifeCycleStateRunning) || state == string(jobs.RunLifeCycleStateTerminating)
+}
+
 // statusMessageReadTimeout bounds runAliveCheck's read of AIR's status message to about one poll
 // of the server wait, which waits for the check.
 const statusMessageReadTimeout = 2 * time.Second
@@ -821,8 +834,7 @@ func runAliveCheck(w *databricks.WorkspaceClient, runID int64, running bool) fun
 		if err := runEndedError(run); err != nil {
 			return "", err
 		}
-		// As `air run --watch` decides it, from the latest attempt, so a requeued one counts.
-		if !projectRunStatus(run).appearsPending() {
+		if attemptStarted(run) {
 			status, message, pendingPolls = "", "", 0
 			return "", nil
 		}
