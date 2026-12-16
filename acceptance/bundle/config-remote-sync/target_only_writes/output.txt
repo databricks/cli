@@ -2,7 +2,7 @@ Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/tes
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
 Created jobs.both_job
 Created jobs.target_job
-Files: 2 uploaded, 0 deleted
+Files: 3 uploaded, 0 deleted
 Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 
 === Add a tag to and clear the description of both jobs, switch run_as of both_job
@@ -45,10 +45,10 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -6,7 +6,11 @@
+@@ -9,7 +9,11 @@
      both_job:
        name: both-[UNIQUE_NAME]
--      description: top-level description
+-      description: &top_description top-level description
        run_as:
 -        user_name: [USERNAME]
 +        service_principal_name: 1234-sp
@@ -59,9 +59,12 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
 +        team: data
 
  targets:
-@@ -19,5 +23,4 @@
+@@ -22,6 +26,4 @@
          target_job:
            name: target-[UNIQUE_NAME]
--          description: dev only
+-          # An alias of both_job's anchor: both_job's own value stays when this is removed.
+-          description: *top_description
          both_job:
            description: target description
+
+>>> diff.py dev.yml.backup dev.yml

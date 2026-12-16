@@ -1,0 +1,6 @@
+targets:
+  dev:
+    resources:
+      jobs:
+        target_job:
+          max_concurrent_runs: 2

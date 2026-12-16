@@ -1,11 +1,14 @@
 bundle:
   name: test-bundle-$UNIQUE_NAME
 
+include:
+  - dev.yml
+
 resources:
   jobs:
     both_job:
       name: both-$UNIQUE_NAME
-      description: top-level description
+      description: &top_description top-level description
       run_as:
         user_name: $CURRENT_USER_NAME
 
@@ -15,10 +18,11 @@ targets:
     mode: development
     resources:
       jobs:
-        # Defined only in this target.
+        # Defined only in this target, here and in dev.yml.
         target_job:
           name: target-$UNIQUE_NAME
-          description: dev only
+          # An alias of both_job's anchor: both_job's own value stays when this is removed.
+          description: *top_description
         both_job:
           description: target description
           run_as:

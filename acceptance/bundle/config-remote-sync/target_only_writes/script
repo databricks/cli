@@ -24,8 +24,10 @@ EOF2
 
 title "Save the changes as the UI does"
 cp databricks.yml databricks.yml.backup
+cp dev.yml dev.yml.backup
 $CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id" | jq '{status, skippedChanges, changes}'
 
 title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
-rm databricks.yml.backup
+trace diff.py dev.yml.backup dev.yml
+rm databricks.yml.backup dev.yml.backup
