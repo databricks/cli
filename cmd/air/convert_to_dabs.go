@@ -948,27 +948,30 @@ func retryDefaultsNote(cfg *runConfig) string {
 var cliArg0 = os.Args[0]
 
 // cliInvocation is how the user should spell this binary in a follow-up command, quoted for
-// pasting into this platform's shell.
+// pasting into this platform's shell. A path the shell can't run as printed is still named as
+// typed: the next steps need this build, not whichever databricks is on PATH.
 func cliInvocation() string {
-	return cliInvocationFor(runtime.GOOS, cliArg0)
+	spelled, _ := cliInvocationFor(runtime.GOOS, cliArg0)
+	return spelled
 }
 
-// cliInvocationFor spells arg0 for a follow-up command on goos. A path-qualified argv[0]
-// (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed so copy-paste works from the same cwd; a
-// bare name resolved via PATH, or a path the shell cannot run as printed, is reported as "databricks".
-func cliInvocationFor(goos, arg0 string) string {
+// cliInvocationFor spells arg0 for a follow-up command on goos, and reports whether the shell runs
+// it as printed. A path-qualified argv[0] (./dbcli, ../dbcli, .\dbcli.exe) is kept as typed so
+// copy-paste works from the same cwd; a bare name resolved via PATH is reported as "databricks". A
+// path no quoting keeps literal, or on Windows one that needs quotes, is returned as typed and not
+// runnable: PowerShell runs a quoted program name only after `&`, which cmd.exe reads as a
+// separator.
+func cliInvocationFor(goos, arg0 string) (string, bool) {
 	separators := "/"
 	if goos == "windows" {
 		separators = `/\:`
 	}
 	if !strings.ContainsAny(arg0, separators) {
-		return "databricks"
+		return "databricks", true
 	}
 	quoted, ok := shellquote.Arg(goos, arg0)
-	// PowerShell runs a quoted program name only after `&`, which cmd.exe reads as a separator, so
-	// on Windows only a path that needs no quotes is printed.
 	if !ok || (goos == "windows" && quoted != arg0) {
-		return "databricks"
+		return arg0, false
 	}
-	return quoted
+	return quoted, true
 }

@@ -246,72 +246,83 @@ func TestAirCancelCommand(t *testing.T) {
 
 func TestCLIInvocationSpellsTheCLIAsInvoked(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		goos string
-		arg0 string
-		want string
+		name     string
+		goos     string
+		arg0     string
+		want     string
+		runnable bool
 	}{
 		// Found on PATH: the bare name works from anywhere.
 		{
-			name: "bare name",
-			goos: "linux",
-			arg0: "databricks",
-			want: "databricks",
+			name:     "bare name",
+			goos:     "linux",
+			arg0:     "databricks",
+			want:     "databricks",
+			runnable: true,
 		},
 		{
-			name: "empty",
-			goos: "linux",
-			want: "databricks",
+			name:     "empty",
+			goos:     "linux",
+			want:     "databricks",
+			runnable: true,
 		},
 		// Run by path, as a dev build is: the same path runs the same build.
 		{
-			name: "relative path",
-			goos: "linux",
-			arg0: "./databricks",
-			want: "./databricks",
+			name:     "relative path",
+			goos:     "linux",
+			arg0:     "./databricks",
+			want:     "./databricks",
+			runnable: true,
 		},
 		{
-			name: "path with a space",
-			goos: "darwin",
-			arg0: "/opt/my cli/databricks",
-			want: "'/opt/my cli/databricks'",
+			name:     "path with a space",
+			goos:     "darwin",
+			arg0:     "/opt/my cli/databricks",
+			want:     "'/opt/my cli/databricks'",
+			runnable: true,
 		},
 		// cmd.exe and PowerShell both run a backslash path as typed, but neither runs a
 		// single-quoted one.
 		{
-			name: "windows relative path",
-			goos: "windows",
-			arg0: `.\databricks.exe`,
-			want: `.\databricks.exe`,
+			name:     "windows relative path",
+			goos:     "windows",
+			arg0:     `.\databricks.exe`,
+			want:     `.\databricks.exe`,
+			runnable: true,
 		},
 		{
-			name: "windows absolute path",
-			goos: "windows",
-			arg0: `C:\tools\databricks.exe`,
-			want: `C:\tools\databricks.exe`,
+			name:     "windows absolute path",
+			goos:     "windows",
+			arg0:     `C:\tools\databricks.exe`,
+			want:     `C:\tools\databricks.exe`,
+			runnable: true,
 		},
 		{
-			name: "windows bare name",
-			goos: "windows",
-			arg0: "databricks.exe",
-			want: "databricks",
+			name:     "windows bare name",
+			goos:     "windows",
+			arg0:     "databricks.exe",
+			want:     "databricks",
+			runnable: true,
 		},
+		// PowerShell needs `&` before a quoted program name, which breaks cmd.exe.
 		{
 			name: "windows path with a space",
 			goos: "windows",
 			arg0: `C:\Program Files\databricks.exe`,
-			want: "databricks",
+			want: `C:\Program Files\databricks.exe`,
 		},
 		// No quoting keeps a % literal in cmd.exe.
 		{
 			name: "windows path no quoting keeps literal",
 			goos: "windows",
 			arg0: `C:\100%\databricks.exe`,
-			want: "databricks",
+			want: `C:\100%\databricks.exe`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, cliInvocationFor(tc.goos, tc.arg0))
+			got, runnable := cliInvocationFor(tc.goos, tc.arg0)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.runnable, runnable)
 		})
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -419,11 +420,21 @@ func airCancelCommand(profile, runID string) string {
 	return airRunCommand(profile, "cancel", shellquote.BashArg(runID))
 }
 
+// airHintCLI is cliInvocation for an `air` hint, which falls back to "databricks" when the path
+// can't run as printed: a hint is a convenience, and the bare name was what it always printed.
+func airHintCLI() string {
+	spelled, ok := cliInvocationFor(runtime.GOOS, cliArg0)
+	if !ok {
+		return "databricks"
+	}
+	return spelled
+}
+
 // airRunCommand is a `databricks air` command line for a hint, with the profile the run was
 // submitted with, so it reaches the same workspace, and the binary spelled as it was invoked, so
 // a build run by path (./databricks) prints a command that runs that same build.
 func airRunCommand(profile string, args ...string) string {
-	args = append([]string{cliInvocation(), "air"}, args...)
+	args = append([]string{airHintCLI(), "air"}, args...)
 	if profile != "" {
 		args = append(args, "-p", shellquote.BashArg(profile))
 	}
