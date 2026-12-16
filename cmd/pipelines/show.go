@@ -64,7 +64,7 @@ schema.table (legacy Hive metastore).`,
 			result, err := client.Execute(ctx, statement)
 			if err != nil {
 				if ctx.Err() != nil {
-					fmt.Fprintln(cmd.ErrOrStderr(), "\nCancelled.")
+					fmt.Fprintln(cmd.ErrOrStderr(), "\nCanceled.")
 					return root.ErrAlreadyPrinted
 				}
 				return err

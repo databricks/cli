@@ -7,6 +7,8 @@ import (
 
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/config/credentials"
 	"github.com/databricks/databricks-sdk-go/config/experimental/auth"
@@ -133,13 +135,31 @@ func (c CLICredentials) Configure(ctx context.Context, cfg *config.Config) (cred
 	// Without WithTokenStore, u2m.NewPersistentAuth falls back to an in-memory
 	// store. Every workspace client built through this strategy would then miss
 	// the token persisted by login and fail with "cache: token not found".
-	tokenStore, mode, err := storage.ResolveStore(ctx, "")
+	//
+	// The storage mode is read from [__settings__] in the file the profile was
+	// loaded from. ResolveStore would otherwise read DATABRICKS_CONFIG_FILE,
+	// which can name a different file. An empty cfg.ConfigFile keeps that
+	// lookup unchanged.
+	storeCtx := ctx
+	if cfg.ConfigFile != "" {
+		storeCtx = env.Set(ctx, "DATABRICKS_CONFIG_FILE", cfg.ConfigFile)
+	}
+	tokenStore, mode, err := storage.ResolveStore(storeCtx, "")
 	if err != nil {
 		return nil, err
 	}
 	opts := []u2m.PersistentAuthOption{
 		u2m.WithOAuthArgument(oauthArg),
 		u2m.WithTokenStore(storage.OAuthTokenStore(ctx, tokenStore, mode)),
+	}
+	// The endpoint discovery and the token refresh use HTTP clients of their
+	// own. Send them with the transport the config's owner set, as the
+	// workspace's requests are, so that a transport that reports more about a
+	// failure (e.g. a proxy's CONNECT status) does so for these too. Without
+	// one, they keep the SDK's default transport. They skip the CLI's read
+	// retries and DELETE rewrite, which are for the workspace's API requests.
+	if t := httptransport.Unwrap(httptransport.ConfiguredTransport(cfg.HTTPTransport)); t != nil {
+		opts = append(opts, u2m.WithHTTPTransport(t))
 	}
 	if cfg.AuthType == c.Name() && cfg.ClientID != "" {
 		opts = append(opts, u2m.WithClientID(cfg.ClientID))

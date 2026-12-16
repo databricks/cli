@@ -1,0 +1,11 @@
+# Isolate HOME so parallel aitools tests don't race on a shared ~/.databricks.
+sethome home
+mkdir -p "${USERPROFILE:-$HOME}/.cursor"
+use_compat_manifest
+DATABRICKS_SKILLS_REF=v0.9.0 $CLI aitools install --skills-only --scope=global --agents=cursor &> LOG.install
+
+title "A check cannot tell whether a newer release exists, so it checks nothing"
+trace musterr $CLI aitools update --check --scope=global
+
+title "The version shows no update line"
+trace $CLI aitools version

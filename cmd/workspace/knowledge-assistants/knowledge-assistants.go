@@ -3,6 +3,7 @@
 package knowledge_assistants
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,20 +21,24 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "knowledge-assistants",
-		Short: `*Beta* Manage legacy Knowledge Assistants and related resources.`,
-		Long: `This command is in Beta and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "knowledge-assistants",
+	Short:   `*Beta* Manage legacy Knowledge Assistants and related resources.`,
+	GroupID: "agentbricks",
+	Build:   buildCommand,
+}
 
-Manage legacy Knowledge Assistants and related resources.`,
-		GroupID: "agentbricks",
-		RunE:    root.ReportUnknownSubcommand,
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Manage legacy Knowledge Assistants and related resources.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_BETA",
+		"launch_stage_display": "Beta",
 	}
-
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	// Add methods
 	cmd.AddCommand(newCreateExample())
@@ -61,8 +66,6 @@ Manage legacy Knowledge Assistants and related resources.`,
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-example command
@@ -84,7 +87,7 @@ func newCreateExample() *cobra.Command {
 	cmd.Flags().Var(&createExampleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: array: guidelines
-	cmd.Flags().StringVar(&createExampleReq.Example.Name, "name", createExampleReq.Example.Name, `Full resource name: knowledge-assistants/{knowledge_assistant_id}/examples/{example_id}.`)
+	cmd.Flags().StringVar(&createExampleReq.Example.Name, "name", createExampleReq.Example.Name, `The resource name of the example.`)
 
 	cmd.Use = "create-example PARENT QUESTION"
 	cmd.Short = `*Beta* Create an example for a Knowledge Assistant.`
@@ -97,7 +100,7 @@ Create an example for a Knowledge Assistant.
   Arguments:
     PARENT: Parent resource where this example will be created. Format:
       knowledge-assistants/{knowledge_assistant_id}
-    QUESTION: The example question.`
+    QUESTION: The sample question the example teaches the assistant to answer.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -283,7 +286,8 @@ func newCreateKnowledgeSource() *cobra.Command {
 
 Create a Knowledge Source.
 
-  Creates a Knowledge Source under a Knowledge Assistant.
+  Creates a Knowledge Source under a Knowledge Assistant. Set source_type and
+  the matching spec field in the same request.
 
   Arguments:
     PARENT: Parent resource where this source will be created. Format:
@@ -294,9 +298,9 @@ Create a Knowledge Source.
     DESCRIPTION: Description of the knowledge source. Required when creating a Knowledge
       Source. When updating a Knowledge Source, optional unless included in
       update_mask.
-    SOURCE_TYPE: The type of the source: "index", "files", or "file_table". Required when
-      creating a Knowledge Source. When updating a Knowledge Source, this field
-      is ignored.`
+    SOURCE_TYPE: The type of the source: "index", "files", or "file_table". It must match
+      the spec field that is set in the same request. Required when creating a
+      Knowledge Source. When updating a Knowledge Source, this field is ignored.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1022,7 +1026,7 @@ func newListKnowledgeSources() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listKnowledgeSourcesLimit int
 
-	cmd.Flags().IntVar(&listKnowledgeSourcesReq.PageSize, "page-size", listKnowledgeSourcesReq.PageSize, ``)
+	cmd.Flags().IntVar(&listKnowledgeSourcesReq.PageSize, "page-size", listKnowledgeSourcesReq.PageSize, `The maximum number of knowledge sources to return.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listKnowledgeSourcesLimit, "limit", 0, `Maximum number of results to return.`)
@@ -1182,8 +1186,9 @@ func newSyncKnowledgeSources() *cobra.Command {
 
 Syncs all Knowledge Sources for a Knowledge Assistant.
 
-  Sync all non-index Knowledge Sources for a Knowledge Assistant (index sources
-  do not require sync)
+  Re-runs ingestion for the file-based Knowledge Sources of a Knowledge
+  Assistant (sources with source_type "files" or "file_table"). Index sources do
+  not require a sync.
 
   Arguments:
     NAME: The resource name of the Knowledge Assistant. Format:
@@ -1243,7 +1248,7 @@ func newUpdateExample() *cobra.Command {
 	cmd.Flags().Var(&updateExampleJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
 	// TODO: array: guidelines
-	cmd.Flags().StringVar(&updateExampleReq.Example.Name, "name", updateExampleReq.Example.Name, `Full resource name: knowledge-assistants/{knowledge_assistant_id}/examples/{example_id}.`)
+	cmd.Flags().StringVar(&updateExampleReq.Example.Name, "name", updateExampleReq.Example.Name, `The resource name of the example.`)
 
 	cmd.Use = "update-example NAME UPDATE_MASK QUESTION"
 	cmd.Short = `*Beta* Update an example in a Knowledge Assistant.`
@@ -1258,7 +1263,7 @@ Update an example in a Knowledge Assistant.
       knowledge-assistants/{knowledge_assistant_id}/examples/{example_id}
     UPDATE_MASK: Comma-delimited list of fields to update on the example. Allowed values:
       question, guidelines. Examples: - question - question,guidelines
-    QUESTION: The example question.`
+    QUESTION: The sample question the example teaches the assistant to answer.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -1458,7 +1463,8 @@ func newUpdateKnowledgeSource() *cobra.Command {
 
 Update a Knowledge Source.
 
-  Updates a Knowledge Source.
+  Updates a Knowledge Source. Only the fields listed in update_mask are
+  changed.
 
   Arguments:
     NAME: The resource name of the Knowledge Source to update. Format:
@@ -1472,9 +1478,9 @@ Update a Knowledge Source.
     DESCRIPTION: Description of the knowledge source. Required when creating a Knowledge
       Source. When updating a Knowledge Source, optional unless included in
       update_mask.
-    SOURCE_TYPE: The type of the source: "index", "files", or "file_table". Required when
-      creating a Knowledge Source. When updating a Knowledge Source, this field
-      is ignored.`
+    SOURCE_TYPE: The type of the source: "index", "files", or "file_table". It must match
+      the spec field that is set in the same request. Required when creating a
+      Knowledge Source. When updating a Knowledge Source, this field is ignored.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

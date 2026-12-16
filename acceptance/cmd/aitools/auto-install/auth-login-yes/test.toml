@@ -1,0 +1,6 @@
+Badness = '''auth login suggests and saves the profile name 'http://127' for the http host of the test server: getProfileName (cmd/auth/login.go) removes only an https:// prefix before it takes the host up to the first dot. It should remove any scheme (and the port), as it does for https hosts.'''
+
+Ignore = ["fail-home"]
+# Windows has ConPTY, but ptytest has no ConPTY session yet, so the test is gated off there. The install after a yes
+# runs no agent CLI there either.
+GOOS.windows = false

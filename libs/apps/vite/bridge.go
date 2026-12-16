@@ -263,7 +263,7 @@ func (vb *Bridge) ConnectToTunnelWithRetry(appDomain *url.URL) error {
 
 		lastErr = err
 
-		// Check if context is cancelled or stop signal received
+		// Check if context is canceled or stop signal received
 		select {
 		case <-vb.ctx.Done():
 			return vb.ctx.Err()

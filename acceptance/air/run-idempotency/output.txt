@@ -8,7 +8,7 @@ View job run at: [DATABRICKS_URL]/jobs/runs/[FLAG_KEY_RUN_ID]?o=[WORKSPACE_ID]
 
 Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
-  databricks air logs [FLAG_KEY_RUN_ID]
+  databricks air logs [FLAG_KEY_RUN_ID] --follow
 
 === resubmitting with the same key returns the existing run
 
@@ -19,7 +19,7 @@ View job run at: [DATABRICKS_URL]/jobs/runs/[FLAG_KEY_RUN_ID]?o=[WORKSPACE_ID]
 
 Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
-  databricks air logs [FLAG_KEY_RUN_ID]
+  databricks air logs [FLAG_KEY_RUN_ID] --follow
 
 === JSON output reports the existing run
 
@@ -49,4 +49,4 @@ View job run at: [DATABRICKS_URL]/jobs/runs/[YAML_TOKEN_RUN_ID]?o=[WORKSPACE_ID]
 
 Tip: use --watch when submitting a run to stream logs to your terminal.
 Stream logs after submission using:
-  databricks air logs [YAML_TOKEN_RUN_ID]
+  databricks air logs [YAML_TOKEN_RUN_ID] --follow

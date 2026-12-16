@@ -14,8 +14,6 @@ if TYPE_CHECKING:
 @dataclass(kw_only=True)
 class GoogleAdsCustomReportOptions:
     """
-    :meta private: [EXPERIMENTAL]
-
     User-defined custom report for the Google Ads connector. Mirrors the
     resource + fields + segments + metrics model that Google Ads GAQL exposes.
     The customer account this report runs against is supplied by the source
@@ -28,9 +26,7 @@ class GoogleAdsCustomReportOptions:
 
     resource: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Required) Google Ads resource to query (e.g. "ad_group_ad",
+    [Public Preview] (Required) Google Ads resource to query (e.g. "ad_group_ad",
     "keyword_view", "search_term_view"). Must be a resource that has
     metrics. Values are validated against Google Ads' field-service
     catalog at pipeline plan time.
@@ -38,27 +34,21 @@ class GoogleAdsCustomReportOptions:
 
     metrics: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Optional) Metric fields to select (e.g. "metrics.clicks",
+    [Public Preview] (Optional) Metric fields to select (e.g. "metrics.clicks",
     "metrics.cost_micros"). Multiple values are joined into the GAQL
     SELECT clause.
     """
 
     resource_fields: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Optional) Resource fields to select, in fully-qualified GAQL form
+    [Public Preview] (Optional) Resource fields to select, in fully-qualified GAQL form
     (e.g. "ad_group_ad.ad.id", "ad_group_ad.status"). Multiple values are
     joined into the GAQL SELECT clause.
     """
 
     segments: VariableOrList[str] = field(default_factory=list)
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Optional) Segment fields to select (e.g. "segments.date",
+    [Public Preview] (Optional) Segment fields to select (e.g. "segments.date",
     "segments.device"). Must include at least one of segments.date,
     segments.week, or segments.month — that segment is used as the
     incremental cursor for the table.
@@ -77,9 +67,7 @@ class GoogleAdsCustomReportOptionsDict(TypedDict, total=False):
 
     resource: VariableOr[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Required) Google Ads resource to query (e.g. "ad_group_ad",
+    [Public Preview] (Required) Google Ads resource to query (e.g. "ad_group_ad",
     "keyword_view", "search_term_view"). Must be a resource that has
     metrics. Values are validated against Google Ads' field-service
     catalog at pipeline plan time.
@@ -87,27 +75,21 @@ class GoogleAdsCustomReportOptionsDict(TypedDict, total=False):
 
     metrics: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Optional) Metric fields to select (e.g. "metrics.clicks",
+    [Public Preview] (Optional) Metric fields to select (e.g. "metrics.clicks",
     "metrics.cost_micros"). Multiple values are joined into the GAQL
     SELECT clause.
     """
 
     resource_fields: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Optional) Resource fields to select, in fully-qualified GAQL form
+    [Public Preview] (Optional) Resource fields to select, in fully-qualified GAQL form
     (e.g. "ad_group_ad.ad.id", "ad_group_ad.status"). Multiple values are
     joined into the GAQL SELECT clause.
     """
 
     segments: VariableOrList[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Optional) Segment fields to select (e.g. "segments.date",
+    [Public Preview] (Optional) Segment fields to select (e.g. "segments.date",
     "segments.device"). Must include at least one of segments.date,
     segments.week, or segments.month — that segment is used as the
     incremental cursor for the table.

@@ -3,6 +3,7 @@
 package registered_models
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "registered-models",
-		Short: `Databricks provides a hosted version of MLflow Model Registry in Unity Catalog.`,
-		Long: `Databricks provides a hosted version of MLflow Model Registry in Unity
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "registered-models",
+	Short:   `Databricks provides a hosted version of MLflow Model Registry in Unity Catalog.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Databricks provides a hosted version of MLflow Model Registry in Unity
   Catalog. Models in Unity Catalog provide centralized access control, auditing,
   lineage, and discovery of ML models across Databricks workspaces.
 
@@ -50,14 +56,13 @@ func New() *cobra.Command {
 
   Note: The securable type for models is FUNCTION. When using REST APIs (for
   example, tagging, grants) that specify a securable type, use FUNCTION as the
-  securable type.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  securable type.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCreate())
@@ -72,8 +77,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -274,7 +277,8 @@ func newDeleteAlias() *cobra.Command {
 
   Arguments:
     FULL_NAME: The three-level (fully qualified) name of the registered model
-    ALIAS: The name of the alias`
+    ALIAS: The name of the alias, at most 255 characters. Names in the form v
+      followed by a number are reserved.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -501,7 +505,8 @@ func newSetAlias() *cobra.Command {
 	cmd.Short = `Set a Registered Model Alias.`
 	cmd.Long = `Set a Registered Model Alias.
 
-  Set an alias on the specified registered model.
+  Set an alias on the specified registered model. If the alias already exists,
+  it is moved to the given model version, which must have the READY status.
 
   The caller must be a metastore admin or an owner of the registered model. For
   the latter case, the caller must also be the owner or have the **USE_CATALOG**
@@ -510,8 +515,10 @@ func newSetAlias() *cobra.Command {
 
   Arguments:
     FULL_NAME: The three-level (fully qualified) name of the registered model
-    ALIAS: The name of the alias
-    VERSION_NUM: The version number of the model version to which the alias points`
+    ALIAS: The name of the alias, at most 255 characters. Names in the form v
+      followed by a number are reserved.
+    VERSION_NUM: The version number of the model version that the alias points to. It must
+      be at least 1.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

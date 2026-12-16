@@ -12,17 +12,21 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/databricks/cli/internal/build"
+	"github.com/databricks/cli/internal/testutil"
 	"github.com/databricks/cli/libs/aitools/agents"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +43,7 @@ func (m *mockManifestSource) FetchManifest(_ context.Context, _ string) (*Manife
 	if m.fetchErr != nil {
 		return nil, m.fetchErr
 	}
-	normalizeManifest(m.manifest)
+	skills.NormalizeManifest(m.manifest)
 	return m.manifest, nil
 }
 
@@ -71,9 +75,9 @@ func setupFetchMock(t *testing.T) {
 
 func stubLatestSkillsReleaseRef(t *testing.T, ref string, err error) {
 	t.Helper()
-	orig := latestSkillsReleaseRefFn
-	t.Cleanup(func() { latestSkillsReleaseRefFn = orig })
-	latestSkillsReleaseRefFn = func(context.Context) (string, error) {
+	orig := skills.LatestSkillsReleaseRefFn
+	t.Cleanup(func() { skills.LatestSkillsReleaseRefFn = orig })
+	skills.LatestSkillsReleaseRefFn = func(context.Context) (string, error) {
 		return ref, err
 	}
 }
@@ -102,7 +106,7 @@ func setupTestHome(t *testing.T) string {
 // from, so agent dirs derive from the temp HOME of setupTestHome rather than
 // from the host's overrides.
 func clearAgentDirOverrides(t *testing.T) {
-	for _, v := range []string{"CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT", "APPDATA", "XDG_CONFIG_HOME"} {
+	for _, v := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "PI_CODING_AGENT_DIR", "GEMINI_CLI_HOME", "GOOSE_PATH_ROOT", "APPDATA", "XDG_CONFIG_HOME"} {
 		t.Setenv(v, "")
 	}
 }
@@ -120,7 +124,7 @@ func TestBackupThirdPartySkillDestDoesNotExist(t *testing.T) {
 	ctx := cmdio.MockDiscard(t.Context())
 	destDir := filepath.Join(t.TempDir(), "nonexistent")
 
-	err := backupThirdPartySkill(ctx, destDir, "/canonical", "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/canonical", "databricks", "Test Agent", true)
 	assert.NoError(t, err)
 }
 
@@ -136,7 +140,7 @@ func TestBackupThirdPartySkillSymlinkToCanonical(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(destDir), 0o755))
 	require.NoError(t, os.Symlink(canonicalDir, destDir))
 
-	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent", true)
 	assert.NoError(t, err)
 
 	// Symlink should still be in place.
@@ -153,7 +157,7 @@ func TestBackupThirdPartySkillRegularDir(t *testing.T) {
 	require.NoError(t, os.MkdirAll(destDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(destDir, "custom.md"), []byte("custom"), 0o644))
 
-	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent", true)
 	require.NoError(t, err)
 
 	// destDir should no longer exist.
@@ -202,7 +206,7 @@ func TestBackupThirdPartySkillCrossDeviceFallback(t *testing.T) {
 		return os.Rename(oldpath, newpath)
 	}
 
-	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", skillName, "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", skillName, "Test Agent", true)
 	require.NoError(t, err)
 	assert.True(t, renameCalled)
 
@@ -232,7 +236,7 @@ func TestBackupThirdPartySkillSymlinkToOtherTarget(t *testing.T) {
 
 	canonicalDir := filepath.Join(tmp, "canonical", "databricks")
 
-	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, canonicalDir, "databricks", "Test Agent", true)
 	require.NoError(t, err)
 
 	// destDir (the symlink) should no longer exist.
@@ -254,7 +258,7 @@ func TestBackupThirdPartySkillRegularFile(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(destDir), 0o755))
 	require.NoError(t, os.WriteFile(destDir, []byte("file"), 0o644))
 
-	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent")
+	err := backupThirdPartySkill(ctx, destDir, "/some/canonical", "databricks", "Test Agent", true)
 	require.NoError(t, err)
 
 	_, err = os.Stat(destDir)
@@ -323,14 +327,14 @@ func TestInstallSkillToDirCancelsInFlightFetchesOnError(t *testing.T) {
 
 	fetchErr := errors.New("fetch failed")
 	blockedStarted := make(chan struct{})
-	cancelled := make(chan struct{})
+	canceled := make(chan struct{})
 
 	fetchFileFn = func(ctx context.Context, _, _, _, filePath string) ([]byte, error) {
 		switch filePath {
 		case "blocked.md":
 			close(blockedStarted)
 			<-ctx.Done()
-			close(cancelled)
+			close(canceled)
 			return nil, ctx.Err()
 		case "fail.md":
 			select {
@@ -365,7 +369,7 @@ func TestInstallSkillToDirCancelsInFlightFetchesOnError(t *testing.T) {
 	require.ErrorIs(t, err, fetchErr)
 
 	select {
-	case <-cancelled:
+	case <-canceled:
 	default:
 		require.Fail(t, "expected in-flight fetch to observe context cancellation")
 	}
@@ -424,6 +428,95 @@ func TestInstallSkillToDirFetchFailureKeepsExistingSkill(t *testing.T) {
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
 
+// failRenames makes renamePathFn fail permanently with a permission error for
+// the renames fail selects and rename everything else.
+func failRenames(t *testing.T, fail func(oldpath, newpath string) bool) {
+	orig := renamePathFn
+	t.Cleanup(func() { renamePathFn = orig })
+	renamePathFn = func(oldpath, newpath string) error {
+		if fail(oldpath, newpath) {
+			return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: fs.ErrPermission}
+		}
+		return os.Rename(oldpath, newpath)
+	}
+}
+
+func TestInstallSkillToDirMoveIntoPlaceFailureIsTyped(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	parent := filepath.Join(t.TempDir(), "skills")
+	destDir := filepath.Join(parent, "databricks-test")
+	require.NoError(t, os.MkdirAll(destDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(destDir, "old.md"), []byte("old"), 0o644))
+
+	// Only the rename of the temporary directory, which sits next to destDir,
+	// fails; restoring the backup from its own directory works.
+	failRenames(t, func(oldpath, newpath string) bool {
+		return newpath == destDir && filepath.Dir(oldpath) == parent
+	})
+
+	_, err := installSkillToDir(ctx, testSkillsRef, stableSkillsRepoPath, "databricks-test", destDir, []string{"one.md"})
+	require.Error(t, err)
+	_, ok := errors.AsType[*MoveIntoPlaceError](err)
+	assert.True(t, ok, "want a MoveIntoPlaceError, got %T", err)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.True(t, strings.HasPrefix(err.Error(), "failed to move skill into place: "), err.Error())
+
+	content, err := os.ReadFile(filepath.Join(destDir, "old.md"))
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(content))
+	matches, err := filepath.Glob(filepath.Join(parent, ".*.tmp"))
+	require.NoError(t, err)
+	assert.Empty(t, matches)
+}
+
+func TestInstallSkillToDirMoveAsideFailureIsTyped(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	parent := filepath.Join(t.TempDir(), "skills")
+	destDir := filepath.Join(parent, "databricks-test")
+	require.NoError(t, os.MkdirAll(destDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(destDir, "old.md"), []byte("old"), 0o644))
+
+	failRenames(t, func(oldpath, _ string) bool { return oldpath == destDir })
+
+	_, err := installSkillToDir(ctx, testSkillsRef, stableSkillsRepoPath, "databricks-test", destDir, []string{"one.md"})
+	require.Error(t, err)
+	_, ok := errors.AsType[*MoveIntoPlaceError](err)
+	assert.True(t, ok, "want a MoveIntoPlaceError, got %T", err)
+	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.True(t, strings.HasPrefix(err.Error(), "failed to move existing skill aside: "), err.Error())
+	assert.FileExists(t, filepath.Join(destDir, "old.md"))
+}
+
+func TestReplaceDirWarnsWhenBackupRemovalFails(t *testing.T) {
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	ctx = log.NewContext(ctx, logger)
+
+	parent := filepath.Join(t.TempDir(), "skills")
+	destDir := filepath.Join(parent, "databricks-test")
+	require.NoError(t, os.MkdirAll(destDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(destDir, "old.md"), []byte("old"), 0o644))
+
+	orig := removeAllFn
+	t.Cleanup(func() { removeAllFn = orig })
+	removeAllFn = func(path string) error {
+		if strings.Contains(filepath.Base(path), "-backup-") {
+			return &fs.PathError{Op: "unlinkat", Path: path, Err: fs.ErrPermission}
+		}
+		return os.RemoveAll(path)
+	}
+
+	_, err := installSkillToDir(ctx, testSkillsRef, stableSkillsRepoPath, "databricks-test", destDir, []string{"one.md"})
+	require.NoError(t, err)
+	assert.FileExists(t, filepath.Join(destDir, "one.md"))
+	assert.NoFileExists(t, filepath.Join(destDir, "old.md"))
+	assert.Contains(t, logBuf.String(), "Failed to remove the previous version of the skill")
+}
+
 // --- InstallSkillsForAgents tests ---
 
 func TestInstallSkillsForAgentsWritesState(t *testing.T) {
@@ -442,7 +535,7 @@ func TestInstallSkillsForAgentsWritesState(t *testing.T) {
 	state, err := LoadState(globalDir)
 	require.NoError(t, err)
 	require.NotNil(t, state)
-	assert.Equal(t, schemaVersionV2, state.SchemaVersion)
+	assert.Equal(t, CurrentSchemaVersion, state.SchemaVersion)
 	assert.Equal(t, testSkillsRef, state.Release)
 	assert.Len(t, state.Skills, 2)
 	assert.Equal(t, "0.1.0", state.Skills["databricks-sql"])
@@ -457,19 +550,363 @@ func TestInstallSkillsForAgentsWritesState(t *testing.T) {
 	// non-interactive test, so only these plain lines remain.
 	assert.Contains(t, stderr.String(), "Using skills version")
 	assert.Contains(t, stderr.String(), "Fetching skills manifest...")
-	assert.Contains(t, stderr.String(), "Installed 2 skills.")
+	assert.Contains(t, stderr.String(), "Installed 2 skills in ")
+}
+
+// KeepHandPlacedSkills refuses the install when an agent's skills directory has
+// an entry named after a manifest skill that the install would move aside and
+// that is not a link to or a copy of that skill in the global directory. An
+// entry with any other name is left alone, so it installs.
+func TestInstallSkillsForAgentsKeepsHandPlacedSkills(t *testing.T) {
+	// canonical is what an install that did not finish left in the global
+	// directory: the files the fetch mock serves.
+	canonical := map[string]string{"SKILL.md": "# databricks-sql/SKILL.md", "references/a.md": "a"}
+
+	tests := []struct {
+		name string
+		// setup prepares the agent's skills directory; canonicalDir is the
+		// skill in the global directory, which exists only if setup made it.
+		setup   func(t *testing.T, agentSkillsDir, canonicalDir string)
+		refused bool
+	}{
+		{
+			name: "own directory named after a manifest skill",
+			setup: func(t *testing.T, agentSkillsDir, _ string) {
+				writeFiles(t, filepath.Join(agentSkillsDir, "databricks-sql"), map[string]string{"NOTES.md": "my notes"})
+			},
+			refused: true,
+		},
+		{
+			name: "own link named after a manifest skill",
+			setup: func(t *testing.T, agentSkillsDir, _ string) {
+				require.NoError(t, os.MkdirAll(agentSkillsDir, 0o755))
+				if err := os.Symlink(t.TempDir(), filepath.Join(agentSkillsDir, "databricks-sql")); err != nil {
+					t.Skipf("cannot create symlinks: %v", err)
+				}
+			},
+			refused: true,
+		},
+		{
+			name: "changed copy of a skill an earlier install left",
+			setup: func(t *testing.T, agentSkillsDir, canonicalDir string) {
+				writeFiles(t, canonicalDir, canonical)
+				writeFiles(t, filepath.Join(agentSkillsDir, "databricks-sql"), map[string]string{"SKILL.md": "my skill"})
+			},
+			refused: true,
+		},
+		{
+			name: "copy with a file of the user's",
+			setup: func(t *testing.T, agentSkillsDir, canonicalDir string) {
+				writeFiles(t, canonicalDir, canonical)
+				writeFiles(t, filepath.Join(agentSkillsDir, "databricks-sql"), map[string]string{"SKILL.md": canonical["SKILL.md"], "NOTES.md": "my notes"})
+			},
+			refused: true,
+		},
+		{
+			name: "link to a skill an earlier install left",
+			setup: func(t *testing.T, agentSkillsDir, canonicalDir string) {
+				writeFiles(t, canonicalDir, canonical)
+				require.NoError(t, os.MkdirAll(agentSkillsDir, 0o755))
+				if err := os.Symlink(canonicalDir, filepath.Join(agentSkillsDir, "databricks-sql")); err != nil {
+					t.Skipf("cannot create symlinks: %v", err)
+				}
+			},
+		},
+		{
+			name: "unfinished copy of a skill an earlier install left",
+			setup: func(t *testing.T, agentSkillsDir, canonicalDir string) {
+				writeFiles(t, canonicalDir, canonical)
+				writeFiles(t, filepath.Join(agentSkillsDir, "databricks-sql"), map[string]string{"SKILL.md": canonical["SKILL.md"]})
+			},
+		},
+		{
+			name: "own skill not named after a manifest skill",
+			setup: func(t *testing.T, agentSkillsDir, _ string) {
+				writeFiles(t, filepath.Join(agentSkillsDir, "databricks-team-conventions"), map[string]string{"SKILL.md": "my skill"})
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := setupTestHome(t)
+			ctx := cmdio.MockDiscard(t.Context())
+			setupFetchMock(t)
+			t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+			agent := testAgent(tmp)
+			agentSkillsDir := filepath.Join(tmp, ".test-agent", "skills")
+			globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+			tc.setup(t, agentSkillsDir, filepath.Join(globalDir, "databricks-sql"))
+			before := snapshotDir(t, agentSkillsDir)
+
+			err := InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, []*agents.Agent{agent}, InstallOptions{KeepHandPlacedSkills: true})
+			if !tc.refused {
+				require.NoError(t, err)
+				assert.DirExists(t, filepath.Join(agentSkillsDir, "databricks-jobs"))
+				// The install leaves alone what is not named after its skills.
+				after := snapshotDir(t, agentSkillsDir)
+				for rel, content := range before {
+					if name, _, _ := strings.Cut(filepath.ToSlash(rel), "/"); name != "databricks-sql" {
+						assert.Equal(t, content, after[rel], rel)
+					}
+				}
+				return
+			}
+			assert.ErrorAs(t, err, new(*RefusedError))
+			// Nothing was written: no state, and the agent's directory is as
+			// the user left it.
+			state, err := LoadState(globalDir)
+			require.NoError(t, err)
+			assert.Nil(t, state)
+			assert.Equal(t, before, snapshotDir(t, agentSkillsDir))
+		})
+	}
+}
+
+// One hand-placed entry refuses the install for every target agent, including
+// one whose skills directory has nothing in the way: the install state records
+// the skills for all of them at once.
+func TestInstallSkillsForAgentsKeepsHandPlacedSkillsForEveryAgent(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	first := testAgent(tmp)
+	second := &agents.Agent{
+		Name:        "other-agent",
+		DisplayName: "Other Agent",
+		ConfigDir: func(_ context.Context) (string, error) {
+			return filepath.Join(tmp, ".other-agent"), nil
+		},
+	}
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".other-agent"), 0o755))
+	firstSkillsDir := filepath.Join(tmp, ".test-agent", "skills")
+	writeFiles(t, filepath.Join(firstSkillsDir, "databricks-sql"), map[string]string{"NOTES.md": "my notes"})
+	before := snapshotDir(t, firstSkillsDir)
+
+	err := InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, []*agents.Agent{first, second}, InstallOptions{KeepHandPlacedSkills: true})
+	assert.ErrorAs(t, err, new(*RefusedError))
+	assert.ErrorContains(t, err, "databricks-sql skill in the skills directory of Test Agent")
+	assert.Equal(t, before, snapshotDir(t, firstSkillsDir))
+	assert.NoDirExists(t, filepath.Join(tmp, ".other-agent", "skills"))
+	state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+	require.NoError(t, err)
+	assert.Nil(t, state)
+}
+
+// KeepModified keeps a recorded skill whose files the user edited: it is not
+// fetched again, its file records stay, and an agent that lacks it gets the
+// edited files. A skill without edits is installed for that agent as without
+// KeepModified.
+func TestInstallSkillsForAgentsKeepsModifiedSkills(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	agentIn := func(dir string) *agents.Agent {
+		require.NoError(t, os.MkdirAll(filepath.Join(tmp, dir), 0o755))
+		return &agents.Agent{
+			Name:        dir,
+			DisplayName: dir,
+			ConfigDir:   func(context.Context) (string, error) { return filepath.Join(tmp, dir), nil },
+		}
+	}
+	first, second, later := testAgent(tmp), agentIn(".second-agent"), agentIn(".later-agent")
+	src := &mockManifestSource{manifest: testManifest()}
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	// An earlier install gave the skills to two agents, as links.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, second}, InstallOptions{}))
+	if fi, err := os.Lstat(filepath.Join(tmp, ".test-agent", "skills", "databricks-sql")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Skip("cannot create symlinks")
+	}
+	edited := filepath.Join(globalDir, "databricks-sql", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o644))
+	before, err := LoadState(globalDir)
+	require.NoError(t, err)
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, second, later}, InstallOptions{KeepModified: true}))
+
+	testutil.AssertFileContents(t, edited, "my edits")
+	laterSkills := filepath.Join(tmp, ".later-agent", "skills")
+	testutil.AssertFileContents(t, filepath.Join(laterSkills, "databricks-sql", "SKILL.md"), "my edits")
+	testutil.AssertFileContents(t, filepath.Join(laterSkills, "databricks-jobs", "SKILL.md"), "# databricks-jobs/SKILL.md")
+	after, err := LoadState(globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, before.Files["databricks-sql/SKILL.md"], after.Files["databricks-sql/SKILL.md"])
+	assert.Equal(t, before.Skills, after.Skills)
+}
+
+// A copy that differs from the global directory only because the user edited
+// the skill is kept, not refused as hand-placed, when KeepModified keeps the
+// skill: a later agent still gets it.
+func TestInstallSkillsForAgentsKeepsModifiedSkillsNextToACopy(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".later-agent"), 0o755))
+	first := testAgent(tmp)
+	later := &agents.Agent{
+		Name:        "later-agent",
+		DisplayName: "Later Agent",
+		ConfigDir:   func(context.Context) (string, error) { return filepath.Join(tmp, ".later-agent"), nil },
+	}
+	src := &mockManifestSource{manifest: testManifest()}
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	// An earlier install gave the skills to one agent, which gets copies.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first}, InstallOptions{}))
+	firstCopy := filepath.Join(tmp, ".test-agent", "skills", "databricks-sql", "SKILL.md")
+	original, err := os.ReadFile(firstCopy)
+	require.NoError(t, err)
+	edited := filepath.Join(globalDir, "databricks-sql", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o644))
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first, later}, InstallOptions{KeepModified: true, KeepHandPlacedSkills: true}))
+
+	testutil.AssertFileContents(t, edited, "my edits")
+	testutil.AssertFileContents(t, firstCopy, string(original))
+	testutil.AssertFileContents(t, filepath.Join(tmp, ".later-agent", "skills", "databricks-sql", "SKILL.md"), "my edits")
+}
+
+func TestInstallSkillsForAgentsKeepsAHandPlacedLinkOfARecordedSkill(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	// The later agent is a registry agent: its entry is what makes the
+	// recorded skill count as modified (see skillPrunable).
+	var later *agents.Agent
+	for _, a := range agents.Registry {
+		if a.Name == agents.NamePi {
+			later = a
+		}
+	}
+	require.NotNil(t, later)
+	first := testAgent(tmp)
+	src := &mockManifestSource{manifest: testManifest()}
+
+	// An earlier install gave the skills to one agent and recorded them. The
+	// agent that shows up later has the user's own link named after one of
+	// them, and its target is missing.
+	require.NoError(t, InstallSkillsForAgents(ctx, src, []*agents.Agent{first}, InstallOptions{}))
+	laterSkills, err := later.SkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(laterSkills, 0o755))
+	own := filepath.Join(laterSkills, "databricks-sql")
+	target := filepath.Join(tmp, "missing")
+	if err := os.Symlink(target, own); err != nil {
+		t.Skipf("cannot create symlinks: %v", err)
+	}
+
+	err = InstallSkillsForAgents(ctx, src, []*agents.Agent{first, later}, InstallOptions{KeepModified: true, KeepHandPlacedSkills: true})
+
+	assert.ErrorAs(t, err, new(*RefusedError))
+	got, err := os.Readlink(own)
+	require.NoError(t, err)
+	assert.Equal(t, target, got)
+	assert.NoDirExists(t, filepath.Join(laterSkills, "databricks-jobs"))
+}
+
+// writeFiles writes files, keyed by their path relative to dir, under dir.
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	}
+}
+
+// snapshotDir returns each entry under dir with its file contents or link
+// target.
+func snapshotDir(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	entries := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			entries[rel] = "-> " + target
+		case d.Type().IsRegular():
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			entries[rel] = string(data)
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	return entries
+}
+
+// --skills-only records the agents that could have had the plugin (their CLI
+// is on PATH), so update keeps them on raw skills. An agent whose CLI is
+// missing is not recorded: install suggests --skills-only for it, and update
+// migrates it once the CLI is there. A later install without --skills-only
+// keeps the record: it says nothing about the user's choice.
+func TestInstallSkillsForAgentsRecordsSkillsOnlyAgents(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	src := &mockManifestSource{manifest: testManifest()}
+
+	origLookPath := agents.LookPath
+	t.Cleanup(func() { agents.LookPath = origLookPath })
+	agents.LookPath = func(name string) (string, error) {
+		if name == "plugin-agent-cli" {
+			return filepath.Join("/usr/bin", name), nil
+		}
+		return "", exec.ErrNotFound
+	}
+
+	plain := testAgent(tmp)
+	withPlugin := testAgent(tmp)
+	withPlugin.Name = "plugin-agent"
+	withPlugin.Binary = "plugin-agent-cli"
+	withPlugin.Plugin = &agents.PluginSpec{}
+	cliMissing := testAgent(tmp)
+	cliMissing.Name = "cli-missing-agent"
+	cliMissing.Binary = "cli-missing-agent-cli"
+	cliMissing.Plugin = &agents.PluginSpec{}
+	targets := []*agents.Agent{withPlugin, cliMissing, plain}
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, targets, InstallOptions{SkillsOnly: true}))
+	state, err := LoadState(globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"plugin-agent"}, state.SkillsOnlyAgents)
+
+	require.NoError(t, InstallSkillsForAgents(ctx, src, targets, InstallOptions{}))
+	state, err = LoadState(globalDir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"plugin-agent"}, state.SkillsOnlyAgents)
 }
 
 func setupSkillsFallback(t *testing.T, latestErr error) (ManifestSource, string) {
 	t.Helper()
-	setBuildVersion(t, "1.22.0")
+	setBuildVersion(t, "1.23.0")
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
 	t.Setenv("DATABRICKS_FORCE_EMBEDDED_COMPAT", "false")
 	t.Setenv("DATABRICKS_CACHE_ENABLED", "true")
-	withCachedCompat(t, skillsLatestSentinel)
-	stubLatestSkillsReleaseRef(t, "v9.9.9", latestErr)
+	// The cached manifest tracks latest with the embedded release as its pin,
+	// so a failed lookup and a missing manifest fall back to the same release.
 	fallbackVersion, err := clicompat.ResolveEmbeddedAgentSkillsVersion()
 	require.NoError(t, err)
+	withCachedCompatLatest(t, fallbackVersion)
+	stubLatestSkillsReleaseRef(t, "v9.9.9", latestErr)
 	fallbackRef := "v" + fallbackVersion
 	body, err := json.Marshal(testManifest())
 	require.NoError(t, err)
@@ -597,9 +1034,18 @@ func testSkillsRefSelection(t *testing.T, run func(context.Context, ManifestSour
 		envPin       bool
 		compatPin    bool
 		wantErr      bool
+		// keepInstalled marks a selection that keeps the installed release.
+		keepInstalled bool
+		// allowDowngrade sets allow_downgrade on the compatibility pin.
+		allowDowngrade bool
 	}{
 		{name: "environment pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, envPin: true},
-		{name: "compatibility pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, compatPin: true},
+		// An older CLI on the machine can rewrite the shared cache without
+		// use_latest, so an older compatibility pin must not downgrade.
+		{name: "older compatibility pin", installedRef: "v9.9.8", selectedRef: testSkillsRef, compatPin: true, keepInstalled: true},
+		// allow_downgrade is the remote rollback of a bad release.
+		{name: "older compatibility pin that allows a downgrade", installedRef: "v9.9.8", selectedRef: testSkillsRef, compatPin: true, allowDowngrade: true},
+		{name: "newer compatibility pin", installedRef: testSkillsRef, selectedRef: "v9.9.8", compatPin: true},
 		{name: "latest after branch", installedRef: "main", selectedRef: "v9.9.9"},
 		{name: "older latest release", installedRef: "v9.9.8", selectedRef: testSkillsRef, wantErr: true},
 	} {
@@ -621,10 +1067,12 @@ func testSkillsRefSelection(t *testing.T, run func(context.Context, ManifestSour
 			switch {
 			case tc.envPin:
 				t.Setenv("DATABRICKS_SKILLS_REF", tc.selectedRef)
+			case tc.compatPin && tc.allowDowngrade:
+				withCachedCompatEntry(t, fmt.Sprintf(`{"appkit":"0.24.0","skills":%q,"allow_downgrade":true}`, DisplaySkillsVersion(tc.selectedRef)))
 			case tc.compatPin:
 				withCachedCompat(t, DisplaySkillsVersion(tc.selectedRef))
 			default:
-				withCachedCompat(t, skillsLatestSentinel)
+				withCachedCompat(t, clicompat.AgentSkillsLatest)
 			}
 			stubLatestSkillsReleaseRef(t, tc.selectedRef, nil)
 			err := run(ctx, &mockManifestSource{manifest: testManifest()}, targetAgents)
@@ -635,10 +1083,13 @@ func testSkillsRefSelection(t *testing.T, run func(context.Context, ManifestSour
 			}
 			state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
 			require.NoError(t, err)
-			if tc.wantErr {
+			switch {
+			case tc.wantErr:
 				assert.Equal(t, tc.installedRef, state.Release)
 				assert.Equal(t, version, state.Skills["databricks-sql"])
-			} else {
+			case tc.keepInstalled:
+				assert.Equal(t, tc.installedRef, state.Release)
+			default:
 				assert.Equal(t, tc.selectedRef, state.Release)
 				assert.Equal(t, "0.1.0", state.Skills["databricks-sql"])
 			}
@@ -782,7 +1233,7 @@ func TestInstallSkillForSingleWritesState(t *testing.T) {
 	assert.Len(t, state.Skills, 1)
 	assert.Equal(t, "0.1.0", state.Skills["databricks-sql"])
 
-	assert.Contains(t, stderr.String(), "Installed 1 skill.")
+	assert.Contains(t, stderr.String(), "Installed 1 skill in ")
 }
 
 func TestInstallSkillsSpecificNotFound(t *testing.T) {
@@ -827,7 +1278,7 @@ func TestExperimentalSkillsSkippedByDefault(t *testing.T) {
 	assert.Len(t, state.Skills, 2)
 	assert.NotContains(t, state.Skills, "databricks-iceberg")
 
-	assert.Contains(t, stderr.String(), "Installed 2 skills.")
+	assert.Contains(t, stderr.String(), "Installed 2 skills in ")
 }
 
 func TestExperimentalSkillsIncludedWithFlag(t *testing.T) {
@@ -858,7 +1309,7 @@ func TestExperimentalSkillsIncludedWithFlag(t *testing.T) {
 	assert.Contains(t, state.Skills, "databricks-iceberg")
 	assert.True(t, state.IncludeExperimental)
 
-	assert.Contains(t, stderr.String(), "Installed 3 skills.")
+	assert.Contains(t, stderr.String(), "Installed 3 skills in ")
 }
 
 func TestMinCLIVersionSkipWithWarningForInstallAll(t *testing.T) {
@@ -893,7 +1344,7 @@ func TestMinCLIVersionSkipWithWarningForInstallAll(t *testing.T) {
 	assert.Len(t, state.Skills, 2)
 	assert.NotContains(t, state.Skills, "databricks-future")
 
-	assert.Contains(t, stderr.String(), "Installed 2 skills.")
+	assert.Contains(t, stderr.String(), "Installed 2 skills in ")
 	assert.Contains(t, logBuf.String(), "requires CLI version 0.300.0")
 }
 
@@ -1067,6 +1518,97 @@ func TestIdempotentInstallReinstallsForNewAgent(t *testing.T) {
 	assert.NoError(t, err, "agent2 should have databricks-sql")
 }
 
+func TestInstallSkillsForAgentsReportsAgentWithUnwritableSkillsDir(t *testing.T) {
+	tests := []struct {
+		name       string
+		withOther  bool
+		wantPrints bool
+	}{
+		// One agent gets copies of the skill files.
+		{name: "only agent", withOther: false, wantPrints: false},
+		// Two agents get symlinks; the other agent still gets the skills.
+		{name: "with another agent", withOther: true, wantPrints: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := setupTestHome(t)
+			ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+			setupFetchMock(t)
+			t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+
+			// A file where the skills directory belongs cannot be written to on
+			// any OS, unlike a directory without write permission on Windows.
+			broken := testAgent(tmp)
+			require.NoError(t, os.WriteFile(filepath.Join(tmp, ".test-agent", "skills"), nil, 0o644))
+			targets := []*agents.Agent{broken}
+			otherDir := filepath.Join(tmp, ".other-agent")
+			if tc.withOther {
+				require.NoError(t, os.MkdirAll(otherDir, 0o755))
+				targets = append(targets, &agents.Agent{
+					Name:        "other-agent",
+					DisplayName: "Other Agent",
+					ConfigDir:   func(context.Context) (string, error) { return otherDir, nil },
+				})
+			}
+
+			err := InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, targets, InstallOptions{})
+
+			agentsErr, ok := errors.AsType[*AgentSkillsError](err)
+			require.True(t, ok, "want *AgentSkillsError, got %v", err)
+			require.Len(t, agentsErr.Failures, 1)
+			assert.Equal(t, broken, agentsErr.Failures[0].Agent)
+			assert.Equal(t, 2, agentsErr.Failures[0].Skills)
+			assert.Contains(t, agentsErr.Failures[0].Reason(), "could not install 2 skills: ")
+
+			// The skills are installed and recorded for the agents that got them.
+			state, err := LoadState(filepath.Join(tmp, ".databricks", "aitools", "skills"))
+			require.NoError(t, err)
+			require.NotNil(t, state)
+			assert.Len(t, state.Skills, 2)
+			if tc.withOther {
+				assert.FileExists(t, filepath.Join(otherDir, "skills", "databricks-sql", "SKILL.md"))
+			}
+			assert.Equal(t, tc.wantPrints, strings.Contains(stderr.String(), "Installed 2 skills in "))
+		})
+	}
+}
+
+// An agent that got some of the skills counts toward the summary, and its
+// failure names how many skills it is missing.
+func TestInstallSkillsForAgentsReportsAgentMissingSomeSkills(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+
+	// A skill of another tool is in the way of databricks-jobs, and it cannot
+	// be moved aside.
+	agent := testAgent(tmp)
+	inTheWay := filepath.Join(tmp, ".test-agent", "skills", "databricks-jobs")
+	require.NoError(t, os.MkdirAll(inTheWay, 0o755))
+	orig := renamePathFn
+	t.Cleanup(func() { renamePathFn = orig })
+	renamePathFn = func(oldpath, newpath string) error {
+		if oldpath == inTheWay {
+			return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: fs.ErrPermission}
+		}
+		return os.Rename(oldpath, newpath)
+	}
+
+	err := InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, []*agents.Agent{agent}, InstallOptions{})
+
+	agentsErr, ok := errors.AsType[*AgentSkillsError](err)
+	require.True(t, ok, "want *AgentSkillsError, got %v", err)
+	require.Len(t, agentsErr.Failures, 1)
+	f := agentsErr.Failures[0]
+	assert.True(t, f.Partial())
+	assert.Equal(t, 1, f.Skills)
+	assert.Equal(t, 2, f.Total)
+	assert.True(t, strings.HasPrefix(f.Notice(), "Test Agent is missing 1 of 2 skills: "), f.Notice())
+	assert.FileExists(t, filepath.Join(tmp, ".test-agent", "skills", "databricks-sql", "SKILL.md"))
+	assert.Contains(t, stderr.String(), "Installed 2 skills in ")
+}
+
 func TestLegacyTargetedInstallBlocked(t *testing.T) {
 	tmp := setupTestHome(t)
 	ctx := cmdio.MockDiscard(t.Context())
@@ -1105,7 +1647,7 @@ func TestLegacyFullInstallAllowed(t *testing.T) {
 	err := InstallSkillsForAgents(ctx, src, []*agents.Agent{agent}, InstallOptions{})
 	require.NoError(t, err)
 
-	assert.Contains(t, stderr.String(), "Installed 2 skills.")
+	assert.Contains(t, stderr.String(), "Installed 2 skills in ")
 
 	state, err := LoadState(globalDir)
 	require.NoError(t, err)
@@ -1155,10 +1697,10 @@ func TestInstallAllSkillsSignaturePreserved(t *testing.T) {
 
 func testProjectAgent(tmpHome string) *agents.Agent {
 	return &agents.Agent{
-		Name:                 "test-project-agent",
-		DisplayName:          "Test Project Agent",
-		SupportsProjectScope: true,
-		ProjectConfigDir:     ".test-project-agent",
+		Name:                  "test-project-agent",
+		DisplayName:           "Test Project Agent",
+		SupportsProjectSkills: true,
+		ProjectConfigDir:      ".test-project-agent",
 		ConfigDir: func(_ context.Context) (string, error) {
 			return filepath.Join(tmpHome, ".test-project-agent"), nil
 		},
@@ -1190,7 +1732,7 @@ func TestInstallProjectScopeWritesState(t *testing.T) {
 	assert.Equal(t, testSkillsRef, state.Release)
 	assert.Len(t, state.Skills, 2)
 
-	assert.Contains(t, stderr.String(), "Installed 2 skills.")
+	assert.Contains(t, stderr.String(), "Installed 2 skills in "+filepath.ToSlash(projectSkillsDir)+".")
 }
 
 func TestInstallProjectScopeCreatesSymlinks(t *testing.T) {
@@ -1261,7 +1803,7 @@ func TestInstallProjectScopeFiltersIncompatibleAgents(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, stderr.String(), "Skipped No Project Agent: does not support project-scoped skills.")
-	assert.Contains(t, stderr.String(), "Installed 2 skills.")
+	assert.Contains(t, stderr.String(), "Installed 2 skills in ")
 }
 
 func TestInstallProjectScopeZeroCompatibleAgentsReturnsError(t *testing.T) {
@@ -1293,6 +1835,8 @@ func TestInstallProjectScopeZeroCompatibleAgentsReturnsError(t *testing.T) {
 
 func TestInstallKeepsNameWhenRepoDirChanges(t *testing.T) {
 	tmp := setupTestHome(t)
+	// Pin the ref so the install doesn't look up the latest release on GitHub.
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
 	ctx := cmdio.MockDiscard(t.Context())
 	agent := testAgent(tmp)
 	var fetchedFrom []string
@@ -1338,109 +1882,136 @@ func TestInstallKeepsNameWhenRepoDirChanges(t *testing.T) {
 	assert.Contains(t, fetchedFrom, filepath.Join(experimentalRepoPath, "databricks-jobs", "SKILL.md"))
 }
 
-func TestSupportsProjectScopeSetCorrectly(t *testing.T) {
-	expected := map[string]bool{
-		"claude-code": true,
-		"cursor":      false,
-		"codex":       false,
-		"opencode":    false,
-		"copilot":     false,
-		"antigravity": false,
-		"pi":          true,
-		"gemini":      true,
-		"goose":       true,
-		"kiro":        true,
+func TestProjectScopeCapabilitiesSetCorrectly(t *testing.T) {
+	type capabilities struct{ plugin, skills bool }
+	expected := map[string]capabilities{
+		"claude-code": {plugin: true, skills: true},
+		"cursor":      {},
+		"codex":       {skills: true},
+		"opencode":    {},
+		"copilot":     {},
+		"antigravity": {},
+		"pi":          {skills: true},
+		"gemini":      {skills: true},
+		"goose":       {skills: true},
+		"kiro":        {skills: true},
 	}
 
 	for _, agent := range agents.Registry {
 		want, ok := expected[agent.Name]
 		require.True(t, ok, "missing expected entry for %s", agent.Name)
-		assert.Equal(t, want, agent.SupportsProjectScope, "SupportsProjectScope for %s", agent.Name)
+		assert.Equal(t, want.plugin, agent.SupportsProjectPlugin, "SupportsProjectPlugin for %s", agent.Name)
+		assert.Equal(t, want.skills, agent.SupportsProjectSkills, "SupportsProjectSkills for %s", agent.Name)
 	}
 }
 
-func TestGetSkillsRefDefaultsToLatest(t *testing.T) {
-	// cli-compat reports "latest", so we resolve it to the skills repo's
-	// latest release tag rather than tracking the default branch.
+func TestResolveReleaseDefaultsToLatest(t *testing.T) {
+	// cli-compat tracks latest, so we resolve the skills repo's latest release
+	// tag rather than tracking the default branch. Both spellings track it: the
+	// "latest" sentinel of older manifests and "use_latest" next to a pin.
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
-	withCachedCompat(t, skillsLatestSentinel)
 	stubLatestSkillsReleaseRef(t, "v0.2.8", nil)
+	for name, cache := range map[string]func(*testing.T){
+		"latest sentinel": func(t *testing.T) { withCachedCompat(t, clicompat.AgentSkillsLatest) },
+		"use_latest":      func(t *testing.T) { withCachedCompatLatest(t, "0.1.0") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cache(t)
 
-	ref, explicit, err := GetSkillsRef(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, "v0.2.8", ref)
-	assert.False(t, explicit, "tracking latest is not an explicit pin")
+			rel, err := skills.ResolveRelease(t.Context(), "", true)
+			require.NoError(t, err)
+			assert.Equal(t, "v0.2.8", rel.Ref)
+			assert.False(t, rel.Pinned, "tracking latest is not an explicit pin")
+			assert.NoError(t, rel.LookupErr)
+		})
+	}
 }
 
-func TestGetSkillsRefDefaultManifest(t *testing.T) {
+func TestResolveReleaseDefaultManifest(t *testing.T) {
 	var m clicompat.Manifest
 	require.NoError(t, json.Unmarshal(build.CLICompatManifestJSON, &m))
 
-	// The table only records which CLI versions track latest. Pins come from
-	// the embedded manifest so routine skills bumps need no test changes.
-	tests := []struct {
-		version string
-		latest  bool
-	}{
-		{version: "0.299.2"},
-		{version: "1.0.0"},
-		{version: "1.19.9"},
-		{version: "1.20.0"},
-		{version: "1.21.0"},
-		{version: "1.21.9"},
-		{version: "1.22.0"},
-		{version: "1.23.0"},
-		{version: "0.0.0-dev+test"},
-	}
-	for _, tc := range tests {
-		entry, err := clicompat.Resolve(m, tc.version)
+	// Whether a range tracks latest and its pin come from the embedded manifest,
+	// so routine skills bumps need no test changes.
+	for _, version := range []string{"0.299.2", "1.0.0", "1.19.9", "1.20.0", "1.21.0", "1.21.9", "1.22.0", "1.23.0", "0.0.0-dev+test"} {
+		entry, err := clicompat.Resolve(m, version)
 		require.NoError(t, err)
-		pinnedRef := "v" + entry.AgentSkills
+		latest := entry.UseLatest || entry.AgentSkills == clicompat.AgentSkillsLatest
 
 		for _, offline := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/offline=%t", tc.version, offline), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/offline=%t", version, offline), func(t *testing.T) {
 				t.Setenv("DATABRICKS_SKILLS_REF", "")
-				setBuildVersion(t, tc.version)
+				setBuildVersion(t, version)
 				cacheDir := t.TempDir()
 				t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
 				require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), build.CLICompatManifestJSON, 0o600))
-				wantRef := pinnedRef
 				var latestErr error
 				if offline {
 					latestErr = errors.New("HTTP 403 fetching latest skills release")
 				}
-				switch {
-				case tc.latest && offline:
-					wantRef = ""
-				case tc.latest:
-					wantRef = "v9.9.9"
-				}
 				stubLatestSkillsReleaseRef(t, "v9.9.9", latestErr)
 
-				ref, explicit, err := GetSkillsRef(t.Context())
-				if tc.latest && offline {
-					require.ErrorIs(t, err, latestErr)
-				} else {
-					require.NoError(t, err)
+				rel, err := skills.ResolveRelease(t.Context(), "", true)
+				require.NoError(t, err)
+				switch {
+				case latest && offline:
+					assert.Equal(t, clicompat.NewestRelease(entry.AgentSkills, build.AgentSkillsFallbackVersion()), rel.Ref)
+					assert.False(t, rel.Pinned)
+					assert.ErrorIs(t, rel.LookupErr, latestErr)
+				case latest:
+					assert.Equal(t, "v9.9.9", rel.Ref)
+					assert.False(t, rel.Pinned)
+					assert.NoError(t, rel.LookupErr)
+				default:
+					assert.Equal(t, "v"+entry.AgentSkills, rel.Ref)
+					assert.True(t, rel.Pinned)
+					assert.NoError(t, rel.LookupErr)
 				}
-				assert.Equal(t, wantRef, ref)
-				assert.Equal(t, !tc.latest, explicit)
 			})
 		}
 	}
 }
 
-func TestGetSkillsRefLatestReleaseLookupFails(t *testing.T) {
+func TestResolveReleaseLatestReleaseLookupFails(t *testing.T) {
 	setBuildVersion(t, "1.22.0")
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
-	withCachedCompat(t, skillsLatestSentinel)
 	latestErr := errors.New("network down")
 	stubLatestSkillsReleaseRef(t, "", latestErr)
+	// The embedded manifest pins this CLI, and a development build knows no
+	// release from build time, so the embedded pin is the floor of the fallback.
+	embedded, err := clicompat.ResolveEmbeddedAgentSkillsVersion()
+	require.NoError(t, err)
+	embeddedRef := "v" + embedded
 
-	ref, explicit, err := GetSkillsRef(t.Context())
-	require.ErrorIs(t, err, latestErr)
-	assert.Empty(t, ref, "the embedded fallback is not the latest release")
-	assert.False(t, explicit)
+	for _, tc := range []struct {
+		name         string
+		pin          string // "" for the "latest" sentinel
+		installedRef string
+		wantRef      string
+	}{
+		{name: "sentinel falls back to the embedded release", wantRef: embeddedRef},
+		{name: "older pin falls back to the embedded release", pin: "0.0.1", wantRef: embeddedRef},
+		{name: "newer pin wins", pin: "9.9.9", wantRef: "v9.9.9"},
+		{name: "newer installed release wins", pin: "0.0.1", installedRef: "v9.9.8", wantRef: "v9.9.8"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.pin == "" {
+				withCachedCompat(t, clicompat.AgentSkillsLatest)
+			} else {
+				withCachedCompatLatest(t, tc.pin)
+			}
+
+			rel, err := skills.ResolveRelease(t.Context(), tc.installedRef, true)
+			require.NoError(t, err, "a failed lookup falls back instead of failing")
+			assert.Equal(t, tc.wantRef, rel.Ref)
+			assert.False(t, rel.Pinned, "the fallback is not a pin")
+			assert.ErrorIs(t, rel.LookupErr, latestErr)
+
+			// Without the fallback, the lookup error is returned.
+			_, err = skills.ResolveRelease(t.Context(), tc.installedRef, false)
+			require.ErrorIs(t, err, latestErr)
+		})
+	}
 }
 
 func TestFetchSkillsManifestWithFallback(t *testing.T) {
@@ -1489,25 +2060,23 @@ func TestFetchSkillsManifestWithFallback(t *testing.T) {
 	}
 }
 
-func TestGetSkillsRefEnvEscapeHatch(t *testing.T) {
+func TestResolveReleaseEnvEscapeHatch(t *testing.T) {
 	t.Setenv("DATABRICKS_SKILLS_REF", "v9.9.9")
 
-	ref, explicit, err := GetSkillsRef(t.Context())
+	rel, err := skills.ResolveRelease(t.Context(), "", true)
 	require.NoError(t, err)
-	assert.Equal(t, "v9.9.9", ref)
-	assert.True(t, explicit, "an explicit ref is a pin")
+	assert.Equal(t, Release{Ref: "v9.9.9", Pinned: true}, rel, "an explicit ref is a pin")
 }
 
-func TestGetSkillsRefPinnedByCliCompat(t *testing.T) {
+func TestResolveReleasePinnedByCliCompat(t *testing.T) {
 	// cli-compat reports a concrete version: the remote safety valve pinning this
 	// CLI (e.g. after a future breaking change).
 	t.Setenv("DATABRICKS_SKILLS_REF", "")
 	withCachedCompat(t, "0.1.5")
 
-	ref, explicit, err := GetSkillsRef(t.Context())
-	require.NoError(t, err, "GetSkillsRef should succeed via cached manifest")
-	assert.Equal(t, "v0.1.5", ref)
-	assert.True(t, explicit, "a cli-compat pin is explicit")
+	rel, err := skills.ResolveRelease(t.Context(), "", true)
+	require.NoError(t, err, "ResolveRelease should succeed via cached manifest")
+	assert.Equal(t, Release{Ref: "v0.1.5", Pinned: true}, rel, "a cli-compat pin is explicit")
 }
 
 func TestDisplaySkillsVersion(t *testing.T) {
@@ -1521,10 +2090,65 @@ func TestDisplaySkillsVersion(t *testing.T) {
 // single "0.0.0" entry matches every CLI version, including dev test builds.
 func withCachedCompat(t *testing.T, skills string) {
 	t.Helper()
+	withCachedCompatEntry(t, fmt.Sprintf(`{"appkit":"0.24.0","skills":%q}`, skills))
+}
+
+// withCachedCompatEntry is withCachedCompat for a manifest whose single entry is
+// the given JSON object.
+func withCachedCompatEntry(t *testing.T, entry string) {
+	t.Helper()
 	cacheDir := t.TempDir()
 	t.Setenv("DATABRICKS_CACHE_DIR", cacheDir)
-	manifest := fmt.Sprintf(`{"0.0.0":{"appkit":"0.24.0","skills":%q}}`, skills)
-	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(manifest), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(cacheDir, "compat-manifest.json"), []byte(`{"0.0.0":`+entry+`}`), 0o644))
+}
+
+// withCachedCompatLatest is withCachedCompat for a manifest that tracks the
+// latest release, with fallback as the release to fall back to.
+func withCachedCompatLatest(t *testing.T, fallback string) {
+	t.Helper()
+	withCachedCompatEntry(t, fmt.Sprintf(`{"appkit":"0.24.0","skills":%q,"use_latest":true}`, fallback))
+}
+
+func TestFetchLatestSkillsReleaseRef(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		published bool
+	}{
+		{name: "published release", published: true},
+		// The version file runs ahead of the tags while a release is cut.
+		{name: "release without a tag yet"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var paths []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				paths = append(paths, r.URL.Path)
+				switch {
+				case r.URL.Path == "/main/metaplugin/version.meta.json":
+					_, _ = w.Write([]byte(`{"current_version": "0.2.57", "next_version": "0.2.58"}`))
+				case tc.published:
+					_, _ = w.Write([]byte(`{}`))
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+
+			ref, err := skills.FetchLatestSkillsReleaseRef(t.Context())
+			// The version file the skills release workflow writes, read from
+			// the host that serves the skill files rather than the
+			// rate-limited GitHub API, then the release's manifest.
+			assert.Equal(t, []string{"/main/metaplugin/version.meta.json", "/v0.2.57/manifest.json"}, paths)
+			if tc.published {
+				require.NoError(t, err)
+				assert.Equal(t, "v0.2.57", ref)
+				return
+			}
+			ferr, ok := errors.AsType[*FetchError](err)
+			require.True(t, ok, "want *FetchError, got %T", err)
+			assert.Equal(t, FetchStageRelease, ferr.Stage, "an untagged release is a failed lookup, so the fallback runs")
+		})
+	}
 }
 
 func TestFetchLatestSkillsReleaseRefRateLimited(t *testing.T) {
@@ -1550,9 +2174,9 @@ func TestFetchLatestSkillsReleaseRefRateLimited(t *testing.T) {
 				w.WriteHeader(tc.status)
 			}))
 			t.Cleanup(server.Close)
-			t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", server.URL)
+			t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
 
-			_, err := fetchLatestSkillsReleaseRef(t.Context())
+			_, err := skills.FetchLatestSkillsReleaseRef(t.Context())
 			ferr, ok := errors.AsType[*FetchError](err)
 			require.True(t, ok, "want *FetchError, got %T", err)
 			assert.Equal(t, FetchStageRelease, ferr.Stage)
@@ -1569,8 +2193,10 @@ func TestFetchLatestSkillsReleaseRefUnusableResponse(t *testing.T) {
 	}{
 		{name: "HTML page", body: "<html>login</html>"},
 		{name: "empty body", body: ""},
-		{name: "empty tag_name", body: `{"tag_name": ""}`},
-		{name: "invalid tag", body: `{"tag_name": "not-a-version"}`},
+		{name: "empty current_version", body: `{"current_version": ""}`},
+		{name: "invalid version", body: `{"current_version": "not-a-version"}`},
+		// Tracking latest must never install a prerelease.
+		{name: "prerelease", body: `{"current_version": "0.3.0-rc.1"}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1578,9 +2204,9 @@ func TestFetchLatestSkillsReleaseRefUnusableResponse(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			t.Cleanup(server.Close)
-			t.Setenv("DATABRICKS_CLI_GITHUB_API_URL", server.URL)
+			t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
 
-			_, err := fetchLatestSkillsReleaseRef(t.Context())
+			_, err := skills.FetchLatestSkillsReleaseRef(t.Context())
 			ferr, ok := errors.AsType[*FetchError](err)
 			require.True(t, ok, "want *FetchError, got %T", err)
 			assert.Equal(t, FetchStageRelease, ferr.Stage)
@@ -1607,6 +2233,40 @@ func TestFetchErrorsCarryStage(t *testing.T) {
 	ferr, ok = errors.AsType[*FetchError](err)
 	require.True(t, ok, "want *FetchError, got %T", err)
 	assert.Equal(t, FetchStageFile, ferr.Stage)
+}
+
+func TestFetchSkillFileEscapesFileName(t *testing.T) {
+	var gotPath, gotEscapedPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotEscapedPath = r.URL.EscapedPath()
+		_, _ = w.Write([]byte("skill content"))
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+
+	data, err := fetchSkillFile(t.Context(), "v1.0.0", "", "databricks-sql", "references/a#b%20c.md")
+	require.NoError(t, err)
+	assert.Equal(t, "skill content", string(data))
+	assert.Equal(t, "/v1.0.0/"+stableSkillsRepoPath+"/databricks-sql/references/a#b%20c.md", gotPath)
+	assert.Equal(t, "/v1.0.0/"+stableSkillsRepoPath+"/databricks-sql/references/a%23b%2520c.md", gotEscapedPath)
+}
+
+func TestFetchSkillFileEscapesSkillName(t *testing.T) {
+	var gotPath, gotEscapedPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotEscapedPath = r.URL.EscapedPath()
+		_, _ = w.Write([]byte("skill content"))
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+
+	data, err := fetchSkillFile(t.Context(), "v1.0.0", "", "c#-tools", "SKILL.md")
+	require.NoError(t, err)
+	assert.Equal(t, "skill content", string(data))
+	assert.Equal(t, "/v1.0.0/"+stableSkillsRepoPath+"/c#-tools/SKILL.md", gotPath)
+	assert.Equal(t, "/v1.0.0/"+stableSkillsRepoPath+"/c%23-tools/SKILL.md", gotEscapedPath)
 }
 
 // A release whose every skill is filtered out installs nothing and says so, so
@@ -1653,4 +2313,119 @@ func TestInstallAllSkillsWithNoSkillToInstall(t *testing.T) {
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	require.NoError(t, InstallAllSkills(ctx))
 	assert.Contains(t, stderr.String(), NoSkillsResolvedMessage)
+}
+
+// apps init prints each agent that did not get the skills with a step to fix
+// it, after the summary of the agents that got them, instead of a warning that
+// names neither.
+func TestInstallAllSkillsReportsAgentThatGotNoSkills(t *testing.T) {
+	tmp := setupTestHome(t)
+	clearAgentDirOverrides(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".claude"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmp, ".cursor"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(tmp, ".cursor", "skills"), nil, 0o644))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/test-ref/manifest.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"version": "2", "skills": {"databricks-sql": {"version": "1.0.0", "files": ["SKILL.md"], "repo_dir": "skills"}}}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("DATABRICKS_SKILLS_REF", "test-ref")
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", srv.URL)
+	setupFetchMock(t)
+
+	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
+	require.NoError(t, InstallAllSkills(ctx))
+
+	assert.FileExists(t, filepath.Join(tmp, ".claude", "skills", "databricks-sql", "SKILL.md"))
+	out := stderr.String()
+	assert.Contains(t, out, "Installed 1 skill in ")
+	assert.Contains(t, out, "Skipped Cursor: could not install 1 skill: ")
+	assert.Contains(t, out, "  Fix the error above, then run 'databricks aitools install --scope=global --agents=cursor --skills-only'.")
+	assert.Less(t, strings.Index(out, "Installed 1 skill in "), strings.Index(out, "Skipped Cursor: "))
+}
+
+// TestLegacyTargetedInstallBlockedWithMCPOnlyState checks that MCP records in the state file do not
+// count as tracked skills, so skills on disk without a skills record still block a targeted install.
+func TestLegacyTargetedInstallBlockedWithMCPOnlyState(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, os.MkdirAll(filepath.Join(globalDir, "databricks-sql"), 0o755))
+	require.NoError(t, SaveMCPState(globalDir, &MCPState{Servers: []MCPEntry{{Name: "github-logfood"}}}))
+
+	src := &mockManifestSource{manifest: testManifest()}
+	err := InstallSkillsForAgents(ctx, src, []*agents.Agent{testAgent(tmp)}, InstallOptions{
+		SpecificSkills: []string{"databricks-sql"},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "legacy install detected")
+}
+
+// TestInstallSpecificSkillWithEmptyStateFile checks that an empty state file, as an update that pruned
+// every skill leaves, does not count as a legacy install, so a targeted install still runs.
+func TestInstallSpecificSkillWithEmptyStateFile(t *testing.T) {
+	tmp := setupTestHome(t)
+	ctx := cmdio.MockDiscard(t.Context())
+	setupFetchMock(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", testSkillsRef)
+	globalDir := filepath.Join(tmp, ".databricks", "aitools", "skills")
+	require.NoError(t, os.MkdirAll(filepath.Join(globalDir, "databricks-old"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(globalDir, ".state.json"), []byte(`{"schema_version": 2, "skills": {}}`+"\n"), 0o600))
+
+	err := InstallSkillsForAgents(ctx, &mockManifestSource{manifest: testManifest()}, []*agents.Agent{testAgent(tmp)}, InstallOptions{
+		SpecificSkills: []string{"databricks-sql"},
+	})
+	require.NoError(t, err)
+}
+
+// A scope with only plugins has no skills release, so its plugin records name
+// the installed release that a compatibility pin is compared with. A scope with
+// skills ignores them.
+func TestResolveInstalledReleaseCountsPluginRecords(t *testing.T) {
+	setupTestHome(t)
+	t.Setenv("DATABRICKS_SKILLS_REF", "")
+	withCachedCompat(t, "0.2.0")
+	ctx := t.Context()
+
+	rel, err := ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.2.0", rel.Ref, "with nothing installed the pin applies")
+
+	dir, err := GlobalSkillsDir(ctx)
+	require.NoError(t, err)
+	require.NoError(t, SaveState(dir, &InstallState{
+		SchemaVersion: 2,
+		Plugins:       map[string]PluginRecord{agents.NameCodex: {Plugin: "databricks", Version: "0.9.0"}},
+	}))
+	rel, err = ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.9.0", rel.Ref)
+
+	// A scope with skills is compared by its skills release alone, as update
+	// compares it. An older CLI's update labeled the plugins of every scope
+	// with the newest release of both, so the record can be newer.
+	require.NoError(t, SaveState(dir, &InstallState{
+		SchemaVersion: 2,
+		Release:       "v0.5.0",
+		Skills:        map[string]string{"databricks": "1.0.0"},
+		Plugins:       map[string]PluginRecord{agents.NameCodex: {Plugin: "databricks", Version: "0.9.0"}},
+	}))
+	rel, err = ResolveInstalledRelease(ctx, ScopeGlobal)
+	require.NoError(t, err)
+	assert.Equal(t, "v0.5.0", rel.Ref)
+}
+
+// A recorded release that is not a full semver, such as "v1.2", still counts
+// for the downgrade check: its display form does not decide how it is parsed.
+func TestInstalledSkillsReleaseParsesShortRecordedRelease(t *testing.T) {
+	state := &InstallState{Release: "v1.2", Skills: map[string]string{"alpha": "1"}}
+	ref, allowFallback := installedSkillsRelease(state)
+	assert.Equal(t, "v1.2.0", ref)
+	assert.True(t, allowFallback)
 }

@@ -8,8 +8,11 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/auth"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/client"
+	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 )
 
 // aiTrainingWorkflowsPath is the AiTrainingService index of the caller's own AIR
@@ -71,11 +74,28 @@ type aiTrainingWorkflowsResponse struct {
 	NextPageToken     string               `json:"next_page_token"`
 }
 
+// Optional metadata reads should not wait for the SDK's five-minute retry window.
+const (
+	airMetadataRequestTimeout = 15 * time.Second
+	airMetadataRetryTimeout   = 15 * time.Second
+)
+
+func newBoundedAirClient(w *databricks.WorkspaceClient) (*client.DatabricksClient, error) {
+	clientCfg, err := config.HTTPClientConfigFromConfig(w.Config)
+	if err != nil {
+		return nil, err
+	}
+	clientCfg.HTTPTimeout = airMetadataRequestTimeout
+	clientCfg.RetryTimeout = airMetadataRetryTimeout
+	clientCfg.Transport = httptransport.WithoutReadRetries(clientCfg.Transport)
+	return client.NewWithClient(w.Config, httpclient.NewApiClient(clientCfg))
+}
+
 // listAiTrainingWorkflows pages the index and returns every workflow ref the
 // caller owns. Pagination stops at the end or when a page token repeats, which
 // guards against a stuck or cycling cursor without an arbitrary page cap.
 func listAiTrainingWorkflows(ctx context.Context, w *databricks.WorkspaceClient, activeOnly bool) ([]workflowRef, error) {
-	apiClient, err := client.New(w.Config)
+	apiClient, err := newBoundedAirClient(w)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create API client: %w", err)
 	}

@@ -75,7 +75,7 @@ func TestIsRetryableConnectError(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "context cancelled",
+			name: "context canceled",
 			err:  context.Canceled,
 			want: false,
 		},

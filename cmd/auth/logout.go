@@ -235,6 +235,11 @@ func runLogout(ctx context.Context, args logoutArgs) error {
 		if err != nil {
 			return fmt.Errorf("profile deleted, but failed to clear default profile setting: %w", err)
 		}
+
+		err = databrickscfg.ClearDockerProfiles(ctx, args.profileName, args.configFilePath)
+		if err != nil {
+			return fmt.Errorf("profile deleted, but failed to clear Docker credential helper settings: %w", err)
+		}
 	}
 
 	if isCreatedByLogin && args.deleteProfile {
@@ -337,8 +342,13 @@ func hostCacheKeyAndMatchFn(p profile.Profile) (string, profile.ProfileMatchFunc
 	hostCacheKey := arg.GetCacheKey()
 
 	host := (&config.Config{Host: p.Host}).CanonicalHostName()
+	matchFn := profile.WithHost(host)
 	if p.AccountID != "" && strings.Contains(hostCacheKey, "/oidc/accounts/") {
-		return hostCacheKey, profile.WithHostAndAccountID(host, p.AccountID)
+		matchFn = profile.WithHostAndAccountID(host, p.AccountID)
 	}
-	return hostCacheKey, profile.WithHost(host)
+	// The host cache key keeps an explicit default port, which profile.WithHost
+	// ignores: "https://h:443" and "https://h" are different cache keys.
+	return hostCacheKey, func(candidate profile.Profile) bool {
+		return matchFn(candidate) && (&config.Config{Host: candidate.Host}).CanonicalHostName() == host
+	}
 }

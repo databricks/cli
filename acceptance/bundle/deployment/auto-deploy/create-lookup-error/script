@@ -1,0 +1,7 @@
+git-repo-init
+git remote add origin https://github.com/acme/repo
+
+# create looks up the trigger's deploy_as before the upsert. If the lookup fails, it sends no upsert,
+# which would move a trigger off its service principal.
+trace musterr $CLI bundle deployment auto-deploy create
+print_requests.py --get //git-webhooks

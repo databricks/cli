@@ -2,6 +2,7 @@
 === Deploy: app created with no_compute; config is not deployed until the app starts
 
 >>> [CLI] bundle deploy
+Bundle "app-config-no-deployment" path: /Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default/files...
 Created apps.myapp
 Files: 3 uploaded, 0 deleted
@@ -46,8 +47,9 @@ Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged
   },
   "source_code_path": {
     "action": "skip",
-    "reason": "no active deployment",
+    "reason": "spec:input_only",
     "old": "/Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default/files/app",
-    "new": "/Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default/files/app"
+    "new": "/Workspace/Users/[USERNAME]/.bundle/app-config-no-deployment/default/files/app",
+    "remote": ""
   }
 }

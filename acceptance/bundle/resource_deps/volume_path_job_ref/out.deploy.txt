@@ -1,5 +1,6 @@
 
->>> errcode [CLI] bundle deploy
+>>> [CLI] bundle deploy
+Bundle "testbundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/testbundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/testbundle-[UNIQUE_NAME]/default/files...
 Created jobs.foo
 Created jobs.process

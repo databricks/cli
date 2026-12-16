@@ -19,8 +19,8 @@ trace $CLI bundle validate
 rm -f "$OUT_REQUESTS"
 trace $CLI bundle deploy
 
-trace $CLI postgres get-branch "${hard_branch}" | branch_fields
-trace $CLI postgres get-branch "${soft_branch}" | branch_fields
+trace retry $CLI postgres get-branch "${hard_branch}" | branch_fields
+trace retry $CLI postgres get-branch "${soft_branch}" | branch_fields
 
 # Deploy requests are split per-engine: Terraform sends "parent" in the branch
 # create body, the direct engine sends it only as a query parameter.
@@ -30,6 +30,6 @@ trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,
 # purge query on the soft_delete branch. Both DELETEs land in the recorded
 # requests so the contrast is visible in the diff.
 title "bundle destroy"
-$CLI bundle destroy --auto-approve > out.destroy.txt 2>&1 || true
+$CLI bundle destroy --auto-approve > out.destroy.txt 2>&1
 
 trace print_requests.py --del-body project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id --sort --get '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/' > out.requests.destroy.json

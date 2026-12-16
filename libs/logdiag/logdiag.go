@@ -32,8 +32,9 @@ type LogDiagData struct {
 	Collect   bool
 	Collected []diag.Diagnostic
 
-	// Summary of the first error diagnostic logged, if any.
+	// Summary and ID of the first error diagnostic logged, if any.
 	FirstErrorSummary string
+	FirstErrorID      diag.ID
 }
 
 // IsSetup returns whether InitContext() was already called.
@@ -137,6 +138,16 @@ func GetFirstErrorSummary(ctx context.Context) string {
 	return val.FirstErrorSummary
 }
 
+// GetFirstErrorID returns the ID of the first error diagnostic logged, or an
+// empty ID if no errors have been logged or the first one has no ID.
+func GetFirstErrorID(ctx context.Context) diag.ID {
+	val := read(ctx)
+	val.mu.Lock()
+	defer val.mu.Unlock()
+
+	return val.FirstErrorID
+}
+
 func LogDiag(ctx context.Context, d diag.Diagnostic) {
 	val := read(ctx)
 	val.mu.Lock()
@@ -147,6 +158,7 @@ func LogDiag(ctx context.Context, d diag.Diagnostic) {
 		val.Errors += 1
 		if val.FirstErrorSummary == "" {
 			val.FirstErrorSummary = d.Summary
+			val.FirstErrorID = d.ID
 		}
 	case diag.Warning:
 		val.Warnings += 1

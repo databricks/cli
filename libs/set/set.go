@@ -19,7 +19,7 @@ func (s *Set[T]) Values() []T {
 	return slices.Collect(maps.Values(s.data))
 }
 
-// NewSetFromF initialise a new set with initial values and a hash function
+// NewSetFromF initialize a new set with initial values and a hash function
 // to define uniqueness of value
 func NewSetFromF[T any](values []T, f hashFunc[T]) *Set[T] {
 	s := &Set[T]{
@@ -34,20 +34,20 @@ func NewSetFromF[T any](values []T, f hashFunc[T]) *Set[T] {
 	return s
 }
 
-// NewSetF initialise a new empty and a hash function
+// NewSetF initialize a new empty and a hash function
 // to define uniqueness of value
 func NewSetF[T any](f hashFunc[T]) *Set[T] {
 	return NewSetFromF([]T{}, f)
 }
 
-// NewSetFrom initialise a new set with initial values which are comparable
+// NewSetFrom initialize a new set with initial values which are comparable
 func NewSetFrom[T comparable](values []T) *Set[T] {
 	return NewSetFromF(values, func(item T) string {
 		return fmt.Sprintf("%v", item)
 	})
 }
 
-// NewSetFrom initialise a new empty set for comparable values
+// NewSetFrom initialize a new empty set for comparable values
 func NewSet[T comparable]() *Set[T] {
 	return NewSetFrom([]T{})
 }

@@ -3,6 +3,7 @@
 package disaster_recovery
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -20,18 +21,22 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:     "disaster-recovery",
-		Short:   `Manage disaster recovery configurations and execute failover operations.`,
-		Long:    `Manage disaster recovery configurations and execute failover operations.`,
-		GroupID: "disasterrecovery",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "disaster-recovery",
+	Short:   `Manage disaster recovery configurations and execute failover operations.`,
+	GroupID: "disasterrecovery",
+	Build:   buildCommand,
+}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Manage disaster recovery configurations and execute failover operations.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCreateFailoverGroup())
@@ -43,14 +48,13 @@ func New() *cobra.Command {
 	cmd.AddCommand(newGetStableUrl())
 	cmd.AddCommand(newListFailoverGroups())
 	cmd.AddCommand(newListStableUrls())
+	cmd.AddCommand(newRefreshAssetReplicationConfig())
 	cmd.AddCommand(newUpdateFailoverGroup())
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create-failover-group command
@@ -80,16 +84,23 @@ func newCreateFailoverGroup() *cobra.Command {
 	cmd.Short = `Create a Failover Group.`
 	cmd.Long = `Create a Failover Group.
 
-  Create a new failover group.
+  Create a failover group. The group starts in the CREATING state and moves to
+  INITIAL_REPLICATION while the first replication cycle copies all in-scope data
+  to the secondary region; failover becomes available once the group is ACTIVE.
+  Set validate_only to check the request without creating anything.
 
   Arguments:
     PARENT: The parent resource. Format: accounts/{account_id}.
     FAILOVER_GROUP_ID: Client-provided identifier for the failover group. Used to construct the
       resource name as {parent}/failover-groups/{failover_group_id}.
-    REGIONS: List of all regions participating in this failover group.
-    WORKSPACE_SETS: Workspace sets, each containing workspaces that replicate to each other.
+    REGIONS: The two cloud regions that participate in this failover group, the primary
+      and the secondary. Each workspace set contains one workspace in each
+      region.
+    WORKSPACE_SETS: Workspace sets, each containing workspaces that replicate to each other. A
+      failover group currently supports exactly one workspace set.
     INITIAL_PRIMARY_REGION: Initial primary region. Used only in Create requests to set the starting
-      primary region. Not returned in responses.`
+      primary region, and must be one of the regions in regions. Not returned
+      in responses.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -189,7 +200,12 @@ func newCreateStableUrl() *cobra.Command {
 	cmd.Short = `Create a Stable URL.`
 	cmd.Long = `Create a Stable URL.
 
-  Create a new stable URL.
+  Create a new stable URL for a workspace. The form of url depends on whether
+  the workspace uses front-end Private Link, and the request fails if the
+  workspace does not use it and the account has no host configured for stable
+  URLs. Attach the stable URL to a failover group through the group's
+  stable_url_names so that it follows the group's primary workspace across
+  failovers.
 
   Arguments:
     PARENT: The parent resource. Format: accounts/{account_id}.
@@ -278,7 +294,8 @@ func newDeleteFailoverGroup() *cobra.Command {
 	cmd.Short = `Delete a Failover Group.`
 	cmd.Long = `Delete a Failover Group.
 
-  Delete a failover group.
+  Delete a failover group. Deleting stops replication for the group; stable URLs
+  linked to it are detached but not deleted.
 
   Arguments:
     NAME: The fully qualified resource name of the failover group to delete. Format:
@@ -337,7 +354,8 @@ func newDeleteStableUrl() *cobra.Command {
 	cmd.Short = `Delete a Stable URL.`
 	cmd.Long = `Delete a Stable URL.
 
-  Delete a stable URL.
+  Delete a stable URL. A stable URL that is attached to a failover group cannot
+  be deleted; detach it from the group or delete the group first.
 
   Arguments:
     NAME: The fully qualified resource name. Format:
@@ -401,7 +419,15 @@ func newFailoverFailoverGroup() *cobra.Command {
 	cmd.Short = `Failover a Failover Group to a new primary region.`
 	cmd.Long = `Failover a Failover Group to a new primary region.
 
-  Initiate a failover to a new primary region.
+  Initiate a failover that makes target_primary_region the primary region.
+  Stable URLs linked to the group are pointed at the new primary workspace,
+  replication is reversed so that the former primary becomes the secondary, and
+  the group moves through FAILING_OVER to INITIAL_REPLICATION until it has a
+  replication point in the new direction. The group must be ACTIVE; repeating
+  the request while it is FAILING_OVER is accepted. To fail back, repeat the
+  request with the former primary region as the target once the group is ACTIVE
+  again. In an unplanned failover, data written after the replication point can
+  be lost.
 
   Arguments:
     NAME: The fully qualified resource name of the failover group to failover.
@@ -409,7 +435,7 @@ func newFailoverFailoverGroup() *cobra.Command {
     TARGET_PRIMARY_REGION: The target primary region. Must be one of the participating regions and
       different from the current effective_primary_region. Serves as an
       idempotency check.
-    FAILOVER_TYPE: The type of failover to perform.
+    FAILOVER_TYPE: The type of failover to perform. FORCED is the only supported type.
       Supported values: [FORCED]`
 
 	cmd.Annotations = make(map[string]string)
@@ -495,7 +521,7 @@ func newGetFailoverGroup() *cobra.Command {
 	cmd.Short = `Get a Failover Group.`
 	cmd.Long = `Get a Failover Group.
 
-  Get a failover group.
+  Get a failover group, including its current state and replication point.
 
   Arguments:
     NAME: The fully qualified resource name of the failover group. Format:
@@ -628,10 +654,11 @@ func newListFailoverGroups() *cobra.Command {
 	cmd.Short = `List Failover Groups.`
 	cmd.Long = `List Failover Groups.
 
-  List failover groups.
+  List the failover groups in an account.
 
-  List entries are abbreviated: state and replication_point are not
-  populated. Call GetFailoverGroup to retrieve the full resource.
+  List entries are abbreviated: state, replication_point and
+  unity_catalog_assets.location_mappings are not populated. Call
+  GetFailoverGroup to retrieve the full resource.
 
   Arguments:
     PARENT: The parent resource. Format: accounts/{account_id}.`
@@ -750,6 +777,86 @@ func newListStableUrls() *cobra.Command {
 	return cmd
 }
 
+// start refresh-asset-replication-config command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var refreshAssetReplicationConfigOverrides []func(
+	*cobra.Command,
+	*disasterrecovery.RefreshAssetReplicationConfigRequest,
+)
+
+func newRefreshAssetReplicationConfig() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var refreshAssetReplicationConfigReq disasterrecovery.RefreshAssetReplicationConfigRequest
+	var refreshAssetReplicationConfigJson flags.JsonFlag
+
+	cmd.Flags().Var(&refreshAssetReplicationConfigJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Flags().BoolVar(&refreshAssetReplicationConfigReq.ValidateOnly, "validate-only", refreshAssetReplicationConfigReq.ValidateOnly, `When true, checks the request without applying the change.`)
+
+	cmd.Use = "refresh-asset-replication-config NAME"
+	cmd.Short = `Add newly supported asset types to a Failover Group.`
+	cmd.Long = `Add newly supported asset types to a Failover Group.
+
+  Adds the asset types that new failover groups get by default and this one
+  doesn't have yet. Types it already has are kept, and opt-in types such as
+  pipelines are not added. New types are copied to the secondary before the
+  group can fail over again. The group must be ACTIVE.
+
+  Arguments:
+    NAME: The fully qualified resource name of the failover group to refresh.
+      Format: accounts/{account_id}/failover-groups/{failover_group_id}.`
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "GA"
+	cmd.Annotations["launch_stage_display"] = "GA"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustAccountClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		a := cmdctx.AccountClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := refreshAssetReplicationConfigJson.Unmarshal(&refreshAssetReplicationConfigReq)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		refreshAssetReplicationConfigReq.Name = args[0]
+
+		response, err := a.DisasterRecovery.RefreshAssetReplicationConfig(ctx, refreshAssetReplicationConfigReq)
+		if err != nil {
+			return err
+		}
+
+		return cmdio.Render(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range refreshAssetReplicationConfigOverrides {
+		fn(cmd, &refreshAssetReplicationConfigReq)
+	}
+
+	return cmd
+}
+
 // start update-failover-group command
 
 // Slice with functions to override default command behavior.
@@ -777,16 +884,27 @@ func newUpdateFailoverGroup() *cobra.Command {
 	cmd.Short = `Update a Failover Group.`
 	cmd.Long = `Update a Failover Group.
 
-  Update a failover group.
+  Update a failover group. Only the fields named in update_mask change. You can
+  turn workspace asset replication on or off, attach or detach a stable URL, and
+  change the Unity Catalog catalogs and location mappings; the regions, the
+  workspace set name and the workspace IDs cannot be changed. Updates are
+  rejected while a create, failover or delete is in progress, and after a create
+  or delete has failed.
 
   Arguments:
     NAME: Fully qualified resource name in the format
       accounts/{account_id}/failover-groups/{failover_group_id}.
-    UPDATE_MASK: Comma-separated list of fields to update.
-    REGIONS: List of all regions participating in this failover group.
-    WORKSPACE_SETS: Workspace sets, each containing workspaces that replicate to each other.
+    UPDATE_MASK: Comma-separated list of the fields to update. The supported paths are
+      workspace_sets, unity_catalog_assets, unity_catalog_assets.catalogs
+      and unity_catalog_assets.location_mappings; any other path is rejected.
+    REGIONS: The two cloud regions that participate in this failover group, the primary
+      and the secondary. Each workspace set contains one workspace in each
+      region.
+    WORKSPACE_SETS: Workspace sets, each containing workspaces that replicate to each other. A
+      failover group currently supports exactly one workspace set.
     INITIAL_PRIMARY_REGION: Initial primary region. Used only in Create requests to set the starting
-      primary region. Not returned in responses.`
+      primary region, and must be one of the regions in regions. Not returned
+      in responses.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

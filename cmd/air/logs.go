@@ -10,7 +10,6 @@ import (
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdctx"
-	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -26,26 +25,31 @@ func newLogsCommand() *cobra.Command {
 		retry      int
 		downloadTo string
 		review     bool
+		follow     bool
 	)
 
 	cmd := &cobra.Command{
 		Use:   "logs JOB_RUN_ID",
 		Args:  root.ExactArgs(1),
-		Short: "Stream or fetch a run's logs",
-		Long: `Stream logs from an active run until it completes, or fetch logs from a
-completed run.
+		Short: "Print or follow a run's logs",
+		Long: `Print a run's logs and exit, or follow an active run with --follow.
 
-JOB_RUN_ID is the job run ID returned by "databricks air run".`,
+JOB_RUN_ID is the job run ID returned by "databricks air run". By default this
+prints the logs available now: the last 10000 lines, or --tail N lines. With
+--follow it prints them and then streams new lines until the run completes.`,
 		Example: `  databricks air logs 123456789
+  databricks air logs 123456789 --tail 50
+  databricks air logs 123456789 --follow
   databricks air logs 123456789 --node 1 --retry 0
-  databricks air logs 123456789 --download-to ./logs`,
+  databricks air logs 123456789 --download-to ./run-123456789`,
 	}
 
 	cmd.Flags().IntVar(&node, "node", 0, "Fetch logs from this node")
-	cmd.Flags().IntVar(&tail, "tail", 0, "Print the last N existing lines before following, or from a completed run (default 10000)")
+	cmd.Flags().IntVar(&tail, "tail", 0, "Print the last N lines (default 10000); with --follow, before streaming new ones")
 	cmd.Flags().IntVar(&minutes, "minutes", 0, "Fetch only logs from the last N minutes")
-	cmd.Flags().IntVar(&retry, "retry", -1, "View logs from a specific retry attempt; -1 means latest")
-	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all logs to this directory instead of printing; not combinable with --tail or --minutes")
+	cmd.Flags().IntVar(&retry, "retry", -1, "View logs from a specific attempt; numbers include preemptions, -1 means latest")
+	cmd.Flags().BoolVarP(&follow, "follow", "f", false, "Stream new lines until the run completes")
+	cmd.Flags().StringVar(&downloadTo, "download-to", "", "Download all logs to `DIR`/logs/node_<N>.log instead of printing; not combinable with --tail, --minutes, or --follow")
 	cmd.Flags().BoolVar(&review, "review", false, "Download logs from all nodes and filter for error signatures")
 	cmd.Flags().MarkHidden("review")
 
@@ -73,6 +77,11 @@ JOB_RUN_ID is the job run ID returned by "databricks air run".`,
 		if downloadTo != "" && (cmd.Flags().Changed("tail") || minutes > 0) {
 			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
 				errors.New("--download-to writes complete logs, so it cannot be combined with --tail or --minutes"))
+		}
+
+		if downloadTo != "" && follow {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
+				errors.New("--download-to writes the logs available now, so it cannot be combined with --follow"))
 		}
 
 		// --tail (line tail) and --minutes (time window) answer the same question
@@ -112,9 +121,10 @@ JOB_RUN_ID is the job run ID returned by "databricks air run".`,
 
 		// Only the streaming path prints resume guidance, so only it catches the
 		// interrupt: without this a Ctrl-C kills the process before
-		// handleWatchResult runs. Download and JSON keep the default handling.
+		// handleWatchResult runs. Printing, download and JSON keep the default
+		// handling.
 		streamCtx := ctx
-		if downloadTo == "" && root.OutputType(cmd) != flags.OutputJSON {
+		if follow && root.OutputType(cmd) != flags.OutputJSON {
 			var stop context.CancelFunc
 			streamCtx, stop = notifyInterrupt(ctx)
 			defer stop()
@@ -128,8 +138,11 @@ JOB_RUN_ID is the job run ID returned by "databricks air run".`,
 			windowMinutes:    minutes,
 			tailLines:        tailLines,
 			boundInitialLogs: minutes == 0,
+			printNodeScope:   true,
 			downloadTo:       downloadTo,
 			jsonOutput:       root.OutputType(cmd) == flags.OutputJSON,
+			printOnce:        !follow,
+			profile:          cmdctx.WorkspaceClient(ctx).Config.Profile,
 		})
 		if downloadTo != "" || root.OutputType(cmd) == flags.OutputJSON {
 			return err
@@ -159,11 +172,10 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 	}
 	status := projectRunStatus(run)
 
-	if req.nodeSet {
-		if numNodes, err := resolveNodeCount(run); err == nil {
-			if err := validateNodeIndex(req.node, numNodes); err != nil {
-				return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
-			}
+	numNodes, nodeCountErr := nodeCountForRetry(run, req.attempt)
+	if req.nodeSet && nodeCountErr == nil {
+		if err := validateNodeIndex(req.node, numNodes); err != nil {
+			return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false, err)
 		}
 	}
 
@@ -172,6 +184,11 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 		return renderError(ctx, cmd, "INVALID_ARGS", "PERMANENT", false,
 			fmt.Errorf("invalid retry %d: available retries are 0 to %d", req.attempt, status.latestAttempt))
 	}
+
+	if req.preemptionTracker == nil {
+		req.preemptionTracker = newLogPreemptionTracker(w)
+	}
+	status = req.preemptionTracker.project(ctx, run)
 
 	// --download-to writes each node's logs to disk instead of streaming.
 	if req.downloadTo != "" {
@@ -186,13 +203,24 @@ func runLogs(ctx context.Context, cmd *cobra.Command, req logRequest) error {
 		return nil
 	}
 
-	// A past retry of an active run has immutable logs: render once, don't follow.
-	if req.attempt >= 0 && req.attempt < status.latestAttempt && !status.terminal() {
+	// Without --follow an active run's logs print once. A past retry of an active
+	// run has immutable logs, so it renders once either way. A completed run keeps
+	// the regular path, which already prints and exits.
+	pastRetry := req.attempt >= 0 && req.attempt < status.latestAttempt
+	if (req.printOnce || pastRetry) && !status.terminal() {
 		req.staticView = true
 	}
 
+	streaming := !req.staticView && !status.terminal()
 	out := cmd.OutOrStdout()
-	if !req.jsonOutput && !req.staticView && !status.terminal() {
+	if req.printNodeScope && !req.jsonOutput && nodeCountErr == nil && numNodes > 1 {
+		action := "Showing"
+		if streaming {
+			action = "Streaming"
+		}
+		fmt.Fprintf(out, "%s logs from node %d of %d...\n", action, req.node, numNodes)
+	}
+	if !req.jsonOutput && streaming {
 		runURL := req.runURL
 		if runURL == "" {
 			workspaceID, _ := strconv.ParseInt(w.Config.WorkspaceID, 10, 64)
@@ -247,17 +275,16 @@ func fetchLogs(ctx context.Context, w *databricks.WorkspaceClient, out io.Writer
 	if req.attempt < 0 && !status.terminal() && req.retryTracker == nil {
 		req.retryTracker = newRetryTracker(status)
 	}
-	success, err := streamBricklensLogs(ctx, w, out, req, status)
+	success, latest, err := streamBricklensLogsWithLatestStatus(ctx, w, out, req, status)
 	if errors.Is(err, errBricklensFeatureDisabled) {
-		return mlflowLogFallback(ctx, w, out, req, status)
+		return mlflowLogFallbackReporting(ctx, w, out, req, status, latest)
 	}
 	return success, err
 }
 
 // printJobRunLink leaves the run link below the streamed output, including on failure.
 func printJobRunLink(ctx context.Context, out io.Writer, runURL string) {
-	renderer, colorOn := cmdio.NewRenderer(ctx, out)
-	p := newPalette(renderer)
+	p, out, colorOn := newPalette(ctx, out)
 	fmt.Fprintln(out)
-	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.blue, runURL, runURL))
+	fmt.Fprintln(out, "View job run at: "+link(colorOn, p.Blue, runURL, runURL))
 }

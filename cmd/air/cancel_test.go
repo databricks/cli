@@ -114,7 +114,7 @@ func TestCancelByIDSuccess(t *testing.T) {
 	out := buf.String()
 	assert.Contains(t, out, "Successfully requested cancellation for run 123")
 	assert.Contains(t, out, "Successfully requested cancellation for run 456")
-	// More than one run cancelled prints the count summary.
+	// More than one run canceled prints the count summary.
 	assert.Contains(t, out, "Successfully requested cancellation for 2 run(s).")
 }
 
@@ -158,7 +158,7 @@ func TestCancelPartialFailureJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, []string{"123"}, got.Data.Cancelled)
+	assert.Equal(t, []string{"123"}, got.Data.Canceled)
 	require.Len(t, got.Data.Failed, 1)
 	assert.Equal(t, "5", got.Data.Failed[0].RunID)
 	assert.False(t, got.Data.All)
@@ -175,7 +175,7 @@ func TestCancelByIDSuccessJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Equal(t, []string{"123"}, got.Data.Cancelled)
+	assert.Equal(t, []string{"123"}, got.Data.Canceled)
 	assert.Empty(t, got.Data.Failed)
 }
 
@@ -193,7 +193,7 @@ func TestCancelByIDGenericFailure(t *testing.T) {
 func TestCancelByIDRejectsNonAirRun(t *testing.T) {
 	// A non-AIR run (e.g. a notebook job) is rejected without calling CancelRun;
 	// the mock fails the test on any unexpected CancelRun call. Other IDs in
-	// the same invocation are still cancelled.
+	// the same invocation are still canceled.
 	m := mocks.NewMockWorkspaceClient(t)
 	notebookRun := &jobs.Run{RunId: 9, Tasks: []jobs.RunTask{{NotebookTask: &jobs.NotebookTask{NotebookPath: "/x"}}}}
 	m.GetMockJobsAPI().EXPECT().GetRun(mock.Anything, jobs.GetRunRequest{RunId: 9}).Return(notebookRun, nil)
@@ -221,7 +221,7 @@ func TestCancelByIDRejectsNonAirRunJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Empty(t, got.Data.Cancelled)
+	assert.Empty(t, got.Data.Canceled)
 	require.Len(t, got.Data.Failed, 1)
 	assert.Equal(t, "9", got.Data.Failed[0].RunID)
 	assert.Contains(t, got.Data.Failed[0].Error, "not an AI Runtime run")
@@ -243,7 +243,7 @@ func TestCancelAllNoActiveRunsJSON(t *testing.T) {
 
 	var got cancelEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
-	assert.Empty(t, got.Data.Cancelled)
+	assert.Empty(t, got.Data.Canceled)
 	assert.True(t, got.Data.All)
 	assert.Equal(t, srv.URL, got.Data.Workspace)
 }
@@ -261,6 +261,23 @@ func TestCancelAllConfirmYes(t *testing.T) {
 	assert.Contains(t, out, "active run(s) to cancel")
 	assert.Contains(t, out, "Successfully requested cancellation for run 111")
 	assert.Contains(t, out, "Successfully requested cancellation for run 222")
+}
+
+// Under -o json the preview still precedes the prompt: it goes to stderr, so
+// the JSON on stdout is unaffected.
+func TestCancelAllJSONPromptListsRuns(t *testing.T) {
+	srv := runsServer(t, runsListBody(t, "",
+		airBaseRun(111, "me@example.com", "GPU_1xA10", 1, "/Users/me@example.com/exp-a"),
+	))
+	w := newTestWorkspaceClient(t, srv.URL)
+
+	var buf bytes.Buffer
+	require.NoError(t, runCancelAll(t, w, flags.OutputJSON, strings.NewReader("y\n"), &buf))
+	out := buf.String()
+	preview := strings.Index(out, "Found 1 active run(s) to cancel:")
+	prompt := strings.Index(out, "Cancel 1 run(s)")
+	require.GreaterOrEqual(t, preview, 0, out)
+	require.Greater(t, prompt, preview, out)
 }
 
 func TestCancelAllAbort(t *testing.T) {
@@ -325,7 +342,8 @@ func TestDisplayCancelPreview(t *testing.T) {
 		{RunID: "111", Experiment: "exp-a", StartedAt: &started},
 		{RunID: "222"}, // no experiment or start time -> N/A
 	}
-	displayCancelPreview(ctx, rows, "https://my-workspace.cloud.databricks.test")
+	taskKeys := map[string][]string{"111": {"train", "eval"}}
+	displayCancelPreview(ctx, rows, taskKeys, "https://my-workspace.cloud.databricks.test")
 
 	out := buf.String()
 	assert.Contains(t, out, "Workspace: https://my-workspace.cloud.databricks.test")
@@ -333,6 +351,44 @@ func TestDisplayCancelPreview(t *testing.T) {
 	assert.Contains(t, out, "Run ID")
 	assert.Contains(t, out, "111")
 	assert.Contains(t, out, "exp-a")
+	assert.Contains(t, out, "AI Runtime tasks")
+	assert.Contains(t, out, "train, eval")
 	assert.Contains(t, out, "222")
 	assert.Contains(t, out, na)
+}
+
+func TestCancelAllCancelsAMultiTaskRunOnce(t *testing.T) {
+	// Run 111 has two AI Runtime tasks after a notebook, so air list shows it as
+	// two rows; cancel --all must cancel it once and name both tasks.
+	multi := airBaseRun(111, "me@example.com", "GPU_1xA10", 1, "/Users/me@example.com/exp-a")
+	multi.Tasks = []jobs.RunTask{
+		notebookTask("prep", 1110),
+		aiRuntimeTask("train", 1111, "/Users/me@example.com/exp-a", "GPU_1xA10", 1),
+		aiRuntimeTask("eval", 1112, "/Users/me@example.com/exp-b", "GPU_1xA10", 1),
+	}
+	single := airBaseRun(222, "me@example.com", "GPU_1xA10", 1, "/Users/me@example.com/exp-c")
+	list := runsListBody(t, "", multi, single)
+	var canceled []int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/2.2/jobs/runs/list":
+			_, _ = w.Write([]byte(list))
+		case "/api/2.2/jobs/runs/cancel":
+			var req jobs.CancelRun
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+			canceled = append(canceled, req.RunId)
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	var buf bytes.Buffer
+	require.NoError(t, runCancelAll(t, newTestWorkspaceClient(t, srv.URL), flags.OutputText, strings.NewReader("y\n"), &buf))
+	out := buf.String()
+	assert.Contains(t, out, "Found 2 active run(s) to cancel:")
+	assert.Contains(t, out, "train, eval")
+	assert.Contains(t, out, "Cancel 2 run(s)")
+	assert.ElementsMatch(t, []int64{111, 222}, canceled, "each run is canceled exactly once")
 }

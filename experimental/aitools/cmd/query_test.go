@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/experimental/libs/sqlcli"
@@ -20,6 +21,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
+
+// fastPoll keeps the package's polling tests from waiting on the engine's
+// real 1s+ backoff.
+var fastPoll = sqlexec.WithPollInterval(time.Millisecond, time.Millisecond)
 
 func TestCleanSQL(t *testing.T) {
 	tests := []struct {
@@ -129,7 +134,7 @@ func TestExecuteAndPollWithPolling(t *testing.T) {
 		Result:      &sql.ResultData{DataArray: [][]string{{"42"}}},
 	}, nil).Once()
 
-	client := sqlexec.New(mockAPI, "wh-123")
+	client := sqlexec.New(mockAPI, "wh-123", fastPoll)
 	stmt, err := executeAndPoll(ctx, client, "SELECT 42", nil)
 	require.NoError(t, err)
 	assert.Equal(t, sql.StatementStateSucceeded, stmt.State)
@@ -156,12 +161,12 @@ func TestExecuteAndPollFailsDuringPolling(t *testing.T) {
 		},
 	}, nil).Once()
 
-	_, err := executeAndPoll(ctx, sqlexec.New(mockAPI, "wh-123"), "SELECT 1", nil)
+	_, err := executeAndPoll(ctx, sqlexec.New(mockAPI, "wh-123", fastPoll), "SELECT 1", nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "RESOURCE_EXHAUSTED")
 }
 
-func TestExecuteAndPollCancelledContextCallsCancelExecution(t *testing.T) {
+func TestExecuteAndPollCanceledContextCallsCancelExecution(t *testing.T) {
 	ctx, cancel := context.WithCancel(cmdio.MockDiscard(t.Context()))
 	mockAPI := mocksql.NewMockStatementExecutionInterface(t)
 
@@ -170,8 +175,8 @@ func TestExecuteAndPollCancelledContextCallsCancelExecution(t *testing.T) {
 		Status:      &sql.StatementStatus{State: sql.StatementStatePending},
 	}, nil)
 
-	// CancelExecution must be called when context is cancelled (not just on
-	// signal). Assert the RPC's own ctx is NOT cancelled, otherwise the SDK
+	// CancelExecution must be called when context is canceled (not just on
+	// signal). Assert the RPC's own ctx is NOT canceled, otherwise the SDK
 	// would short-circuit on ctx.Err() and never reach the warehouse.
 	mockAPI.EXPECT().CancelExecution(mock.MatchedBy(func(c context.Context) bool {
 		return c.Err() == nil
@@ -209,7 +214,7 @@ func TestPresentQueryError(t *testing.T) {
 
 	err = presentQueryError(&sqlexec.StatementError{State: sql.StatementStateCanceled})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "cancelled")
+	assert.Contains(t, err.Error(), "canceled")
 
 	err = presentQueryError(&sqlexec.StatementError{State: sql.StatementStateClosed})
 	require.Error(t, err)

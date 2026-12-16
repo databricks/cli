@@ -5,9 +5,21 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
+	"github.com/databricks/databricks-sdk-go"
 	"github.com/databricks/databricks-sdk-go/apierr"
+	sdk "github.com/databricks/databricks-sdk-go/service/sandbox"
 )
+
+// cacheProfile returns the key the local sandbox cache is stored under: the
+// profile name if set, else the host.
+func cacheProfile(w *databricks.WorkspaceClient) string {
+	if w.Config.Profile != "" {
+		return w.Config.Profile
+	}
+	return w.Config.Host
+}
 
 // resolveLocalID maps a user-typed argument to a sandbox ID using only
 // the local state cache — no API calls. Resolution order:
@@ -28,6 +40,13 @@ import (
 // to find a name; it never causes the CLI to act on the wrong sandbox.
 // Run `sandbox list` to refresh.
 func resolveLocalID(ctx context.Context, profile, arg string) (string, error) {
+	if id, ok := strings.CutPrefix(arg, "sandboxes/"); ok {
+		arg = id
+		if err := validateSandboxID(arg); err != nil {
+			return "", err
+		}
+		return arg, nil
+	}
 	if arg == "" {
 		return "", errors.New("empty sandbox identifier")
 	}
@@ -72,7 +91,7 @@ const defaultSandboxHint = "run `databricks sandbox create` to provision one, or
 // reports it. The entry is nil when the lookup failed with an error other than
 // not-found or a rejected request: those only warn, so a transient API hiccup
 // doesn't block a connection the gateway can still route.
-func resolveSandbox(ctx context.Context, api *sandboxAPI, profile, arg string) (string, *sandboxEntry, error) {
+func resolveSandbox(ctx context.Context, api *sandboxAPI, profile, arg string) (string, *sdk.Sandbox, error) {
 	var sandboxID string
 	if arg == "" {
 		if sandboxID = getDefault(ctx, profile); sandboxID == "" {
@@ -114,7 +133,7 @@ func resolveSandbox(ctx context.Context, api *sandboxAPI, profile, arg string) (
 // so a separator or dot segment would move a request onto another API with the
 // caller's credentials.
 func validateSandboxID(id string) error {
-	if id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\?#%`) || strings.ContainsFunc(id, unicode.IsSpace) {
 		return fmt.Errorf("invalid sandbox ID %q", id)
 	}
 	return nil

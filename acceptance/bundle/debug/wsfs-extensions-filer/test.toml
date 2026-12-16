@@ -1,0 +1,11 @@
+Badness = '''Writing a notebook over a file of the same name (conflict/dup.py) fails with the raw API error "Request failed for POST ...: RESOURCE_ALREADY_EXISTS: Node named 'dup.py' already exists", while the other order (a file over a notebook) returns the filer's "file already exists: <path>". WorkspaceFilesClient.Write (libs/filer/workspace_files_client.go) maps only a 409, and a 400 whose message contains "already exists.", to fileAlreadyExistsError; this message has no "already exists." (no period), so it is returned as is. It should be mapped too, as deleteNodeOfOtherType already recognizes it for --overwrite.'''
+
+# The filer's own logic composed with the real workspace's answers (notebook
+# detection, export formats, error codes) is what this checks.
+Cloud = true
+
+# Not a bundle test: the deployment metadata service plays no part.
+EnvMatrix.DMS = []
+
+# Keep Git Bash from rewriting the /Workspace paths.
+Env.MSYS_NO_PATHCONV = "1"

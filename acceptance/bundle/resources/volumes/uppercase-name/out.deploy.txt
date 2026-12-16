@@ -1,3 +1,4 @@
+Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/default/files...
 Created schemas.schema1
 Created volumes.vol1
@@ -50,7 +51,7 @@ Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
       },
       "schema_name": {
         "action": "skip",
-        "reason": "id_field"
+        "reason": "parent"
       },
       "storage_location": {
         "action": "skip",

@@ -1,6 +1,7 @@
 package filer
 
 import (
+	"fmt"
 	"io/fs"
 	"testing"
 
@@ -68,6 +69,13 @@ func TestDirectoryNotEmptyError_Is(t *testing.T) {
 	err := directoryNotEmptyError{path: "/test/path"}
 	assert.ErrorIs(t, err, fs.ErrInvalid)
 	assert.NotErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestIsDirectoryNotEmpty(t *testing.T) {
+	assert.True(t, IsDirectoryNotEmpty(directoryNotEmptyError{path: "/test/path"}))
+	assert.True(t, IsDirectoryNotEmpty(fmt.Errorf("wrapped: %w", directoryNotEmptyError{path: "/test/path"})))
+	assert.False(t, IsDirectoryNotEmpty(notADirectory{path: "/test/path"}))
+	assert.False(t, IsDirectoryNotEmpty(nil))
 }
 
 func TestDirectoryNotEmptyError_Error(t *testing.T) {

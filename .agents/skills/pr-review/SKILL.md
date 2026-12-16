@@ -33,9 +33,10 @@ instead, so the parent PR's hunks are not reviewed again here.
 
 If the change has a PR, read its title and description to learn the intent.
 Do not read existing review comments before forming your own view. List the
-hunks the description does not explain: a fix riding along with the main
-change belongs in its own PR (`AGENTS.md`: one change per PR), so ask for
-the split.
+hunks that are not part of the change the description states: a fix riding
+along with the main change belongs in its own PR (`AGENTS.md`: one change
+per PR), so ask for the split. A hunk that follows from the stated change
+needs no mention in the description.
 
 When the description says the change addresses a review thread on another
 PR, that thread is part of the intent. Still form your own view first, then
@@ -108,6 +109,11 @@ on code the change adds or modifies, not on pre-existing issues next to it.
    if the change ships a benchmark, run it with `-benchmem`. For bundle
    config changes, run the edge inputs through `bundle validate` in a
    scratch directory and quote the real output in the comment.
+   For a race, write down its preconditions: which fault (a timeout, a
+   lost response, a 5xx), which second actor, and how wide the window is.
+   Then check what BASE does under the same interleaving. When BASE fails
+   the same way with a window at least as wide, and the change does not
+   claim to close the race, the finding is a design question, not a bug.
    Table: `line | input or state | what happens | is that right?`
 2. **One mechanism per job.** Does the change add a second way to do
    something the codebase already does, or copy logic that now has to be kept
@@ -201,16 +207,22 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      should include the state after the action (list or print it again after
      a sync, a deploy or a migration) and the exact value the change is
      about, not just a successful exit. For a test that pins a fix, read the
-     Regression test report comment on the PR first (`gh pr view --comments`):
-     it ran the changed acceptance tests against main and the latest release,
-     so a test under `regression=` or `unreleased=` fails without the fix,
-     and one under `coverage=` passes without it unless the fix is already
-     released. Revert the fix locally and run the test only when the report
-     cannot tell: a unit test, a test it did not select, or a released fix; a
-     variant that still passes does not assert the claim. For a test that
-     asserts an invariant over existing types or files, run a scratch
-     positive control to see the check fire, and compare the check with the
-     walker or helper the repo already uses for that traversal.
+     Regression test report comment on the PR first, and only that comment
+     (`gh pr view --comments` prints every review too):
+
+     ```bash
+     gh api --paginate "repos/<owner>/<repo>/issues/<number>/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("## Regression test report"))) | .body'
+     ```
+
+     The report comes from a run of the changed acceptance tests against main
+     and the latest release, so a test under `regression=` or `unreleased=`
+     fails without the fix, and one under `coverage=` passes without it unless
+     the fix is already released. Revert the fix locally and run the test only
+     when the report cannot tell: a unit test, a test it did not select, or a
+     released fix; a variant that still passes does not assert the claim. For
+     a test that asserts an invariant over existing types or files, run a
+     scratch positive control to see the check fire, and compare the check
+     with the walker or helper the repo already uses for that traversal.
    - When a script or helper changes only to keep goldens equal across
      `EnvMatrix` variants (a `nostamp` pipe, a new scrub pattern), restore it
      from `BASE` and run the variant it targets; a change that passes without
@@ -228,8 +240,8 @@ on code the change adds or modifies, not on pre-existing issues next to it.
      Integration Tests run answers the question for those. It does not cover
      a test in another directory that picks the change up through a shared
      template or helper; for that one, or when there is no cloud run and the
-     description does not mention a real workspace, ask whether it was
-     verified against one.
+     description does not mention a real workspace, ask in a review comment
+     whether it was verified against one.
    - In a `Cloud = true` test, scan the golden output for host-dependent
      tokens (`?w=[WORKSPACE_ID]`, `?o=`) and check that a `Repls` entry
      strips them; Azure and GCP hosts omit the workspace query parameter.
@@ -249,6 +261,13 @@ on code the change adds or modifies, not on pre-existing issues next to it.
     old behavior (the refusal, its hint): no hunk touches them, yet the
     change makes them wrong. When the change is user-visible and adds no
     `.nextchanges/` fragment, ask for one.
+11. **The PR description.** Check it against the diff at `TARGET` with the
+    rules in `.agents/skills/pr-checklist/SKILL.md` ("PR description"). A
+    claim the code no longer matches, or a user-visible change it doesn't
+    mention, is a finding. If it is too long by that file's measure (over
+    3,000 characters, or one of the patterns it lists), write the
+    replacement in the review body: the template's sections, every linked
+    issue and URL kept, nothing the diff doesn't support.
 
 Skip formatting, naming of internal identifiers, anything a linter catches,
 and questions about defensive checks.
@@ -285,7 +304,8 @@ in the Evidence section.
 - State what you expected when the code contradicts it: "I thought this
   would fall back to Y."
 - Give an out on genuine judgment calls ("or is this not worth it?"), not on
-  bugs.
+  bugs. A race that pass 1 calls a design question gets that out, and no
+  other race does.
 - No praise, no verdict, no summary of the change.
 
 **Order.** List inline comments by severity: wrong behavior users can hit
@@ -300,15 +320,26 @@ short list if there are several.
    misread it.
 3. Edit each comment: cut what doesn't help the author act, remove praise
    and verdicts, and drop any comment that answers its own question.
-4. Raise each issue once. When the same problem appears in several places,
-   comment on the first and list the other locations in that comment. The
-   review body doesn't repeat inline comments; use it for cross-cutting asks
-   (missing tests, a design question that spans files).
+4. Raise each class of problem once. Name the mechanism that makes the
+   code wrong and look for every instance: the same request retried by
+   another layer (our retry, the SDK's), the same race in another function
+   or command, the same pattern at BASE. Comment on the first instance the
+   change adds and name the others in that comment. An instance that exists
+   only at BASE is context, not an ask of its own. Don't hold one back for
+   a later round. The review body doesn't repeat inline comments; use it
+   for cross-cutting asks (missing tests, a design question that spans
+   files).
 5. If the PR already has review threads, yours or another reviewer's, read
    them now. Drop a comment that repeats a point already raised there or
    that the author already answered (verification evidence often lives in a
    thread, not in the description), and add a short one where an earlier
-   ask was not addressed.
+   ask was not addressed. If an earlier thread of yours asked for a fix and
+   the new code shows the same hazard one layer down, your ask was
+   incomplete: write one follow-up with every remaining layer, say which
+   the design can close, and give your position. Print it under its own
+   heading, `### path:LINE (reply to <thread URL>)`, with LINE from
+   `TARGET`, since the thread's line may be on an older commit. Don't open
+   a new thread per layer.
 
 ## 5. Output
 
@@ -319,6 +350,9 @@ Print, do not post:
 
 ### path/to/file.go:LINE
 <comment>
+
+### path/to/file.go:LINE (reply to <thread URL>)
+<follow-up from section 4, step 5>
 
 ## Review body
 <cross-cutting asks and grouped nits, or nothing>

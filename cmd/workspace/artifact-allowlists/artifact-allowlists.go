@@ -3,6 +3,7 @@
 package artifact_allowlists
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,20 +19,24 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "artifact-allowlists",
-		Short: `In Databricks Runtime 13.3 and above, you can add libraries and init scripts to the allowlist in UC so that users can use these artifacts on compute configured with shared access mode.`,
-		Long: `In Databricks Runtime 13.3 and above, you can add libraries and init scripts
-  to the allowlist in UC so that users can use these artifacts on compute
-  configured with shared access mode.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "artifact-allowlists",
+	Short:   `In Databricks Runtime 13.3 and above, you can add libraries and init scripts to the allowlist in UC so that users can use these artifacts on compute configured with shared access mode.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `In Databricks Runtime 13.3 and above, you can add libraries and init scripts
+  to the allowlist in UC so that users can use these artifacts on compute
+  configured with shared access mode.`
+	cmd.RunE = root.ReportUnknownSubcommand
+
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newGet())
@@ -41,8 +46,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start get command
@@ -63,8 +66,10 @@ func newGet() *cobra.Command {
 	cmd.Short = `Get an artifact allowlist.`
 	cmd.Long = `Get an artifact allowlist.
 
-  Get the artifact allowlist of a certain artifact type. The caller must be a
-  metastore admin or have the **MANAGE ALLOWLIST** privilege on the metastore.
+  Get the artifact allowlist of a certain artifact type. If no allowlist is set
+  for the artifact type, the response contains no artifact matchers. The caller
+  must be a metastore admin or have the **MANAGE ALLOWLIST** privilege on the
+  metastore.
 
   Arguments:
     ARTIFACT_TYPE: The artifact type of the allowlist.

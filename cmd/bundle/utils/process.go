@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/databricks/cli/bundle"
@@ -15,11 +15,11 @@ import (
 	"github.com/databricks/cli/bundle/config/engine"
 	"github.com/databricks/cli/bundle/config/mutator"
 	"github.com/databricks/cli/bundle/config/validate"
+	"github.com/databricks/cli/bundle/deploy"
 	"github.com/databricks/cli/bundle/deploy/metadata"
 	"github.com/databricks/cli/bundle/deployplan"
 	"github.com/databricks/cli/bundle/direct"
 	"github.com/databricks/cli/bundle/direct/dstate"
-	bundleenv "github.com/databricks/cli/bundle/env"
 	"github.com/databricks/cli/bundle/phases"
 	"github.com/databricks/cli/bundle/scripts"
 	"github.com/databricks/cli/bundle/statemgmt"
@@ -30,16 +30,13 @@ import (
 	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dms"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/dynref"
 	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/cli/libs/logdiag"
-	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/sync"
 	"github.com/databricks/cli/libs/telemetry"
 	"github.com/databricks/cli/libs/telemetry/protos"
-	"github.com/databricks/databricks-sdk-go"
-	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/bundledeployments"
-	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/databricks/databricks-sdk-go/useragent"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
@@ -58,6 +55,9 @@ type ProcessOptions struct {
 	// If true, call PopulateLocations()
 	IncludeLocations bool
 
+	// If true, call PopulateReferences()
+	IncludeReferences bool
+
 	// Function to call after phases.Initialize()
 	PostInitFunc func(context context.Context, b *bundle.Bundle) error
 
@@ -68,13 +68,20 @@ type ProcessOptions struct {
 	// Implies ReadState
 	AlwaysPull bool
 
-	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also calls InitializeURLs()
+	// If true, calls statemgmt.Load() to read the state and update resources with IDs; also resolves
+	// ${resources.*} references for display (ResolveResourceReferencesForDisplay) and calls InitializeURLs()
 	// Implies ReadState
 	InitIDs bool
 
 	// if true, pass ErrorOnEmptyState to statemgmt.Load
 	// Implies ReadState
 	ErrorOnEmptyState bool
+
+	// EmptyStateFunc is called with ErrorOnEmptyState when the deployment state is empty,
+	// before the generic "not yet deployed" error. It returns a more specific error
+	// (for example, that the requested key is not defined in config), or nil to keep
+	// the generic one.
+	EmptyStateFunc func(ctx context.Context, b *bundle.Bundle) error
 
 	// If true, configure outputHandler for phases.Deploy
 	Verbose bool
@@ -87,10 +94,10 @@ type ProcessOptions struct {
 	Deploy          bool
 
 	// Path to pre-computed plan JSON file (direct engine only).
-	// When set, skips Build and PreDeployChecks phases, and loads the plan from
-	// the file instead of calculating it. Artifact uploads are handled directly
-	// inside Deploy by reading the remote paths from the plan's new_state and
-	// finding the matching local files.
+	// When set, skips Build and PreDeployChecks phases (except the deployment state
+	// pull), and loads the plan from the file instead of calculating it. Artifact
+	// uploads are handled directly inside Deploy by reading the remote paths from
+	// the plan's new_state and finding the matching local files.
 	ReadPlanPath string
 
 	// PostStateFunc is called at the end of ProcessBundleRet, within the state lifecycle scope
@@ -110,6 +117,13 @@ func ProcessBundle(cmd *cobra.Command, opts ProcessOptions) (*bundle.Bundle, err
 // config or state. Deletion targets live only in state, so it must run after the
 // state is open; ResolveSelectors collapses the config/state key overlap.
 func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
+	_, err := resolveSelectedResources(ctx, b)
+	return err
+}
+
+// resolveSelectedResources resolves --select against config and state, like
+// validateSelectedResources, and returns the resource keys it selects.
+func resolveSelectedResources(ctx context.Context, b *bundle.Bundle) ([]string, error) {
 	var keys []string
 	for _, group := range b.Config.Resources.AllResources() {
 		for name := range group.Resources {
@@ -119,8 +133,7 @@ func validateSelectedResources(ctx context.Context, b *bundle.Bundle) error {
 	for key := range b.DeploymentBundle.ExportState(ctx) {
 		keys = append(keys, key)
 	}
-	_, err := deployplan.ResolveSelectors(slices.Values(keys), b.Select)
-	return err
+	return deployplan.ResolveSelectors(slices.Values(keys), b.Select)
 }
 
 func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle, stateDesc *statemgmt.StateDesc, retErr error) {
@@ -134,6 +147,15 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		ctx = logdiag.InitContext(ctx)
 		cmd.SetContext(ctx)
 	}
+
+	shouldReadState := opts.ReadState || opts.AlwaysPull || opts.InitIDs || opts.ErrorOnEmptyState || opts.PreDeployChecks || opts.Deploy || opts.ReadPlanPath != ""
+
+	// needsState is narrower than shouldReadState: it drops the pull-only flags
+	// (ReadState, AlwaysPull) so read-only consumers like "bundle debug states" pull
+	// and display the state without triggering a migration, and adds PostStateFunc for
+	// commands that operate on the state (destroy, run). It gates migrating and opening
+	// the direct state.
+	needsState := opts.InitIDs || opts.ErrorOnEmptyState || opts.Deploy || opts.ReadPlanPath != "" || opts.PreDeployChecks || opts.PostStateFunc != nil
 
 	// Load bundle config and apply target
 	b = root.MustConfigureBundle(cmd)
@@ -194,6 +216,12 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		}
 	}
 
+	// Initialization resolves variable references, so note them before it runs.
+	var references dynref.Snapshot
+	if opts.IncludeReferences {
+		references = dynref.NewSnapshot(b.Config.Value())
+	}
+
 	if !opts.SkipInitialize {
 		t0 := time.Now()
 		phases.Initialize(ctx, b)
@@ -208,9 +236,11 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// Include location information in the output if the flag is set.
 		if opts.IncludeLocations {
 			bundle.ApplyContext(ctx, b, mutator.PopulateLocations())
-			if logdiag.HasError(ctx) {
-				return b, nil, root.ErrAlreadyPrinted
-			}
+		}
+
+		// Include reference information in the output if the flag is set.
+		if opts.IncludeReferences {
+			bundle.ApplyContext(ctx, b, mutator.PopulateReferences(references))
 		}
 	}
 
@@ -244,7 +274,9 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	var dmsDeployment *bundledeployments.Deployment
 	var dmsDeploymentID string
 
-	shouldReadState := opts.ReadState || opts.AlwaysPull || opts.InitIDs || opts.ErrorOnEmptyState || opts.PreDeployChecks || opts.Deploy || opts.ReadPlanPath != ""
+	// Whether a deploy or plan records history. An enrollment check with the service runs in the
+	// background until the state mode is chosen below.
+	var recordsHistory <-chan phases.HistoryDecision
 
 	if shouldReadState {
 		// PullResourcesState depends on stateFiler which needs b.Config.Workspace.StatePath which is set in phases.Initialize
@@ -255,23 +287,26 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 		b.MigratingToDirect = !stateDesc.Engine.IsDirect()
 
-		// Tag the user agent with the engine this run actually uses. On the auto-migration
-		// path the engine is only final after the migration runs (below), so leave it unset
-		// here and tag there; setting it once rather than appending avoids a stale
-		// engine/terraform tag alongside engine/direct.
-		if !b.MigratingToDirect {
-			ctx = useragent.InContext(ctx, "engine", string(stateDesc.Engine))
-		}
 		ctx = WithLineage(ctx, stateDesc)
 		cmd.SetContext(ctx)
 
+		// Start the check only once ctx carries the lineage: the SDK's user agent appends into a
+		// slice shared by contexts derived from the same parent, so a request made in the
+		// background on the earlier ctx can overwrite the lineage entry and drop it from every
+		// later request of this command. A DMS-only state always records history, so it needs
+		// no check.
+		if (opts.Deploy || opts.PreDeployChecks) && !stateDesc.IsDMS() {
+			recordsHistory = phases.RecordsDeploymentHistory(ctx, b)
+		}
+
 		// Record the engine the resolved state uses now, so deploy telemetry reports
-		// it even when the deploy fails or is cancelled before deployCore runs.
+		// it even when the deploy fails or is canceled before deployCore runs.
 		b.Metrics.StateEngine = stateDesc.Engine.ThisOrDefault()
 	}
 
-	// --plan applies a precomputed plan, so it skips Build and PreDeployChecks; a plain
-	// deploy builds and runs the predeploy checks. These only flip opts (no state access),
+	// --plan applies a precomputed plan, so it skips Build and PreDeployChecks (it still
+	// pulls the deployment state, see below); a plain deploy builds and runs the
+	// predeploy checks. These only flip opts (no state access),
 	// so they run before phases.Build; the plan file itself is loaded during state
 	// resolution after the build, once the engine is known and the state is open.
 	if opts.ReadPlanPath != "" {
@@ -333,13 +368,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// and state opening still happen in this single block.
 	var plan *deployplan.Plan
 	if shouldReadState {
-		// needsState is narrower than shouldReadState: it drops the pull-only flags
-		// (ReadState, AlwaysPull) so read-only consumers like "bundle debug states" pull
-		// and display the state without triggering a migration, and adds PostStateFunc for
-		// commands that operate on the state (destroy, run). It gates migrating and opening
-		// the direct state.
-		needsState := opts.InitIDs || opts.ErrorOnEmptyState || opts.Deploy || opts.ReadPlanPath != "" || opts.PreDeployChecks || opts.PostStateFunc != nil
-
 		// Migrate a Terraform state to the direct engine: the direct engine is the only engine,
 		// so when the existing state still uses Terraform, convert it so the run proceeds on the
 		// direct engine. Migrate is in-memory and reversible - nothing is written or pushed - so
@@ -352,15 +380,6 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
-		}
-
-		// Tag the user agent with the engine this run actually uses. The tag is left unset
-		// after the pull on the auto-migration path (see above) because the engine is only
-		// final here, after the migration ran, was skipped, or fell back. Setting it once
-		// (rather than appending) avoids a stale engine/terraform tag alongside engine/direct.
-		if b.MigratingToDirect {
-			ctx = useragent.InContext(ctx, "engine", string(stateDesc.Engine))
-			cmd.SetContext(ctx)
 		}
 
 		// Open direct engine state once for all subsequent operations (ExportState, CalculatePlan, Apply, etc.)
@@ -384,15 +403,14 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 			stateMode = dstate.WritingDeploymentHistoryOnly
 		case opts.Deploy || opts.PreDeployChecks:
 			// Deploy and plan follow the current configuration.
-			if configuresDeploymentHistory(ctx, b) {
-				stateMode = dstate.WritingDeploymentHistoryShadow
-				if b.DeploymentBundle.StateDB.Data.Features == nil {
-					b.DeploymentBundle.StateDB.Data.Features = make(map[string]struct{})
-				}
-				b.DeploymentBundle.StateDB.Data.Features[dstate.FeatureDeploymentHistoryShadow] = struct{}{}
-			} else {
-				delete(b.DeploymentBundle.StateDB.Data.Features, dstate.FeatureDeploymentHistoryShadow)
+			decision := <-recordsHistory
+			if decision.Err != nil {
+				log.Warnf(ctx, "Skipping deployment history: could not check whether this workspace is enrolled: %s", decision.Err)
 			}
+			if decision.Records {
+				stateMode = dstate.WritingDeploymentHistoryShadow
+			}
+			b.DeploymentBundle.StateDB.SetHistoryMarker(decision.Records)
 		case b.DeploymentBundle.StateDB.RecordsHistory():
 			// Other operations, including destroy, follow loaded state instead of configuration.
 			stateMode = dstate.WritingDeploymentHistoryShadow
@@ -411,7 +429,7 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 		if needDirectState && stateMode == dstate.WritingDeploymentHistoryOnly {
 			var err error
-			dmsDeploymentID, dmsDeployment, err = fetchDeploymentFromStatePath(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+			dmsDeploymentID, dmsDeployment, err = dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 			if err != nil {
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
@@ -463,16 +481,23 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 
 		// These are not safe in plan/deploy because they insert empty config settings for deleted resources.
 		if opts.InitIDs || opts.ErrorOnEmptyState {
+			state := b.DeploymentBundle.ExportState(ctx)
 			var modes []statemgmt.LoadMode
 			if opts.ErrorOnEmptyState {
 				modes = append(modes, statemgmt.ErrorOnEmptyState)
+				if len(state) == 0 && opts.EmptyStateFunc != nil {
+					if err := opts.EmptyStateFunc(ctx, b); err != nil {
+						logdiag.LogError(ctx, err)
+						return b, stateDesc, root.ErrAlreadyPrinted
+					}
+				}
 			}
 			mutators := []bundle.Mutator{
-				statemgmt.Load(b.DeploymentBundle.ExportState(ctx), modes...),
+				statemgmt.Load(state, modes...),
 			}
 			// InitializeURLs makes an extra API call; only run it when URLs are needed.
 			if opts.InitIDs {
-				mutators = append(mutators, mutator.InitializeURLs())
+				mutators = append(mutators, mutator.ResolveResourceReferencesForDisplay(), mutator.InitializeURLs())
 			}
 			bundle.ApplySeqContext(ctx, b, mutators...)
 			if logdiag.HasError(ctx) {
@@ -499,6 +524,32 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 				logdiag.LogError(ctx, err)
 				return b, stateDesc, root.ErrAlreadyPrinted
 			}
+
+			// --select narrows a saved plan the same way it narrows a fresh one.
+			if len(b.Select) > 0 {
+				// A selector that names nothing in the bundle gets the same error as without --plan.
+				selected, err := resolveSelectedResources(ctx, b)
+				if err != nil {
+					logdiag.LogError(ctx, err)
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+				// Everything --select names, by name or by pattern, must be in the saved plan;
+				// otherwise the deploy would silently skip part of the selection.
+				var missing []string
+				for _, key := range selected {
+					if _, ok := plan.Plan[key]; !ok {
+						missing = append(missing, strings.TrimPrefix(key, "resources."))
+					}
+				}
+				if len(missing) > 0 {
+					logdiag.LogError(ctx, fmt.Errorf("%s: the saved plan does not include %s, which --select names; make the plan with this --select", opts.ReadPlanPath, strings.Join(missing, ", ")))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+				if err := plan.FilterToSelected(ctx, b.Select); err != nil {
+					logdiag.LogError(ctx, fmt.Errorf("%s: %w", opts.ReadPlanPath, err))
+					return b, stateDesc, root.ErrAlreadyPrinted
+				}
+			}
 		}
 
 		// Reject an unknown --select before PreDeployChecks and the predeploy script
@@ -506,8 +557,8 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 		// so this is the earliest point a selector can be checked. Note: for a valid
 		// deletion target whose live dependent makes it unsafe to delete, the predeploy
 		// script still runs before FilterToSelected (in RunPlan) catches the conflict;
-		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil);
-		// for a fresh plan, FilterToSelected re-validates and filters it.
+		// that case requires the plan to detect it. Skipped for a saved plan (plan != nil),
+		// which FilterToSelected already filtered above; a fresh plan is filtered in RunPlan.
 		if (opts.Deploy || opts.PreDeployChecks) && plan == nil && len(b.Select) > 0 {
 			if err := validateSelectedResources(ctx, b); err != nil {
 				logdiag.LogError(ctx, err)
@@ -519,6 +570,15 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	if opts.PreDeployChecks {
 		downgradeWarningToError := !opts.Deploy
 		phases.PreDeployChecks(ctx, b, downgradeWarningToError)
+
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	} else if opts.ReadPlanPath != "" {
+		// A saved plan is often applied from a fresh checkout (a separate CI job). The
+		// deployment state's file list is what lets the file sync delete files removed
+		// from the bundle, and its seq must keep increasing, so pull it here as well.
+		bundle.ApplyContext(ctx, b, deploy.StatePullForSavedPlan())
 
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
@@ -542,6 +602,17 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 	// ones it recorded.
 	if !opts.SkipInitialize {
 		bundle.ApplyContext(ctx, b, mutator.ResolveJobRunFileTriggers())
+		if logdiag.HasError(ctx) {
+			return b, stateDesc, root.ErrAlreadyPrinted
+		}
+	}
+
+	// The source code digests of apps follow the same rules, but only deploy and plan
+	// use them, and computing them reads every file under each started app's
+	// source_code_path, so no other command pays for it. This also keeps them out of
+	// the state `bundle deployment bind` records, which deploys nothing.
+	if !opts.SkipInitialize && (opts.Deploy || opts.PreDeployChecks) {
+		bundle.ApplyContext(ctx, b, mutator.ResolveAppSourceCodeDigests())
 		if logdiag.HasError(ctx) {
 			return b, stateDesc, root.ErrAlreadyPrinted
 		}
@@ -591,17 +662,13 @@ func ProcessBundleRet(cmd *cobra.Command, opts ProcessOptions) (b *bundle.Bundle
 // On success it advances stateDesc and metrics to the direct engine. Any failure (parse,
 // conversion, plan check) is fatal and returns an error: the Terraform engine was removed, so there
 // is no engine to fall back to. Nothing is committed here - deploy calls statemgmt.CommitMigration
-// after approval, destroy commits as part of its teardown. The caller tags the user agent with the
-// resolved stateDesc.Engine afterwards.
+// after approval, destroy commits as part of its teardown.
 func migrateTerraformToDirect(ctx context.Context, b *bundle.Bundle, stateDesc *statemgmt.StateDesc) error {
-	migrated, err := statemgmt.Migrate(ctx, b)
-	if err != nil {
+	if err := statemgmt.Migrate(ctx, b); err != nil {
 		return fmt.Errorf("migrating Terraform state to the direct engine: %w", err)
 	}
-	if migrated {
-		stateDesc.Engine = engine.EngineDirect
-		b.Metrics.StateEngine = engine.EngineDirect
-	}
+	stateDesc.Engine = engine.EngineDirect
+	b.Metrics.StateEngine = engine.EngineDirect
 	return nil
 }
 
@@ -637,40 +704,6 @@ func ValidateEngineSetting(ctx context.Context, b *bundle.Bundle) error {
 	return nil
 }
 
-// Lookup and return the deployment object from ${workspace.state_path}/resources.deployment.json
-//
-// TODO: a deployment is only usable when both the node and the service's record exist, and a
-// half-created one - node present, record missing - blocks the bundle here even though
-// CreateDeployment already recovers from it. Move this behind a dms.ReadDeployment(ctx, statePath)
-// that returns an empty id and version unless both halves are there, leaving the caller to call
-// CreateDeployment to create or finalize it.
-//
-// TODO: ask the service for a lookup by state path, so this is one round trip rather than two - a
-// workspace lookup to turn the node into an id, then a get by that id.
-func fetchDeploymentFromStatePath(ctx context.Context, w *databricks.WorkspaceClient, statePath string) (string, *bundledeployments.Deployment, error) {
-	nodePath := path.Join(statePath, dms.DeploymentNodeName)
-
-	obj, err := retry.With(ctx, retry.IsTransientRead, func() (*workspace.ObjectInfo, error) {
-		return w.Workspace.GetStatusByPath(ctx, nodePath)
-	})
-	if errors.Is(err, apierr.ErrNotFound) || errors.Is(err, apierr.ErrResourceDoesNotExist) {
-		return "", nil, nil
-	}
-	if err != nil {
-		return "", nil, fmt.Errorf("looking up deployment at %s: %w", nodePath, err)
-	}
-	deploymentID := strconv.FormatInt(obj.ObjectId, 10)
-	deployment, err := retry.With(ctx, retry.IsTransientRead, func() (*bundledeployments.Deployment, error) {
-		return w.BundleDeployments.GetDeployment(ctx, bundledeployments.GetDeploymentRequest{
-			Name: dms.DeploymentName(deploymentID),
-		})
-	})
-	if err != nil {
-		return "", nil, err
-	}
-	return deploymentID, deployment, nil
-}
-
 // parseLastVersionID parses the deployment's last recorded version, which the service reports
 // as a string. It returns 0 when the deployment does not exist yet or has no recorded version.
 func parseLastVersionID(dmsDeployment *bundledeployments.Deployment) (int, error) {
@@ -696,7 +729,7 @@ func OpenDirectStateForRead(ctx context.Context, b *bundle.Bundle, stateDesc *st
 		return nil
 	}
 
-	dmsDeploymentID, dmsDeployment, err := fetchDeploymentFromStatePath(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+	dmsDeploymentID, dmsDeployment, err := dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 	if err != nil {
 		return err
 	}
@@ -716,7 +749,7 @@ func OpenDirectStateForRead(ctx context.Context, b *bundle.Bundle, stateDesc *st
 
 // prepareDeploymentHistoryShadow reads version metadata, never resource state, from DMS.
 func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bundledeployments.Deployment, error) {
-	id, deployment, err := fetchDeploymentFromStatePath(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
+	id, deployment, err := dms.FetchDeployment(ctx, b.WorkspaceClient(ctx), b.Config.Workspace.StatePath)
 	if err != nil {
 		return nil, err
 	}
@@ -735,14 +768,6 @@ func prepareDeploymentHistoryShadow(ctx context.Context, b *bundle.Bundle) (*bun
 		bundle.ApplyContext(ctx, b, metadata.AnnotateDeployment(id))
 	}
 	return deployment, nil
-}
-
-func configuresDeploymentHistory(ctx context.Context, b *bundle.Bundle) bool {
-	var configured *bool
-	if b.Config.Experimental != nil {
-		configured = b.Config.Experimental.DeploymentHistory
-	}
-	return bundleenv.RecordsDeploymentHistory(ctx, configured)
 }
 
 // isNewerVersion reports whether the state's recorded CLI version is strictly
@@ -775,7 +800,8 @@ To see an example of a supported pipelines template, create a new Pipelines CLI 
 // WithLineage tags the user agent and the command's telemetry with the hashed state
 // lineage, so requests and events from different CLI invocations against the same
 // deployment can be correlated. Before the first deploy there is no lineage and nothing
-// is added.
+// is added; the deploy that saves the first state tags its telemetry with
+// statemgmt.ReportSavedLineage.
 func WithLineage(ctx context.Context, stateDesc *statemgmt.StateDesc) context.Context {
 	lineage := stateDesc.LineageHash()
 	if lineage == "" {

@@ -29,6 +29,7 @@
 }
 
 >>> musterr [CLI] bundle deploy
+Bundle "test-app-already-exists" path: /Workspace/Users/[USERNAME]/.bundle/test-app-already-exists/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-app-already-exists/default/files...
 Error: cannot create resources.apps.myapp: An app with the same name already exists: test-app-already-exists (409 RESOURCE_ALREADY_EXISTS)
 
@@ -38,6 +39,7 @@ API error_code: RESOURCE_ALREADY_EXISTS
 API message: An app with the same name already exists: test-app-already-exists
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed
 
 >>> [CLI] apps delete test-app-already-exists
 {

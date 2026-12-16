@@ -3,6 +3,7 @@
 package clean_room_asset_revisions
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
@@ -16,21 +17,25 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "clean-room-asset-revisions",
-		Short: `*Beta* Clean Room Asset Revisions denote new versions of uploaded assets (e.g.`,
-		Long: `This command is in Beta and may change without notice.
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "clean-room-asset-revisions",
+	Short:   `*Beta* Clean Room Asset Revisions denote new versions of uploaded assets (e.g.`,
+	GroupID: "cleanrooms",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `This command is in Beta and may change without notice.
 
 Clean Room Asset Revisions denote new versions of uploaded assets (e.g.
-  notebooks) in the clean room.`,
-		GroupID: "cleanrooms",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  notebooks) in the clean room.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
-	cmd.Annotations["launch_stage_display"] = "Beta"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "PUBLIC_BETA",
+		"launch_stage_display": "Beta",
+	}
 
 	// Add methods
 	cmd.AddCommand(newGet())
@@ -40,8 +45,6 @@ Clean Room Asset Revisions denote new versions of uploaded assets (e.g.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start get command
@@ -64,11 +67,13 @@ func newGet() *cobra.Command {
 
 Get an asset revision.
 
-  Get a specific revision of an asset
+  Retrieve an asset as it was stored at the revision identified by the etag. The
+  request returns NOT_FOUND if the asset or etag does not exist.
 
   Arguments:
-    CLEAN_ROOM_NAME: Name of the clean room.
-    ASSET_TYPE: Asset type. Only NOTEBOOK_FILE is supported.
+    CLEAN_ROOM_NAME: The name identifies the clean room containing the asset.
+    ASSET_TYPE: The type identifies the asset whose revisions are being retrieved.
+      NOTEBOOK_FILE identifies a notebook.
       Supported values: [
         FOREIGN_TABLE,
         JAR_ANALYSIS,
@@ -77,9 +82,10 @@ Get an asset revision.
         VIEW,
         VOLUME,
       ]
-    NAME: Name of the asset.
-    ETAG: Revision etag to fetch. If not provided, the latest revision will be
-      returned.`
+    NAME: The name identifies the asset within the clean room. For notebooks, this
+      is the notebook file name.
+    ETAG: The opaque etag identifies the stored version to retrieve. Use an etag
+      returned by the list asset revisions method.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
@@ -142,7 +148,7 @@ func newList() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listLimit int
 
-	cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, `Maximum number of asset revisions to return.`)
+	cmd.Flags().IntVar(&listReq.PageSize, "page-size", listReq.PageSize, `The value limits the number of asset revisions to return.`)
 
 	// Limit flag for total result capping.
 	cmd.Flags().IntVar(&listLimit, "limit", 0, `Maximum number of results to return.`)
@@ -157,11 +163,14 @@ func newList() *cobra.Command {
 
 List asset revisions.
 
-  List revisions for an asset
+  List the stored versions of an asset, ordered from newest to oldest. Each
+  notebook version is identified by its etag, which can be used to retrieve that
+  revision.
 
   Arguments:
-    CLEAN_ROOM_NAME: Name of the clean room.
-    ASSET_TYPE: Asset type. Only NOTEBOOK_FILE is supported.
+    CLEAN_ROOM_NAME: The name identifies the clean room containing the asset.
+    ASSET_TYPE: The type identifies the asset whose revisions are being retrieved.
+      NOTEBOOK_FILE identifies a notebook.
       Supported values: [
         FOREIGN_TABLE,
         JAR_ANALYSIS,
@@ -170,7 +179,8 @@ List asset revisions.
         VIEW,
         VOLUME,
       ]
-    NAME: Name of the asset.`
+    NAME: The name identifies the asset within the clean room. For notebooks, this
+      is the notebook file name.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"

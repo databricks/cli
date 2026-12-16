@@ -59,8 +59,11 @@ jobs:
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner, repo, issue_number: context.issue.number,
             });
+            // The report starts with its heading. One posted before the heading came first starts with
+            // a hidden marker instead; that match can go once no open PR has such a comment.
             const existing = comments.find(c =>
-              c.user.login === 'github-actions[bot]' && c.body && c.body.startsWith('<!-- regression-test-report -->'));
+              c.user.login === 'github-actions[bot]' && c.body &&
+              (c.body.startsWith('## Regression test report') || c.body.startsWith('<!-- regression-test-report -->')));
             if (existing) {
               await github.rest.issues.deleteComment({ owner, repo, comment_id: existing.id });
             }
@@ -79,6 +82,14 @@ jobs:
       pull-requests: write
 
     steps:
+      # Some runners in this group have a 72 GB disk with only 4 GB free once the build environment
+      # is set up, less than the builds of this branch and of main write. The image ships toolchains
+      # this job never uses; deleting them frees about 25 GB. That takes about 3 minutes, so it runs
+      # while the build environment is set up. Its output is detached, as the step would otherwise
+      # wait for it.
+      - name: Free disk space
+        run: nohup bash -c 'sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /usr/share/swift; touch "$RUNNER_TEMP/disk-freed"' > /dev/null 2>&1 &
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -96,6 +107,17 @@ jobs:
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
             git fetch --no-tags --unshallow origin
+          fi
+
+      - name: Wait for the disk space to be freed
+        timeout-minutes: 10
+        run: |
+          until [ -e "$RUNNER_TEMP/disk-freed" ]; do sleep 5; done
+          df -h /
+          # Fail here rather than in the middle of a build when the delete did not free enough.
+          if [ "$(df --output=avail -k / | tail -1)" -lt 10000000 ]; then
+            echo "::error::Less than 10 GB free on /; the builds of this job need more."
+            exit 1
           fi
 
       - name: Run regression tests
@@ -121,15 +143,19 @@ jobs:
             const fs = require('fs');
             const path = process.env.GITHUB_WORKSPACE + '/regression_report.md';
 
-            // Other comments by the same bot are left alone: ours is found by this marker.
-            const MARKER = '<!-- regression-test-report -->';
+            // Other comments by the same bot are left alone: ours is found by the heading it starts
+            // with. One posted before the heading came first starts with a hidden marker instead; that
+            // match can go once no open PR has such a comment.
+            const HEADING = '## Regression test report';
+            const LEGACY_MARKER = '<!-- regression-test-report -->';
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner, repo, issue_number,
             });
             const existing = comments.find(c =>
-              c.user.login === 'github-actions[bot]' && c.body && c.body.startsWith(MARKER));
+              c.user.login === 'github-actions[bot]' && c.body &&
+              (c.body.startsWith(HEADING) || c.body.startsWith(LEGACY_MARKER)));
 
             if (!fs.existsSync(path)) {
               if (existing) {
@@ -160,7 +186,9 @@ jobs:
               report = kept + `_${blocks.length - shown} more failure details omitted, see the full report in the [run](${runUrl})._\n`;
             }
 
-            const body = `${MARKER}\nCommit: [\`${sha.slice(0, 9)}\`](${commitUrl}) | [Workflow run](${runUrl})\n\n${report}`;
+            // The links go below the heading, at the first blank line: a notification shows only
+            // the start of the comment, which should say what it is and whether the branch passes.
+            const body = report.replace('\n\n', `\n\nCommit: [\`${sha.slice(0, 9)}\`](${commitUrl}) | [Workflow run](${runUrl})\n\n`);
 
             if (existing) {
               await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });

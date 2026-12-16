@@ -331,6 +331,131 @@ resources:
 	assert.NotContains(t, state, "resources.alerts.new_alert")
 }
 
+// A permission whose principal references an undeployed resource was never deployed either: it is
+// left out of the migrated state, so the first direct plan adds it.
+func TestBuildStateFromTFPermissionForUndeployedPrincipalIsDropped(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    new_app:
+      name: "new-app"
+  experiments:
+    foo:
+      name: "/Users/someone@example.com/foo"
+      permissions:
+        - level: CAN_MANAGE
+          service_principal_name: "${resources.apps.new_app.service_principal_client_id}"
+        - level: CAN_READ
+          group_name: users
+`,
+		migrate.TFStateAttrs{
+			"databricks_mlflow_experiment": {"foo": json.RawMessage(`{"id": "1", "name": "/Users/someone@example.com/foo"}`)},
+		},
+		map[string]string{
+			"resources.experiments.foo":             "1",
+			"resources.experiments.foo.permissions": "/experiments/1",
+		},
+	)
+
+	entry, ok := state["resources.experiments.foo.permissions"]
+	require.True(t, ok)
+	assert.JSONEq(t, `{"object_id": "/experiments/1", "__embed__": [{"level": "CAN_READ", "group_name": "users"}]}`, string(entry.State))
+}
+
+func TestBuildStateFromTFGrantForUndeployedPrincipalIsDropped(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  apps:
+    new_app:
+      name: "new-app"
+  schemas:
+    foo:
+      catalog_name: main
+      name: foo
+      grants:
+        - principal: "${resources.apps.new_app.service_principal_client_id}"
+          privileges: [USE_SCHEMA]
+        - principal: users
+          privileges: [SELECT]
+`,
+		migrate.TFStateAttrs{
+			"databricks_schema": {"foo": json.RawMessage(`{"id": "main.foo", "catalog_name": "main", "name": "foo"}`)},
+		},
+		map[string]string{
+			"resources.schemas.foo":        "main.foo",
+			"resources.schemas.foo.grants": "schema/main.foo",
+		},
+	)
+
+	entry, ok := state["resources.schemas.foo.grants"]
+	require.True(t, ok)
+	assert.NotContains(t, string(entry.State), "USE_SCHEMA")
+	assert.Contains(t, string(entry.State), `"principal": "users"`)
+}
+
+// A new task refers to another job's new task: neither is in the terraform state, so the field
+// is recorded as unset and the first direct plan applies it.
+func TestBuildStateFromTFRefBetweenNewTasksIsUnset(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    job_a:
+      name: "a"
+      tasks:
+        - task_key: a
+          description: "${resources.jobs.job_b.tasks[0].task_key}"
+    job_b:
+      name: "b"
+      tasks:
+        - task_key: b
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"job_a": json.RawMessage(`{"id": "1", "name": "a", "task": []}`),
+				"job_b": json.RawMessage(`{"id": "2", "name": "b", "task": []}`),
+			},
+		},
+		map[string]string{"resources.jobs.job_a": "1", "resources.jobs.job_b": "2"},
+	)
+
+	entry, ok := state["resources.jobs.job_a"]
+	require.True(t, ok)
+	assert.Contains(t, string(entry.State), `"description": ""`)
+	assert.NotContains(t, string(entry.State), "${")
+}
+
+// The referenced field is in a block added since the last deploy, so terraform has no value for it
+// (an empty block): a number field in a new task is recorded as unset, not set to "<nil>".
+func TestBuildStateFromTFRefToNewBlockInNumberFieldOfNewTask(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    job_a:
+      name: "a"
+      tasks:
+        - task_key: a
+          timeout_seconds: "${resources.jobs.job_b.trigger.periodic.interval}"
+    job_b:
+      name: "b"
+      trigger:
+        periodic:
+          interval: 1
+          unit: HOURS
+`,
+		migrate.TFStateAttrs{
+			"databricks_job": {
+				"job_a": json.RawMessage(`{"id": "1", "name": "a", "task": []}`),
+				"job_b": json.RawMessage(`{"id": "2", "name": "b", "task": [], "trigger": []}`),
+			},
+		},
+		map[string]string{"resources.jobs.job_a": "1", "resources.jobs.job_b": "2"},
+	)
+
+	entry, ok := state["resources.jobs.job_a"]
+	require.True(t, ok)
+	assert.NotContains(t, string(entry.State), "timeout_seconds")
+}
+
 func TestBuildStateFromTFRefToUndeployedResourceInNumberField(t *testing.T) {
 	state := runBuildStateFromTF(t, `
 resources:
@@ -358,4 +483,26 @@ resources:
 		map[string]string{"resources.jobs.my_job": "1"},
 	)
 	assert.Contains(t, string(state["resources.jobs.my_job"].State), `"name": "hello"`)
+}
+
+// A reference in a secret scope name is not resolved into the state (the state field is
+// "scope", not "name"), so there is nothing to compare: keep the config value instead of
+// recording a recreate of an unchanged scope.
+func TestBuildStateFromTFSecretScopeNameWithReferenceIsKept(t *testing.T) {
+	state := runBuildStateFromTF(t, `
+resources:
+  jobs:
+    j:
+      name: job
+  secret_scopes:
+    s:
+      name: scope-${resources.jobs.j.id}
+`,
+		migrate.TFStateAttrs{
+			"databricks_job":          {"j": json.RawMessage(`{"id": "42", "name": "job"}`)},
+			"databricks_secret_scope": {"s": json.RawMessage(`{"id": "scope-42", "name": "scope-42", "backend_type": "DATABRICKS"}`)},
+		},
+		map[string]string{"resources.jobs.j": "42", "resources.secret_scopes.s": "scope-42"},
+	)
+	assert.Contains(t, string(state["resources.secret_scopes.s"].State), `"scope": "scope-${resources.jobs.j.id}"`)
 }

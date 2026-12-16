@@ -1,0 +1,17 @@
+bundle:
+  name: rename-a-$UNIQUE_NAME
+  # Fixed across renames: the CLI keys the deployment on the root path, which defaults to
+  # ~/.bundle/${bundle.name}/${bundle.target}, not on the uuid.
+  uuid: 11111111-2222-3333-4444-555555555555
+
+resources:
+  jobs:
+    job1:
+      name: rename-bundle-job-$UNIQUE_NAME
+  schemas:
+    schema1:
+      catalog_name: main
+      name: rename-bundle-schema-$UNIQUE_NAME
+      # Makes the schema wait for the job, so the job is created before the schema create fails in
+      # the last deploy, on every run.
+      comment: for job ${resources.jobs.job1.id}

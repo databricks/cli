@@ -26,6 +26,13 @@ class InferenceTableConfig:
     table. After the inference table is created, this field cannot be changed.
     """
 
+    disabled: VariableOrOptional[bool] = None
+    """
+    Whether payload logging is disabled. Logging is enabled by default. Set
+    this to `true` to pause logging without deleting the inference table or its
+    configuration. `parent` remains required when logging is disabled.
+    """
+
     table_name_prefix: VariableOrOptional[str] = None
     """
     Prefix used to form the inference table's registered name. AI Gateway
@@ -51,6 +58,13 @@ class InferenceTableConfigDict(TypedDict, total=False):
     Parent Unity Catalog schema where the inference table is created, in the
     form `schemas/{catalog}.{schema}`. Required when configuring an inference
     table. After the inference table is created, this field cannot be changed.
+    """
+
+    disabled: VariableOrOptional[bool]
+    """
+    Whether payload logging is disabled. Logging is enabled by default. Set
+    this to `true` to pause logging without deleting the inference table or its
+    configuration. `parent` remains required when logging is disabled.
     """
 
     table_name_prefix: VariableOrOptional[str]

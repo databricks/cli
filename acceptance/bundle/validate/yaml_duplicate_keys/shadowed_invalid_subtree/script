@@ -1,2 +1,2 @@
-# A value replaced by a later duplicate key is still loaded, so its invalid (integer) key is rejected.
-errcode trace $CLI bundle validate
+# The duplicate key is reported. The value it replaces is still loaded, so its invalid (integer) key is still an error.
+musterr trace $CLI bundle validate

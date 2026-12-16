@@ -1,0 +1,20 @@
+bundle:
+  name: vs-index-create-failed
+
+resources:
+  vector_search_endpoints:
+    my_endpoint:
+      name: vs-endpoint
+      endpoint_type: STANDARD
+  vector_search_indexes:
+    my_index:
+      name: main.default.vs_index_sync_failed
+      endpoint_name: ${resources.vector_search_endpoints.my_endpoint.name}
+      primary_key: id
+      index_type: DELTA_SYNC
+      delta_sync_index_spec:
+        source_table: main.default.vs_source
+        pipeline_type: TRIGGERED
+        embedding_vector_columns:
+          - name: vector
+            embedding_dimension: 768

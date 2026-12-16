@@ -3,6 +3,7 @@
 package entity_tag_assignments
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,22 +19,26 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "entity-tag-assignments",
-		Short: `Tags are attributes that include keys and optional values that you can use to organize and categorize entities in Unity Catalog.`,
-		Long: `Tags are attributes that include keys and optional values that you can use to
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "entity-tag-assignments",
+	Short:   `Tags are attributes that include keys and optional values that you can use to organize and categorize entities in Unity Catalog.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Tags are attributes that include keys and optional values that you can use to
   organize and categorize entities in Unity Catalog. Entity tagging is supported
   on catalogs, schemas, tables (including views), columns, and volumes. With
   these APIs, you can create, update, delete, and list tag assignments across
-  Unity Catalog entities.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  Unity Catalog entities.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newCreate())
@@ -46,8 +51,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start create command
@@ -89,7 +92,9 @@ func newCreate() *cobra.Command {
   Arguments:
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: The key of the tag
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.`
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -185,7 +190,9 @@ func newDelete() *cobra.Command {
   [Manage tag policy permissions]: https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: Required. The key of the tag to delete`
 
@@ -247,7 +254,9 @@ func newGet() *cobra.Command {
   Gets a tag assignment for an Unity Catalog entity by tag key.
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: Required. The key of the tag`
 
@@ -328,7 +337,9 @@ func newList() *cobra.Command {
   end of results has been reached.
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned`
 
 	cmd.Annotations = make(map[string]string)
@@ -408,7 +419,9 @@ func newUpdate() *cobra.Command {
   [Manage tag policy permissions]: https://docs.databricks.com/aws/en/admin/tag-policies/manage-permissions
 
   Arguments:
-    ENTITY_TYPE: The type of the entity to which the tag is assigned.
+    ENTITY_TYPE: The type of the entity to which the tag is assigned. Canonical values are
+      plural, kebab-case strings, e.g. "catalogs", "schemas", "tables",
+      "volumes", "model-versions", "model-services", "mcp-services".
     ENTITY_NAME: The fully qualified name of the entity to which the tag is assigned
     TAG_KEY: The key of the tag
     UPDATE_MASK: The field mask must be a single string, with multiple fields separated by

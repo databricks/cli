@@ -13,15 +13,11 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True)
 class GoogleAdsConfig:
-    """
-    :meta private: [EXPERIMENTAL]
-    """
+    """"""
 
     manager_account_id: VariableOrOptional[str] = None
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Required) Manager Account ID (also called MCC Account ID) used to list and access
+    [Public Preview] (Required) Manager Account ID (also called MCC Account ID) used to list and access
     customer accounts under this manager account. This is required for fetching the list
     of customer accounts during source selection.
     If the same field is also set in the object-level GoogleAdsOptions (connector_options),
@@ -41,9 +37,7 @@ class GoogleAdsConfigDict(TypedDict, total=False):
 
     manager_account_id: VariableOrOptional[str]
     """
-    :meta private: [EXPERIMENTAL]
-    
-    [Private Preview] (Required) Manager Account ID (also called MCC Account ID) used to list and access
+    [Public Preview] (Required) Manager Account ID (also called MCC Account ID) used to list and access
     customer accounts under this manager account. This is required for fetching the list
     of customer accounts during source selection.
     If the same field is also set in the object-level GoogleAdsOptions (connector_options),

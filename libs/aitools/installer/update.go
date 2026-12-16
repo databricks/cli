@@ -19,6 +19,7 @@ import (
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 	"golang.org/x/mod/semver"
 )
 
@@ -30,6 +31,19 @@ type UpdateOptions struct {
 	Check   bool     // dry run: show what would change without downloading
 	Skills  []string // empty = all installed
 	Scope   string   // ScopeGlobal or ScopeProject (default: global)
+
+	// KeepModified keeps an installed skill at its version when its files are
+	// not exactly the ones the CLI recorded (the user edited them, or there is
+	// no record to check against), instead of replacing it. Automatic updates
+	// set it: they must never overwrite what the user changed.
+	KeepModified bool
+
+	// NoDowngrade refuses a release older than the installed one even when
+	// the ref is pinned (by DATABRICKS_SKILLS_REF, or by a compatibility
+	// manifest entry that sets allow_downgrade). A pinned branch or commit SHA
+	// is still installed. Automatic updates set it: a newer release the user
+	// installed is theirs to roll back.
+	NoDowngrade bool
 }
 
 // UpdateResult describes what UpdateSkills did (or would do in check mode).
@@ -39,8 +53,13 @@ type UpdateResult struct {
 	Removed   []SkillUpdate // skills pruned because they vanished from the manifest
 	Unchanged []string      // skills at current version (or kept despite vanishing)
 	Skipped   []string      // skills skipped (experimental, version constraint)
-	// CheckErr is set in check mode when the manifest could not be fetched: the
-	// check is skipped with a warning, so nothing was checked.
+	// SkippedHandPlaced lists the skills to add that were left out
+	// because an agent's skills directory has an entry of that name the CLI
+	// did not install (see UpdateSkills).
+	SkippedHandPlaced []HandPlacedSkill
+	// CheckErr is set in check mode when the latest release could not be
+	// resolved or the manifest could not be fetched: the check is skipped
+	// with a warning, so nothing was checked.
 	CheckErr error
 }
 
@@ -49,6 +68,14 @@ type SkillUpdate struct {
 	Name       string
 	OldVersion string
 	NewVersion string
+}
+
+// HandPlacedSkill is a skill update left out because Agent, the display name
+// of the first target agent found with one, has an entry of the skill's name
+// that the CLI did not install.
+type HandPlacedSkill struct {
+	SkillUpdate
+	Agent string
 }
 
 // UpdateSkills updates installed skills to the latest release.
@@ -72,6 +99,9 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		}
 		incompatible := incompatibleAgentNames(targetAgents)
 		targetAgents = filterProjectAgents(ctx, targetAgents)
+		if len(targetAgents) == 0 && len(incompatible) == 0 {
+			return nil, errors.New("no agents have project-scoped skills to update. Run 'databricks aitools install --scope project' to install them; Codex CLI gets project skill files only with --skills-only --agents=codex")
+		}
 		if len(targetAgents) == 0 {
 			return nil, fmt.Errorf("no agents support project-scoped skills. The following detected agents are global-only: %s", strings.Join(incompatible, ", "))
 		}
@@ -90,10 +120,17 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 
 	installedRef, allowFallback := installedSkillsRelease(state)
-	latestTag, explicit, err := getSkillsRef(ctx, allowFallback)
+	rel, err := skills.ResolveRelease(ctx, installedRef, allowFallback)
 	if err != nil {
 		return nil, err
 	}
+	if rel.LookupErr != nil && opts.Check {
+		// The check cannot tell whether a newer release exists.
+		log.Warnf(ctx, "Could not resolve the latest skills release: %v", rel.LookupErr)
+		return &UpdateResult{CheckErr: rel.LookupErr}, nil
+	}
+	WarnLookupFallback(ctx, rel)
+	latestTag, explicit := rel.Ref, rel.Pinned
 
 	// Short-circuit only when pinned to an exact ref. When tracking latest (the
 	// default), the ref ("main") never changes, so always reconcile against the
@@ -101,6 +138,12 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	if explicit && state.Release == latestTag && !opts.Force {
 		cmdio.LogString(ctx, "Already up to date.")
 		return &UpdateResult{Unchanged: slices.Sorted(maps.Keys(state.Skills))}, nil
+	}
+
+	// A pinned ref is the ref installed, so it is compared before fetching its
+	// manifest. A branch or commit SHA has no release order to compare.
+	if explicit && opts.NoDowngrade && semver.IsValid(latestTag) && semver.Compare(latestTag, installedRef) < 0 {
+		return nil, &RefusedError{Err: fmt.Errorf("keeping the installed skills %s, which are newer than the pinned %s; run 'databricks aitools update' to install %s", DisplaySkillsVersion(installedRef), DisplaySkillsVersion(latestTag), DisplaySkillsVersion(latestTag))}
 	}
 
 	manifest, latestTag, err := FetchSkillsManifestWithFallback(ctx, src, latestTag, allowFallback && !explicit)
@@ -119,6 +162,13 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	skillSet := buildUpdateSkillSet(state, manifest, opts)
 
 	result := &UpdateResult{}
+
+	params := installParams{
+		baseDir: baseDir,
+		scope:   scope,
+		cwd:     cwd,
+		ref:     latestTag,
+	}
 
 	cliVersion := build.GetInfo().Version
 	isDev := build.GetInfo().IsDevelopment()
@@ -144,6 +194,14 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 			continue
 		}
 
+		// Keep the installed copy of a skill this CLI cannot install portably,
+		// as for one that needs a newer CLI.
+		if reason := skills.UnportableSkill(name, meta.Files); reason != "" {
+			log.Warnf(ctx, "Skipping skill %q: %s", name, reason)
+			result.Skipped = append(result.Skipped, name)
+			continue
+		}
+
 		// Filter experimental skills unless state opted in.
 		if meta.IsExperimental() && !state.IncludeExperimental {
 			log.Debugf(ctx, "Skipping experimental skill %s", name)
@@ -165,10 +223,31 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 			continue
 		}
 
+		if wasInstalled && opts.KeepModified && !skillPrunable(ctx, baseDir, name, scope, cwd, state) {
+			log.Warnf(ctx, "Warning: keeping %q at %s: its installed files were modified.", name, oldVersion)
+			result.Unchanged = append(result.Unchanged, name)
+			continue
+		}
+
 		update := SkillUpdate{
 			Name:       name,
 			OldVersion: oldVersion,
 			NewVersion: meta.Version,
+		}
+
+		// installSkillForAgents would move an entry the user or another tool
+		// put in an agent's skills directory aside, and the agent would load
+		// this skill instead. The skill is left out for every agent, as the
+		// state records one version for all of them; --force replaces it.
+		// Only a skill the state does not record is checked: an agent's entry
+		// of a recorded skill is the CLI's own, even when it is a stale copy
+		// of an earlier version or the user edited it.
+		if !wasInstalled && !opts.Force {
+			if agent, _, found := handPlacedSkill(ctx, targetAgents, []string{name}, params, nil, nil); found {
+				log.Warnf(ctx, "kept the %s skill in the skills directory of %s, which an update would move aside; run '%s' to replace it", name, agent.DisplayName, forceUpdateCommand(name, scope))
+				result.SkippedHandPlaced = append(result.SkippedHandPlaced, HandPlacedSkill{SkillUpdate: update, Agent: agent.DisplayName})
+				continue
+			}
 		}
 
 		if wasInstalled {
@@ -176,6 +255,18 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 		} else {
 			result.Added = append(result.Added, update)
 		}
+	}
+
+	// Pruning every recorded skill would leave a state that reads as a
+	// pure-plugin install, which update does not reconcile (see runUpdate in
+	// cmd/aitools), so a skipped skill could not be added later. The skills
+	// are kept until the skipped ones are in.
+	if len(result.SkippedHandPlaced) > 0 && len(result.Removed) > 0 && len(result.Removed) == len(state.Skills) {
+		for _, rem := range result.Removed {
+			log.Warnf(ctx, "Warning: keeping %q, which is not in manifest %s, until the skipped skills are installed.", rem.Name, latestTag)
+			result.Unchanged = append(result.Unchanged, rem.Name)
+		}
+		result.Removed = nil
 	}
 
 	if opts.Check {
@@ -187,46 +278,49 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	allChanges = append(allChanges, result.Updated...)
 	allChanges = append(allChanges, result.Added...)
 
-	params := installParams{
-		baseDir: baseDir,
-		scope:   scope,
-		cwd:     cwd,
-		ref:     latestTag,
-	}
-
 	sp := cmdio.NewSpinner(ctx)
 	defer sp.Close()
 
-	fileRecords := map[string]FileRecord{}
-	for _, change := range allChanges {
-		meta := manifest.Skills[change.Name]
-		sp.Update("Installing " + change.Name + "...")
-		records, err := installSkillForAgents(ctx, change.Name, meta, targetAgents, params)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(fileRecords, records)
-	}
-	sp.Close()
-
-	// Update state.
-	state.Release = latestTag
-	state.LastUpdated = time.Now()
 	if state.RepoDirs == nil {
 		state.RepoDirs = make(map[string]string, len(state.Skills)+len(allChanges))
 	}
 	if state.Files == nil {
-		state.Files = make(map[string]FileRecord, len(fileRecords))
+		state.Files = map[string]FileRecord{}
 	}
 	for _, change := range allChanges {
 		meta := manifest.Skills[change.Name]
-		state.Skills[change.Name] = change.NewVersion
-		state.RepoDirs[change.Name] = meta.RepoDir
-		// Drop stale provenance before recording the refetched files, so a file
-		// removed/renamed in the new version doesn't leave an orphaned record.
-		clearFileRecords(state.Files, change.Name)
+		sp.Update("Installing " + change.Name + "...")
+		// The update result has no per-agent entry to report a failed agent
+		// in, and update reinstalls only the skills whose version changed, so
+		// it cannot repair an agent that is missing other skills. An agent
+		// that cannot get the skill stays a logged warning: install, which
+		// reinstalls a skill for every agent that is missing it (see
+		// allAgentsHaveSkill), is the fix, and auto-install retries its first
+		// install with it (see planTools in cmd/aitools).
+		records, _, err := installSkillForAgents(ctx, change.Name, meta, targetAgents, params)
+		if err != nil {
+			return nil, err
+		}
+		// Each skill is recorded at its new version once it is in place, so an
+		// update that stops early keeps a record of the skills it updated, and
+		// the next update skips them. The release is recorded only once every
+		// skill is in: the skills not reached yet are still at the old one, and
+		// a pinned update compares the release to tell whether it is done.
+		recordInstalledSkill(state, change.Name, meta, records)
+		state.LastUpdated = time.Now()
+		if err := SaveState(baseDir, state); err != nil {
+			return nil, err
+		}
 	}
-	maps.Copy(state.Files, fileRecords)
+	sp.Close()
+
+	// While a skill of the release is skipped, the release is not done: the
+	// previous one stays recorded, so a pinned update does not short-circuit
+	// and adds the skill once the user's entry is gone.
+	if len(result.SkippedHandPlaced) == 0 {
+		state.Release = latestTag
+	}
+	state.LastUpdated = time.Now()
 
 	// Prune skills that vanished from the manifest (and that the user hasn't
 	// modified, as decided above). Removes our symlinks and unmodified copies
@@ -247,6 +341,12 @@ func UpdateSkills(ctx context.Context, src ManifestSource, targetAgents []*agent
 	}
 
 	return result, nil
+}
+
+// forceUpdateCommand returns the command that replaces an agent's entry of
+// skillName with the skill, in the scope the update ran in.
+func forceUpdateCommand(skillName, scope string) string {
+	return "databricks aitools update --scope=" + scope + " --force --skills " + skillName
 }
 
 // buildUpdateSkillSet determines which skills to consider for update.
@@ -322,15 +422,19 @@ func skillPrunable(ctx context.Context, baseDir, skillName, scope, cwd string, s
 		return false
 	}
 	for _, agent := range agents.Registry {
-		if scope == ScopeProject && !agent.SupportsProjectScope {
+		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		if !exposureRemovable(filepath.Join(agentDir, skillName), canonicalDir, skillName, state) {
-			return false
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			// A legacy directory is not read by the agent, so what is left there
+			// (a stale copy, someone else's skill) must not keep the skill. Its
+			// links into the store go with the skill, in removeSkillExposures.
+			if dir.legacy {
+				continue
+			}
+			if !dir.removable(filepath.Join(dir.path, skillName), canonicalDir, skillName, state) {
+				return false
+			}
 		}
 	}
 	return true
@@ -342,25 +446,72 @@ func skillPrunable(ctx context.Context, baseDir, skillName, scope, cwd string, s
 func removeSkillExposures(ctx context.Context, baseDir, skillName, scope, cwd string, state *InstallState) {
 	canonicalDir := filepath.Join(baseDir, skillName)
 	for _, agent := range agents.Registry {
-		if scope == ScopeProject && !agent.SupportsProjectScope {
+		if scope == ScopeProject && !agent.SupportsProjectSkills {
 			continue
 		}
-		agentDir, err := agentSkillsDirForScope(ctx, agent, scope, cwd)
-		if err != nil {
-			continue
-		}
-		entry := filepath.Join(agentDir, skillName)
-		if !exposureRemovable(entry, canonicalDir, skillName, state) {
-			continue
-		}
-		// RemoveAll on a symlink removes the link, not its target.
-		if err := os.RemoveAll(entry); err != nil {
-			log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+		for _, dir := range agentSkillsDirsForScope(ctx, agent, scope, cwd) {
+			entry := filepath.Join(dir.path, skillName)
+			if !dir.removable(entry, canonicalDir, skillName, state) {
+				continue
+			}
+			// RemoveAll on a symlink removes the link, not its target.
+			if err := os.RemoveAll(entry); err != nil {
+				log.Warnf(ctx, "Failed to remove %s: %v", entry, err)
+			}
 		}
 	}
 	if err := os.RemoveAll(canonicalDir); err != nil {
 		log.Warnf(ctx, "Failed to remove %s: %v", canonicalDir, err)
 	}
+}
+
+// HasOwnSkillsIn reports whether agentDir holds a databricks skill the CLI
+// wrote from baseDir: a symlink into baseDir or an unmodified copy (see
+// exposureRemovable). A databricks skill another tool put in a shared
+// directory such as .agents/skills does not count.
+func HasOwnSkillsIn(agentDir, baseDir string, state *InstallState) bool {
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		if exposureRemovable(filepath.Join(agentDir, name), filepath.Join(baseDir, name), name, state) {
+			return true
+		}
+	}
+	return false
+}
+
+// HasLinkedSkillsIn reports whether agentDir holds a databricks skill that is a
+// link into baseDir whose target exists. It is the rule for a legacy skills
+// directory, where only such a link is ours and loads anything (see
+// agentSkillsDir): a copy there is stale, and a dangling link loads nothing.
+func HasLinkedSkillsIn(agentDir, baseDir string) bool {
+	entries, err := os.ReadDir(agentDir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, "databricks") {
+			continue
+		}
+		entry := filepath.Join(agentDir, name)
+		if fi, err := os.Lstat(entry); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		if _, err := os.Stat(entry); err != nil {
+			continue
+		}
+		if exposureRemovable(entry, filepath.Join(baseDir, name), name, nil) {
+			return true
+		}
+	}
+	return false
 }
 
 // exposureRemovable reports whether an agent's skill entry is ours and safe to
@@ -457,10 +608,11 @@ type PluginUpdate struct {
 // UpdateInstalledPlugins runs the plugin update for every plugin recorded in the
 // given scope's state, bumping each record's version to ref, or clearing it
 // (version unknown) when the marketplace refresh failed and the record did not
-// already hold ref. A plugin that can't
-// be updated (CLI missing, etc.) is skipped with a warning, never failed, to
-// keep the non-interactive update prompt-free and exit-0 on partial success;
-// it is returned after the updated ones with Err set.
+// already hold ref. An empty ref, for a latest release that could not be
+// resolved, keeps each record's version. A plugin that can't be updated (CLI
+// missing, etc.) is skipped with a warning, never failed, to keep the
+// non-interactive update prompt-free and exit-0 on partial success; it is
+// returned after the updated ones with Err set.
 func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpdate, error) {
 	dir, err := skillsDir(ctx, scope)
 	if err != nil {
@@ -494,10 +646,15 @@ func UpdateInstalledPlugins(ctx context.Context, scope, ref string) ([]PluginUpd
 		// version is unknown, unless the record already holds this release: the
 		// local copy can only have moved forward since the refresh that wrote it.
 		// Warn only when the version is cleared, as install does.
-		if refreshErr == nil || rec.Version == version {
+		switch {
+		case version == "":
+			// The latest release could not be resolved, so the record keeps
+			// the version it holds rather than turn unknown, which would read
+			// as a change.
+		case refreshErr == nil || rec.Version == version:
 			rec.Version = version
-		} else {
-			warnLocalMarketplaceCopy(ctx, agent, recordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
+		default:
+			warnLocalMarketplaceCopy(ctx, agent, RecordedMarketplace(agent, rec), "rerun `databricks aitools update` later", refreshErr)
 			rec.Version = ""
 		}
 		state.Plugins[name] = rec
@@ -521,12 +678,14 @@ func FormatUpdateResult(result *UpdateResult, check bool) string {
 	updateVerb := "updated"
 	addVerb := "added"
 	removeVerb := "removed"
+	skipVerb := "skipped"
 	summaryVerb := "Updated"
 	removeSummaryVerb := "Removed"
 	if check {
 		updateVerb = "would update"
 		addVerb = "would add"
 		removeVerb = "would remove"
+		skipVerb = "would skip"
 		summaryVerb = "Would update"
 		removeSummaryVerb = "Would remove"
 	}
@@ -547,8 +706,12 @@ func FormatUpdateResult(result *UpdateResult, check bool) string {
 		lines = append(lines, fmt.Sprintf("  %s %s (no longer in this release)", removeVerb, r.Name))
 	}
 
+	for _, s := range result.SkippedHandPlaced {
+		lines = append(lines, fmt.Sprintf("  %s %s v%s (%s has its own %s)", skipVerb, s.Name, s.NewVersion, s.Agent, s.Name))
+	}
+
 	total := len(result.Updated) + len(result.Added)
-	if total == 0 && len(result.Removed) == 0 {
+	if total == 0 && len(result.Removed) == 0 && len(result.SkippedHandPlaced) == 0 {
 		return "No changes."
 	}
 

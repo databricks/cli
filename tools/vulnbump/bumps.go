@@ -85,7 +85,7 @@ func parseBumps(r io.Reader) ([]bump, error) {
 	}
 	byModule := map[string]*acc{}
 	// govulncheck emits a separate "osv" message per advisory; collect the CVE
-	// aliases so findings (which carry only the Go ID) can be labelled with it.
+	// aliases so findings (which carry only the Go ID) can be labeled with it.
 	osvByID := map[string]govulncheckOSV{}
 
 	dec := json.NewDecoder(r)

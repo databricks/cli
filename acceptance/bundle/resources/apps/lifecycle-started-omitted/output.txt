@@ -2,6 +2,7 @@
 === (started omitted) -> deploy: app created with no_compute=true, no start/stop requests
 
 >>> [CLI] bundle deploy
+Bundle "lifecycle-started-omitted-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files...
 Created apps.mykey
 Files: 3 uploaded, 0 deleted
@@ -16,7 +17,8 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
   },
   "body": {
     "description": "my_app_description",
-    "name": "[UNIQUE_NAME]"
+    "name": "[UNIQUE_NAME]",
+    "source_code_path": "/Workspace/Users/[USERNAME]/.bundle/lifecycle-started-omitted-[UNIQUE_NAME]/default/files/app"
   }
 }
 

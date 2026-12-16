@@ -8,4 +8,4 @@ title "The failed rename preserves the original ID and state"
 trace print_state.py | jq -S .state
 
 title "The next plan still updates the existing resource"
-trace $CLI bundle plan
+trace $CLI bundle plan -q

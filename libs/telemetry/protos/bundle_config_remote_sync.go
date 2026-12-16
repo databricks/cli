@@ -12,6 +12,8 @@ const (
 	BundleConfigRemoteSyncErrorCategorySaveFailed          BundleConfigRemoteSyncErrorCategory = "SAVE_FAILED"
 	BundleConfigRemoteSyncErrorCategoryOutputFailed        BundleConfigRemoteSyncErrorCategory = "OUTPUT_FAILED"
 	BundleConfigRemoteSyncErrorCategoryResourceNotInConfig BundleConfigRemoteSyncErrorCategory = "RESOURCE_NOT_IN_CONFIG"
+	BundleConfigRemoteSyncErrorCategoryNoMatchingSelector  BundleConfigRemoteSyncErrorCategory = "NO_MATCHING_SELECTOR"
+	BundleConfigRemoteSyncErrorCategoryTargetNotInConfig   BundleConfigRemoteSyncErrorCategory = "TARGET_NOT_IN_CONFIG"
 )
 
 // BundleConfigRemoteSyncEvent is emitted on every execution of the
@@ -29,7 +31,8 @@ type BundleConfigRemoteSyncEvent struct {
 	Engine string `json:"engine,omitempty"`
 
 	// Total number of field-level changes detected between the deployed state
-	// and the current remote state, across all resources.
+	// and the current remote state, across all resources the run syncs (only
+	// the selected ones with --select-ids).
 	ChangesTotal int64 `json:"changes_total,omitempty"`
 
 	// Number of detected changes by operation type.
@@ -121,7 +124,11 @@ type BundleConfigRemoteSyncEvent struct {
 	// stays in-region and is stripped from centralized logfood. Unset on success.
 	ErrorMessage string `json:"error_message,omitempty"`
 
-	// Category of the failure when the command exits with an error.
+	// Category of the failure when the command exits with an error, or the
+	// reason it skipped resources: NO_MATCHING_SELECTOR when no selector matched
+	// and TARGET_NOT_IN_CONFIG when the target was renamed or removed (both
+	// reported as skipped in JSON output), RESOURCE_NOT_IN_CONFIG when a selected
+	// resource was renamed or removed (reported as partial).
 	// Unset on success.
 	ErrorCategory BundleConfigRemoteSyncErrorCategory `json:"error_category,omitempty"`
 }

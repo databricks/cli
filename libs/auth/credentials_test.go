@@ -12,6 +12,8 @@ import (
 
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/auth/u2m"
+	"github.com/databricks/cli/libs/env"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/config/experimental/auth"
 	"github.com/stretchr/testify/assert"
@@ -279,6 +281,75 @@ func TestCLICredentialsConfigure_ThreadsResolvedTokenStore(t *testing.T) {
 	assert.Len(t, receivedOpts, 2)
 }
 
+// TestCLICredentialsConfigure_ThreadsConfiguredTransport checks that Configure
+// passes u2m.WithHTTPTransport for a transport the config's owner set, and not
+// for the read retries and DELETE rewrite alone that the CLI adds to a config
+// without one.
+func TestCLICredentialsConfigure_ThreadsConfiguredTransport(t *testing.T) {
+	tests := []struct {
+		name      string
+		transport func(cfg *config.Config)
+		wantOpts  int
+	}{
+		{
+			name:      "owner transport",
+			transport: func(cfg *config.Config) { cfg.HTTPTransport = &http.Transport{} },
+			wantOpts:  3,
+		},
+		{
+			name: "owner transport with read retries",
+			transport: func(cfg *config.Config) {
+				cfg.HTTPTransport = &http.Transport{}
+				httptransport.RetryReads(cfg)
+			},
+			wantOpts: 3,
+		},
+		{
+			name: "owner transport with DELETE rewrite and read retries",
+			transport: func(cfg *config.Config) {
+				cfg.HTTPTransport = httptransport.RetriedDelete(&http.Transport{}, func() bool { return false })
+				httptransport.RetryReads(cfg)
+			},
+			wantOpts: 3,
+		},
+		{
+			name:      "read retries only",
+			transport: httptransport.RetryReads,
+			wantOpts:  2,
+		},
+		{
+			name: "DELETE rewrite and read retries only",
+			transport: func(cfg *config.Config) {
+				cfg.HTTPTransport = httptransport.RetriedDelete(nil, func() bool { return false })
+				httptransport.RetryReads(cfg)
+			},
+			wantOpts: 2,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hermeticAuthStorage(t)
+
+			var receivedOpts []u2m.PersistentAuthOption
+			c := CLICredentials{
+				persistentAuthFn: func(_ context.Context, opts ...u2m.PersistentAuthOption) (auth.TokenSource, error) {
+					receivedOpts = opts
+					return auth.TokenSourceFn(func(_ context.Context) (*oauth2.Token, error) {
+						return &oauth2.Token{AccessToken: "tok"}, nil
+					}), nil
+				},
+			}
+
+			cfg := &config.Config{Host: "https://x.cloud.databricks.test"}
+			tt.transport(cfg)
+			_, err := c.Configure(t.Context(), cfg)
+			require.NoError(t, err)
+			assert.Len(t, receivedOpts, tt.wantOpts)
+		})
+	}
+}
+
 func TestCLICredentialsConfigure_ClientID(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -398,4 +469,66 @@ func TestCLICredentialsConfigure_HonorsConfigFileSecureMode(t *testing.T) {
 
 	_, err := c.Configure(t.Context(), &config.Config{Host: "https://x.cloud.databricks.com"})
 	require.NoError(t, err)
+}
+
+// writeAuthStorageConfigFile writes a .databrickscfg with the given
+// auth_storage under [__settings__] and returns its path.
+func writeAuthStorageConfigFile(t *testing.T, mode string) string {
+	t.Helper()
+	configPath := filepath.Join(t.TempDir(), "databrickscfg")
+	body := "[__settings__]\nauth_storage = " + mode + "\n"
+	require.NoError(t, os.WriteFile(configPath, []byte(body), 0o600))
+	return configPath
+}
+
+// TestCLICredentialsConfigure_StorageModeFollowsConfigFile covers a config
+// whose ConfigFile differs from DATABRICKS_CONFIG_FILE. The storage mode must
+// come from the file the profile was loaded from, not from the environment.
+// "bogus" is an unknown mode, so reading that file fails Configure.
+func TestCLICredentialsConfigure_StorageModeFollowsConfigFile(t *testing.T) {
+	tests := []struct {
+		name        string
+		envMode     string // auth_storage in the file DATABRICKS_CONFIG_FILE names
+		configMode  string // auth_storage in the file cfg.ConfigFile names
+		wantErrText string
+	}{
+		{
+			name:       "config file mode is used when env names an invalid file",
+			envMode:    "bogus",
+			configMode: "plaintext",
+		},
+		{
+			name:        "env file mode is not used when config names an invalid file",
+			envMode:     "plaintext",
+			configMode:  "bogus",
+			wantErrText: "auth_storage",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hermeticAuthStorage(t)
+			t.Setenv("DATABRICKS_CONFIG_FILE", writeAuthStorageConfigFile(t, tt.envMode))
+			configPath := writeAuthStorageConfigFile(t, tt.configMode)
+			ctx := env.WithUserHomeDir(t.Context(), t.TempDir())
+
+			c := CLICredentials{
+				persistentAuthFn: func(_ context.Context, _ ...u2m.PersistentAuthOption) (auth.TokenSource, error) {
+					return auth.TokenSourceFn(func(_ context.Context) (*oauth2.Token, error) {
+						return &oauth2.Token{AccessToken: "tok"}, nil
+					}), nil
+				},
+			}
+
+			_, err := c.Configure(ctx, &config.Config{
+				Host:       "https://workspace.test",
+				ConfigFile: configPath,
+			})
+			if tt.wantErrText == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErrText)
+		})
+	}
 }

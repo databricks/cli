@@ -137,8 +137,8 @@ func TestLoadRunConfig_CodeSourceErrors(t *testing.T) {
 		{"flattened error path", "code_source:\n  root_path: \"\"\n", "code_source.root_path cannot be empty"},
 		{"nested error path", "code_source:\n  snapshot:\n    root_path: \"\"\n", "code_source.snapshot.root_path cannot be empty"},
 		{"null snapshot", "code_source:\n  snapshot: null\n", "code_source.snapshot.root_path cannot be empty"},
-		{"unknown flattened field", "code_source:\n  root_path: src\n  bogus: true\n", "field bogus not found"},
-		{"unknown nested field", "code_source:\n  snapshot:\n    root_path: src\n    bogus: true\n", "field bogus not found"},
+		{"unknown flattened field", "code_source:\n  root_path: src\n  bogus: true\n", `unknown field "code_source.bogus"`},
+		{"unknown nested field", "code_source:\n  snapshot:\n    root_path: src\n    bogus: true\n", `unknown field "code_source.snapshot.bogus"`},
 	}
 
 	for _, tt := range tests {
@@ -339,12 +339,94 @@ unknown_field: true
 
 	t.Run("without overrides", func(t *testing.T) {
 		_, err := loadRunConfig(path)
-		require.ErrorContains(t, err, "line 8: field unknown_field")
+		require.ErrorContains(t, err, `line 8: unknown field "unknown_field"`)
 	})
 
 	t.Run("with overrides", func(t *testing.T) {
 		_, err := loadRunConfigWithOverrides(t.Context(), path, []string{"compute.num_accelerators=2"})
-		require.ErrorContains(t, err, "line 8: field unknown_field")
+		require.ErrorContains(t, err, `line 8: unknown field "unknown_field"`)
+	})
+}
+
+func TestLoadRunConfig_UnknownFieldErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		yaml string
+		want string
+	}{
+		{
+			"top-level typo suggests the field",
+			minimalConfig + "environmnt:\n  dependencies: [numpy]\n",
+			`line 7: unknown field "environmnt"; did you mean "environment"? Run "databricks air run -h config" for the list of fields`,
+		},
+		{
+			"nested typo names the path and its parent's help",
+			"experiment_name: r\ncommand: x\ncompute:\n  acclerator_type: GPU_1xH100\n  num_accelerators: 1\n",
+			`line 4: unknown field "compute.acclerator_type"; did you mean "accelerator_type"? Run "databricks air run -h config.compute" for the list of fields`,
+		},
+		{
+			"no close match omits the suggestion",
+			minimalConfig + "zzz: true\n",
+			`line 7: unknown field "zzz"; run "databricks air run -h config" for the list of fields`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeConfig(t, tt.yaml)
+			_, err := loadRunConfig(path)
+			require.EqualError(t, err, "invalid config "+path+": "+tt.want)
+		})
+	}
+
+	t.Run("several unknown fields are all reported", func(t *testing.T) {
+		_, err := loadRunConfig(writeConfig(t, minimalConfig+"environmnt: {}\nzzz: true\n"))
+		require.ErrorContains(t, err, `line 7: unknown field "environmnt"`)
+		require.ErrorContains(t, err, `line 8: unknown field "zzz"`)
+		assert.NotContains(t, err.Error(), "aircmd")
+	})
+
+	t.Run("list elements and hidden parents resolve", func(t *testing.T) {
+		_, err := loadRunConfig(writeConfig(t, minimalConfig+"code_source:\n  snapshot:\n    root_path: src\n    remote_volum: /Volumes/a/b/c\n"))
+		require.ErrorContains(t, err, `unknown field "code_source.snapshot.remote_volum"; did you mean "remote_volume"? Run "databricks air run -h config.code_source" for the list of fields`)
+	})
+
+	t.Run("list elements resolve against the element schema", func(t *testing.T) {
+		_, err := loadRunConfig(writeConfig(t, minimalConfig+"containers:\n  - name: a\n    comand: x\n"))
+		require.ErrorContains(t, err, `line 9: unknown field "containers.comand"; did you mean "command"? Run "databricks air run -h config.containers" for the list of fields`)
+	})
+
+	t.Run("help stays at the nearest documented ancestor below a hidden field", func(t *testing.T) {
+		_, err := loadRunConfig(writeConfig(t, minimalConfig+"code_source:\n  snapshot:\n    root_path: src\n    git:\n      brnch: main\n"))
+		require.ErrorContains(t, err, `unknown field "code_source.snapshot.git.brnch"; did you mean "branch"? Run "databricks air run -h config.code_source" for the list of fields`)
+	})
+
+	// The schema check must leave aliases to the decoder: following one that
+	// points at its own ancestor never terminates.
+	for name, extra := range map[string]string{
+		"string list":  "code_source:\n  root_path: src\n  include_paths: &p [a, *p]\n",
+		"object list":  "containers: &c [*c]\n",
+		"free-form":    "parameters: &p [*p]\n",
+		"nested lists": "containers: [[{comand: x}]]\n",
+	} {
+		t.Run("decoder reports "+name, func(t *testing.T) {
+			_, err := loadRunConfig(writeConfig(t, minimalConfig+extra))
+			require.ErrorContains(t, err, "cannot construct")
+		})
+	}
+
+	t.Run("decoder reports a mapping that merges itself", func(t *testing.T) {
+		_, err := loadRunConfig(writeConfig(t, minimalConfig+"code_source: &c\n  root_path: src\n  <<: *c\n"))
+		require.ErrorContains(t, err, "cyclic merge alias")
+	})
+
+	t.Run("unknown keys pulled in by a merge are left to the decoder", func(t *testing.T) {
+		_, err := loadRunConfig(writeConfig(t, minimalConfig+"x-base: &b\n  root_path: src\ncode_source:\n  <<: *b\n"))
+		require.ErrorContains(t, err, `line 7: unknown field "x-base"; run "databricks air run -h config" for the list of fields`)
+	})
+
+	t.Run("free-form maps accept any key", func(t *testing.T) {
+		_, err := loadRunConfig(writeConfig(t, minimalConfig+"parameters:\n  environmnt: 1\n  nested:\n    zzz: 2\n"))
+		require.NoError(t, err)
 	})
 }
 
@@ -430,6 +512,40 @@ func TestRunConfigValidate_FieldRules(t *testing.T) {
 			c.EnvVariables = map[string]string{"TOK": "v"}
 			c.Secrets = map[string]string{"TOK": "scope/key"}
 		}, `"TOK" is set in both env_variables and secrets`},
+		// Inline delivery (env_variables_delivery: jobs_api) carries the stricter
+		// scheduler-side limits; the default sidecar delivery is unchanged.
+		{"jobs_api delivery ok", func(c *runConfig) {
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
+			c.EnvVariables = map[string]string{"LOG_LEVEL": "debug"}
+		}, ""},
+		{"sidecar delivery ignores inline limits", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"my_var": strings.Repeat("a", 513)}
+		}, ""},
+		{"jobs_api too many variables", func(c *runConfig) {
+			env := map[string]string{}
+			for i := range 20 {
+				env[fmt.Sprintf("V%02d", i)] = "v"
+			}
+			c.EnvVariables = env
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
+		}, "at most 19 variables"},
+		{"jobs_api long value", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"BIG": strings.Repeat("a", 513)}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
+		}, "at most 512 characters"},
+		{"jobs_api lowercase name", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"my_var": "v"}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
+		}, "must match ^[A-Z][A-Z0-9_]*$"},
+		{"jobs_api long name", func(c *runConfig) {
+			c.EnvVariables = map[string]string{strings.Repeat("A", 64): "v"}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
+		}, "at most 63 characters"},
+		{"jobs_api secret reference value", func(c *runConfig) {
+			c.EnvVariables = map[string]string{"TOKEN": "{{secrets/scope/key}}"}
+			c.EnvVariablesDelivery = envDeliveryJobsAPI
+		}, "use secrets: instead"},
+		{"bad delivery value", func(c *runConfig) { c.EnvVariablesDelivery = "inline" }, "env_variables_delivery must be 'sidecar' or 'jobs_api', got \"inline\""},
 		{"long mlflow_run_name", func(c *runConfig) { c.MLflowRunName = str(strings.Repeat("a", 101)) }, "100 characters or less"},
 		{"usage policy name and id", func(c *runConfig) {
 			c.UsagePolicyName = str("p")
@@ -457,6 +573,63 @@ func TestRunConfigValidate_FieldRules(t *testing.T) {
 			assert.Contains(t, err.Error(), tt.errFrag)
 		})
 	}
+}
+
+func TestEnvIngressDeliveryWarning(t *testing.T) {
+	testCases := []struct {
+		name     string
+		delivery string
+		env      map[string]string
+		want     bool
+	}{
+		{"ingress variable with default delivery", "", map[string]string{aiRuntimeIngressEnvVar: "true"}, true},
+		{"ingress variable trimmed and case-insensitive", "", map[string]string{aiRuntimeIngressEnvVar: " True "}, true},
+		{"ingress variable with jobs_api delivery", envDeliveryJobsAPI, map[string]string{aiRuntimeIngressEnvVar: "true"}, false},
+		{"ingress variable false", "", map[string]string{aiRuntimeIngressEnvVar: "false"}, false},
+		{"no ingress variable", "", map[string]string{"LOG_LEVEL": "debug"}, false},
+		{"no env variables", "", nil, false},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &runConfig{EnvVariables: tc.env, EnvVariablesDelivery: tc.delivery}
+			got := envIngressDeliveryWarning(cfg)
+			if tc.want {
+				assert.Contains(t, got, "does not enable AI Runtime native ingress")
+				assert.Contains(t, got, "set env_variables_delivery: jobs_api")
+			} else {
+				assert.Empty(t, got)
+			}
+		})
+	}
+}
+
+// TestEnvVariablesDeliveryHiddenFromHelp pins the option's visibility: it works
+// but stays undocumented, so only people told about it (or warned by
+// envIngressDeliveryWarning) find it.
+func TestEnvVariablesDeliveryHiddenFromHelp(t *testing.T) {
+	var overview strings.Builder
+	require.NoError(t, writeConfigFieldHelp(&overview, configHelpRoot))
+	assert.NotContains(t, overview.String(), "env_variables_delivery")
+
+	// The existing hidden-field convention also rejects the explicit path, like
+	// -h config.code_source.type.
+	_, err := resolveConfigField("config.env_variables_delivery")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown config field")
+
+	// The field still loads from YAML.
+	cfg, err := loadRunConfig(writeConfig(t, `
+experiment_name: exp
+compute:
+  accelerator_type: GPU_1xA10
+  num_accelerators: 1
+command: echo hi
+env_variables:
+  LOG_LEVEL: debug
+env_variables_delivery: jobs_api
+`))
+	require.NoError(t, err)
+	assert.True(t, cfg.deliversEnvVariablesInline())
 }
 
 func TestEnvironmentConfigValidate(t *testing.T) {
@@ -524,6 +697,11 @@ func TestEnvironmentConfigValidate(t *testing.T) {
 				Dependencies: dependencies{set: true, list: []string{"torch"}},
 			},
 			"",
+		},
+		{
+			"non-numeric version rejected",
+			environmentConfig{Version: stringOrInt{set: true, raw: "six"}},
+			"unsupported client image version \"six\" in environment.version: version must be an integer, optionally prefixed with databricks_ai_v",
 		},
 		{
 			"old databricks ai version rejected",
@@ -726,6 +904,11 @@ func TestResolveConfigField_Errors(t *testing.T) {
 			wantParts: []string{`unknown config field "config.compute.acclerator_type"`, `did you mean "accelerator_type"?`, "accelerator_type, num_accelerators"},
 		},
 		{
+			name:      "removed pool selector suggests new name",
+			path:      "config.compute.pool_id",
+			wantParts: []string{`unknown config field "config.compute.pool_id"`, `did you mean "accelerator_pool_id"?`},
+		},
+		{
 			name:      "unknown top-level field lists siblings",
 			path:      "config.bogus",
 			wantParts: []string{`unknown config field "config.bogus"`, "experiment_name"},
@@ -799,7 +982,7 @@ func TestWriteConfigFieldHelp(t *testing.T) {
 	var environmentVersion strings.Builder
 	require.NoError(t, writeConfigFieldHelp(&environmentVersion, "config.environment.version"))
 	assert.Contains(t, environmentVersion.String(), "The Databricks AI environment adds PyTorch, Transformers, and other ML libraries.")
-	assert.Contains(t, environmentVersion.String(), "https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment")
+	assert.Contains(t, environmentVersion.String(), "https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md")
 
 	// Top-level fields are listed under headings, most commonly needed first.
 	var root strings.Builder
@@ -823,12 +1006,13 @@ func TestWriteConfigFieldHelp(t *testing.T) {
 	// Pool fields are set apart from the fields every run needs.
 	var compute strings.Builder
 	require.NoError(t, writeConfigFieldHelp(&compute, "config.compute"))
-	fields, capacity, found := strings.Cut(compute.String(), "  Provisioned capacity (optional):\n")
+	fields, capacity, found := strings.Cut(compute.String(), "  GPU Pools (optional):\n")
 	require.True(t, found)
-	assert.Contains(t, fields, "  Fields:\n    num_accelerators  (required) ")
-	assert.Contains(t, fields, "    accelerator_type  (required) ")
+	assert.Contains(t, fields, "  Fields:\n    num_accelerators     (required) ")
+	assert.Contains(t, fields, "    accelerator_type     (required) ")
 	assert.NotContains(t, fields, "pool_id")
-	assert.Contains(t, capacity, "    pool_id ")
+	assert.NotContains(t, capacity, "    pool_id ")
+	assert.Contains(t, capacity, "    accelerator_pool_id ")
 	assert.Contains(t, capacity, "    priority_class ")
 
 	require.Error(t, writeConfigFieldHelp(&strings.Builder{}, "config.nope"))
@@ -883,7 +1067,7 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 			t.Cleanup(srv.Close)
 
 			var out, errOut strings.Builder
-			cmd := newRunCommand()
+			cmd := newRunCommand(true)
 			cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL)))
 			cmd.SetOut(&out)
 			cmd.SetErr(&errOut)
@@ -903,6 +1087,64 @@ func TestRunCommandHelpComputeOptions(t *testing.T) {
 				assert.Equal(t, "Warning: couldn't fetch the accelerator types available in this workspace.\n", errOut.String())
 			} else {
 				assert.Empty(t, errOut.String())
+			}
+		})
+	}
+}
+
+func TestFormatSupportedAcceleratorCounts(t *testing.T) {
+	tests := []struct {
+		name     string
+		option   computeOption
+		want     string
+		wantDocs bool
+	}{
+		{"single GPU", computeOption{PerNodeAcceleratorCount: new(1), MultiNodeSupported: new(false)}, "1", false},
+		{"single node with eight GPUs", computeOption{PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(false)}, "8", false},
+		{"multiple nodes", computeOption{PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(true)}, "multiples of 8 (8, 16, 24, ...)", false},
+		{"workspace exception", computeOption{HardwareAccelerator: "GPU_1xH100", PerNodeAcceleratorCount: new(1), MultiNodeSupported: new(true)}, "positive integers (1, 2, 3, ...)", false},
+		{"server count overrides type name", computeOption{HardwareAccelerator: "GPU_8xH100", PerNodeAcceleratorCount: new(4), MultiNodeSupported: new(true)}, "multiples of 4 (4, 8, 12, ...)", false},
+		{"missing count", computeOption{HardwareAccelerator: "GPU_1xH100", MultiNodeSupported: new(false)}, "see Docs below", true},
+		{"missing multi-node support", computeOption{PerNodeAcceleratorCount: new(1)}, "see Docs below", true},
+		{"zero count", computeOption{PerNodeAcceleratorCount: new(0), MultiNodeSupported: new(true)}, "see Docs below", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, needsDocs := formatSupportedAcceleratorCounts(tt.option)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantDocs, needsDocs)
+		})
+	}
+}
+
+func TestRenderComputeHelpDocs(t *testing.T) {
+	complete := computeOption{HardwareAccelerator: "GPU_8xH100", PerNodeAcceleratorCount: new(8), MultiNodeSupported: new(true)}
+	partial := computeOption{HardwareAccelerator: "GPU_1xH100", PerNodeAcceleratorCount: new(1)}
+	tests := []struct {
+		name     string
+		path     string
+		options  []computeOption
+		wantDocs bool
+	}{
+		{"complete counts", "config.compute.num_accelerators", []computeOption{complete}, false},
+		{"partial counts", "config.compute.num_accelerators", []computeOption{complete, partial}, true},
+		{"unavailable counts", "config.compute.num_accelerators", nil, true},
+		{"empty counts", "config.compute.num_accelerators", []computeOption{}, true},
+		{"available types", "config.compute.accelerator_type", []computeOption{complete, partial}, false},
+		{"unavailable types", "config.compute.accelerator_type", nil, true},
+		{"empty types", "config.compute.accelerator_type", []computeOption{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			field, err := resolveConfigField(tt.path)
+			require.NoError(t, err)
+			var out strings.Builder
+			renderConfigField(&out, runCommandPath, field, tt.options, false)
+			if tt.wantDocs {
+				assert.Contains(t, out.String(), "\n  Docs:\n")
+				assert.Contains(t, out.String(), "#accelerator-types")
+			} else {
+				assert.NotContains(t, out.String(), "\n  Docs:\n")
 			}
 		})
 	}
@@ -953,7 +1195,7 @@ targets:
 `), 0o600))
 
 	var out strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.Flags().String("target", "", "bundle target")
 	cmd.SetContext(t.Context())
 	cmd.SetOut(&out)
@@ -1003,7 +1245,7 @@ func TestFirstSentence(t *testing.T) {
 // inherit a help function from, so this also covers that nil case.
 func TestRunCommandHelp_NoConfigPath(t *testing.T) {
 	var out strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"-h"})
 	require.NoError(t, cmd.Execute())
@@ -1020,7 +1262,7 @@ func TestRunCommandHelp_ConfigPath(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	var out strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.SetContext(cmdctx.SetWorkspaceClient(t.Context(), newTestWorkspaceClient(t, srv.URL)))
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"-h", "config.compute.accelerator_type"})
@@ -1035,7 +1277,7 @@ func TestRunCommandHelp_ConfigPath(t *testing.T) {
 // cobra treats the help path.
 func TestRunCommandHelp_UnknownConfigPath(t *testing.T) {
 	var out, errOut strings.Builder
-	cmd := newRunCommand()
+	cmd := newRunCommand(true)
 	cmd.SetOut(&out)
 	cmd.SetErr(&errOut)
 	cmd.SetArgs([]string{"-h", "config.nope"})
@@ -1057,14 +1299,14 @@ func TestConfigSchemaSharedByHelpAndOverride(t *testing.T) {
 
 	for _, p := range []string{"code_source.type", "code_source.snapshot.root_path"} {
 		t.Run(p+" compatibility override", func(t *testing.T) {
-			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}))
+			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}, configSchema()))
 			_, err := resolveConfigField(p)
 			require.Error(t, err)
 		})
 	}
 	for _, p := range paths {
 		t.Run(p, func(t *testing.T) {
-			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}))
+			require.NoError(t, validateOverridePaths([]overrideEntry{{path: p, raw: "x"}}, configSchema()))
 			// The help path accepts the same field (free-form sub-paths resolve to
 			// the map itself, which is the schema's most specific node).
 			_, err := resolveConfigField(p)
@@ -1075,7 +1317,7 @@ func TestConfigSchemaSharedByHelpAndOverride(t *testing.T) {
 	}
 
 	// A field unknown to one is unknown to the other.
-	require.Error(t, validateOverridePaths([]overrideEntry{{path: "compute.bogus", raw: "x"}}))
+	require.Error(t, validateOverridePaths([]overrideEntry{{path: "compute.bogus", raw: "x"}}, configSchema()))
 	_, err := resolveConfigField("compute.bogus")
 	require.Error(t, err)
 }
@@ -1114,13 +1356,31 @@ func TestGroupFieldsRequiredFirst(t *testing.T) {
 }
 
 func TestConfigFieldHelpListsDocsForEveryCloud(t *testing.T) {
-	var out strings.Builder
-	require.NoError(t, writeConfigFieldHelp(&out, "config.environment.version"))
-	help := out.String()
-	assert.Contains(t, help, "  Docs:\n"+
-		"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment\n"+
-		"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment\n")
-	assert.Less(t, strings.Index(help, "  Docs:"), strings.Index(help, "  Type:"))
+	for _, tt := range []struct {
+		path string
+		docs string
+	}{
+		{
+			path: "config.environment.version",
+			docs: "  Docs:\n" +
+				"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/develop-workloads/environment.md\n" +
+				"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/develop-workloads/environment?accept=text/markdown\n",
+		},
+		{
+			path: "config.environment.dependencies",
+			docs: "  Docs:\n" +
+				"    AWS:   https://docs.databricks.com/aws/en/machine-learning/ai-runtime/connecting/cli/yaml-config.md#environment\n" +
+				"    Azure: https://learn.microsoft.com/azure/databricks/machine-learning/ai-runtime/connecting/cli/yaml-config?accept=text/markdown#environment\n",
+		},
+	} {
+		t.Run(tt.path, func(t *testing.T) {
+			var out strings.Builder
+			require.NoError(t, writeConfigFieldHelp(&out, tt.path))
+			help := out.String()
+			assert.Contains(t, help, tt.docs)
+			assert.Less(t, strings.Index(help, "  Docs:"), strings.Index(help, "  Type:"))
+		})
+	}
 
 	// Inline links would only cover one cloud, so docs links live in the Docs section.
 	for _, f := range configSchema().children {
@@ -1128,10 +1388,60 @@ func TestConfigFieldHelpListsDocsForEveryCloud(t *testing.T) {
 	}
 }
 
+func TestEnvironmentVersionHelpLinksPackagePins(t *testing.T) {
+	var out strings.Builder
+	require.NoError(t, writeConfigFieldHelp(&out, "config.environment.version"))
+	// The links hardcode the default version, so they must track it.
+	version := strings.TrimPrefix(defaultDlRuntimeImage, "CLIENT-GPU-")
+	for _, kind := range []string{"ai", "env"} {
+		assert.Contains(t, out.String(), "https://docs.databricks.com/aws/en/documents/requirements-"+kind+"-gpu-"+version+".txt")
+	}
+}
+
 func assertNoInlineDocsLinks(t *testing.T, f configField) {
 	t.Helper()
-	assert.NotContains(t, f.help, "docs.databricks.com", "%s: use the docs tag instead of an inline link", f.path)
+	// environment.version links the preinstalled-package lists, which exist only on the AWS docs site, so its help is exempt.
+	if f.path != "config.environment.version" {
+		assert.NotContains(t, f.help, "docs.databricks.com", "%s: use the docs tag instead of an inline link", f.path)
+	}
 	for _, c := range f.children {
 		assertNoInlineDocsLinks(t, c)
 	}
+}
+
+func TestLoadRunConfigAcceleratorPool(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, wantErr string
+	}{
+		{name: "explicit", fields: "  accelerator_pool_id: pool-1\n"},
+		{name: "legacy rejected", fields: "  pool_id: pool-1\n", wantErr: `unknown field "compute.pool_id"; did you mean "accelerator_pool_id"?`},
+		{name: "alias rejected alongside selector", fields: "  accelerator_pool_id: pool-1\n  pool_id: pool-1\n", wantErr: `unknown field "compute.pool_id"; did you mean "accelerator_pool_id"?`},
+		{name: "conflicting", fields: "  accelerator_pool_id: pool-1\n  pool_id: pool-2\n", wantErr: `unknown field "compute.pool_id"; did you mean "accelerator_pool_id"?`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := loadRunConfig(writeConfig(t, minimalConfig+tc.fields))
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, new("pool-1"), cfg.Compute.AcceleratorPoolID)
+		})
+	}
+}
+
+// The --override path re-decodes and re-validates the config, so the policy rules
+// must hold there too and not just for fields set in the YAML file.
+func TestOverrideUsagePolicyValidation(t *testing.T) {
+	t.Run("override trips mutual exclusion", func(t *testing.T) {
+		cfgPath := writeConfigFile(t, "run.yaml", minimalConfig+"usage_policy_id: 12345678-90ab-cdef-1234-567890abcdef\n")
+		_, err := loadRunConfigWithOverrides(t.Context(), cfgPath, []string{"usage_policy_name=team-a"})
+		require.ErrorContains(t, err, "mutually exclusive")
+	})
+
+	t.Run("override id is UUID-checked", func(t *testing.T) {
+		cfgPath := writeConfigFile(t, "run.yaml", minimalConfig)
+		_, err := loadRunConfigWithOverrides(t.Context(), cfgPath, []string{"usage_policy_id=team-a"})
+		require.ErrorContains(t, err, "must be a UUID")
+	})
 }

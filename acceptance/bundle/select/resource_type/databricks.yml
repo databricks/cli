@@ -1,0 +1,33 @@
+bundle:
+  name: select-type
+
+resources:
+  jobs:
+    alpha:
+      name: alpha
+      permissions:
+        - level: CAN_VIEW
+          user_name: viewer@example.com
+      tasks:
+        - task_key: run_etl
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.etl.id}
+
+    beta: # REMOVE_BETA
+      name: beta # REMOVE_BETA
+
+  pipelines:
+    etl:
+      name: etl
+
+    adhoc:
+      name: adhoc
+
+  schemas:
+    bronze:
+      catalog_name: main
+      name: bronze
+      grants:
+        - principal: deco-test-user@databricks.com
+          privileges:
+            - ALL_PRIVILEGES

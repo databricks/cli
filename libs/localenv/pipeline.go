@@ -132,7 +132,7 @@ func (p *Pipeline) Run(ctx context.Context) (*Result, error) {
 	defer func() { p.res.DurationMs = time.Since(start).Milliseconds() }()
 
 	if err := p.run(ctx); err != nil {
-		// A cancelled context means the user or parent interrupted us (SIGINT/
+		// A canceled context means the user or parent interrupted us (SIGINT/
 		// SIGTERM). The phase that was running reports its own failure (e.g. uv
 		// sync exiting on the signal surfaces as E_PROVISION with "signal:
 		// terminated"), which misleads a --json consumer into thinking something
@@ -528,6 +528,15 @@ func (p *Pipeline) mergePlan(_ context.Context, pyMinor string, c *Constraints, 
 		// rewrite or removal that did not happen.
 		p.res.Warnings = append(p.res.Warnings,
 			detectMergeWarnings(baseBytes, effective, planDBConnect(baseBytes, effective, opts), opts)...)
+		if !opts.SkipConstraints {
+			if opts.ConstraintsAtWorkspaceRoot {
+				p.res.Warnings = append(p.res.Warnings,
+					memberConstraintsWarnings(merged, pyproject, filepath.Join(p.workspaceRoot, pyprojectFile))...)
+			} else {
+				p.res.Warnings = append(p.res.Warnings,
+					userConstraintsReplacedWarnings(baseBytes, merged, pyproject)...)
+			}
+		}
 	}
 
 	root, err = p.planRootMerge(c.ConstraintDeps, opts)

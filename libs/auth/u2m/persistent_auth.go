@@ -15,6 +15,7 @@ import (
 
 	"github.com/databricks/cli/libs/auth/storage"
 	"github.com/databricks/cli/libs/browser"
+	"github.com/databricks/cli/libs/log"
 	"github.com/databricks/databricks-sdk-go/httpclient"
 	"github.com/databricks/databricks-sdk-go/logger"
 	"golang.org/x/oauth2"
@@ -76,6 +77,10 @@ type PersistentAuth struct {
 
 	// client is the HTTP client to use for OAuth2 requests.
 	client *http.Client
+
+	// transport is the HTTP transport of the default client and endpoint
+	// supplier. Nil means the SDK's default transport.
+	transport http.RoundTripper
 
 	// endpointSupplier is the HTTP endpointSupplier to use for OAuth2 requests.
 	endpointSupplier OAuthEndpointSupplier
@@ -160,6 +165,16 @@ func WithHttpClient(c *http.Client) PersistentAuthOption {
 	}
 }
 
+// WithHTTPTransport sets the HTTP transport that the PersistentAuth's default
+// HTTP client and OAuth endpoint supplier send their requests with. It has no
+// effect on a client set with [WithHttpClient] or a supplier set with
+// [WithOAuthEndpointSupplier].
+func WithHTTPTransport(t http.RoundTripper) PersistentAuthOption {
+	return func(a *PersistentAuth) {
+		a.transport = t
+	}
+}
+
 // WithOAuthEndpointSupplier sets the OAuth endpoint supplier for the
 // PersistentAuth.
 func WithOAuthEndpointSupplier(c OAuthEndpointSupplier) PersistentAuthOption {
@@ -237,9 +252,9 @@ func WithoutRefresh() PersistentAuthOption {
 // of directly to a workspace OIDC endpoint.
 //
 // This option is only valid with [DiscoveryOAuthArgument], which is a
-// bootstrap-only argument type for discovery login. Once the workspace host
-// has been discovered, callers should construct the usual host-based
-// OAuthArgument for future PersistentAuth instances.
+// bootstrap-only argument type for discovery login. Once the host has been
+// discovered, callers should construct the usual host-based OAuthArgument for
+// future PersistentAuth instances (see [DiscoveryOAuthArgument]).
 func WithDiscoveryLogin() PersistentAuthOption {
 	return func(a *PersistentAuth) {
 		a.discoveryMode = true
@@ -285,7 +300,7 @@ func NewPersistentAuth(ctx context.Context, opts ...PersistentAuthOption) (*Pers
 	// this same client to fetch the OAuth endpoints. If the HTTP client is
 	// provided but the endpointSupplier is not, we construct a default
 	// ApiClient for use with BasicOAuthClient.
-	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{})
+	apiClient := httpclient.NewApiClient(httpclient.ClientConfig{Transport: p.transport})
 	if p.client == nil {
 		p.client = &http.Client{
 			Transport: apiClient,
@@ -456,6 +471,12 @@ func (a *PersistentAuth) refresh(oldToken *oauth2.Token) (*oauth2.Token, error) 
 		return nil, oauthError(err)
 	}
 	err = a.store.Put(a.oAuthArgument.GetCacheKey(), storage.Entry{Token: t})
+	if errors.Is(err, storage.ErrAccessTokenNotStored) {
+		// The new refresh token is stored, which is what the next command
+		// needs. Without the access token, it refreshes again.
+		log.Debugf(a.ctx, "token refresh: %v", err)
+		return t, nil
+	}
 	if err != nil {
 		if cached := a.recoverStoreUpdate(oldToken, t); cached != nil {
 			return cached, nil
@@ -591,7 +612,7 @@ func (a *PersistentAuth) validateArg() error {
 		return fmt.Errorf("unsupported OAuthArgument type: %T, must implement WorkspaceOAuthArgument, AccountOAuthArgument, UnifiedOAuthArgument, or DiscoveryOAuthArgument", a.oAuthArgument)
 	}
 	if isDiscoveryArg && !a.discoveryMode {
-		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return fmt.Errorf("discovery OAuthArgument %T requires WithDiscoveryLogin; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	}
 	if a.discoveryMode && !isDiscoveryArg {
 		return fmt.Errorf("discovery login requires DiscoveryOAuthArgument, got %T", a.oAuthArgument)
@@ -629,7 +650,7 @@ func (a *PersistentAuth) oauth2Config(ctx context.Context) (*oauth2.Config, erro
 	case UnifiedOAuthArgument:
 		endpoints, err = a.endpointSupplier.GetUnifiedOAuthEndpoints(ctx, argg.GetHost(), argg.GetAccountId())
 	case DiscoveryOAuthArgument:
-		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument with the discovered host", a.oAuthArgument)
+		return nil, fmt.Errorf("discovery OAuthArgument %T is only supported with WithDiscoveryLogin during Challenge; after discovery, construct a WorkspaceOAuthArgument for the discovered host, or a UnifiedOAuthArgument for the per-account URL when the login returned a target workspace", a.oAuthArgument)
 	default:
 		return nil, fmt.Errorf("unsupported OAuthArgument type: %T, must implement either WorkspaceOAuthArgument, AccountOAuthArgument or UnifiedOAuthArgument interface", a.oAuthArgument)
 	}

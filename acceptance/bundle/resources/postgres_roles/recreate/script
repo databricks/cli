@@ -14,7 +14,7 @@ envsubst < databricks.yml.tmpl | sed "s/ROLE_ID_PLACEHOLDER/test-role-${UNIQUE_N
 
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy
 
 role_id_1=`read_id.py my_role`
@@ -26,7 +26,7 @@ envsubst < databricks.yml.tmpl | sed "s/ROLE_ID_PLACEHOLDER/test-role-${UNIQUE_N
 
 trace cat databricks.yml
 
-trace $CLI bundle plan
+trace $CLI bundle plan -q
 trace $CLI bundle deploy --auto-approve
 
 trace print_requests.py --unique --del-body parent,project_id,branch_id,endpoint_id,database_id,role_id,catalog_id,synced_table_id '//postgres' '^//workspace-files/' '^//workspace/' '^//telemetry-ext' '^//operations/'
@@ -34,7 +34,7 @@ trace print_requests.py --unique --del-body parent,project_id,branch_id,endpoint
 title "Fetch role and verify it exists after recreation"
 
 role_id_2=`read_id.py my_role`
-trace $CLI postgres get-role $role_id_2 | role_fields
+trace retry $CLI postgres get-role $role_id_2 | role_fields
 
 title "Destroy and verify cleanup"
 trace $CLI bundle destroy --auto-approve

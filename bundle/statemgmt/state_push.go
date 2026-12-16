@@ -62,7 +62,7 @@ func BackupRemoteTerraformState(ctx context.Context, b *bundle.Bundle) {
 		return
 	}
 
-	backupPath := remotePath + ".backup"
+	backupPath := bundle.TerraformStateBackupFilename
 	err = f.Write(ctx, backupPath, reader, filer.OverwriteIfExists)
 	if err != nil {
 		log.Warnf(ctx, "backing up terraform state: could not write %s: %s", backupPath, err)

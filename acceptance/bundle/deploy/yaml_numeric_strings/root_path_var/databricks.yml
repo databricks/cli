@@ -1,0 +1,18 @@
+bundle:
+  name: root-path-var
+
+variables:
+  release:
+    default: 2.10
+
+workspace:
+  root_path: ~/.bundle/${bundle.name}/v${var.release}
+
+resources:
+  jobs:
+    my_job:
+      name: my-job
+      tasks:
+        - task_key: main
+          notebook_task:
+            notebook_path: /Workspace/test

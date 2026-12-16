@@ -3,6 +3,7 @@ package dresources
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/databricks/cli/bundle/config/resources"
 	"github.com/databricks/cli/libs/utils"
@@ -46,7 +47,28 @@ func (r *ResourceExternalLocation) DoRead(ctx context.Context, id string) (*cata
 }
 
 func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog.CreateExternalLocation) (string, *catalog.ExternalLocationInfo, error) {
-	response, err := r.client.ExternalLocations.Create(ctx, *config)
+	create := func(ctx context.Context) (*catalog.ExternalLocationInfo, error) {
+		return r.client.ExternalLocations.Create(ctx, *config)
+	}
+	start := time.Now()
+	response, err := create(ctx)
+	if err != nil {
+		// The name is chosen by the bundle and unique in the metastore.
+		response, err = recoverCreate(ctx, createRecovery[catalog.ExternalLocationInfo, *catalog.ExternalLocationInfo]{
+			name:  "external location " + config.Name,
+			start: start,
+			get: func(ctx context.Context) (*catalog.ExternalLocationInfo, error) {
+				return r.client.ExternalLocations.GetByName(ctx, config.Name)
+			},
+			createTime:    func(found *catalog.ExternalLocationInfo) (time.Time, bool) { return unixMilliTime(found.CreatedAt) },
+			alreadyExists: isAlreadyExists,
+			createdByCaller: func(ctx context.Context, found *catalog.ExternalLocationInfo) (bool, error) {
+				return createdByCurrentUser(ctx, found.CreatedBy)
+			},
+			use:    useFound[catalog.ExternalLocationInfo],
+			create: repeatCreate(create),
+		}, err)
+	}
 	if err != nil || response == nil {
 		return "", nil, err
 	}
@@ -58,7 +80,15 @@ func (r *ResourceExternalLocation) DoCreate(ctx context.Context, config *catalog
 // not provision, so its acceptance test is local-only. Comment is carried here because it
 // is the same field on the same UC PATCH family, where all four siblings clear on
 // {"comment": ""}; re-probe before adding anything else.
-var externalLocationForceSend = []string{"Comment"}
+//
+// ReadOnly and Fallback are always sent, so removing read_only: true or fallback: true
+// from the config sends false instead of omitting the field. The Terraform provider sends
+// them when they change; a value that differs from remote is always planned as an update,
+// so sending them on every update is equivalent. Not verified on a real workspace either.
+// https://github.com/databricks/terraform-provider-databricks/blob/0a109f7ab7d6b057ae261a5c3bb9d186357e95b3/catalog/resource_external_location.go#L149-L153
+// EnableFileEvents is not listed: UC defaults it to true, so sending false for a field the
+// config does not set could turn file events off.
+var externalLocationForceSend = []string{"Comment", "ReadOnly", "Fallback"}
 
 // DoUpdate updates the external location in place and returns remote state.
 func (r *ResourceExternalLocation) DoUpdate(ctx context.Context, id string, config *catalog.CreateExternalLocation, _ *PlanEntry) (*catalog.ExternalLocationInfo, error) {

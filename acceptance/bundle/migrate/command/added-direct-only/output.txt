@@ -29,6 +29,7 @@ Plan: 1 to add, 0 to change, 0 to delete, 1 unchanged
 === Deploy creates it; verify via recorded requests
 
 >>> DATABRICKS_BUNDLE_ENGINE=direct [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Created instance_pools.pool
 Files: 1 uploaded, 0 deleted
@@ -38,7 +39,7 @@ Resources: 1 created, 0 changed, 0 deleted, 1 unchanged
 {
   "headers": {
     "User-Agent": [
-      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID] interactive/none engine/direct lineage/EnVBsDvOxKV auth/pat"
+      "cli/[CLI_VERSION] databricks-sdk-go/[SDK_VERSION] go/[GO_VERSION] os/[OS] cmd/bundle_deploy cmd-exec-id/[UUID] interactive/none lineage/EnVBsDvOxKV auth/pat"
     ]
   },
   "method": "POST",

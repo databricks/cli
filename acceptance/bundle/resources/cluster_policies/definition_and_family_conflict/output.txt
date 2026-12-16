@@ -1,5 +1,6 @@
 
 === Deploying a policy with both definition and policy_family_id must fail
+Bundle "cluster_policy_definition_and_family_conflict" path: /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/[UNIQUE_NAME]/files...
 Error: cannot create resources.cluster_policies.pol: policy_family_id and definition cannot be used together (400 INVALID_PARAMETER_VALUE)
 
@@ -9,3 +10,4 @@ API error_code: INVALID_PARAMETER_VALUE
 API message: policy_family_id and definition cannot be used together
 
 Files: 2 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 0 unchanged, 1 failed

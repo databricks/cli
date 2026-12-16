@@ -242,7 +242,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 				return true
 			}
 
-			remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+			remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 				return adapter.DoRead(ctx, id)
 			})
 			if err != nil {
@@ -338,7 +338,7 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			return false
 		}
 
-		remoteState, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remoteState, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, dbentry.ID)
 		})
 		if err != nil {
@@ -416,17 +416,24 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 			entry.StateOnly = true
 		}
 		if action == deployplan.Skip {
-			missing, err := missingInternalID(adapter, savedState, remoteStateComparable)
+			stale, err := staleInternalID(adapter, savedState, remoteStateComparable)
 			if err != nil {
 				logdiag.LogError(ctx, fmt.Errorf("%s: %w", errorPrefix, err))
 				return false
 			}
-			if missing {
-				// The state was recorded without the internal ID (by a CLI from before it was, or by
-				// bind): applying only records it, from the remote state.
+			if stale {
+				// The state was recorded without the internal ID (by an older CLI, or by a migration
+				// that could not read the resource), or with one of an object since replaced at the
+				// same ID outside the bundle: applying only records it, from the remote state.
 				action = deployplan.Update
 				entry.StateOnly = true
 			}
+		}
+		if action == deployplan.Skip && !slices.Equal(dbentry.DependsOn, entry.DependsOn) {
+			// The edges changed without a change to the resource, e.g. another resource now refers to
+			// it. Applying a state-only update records them, so a later destroy follows the current edges.
+			action = deployplan.Update
+			entry.StateOnly = true
 		}
 
 		// Note, this unconditionally stores remoteState. However, it may updated post-deploy, so whether
@@ -441,6 +448,9 @@ func (b *DeploymentBundle) CalculatePlan(ctx context.Context, client *databricks
 		}
 
 		entry.Action = action
+		if action == deployplan.Recreate && !adapter.HasDoDelete() {
+			entry.DeleteStateOnly = true
+		}
 		return true
 	})
 
@@ -561,7 +571,7 @@ func addPerFieldActions(ctx context.Context, adapter *dresources.Adapter, change
 		} else if action, reason, ok := classifyIDField(cfg, path, ch); ok {
 			ch.Action = action
 			ch.Reason = reason
-			if action == deployplan.Recreate && followsParentRename(adapter, parentRenames[pathString], ch) {
+			if action == deployplan.Recreate && followsParentRename(adapter, path, parentRenames[pathString], ch) {
 				ch.Action = deployplan.UpdateWithID
 				ch.Reason = deployplan.ReasonParentRenamed
 			}
@@ -718,7 +728,7 @@ func classifyIDField(cfg *dresources.ResourceLifecycleConfig, path *structpath.P
 		return deployplan.Undefined, "", false
 	}
 	localChange := !structdiff.IsEqual(ch.Old, ch.New)
-	if reason, ok := findMatchingRule(path, cfg.ProvidedIDFields); ok {
+	if reason, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
 		if localChange {
 			return deployplan.Recreate, reason, true
 		}
@@ -831,8 +841,9 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 				if err != nil {
 					return err
 				}
-				// The resource's own renamable name stays its own, even when it references the parent.
-				if isUpdatableIDField(adapter, path) {
+				// Only a field naming the parent moves with it: the resource's own name stays its own,
+				// even when it references the parent's.
+				if !isParentIDField(adapter, path) {
 					continue
 				}
 				if err := structaccess.Set(state, path, rename.New); err != nil {
@@ -862,12 +873,11 @@ func (b *DeploymentBundle) addParentMoves(plan *deployplan.Plan) error {
 	return nil
 }
 
-// isUpdatableIDField reports whether path is one of the resource's updatable ID fields, its own
-// renamable name.
-func isUpdatableIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
-	_, own := findMatchingRule(path, adapter.ResourceConfig().UpdatableIDFields)
-	_, generated := findMatchingRule(path, adapter.GeneratedResourceConfig().UpdatableIDFields)
-	return own || generated
+// isParentIDField reports whether path is one of the resource's parent ID fields (see
+// ResourceLifecycleConfig.ParentIDFields).
+func isParentIDField(adapter *dresources.Adapter, path *structpath.PathNode) bool {
+	_, ok := findMatchingRule(path, adapter.ResourceConfig().ParentIDFields)
+	return ok
 }
 
 // recordRefTypes records, for each pure-reference field of resourceKey, the type of the resource it
@@ -922,7 +932,7 @@ func pureRefTarget(refString string) (string, *structpath.PathNode, bool, error)
 // in savedState, so an unrelated object with the same name is never adopted; the create then fails
 // on it instead.
 func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.StructVar, storedID string, savedState any) (string, any, error) {
-	if !adapter.HasInternalID() || hasUnresolvedIDField(adapter, sv) {
+	if !findsMoved(adapter) || hasUnresolvedIDField(adapter, sv) {
 		return "", nil, nil
 	}
 	savedInternalID, err := adapter.InternalID(savedState)
@@ -933,7 +943,7 @@ func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.S
 	if err != nil || id == storedID {
 		return "", nil, err
 	}
-	remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+	remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 		return adapter.DoRead(ctx, id)
 	})
 	if apierr.IsMissing(err) {
@@ -956,22 +966,30 @@ func findMoved(ctx context.Context, adapter *dresources.Adapter, sv *structvar.S
 	return id, remote, nil
 }
 
-// missingInternalID reports whether savedState lacks the internal ID that remote, the remote state
-// remapped to the state type, has.
-func missingInternalID(adapter *dresources.Adapter, savedState, remote any) (bool, error) {
+// findsMoved reports whether the plan looks for the resource by its internal ID when it is missing
+// from its recorded ID (see findMoved).
+func findsMoved(adapter *dresources.Adapter) bool {
+	return adapter.HasInternalID() && adapter.HasIDFromState() && adapter.HasDoUpdateWithID()
+}
+
+// staleInternalID reports whether savedState lacks the internal ID that remote, the remote state
+// remapped to the state type, has. Where findMoved does not use it, such as a postgres project's
+// uid, another ID is stale too: the object at the resource's ID was replaced outside the bundle.
+// Where it does, the saved one is kept, as it identifies the deployed resource.
+func staleInternalID(adapter *dresources.Adapter, savedState, remote any) (bool, error) {
 	if !adapter.HasInternalID() || remote == nil {
 		return false, nil
 	}
 	saved, err := adapter.InternalID(savedState)
-	if err != nil || saved != "" {
+	if err != nil {
 		return false, err
 	}
 	found, err := adapter.InternalID(remote)
-	return found != "", err
+	return found != "" && (saved == "" || (found != saved && !findsMoved(adapter))), err
 }
 
 // RecordMissingInternalIDs adds to data the internal IDs that plan's state-only updates would
-// record (see missingInternalID). A migration uses it so the state it converts has them from the
+// record (see staleInternalID). A migration uses it so the state it converts has them from the
 // start, instead of a state-only update in the next plan.
 func RecordMissingInternalIDs(plan *deployplan.Plan, data *dstate.Database) error {
 	adapters, err := dresources.InitAll(nil)
@@ -997,8 +1015,9 @@ func RecordMissingInternalIDs(plan *deployplan.Plan, data *dstate.Database) erro
 	return nil
 }
 
-// ReadMissingInternalIDs reads each resource whose state in data lacks its internal ID, and records
-// it. bundle deployment migrate uses it: it plans nothing, and the terraform state has no volume_id.
+// ReadMissingInternalIDs reads each resource whose state in data has a stale internal ID (see
+// staleInternalID), and records it. bundle deployment migrate uses it: it plans nothing, and the
+// terraform state has no volume_id.
 func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceClient, data *dstate.Database) error {
 	adapters, err := dresources.InitAll(client)
 	if err != nil {
@@ -1018,10 +1037,10 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if err != nil {
 			return fmt.Errorf("%s: interpreting state: %w", resourceKey, err)
 		}
-		if internalID, err := adapter.InternalID(state); err != nil || internalID != "" {
+		if internalID, err := adapter.InternalID(state); err != nil || (internalID != "" && findsMoved(adapter)) {
 			continue
 		}
-		remote, err := retry.With(ctx, retry.IsTransientRead, func() (any, error) {
+		remote, err := retry.With(ctx, retry.IsTransientRead, func(ctx context.Context) (any, error) {
 			return adapter.DoRead(ctx, record.ID)
 		})
 		if apierr.IsMissing(err) {
@@ -1031,6 +1050,13 @@ func ReadMissingInternalIDs(ctx context.Context, client *databricks.WorkspaceCli
 		if err != nil {
 			// The ID is optional: without it a state-only update in the next deploy records it.
 			log.Debugf(ctx, "%s: reading id=%q to record its internal id: %s", resourceKey, record.ID, err)
+			continue
+		}
+		remapped, err := adapter.RemapState(remote)
+		if err != nil {
+			return fmt.Errorf("%s: interpreting remote state: %w", resourceKey, err)
+		}
+		if stale, err := staleInternalID(adapter, state, remapped); err != nil || !stale {
 			continue
 		}
 		if err := recordInternalID(adapter, data, resourceKey, remote); err != nil {
@@ -1066,7 +1092,7 @@ func hasUnresolvedIDField(adapter *dresources.Adapter, sv *structvar.StructVar) 
 			return true
 		}
 		for _, cfg := range []*dresources.ResourceLifecycleConfig{adapter.ResourceConfig(), adapter.GeneratedResourceConfig()} {
-			if _, ok := findMatchingRule(path, cfg.ProvidedIDFields); ok {
+			if _, ok := findMatchingRule(path, cfg.ProvidedIDRules()); ok {
 				return true
 			}
 			if _, ok := findMatchingRule(path, cfg.UpdatableIDFields); ok {
@@ -1077,16 +1103,17 @@ func hasUnresolvedIDField(adapter *dresources.Adapter, sv *structvar.StructVar) 
 	return false
 }
 
-// followsParentRename reports whether a change to a provided ID field only follows parentChange,
-// the rename of the parent field it references (see parentRenames). UC moves the children of a
-// renamed catalog or schema along with it, so recreating such a child fails with "already
-// exists"; it is planned as an update_id instead, which addresses it under the new parent. That
-// needs IDFromState: with no other change, the update_id only re-keys the state (StateOnly).
+// followsParentRename reports whether a change to a parent ID field (see isParentIDField) only
+// follows parentChange, the rename of the parent field it references (see parentRenames). UC
+// moves the children of a renamed catalog or schema along with it, so recreating such a child
+// fails with "already exists"; it is planned as an update_id instead, which addresses it under
+// the new parent. That needs IDFromState: with no other change, the update_id only re-keys the
+// state (StateOnly).
 //
 // The old values must match too: a child moved to the renamed parent from somewhere else
 // still has to be recreated.
-func followsParentRename(adapter *dresources.Adapter, parentChange, ch *deployplan.ChangeDesc) bool {
-	return parentChange != nil && canFollowParentRename(adapter) && structdiff.IsEqual(ch.Old, parentChange.Old)
+func followsParentRename(adapter *dresources.Adapter, path *structpath.PathNode, parentChange, ch *deployplan.ChangeDesc) bool {
+	return parentChange != nil && isParentIDField(adapter, path) && canFollowParentRename(adapter) && structdiff.IsEqual(ch.Old, parentChange.Old)
 }
 
 // canFollowParentRename reports whether the resource can follow a renamed parent with an update_id:
@@ -1713,10 +1740,10 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 			Refs:  refs,
 		})
 
-		// Redact sensitive fields before serialising. Sensitive values always come
+		// Redact sensitive fields before serializing. Sensitive values always come
 		// from bundle variables (enforced by ValidateSecretValueIsVariable), which
 		// are resolved before plan time, so SyncToJSON (called when cross-resource
-		// refs are resolved during planNode) will never re-serialise these fields.
+		// refs are resolved during planNode) will never re-serialize these fields.
 		if err := redactStruct(adapter, newStateConfig); err != nil {
 			return nil, fmt.Errorf("%s: cannot redact state: %w", node, err)
 		}

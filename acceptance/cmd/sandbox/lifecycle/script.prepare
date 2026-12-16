@@ -1,0 +1,12 @@
+# Keep the native SDK paths while excluding volatile backend fields.
+sandbox_fields() {
+  jq '{name, display_name, status: {state: .status.state}, spec: {compute: {inactivity_timeout: .spec.compute.inactivity_timeout}}}'
+}
+
+owned_sandboxes() {
+  jq --arg name "sandboxes/$id" '(. // []) | map(select(.name == $name) | {name, display_name, status: {state: .status.state}, spec: {compute: {inactivity_timeout: .spec.compute.inactivity_timeout}}})'
+}
+
+created_sandbox_id() {
+  jq -r --arg label "$label" '[(. // [])[] | select(.display_name == $label) | .name | ltrimstr("sandboxes/")] | if length > 1 then error("ambiguous test sandbox label") else .[0] // "" end'
+}

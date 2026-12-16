@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestPathAndPatternNode(t *testing.T) {
@@ -1203,7 +1203,7 @@ func TestPathNodeYAMLUnmarshalErrors(t *testing.T) {
 	}
 }
 
-// TestPathNodeYAMLRoundtrip tests that marshalling and unmarshalling preserves the path.
+// TestPathNodeYAMLRoundtrip tests that marshaling and unmarshaling preserves the path.
 func TestPathNodeYAMLRoundtrip(t *testing.T) {
 	paths := []string{
 		"name",

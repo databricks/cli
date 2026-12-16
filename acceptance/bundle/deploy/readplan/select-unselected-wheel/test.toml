@@ -1,0 +1,3 @@
+# --plan is direct-engine only.
+RecordRequests = true
+Ignore = [".databricks", "tmp.plan.json", "dist", "dist.keep.whl"]

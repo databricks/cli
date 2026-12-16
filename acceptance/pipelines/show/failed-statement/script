@@ -1,0 +1,15 @@
+# pipelines show runs its query through sqlexec's synchronous Execute (a 10s
+# server-side wait). A missing table ends as a FAILED statement: the real API
+# reports TABLE_OR_VIEW_NOT_FOUND, and the testserver fails any statement it has
+# no handler for. Both come back with the same stable prefix.
+require_uc_warehouse
+
+musterr $CLI pipelines show default.missing_table 2> LOG.show
+contains.py 'statement failed: BAD_REQUEST: ' < LOG.show > /dev/null
+if [ -n "${CLOUD_ENV:-}" ]; then
+    contains.py '[TABLE_OR_VIEW_NOT_FOUND]' < LOG.show > /dev/null
+fi
+echo "statement failed: BAD_REQUEST"
+
+title "statement on the wire"
+trace print_requests.py //api/2.0/sql/statements | jq -c '.body | {statement, wait_timeout, on_wait_timeout}'

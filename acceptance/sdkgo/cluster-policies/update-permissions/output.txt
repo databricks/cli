@@ -1,0 +1,35 @@
+
+=== update-permissions
+
+>>> [CLI] cluster-policies update-permissions a-policy --json {"access_control_list": [{"group_name": "users", "permission_level": "CAN_USE"}]}
+{
+  "access_control_list": [
+    {
+      "all_permissions": [
+        {
+          "inherited": false,
+          "permission_level": "CAN_USE"
+        }
+      ],
+      "group_name": "users"
+    }
+  ],
+  "object_id": "/cluster-policies/a-policy",
+  "object_type": "cluster-policy"
+}
+
+=== Recorded requests
+
+>>> print_requests.py //permissions/cluster-policies
+{
+  "method": "PATCH",
+  "path": "/api/2.0/permissions/cluster-policies/a-policy",
+  "body": {
+    "access_control_list": [
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      }
+    ]
+  }
+}

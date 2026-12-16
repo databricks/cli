@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -317,6 +318,46 @@ func (s *Schema) validate() error {
 	return nil
 }
 
+// json.Unmarshal stores a property written as `"p": null` as a nil *Schema.
+// Reject it where the loader and the template code dereference it: the root
+// schema and each top-level property's skip_prompt_if, both validated as
+// instances. Nested properties, items and oneOf are never read, so a null
+// there is left alone and such templates keep loading.
+func validateNoNullPropertySchemas(s *Schema) error {
+	err := validateNoNullInstanceSchemas(s, "")
+	if err != nil {
+		return err
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
+		skip := s.Properties[name].SkipPromptIf
+		if skip == nil {
+			continue
+		}
+		err := validateNoNullInstanceSchemas(skip, name+".skip_prompt_if.")
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateNoNullInstanceSchemas covers what ValidateInstance dereferences:
+// the schemas in s.Properties and, recursively, the branches of s.AnyOf.
+func validateNoNullInstanceSchemas(s *Schema, prefix string) error {
+	for _, name := range slices.Sorted(maps.Keys(s.Properties)) {
+		if s.Properties[name] == nil {
+			return fmt.Errorf("schema for property %s%s is null", prefix, name)
+		}
+	}
+	for i := range s.AnyOf {
+		err := validateNoNullInstanceSchemas(&s.AnyOf[i], fmt.Sprintf("%sanyOf[%d].", prefix, i))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func Load(path string) (*Schema, error) {
 	dir, file := filepath.Split(path)
 	return LoadFS(os.DirFS(dir), file)
@@ -329,6 +370,10 @@ func LoadFS(fsys fs.FS, path string) (*Schema, error) {
 	}
 	schema := &Schema{}
 	err = json.Unmarshal(b, schema)
+	if err != nil {
+		return nil, err
+	}
+	err = validateNoNullPropertySchemas(schema)
 	if err != nil {
 		return nil, err
 	}

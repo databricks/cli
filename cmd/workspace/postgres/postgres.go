@@ -3,6 +3,7 @@
 package postgres
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,11 +26,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "postgres",
-		Short: `Use the Postgres API to create and manage Lakebase Autoscaling Postgres infrastructure, including projects, branches, compute endpoints, and roles.`,
-		Long: `Use the Postgres API to create and manage Lakebase Autoscaling Postgres
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "postgres",
+	Short:   `Use the Postgres API to create and manage Lakebase Autoscaling Postgres infrastructure, including projects, branches, compute endpoints, and roles.`,
+	GroupID: "postgres",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `Use the Postgres API to create and manage Lakebase Autoscaling Postgres
   infrastructure, including projects, branches, compute endpoints, and roles.
 
   This API manages database infrastructure only. To query or modify data, use
@@ -40,14 +46,13 @@ func New() *cobra.Command {
   Resources are identified by hierarchical resource names like
   projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}. The
   name field on each resource contains this full path and is output-only. Note
-  that name refers to this resource path, not the user-visible display_name.`,
-		GroupID: "postgres",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  that name refers to this resource path, not the user-visible display_name.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newAcknowledgeAssessmentWarnings())
@@ -113,13 +118,12 @@ func New() *cobra.Command {
 	cmd.AddCommand(newUpdateProject())
 	cmd.AddCommand(newUpdateRole())
 	cmd.AddCommand(newUpdateSnapshotSchedule())
+	cmd.AddCommand(newUpdateSyncedTable())
 
 	// Apply optional overrides to this command.
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start acknowledge-assessment-warnings command
@@ -143,8 +147,10 @@ func newAcknowledgeAssessmentWarnings() *cobra.Command {
 	cmd.Flags().DurationVar(&acknowledgeAssessmentWarningsTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
 
 	cmd.Use = "acknowledge-assessment-warnings NAME"
-	cmd.Short = `Acknowledge assessment warnings.`
-	cmd.Long = `Acknowledge assessment warnings.
+	cmd.Short = `*Beta* Acknowledge assessment warnings.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Acknowledge assessment warnings.
 
   Acknowledges non-blocking warnings on a specific assessment.
 
@@ -157,12 +163,9 @@ func newAcknowledgeAssessmentWarnings() *cobra.Command {
     NAME: Required. The assessment resource name, in the format
       migrations/{migration}/assessments/{assessment}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -247,8 +250,10 @@ func newAssessMigration() *cobra.Command {
 	cmd.Flags().DurationVar(&assessMigrationTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
 
 	cmd.Use = "assess-migration NAME"
-	cmd.Short = `Assess a migration.`
-	cmd.Long = `Assess a migration.
+	cmd.Short = `*Beta* Assess a migration.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Assess a migration.
 
   Creates an immutable assessment run for the migration's current source
   configuration.
@@ -262,12 +267,9 @@ func newAssessMigration() *cobra.Command {
     NAME: Required. The migration resource name, in the format
       migrations/{migration}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -623,7 +625,11 @@ Create a change data feed configuration.
   Create a CDF configuration that materializes the change data feed for all
   tables in a Postgres schema as open-format Delta tables in Unity Catalog. Once
   created, each table's change history is continuously written to its
-  corresponding Lakehouse table.
+  corresponding Lakehouse table. The creating identity, or the run-as service
+  principal, needs USE CATALOG on the catalog and USE SCHEMA and CREATE TABLE on
+  the schema. The returned operation is already done: it means the configuration
+  was saved, not that the initial snapshot has finished. Track each table's
+  progress with its CdfStatus.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -1143,8 +1149,10 @@ func newCreateMigration() *cobra.Command {
 	cmd.Flags().StringVar(&createMigrationReq.Migration.TargetBranch, "target-branch", createMigrationReq.Migration.TargetBranch, `The Lakebase branch receiving the migrated databases, in the format projects/{project_id}/branches/{branch_id}.`)
 
 	cmd.Use = "create-migration MIGRATION_ID SOURCE_CONNECTION DATABASE_MAPPINGS MIGRATION_TYPE"
-	cmd.Short = `Create a migration.`
-	cmd.Long = `Create a migration.
+	cmd.Short = `*Beta* Create a migration.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Create a migration.
 
   Creates a migration.
 
@@ -1164,14 +1172,11 @@ func newCreateMigration() *cobra.Command {
     DATABASE_MAPPINGS: Required. Mappings from source databases to target databases.
     MIGRATION_TYPE: Required. Immutable. The intended migration mode, selected when the
       migration is created.
-      Supported values: [MIGRATION_TYPE_ONE_TIME_COPY, MIGRATION_TYPE_ONLINE]`
-
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
+      Supported values: [MIGRATION_TYPE_ONE_TIME_COPY]`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -1557,7 +1562,8 @@ func newCreateSnapshot() *cobra.Command {
 	cmd.Long = `Create a Snapshot.
 
   Creates a snapshot, an immutable point-in-time copy of a branch's data, within
-  the project.
+  the project. Returns a long-running operation. Poll it until done is true; its
+  response holds the new snapshot.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -1567,7 +1573,10 @@ func newCreateSnapshot() *cobra.Command {
   Arguments:
     PARENT: The project in which to create the snapshot. Format: projects/{project_id}
     SNAPSHOT_ID: Client-chosen ID for the snapshot. It becomes the final segment of the
-      snapshot resource name and cannot be changed after creation.`
+      snapshot resource name and cannot be changed after creation. The ID must
+      be 3 to 63 characters long, start with a lowercase letter, end with a
+      lowercase letter or digit, and contain only lowercase letters, digits, and
+      hyphens.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -1672,7 +1681,7 @@ func newCreateSyncedTable() *cobra.Command {
 
 	cmd.Flags().Var(&createSyncedTableJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().StringVar(&createSyncedTableReq.SyncedTable.Name, "name", createSyncedTableReq.SyncedTable.Name, `Output only.`)
+	cmd.Flags().StringVar(&createSyncedTableReq.SyncedTable.Name, "name", createSyncedTableReq.SyncedTable.Name, `The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog names of the synced table.`)
 	// TODO: complex arg: spec
 	// TODO: complex arg: status
 
@@ -1680,7 +1689,9 @@ func newCreateSyncedTable() *cobra.Command {
 	cmd.Short = `Create a Synced Database Table.`
 	cmd.Long = `Create a Synced Database Table.
 
-  Create a Synced Table.
+  Create a Synced Table. Creates the synced table in Unity Catalog and the
+  Postgres table on the branch, and starts the pipeline that loads the initial
+  data from the source table.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -2018,7 +2029,9 @@ Delete a change data feed configuration.
 
   Delete a CDF configuration and stop materializing the change data feed. When
   force=true, also drops the Delta tables in Unity Catalog. When force=false
-  (default), the existing tables are preserved at their last state.
+  (default), the existing tables are preserved at their last state. Returns
+  NOT_FOUND if the configuration does not exist. The returned operation is
+  already done.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -2223,6 +2236,8 @@ func newDeleteDatabase() *cobra.Command {
 	cmd.Short = `Delete a Database.`
 	cmd.Long = `Delete a Database.
 
+  Deletes the specified Postgres database.
+
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
   operation details. The operation's 'name' field can then be used to poll for
@@ -2425,8 +2440,10 @@ func newDeleteMigration() *cobra.Command {
 	cmd.Flags().DurationVar(&deleteMigrationTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
 
 	cmd.Use = "delete-migration NAME"
-	cmd.Short = `Delete a migration.`
-	cmd.Long = `Delete a migration.
+	cmd.Short = `*Beta* Delete a migration.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Delete a migration.
 
   Soft-deletes a migration.
 
@@ -2439,12 +2456,9 @@ func newDeleteMigration() *cobra.Command {
     NAME: Required. The migration resource name, in the format
       migrations/{migration}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -2742,7 +2756,8 @@ func newDeleteSnapshot() *cobra.Command {
 	cmd.Short = `Delete a Snapshot.`
 	cmd.Long = `Delete a Snapshot.
 
-  Deletes the specified snapshot.
+  Deletes the specified snapshot. A deleted snapshot cannot be recovered.
+  Returns a long-running operation. Poll it until done is true.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -2844,7 +2859,9 @@ func newDeleteSyncedTable() *cobra.Command {
 	cmd.Short = `Delete a Synced Database Table.`
 	cmd.Long = `Delete a Synced Database Table.
 
-  Delete a Synced Table.
+  Delete a Synced Table. Drops the Postgres table, removes the synced table from
+  its pipeline, and deletes it from Unity Catalog. The pipeline itself is
+  deleted when no other synced table uses it.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -2951,9 +2968,16 @@ func newGenerateDatabaseCredential() *cobra.Command {
 	cmd.Short = `Generate OAuth credentials for a Postgres database.`
 	cmd.Long = `Generate OAuth credentials for a Postgres database.
 
+  Generates a short-lived OAuth token for connecting to a Postgres endpoint. Use
+  the token as the password and the caller's Databricks identity as the user
+  name. The identity must have a corresponding Postgres role. When the request
+  sets no expiration, the token expires after one hour. For connection steps,
+  see https://docs.databricks.com/aws/en/oltp/projects/authentication.
+
   Arguments:
     ENDPOINT: The endpoint resource name for which this credential will be generated.
-      Format: projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}`
+      Format: projects/{project_id}/branches/{branch_id}/endpoints/{endpoint_id}
+      The endpoint must exist in the caller's workspace.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -3047,8 +3071,10 @@ func newGetAssessment() *cobra.Command {
 	var getAssessmentReq postgres.GetAssessmentRequest
 
 	cmd.Use = "get-assessment NAME"
-	cmd.Short = `Get a migration assessment.`
-	cmd.Long = `Get a migration assessment.
+	cmd.Short = `*Beta* Get a migration assessment.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a migration assessment.
 
   Gets a migration assessment run.
 
@@ -3056,12 +3082,9 @@ func newGetAssessment() *cobra.Command {
     NAME: Required. The assessment resource name, in the format
       migrations/{migration}/assessments/{assessment}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -3238,7 +3261,8 @@ func newGetCdfConfig() *cobra.Command {
 Get a change data feed configuration.
 
   Get a single Lakebase CDF configuration, including the source Postgres schema
-  and target Unity Catalog schema.
+  and target Unity Catalog schema. Returns NOT_FOUND if the configuration does
+  not exist.
 
   Arguments:
     NAME: The resource name of the CdfConfig to retrieve. Format:
@@ -3302,6 +3326,8 @@ Get a change data feed status.
 
   Get the CDF status of a single table within a Lakebase CDF configuration,
   including its current state and the last committed position in the feed.
+  Returns RESOURCE_DOES_NOT_EXIST if the table is not currently replicated under
+  the configuration.
 
   Arguments:
     NAME: The resource name of the CdfStatus to retrieve. Format:
@@ -3424,6 +3450,8 @@ func newGetDatabase() *cobra.Command {
 	cmd.Short = `Get a Database.`
 	cmd.Long = `Get a Database.
 
+  Retrieves information about the specified Postgres database.
+
   Arguments:
     NAME: The name of the Database to retrieve. Format:
       projects/{project_id}/branches/{branch_id}/databases/{database_id}`
@@ -3540,8 +3568,10 @@ func newGetMigration() *cobra.Command {
 	var getMigrationReq postgres.GetMigrationRequest
 
 	cmd.Use = "get-migration NAME"
-	cmd.Short = `Get a migration.`
-	cmd.Long = `Get a migration.
+	cmd.Short = `*Beta* Get a migration.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Get a migration.
 
   Gets a migration.
 
@@ -3549,12 +3579,9 @@ func newGetMigration() *cobra.Command {
     NAME: Required. The migration resource name, in the format
       migrations/{migration}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -3606,7 +3633,12 @@ func newGetOperation() *cobra.Command {
 	cmd.Short = `Get an Operation.`
 	cmd.Long = `Get an Operation.
 
-  Retrieves the status of a long-running operation.
+  Retrieves the status of a long-running operation. Methods that create, update
+  or delete Postgres resources, such as projects, branches and endpoints, return
+  an operation. Pass the full operation name that such a call returned. While
+  the operation runs, done is false. When it finishes, done is true and either
+  response holds the result of the method or error explains why the operation
+  failed or was cancelled.
 
   Arguments:
     NAME: The name of the operation resource.`
@@ -3847,7 +3879,9 @@ func newGetSnapshotSchedule() *cobra.Command {
 	cmd.Long = `Get a Snapshot Schedule.
 
   Retrieves the snapshot schedule for a branch. A branch with no configured
-  schedule returns an empty schedule (not NOT_FOUND).
+  schedule returns an empty schedule (not NOT_FOUND). Snapshots that the
+  schedule takes are returned by List Snapshots along with the project's other
+  snapshots.
 
   Arguments:
     NAME: The resource name of the branch's snapshot schedule. Format:
@@ -3978,8 +4012,10 @@ func newListAssessments() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-assessments PARENT"
-	cmd.Short = `List migration assessments.`
-	cmd.Long = `List migration assessments.
+	cmd.Short = `*Beta* List migration assessments.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List migration assessments.
 
   Lists assessment runs for a migration.
 
@@ -3987,12 +4023,9 @@ func newListAssessments() *cobra.Command {
     PARENT: Required. The parent migration resource name, in the format
       migrations/{migration}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -4297,7 +4330,7 @@ func newListDatabases() *cobra.Command {
 	cmd.Short = `List postgres databases in a branch.`
 	cmd.Long = `List postgres databases in a branch.
 
-  List Databases.
+  Returns a list of Postgres databases in the branch.
 
   Arguments:
     PARENT: The Branch that owns this collection of databases. Format:
@@ -4448,17 +4481,16 @@ func newListMigrations() *cobra.Command {
 	cmd.Flags().Lookup("page-token").Hidden = true
 
 	cmd.Use = "list-migrations"
-	cmd.Short = `List migrations.`
-	cmd.Long = `List migrations.
+	cmd.Short = `*Beta* List migrations.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+List migrations.
 
   Lists migrations in the workspace.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(0)
@@ -4511,7 +4543,7 @@ func newListProjects() *cobra.Command {
 	// branches, so the method-call path is always reached.
 	var listProjectsLimit int
 
-	cmd.Flags().IntVar(&listProjectsReq.PageSize, "page-size", listProjectsReq.PageSize, `Upper bound for the number of projects returned.`)
+	cmd.Flags().IntVar(&listProjectsReq.PageSize, "page-size", listProjectsReq.PageSize, `The requested number of projects in one page.`)
 	cmd.Flags().BoolVar(&listProjectsReq.ShowDeleted, "show-deleted", listProjectsReq.ShowDeleted, `Whether to include soft-deleted projects in the response.`)
 
 	// Limit flag for total result capping.
@@ -4800,8 +4832,10 @@ func newStartMigration() *cobra.Command {
 	cmd.Flags().DurationVar(&startMigrationTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
 
 	cmd.Use = "start-migration NAME"
-	cmd.Short = `Start a migration.`
-	cmd.Long = `Start a migration.
+	cmd.Short = `*Beta* Start a migration.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Start a migration.
 
   Starts the assessed migration named in the request, moving it from
   READY_TO_START into execution. Its first phase, SCHEMA_LOAD, creates the
@@ -4817,12 +4851,9 @@ func newStartMigration() *cobra.Command {
     NAME: Required. The migration resource name, in the format
       migrations/{migration}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -5012,8 +5043,10 @@ func newUndeleteMigration() *cobra.Command {
 	cmd.Flags().DurationVar(&undeleteMigrationTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
 
 	cmd.Use = "undelete-migration NAME"
-	cmd.Short = `Undelete a migration.`
-	cmd.Long = `Undelete a migration.
+	cmd.Short = `*Beta* Undelete a migration.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Undelete a migration.
 
   Restores a soft-deleted migration before it is permanently purged.
 
@@ -5026,12 +5059,9 @@ func newUndeleteMigration() *cobra.Command {
     NAME: Required. The migration resource name, in the format
       migrations/{migration}.`
 
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
-
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		check := root.ExactArgs(1)
@@ -5490,6 +5520,9 @@ func newUpdateDatabase() *cobra.Command {
 	cmd.Short = `Update a Database.`
 	cmd.Long = `Update a Database.
 
+  Updates the specified Postgres database. Only the fields named in
+  update_mask change.
+
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
   operation details. The operation's 'name' field can then be used to poll for
@@ -5498,7 +5531,8 @@ func newUpdateDatabase() *cobra.Command {
   Arguments:
     NAME: The resource name of the database. Format:
       projects/{project_id}/branches/{branch_id}/databases/{database_id}
-    UPDATE_MASK: The list of fields to update.`
+    UPDATE_MASK: The list of fields to update. The updatable fields are spec.role and
+      spec.postgres_database.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -5744,8 +5778,10 @@ func newUpdateMigration() *cobra.Command {
 	cmd.Flags().StringVar(&updateMigrationReq.Migration.TargetBranch, "target-branch", updateMigrationReq.Migration.TargetBranch, `The Lakebase branch receiving the migrated databases, in the format projects/{project_id}/branches/{branch_id}.`)
 
 	cmd.Use = "update-migration NAME UPDATE_MASK SOURCE_CONNECTION DATABASE_MAPPINGS MIGRATION_TYPE"
-	cmd.Short = `Update a migration.`
-	cmd.Long = `Update a migration.
+	cmd.Short = `*Beta* Update a migration.`
+	cmd.Long = `This command is in Beta and may change without notice.
+
+Update a migration.
 
   Updates user-owned migration configuration.
 
@@ -5763,14 +5799,11 @@ func newUpdateMigration() *cobra.Command {
     DATABASE_MAPPINGS: Required. Mappings from source databases to target databases.
     MIGRATION_TYPE: Required. Immutable. The intended migration mode, selected when the
       migration is created.
-      Supported values: [MIGRATION_TYPE_ONE_TIME_COPY, MIGRATION_TYPE_ONLINE]`
-
-	// This command is being previewed; hide from help output.
-	cmd.Hidden = true
+      Supported values: [MIGRATION_TYPE_ONE_TIME_COPY]`
 
 	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
-	cmd.Annotations["launch_stage_display"] = "Private Preview"
+	cmd.Annotations["launch_stage"] = "PUBLIC_BETA"
+	cmd.Annotations["launch_stage_display"] = "Beta"
 
 	cmd.Args = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("json") {
@@ -6181,7 +6214,8 @@ func newUpdateSnapshotSchedule() *cobra.Command {
 	cmd.Long = `Update a Snapshot Schedule.
 
   Sets the snapshot schedule for a branch. The schedule field is replaced
-  wholesale; an empty schedule disables automatic snapshots.
+  wholesale; an empty schedule disables automatic snapshots. The caller needs
+  CAN_MANAGE permission on the project.
 
   This is a long-running operation. By default, the command waits for the
   operation to complete. Use --no-wait to return immediately with the raw
@@ -6271,6 +6305,139 @@ func newUpdateSnapshotSchedule() *cobra.Command {
 	// Apply optional overrides to this command.
 	for _, fn := range updateSnapshotScheduleOverrides {
 		fn(cmd, &updateSnapshotScheduleReq)
+	}
+
+	return cmd
+}
+
+// start update-synced-table command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var updateSyncedTableOverrides []func(
+	*cobra.Command,
+	*postgres.UpdateSyncedTableRequest,
+)
+
+func newUpdateSyncedTable() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var updateSyncedTableReq postgres.UpdateSyncedTableRequest
+	updateSyncedTableReq.SyncedTable = postgres.SyncedTable{}
+	var updateSyncedTableJson flags.JsonFlag
+
+	var updateSyncedTableSkipWait bool
+	var updateSyncedTableTimeout time.Duration
+
+	cmd.Flags().BoolVar(&updateSyncedTableSkipWait, "no-wait", updateSyncedTableSkipWait, `do not wait to reach DONE state`)
+	cmd.Flags().DurationVar(&updateSyncedTableTimeout, "timeout", 0, `maximum amount of time to reach DONE state`)
+
+	cmd.Flags().Var(&updateSyncedTableJson, "json", `either inline JSON string or @path/to/file.json with request body`)
+
+	cmd.Flags().StringVar(&updateSyncedTableReq.SyncedTable.Name, "name", updateSyncedTableReq.SyncedTable.Name, `The full resource name of the synced table, where (catalog, schema, table) are the Unity Catalog names of the synced table.`)
+	// TODO: complex arg: spec
+	// TODO: complex arg: status
+
+	cmd.Use = "update-synced-table NAME UPDATE_MASK"
+	cmd.Short = `Update a Synced Table.`
+	cmd.Long = `Update a Synced Table.
+
+  This is a long-running operation. By default, the command waits for the
+  operation to complete. Use --no-wait to return immediately with the raw
+  operation details. The operation's 'name' field can then be used to poll for
+  completion using the get-operation command.
+
+  Arguments:
+    NAME: The full resource name of the synced table, where (catalog, schema, table)
+      are the Unity Catalog names of the synced table.
+
+      Format: "synced_tables/{catalog}.{schema}.{table}".
+
+      For the corresponding source table in Unity Catalog, look for the
+      "source_table_full_name" attribute.
+    UPDATE_MASK: The list of fields to update. Updatable paths include
+      spec.accelerated_sync and *.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		if cmd.Flags().Changed("json") {
+			diags := updateSyncedTableJson.Unmarshal(&updateSyncedTableReq.SyncedTable)
+			if diags.HasError() {
+				return diags.Error()
+			}
+			if len(diags) > 0 {
+				err := cmdio.RenderDiagnostics(ctx, diags)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		updateSyncedTableReq.Name = args[0]
+		if args[1] != "" {
+			updateMaskArray := strings.Split(args[1], ",")
+			updateSyncedTableReq.UpdateMask = *fieldmask.New(updateMaskArray)
+		}
+
+		// Determine which mode to execute based on flags.
+		switch {
+		case updateSyncedTableSkipWait:
+			wait, err := w.Postgres.UpdateSyncedTable(ctx, updateSyncedTableReq)
+			if err != nil {
+				return err
+			}
+
+			// Return operation immediately without waiting.
+			operation, err := w.Postgres.GetOperation(ctx, postgres.GetOperationRequest{
+				Name: wait.Name(),
+			})
+			if err != nil {
+				return err
+			}
+			return cmdio.Render(ctx, operation)
+
+		default:
+			wait, err := w.Postgres.UpdateSyncedTable(ctx, updateSyncedTableReq)
+			if err != nil {
+				return err
+			}
+
+			// Show spinner while waiting for completion.
+			sp := cmdio.NewSpinner(ctx)
+			sp.Update("Waiting for update-synced-table to complete...")
+
+			// Wait for completion.
+			opts := api.WithTimeout(updateSyncedTableTimeout)
+			response, err := wait.Wait(ctx, opts)
+			if err != nil {
+				return err
+			}
+			sp.Close()
+			return cmdio.Render(ctx, response)
+		}
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range updateSyncedTableOverrides {
+		fn(cmd, &updateSyncedTableReq)
 	}
 
 	return cmd

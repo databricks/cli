@@ -1,5 +1,6 @@
 
 >>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
 Warn: deploying resources.postgres_projects.my_project: retrying after 500 Internal Server Error from POST /api/2.0/postgres/projects
 Warn: deploying resources.postgres_projects.my_project: retrying after 500 Internal Server Error from GET /api/2.0/postgres/projects/test-pg-proj/operations/[UUID]
@@ -9,6 +10,7 @@ Resources: 1 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> print_requests.py --get //postgres
 POST /api/2.0/postgres/projects
+GET /api/2.0/postgres/projects/test-pg-proj
 POST /api/2.0/postgres/projects
 GET /api/2.0/postgres/projects/test-pg-proj/operations/[UUID]
 GET /api/2.0/postgres/projects/test-pg-proj/operations/[UUID]

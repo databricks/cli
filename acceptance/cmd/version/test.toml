@@ -1,0 +1,2 @@
+# On DBR the CLI skips the AI tools version-check tip (agents.MaybeVersionCheckTip checks dbr.RunsOnRuntime).
+RunsOnDbr = false

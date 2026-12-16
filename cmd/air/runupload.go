@@ -12,8 +12,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/databricks/cli/cmd/air/internal/airio"
 	"github.com/databricks/cli/libs/filer"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -21,17 +22,19 @@ import (
 // server-side launcher derives requirements.yaml / hyperparameters.yaml from the
 // same directory, so these names are part of the contract.
 const (
-	trainingConfigName  = "training_config.yaml"
+	trainingConfigName  = airio.TrainingConfigName
 	commandScriptName   = "command.sh"
 	hyperparametersName = "hyperparameters.yaml"
 	envVarsName         = "env_vars.json"
 	secretEnvVarsName   = "secret_env_vars.json"
 )
 
-// maxConfigYAMLBytes caps training_config.yaml. It is referenced by the Jobs
-// payload and rendered on the run page, so an oversized parameters/command block
-// is rejected here; full parameters still ship in hyperparameters.yaml.
-const maxConfigYAMLBytes = 1024 * 1024
+// optionalLaunchArtifacts are the launch artifacts buildArtifacts writes only when
+// the config calls for them. Keep in sync with buildArtifacts: convert-to-dabs
+// removes the ones a forced re-conversion no longer writes.
+var optionalLaunchArtifacts = []string{commandScriptName, hyperparametersName, envVarsName, secretEnvVarsName}
+
+const maxConfigYAMLBytes = airio.MaxConfigYAMLBytes
 
 // uploadItem is a single artifact to write into the launch directory.
 type uploadItem struct {

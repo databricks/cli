@@ -3,6 +3,7 @@
 package pipelines
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -19,11 +20,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "pipelines",
-		Short: `The Lakeflow Spark Declarative Pipelines API allows you to create, edit, delete, start, and view details about pipelines.`,
-		Long: `The Lakeflow Spark Declarative Pipelines API allows you to create, edit,
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "pipelines",
+	Short:   `The Lakeflow Spark Declarative Pipelines API allows you to create, edit, delete, start, and view details about pipelines.`,
+	GroupID: "lakeflow",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `The Lakeflow Spark Declarative Pipelines API allows you to create, edit,
   delete, start, and view details about pipelines.
 
   Spark Declarative Pipelines is a framework for building reliable,
@@ -37,14 +43,13 @@ func New() *cobra.Command {
   based on a target schema you define for each processing step. You can also
   enforce data quality with Spark Declarative Pipelines expectations.
   Expectations allow you to define expected data quality and specify how to
-  handle records that fail those expectations.`,
-		GroupID: "lakeflow",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  handle records that fail those expectations.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newApplyEnvironment())
@@ -55,6 +60,7 @@ func New() *cobra.Command {
 	cmd.AddCommand(newGetPermissionLevels())
 	cmd.AddCommand(newGetPermissions())
 	cmd.AddCommand(newGetUpdate())
+	cmd.AddCommand(newListGraphElements())
 	cmd.AddCommand(newListPipelineEvents())
 	cmd.AddCommand(newListPipelines())
 	cmd.AddCommand(newListUpdates())
@@ -68,8 +74,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start apply-environment command
@@ -643,6 +647,93 @@ func newGetUpdate() *cobra.Command {
 	return cmd
 }
 
+// start list-graph-elements command
+
+// Slice with functions to override default command behavior.
+// Functions can be added from the `init()` function in manually curated files in this directory.
+var listGraphElementsOverrides []func(
+	*cobra.Command,
+	*pipelines.ListGraphElementsRequest,
+)
+
+func newListGraphElements() *cobra.Command {
+	cmd := &cobra.Command{}
+
+	var listGraphElementsReq pipelines.ListGraphElementsRequest
+	// Registered for all paginated methods. Validated at call time in the
+	// method-call template. Paginated list methods never have Wait or LRO
+	// branches, so the method-call path is always reached.
+	var listGraphElementsLimit int
+
+	cmd.Flags().IntVar(&listGraphElementsReq.PageSize, "page-size", listGraphElementsReq.PageSize, `Maximum number of elements to return in one page.`)
+
+	// Limit flag for total result capping.
+	cmd.Flags().IntVar(&listGraphElementsLimit, "limit", 0, `Maximum number of results to return.`)
+
+	// Hidden pagination flags (internal API parameters).
+	cmd.Flags().StringVar(&listGraphElementsReq.PageToken, "page-token", listGraphElementsReq.PageToken, `Pagination token.`)
+	cmd.Flags().Lookup("page-token").Hidden = true
+
+	cmd.Use = "list-graph-elements PIPELINE_ID UPDATE_ID"
+	cmd.Short = `List pipeline graph elements.`
+	cmd.Long = `List pipeline graph elements.
+
+  Lists the elements of a completed pipeline update's graph (datasets, sinks and
+  flows) with the data dependencies between them.
+
+  Error messages for these cases start with a stable reason token: -
+  GRAPH_NOT_READY (NOT_FOUND): the update has not finished or its graph is still
+  being written. Retry later. - NO_GRAPH (NOT_FOUND): the update finished
+  without recording a graph. Retrying does not help. REQUEST_LIMIT_EXCEEDED
+  means the caller exceeded its rate limit.
+
+  Arguments:
+    PIPELINE_ID: ID of the pipeline.
+    UPDATE_ID: ID of the pipeline update. The update must have completed.`
+
+	// This command is being previewed; hide from help output.
+	cmd.Hidden = true
+
+	cmd.Annotations = make(map[string]string)
+	cmd.Annotations["launch_stage"] = "PRIVATE_PREVIEW"
+	cmd.Annotations["launch_stage_display"] = "Private Preview"
+
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(2)
+		return check(cmd, args)
+	}
+
+	cmd.PreRunE = root.MustWorkspaceClient
+	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
+		ctx := cmd.Context()
+		w := cmdctx.WorkspaceClient(ctx)
+
+		listGraphElementsReq.PipelineId = args[0]
+		listGraphElementsReq.UpdateId = args[1]
+
+		response := w.Pipelines.ListGraphElements(ctx, listGraphElementsReq)
+		if listGraphElementsLimit < 0 {
+			return fmt.Errorf("--limit must be a non-negative integer, got %d", listGraphElementsLimit)
+		}
+		if listGraphElementsLimit > 0 {
+			ctx = cmdio.WithLimit(ctx, listGraphElementsLimit)
+		}
+
+		return cmdio.RenderIterator(ctx, response)
+	}
+
+	// Disable completions since they are not applicable.
+	// Can be overridden by manual implementation in `override.go`.
+	cmd.ValidArgsFunction = cobra.NoFileCompletions
+
+	// Apply optional overrides to this command.
+	for _, fn := range listGraphElementsOverrides {
+		fn(cmd, &listGraphElementsReq)
+	}
+
+	return cmd
+}
+
 // start list-pipeline-events command
 
 // Slice with functions to override default command behavior.
@@ -1002,6 +1093,7 @@ func newStartUpdate() *cobra.Command {
 	// TODO: map via StringToStringVar: parameters
 	// TODO: array: refresh_selection
 	// TODO: array: refresh_selection_by_path
+	// TODO: array: repair_requests
 	// TODO: array: replace_where_overrides
 	// TODO: array: reset_checkpoint_selection
 	// TODO: complex arg: rewind_spec
@@ -1185,7 +1277,7 @@ func newUpdate() *cobra.Command {
 
 	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
-	cmd.Flags().BoolVar(&updateReq.AllowDuplicateNames, "allow-duplicate-names", updateReq.AllowDuplicateNames, `If false, deployment will fail if name has changed and conflicts the name of another pipeline.`)
+	cmd.Flags().BoolVar(&updateReq.AllowDuplicateNames, "allow-duplicate-names", updateReq.AllowDuplicateNames, `If false, deployment will fail if name has changed and conflicts with the name of another pipeline.`)
 	cmd.Flags().StringVar(&updateReq.BudgetPolicyId, "budget-policy-id", updateReq.BudgetPolicyId, `ID (UUID) of the serverless budget policy applied to this pipeline.`)
 	cmd.Flags().StringVar(&updateReq.Catalog, "catalog", updateReq.Catalog, `A catalog in Unity Catalog to publish data from this pipeline to.`)
 	cmd.Flags().StringVar(&updateReq.Channel, "channel", updateReq.Channel, `Release channel that selects the pipeline runtime version: CURRENT (the default) or PREVIEW, which runs on the upcoming runtime release.`)

@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 	"github.com/databricks/cli/libs/aitools/installer"
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/telemetry/protos"
@@ -179,8 +179,8 @@ func TestClassifyInstallErrorGenericCauses(t *testing.T) {
 		{"network permission denied", fmt.Errorf("fetch: %w", &url.Error{Op: "Get", URL: "https://example.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.EACCES)}}), protos.AitoolsErrorCategoryNetwork},
 		{"network timeout", fmt.Errorf("fetch: %w", &url.Error{Op: "Get", URL: "https://example.test", Err: os.ErrDeadlineExceeded}), protos.AitoolsErrorCategoryTimeout},
 		{"deadline", fmt.Errorf("fetch: %w", context.DeadlineExceeded), protos.AitoolsErrorCategoryTimeout},
-		{"cancelled", fmt.Errorf("fetch: %w", context.Canceled), protos.AitoolsErrorCategoryCommandInterrupted},
-		{"cancelled request", &url.Error{Op: "Get", URL: "https://example.test", Err: context.Canceled}, protos.AitoolsErrorCategoryCommandInterrupted},
+		{"canceled", fmt.Errorf("fetch: %w", context.Canceled), protos.AitoolsErrorCategoryCommandInterrupted},
+		{"canceled request", &url.Error{Op: "Get", URL: "https://example.test", Err: context.Canceled}, protos.AitoolsErrorCategoryCommandInterrupted},
 		{"manifest missing", fmt.Errorf("skills manifest at x@y: %w", clicompat.ErrNotFound), protos.AitoolsErrorCategoryManifestNotFound},
 		// The manifest, release payload and install state all decode JSON; only typed errors can tell them apart.
 		{"json syntax error stays uncategorized", fmt.Errorf("failed to parse manifest: %w", json.Unmarshal([]byte("<html>"), &struct{}{})), protos.AitoolsErrorCategoryUncategorized},
@@ -192,6 +192,8 @@ func TestClassifyInstallErrorGenericCauses(t *testing.T) {
 		{"filesystem", fmt.Errorf("write: %w", &fs.PathError{Op: "mkdir", Path: "/x", Err: errors.New("read-only file system")}), protos.AitoolsErrorCategoryFilesystem},
 		{"filesystem from os", fmt.Errorf("read state: %w", readMissingFile(t)), protos.AitoolsErrorCategoryFilesystem},
 		{"filesystem on rename", fmt.Errorf("replace skill: %w", &os.LinkError{Op: "rename", Old: "/a", New: "/b", Err: syscall.EBUSY}), protos.AitoolsErrorCategoryFilesystem},
+		{"skill move", &installer.MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", &os.LinkError{Op: "rename", Old: "/a", New: "/b", Err: fs.ErrPermission})}, protos.AitoolsErrorCategoryPermissionDenied},
+		{"skill move wrapped", fmt.Errorf("install x: %w", &installer.MoveIntoPlaceError{Err: fmt.Errorf("failed to move skill into place: %w", &os.LinkError{Op: "rename", Old: "/a", New: "/b", Err: syscall.EBUSY})}), protos.AitoolsErrorCategoryFilesystem},
 		{"filesystem syscall", fmt.Errorf("resolve cwd: %w", os.NewSyscallError("getwd", syscall.ENOENT)), protos.AitoolsErrorCategoryFilesystem},
 		{"user abort", huh.ErrUserAborted, protos.AitoolsErrorCategoryUserAborted},
 		{"tagged", withCategory(errors.New("bad flags"), protos.AitoolsErrorCategoryInvalidFlags), protos.AitoolsErrorCategoryInvalidFlags},
@@ -233,7 +235,7 @@ func readMissingFile(t *testing.T) error {
 	return err
 }
 
-func TestClassifyCancelledManifestFetchIsCommandInterrupted(t *testing.T) {
+func TestClassifyCanceledManifestFetchIsCommandInterrupted(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		// Cancel while the request is in flight, then wait for the client to give up.
@@ -324,4 +326,24 @@ func TestClassifyRealManifestFetchErrors(t *testing.T) {
 			assert.Equal(t, tc.want, classifyInstallError(err))
 		})
 	}
+}
+
+// TestClassifyUnsafeManifestPath covers a manifest that downloads and parses
+// but names a file outside the skills directory: an invalid manifest, not a
+// failed download.
+func TestClassifyUnsafeManifestPath(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"version":"1","skills":{"databricks-core":{"version":"0.1.0","files":["../../.bashrc"]}}}`))
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("DATABRICKS_SKILLS_BASE_URL", server.URL)
+
+	_, _, err := installer.FetchSkillsManifestWithFallback(t.Context(), &installer.GitHubManifestSource{}, "v1", false)
+	require.ErrorIs(t, err, installer.ErrUnsafeManifestPath)
+	assert.Equal(t, protos.AitoolsErrorCategoryManifestInvalid, classifyInstallError(err))
+}
+
+func TestClassifyUnportableSkill(t *testing.T) {
+	err := &installer.SkillError{Skill: "Databricks_Core", Reason: installer.ReasonUnportableSkill}
+	assert.Equal(t, protos.AitoolsErrorCategoryManifestInvalid, classifyInstallError(err))
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/bundle/config/variable"
+	"github.com/databricks/cli/libs/diag"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -250,5 +251,87 @@ func TestIsFullVariableOverrideDef(t *testing.T) {
 
 	for i, tc := range testCases {
 		assert.Equal(t, tc.expected, isFullVariableOverrideDef(tc.value), "test case %d", i)
+	}
+}
+
+func TestIsLegacyVariableOverrideDef(t *testing.T) {
+	m := func(kv ...string) dyn.Value {
+		out := map[string]dyn.Value{}
+		for _, k := range kv {
+			out[k] = dyn.V("x")
+		}
+		return dyn.V(out)
+	}
+
+	testCases := []struct {
+		name     string
+		value    dyn.Value
+		expected bool
+	}{
+		{"string", dyn.V("x"), false},
+		{"sequence", dyn.V([]dyn.Value{dyn.V("x")}), false},
+		{"nil", dyn.NilValue, false},
+		// Normalization reads an empty map as a definition with no fields.
+		{"empty map", m(), true},
+		{"default with unknown key", m("default", "workers"), true},
+		{"lookup with unknown key", m("lookup", "workers"), true},
+		{"default and sensitive", m("default", "sensitive"), true},
+		{"sensitive only", m("sensitive"), true},
+		{"description and sensitive", m("description", "sensitive"), true},
+		{"type only", m("type"), true},
+		{"value only", m("value"), true},
+		{"unknown key only", m("workers"), false},
+		{"sensitive with unknown key", m("sensitive", "workers"), false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, isLegacyVariableOverrideDef(tc.value))
+		})
+	}
+}
+
+func TestVariableDefinitionKeys(t *testing.T) {
+	assert.ElementsMatch(t, []string{"type", "default", "description", "sensitive", "value", "lookup"}, variableDefinitionKeys())
+}
+
+func TestLoadFromBytesKeepsDuplicateKeyWarningOnError(t *testing.T) {
+	const duplicate = "bundle:\n  name: a\n  name: b\n"
+	tests := []struct {
+		name  string
+		input string
+		error string
+	}{
+		{
+			name:  "scalar targets",
+			input: duplicate + "targets: foo\n",
+			error: "expected map, found string",
+		},
+		{
+			name:  "duplicate merge key",
+			input: duplicate + "x: &x {a: 1}\ny:\n  <<: *x\n  <<: *x\n",
+			error: "duplicate YAML merge key",
+		},
+		{
+			name:  "invalid key",
+			input: duplicate + "tags: {7: x}\n",
+			error: "invalid key tag: !!int",
+		},
+		{
+			name:  "rewrite of target variables",
+			input: duplicate + "targets:\n  dev:\n    variables: foo\n",
+			error: "failed to rewrite",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, diags := LoadFromBytes("databricks.yml", []byte(tc.input))
+			require.ErrorContains(t, diags.Error(), tc.error)
+			var ids []diag.ID
+			for _, d := range diags {
+				ids = append(ids, d.ID)
+			}
+			assert.Contains(t, ids, diag.YAMLDuplicateKey)
+		})
 	}
 }

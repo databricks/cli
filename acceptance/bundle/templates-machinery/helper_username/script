@@ -1,3 +1,0 @@
-$CLI bundle init .
-cat helpers.txt
-rm helpers.txt

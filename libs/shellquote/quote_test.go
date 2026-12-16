@@ -1,9 +1,13 @@
 package shellquote
 
 import (
+	"os/exec"
+	"runtime"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestBashArg(t *testing.T) {
@@ -129,6 +133,48 @@ func TestWindowsArgRejectsWhatNoQuotingKeepsLiteral(t *testing.T) {
 		t.Run(input, func(t *testing.T) {
 			_, ok := WindowsArg(input)
 			assert.False(t, ok)
+		})
+	}
+}
+
+func TestArg(t *testing.T) {
+	quoted, ok := Arg("linux", "/tmp/my dir")
+	assert.True(t, ok)
+	assert.Equal(t, "'/tmp/my dir'", quoted)
+
+	quoted, ok = Arg("windows", `C:\my dir`)
+	assert.True(t, ok)
+	assert.Equal(t, `"C:\my dir"`, quoted)
+
+	_, ok = Arg("linux", "/tmp/a\nb")
+	assert.False(t, ok)
+}
+
+// BashArg's result is one argument with the original value when a POSIX shell
+// runs it, control characters included. Pasting at a prompt is not covered:
+// the terminal and the line editor change control characters first.
+func TestBashArgRoundTripsThroughShell(t *testing.T) {
+	// Git Bash on Windows rebuilds argv from the Windows command line, which
+	// would test that conversion rather than BashArg.
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a native POSIX shell")
+	}
+	sh, err := exec.LookPath("sh")
+	require.NoError(t, err)
+	for _, value := range []string{
+		"",
+		"plain",
+		"it's",
+		"a\nb",
+		"a\r\nb",
+		"tab\there",
+		"\x1b[2Kescape",
+		"$HOME `id` $(id) * ? ~ ! #",
+	} {
+		t.Run(strconv.Quote(value), func(t *testing.T) {
+			out, err := exec.Command(sh, "-c", "printf %s "+BashArg(value)).Output()
+			require.NoError(t, err)
+			assert.Equal(t, value, string(out))
 		})
 	}
 }

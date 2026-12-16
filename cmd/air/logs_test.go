@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -400,12 +402,13 @@ func TestLogsCommandPrintsGuidanceWhenStreamingIsInterrupted(t *testing.T) {
 	cmd := withOutput(newLogsCommand(), flags.OutputText)
 	cmd.SetContext(ctx)
 	cmd.SetOut(&buf)
+	require.NoError(t, cmd.Flags().Set("follow", "true"))
 
 	err := cmd.RunE(cmd, []string{"5"})
 	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
 	assert.Contains(t, buf.String(), "View job run at: "+srv.URL+"/jobs/runs/5?o=42\n\nStreaming logs interrupted.")
 	assert.Contains(t, buf.String(), "To check status:\ndatabricks air get 5 -p 'team profile'")
-	assert.Contains(t, buf.String(), "To resume streaming logs:\ndatabricks air logs 5 -p 'team profile'")
+	assert.Contains(t, buf.String(), "To resume streaming logs:\ndatabricks air logs 5 --follow -p 'team profile'")
 }
 
 // activeRunPastRetryServer serves a still-RUNNING run with two attempts and a
@@ -434,6 +437,43 @@ func activeRunPastRetryServer(t *testing.T, getRunHits *int) *httptest.Server {
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+func TestLogsPrintsActiveRunOnceByDefault(t *testing.T) {
+	var runGets, logReads int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			runGets++
+			_, _ = w.Write([]byte(`{"run_id":1,"start_time":10000,"state":{"life_cycle_state":"RUNNING"},"tasks":[{"run_id":2,"attempt_number":0}]}`))
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			logReads++
+			_, _ = w.Write([]byte(`{"log_records":[{"record_id":"a","time_unix_nano":20000000000,"body":"epoch 1"}]}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	// Without --follow an active run prints what is there and exits 0, with no
+	// run link (that only frames a stream).
+	assert.Equal(t, "epoch 1\n", runLogsCommand(t, srv.URL, "1", "--tail", "50"))
+	assert.Equal(t, 1, runGets, "no status polling after the initial resolve")
+	assert.Equal(t, 1, logReads)
+}
+
+func TestLogsRejectsFollowWithDownload(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &buf, &buf, "", ""))
+	cmd := withOutput(newLogsCommand(), flags.OutputText)
+	cmd.SetContext(ctx)
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	require.NoError(t, cmd.ParseFlags([]string{"--follow", "--download-to", t.TempDir()}))
+
+	err := cmd.RunE(cmd, []string{"1"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error()+buf.String(), "cannot be combined with --follow")
 }
 
 func TestLogsPastRetryOfActiveRunIsStatic(t *testing.T) {
@@ -469,6 +509,7 @@ func TestLogsCommandRepeatsRunLinkAfterStreaming(t *testing.T) {
 				cmd := withOutput(newLogsCommand(), output)
 				cmd.SetContext(ctx)
 				cmd.SetOut(&buf)
+				require.NoError(t, cmd.Flags().Set("follow", "true"))
 
 				err := cmd.RunE(cmd, []string{"777"})
 				if result == "FAILED" {
@@ -480,11 +521,112 @@ func TestLogsCommandRepeatsRunLinkAfterStreaming(t *testing.T) {
 					assert.Contains(t, buf.String(), `"line":"step 2"`)
 					assert.NotContains(t, buf.String(), "View job run at:")
 				} else {
-					// stderr shares buf and is not a TTY, so the waiting status prints as a line.
-					assert.Equal(t, "Waiting for run to start (node 0)...\nstep 1\nstep 2\n\nView job run at: "+srv.URL+"/jobs/runs/777\n", buf.String())
+					// The first fetch already returns logs, so no waiting status prints.
+					assert.Equal(t, "step 1\nstep 2\n\nView job run at: "+srv.URL+"/jobs/runs/777\n", buf.String())
 				}
 			})
 		}
+	}
+}
+
+func TestLogsNodeScope(t *testing.T) {
+	tests := []struct {
+		name             string
+		acceleratorCount int
+		args             []string
+		terminal         bool
+		pastRetry        bool
+		want             string
+	}{
+		{
+			name:             "multinode",
+			acceleratorCount: 16,
+			args:             []string{"--follow"},
+			want:             "Streaming logs from node 0 of 2...\n",
+		},
+		{
+			name:             "explicit node",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--node", "1"},
+			want:             "Streaming logs from node 1 of 2...\n",
+		},
+		{
+			name:             "single node",
+			acceleratorCount: 8,
+			args:             []string{"--follow"},
+		},
+		{
+			name: "unresolved node count",
+			args: []string{"--follow"},
+		},
+		{
+			name:             "json",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--output", "json"},
+		},
+		{
+			name:             "completed",
+			acceleratorCount: 16,
+			args:             []string{"--follow"},
+			terminal:         true,
+			want:             "Showing logs from node 0 of 2...\n",
+		},
+		{
+			name:             "past retry",
+			acceleratorCount: 16,
+			args:             []string{"--follow", "--retry", "0"},
+			pastRetry:        true,
+			want:             "Showing logs from node 0 of 2...\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			oldPollInterval := bricklensPollInterval
+			bricklensPollInterval = time.Millisecond
+			t.Cleanup(func() { bricklensPollInterval = oldPollInterval })
+			var runGets atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				switch {
+				case request.URL.Path == "/api/2.2/jobs/runs/get":
+					state := `"state":{"life_cycle_state":"RUNNING"}`
+					if runGets.Add(1) > 1 || tt.terminal {
+						state = `"end_time":1700000012000,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"}`
+					}
+					laterAttempt := ""
+					if tt.pastRetry {
+						laterAttempt = `,{"run_id":3,"attempt_number":1}`
+					}
+					_, _ = fmt.Fprintf(writer, `{"run_id":1,"start_time":1700000000000,%s,"tasks":[{"run_id":2,"attempt_number":0,"ai_runtime_task":{"deployments":[{"compute":{"accelerator_type":"GPU_8xH100","accelerator_count":%d}}]}}%s]}`, state, tt.acceleratorCount, laterAttempt)
+				case strings.HasSuffix(request.URL.Path, "/logs"):
+					_, _ = writer.Write([]byte(`{"log_records":[{"time_unix_nano":1700000001000000000,"body":"training log"}]}`))
+				default:
+					_, _ = writer.Write([]byte(`{}`))
+				}
+			}))
+			t.Cleanup(srv.Close)
+
+			var stdout, stderr bytes.Buffer
+			output := flags.OutputText
+			if slices.Contains(tt.args, "json") {
+				output = flags.OutputJSON
+			}
+			ctx := cmdio.InContext(t.Context(), cmdio.NewTestIOWith(nil, &stdout, &stderr, cmdio.TestOptions{}))
+			ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+			cmd := withOutput(newLogsCommand(), output)
+			cmd.SetContext(ctx)
+			cmd.SetOut(&stdout)
+			require.NoError(t, cmd.ParseFlags(tt.args))
+			require.NoError(t, cmd.RunE(cmd, []string{"1"}))
+
+			assert.Empty(t, stderr.String())
+			if tt.want == "" {
+				assert.NotContains(t, stdout.String(), " logs from node ")
+			} else {
+				assert.True(t, strings.HasPrefix(stdout.String(), tt.want), stdout.String())
+			}
+			assert.Contains(t, stdout.String(), "training log")
+		})
 	}
 }
 
@@ -500,4 +642,128 @@ func TestRunLogsPreservesSubmittedRunURL(t *testing.T) {
 	err := runLogs(ctx, cmd, logRequest{runID: 777, runURL: runURL, attempt: -1, tailLines: -1})
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(buf.String(), "\n\nView job run at: "+runURL+"\n"), buf.String())
+}
+
+// lateIndexedRunServer serves a run that ended endedAgo ago. Its first tail read
+// misses a record that Bricklens indexes late; later reads include it.
+func lateIndexedRunServer(t *testing.T, endedAgo time.Duration, logReads *int) *httptest.Server {
+	t.Helper()
+	end := time.Now().Add(-endedAgo).UnixMilli()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			*logReads++
+			if *logReads == 1 {
+				_, _ = w.Write([]byte(`{"log_records":[{"record_id":"b","time_unix_nano":20000000000,"body":"epoch 2"},{"record_id":"a","time_unix_nano":10000000000,"body":"epoch 1"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"log_records":[{"record_id":"b","time_unix_nano":20000000000,"body":"epoch 2"},{"record_id":"late","time_unix_nano":15000000000,"body":"epoch 1.5"},{"record_id":"a","time_unix_nano":10000000000,"body":"epoch 1"}]}`))
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			fmt.Fprintf(w, `{"run_id":1,"start_time":10000,"end_time":%d,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[{"run_id":2,"attempt_number":0}]}`, end)
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// snapshotRunServer serves a terminal run whose successive log reads return
+// snapshots in order, repeating the last one.
+func snapshotRunServer(t *testing.T, runJSON string, snapshots []string, logReads *int) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/logs"):
+			_, _ = w.Write([]byte(snapshots[min(*logReads, len(snapshots)-1)]))
+			*logReads++
+		case r.URL.Path == "/api/2.2/jobs/runs/get":
+			_, _ = w.Write([]byte(runJSON))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func runLogsCommand(t *testing.T, srvURL string, args ...string) string {
+	t.Helper()
+	var buf bytes.Buffer
+	ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &buf, &buf, "", ""))
+	ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srvURL))
+	cmd := withOutput(newLogsCommand(), flags.OutputText)
+	cmd.SetContext(ctx)
+	cmd.SetOut(&buf)
+	require.NoError(t, cmd.ParseFlags(args[1:]))
+	require.NoError(t, cmd.RunE(cmd, args[:1]))
+	return buf.String()
+}
+
+func TestLogsJustEndedFullTailSettlesOnRecordIdentity(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	rec := func(id string, sec int) string {
+		return fmt.Sprintf(`{"record_id":%q,"time_unix_nano":%d,"body":%q}`, id, sec*1_000_000_000, id)
+	}
+	page := func(recs ...string) string { return `{"log_records":[` + strings.Join(recs, ",") + `]}` }
+	// A full --tail 2 window shifts as late records arrive without changing length.
+	snapshots := []string{
+		page(rec("B", 20), rec("A", 10)),
+		page(rec("C", 30), rec("B", 20)),
+		page(rec("D", 40), rec("C", 30)),
+	}
+	runJSON := fmt.Sprintf(`{"run_id":1,"start_time":10000,"end_time":%d,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[{"run_id":2,"attempt_number":0}]}`, time.Now().Add(-5*time.Second).UnixMilli())
+	var logReads int
+	srv := snapshotRunServer(t, runJSON, snapshots, &logReads)
+
+	assert.Equal(t, "C\nD\n", runLogsCommand(t, srv.URL, "1", "--tail", "2"))
+}
+
+func TestLogsPastRetrySkipsSettleWhenOnlyRunJustEnded(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	now := time.Now()
+	// Attempt 0 ended an hour ago; attempt 1 (and so the run) just ended.
+	runJSON := fmt.Sprintf(`{"run_id":1,"start_time":10000,"end_time":%d,"state":{"life_cycle_state":"TERMINATED","result_state":"SUCCESS"},"tasks":[{"run_id":2,"attempt_number":0,"end_time":%d},{"run_id":3,"attempt_number":1,"end_time":%d}]}`,
+		now.Add(-5*time.Second).UnixMilli(), now.Add(-time.Hour).UnixMilli(), now.Add(-5*time.Second).UnixMilli())
+	var logReads int
+	srv := snapshotRunServer(t, runJSON, []string{`{"log_records":[{"record_id":"a","time_unix_nano":20000000000,"body":"retry 0 log"}]}`}, &logReads)
+
+	assert.Equal(t, "retry 0 log\n", runLogsCommand(t, srv.URL, "1", "--retry", "0"))
+	assert.Equal(t, 1, logReads, "a past attempt that ended long ago is read once")
+}
+
+func TestLogsJustEndedRunWaitsForLateRecords(t *testing.T) {
+	original := bricklensPollInterval
+	bricklensPollInterval = time.Millisecond
+	t.Cleanup(func() { bricklensPollInterval = original })
+
+	for _, tc := range []struct {
+		name     string
+		endedAgo time.Duration
+		want     string
+	}{
+		{"just ended", 5 * time.Second, "epoch 1\nepoch 1.5\nepoch 2\n"},
+		// An old run's index has settled, so it gets a single read.
+		{"ended long ago", time.Hour, "epoch 1\nepoch 2\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logReads int
+			srv := lateIndexedRunServer(t, tc.endedAgo, &logReads)
+			var buf bytes.Buffer
+			ctx := cmdio.InContext(t.Context(), cmdio.NewIO(t.Context(), flags.OutputText, nil, &buf, &buf, "", ""))
+			ctx = cmdctx.SetWorkspaceClient(ctx, newTestWorkspaceClient(t, srv.URL))
+			cmd := withOutput(newLogsCommand(), flags.OutputText)
+			cmd.SetContext(ctx)
+			cmd.SetOut(&buf)
+
+			require.NoError(t, cmd.RunE(cmd, []string{"1"}))
+			assert.Equal(t, tc.want, buf.String())
+		})
+	}
 }

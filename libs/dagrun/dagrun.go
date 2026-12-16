@@ -83,7 +83,7 @@ func (g *Graph) DetectCycle() error {
 
 	const (
 		white = 0
-		grey  = 1
+		gray  = 1
 		black = 2
 	)
 	color := make(map[string]int, len(g.Adj))
@@ -99,7 +99,7 @@ func (g *Graph) DetectCycle() error {
 		if color[root] != white {
 			continue
 		}
-		color[root] = grey
+		color[root] = gray
 		st.push(frame{node: root})
 
 		for st.len() > 0 {
@@ -111,9 +111,9 @@ func (g *Graph) DetectCycle() error {
 				st.peek().next++
 				switch color[edge.To] {
 				case white:
-					color[edge.To] = grey
+					color[edge.To] = gray
 					st.push(frame{node: edge.To, inLbl: edge.Label})
-				case grey:
+				case gray:
 					closeLbl := edge.Label
 					var nodes []string
 					var edges []string

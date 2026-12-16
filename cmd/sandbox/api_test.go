@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -30,17 +31,21 @@ func TestTranslateErrorRewrites503(t *testing.T) {
 	assert.Equal(t, "the Databricks Sandbox feature is not available in your region. See "+sandboxDocsURL, err.Error())
 }
 
-func TestAllow503RetryConsumesBudget(t *testing.T) {
-	ctx := arm503Budget(t.Context())
-	// max503Attempts-1 retries are allowed, then the budget is exhausted.
-	for range max503Attempts - 1 {
-		assert.True(t, allow503Retry(ctx))
-	}
-	assert.False(t, allow503Retry(ctx))
-}
-
-func TestAllow503RetryUnarmedContext(t *testing.T) {
-	assert.False(t, allow503Retry(t.Context()))
+func TestSDKRetriesTransient503(t *testing.T) {
+	calls := 0
+	api := newLifecycleFaultAPI(t, "", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"error_code":"TEMPORARILY_UNAVAILABLE","message":"retry"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"name":"sandboxes/test-id","status":{"state":"SANDBOX_STATE_RUNNING"}}`)
+	})
+	got, err := api.get(t.Context(), "test-id")
+	require.NoError(t, err)
+	assert.Equal(t, "Running", sandboxStatus(got))
+	assert.Equal(t, 3, calls)
 }
 
 func TestTranslateErrorPassesThroughOthers(t *testing.T) {

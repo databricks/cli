@@ -1,0 +1,3 @@
+
+>>> musterr [CLI] bundle init . --output-dir out
+Error: failed to compute file content for bar.tmpl. variable "does_not_exist" not defined

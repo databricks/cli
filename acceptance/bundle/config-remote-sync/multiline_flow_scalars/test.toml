@@ -1,0 +1,5 @@
+Badness = '''Syncing another field rewrites the layout of untouched multi-line scalars: the double-quoted description is saved as "double-quoted first\ndouble-quoted last" and the plain parameter default as a |- block. The values are kept, but config-remote-sync should leave the lines of fields it does not change as written.'''
+
+Ignore = [".databricks", "databricks.yml", "databricks.yml.backup"]
+
+Env.DATABRICKS_BUNDLE_ENABLE_EXPERIMENTAL_YAML_SYNC = "true"

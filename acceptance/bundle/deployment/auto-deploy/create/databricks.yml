@@ -1,0 +1,40 @@
+bundle:
+  name: auto-deploy
+
+variables:
+  release_branch:
+    default: release
+  # Resolving git.branch to "" unsets it.
+  no_branch:
+    default: ""
+  # create resolves no lookups, and an overrides file entry does not set one.
+  policy_id:
+    lookup:
+      cluster_policy: shared
+
+resources:
+  jobs:
+    job:
+      name: job
+
+targets:
+  dev:
+    default: true
+  # Without workspace.root_path, the production mode checks fail for a user, not a service principal.
+  prod:
+    mode: production
+    git:
+      branch: main
+  staging:
+    git:
+      branch: ${var.release_branch}
+  unpinned:
+    git:
+      branch: ${var.no_branch}
+  # Only the deploy resolves a workspace value, as the identity it runs as.
+  per_user:
+    git:
+      branch: release-${workspace.current_user.short_name}
+  credentials:
+    git:
+      origin_url: http://user:secret@github.com/acme/repo

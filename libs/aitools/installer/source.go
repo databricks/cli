@@ -10,6 +10,7 @@ import (
 
 	"github.com/databricks/cli/libs/clicompat"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/skills"
 )
 
 // ManifestSource abstracts how the skills manifest is fetched.
@@ -42,7 +43,7 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: fmt.Errorf("skills manifest at %s@%s: %w", skillsRepoName, ref, clicompat.ErrNotFound)}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, newHTTPFetchError(FetchStageManifest, resp, fmt.Errorf("failed to fetch manifest: HTTP %d", resp.StatusCode))
+		return nil, skills.NewHTTPFetchError(FetchStageManifest, resp, fmt.Errorf("failed to fetch manifest: HTTP %d", resp.StatusCode))
 	}
 
 	// Read the whole body before parsing it: a connection dropped mid-body is a
@@ -51,11 +52,11 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 	// The cap is far above the manifest's size, so a large non-manifest body (a
 	// captive portal, a wrong mirror) is not read whole. One byte past the cap
 	// tells an oversized body apart from one that fits exactly.
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxFetchBodySize+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, skills.MaxFetchBodySize+1))
 	if err != nil {
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: fmt.Errorf("failed to read manifest: %w", err)}
 	}
-	if len(data) > maxFetchBodySize {
+	if len(data) > skills.MaxFetchBodySize {
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: ErrManifestTooLarge}
 	}
 	var manifest Manifest
@@ -63,20 +64,6 @@ func (s *GitHubManifestSource) FetchManifest(ctx context.Context, ref string) (*
 		return nil, &FetchError{Stage: FetchStageManifest, StatusCode: resp.StatusCode, Err: fmt.Errorf("failed to parse manifest: %w", err)}
 	}
 
-	normalizeManifest(&manifest)
+	skills.NormalizeManifest(&manifest)
 	return &manifest, nil
-}
-
-// normalizeManifest stamps SourceName and defaults RepoDir for older manifests.
-func normalizeManifest(m *Manifest) {
-	if m.Skills == nil {
-		m.Skills = map[string]SkillMeta{}
-	}
-	for name, meta := range m.Skills {
-		if meta.RepoDir == "" {
-			meta.RepoDir = stableSkillsRepoPath
-		}
-		meta.SourceName = name
-		m.Skills[name] = meta
-	}
 }

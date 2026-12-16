@@ -29,7 +29,7 @@ def main():
         "create_deployment": "POST /api/2.0/bundle/deployments",
         "create_version": "POST /api/2.0/bundle/deployments/{id}/versions",
         "delete_deployment": "DELETE /api/2.0/bundle/deployments/{id}",
-        # Keep failing lookups even if the CLI registers a replacement deployment.
+        # Any id: the lookup after the rejected re-create fails too, so nothing is adopted.
         "get_deployment": "GET /api/2.0/bundle/deployments/*",
         "get_operation": "GET /api/2.0/bundle/deployments/{id}/versions/*/operations/*",
         "get_resource": "GET /api/2.0/bundle/deployments/{id}/resources/*",
@@ -85,6 +85,10 @@ def main():
     def state(cwd):
         return json.loads((cwd / ".databricks/bundle/default/resources.json").read_text())
 
+    # A newer local checkpoint can hide a skipped upload, so read the remote file directly.
+    def remote_state(cwd, root):
+        return json.loads(run(cwd, "workspace", "export", root + "/state/resources.json", "--format", "RAW").stdout)
+
     # Check the history marker and file-backed state, then collect and label resource IDs.
     def ids(cwd, history=True):
         data = state(cwd)
@@ -125,6 +129,7 @@ def main():
                 run(cwd, "workspace", "get-status", root + "/state/resources.deployment.json", "-o", "json").stdout
             )
             deployment = str(node["object_id"])
+            add_repl(deployment, "DEPLOYMENT_ID")
         pattern = PATTERNS[API].format(id=deployment)
         fault(pattern, True)
         print(f"\n=== {cwd.name}: {API} fault enabled", flush=True)
@@ -209,6 +214,7 @@ def main():
             assert resource not in state(cwd)["state"]
             generate(cwd, kind, key, current[resource], bind=True)
             assert ids(cwd)[resource] == current[resource]
+            assert remote_state(cwd, root)["state"][resource]["__id__"] == current[resource]
             if kind == "pipeline":
                 assert (cwd / "src/pipeline.sql").read_text() == (cwd / "pipeline.sql").read_text()
         run(cwd, "bundle", "validate")

@@ -3,6 +3,7 @@
 package metastores
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -18,11 +19,16 @@ import (
 // Functions can be added from the `init()` function in manually curated files in this directory.
 var cmdOverrides []func(*cobra.Command)
 
-func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "metastores",
-		Short: `A metastore is the top-level container of objects in Unity Catalog.`,
-		Long: `A metastore is the top-level container of objects in Unity Catalog. It stores
+// Spec declares the command for this service.
+var Spec = root.CommandSpec{
+	Use:     "metastores",
+	Short:   `A metastore is the top-level container of objects in Unity Catalog.`,
+	GroupID: "catalog",
+	Build:   buildCommand,
+}
+
+func buildCommand(ctx context.Context, cmd *cobra.Command) {
+	cmd.Long = `A metastore is the top-level container of objects in Unity Catalog. It stores
   data assets (tables and views) and the permissions that govern access to them.
   Databricks account admins can create metastores and assign them to Databricks
   workspaces to control which workloads use each metastore. For a workspace to
@@ -34,14 +40,13 @@ func New() *cobra.Command {
   NOTE: This metastore is distinct from the metastore included in Databricks
   workspaces created before Unity Catalog was released. If your workspace
   includes a legacy Hive metastore, the data in that metastore is available in a
-  catalog named hive_metastore.`,
-		GroupID: "catalog",
-		RunE:    root.ReportUnknownSubcommand,
-	}
+  catalog named hive_metastore.`
+	cmd.RunE = root.ReportUnknownSubcommand
 
-	cmd.Annotations = make(map[string]string)
-	cmd.Annotations["launch_stage"] = "GA"
-	cmd.Annotations["launch_stage_display"] = "GA"
+	cmd.Annotations = map[string]string{
+		"launch_stage":         "GA",
+		"launch_stage_display": "GA",
+	}
 
 	// Add methods
 	cmd.AddCommand(newAssign())
@@ -60,8 +65,6 @@ func New() *cobra.Command {
 	for _, fn := range cmdOverrides {
 		fn(cmd)
 	}
-
-	return cmd
 }
 
 // start assign command
@@ -90,7 +93,7 @@ func newAssign() *cobra.Command {
   and __default_catalog_name__. The caller must be an account admin.
 
   Arguments:
-    WORKSPACE_ID: A workspace ID.
+    WORKSPACE_ID: The ID of the workspace to assign the metastore to.
     METASTORE_ID: The unique ID of the metastore.
     DEFAULT_CATALOG_NAME: The name of the default catalog in the metastore. This field is
       deprecated. Please use "Default Namespace API" to configure the default
@@ -266,7 +269,8 @@ func newCurrent() *cobra.Command {
 	cmd.Short = `Get metastore assignment for workspace.`
 	cmd.Long = `Get metastore assignment for workspace.
 
-  Gets the metastore assignment for the workspace being accessed.`
+  Gets the metastore assignment for the workspace being accessed. The response
+  contains the workspace ID and the ID of the assigned metastore.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -560,11 +564,13 @@ func newUnassign() *cobra.Command {
 	cmd.Short = `Delete an assignment.`
 	cmd.Long = `Delete an assignment.
 
-  Deletes a metastore assignment. The caller must be an account administrator.
+  Deletes a metastore assignment, which unassigns the workspace from its
+  metastore. The metastore itself is not deleted. The caller must be an account
+  administrator.
 
   Arguments:
-    WORKSPACE_ID: A workspace ID.
-    METASTORE_ID: Query for the ID of the metastore to delete.`
+    WORKSPACE_ID: The ID of the workspace to unassign from its metastore.
+    METASTORE_ID: The ID of the metastore to unassign from the workspace.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"
@@ -711,9 +717,11 @@ func newUpdate() *cobra.Command {
 
 	cmd.Flags().Var(&updateJson, "json", `either inline JSON string or @path/to/file.json with request body`)
 
+	cmd.Flags().Var(&updateReq.CleanRoomSecureConnectEnablement, "clean-room-secure-connect-enablement", `Whether clean room recipients on the metastore use SecureConnect. Supported values: [DISABLED, ENABLED]`)
 	cmd.Flags().StringVar(&updateReq.DeltaSharingOrganizationName, "delta-sharing-organization-name", updateReq.DeltaSharingOrganizationName, `The organization name of a Delta Sharing entity, to be used in Databricks-to-Databricks Delta Sharing as the official name.`)
 	cmd.Flags().Int64Var(&updateReq.DeltaSharingRecipientTokenLifetimeInSeconds, "delta-sharing-recipient-token-lifetime-in-seconds", updateReq.DeltaSharingRecipientTokenLifetimeInSeconds, `The lifetime of delta sharing recipient token in seconds.`)
 	cmd.Flags().Var(&updateReq.DeltaSharingScope, "delta-sharing-scope", `The scope of Delta Sharing enabled for the metastore. Supported values: [INTERNAL, INTERNAL_AND_EXTERNAL]`)
+	cmd.Flags().Var(&updateReq.DeltaSharingSecureConnectEnablement, "delta-sharing-secure-connect-enablement", `The default SecureConnect setting applied to new Delta Sharing recipients, except clean room recipients, created on the metastore. Supported values: [NEW_RECIPIENTS_ENABLED, PER_RECIPIENT_ENABLEMENT]`)
 	cmd.Flags().BoolVar(&updateReq.ExternalAccessEnabled, "external-access-enabled", updateReq.ExternalAccessEnabled, `Whether to allow non-DBR clients to directly access entities under the metastore.`)
 	cmd.Flags().StringVar(&updateReq.NewName, "new-name", updateReq.NewName, `New name for the metastore.`)
 	cmd.Flags().StringVar(&updateReq.Owner, "owner", updateReq.Owner, `The owner of the metastore.`)
@@ -805,11 +813,12 @@ func newUpdateAssignment() *cobra.Command {
 
   Updates a metastore assignment. This operation can be used to update
   __metastore_id__ or __default_catalog_name__ for a specified Workspace, if the
-  Workspace is already assigned a metastore. The caller must be an account admin
-  to update __metastore_id__; otherwise, the caller can be a Workspace admin.
+  Workspace is already assigned a metastore. Fields that you omit keep their
+  current values. The caller must be an account admin to update
+  __metastore_id__; otherwise, the caller can be a Workspace admin.
 
   Arguments:
-    WORKSPACE_ID: A workspace ID.`
+    WORKSPACE_ID: The ID of the workspace whose metastore assignment is being updated.`
 
 	cmd.Annotations = make(map[string]string)
 	cmd.Annotations["launch_stage"] = "GA"

@@ -176,19 +176,27 @@ func loadOrNewSnapshot(ctx context.Context, opts *SyncOptions) (*Snapshot, error
 	return snapshot, nil
 }
 
-func (s *Snapshot) diff(ctx context.Context, all []fileset.File) (diff, error) {
-	targetState, err := NewSnapshotState(all)
-	if err != nil {
-		return diff{}, fmt.Errorf("error while computing new sync state: %w", err)
-	}
-
+func (s *Snapshot) diff(ctx context.Context, all []fileset.File, protected []string) (diff, error) {
 	currentState := s.SnapshotState
 	if err := currentState.validate(); err != nil {
 		return diff{}, fmt.Errorf("error parsing existing sync state. Please delete your existing sync snapshot file (%s) and retry: %w", s.snapshotPath, err)
 	}
 
+	targetState, reset, err := newSnapshotStateFrom(all, currentState)
+	if err != nil {
+		return diff{}, fmt.Errorf("error while computing new sync state: %w", err)
+	}
+
+	// Forgetting protected files in the current state keeps the diff from
+	// deleting their remote copies. The file list already leaves them out, but
+	// a notebook whose type cannot be read keeps its previous remote name, so
+	// the target state is filtered too, which keeps it from being uploaded.
+	currentState.forget(protected)
+	targetState.forget(protected)
+
 	// Compute diff to apply to get from current state to new target state.
 	diff := computeDiff(targetState, currentState)
+	diff.resetMtimes = reset
 
 	// Update state to new value. This is not persisted to the file system before
 	// the diff is applied successfully.

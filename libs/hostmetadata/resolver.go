@@ -9,11 +9,18 @@ package hostmetadata
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
+	"net/http"
 	"time"
 
 	"github.com/databricks/cli/libs/cache"
+	"github.com/databricks/cli/libs/httptransport"
 	"github.com/databricks/cli/libs/log"
+	"github.com/databricks/cli/libs/retry"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
+	"github.com/databricks/databricks-sdk-go/httpclient"
 )
 
 const (
@@ -69,7 +76,7 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 				log.Debugf(ctx, "[hostmetadata] negative cache hit for %s", host)
 				return nil, errNegativeHit
 			}
-			return fetch(ctx, host)
+			return fetchWithRetry(ctx, fetch, host)
 		})
 		if err == nil {
 			return meta, nil
@@ -82,12 +89,119 @@ func NewResolver(fetch config.HostMetadataResolver) config.HostMetadataResolver 
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, nil
 		}
-		// The raw error is env-dependent (DNS vs TLS vs HTTP) and would make
-		// acceptance goldens brittle, so keep it at Debug; the Warn text is
-		// stable (host only) for user visibility.
-		log.Warnf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
+		// The Warn text is stable (host only) for user visibility. The raw
+		// error is env-dependent (DNS vs TLS vs HTTP) and would make
+		// acceptance goldens brittle, so it stays at Debug.
+		// A host that doesn't answer in time, answers with a transient
+		// status (408, 429, 5xx other than 501) or drops the connection before
+		// the response is complete is still cached, so the next commands don't wait
+		// on it again, but such a failure says nothing about the host's config
+		// and the SDK falls back to the user config, so it is logged at Debug
+		// too. isClosedConnection covers a dropped connection or HTTP/2 stream;
+		// retry.IsTransientRead adds the SDK inactivity timeout and a connection
+		// closed by the HTTP/2 health check.
+		if retry.IsTransientRead(ctx, err) || isTransientHTTPError(err) || isClosedConnection(err) {
+			log.Debugf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
+		} else {
+			log.Warnf(ctx, "[hostmetadata] failed to fetch host metadata for %s, will skip for %s", host, negativeCacheTTL)
+		}
 		log.Debugf(ctx, "[hostmetadata] fetch error for %s: %v", host, err)
 		cache.Put(ctx, negative, fp, &negativeSentinel{Error: true})
 		return nil, nil
+	}
+}
+
+// retryFetchWithin bounds how long a failed fetch may have taken and still be
+// retried. The SDK client sleeps at least a second before each of its own
+// retries, so a slower failure may have been retried already, up to its
+// RetryTimeout (15 minutes for bundles), or may be a slow proxy 504 or a
+// timeout. Retrying it here could make the user wait as long again.
+var retryFetchWithin = time.Second
+
+// retryFetchTimeout bounds the retry. It is a full SDK call with its own
+// RetryTimeout, so a fast 500 followed by 429s that the SDK retries could
+// otherwise keep the command waiting for that whole budget.
+var retryFetchTimeout = 5 * time.Second
+
+// fetchWithRetry calls fetch and, if it fails fast with a transient error,
+// calls it once more. Without host metadata the CLI loses the workspace_id and
+// the other settings it gets from the host, so a single bad response should
+// not cost the metadata for negativeCacheTTL.
+//
+// It doesn't retry through libs/retry: the fetch runs at the start of every
+// command, so that package's 15s pause and its retry warning would cost more
+// than losing the metadata.
+func fetchWithRetry(ctx context.Context, fetch config.HostMetadataResolver, host string) (*config.HostMetadata, error) {
+	start := time.Now()
+	meta, err := fetch(ctx, host)
+	if err == nil || time.Since(start) >= retryFetchWithin || !shouldRetryFetch(err) {
+		return meta, err
+	}
+	log.Debugf(ctx, "[hostmetadata] retrying fetch for %s after: %v", host, err)
+	retryCtx, cancel := context.WithTimeout(ctx, retryFetchTimeout)
+	defer cancel()
+	meta, retryErr := fetch(retryCtx, host)
+	if retryErr != nil && retryCtx.Err() != nil && ctx.Err() == nil {
+		// Return the first failure so that it is logged and cached as one;
+		// the retry's own deadline says nothing about the caller's context.
+		log.Debugf(ctx, "[hostmetadata] retry for %s did not finish within %s: %v", host, retryFetchTimeout, retryErr)
+		return nil, err
+	}
+	return meta, retryErr
+}
+
+func shouldRetryFetch(err error) bool {
+	if isClosedConnection(err) {
+		return true
+	}
+	// A 429 asks the client to back off, so an immediate retry would not help.
+	if errors.Is(err, apierr.ErrTooManyRequests) {
+		return false
+	}
+	return isTransientHTTPError(err)
+}
+
+// isClosedConnection reports whether the connection closed or was reset, or
+// its HTTP/2 stream was reset, before the whole response arrived. The SDK
+// client retries a reset only before the response starts, and returns a failed
+// body read as is.
+func isClosedConnection(err error) bool {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || httptransport.IsStreamError(err) {
+		return true
+	}
+	opErr, ok := errors.AsType[*net.OpError](err)
+	return ok && opErr.Op == "read"
+}
+
+// transientAPIErrors are the sentinels the SDK's refresh client unwraps a
+// transient HTTP status to (see tokenError in the SDK's config package).
+var transientAPIErrors = []error{
+	apierr.ErrTooManyRequests,
+	apierr.ErrInternalError,
+	apierr.ErrTemporarilyUnavailable,
+	apierr.ErrDeadlineExceeded,
+}
+
+// isTransientHTTPError reports whether err is an HTTP response with a status
+// that a later attempt may not repeat: 408, 429 or 5xx other than 501. The
+// SDK's refresh client unwraps statuses it knows to an apierr sentinel and
+// leaves others (e.g. 502) as an [httpclient.HttpError].
+func isTransientHTTPError(err error) bool {
+	for _, sentinel := range transientAPIErrors {
+		if errors.Is(err, sentinel) {
+			return true
+		}
+	}
+	herr, ok := errors.AsType[*httpclient.HttpError](err)
+	if !ok || herr.Response == nil {
+		return false
+	}
+	switch herr.StatusCode {
+	case http.StatusRequestTimeout, http.StatusTooManyRequests:
+		return true
+	case http.StatusNotImplemented:
+		return false
+	default:
+		return herr.StatusCode >= 500
 	}
 }
