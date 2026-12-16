@@ -217,9 +217,10 @@ type PlanEntry struct {
 	ID        string           `json:"id,omitempty"`
 	DependsOn []DependsOnEntry `json:"depends_on,omitempty"`
 	Action    ActionType       `json:"action,omitempty"`
-	// ChangesID is set on an Update that gives the resource a new ID: one of its changes does (see
+	// ChangesID is set on an Update that may give the resource a new ID: one of its changes may (see
 	// ChangeDesc.ChangesID), or the plan found it at another ID than the one in state (ID). Applying
-	// it calls DoUpdateWithID, or only re-keys the state if StateOnly is also set.
+	// it calls DoUpdateWithID, which returns the ID to record (for a rename that only changes case,
+	// the backend can keep the old one), or only re-keys the state if StateOnly is also set.
 	ChangesID bool `json:"changes_id,omitempty"`
 	// Gone is set on Delete entries when the resource no longer exists remotely: planning
 	// confirmed it with a read, or the state entry has an empty ID (left by a recreate in
@@ -307,7 +308,7 @@ type Changes map[string]*ChangeDesc
 type ChangeDesc struct {
 	Action ActionType `json:"action"`
 	// ChangesID is set on an Update of a field the resource's ID is made from (updatable_id_fields),
-	// or that follows a parent's rename: applying it gives the resource a new ID.
+	// or that follows a parent's rename: applying it may give the resource a new ID.
 	ChangesID bool   `json:"changes_id,omitempty"`
 	Reason    string `json:"reason,omitempty"`
 	Old       any    `json:"old,omitempty"`

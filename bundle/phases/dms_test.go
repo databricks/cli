@@ -102,6 +102,7 @@ func TestStagedOperationsCoversEveryTouchedResource(t *testing.T) {
 		"resources.pipelines.bar":  {Action: deployplan.Recreate},
 		"resources.schemas.baz":    {Action: deployplan.Delete},
 		"resources.clusters.small": {Action: deployplan.Update},
+		"resources.volumes.moved":  {Action: deployplan.Update, ChangesID: true},
 	}}
 
 	staged, err := stagedOperations(plan)
@@ -112,6 +113,7 @@ func TestStagedOperationsCoversEveryTouchedResource(t *testing.T) {
 		{ResourceKey: "pipelines.bar", ActionType: bundledeployments.OperationActionTypeOperationActionTypeRecreate},
 		{ResourceKey: "schemas.baz", ActionType: bundledeployments.OperationActionTypeOperationActionTypeDelete},
 		{ResourceKey: "clusters.small", ActionType: bundledeployments.OperationActionTypeOperationActionTypeUpdate},
+		{ResourceKey: "volumes.moved", ActionType: bundledeployments.OperationActionTypeOperationActionTypeUpdateWithId},
 	}, staged)
 }
 
