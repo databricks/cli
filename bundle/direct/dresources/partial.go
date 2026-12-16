@@ -8,7 +8,8 @@ import (
 
 // PartialStateError reports that DoCreate or DoUpdate failed after it changed the resource. The
 // framework records State, so the next plan applies only what the failed call left undone,
-// instead of creating the resource again or comparing it against stale state.
+// instead of creating the resource again or comparing it against stale state. Only DoCreate and
+// DoUpdate may return it; DoUpdateWithID does not record a partial state.
 type PartialStateError struct {
 	// ID is the id of the resource that DoCreate created. Empty for DoUpdate, which keeps its id.
 	ID string

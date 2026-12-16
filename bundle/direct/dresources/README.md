@@ -51,7 +51,7 @@ A create request can fail with a timeout or a 5xx after the backend applied it. 
 
 ## Partial failures: createdPartially and updatedPartially
 
-When DoCreate or DoUpdate makes more than one call and a later one fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, err)` from DoCreate, or `updatedPartially(state, err)` from DoUpdate, where `state` is the desired state without what failed to apply. The framework records it and returns the error, so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Example: a dashboard whose publish fails is recorded with `published: false`, and the next deploy publishes it.
+When DoCreate or DoUpdate makes more than one call and a later one fails, the resource is already changed. Return the error wrapped with `createdPartially(id, state, err)` from DoCreate, or `updatedPartially(state, err)` from DoUpdate, where `state` is the desired state without what failed to apply. `DoUpdateWithID` does not support it. The framework records it and returns the error, so the next plan applies only what is missing instead of creating the resource again or comparing it against the state from before the update. Example: a dashboard whose publish fails is recorded with `published: false`, and the next deploy publishes it.
 
 ## Async APIs: WaitAfterCreate / WaitAfterUpdate
 
