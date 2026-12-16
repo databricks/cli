@@ -1709,7 +1709,8 @@ func (b *DeploymentBundle) makePlan(ctx context.Context, configRoot *config.Root
 						Label: fullRef,
 					})
 				}
-				if !strings.HasSuffix(node, ".permissions") && config.GetResourceTypeFromKey(node) != "service_principals" {
+				nodeType := config.GetResourceTypeFromKey(node)
+				if !strings.HasSuffix(nodeType, ".permissions") && nodeType != "service_principals" {
 					if _, isPrincipal := resources.ServicePrincipalApplicationIDReference(fullRef); isPrincipal {
 						dep := deployplan.DependsOnEntry{Node: targetNode + ".permissions", Label: servicePrincipalPermissionsDependencyLabel}
 						if !slices.Contains(dependsOn, dep) {
