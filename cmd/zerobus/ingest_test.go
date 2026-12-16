@@ -184,9 +184,9 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "credentials_source": "profile P"}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10)}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in [0-9]+ ms \(credentials: profile P\)\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in [0-9]+ ms\.\n$`, out.String())
 				}
 			}
 		})
