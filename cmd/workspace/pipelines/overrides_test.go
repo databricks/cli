@@ -88,3 +88,46 @@ func TestGetUpdateCommand_keepsTheWorkspaceFlags(t *testing.T) {
 
 	assert.Equal(t, "databricks pipelines get-update p1 u1 --target 'dev west' --profile 'CI West'", got)
 }
+
+// The GET answers only once the timeout has passed, so the timer fires after the wait saw the end.
+func TestWaitForStartedUpdate_canceledJustBeforeTheTimeout(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockPipelinesAPI()
+	api.EXPECT().ListPipelineEventsAll(mock.Anything, mock.Anything).Return(nil, nil)
+	api.EXPECT().GetUpdateByPipelineIdAndUpdateId(mock.Anything, "p1", "u1").RunAndReturn(func(ctx context.Context, _, _ string) (*pipelines.GetUpdateResponse, error) {
+		<-ctx.Done()
+		return &pipelines.GetUpdateResponse{Update: &pipelines.UpdateInfo{State: pipelines.UpdateInfoStateCanceled}}, nil
+	})
+	ctx := cmdio.MockDiscard(t.Context())
+
+	err := waitForStartedUpdate(ctx, m.WorkspaceClient, "p1", "u1", 10*time.Millisecond, "databricks pipelines get-update p1 u1")
+
+	assert.EqualError(t, err, "update canceled")
+}
+
+// The error events are listed only once the timeout has passed, after the wait saw the failure.
+func TestWaitForStartedUpdate_failureDetailsListedJustBeforeTheTimeout(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockPipelinesAPI()
+	api.EXPECT().ListPipelineEventsAll(mock.Anything, pipelines.ListPipelineEventsRequest{
+		Filter:     `update_id = 'u1'`,
+		MaxResults: 100,
+		PipelineId: "p1",
+	}).Return(nil, nil)
+	api.EXPECT().GetUpdateByPipelineIdAndUpdateId(mock.Anything, "p1", "u1").Return(&pipelines.GetUpdateResponse{
+		Update: &pipelines.UpdateInfo{State: pipelines.UpdateInfoStateFailed},
+	}, nil)
+	api.EXPECT().ListPipelineEventsAll(mock.Anything, pipelines.ListPipelineEventsRequest{
+		Filter:     `level='ERROR'`,
+		MaxResults: 100,
+		PipelineId: "p1",
+	}).RunAndReturn(func(ctx context.Context, _ pipelines.ListPipelineEventsRequest) ([]pipelines.PipelineEvent, error) {
+		<-ctx.Done()
+		return nil, nil
+	})
+	ctx := cmdio.MockDiscard(t.Context())
+
+	err := waitForStartedUpdate(ctx, m.WorkspaceClient, "p1", "u1", 10*time.Millisecond, "databricks pipelines get-update p1 u1")
+
+	assert.EqualError(t, err, "update failed")
+}

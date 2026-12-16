@@ -157,6 +157,10 @@ func waitForStartedUpdate(ctx context.Context, w *databricks.WorkspaceClient, pi
 	// Stopping the timer here keeps it from relabeling a real error that it did not cause.
 	stop()
 
+	// A failure or cancellation that the wait saw stands, even if the timeout passed right after.
+	if errors.Is(err, run.ErrUpdateFailed) || errors.Is(err, run.ErrUpdateCanceled) {
+		return err
+	}
 	// The error of a read that the timeout cut off need not wrap context.Canceled: the SDK
 	// returns the last API error when the timeout fires during its retry backoff.
 	if err == nil || !errors.Is(context.Cause(ctx), pipelinesCli.ErrWaitTimeout) {
