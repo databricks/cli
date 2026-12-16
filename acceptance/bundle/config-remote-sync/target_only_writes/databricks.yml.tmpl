@@ -33,3 +33,11 @@ targets:
           description: target description
           run_as:
             user_name: $CURRENT_USER_NAME
+        # Shared with prod through an anchor.
+        anchored_job: &anchored_job
+          name: anchored-$UNIQUE_NAME
+          description: shared with prod
+  prod:
+    resources:
+      jobs:
+        anchored_job: *anchored_job

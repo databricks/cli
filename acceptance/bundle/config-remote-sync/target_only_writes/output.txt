@@ -1,10 +1,11 @@
 Bundle "test-bundle-[UNIQUE_NAME]" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev/files...
+Created jobs.anchored_job
 Created jobs.both_job
 Created jobs.shared_job
 Created jobs.target_job
 Files: 3 uploaded, 0 deleted
-Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
+Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 
 === Edit the jobs in the UI
 
@@ -13,6 +14,11 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
   "status": "success",
   "skippedChanges": null,
   "changes": {
+    "resources.jobs.anchored_job": {
+      "description": {
+        "operation": "remove"
+      }
+    },
     "resources.jobs.both_job": {
       "description": {
         "operation": "remove"
@@ -79,6 +85,12 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 -          description: *shared_description
          shared_job:
            max_concurrent_runs: 2
+@@ -37,5 +41,4 @@
+         anchored_job: &anchored_job
+           name: anchored-[UNIQUE_NAME]
+-          description: shared with prod
+   prod:
+     resources:
 
 >>> diff.py dev.yml.backup dev.yml
 
@@ -92,10 +104,11 @@ Resources: 3 created, 0 changed, 0 deleted, 0 unchanged
 
 >>> [CLI] bundle destroy --auto-approve
 The following resources will be deleted:
+  delete resources.jobs.anchored_job
   delete resources.jobs.both_job
   delete resources.jobs.shared_job
   delete resources.jobs.target_job
 
 All files and directories at the following location will be deleted: /Workspace/Users/[USERNAME]/.bundle/test-bundle-[UNIQUE_NAME]/dev
 
-Destroy: 3 deleted
+Destroy: 4 deleted

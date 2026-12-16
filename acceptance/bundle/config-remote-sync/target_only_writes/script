@@ -9,6 +9,7 @@ $CLI bundle deploy
 target_id="$(read_id.py target_job)"
 both_id="$(read_id.py both_job)"
 shared_id="$(read_id.py shared_job)"
+anchored_id="$(read_id.py anchored_job)"
 
 title "Edit the jobs in the UI"
 # Expected (see Badness): the tag goes under targets.dev, and the alias is removed from
@@ -28,11 +29,15 @@ EOF2
 edit_resource.py jobs $shared_id <<EOF2
 r["tags"]["owner"] = "all"
 EOF2
+# Expected (see Badness): prod shares the mapping, so the description is not removed.
+edit_resource.py jobs $anchored_id <<EOF2
+r.pop("description", None)
+EOF2
 
 title "Save the changes as the UI does"
 cp databricks.yml databricks.yml.backup
 cp dev.yml dev.yml.backup
-$CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id,jobs:$shared_id" | jq '{status, skippedChanges, changes}'
+$CLI bundle config-remote-sync --save -o json --select-ids "jobs:$target_id,jobs:$both_id,jobs:$shared_id,jobs:$anchored_id" | jq '{status, skippedChanges, changes}'
 
 title "Configuration changes"
 trace diff.py databricks.yml.backup databricks.yml
