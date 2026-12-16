@@ -335,21 +335,19 @@ func (s *FakeWorkspace) MarketplaceExchangeCreate(req Request) Response {
 // exchangeWithLinks returns the exchange with its filters and the listings it links,
 // which the fake stores apart from it.
 func (s *FakeWorkspace) exchangeWithLinks(exchange marketplace.Exchange) marketplace.Exchange {
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceExchangeFilters)) {
-		if filter := s.MarketplaceExchangeFilters[id]; filter.ExchangeId == exchange.Id {
-			exchange.Filters = append(exchange.Filters, filter)
-		}
-	}
+	exchange.Filters = marketplaceWhere(s.MarketplaceExchangeFilters, func(filter marketplace.ExchangeFilter) bool {
+		return filter.ExchangeId == exchange.Id
+	})
 	exchange.LinkedListings = s.exchangeListings(exchange.Id)
 	return exchange
 }
 
 func (s *FakeWorkspace) exchangeListings(exchangeID string) []marketplace.ExchangeListing {
-	var links []marketplace.ExchangeListing
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceExchangeListings)) {
-		if link := s.MarketplaceExchangeListings[id]; link.ExchangeId == exchangeID {
-			links = append(links, s.withExchangeName(link))
-		}
+	links := marketplaceWhere(s.MarketplaceExchangeListings, func(link marketplace.ExchangeListing) bool {
+		return link.ExchangeId == exchangeID
+	})
+	for i := range links {
+		links[i] = s.withExchangeName(links[i])
 	}
 	return links
 }

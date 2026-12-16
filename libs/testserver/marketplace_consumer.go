@@ -251,13 +251,9 @@ func (s *FakeWorkspace) MarketplaceInstallationsCreate(req Request, listingID st
 // marketplaceInstallations returns the installations of the listing that listingID names, or
 // of every listing for an empty listingID, in the order of their IDs.
 func (s *FakeWorkspace) marketplaceInstallations(listingID string) []marketplace.InstallationDetail {
-	var installations []marketplace.InstallationDetail
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplaceInstallations)) {
-		if installation := s.MarketplaceInstallations[id]; listingID == "" || installation.ListingId == listingID {
-			installations = append(installations, installation)
-		}
-	}
-	return installations
+	return marketplaceWhere(s.MarketplaceInstallations, func(installation marketplace.InstallationDetail) bool {
+		return listingID == "" || installation.ListingId == listingID
+	})
 }
 
 func (s *FakeWorkspace) MarketplaceInstallationsList(req Request) Response {
@@ -373,14 +369,9 @@ func (s *FakeWorkspace) MarketplacePersonalizationRequestsCreate(req Request, li
 // their IDs. A request's contact email is always its consumer's, which create sets.
 func (s *FakeWorkspace) marketplacePersonalizationRequests(req Request, listingID string) []marketplace.PersonalizationRequest {
 	consumer := s.MeUser(req.Token).UserName
-	var requests []marketplace.PersonalizationRequest
-	for _, id := range slices.Sorted(maps.Keys(s.MarketplacePersonalizationRequests)) {
-		request := s.MarketplacePersonalizationRequests[id]
-		if request.ContactInfo.Email == consumer && (listingID == "" || request.ListingId == listingID) {
-			requests = append(requests, request)
-		}
-	}
-	return requests
+	return marketplaceWhere(s.MarketplacePersonalizationRequests, func(request marketplace.PersonalizationRequest) bool {
+		return request.ContactInfo.Email == consumer && (listingID == "" || request.ListingId == listingID)
+	})
 }
 
 func (s *FakeWorkspace) MarketplacePersonalizationRequestsGet(req Request, listingID string) Response {
