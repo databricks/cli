@@ -92,4 +92,7 @@
 
 === an invalid filter
 
+>>> musterr [CLI] groups-v2 list --filter displayName
+Error: invalidFilter Bad filter.
+
 === Recorded requests

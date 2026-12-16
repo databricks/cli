@@ -1,3 +1,0 @@
-
->>> musterr [CLI] groups-v2 patch [GROUP_ID] --json {"Operations": [{"op": "move", "path": "displayName"}]}
-Error: Unknown operation: move

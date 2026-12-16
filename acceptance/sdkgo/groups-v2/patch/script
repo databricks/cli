@@ -7,9 +7,8 @@ trace $CLI groups-v2 patch $ID --json '{"schemas": ["urn:ietf:params:scim:api:me
 trace $CLI groups-v2 patch $ID --json '{"Operations": [{"op": "add", "value": {"externalId": "ext-1"}}]}'
 trace $CLI groups-v2 patch $ID
 
-# KD-1: the modular error drops the scimType of the SCIM error.
 title "an unknown operation"
-trace musterr $CLI groups-v2 patch $ID --json '{"Operations": [{"op": "move", "path": "displayName"}]}' &> out.unknown-operation.$DATABRICKS_CLI_GO_SDK.txt
+trace musterr $CLI groups-v2 patch $ID --json '{"Operations": [{"op": "move", "path": "displayName"}]}'
 
 title "the group after the patches"
 $CLI groups-v2 get $ID | group_fields

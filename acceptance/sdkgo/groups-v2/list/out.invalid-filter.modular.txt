@@ -1,3 +1,0 @@
-
->>> musterr [CLI] groups-v2 list --filter displayName
-Error: Bad filter.

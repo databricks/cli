@@ -7,6 +7,9 @@
 
 === an unknown operation
 
+>>> musterr [CLI] groups-v2 patch [GROUP_ID] --json {"Operations": [{"op": "move", "path": "displayName"}]}
+Error: invalidSyntax Unknown operation: move
+
 === the group after the patches
 {
   "displayName": "patched",
