@@ -3,7 +3,7 @@
     "method": "POST",
     "path": "/api/2.0/mlflow/experiments/create",
     "body": {
-      "name": "/Users/tester@databricks.com/test-experiment-[UNIQUE_NAME]"
+      "name": "/Users/tester@databricks.com/test-experiment"
     }
   },
   {
