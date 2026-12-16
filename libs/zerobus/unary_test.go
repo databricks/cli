@@ -2,8 +2,12 @@ package zerobus
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	sdk "github.com/databricks/zerobus-sdk/purego/zerobus"
@@ -135,4 +139,30 @@ func TestWriteRecords(t *testing.T) {
 func TestSDKOptions(t *testing.T) {
 	assert.Empty(t, sdkOptions(false))
 	assert.Len(t, sdkOptions(true), 1)
+}
+
+func TestIngestUnaryUsesTokenAndValidatesSize(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		assert.Equal(t, "/oidc/v1/token", r.URL.Path)
+		http.Error(w, "invalid credentials", http.StatusBadRequest)
+	}))
+	defer server.Close()
+	tokens := &TokenSource{Host: server.URL, WorkspaceID: "1", Table: "main.default.events", HTTPClient: server.Client()}
+	endpoint := "https://1.zerobus.region.cloud.databricks.test"
+
+	err := IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{[]byte(`{"id":1}`)}, false)
+	var tokenErr *TokenError
+	require.ErrorAs(t, err, &tokenErr)
+	assert.Equal(t, http.StatusBadRequest, tokenErr.StatusCode)
+	assert.Equal(t, 1, requests)
+
+	large := json.RawMessage(`{"x":"` + strings.Repeat("a", maxBatchBytes) + `"}`)
+	err = IngestUnary(t.Context(), endpoint, server.URL, tokens, []json.RawMessage{large}, false)
+	var exit *ExitError
+	require.ErrorAs(t, err, &exit)
+	assert.Equal(t, ExitInvalidInput, exit.Code)
+	assert.Contains(t, err.Error(), "over the Zerobus payload size limit")
+	assert.Equal(t, 1, requests)
 }
