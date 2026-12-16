@@ -648,7 +648,7 @@ func TestRunIngestCachesToken(t *testing.T) {
 	var stored storage.Entry
 	original := ingestUnary
 	t.Cleanup(func() { ingestUnary = original })
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage) (int, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
 		tok, err := tokens.Token(ctx)
 		if reject {
 			// The server rejects the cached token, as the SDK reports through Invalidate.
@@ -700,7 +700,7 @@ func TestRunIngestDeletesRejectedTokenOnError(t *testing.T) {
 	t.Cleanup(func() { ingestUnary = original })
 	rejected := errors.New("token rejected")
 	first := true
-	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage) (int, error) {
+	ingestUnary = func(ctx context.Context, _, _ string, tokens *zb.TokenSource, _ []json.RawMessage, _ bool) (int, error) {
 		_, err := tokens.Token(ctx)
 		if err != nil {
 			return 0, err
