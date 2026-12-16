@@ -14,18 +14,19 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
   "status": "partial",
   "skippedChanges": [
     {
-      "resourceKey": "resources.jobs.both_job",
+      "resourceKey": "resources.jobs.anchored_job",
       "reason": "unapplied_changes"
     },
     {
-      "resourceKey": "resources.jobs.target_job",
+      "resourceKey": "resources.jobs.both_job",
       "reason": "unapplied_changes"
     }
   ],
   "changes": {
     "resources.jobs.anchored_job": {
       "description": {
-        "operation": "remove"
+        "operation": "skip",
+        "reason": "the mapping it would be removed from is shared through a YAML anchor"
       }
     },
     "resources.jobs.both_job": {
@@ -55,8 +56,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
     },
     "resources.jobs.target_job": {
       "description": {
-        "operation": "skip",
-        "reason": "the field is also set at the top level, which other targets use"
+        "operation": "remove"
       },
       "tags['team']": {
         "operation": "add",
@@ -71,7 +71,7 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
 >>> diff.py databricks.yml.backup databricks.yml
 --- databricks.yml.backup
 +++ databricks.yml
-@@ -12,8 +12,15 @@
+@@ -12,8 +12,12 @@
        run_as:
          user_name: [USERNAME]
 +      tags:
@@ -82,17 +82,17 @@ Resources: 4 created, 0 changed, 0 deleted, 0 unchanged
        description: &shared_description shared description
 +      tags:
 +        owner: all
-+    target_job:
-+      tags:
-+        team: data
 
  targets:
-@@ -37,5 +44,4 @@
-         anchored_job: &anchored_job
-           name: anchored-[UNIQUE_NAME]
--          description: shared with prod
-   prod:
-     resources:
+@@ -26,6 +30,6 @@
+         target_job:
+           name: target-[UNIQUE_NAME]
+-          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
+-          description: *shared_description
++          tags:
++            team: data
+         shared_job:
+           max_concurrent_runs: 2
 
 >>> diff.py dev.yml.backup dev.yml
 

@@ -248,6 +248,12 @@ func (r *blockResolver) winningBlock(value dyn.Value) (sourceBlock, bool) {
 	return sourceBlock{}, false
 }
 
+// locates reports whether a block defines value, as winningBlock finds it.
+func (r *blockResolver) locates(value dyn.Value) bool {
+	_, ok := r.winningBlock(value)
+	return ok
+}
+
 // overrideSupplies reports whether the selected target's override, in any file, defines
 // the field change addresses, merge keys included. That definition wins the target merge,
 // so writing the field at the top level would leave its value unchanged.
@@ -299,9 +305,9 @@ func (r *blockResolver) addReachesWinner(add, replace resolvedChange, resourceFi
 }
 
 // candidates returns where change would be written: its route, or for a path with no
-// sequence the block its leaf comes from, else for a new field the override
-// newFieldBlock picks, else the resource file's top-level block, which an unrouted add
-// is tried in first.
+// sequence the block its leaf comes from, else the override newFieldBlock picks, as
+// routeChange does, else the resource file's top-level block, which an unrouted add is
+// tried in first.
 func (r *blockResolver) candidates(change resolvedChange, resourceFile string) []routeDestination {
 	if len(change.steps) > 0 {
 		destinations, err := routeChange(r, change, false)
@@ -311,7 +317,7 @@ func (r *blockResolver) candidates(change resolvedChange, resourceFile string) [
 		return destinations
 	}
 	block, ok := r.winningBlock(change.leaf)
-	if !ok && !change.leaf.IsValid() {
+	if !ok {
 		block, ok = r.newFieldBlock(change)
 	}
 	if !ok {
@@ -463,14 +469,15 @@ func routeChange(blocks *blockResolver, resolved resolvedChange, isRename bool) 
 		if blocks != nil && resolved.operation == OperationRemove {
 			return blocks.removeDestinations(resolved)
 		}
-		if blocks != nil && !resolved.leaf.IsValid() {
-			// A new field goes where its resource is defined, so one defined only in the
-			// target's override does not get a top-level copy that every target deploys.
+		if blocks != nil && !blocks.locates(resolved.leaf) {
+			// A field no file defines, new or set by a preset, goes where its resource is
+			// defined, so one defined only in the target's override does not get a
+			// top-level copy that every target deploys.
 			if block, ok := blocks.newFieldBlock(resolved); ok {
 				return []routeDestination{{block: &block, path: resolved.path}}, nil
 			}
 		}
-		if blocks != nil && resolved.operation != OperationRemove {
+		if blocks != nil {
 			if block, ok := blocks.winningBlock(resolved.leaf); ok {
 				// An alias carries its anchor's location, which can be in the top-level
 				// block while the target's override writes the key, and so wins.
@@ -510,29 +517,27 @@ var errTopLevelStillApplies = errors.New("the field is also set at the top level
 // only; when the top level sets it too, the removal is left unapplied. Any other field is
 // not routed, as before blocks were known.
 func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestination, error) {
+	// Each block's own file decides, not the value's locations: an alias carries its
+	// anchor's location, which can be anywhere.
 	var overrides []sourceBlock
 	topLevel := false
-	for _, block := range r.blocksOf(change.leaf) {
+	for block := range r.blocks {
+		if !r.defines(block, change.path) {
+			continue
+		}
 		if block.override {
 			overrides = append(overrides, block)
 		} else {
 			topLevel = true
 		}
 	}
-	// An alias carries its anchor's location, so an override that writes the key as an
-	// alias of a top-level anchor is found by its key instead.
-	for block := range r.blocks {
-		if block.override && !slices.Contains(overrides, block) && r.keyValue(block, change.path) != nil {
-			overrides = append(overrides, block)
-		}
-	}
-	slices.SortFunc(overrides, compareBlocks)
 	if len(overrides) == 0 {
 		return []routeDestination{{path: change.path}}, nil
 	}
 	if topLevel {
 		return nil, errTopLevelStillApplies
 	}
+	slices.SortFunc(overrides, compareBlocks)
 	destinations := make([]routeDestination, 0, len(overrides))
 	for _, block := range overrides {
 		destinations = append(destinations, routeDestination{block: &block, path: change.path})
@@ -540,18 +545,25 @@ func (r *blockResolver) removeDestinations(change resolvedChange) ([]routeDestin
 	return destinations, nil
 }
 
+// defines reports whether block's file defines the value at path, through an alias or a
+// merge key included.
+func (r *blockResolver) defines(block sourceBlock, path *structpath.PatternNode) bool {
+	_, ok := preResolvedValueAt(r.blocks[block], r.candidatePath(block, path))
+	return ok
+}
+
 // newFieldBlock returns the target's override block for a field no block defines yet
-// when that block holds more of the field's path than any top-level block and any other
-// override file, such as when only the override defines the resource. Otherwise it returns false and the field is
+// when an override file holds more of the field's path than any top-level block, such
+// as when only the override defines the resource. When several override files hold as
+// much, the first in file order is taken. Otherwise it returns false and the field is
 // added at the top level, as before blocks were known.
 func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool) {
 	var best sourceBlock
 	bestDepth, topLevelDepth := 0, 0
-	tied := false
-	for block, parsed := range r.blocks {
+	for block := range r.blocks {
 		depth := 0
 		for n := change.path.Len(); n > 0; n-- {
-			if _, ok := preResolvedValueAt(parsed, r.candidatePath(block, change.path.Prefix(n))); ok {
+			if r.defines(block, change.path.Prefix(n)) {
 				depth = n
 				break
 			}
@@ -559,15 +571,11 @@ func (r *blockResolver) newFieldBlock(change resolvedChange) (sourceBlock, bool)
 		switch {
 		case !block.override:
 			topLevelDepth = max(topLevelDepth, depth)
-		case depth > bestDepth:
-			best, bestDepth, tied = block, depth, false
-		case depth == bestDepth:
-			tied = true
+		case depth > bestDepth, depth == bestDepth && depth > 0 && compareBlocks(block, best) < 0:
+			best, bestDepth = block, depth
 		}
 	}
-	// Two override files that hold as much of the path leave the choice to the edit,
-	// which tries the paths in order.
-	return best, bestDepth > topLevelDepth && !tied
+	return best, bestDepth > topLevelDepth
 }
 
 // writeAddress renders the path to write, plus a fallback to try when the first does not

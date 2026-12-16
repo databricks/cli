@@ -295,7 +295,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 		// run_as holds one identity, so a switch is a removal plus an add: when the
 		// removal cannot be written, the add would leave two identities.
 		var runAsResults []int
-		runAsBlocked := ""
 
 		var pending []pendingChange
 		for _, fieldPath := range fieldPaths {
@@ -433,9 +432,6 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 				// Applying this change would mean guessing a location. Leave it
 				// unapplied; a later run can pick it up.
 				leaveUnapplied(ctx, configChange, fullPath, err.Error())
-				if errors.Is(err, errTopLevelStillApplies) && isInheritedRunAsPath(resourceKey, fieldPath) {
-					runAsBlocked = err.Error()
-				}
 				skipped++
 				continue
 			}
@@ -450,6 +446,11 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			// Decided for every destination before any index bookkeeping, so a change
 			// that cannot be written everywhere is skipped as a whole and shifts nothing.
 			addPaths, skipReason := writtenDestinations(docs, blocks, targetName, resolved, configChange.Operation, rename.keyField, b.Config.GetLocationOf(resourcePath).File, destinations)
+			if skipReason == "" && configChange.Operation == OperationRemove && len(resolved.steps) == 0 && removesThroughAlias(docs, blocks, destinations) {
+				// Removing the key from a mapping an alias shares would remove it for
+				// whoever else uses the mapping, such as another target.
+				skipReason = "the mapping it would be removed from is shared through a YAML anchor"
+			}
 			if skipReason == "" && p.list != nil && sharedAlong(docs, blocks, targetName, resolved, configChange.Operation, b.Config.GetLocationOf(resourcePath).File, destinations) {
 				// Editing it element by element would edit every resource that uses it.
 				skipReason = "the list or its element is shared through a YAML anchor"
@@ -546,12 +547,13 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 					}
 				}
 
+				isRunAs := isInheritedRunAsPath(resourceKey, fieldPath)
 				if destChange.Operation == OperationRemove {
 					wroteRemoval = true
-				} else if isInheritedRunAsPath(resourceKey, fieldPath) {
+				} else if isRunAs {
 					wroteRunAs = true
 				}
-				if isInheritedRunAsPath(resourceKey, fieldPath) {
+				if isRunAs {
 					runAsResults = append(runAsResults, len(result))
 				}
 				result = append(result, FieldChange{
@@ -589,13 +591,18 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 			}
 		}
 
-		if runAsBlocked != "" {
+		// run_as holds one identity, so a switch is a removal plus an add: when one of its
+		// changes is left unapplied, writing the others could leave two identities.
+		if reason, blocked := runAsSkipReason(resourceKey, resourceChanges); blocked && len(runAsResults) > 0 {
 			for _, runAsResult := range slices.Backward(runAsResults) {
 				result = slices.Delete(result, runAsResult, runAsResult+1)
 			}
+			removedPaths = slices.DeleteFunc(removedPaths, func(p *structpath.PathNode) bool {
+				return isInheritedRunAsPath(resourceKey, p.String())
+			})
 			for fieldPath, change := range resourceChanges {
 				if isInheritedRunAsPath(resourceKey, fieldPath) && change.Operation != OperationSkip {
-					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, runAsBlocked)
+					leaveUnapplied(ctx, change, resourcePath.String()+"."+fieldPath, reason)
 					skipped++
 				}
 			}
@@ -616,6 +623,28 @@ func ResolveChanges(ctx context.Context, b *bundle.Bundle, configChanges Changes
 	}
 
 	return result, skippedResources, skipped, nil
+}
+
+// runAsSkipReason returns the reason of a run_as change of the resource that is left
+// unapplied, if any.
+func runAsSkipReason(resourceKey string, changes ResourceChanges) (string, bool) {
+	for _, fieldPath := range slices.Sorted(maps.Keys(changes)) {
+		if change := changes[fieldPath]; isInheritedRunAsPath(resourceKey, fieldPath) && change.Operation == OperationSkip {
+			return change.Reason, true
+		}
+	}
+	return "", false
+}
+
+// removesThroughAlias reports whether a removal routed to a block goes through a node an
+// alias in its file refers to.
+func removesThroughAlias(docs sourceDocs, blocks *blockResolver, destinations []routeDestination) bool {
+	for _, destination := range destinations {
+		if destination.block != nil && docs.aliased(destination.block.file, blocks.candidatePath(*destination.block, destination.path.Parent())) {
+			return true
+		}
+	}
+	return false
 }
 
 // isInheritedRunAsPath reports whether fieldPath is run_as or one of its keys on a resource type
