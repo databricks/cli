@@ -253,7 +253,8 @@ type PromptPlan struct {
 	Method *climodMethod
 	List   ListPlan
 
-	// Name and ID are the string fields of an item that the prompt shows and returns.
+	// Name is the string field of an item that the prompt shows, and ID the string or
+	// int64 field whose text it returns.
 	Name FieldPath
 	ID   FieldPath
 }
@@ -744,9 +745,9 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		// standard base64, and sdk-go leaves out an empty value, such as "script": "",
 		// which the classic command sends. Planning the field needs a decode that takes
 		// what the server takes, and an answer for an empty value (DECO-30661). Only a
-		// flag or a positional argument stays classic-only: walk compares only messages
-		// and enums, so a bytes field that only --json sets doesn't keep its command
-		// classic-only, and --json decodes it with encoding/json.
+		// flag or a positional argument stays classic-only: walk compares only messages,
+		// enums and float32s, so a bytes field that only --json sets doesn't keep its
+		// command classic-only, and --json decodes it with encoding/json.
 		return classicOnlyf("request field %s is a string in the classic SDK, "+
 			"which sends the text as given, and bytes in sdk-go, "+
 			"which sends them as canonical base64 and leaves out an empty value",
@@ -763,14 +764,11 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 		// 0.30000001 to 0.3, and refuses others, such as 1e39.
 		// libs/sdkgo/KNOWN_DIFFERENCES.md records that only with an acceptance case,
 		// which needs a group that runs on sdk-go, so a flag or positional argument that
-		// sets the field stays classic-only until then. --json decodes the field at 32
-		// bits too, but walk compares only messages and enums, so it doesn't catch that.
-		// To plan the field, parse the text with strconv.ParseFloat(s, 32), not
+		// sets the field stays classic-only until then, as walk keeps one that --json
+		// sets. To plan the field, parse the text with strconv.ParseFloat(s, 32), not
 		// float32(strconv.ParseFloat(s, 64)): for 7.038531e-26, that double rounding
 		// gives another float32 than parsing at 32 bits does.
-		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds or "+
-			"refuses some values that the classic float64 keeps, such as 0.30000001 "+
-			"and 1e39", fp.Field.Name)
+		return float32Reason(fp.Field.Name, fp.Climod)
 	}
 	// The CLI is built only for 64-bit platforms, where an int holds each int64.
 	intToInt64 := classic == "int" && sdkGo == "int64"
@@ -782,6 +780,19 @@ func (p *modularPlanner) planScalar(fp *FieldPlan) classicOnly {
 	}
 	fp.GoType = sdkGo
 	return ""
+}
+
+// float32Reason is the reason of a command whose input sets request field name, which
+// sdk-go holds in float32 f or in the float32 items of f. It names only what the float32
+// does, since walk can't see the classic field's type.
+func float32Reason(name string, f *sdkgo.Field) classicOnly {
+	if f.Type == sdkgo.JSONTypeNumber {
+		return classicOnlyf("request field %s is a float32 in sdk-go, which rounds some "+
+			"values, such as 0.30000001 to 0.3, and refuses others, such as 1e39", name)
+	}
+	return classicOnlyf("the items of request field %s are float32s in sdk-go, which "+
+		"round some values, such as 0.30000001 to 0.3, and refuse others, such as 1e39",
+		name)
 }
 
 // wellKnownUnparsed ends the reason of a command whose input is a duration, a field mask,
@@ -903,25 +914,31 @@ func (p *modularPlanner) planPrompt(s *ServiceJSON) (*PromptPlan, classicOnly) {
 		return nil, classicOnlyf("the %s prompt's list method isn't paginated", mapName)
 	}
 	fields := s.List.NamedIDFields
-	name := p.stringPath(list.Item, fields.NamePath)
-	id := p.stringPath(list.Item, fields.IDPath)
-	if name == nil || id == nil {
+	name := p.promptPath(list.Item, fields.NamePath, isPromptString)
+	if name == nil {
+		return nil, classicOnlyf("the %s prompt's name isn't a string field of sdk-go's %s",
+			mapName, list.Item)
+	}
+	id := p.promptPath(list.Item, fields.IDPath, isPromptID)
+	if id == nil {
 		return nil, classicOnlyf(
-			"the %s prompt's name and id aren't string fields of sdk-go's %s",
+			"the %s prompt's id isn't a string or int64 field of sdk-go's %s",
 			mapName, list.Item)
 	}
 	return &PromptPlan{Method: call.Method, List: *list, Name: name, ID: id}, ""
 }
 
-// stringPath returns the fields that the JSON names of path name from a message of
-// schema down, or nil unless each but the last is a message field and the last a string
-// field.
-func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
+// promptPath returns the fields that the JSON names of path name from a message of
+// schema down, or nil unless each field but the last is a message field and leaf
+// accepts the last.
+func (p *modularPlanner) promptPath(
+	schema string, path []string, leaf func(*sdkgo.Field) bool,
+) FieldPath {
 	var fields FieldPath
 	for i, name := range path {
 		f := p.field(schema, name)
 		last := i == len(path)-1
-		if last && !isPromptString(f) || !last && !isPromptMessage(f) {
+		if last && !leaf(f) || !last && !isPromptMessage(f) {
 			return nil
 		}
 		fields = append(fields, f)
@@ -931,8 +948,17 @@ func (p *modularPlanner) stringPath(schema string, path []string) FieldPath {
 }
 
 func isPromptString(f *sdkgo.Field) bool {
-	return f != nil && f.Type == sdkgo.JSONTypeString && f.Enum == "" &&
-		f.OneofVariant == "" && !strings.Contains(f.Go, ".")
+	return isPromptScalar(f) && goType(f) == "string"
+}
+
+// isPromptID reports whether f can be the id of a prompt: a string, or an int64, whose
+// text sdkgo.NameToIDMap writes as cmdio.Select writes the int64 of a classic map.
+func isPromptID(f *sdkgo.Field) bool {
+	return isPromptScalar(f) && (goType(f) == "string" || goType(f) == "int64")
+}
+
+func isPromptScalar(f *sdkgo.Field) bool {
+	return f != nil && f.OneofVariant == "" && !strings.Contains(f.Go, ".")
 }
 
 func isPromptMessage(f *sdkgo.Field) bool {
@@ -980,7 +1006,8 @@ func (p *modularPlanner) fieldByGo(schema, goName string) *sdkgo.Field {
 }
 
 // missing returns why the fields of the classic schema classicKey, and of the messages
-// they hold, aren't all in climod's schema climodKey under the same JSON names, or "".
+// they hold, aren't all in climod's schema climodKey under the same JSON names, or why
+// sdk-go holds a request field they reach, or its items, in a float32, or "".
 func (p *modularPlanner) missing(kind, classicKey, climodKey string) classicOnly {
 	return p.walk(kind, classicKey, climodKey, "", map[[2]string]bool{})
 }
@@ -1006,6 +1033,14 @@ func (p *modularPlanner) walk(
 		if mf == nil {
 			return classicOnlyf("%s field %s%s isn't in sdk-go's %s",
 				kind, prefix, name, climodKey)
+		}
+		// --json decodes a float32 at 32 bits, as planScalar says of a flag. A response's
+		// float32 keeps its plan: the server writes a proto float as the shortest text of
+		// its float32 value, as protojson does, and both SDKs print that text the same.
+		// Longer text of the same value, such as 0.30000001192092896 for float32(0.3),
+		// would differ.
+		if kind == "request" && mf.Float32 {
+			return float32Reason(prefix+name, mf)
 		}
 		// cli.json gives a field's type only as the schema of a message or an enum, so
 		// those are what both sides can be compared on.

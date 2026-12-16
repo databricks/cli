@@ -34,6 +34,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/iam"
 	"github.com/databricks/databricks-sdk-go/service/jobs"
+	"github.com/databricks/databricks-sdk-go/service/marketplace"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
@@ -305,6 +306,13 @@ type FakeWorkspace struct {
 	// DefaultWarehouseOverrides holds the default warehouse overrides, keyed by name.
 	DefaultWarehouseOverrides map[string]sql.DefaultWarehouseOverride
 
+	// MarketplaceInstallations holds the workspace's installations of marketplace listings,
+	// which every identity in the workspace lists, keyed by ID.
+	MarketplaceInstallations map[string]marketplace.InstallationDetail
+	// MarketplacePersonalizationRequests holds every consumer's personalization requests for
+	// marketplace listings, keyed by ID. A consumer sees only its own.
+	MarketplacePersonalizationRequests map[string]marketplace.PersonalizationRequest
+
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
 
@@ -335,7 +343,12 @@ type FakeWorkspace struct {
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
 
-	Groups map[string]iam.Group
+	// scim holds the Users, Groups and ServicePrincipals of the SCIM API, keyed by
+	// resource type, then by ID.
+	scim map[string]map[string]scimResource
+
+	// RestrictedSharingGroups holds the IDs of the SCIM groups that are restricted.
+	RestrictedSharingGroups map[string]bool
 
 	Repos map[string]workspace.RepoInfo
 
@@ -666,7 +679,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
 		Permissions:               map[string]iam.ObjectPermissions{},
-		Groups:                    map[string]iam.Group{},
+		scim:                      newSCIMStore(),
+		RestrictedSharingGroups:   map[string]bool{},
 		DatabaseInstances:         map[string]database.DatabaseInstance{},
 		DatabaseCatalogs:          map[string]database.DatabaseCatalog{},
 		SyncedDatabaseTables:      map[string]database.SyncedDatabaseTable{},
@@ -714,6 +728,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		},
 		VectorSearchIndexesPendingDeletion: map[string]int{},
 		RegisteredModelVersions:            map[string]int{},
+		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
+		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
 	}
 }
 
