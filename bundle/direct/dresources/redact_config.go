@@ -1,86 +1,62 @@
 package dresources
 
 import (
-	"reflect"
-
 	"github.com/databricks/cli/bundle/config"
 	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/dyn/convert"
-	"github.com/databricks/cli/libs/structs/structaccess"
 	"github.com/databricks/cli/libs/structs/structpath"
-	"github.com/databricks/cli/libs/structs/structwalk"
 )
 
-// RedactSensitiveConfigValues returns the bundle config as a dynamic value with
-// the value of every field declared as sensitive_fields for its resource type
-// replaced by "[redacted]". It also redacts every sensitive variable, since
-// variables are the standard mechanism for supplying secret values and their
-// resolved values must not appear in the output of `bundle validate -o json`.
-// sensitiveVariables names the variables to redact.
+// RedactSensitiveConfigValues returns the bundle config as a dynamic value in which
+// every field declared as sensitive_fields for its resource type, and the default and
+// value of every variable in sensitiveVariables, are replaced with "[redacted]".
+// Variables are the standard mechanism for supplying secret values, so their resolved
+// values must not appear in the output of `bundle validate -o json`.
+//
+// It redacts the dynamic value and leaves root as it is. A variable's default or value
+// can be of any type (a complex variable holds a map or a list), and replacing it with
+// a string in the typed config would make convert.FromTyped fail against the map, list
+// or number in the dynamic value.
 func RedactSensitiveConfigValues(root *config.Root, sensitiveVariables map[string]bool) (dyn.Value, error) {
-	fields := getSensitiveFields()
-
-	for resourceType, fieldRules := range fields {
-		resources, err := structaccess.GetByString(root, "resources."+resourceType)
-		if err != nil {
-			return dyn.InvalidValue, err
-		}
-		err = structwalk.Walk(resources, func(path *structpath.PathNode, val any, _ *reflect.StructField) {
-			for _, fieldRule := range fieldRules {
-				// The first segment of the path is the resource key, so we need to skip it and check the rest of the path
-				rest := path.SkipPrefix(1)
-				if rest.HasPatternPrefix(fieldRule.Field) {
-					_ = structaccess.SetByString(root, "resources."+resourceType+path.String(), sensitiveRedactedMarker)
-				}
-			}
-		})
-		if err != nil {
-			return dyn.InvalidValue, err
-		}
-	}
-
 	v, err := convert.FromTyped(root, root.Value())
 	if err != nil {
 		return dyn.InvalidValue, err
 	}
-	return redactSensitiveVariables(v, sensitiveVariables)
+	return dyn.Walk(v, func(p dyn.Path, v dyn.Value) (dyn.Value, error) {
+		if len(p) == 0 {
+			return v, nil
+		}
+		switch p[0].Key() {
+		case "resources":
+			// Skip resource types without sensitive fields.
+			if len(p) == 2 && len(GetResourceConfig(p[1].Key()).SensitiveFields) == 0 {
+				return v, dyn.ErrSkip
+			}
+			if IsSensitiveResourceField(p) {
+				return redacted(v), dyn.ErrSkip
+			}
+			return v, nil
+		case "variables":
+			if len(p) == 3 && sensitiveVariables[p[1].Key()] && (p[2].Key() == "default" || p[2].Key() == "value") {
+				return redacted(v), dyn.ErrSkip
+			}
+			if len(p) >= 3 {
+				return v, dyn.ErrSkip
+			}
+			return v, nil
+		default:
+			return v, dyn.ErrSkip
+		}
+	})
 }
 
 const sensitiveRedactedMarker = "[redacted]"
 
-// redactSensitiveVariables redacts the sensitive variables in v. The default is
-// redacted too: it may reference another sensitive variable and has been resolved
-// to the secret by the time the config is rendered. It works on the dynamic value
-// because a default or value can be of any type (a complex variable holds a map or
-// a list), which the typed config can't hold as a string.
-func redactSensitiveVariables(v dyn.Value, sensitiveVariables map[string]bool) (dyn.Value, error) {
-	for name := range sensitiveVariables {
-		for _, field := range []string{"default", "value"} {
-			p := dyn.NewPath(dyn.Key("variables"), dyn.Key(name), dyn.Key(field))
-			old, err := dyn.GetByPath(v, p)
-			if err != nil || old.Kind() == dyn.KindNil {
-				continue
-			}
-			v, err = dyn.SetByPath(v, p, dyn.NewValue(sensitiveRedactedMarker, old.Locations()))
-			if err != nil {
-				return dyn.InvalidValue, err
-			}
-		}
+func redacted(v dyn.Value) dyn.Value {
+	if v.Kind() == dyn.KindNil {
+		return v
 	}
-	return v, nil
-}
-
-// getSensitiveFields returns the map of resource type to list of sensitive fields.
-func getSensitiveFields() map[string][]FieldRule {
-	cfg := MustLoadConfig()
-	fields := make(map[string][]FieldRule)
-	for resourceType, rc := range cfg.Resources {
-		if rc.SensitiveFields == nil {
-			continue
-		}
-		fields[resourceType] = rc.SensitiveFields
-	}
-	return fields
+	return dyn.NewValue(sensitiveRedactedMarker, v.Locations())
 }
 
 // IsSensitiveResourceField reports whether p is a field under resources.<type>.<key>
