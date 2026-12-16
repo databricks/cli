@@ -1,0 +1,5 @@
+title "an HTML body labeled application/json"
+trace musterr $CLI cluster-policies get a-policy
+
+title "a JSON body labeled text/html"
+trace $CLI cluster-policies list -o json
