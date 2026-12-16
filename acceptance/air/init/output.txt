@@ -82,6 +82,29 @@ main.py
 workload.yaml
 {"template_name":"air-basic"}
 
+=== an empty recipe uses the built-in quickstart
+
+>>> [CLI] air init --recipe  -o json
+Welcome to the AI Runtime CLI quickstart!
+Created python-quickstart.
+
+From the output directory, run:
+  cd python-quickstart
+  databricks air run -f workload.yaml --watch
+{
+  "outputs": [
+    "python-quickstart/README.md",
+    "python-quickstart/main.py",
+    "python-quickstart/workload.yaml"
+  ]
+}
+
+>>> ls empty-recipe-quickstart/python-quickstart
+README.md
+main.py
+workload.yaml
+{"template_name":"air-basic"}
+
 === existing README.md is not overwritten and no other files are written
 
 >>> [CLI] air init --output-dir collision/README.md
@@ -120,7 +143,7 @@ existing content
 
 === Git directory containing a schema is copied literally
 
->>> [CLI] air init https://example.test/air-template --template-dir nested --output-dir schema-copy -o json
+>>> [CLI] air init https://example.test/air-template --recipe nested --output-dir schema-copy -o json
 ✨ Successfully initialized template
 {
   "outputs": [
@@ -136,17 +159,17 @@ existing content
 >>> test ! -e schema-copy/example.txt
 {"template_name":"custom"}
 
-=== Git directory and branch
+=== cookbook recipe and branch
 
->>> [CLI] air init https://example.test/plain-template --branch main --template-dir recipe --output-dir git-output
+>>> [CLI] air init --recipe recipe --branch main --output-dir git-output
 ✨ Successfully initialized template
 
 >>> cmp ../plain/README.md git-output/README.md
 {"template_name":"custom"}
 
-=== Git directory and tag
+=== cookbook recipe and tag
 
->>> [CLI] air init https://example.test/plain-template --tag v1 --template-dir recipe --output-dir git-tag-output
+>>> [CLI] air init --recipe recipe --tag v1 --output-dir git-tag-output
 ✨ Successfully initialized template
 
 >>> cmp ../plain/README.md git-tag-output/README.md
@@ -162,9 +185,9 @@ Schema success
 custom_value
 {"template_name":"custom"}
 
-=== plain Git directory is copied literally
+=== cookbook recipe is copied literally to the output directory
 
->>> [CLI] air init https://example.test/plain-template --branch main --template-dir recipe --output-dir plain-output -o json
+>>> [CLI] air init --recipe recipe --output-dir plain-output -o json
 ✨ Successfully initialized template
 {
   "outputs": [
@@ -189,9 +212,9 @@ custom_value
 Jinja: {{ message['content'] }}
 {"template_name":"custom"}
 
-=== plain Git directory defaults to a source-named folder
+=== cookbook recipe defaults to a source-named folder
 
->>> [CLI] air init https://example.test/plain-template --template-dir recipe -o json
+>>> [CLI] air init --recipe recipe -o json
 ✨ Successfully initialized template
 {
   "outputs": [
@@ -210,7 +233,7 @@ recipe
 
 === an explicit empty output directory uses the current directory
 
->>> [CLI] air init https://example.test/plain-template --template-dir recipe --output-dir  -o json
+>>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir  -o json
 ✨ Successfully initialized template
 {
   "outputs": [
@@ -246,6 +269,25 @@ plain-template
 >>> cmp ../root.txt plain-default-root/plain-template/root.txt
 {"template_name":"custom"}
 
+=== an empty recipe with a Git URL copies the repository root
+
+>>> [CLI] air init https://example.test/plain-template --recipe  --output-dir empty-recipe-root -o json
+✨ Successfully initialized template
+{
+  "outputs": [
+    "recipe/README.md",
+    "recipe/library/macros.tmpl",
+    "recipe/nested/message.tmpl",
+    "recipe/{{literal}}/value.txt",
+    "root.txt"
+  ]
+}
+
+>>> cmp ../root.txt empty-recipe-root/root.txt
+
+>>> test ! -e empty-recipe-root/.git
+{"template_name":"custom"}
+
 === plain Git repository root excludes Git metadata
 
 >>> [CLI] air init https://example.test/plain-template --output-dir plain-root -o json
@@ -271,7 +313,7 @@ root.txt
 
 === plain Git directory does not overwrite existing files
 
->>> [CLI] air init https://example.test/plain-template --template-dir recipe --output-dir collision/plain
+>>> [CLI] air init https://example.test/plain-template --recipe recipe --output-dir collision/plain
 Error: failed to initialize template, one or more files already exist: nested/message.tmpl
 
 >>> ls -A collision/plain
@@ -289,7 +331,7 @@ existing content
 
 === source-named folder does not overwrite existing files
 
->>> [CLI] air init https://example.test/plain-template --template-dir recipe
+>>> [CLI] air init https://example.test/plain-template --recipe recipe
 Error: failed to initialize template, one or more files already exist: recipe/nested/message.tmpl
 
 >>> ls -A collision-default/recipe
@@ -309,6 +351,13 @@ Error: not a bundle template: expected to find a template schema file at databri
 
 >>> test ! -e bundle-plain
 
+=== missing cookbook recipe
+
+>>> [CLI] air init --recipe recipe-typo --output-dir missing-recipe
+Error: --recipe "recipe-typo" does not exist in the repository
+
+>>> test ! -e missing-recipe
+
 === removed config-file flag
 
 >>> [CLI] air init --config-file input.json --output-dir rejected-config
@@ -319,15 +368,15 @@ Usage:
 
 Examples:
   databricks air init
-  databricks air init --output-dir projects  # creates projects/python-quickstart
-  databricks air init https://github.com/databricks-solutions/ai-runtime-cookbook --template-dir getting-started/ray/train
+  databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init https://github.com/my/repository --recipe examples/training
 
 Flags:
-      --branch string         Git branch to copy from
-  -h, --help[=true|false]     help for init
-      --output-dir string     Directory to write the quickstart or copied files to
-      --tag string            Git tag to copy from
-      --template-dir string   Directory within the Git repository to copy
+      --branch string       Git branch to copy from
+  -h, --help[=true|false]   help for init
+      --output-dir string   Directory to write the quickstart or copied files to
+      --recipe string       Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given
+      --tag string          Git tag to copy from
 
 Global Flags:
       --debug[=true|false]   enable debug logging
@@ -338,16 +387,42 @@ Global Flags:
 
 >>> test ! -e rejected-config
 
+=== removed template-dir flag
+
+>>> [CLI] air init --template-dir recipe --output-dir rejected-template-dir
+Error: unknown flag: --template-dir
+
+Usage:
+  databricks air init [GIT_URL] [flags]
+
+Examples:
+  databricks air init
+  databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init https://github.com/my/repository --recipe examples/training
+
+Flags:
+      --branch string       Git branch to copy from
+  -h, --help[=true|false]   help for init
+      --output-dir string   Directory to write the quickstart or copied files to
+      --recipe string       Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given
+      --tag string          Git tag to copy from
+
+Global Flags:
+      --debug[=true|false]   enable debug logging
+  -o, --output type          output type: text or json (default text)
+  -p, --profile string       ~/.databrickscfg profile
+  -t, --target string        bundle target to use (if applicable)
+
+
+>>> test ! -e rejected-template-dir
+
 === incompatible options
 
 >>> [CLI] air init --branch main
-Error: --template-dir, --tag, and --branch require a Git repository URL
+Error: --branch and --tag require --recipe or a Git repository URL
 
 >>> [CLI] air init --tag v1
-Error: --template-dir, --tag, and --branch require a Git repository URL
-
->>> [CLI] air init --template-dir nested
-Error: --template-dir, --tag, and --branch require a Git repository URL
+Error: --branch and --tag require --recipe or a Git repository URL
 
 >>> [CLI] air init https://example.test/air-template --tag v1 --branch main
 Error: only one of --tag or --branch can be specified

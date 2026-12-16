@@ -283,19 +283,45 @@ func TestGitReaderCopyDirectory(t *testing.T) {
 	}
 }
 
-func TestGitReaderRejectsMissingCopyDirectory(t *testing.T) {
-	ctx := cmdio.MockDiscard(t.Context())
-	r := &gitReader{
-		gitUrl:        "someurl",
-		templateDir:   "missing",
-		copyDirectory: true,
-		cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
-			return nil
+func TestGitReaderRejectsMissingDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		copyDirectory bool
+		wantError     string
+	}{
+		{
+			name:      "default schema behavior",
+			wantError: "not a bundle template: expected to find a template schema file at databricks_template_schema.json",
 		},
+		{
+			name:          "Git copy behavior",
+			copyDirectory: true,
+			wantError:     `directory "missing/recipe" does not exist in the repository`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			r := &gitReader{
+				gitUrl:        "https://user:token@example.test/org/repo",
+				templateDir:   "missing/recipe",
+				copyDirectory: tc.copyDirectory,
+				cloneFunc: func(ctx context.Context, url, reference, targetPath string) error {
+					return nil
+				},
+			}
+			defer r.Cleanup(ctx)
+			_, _, err := r.LoadSchemaAndTemplateFS(ctx)
+			require.EqualError(t, err, tc.wantError)
+			if tc.copyDirectory {
+				var missing *GitDirectoryNotFoundError
+				require.ErrorAs(t, err, &missing)
+				assert.ErrorIs(t, err, fs.ErrNotExist)
+				assert.Equal(t, "missing/recipe", missing.Directory)
+			}
+			assert.NotContains(t, err.Error(), r.gitUrl)
+			assert.NotContains(t, err.Error(), r.tmpRepoDir)
+		})
 	}
-	defer r.Cleanup(ctx)
-	_, _, err := r.LoadSchemaAndTemplateFS(ctx)
-	assert.ErrorContains(t, err, "failed to read Git directory")
 }
 
 func TestGitReaderRejectsGitMetadataDirectory(t *testing.T) {

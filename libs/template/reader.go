@@ -93,6 +93,19 @@ func (r *builtinReader) SchemaFS(ctx context.Context) (fs.FS, error) {
 
 func (r *builtinReader) Cleanup(ctx context.Context) {}
 
+// GitDirectoryNotFoundError identifies a missing directory within a Git repository.
+type GitDirectoryNotFoundError struct {
+	Directory string
+}
+
+func (e *GitDirectoryNotFoundError) Error() string {
+	return fmt.Sprintf("directory %q does not exist in the repository", e.Directory)
+}
+
+func (e *GitDirectoryNotFoundError) Unwrap() error {
+	return fs.ErrNotExist
+}
+
 // gitReader reads a template or copies a directory from a Git repository.
 type gitReader struct {
 	gitUrl        string
@@ -170,10 +183,13 @@ func (r *gitReader) LoadSchemaAndTemplateFS(ctx context.Context) (*jsonschema.Sc
 	templateFS := os.DirFS(templateDir)
 	info, err := fs.Stat(templateFS, ".")
 	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil, &GitDirectoryNotFoundError{Directory: filepath.ToSlash(r.templateDir)}
+		}
 		return nil, nil, fmt.Errorf("failed to read Git directory: %w", err)
 	}
 	if !info.IsDir() {
-		return nil, nil, fmt.Errorf("git directory %s is not a directory", templateDir)
+		return nil, nil, fmt.Errorf("path %q in the repository is not a directory", filepath.ToSlash(r.templateDir))
 	}
 	root, err := filepath.EvalSymlinks(repoDir)
 	if err != nil {

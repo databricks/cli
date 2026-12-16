@@ -2,6 +2,7 @@ package aircmd
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/databricks/cli/cmd/root"
 	"github.com/databricks/cli/libs/cmdio"
@@ -10,28 +11,30 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const aiRuntimeCookbookURL = "https://github.com/databricks-solutions/ai-runtime-cookbook"
+
 func newInitCommand() *cobra.Command {
-	var outputDir, templateDir, tag, branch string
+	var outputDir, recipe, tag, branch string
 	cmd := &cobra.Command{
 		Use:   "init [GIT_URL]",
-		Short: "Create the AI Runtime quickstart or copy an example from Git",
-		Long: `Create an AI Runtime project. With no argument, write the built-in air-basic
-quickstart to python-quickstart/ with README.md, main.py, and workload.yaml.
-No download or input prompts are required.
+		Short: "Create the AI Runtime quickstart or copy a recipe from Git",
+		Long: `Create an AI Runtime project. With neither GIT_URL nor --recipe, write the
+built-in air-basic quickstart to python-quickstart/ with README.md, main.py,
+and workload.yaml. No download or input prompts are required.
 
-With GIT_URL, copy the selected Git repository directory as-is. Use
---template-dir to select a subdirectory. By default, the files go into a folder
-named after the source; with --output-dir, they go directly into that directory.
+Use --recipe to copy a directory from the AI Runtime Cookbook, or pass GIT_URL
+to copy from another Git repository. Files are copied as-is into a source-named
+folder by default; with --output-dir, they go directly into that directory.
 
-Explore more examples at https://github.com/databricks-solutions/ai-runtime-cookbook.`,
+Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 		Example: `  databricks air init
-  databricks air init --output-dir projects  # creates projects/python-quickstart
-  databricks air init https://github.com/databricks-solutions/ai-runtime-cookbook --template-dir getting-started/ray/train`,
+  databricks air init --recipe getting-started/ray/train  # creates ./train from the AI Runtime Cookbook
+  databricks air init https://github.com/my/repository --recipe examples/training`,
 		Args:    root.MaximumNArgs(1),
 		PreRunE: root.MustWorkspaceClient,
 	}
 	cmd.Flags().StringVar(&outputDir, "output-dir", "", "Directory to write the quickstart or copied files to")
-	cmd.Flags().StringVar(&templateDir, "template-dir", "", "Directory within the Git repository to copy")
+	cmd.Flags().StringVar(&recipe, "recipe", "", "Directory to copy from the AI Runtime Cookbook, or from GIT_URL when given")
 	cmd.Flags().StringVar(&tag, "tag", "", "Git tag to copy from")
 	cmd.Flags().StringVar(&branch, "branch", "", "Git branch to copy from")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
@@ -44,9 +47,11 @@ Explore more examples at https://github.com/databricks-solutions/ai-runtime-cook
 				return errors.New("argument must be a Git repository URL; omit it to use the built-in quickstart")
 			}
 			templatePath = args[0]
+		} else if recipe != "" {
+			templatePath = aiRuntimeCookbookURL
 		}
-		if (templateDir != "" || tag != "" || branch != "") && !template.IsGitRepoUrl(templatePath) {
-			return errors.New("--template-dir, --tag, and --branch require a Git repository URL")
+		if (tag != "" || branch != "") && !template.IsGitRepoUrl(templatePath) {
+			return errors.New("--branch and --tag require --recipe or a Git repository URL")
 		}
 		resolvedOutputDir := outputDir
 		if cmd.Flags().Changed("output-dir") && resolvedOutputDir == "" {
@@ -55,7 +60,7 @@ Explore more examples at https://github.com/databricks-solutions/ai-runtime-cook
 		r := template.Resolver{
 			TemplatePathOrUrl: templatePath,
 			OutputDir:         resolvedOutputDir,
-			TemplateDir:       templateDir,
+			TemplateDir:       recipe,
 			Tag:               tag,
 			Branch:            branch,
 			CopyGitDirectory:  true,
@@ -67,6 +72,9 @@ Explore more examples at https://github.com/databricks-solutions/ai-runtime-cook
 		}
 		defer tmpl.Reader.Cleanup(ctx)
 		if err := tmpl.Writer.Materialize(ctx, tmpl.Reader); err != nil {
+			if missing, ok := errors.AsType[*template.GitDirectoryNotFoundError](err); ok && recipe != "" {
+				return fmt.Errorf("--recipe %q does not exist in the repository", missing.Directory)
+			}
 			return err
 		}
 		tmpl.Writer.WriteLocalBundleMarkers(ctx)

@@ -21,6 +21,7 @@ git -C plain-remote add recipe root.txt
 git -C plain-remote commit -qm 'Add plain recipe'
 git -C plain-remote tag v1
 git config --global url."file://$(pwd)/plain-remote".insteadOf https://example.test/plain-template
+git config --global --add url."file://$(pwd)/plain-remote".insteadOf https://github.com/databricks-solutions/ai-runtime-cookbook
 
 mkdir work
 cd work
@@ -51,6 +52,12 @@ trace $CLI air init --output-dir configured -o json
 trace ls configured/python-quickstart
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
+title "an empty recipe uses the built-in quickstart"
+mkdir empty-recipe-quickstart
+withdir empty-recipe-quickstart trace $CLI air init --recipe "" -o json
+trace ls empty-recipe-quickstart/python-quickstart
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
 for file in README.md main.py workload.yaml; do
   title "existing $file is not overwritten and no other files are written"
   mkdir -p "collision/$file/python-quickstart"
@@ -61,19 +68,19 @@ for file in README.md main.py workload.yaml; do
 done
 
 title "Git directory containing a schema is copied literally"
-trace $CLI air init https://example.test/air-template --template-dir nested --output-dir schema-copy -o json
+trace $CLI air init https://example.test/air-template --recipe nested --output-dir schema-copy -o json
 trace cmp ../custom/databricks_template_schema.json schema-copy/databricks_template_schema.json
 trace cmp ../custom/template/example.txt.tmpl schema-copy/template/example.txt.tmpl
 trace test ! -e schema-copy/example.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "Git directory and branch"
-trace $CLI air init https://example.test/plain-template --branch main --template-dir recipe --output-dir git-output
+title "cookbook recipe and branch"
+trace $CLI air init --recipe recipe --branch main --output-dir git-output
 trace cmp ../plain/README.md git-output/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "Git directory and tag"
-trace $CLI air init https://example.test/plain-template --tag v1 --template-dir recipe --output-dir git-tag-output
+title "cookbook recipe and tag"
+trace $CLI air init --recipe recipe --tag v1 --output-dir git-tag-output
 trace cmp ../plain/README.md git-tag-output/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
@@ -82,8 +89,8 @@ trace $CLI bundle init https://example.test/air-template --template-dir nested -
 trace cat bundle-template/example.txt
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "plain Git directory is copied literally"
-trace $CLI air init https://example.test/plain-template --branch main --template-dir recipe --output-dir plain-output -o json
+title "cookbook recipe is copied literally to the output directory"
+trace $CLI air init --recipe recipe --output-dir plain-output -o json
 trace cmp ../plain/README.md plain-output/README.md
 trace cmp ../plain/nested/message.tmpl plain-output/nested/message.tmpl
 trace cmp ../plain/library/macros.tmpl plain-output/library/macros.tmpl
@@ -91,16 +98,16 @@ trace cmp '../plain/{{literal}}/value.txt' 'plain-output/{{literal}}/value.txt'
 trace cat plain-output/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
-title "plain Git directory defaults to a source-named folder"
+title "cookbook recipe defaults to a source-named folder"
 mkdir plain-current
-withdir plain-current trace $CLI air init https://example.test/plain-template --template-dir recipe -o json
+withdir plain-current trace $CLI air init --recipe recipe -o json
 trace ls -A plain-current
 trace cmp ../plain/README.md plain-current/recipe/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "an explicit empty output directory uses the current directory"
 mkdir plain-empty-output
-withdir plain-empty-output trace $CLI air init https://example.test/plain-template --template-dir recipe --output-dir "" -o json
+withdir plain-empty-output trace $CLI air init https://example.test/plain-template --recipe recipe --output-dir "" -o json
 trace cmp ../plain/README.md plain-empty-output/README.md
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
@@ -110,6 +117,12 @@ withdir plain-default-root trace $CLI air init https://example.test/plain-templa
 trace ls -A plain-default-root
 trace test ! -e plain-default-root/plain-template/.git
 trace cmp ../root.txt plain-default-root/plain-template/root.txt
+print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
+
+title "an empty recipe with a Git URL copies the repository root"
+trace $CLI air init https://example.test/plain-template --recipe "" --output-dir empty-recipe-root -o json
+trace cmp ../root.txt empty-recipe-root/root.txt
+trace test ! -e empty-recipe-root/.git
 print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}'
 
 title "plain Git repository root excludes Git metadata"
@@ -122,7 +135,7 @@ print_telemetry_events '.bundle_init_event | select(. != null) | {template_name}
 title "plain Git directory does not overwrite existing files"
 mkdir -p collision/plain/nested
 cp ../existing.yaml collision/plain/nested/message.tmpl
-musterr trace $CLI air init https://example.test/plain-template --template-dir recipe --output-dir collision/plain
+musterr trace $CLI air init https://example.test/plain-template --recipe recipe --output-dir collision/plain
 trace ls -A collision/plain
 trace ls -A collision/plain/nested
 trace cat collision/plain/nested/message.tmpl
@@ -132,7 +145,7 @@ trace test ! -e collision/plain/library
 title "source-named folder does not overwrite existing files"
 mkdir -p collision-default/recipe/nested
 cp ../existing.yaml collision-default/recipe/nested/message.tmpl
-withdir collision-default musterr trace $CLI air init https://example.test/plain-template --template-dir recipe
+withdir collision-default musterr trace $CLI air init https://example.test/plain-template --recipe recipe
 trace ls -A collision-default/recipe
 trace cat collision-default/recipe/nested/message.tmpl
 trace test ! -e collision-default/recipe/README.md
@@ -142,12 +155,19 @@ title "bundle init still requires a template schema"
 musterr trace $CLI bundle init https://example.test/plain-template --template-dir recipe --output-dir bundle-plain
 trace test ! -e bundle-plain
 
+title "missing cookbook recipe"
+musterr trace $CLI air init --recipe recipe-typo --output-dir missing-recipe
+trace test ! -e missing-recipe
+
 title "removed config-file flag"
 musterr trace $CLI air init --config-file input.json --output-dir rejected-config
 trace test ! -e rejected-config
 
+title "removed template-dir flag"
+musterr trace $CLI air init --template-dir recipe --output-dir rejected-template-dir
+trace test ! -e rejected-template-dir
+
 title "incompatible options"
 musterr trace $CLI air init --branch main
 musterr trace $CLI air init --tag v1
-musterr trace $CLI air init --template-dir nested
 musterr trace $CLI air init https://example.test/air-template --tag v1 --branch main
