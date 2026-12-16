@@ -1,0 +1,9 @@
+
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWNobyBoaQ"}}
+{}
+
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWNobyB-Pn4_"}}
+{}
+
+>>> [CLI] apps update-app-thumbnail myapp --json {"app_thumbnail": {"thumbnail": "ZWN\nobyBoaQ=="}}
+{}
