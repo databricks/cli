@@ -2,7 +2,6 @@ package libraries
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -46,12 +45,13 @@ func getLibDetails(v dyn.Value) (string, string, bool) {
 func findMatches(ctx context.Context, b *bundle.Bundle, path string) ([]string, error) {
 	matches, err := filepath.Glob(filepath.Join(b.SyncRootPath, path))
 	if err != nil {
-		return nil, err
+		// A malformed pattern is a configuration error.
+		return nil, exitcode.AsUsage(err)
 	}
 
 	if len(matches) == 0 {
 		if isGlobPattern(path) {
-			return nil, fmt.Errorf("no files match pattern: %s", path)
+			return nil, exitcode.WithCause("no files match pattern: "+path, fs.ErrNotExist)
 		} else {
 			return nil, exitcode.WithCause("file doesn't exist "+path, fs.ErrNotExist)
 		}

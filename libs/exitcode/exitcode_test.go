@@ -49,60 +49,236 @@ func TestFromError(t *testing.T) {
 		err  error
 		want int
 	}{
-		{"nil", nil, 0},
-		{"unclassified", errors.New("boom"), Failure},
-		{"canceled", context.Canceled, Failure},
+		{
+			name: "nil",
+			err:  nil,
+			want: 0,
+		},
+		{
+			name: "unclassified",
+			err:  errors.New("boom"),
+			want: Failure,
+		},
+		{
+			name: "canceled",
+			err:  context.Canceled,
+			want: Failure,
+		},
 
-		{"usage", AsUsage(errors.New("unknown flag: --x")), Usage},
-		{"usage wrapped", fmt.Errorf("w: %w", AsUsage(errors.New("x"))), Usage},
+		{
+			name: "usage",
+			err:  AsUsage(errors.New("unknown flag: --x")),
+			want: Usage,
+		},
+		{
+			name: "usage wrapped",
+			err:  fmt.Errorf("w: %w", AsUsage(errors.New("x"))),
+			want: Usage,
+		},
 
-		{"missing file", statErr, FileSystem},
-		{"permission", fmt.Errorf("w: %w", fs.ErrPermission), FileSystem},
-		{"program not installed", &exec.Error{Name: "terraform", Err: exec.ErrNotFound}, FileSystem},
-		{"argument list too long", &fs.PathError{Op: "fork/exec", Path: "/usr/bin/bash", Err: errors.New("argument list too long")}, Failure},
-		{"program not permitted", &fs.PathError{Op: "fork/exec", Path: "/usr/bin/bash", Err: fs.ErrPermission}, FileSystem},
+		{
+			name: "missing file",
+			err:  statErr,
+			want: FileSystem,
+		},
+		{
+			name: "permission",
+			err:  fmt.Errorf("w: %w", fs.ErrPermission),
+			want: FileSystem,
+		},
+		{
+			name: "program not installed",
+			err:  &exec.Error{Name: "terraform", Err: exec.ErrNotFound},
+			want: FileSystem,
+		},
+		{
+			name: "argument list too long",
+			err:  &fs.PathError{Op: "fork/exec", Path: "/usr/bin/bash", Err: errors.New("argument list too long")},
+			want: Failure,
+		},
+		{
+			name: "program not permitted",
+			err:  &fs.PathError{Op: "fork/exec", Path: "/usr/bin/bash", Err: fs.ErrPermission},
+			want: FileSystem,
+		},
 
-		{"no credentials", fmt.Errorf("w: %w", config.ErrCannotConfigureDefault), Auth},
-		{"401", apiError(401), Auth},
-		{"403", apiError(403), Auth},
+		{
+			name: "no credentials",
+			err:  fmt.Errorf("w: %w", config.ErrCannotConfigureDefault),
+			want: Auth,
+		},
+		{
+			name: "401",
+			err:  apiError(401),
+			want: Auth,
+		},
+		{
+			name: "403",
+			err:  apiError(403),
+			want: Auth,
+		},
 
-		{"rate limit by error code", fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 403, ErrorCode: "REQUEST_LIMIT_EXCEEDED", Message: "m"}), Transient},
-		{"local port in use", &net.OpError{Op: "listen", Net: "tcp", Err: errors.New("address already in use")}, Failure},
-		{"local socket not permitted", &net.OpError{Op: "listen", Net: "tcp", Err: fs.ErrPermission}, Failure},
-		{"newer sdk rate limit by error code", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "REQUEST_LIMIT_EXCEEDED", "message": "m"}`)}), Transient},
-		{"newer sdk rate limit by canonical code", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "RESOURCE_EXHAUSTED"}`)}), Transient},
-		{"400", apiError(400), Rejected},
-		{"404", apiError(404), Rejected},
-		{"409", apiError(409), Rejected},
+		{
+			name: "rate limit by error code",
+			err:  fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 403, ErrorCode: "REQUEST_LIMIT_EXCEEDED", Message: "m"}),
+			want: Transient,
+		},
+		{
+			name: "local port in use",
+			err:  &net.OpError{Op: "listen", Net: "tcp", Err: errors.New("address already in use")},
+			want: Failure,
+		},
+		{
+			name: "local socket not permitted",
+			err:  &net.OpError{Op: "listen", Net: "tcp", Err: fs.ErrPermission},
+			want: Failure,
+		},
+		{
+			name: "newer sdk rate limit by error code",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "REQUEST_LIMIT_EXCEEDED", "message": "m"}`)}),
+			want: Transient,
+		},
+		{
+			name: "newer sdk rate limit by canonical code",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "RESOURCE_EXHAUSTED"}`)}),
+			want: Transient,
+		},
+		{
+			name: "400",
+			err:  apiError(400),
+			want: Rejected,
+		},
+		{
+			name: "404",
+			err:  apiError(404),
+			want: Rejected,
+		},
+		{
+			name: "409",
+			err:  apiError(409),
+			want: Rejected,
+		},
 
-		{"408", apiError(408), Transient},
-		{"429", apiError(429), Transient},
-		{"500", apiError(500), Transient},
-		{"503", apiError(503), Transient},
-		{"deadline", fmt.Errorf("w: %w", context.DeadlineExceeded), Transient},
-		{"connection refused", &url.Error{Op: "Get", URL: "https://x.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, Transient},
-		{"request timeout", &url.Error{Op: "Get", URL: "https://x.test", Err: timeoutErr{}}, Transient},
-		{"tls handshake", &url.Error{Op: "Get", URL: "https://x.test", Err: errors.New("tls: first record does not look like a TLS handshake")}, Failure},
-		{"http 400 not an api error", &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusBadRequest}}, Rejected},
-		{"http 503 not an api error", &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusServiceUnavailable}}, Transient},
-		{"dns timeout", &net.DNSError{Err: "i/o timeout", Name: "x.test", IsTimeout: true}, Transient},
-		{"host does not exist", &net.DNSError{Err: "no such host", Name: "x.test", IsNotFound: true}, Failure},
-		{"invalid port", &url.Error{Op: "Get", URL: "http://127.0.0.1:65536", Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.AddrError{Err: "invalid port", Addr: "127.0.0.1:65536"}}}, Failure},
+		{
+			name: "408",
+			err:  apiError(408),
+			want: Transient,
+		},
+		{
+			name: "429",
+			err:  apiError(429),
+			want: Transient,
+		},
+		{
+			name: "500",
+			err:  apiError(500),
+			want: Transient,
+		},
+		{
+			name: "503",
+			err:  apiError(503),
+			want: Transient,
+		},
+		{
+			name: "deadline",
+			err:  fmt.Errorf("w: %w", context.DeadlineExceeded),
+			want: Transient,
+		},
+		{
+			name: "connection refused",
+			err:  &url.Error{Op: "Get", URL: "https://x.test", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}},
+			want: Transient,
+		},
+		{
+			name: "request timeout",
+			err:  &url.Error{Op: "Get", URL: "https://x.test", Err: timeoutErr{}},
+			want: Transient,
+		},
+		{
+			name: "tls handshake",
+			err:  &url.Error{Op: "Get", URL: "https://x.test", Err: errors.New("tls: first record does not look like a TLS handshake")},
+			want: Failure,
+		},
+		{
+			name: "http 400 not an api error",
+			err:  &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusBadRequest}},
+			want: Rejected,
+		},
+		{
+			name: "http 503 not an api error",
+			err:  &httpclient.HttpError{Response: &http.Response{StatusCode: http.StatusServiceUnavailable}},
+			want: Transient,
+		},
+		{
+			name: "dns timeout",
+			err:  &net.DNSError{Err: "i/o timeout", Name: "x.test", IsTimeout: true},
+			want: Transient,
+		},
+		{
+			name: "host does not exist",
+			err:  &net.DNSError{Err: "no such host", Name: "x.test", IsNotFound: true},
+			want: Failure,
+		},
+		{
+			name: "invalid port",
+			err:  &url.Error{Op: "Get", URL: "http://127.0.0.1:65536", Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.AddrError{Err: "invalid port", Addr: "127.0.0.1:65536"}}},
+			want: Failure,
+		},
 
-		{"status error 500", statusErr{status: 500}, Transient},
-		{"status error rate limited", statusErr{status: 429}, Transient},
-		{"status error without a response", statusErr{status: 0, err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, Transient},
-		{"status error body timed out after a 200", statusErr{status: http.StatusOK, err: context.DeadlineExceeded}, Transient},
-		{"newer sdk 403", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED"}`)}), Auth},
-		{"newer sdk 404", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 404, Body: []byte(`{}`)}), Rejected},
-		{"newer sdk 503", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 503, Body: []byte(`{}`)}), Transient},
+		{
+			name: "status error 500",
+			err:  statusErr{status: 500},
+			want: Transient,
+		},
+		{
+			name: "status error rate limited",
+			err:  statusErr{status: 429},
+			want: Transient,
+		},
+		{
+			name: "status error without a response",
+			err:  statusErr{status: 0, err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}},
+			want: Transient,
+		},
+		{
+			name: "status error body timed out after a 200",
+			err:  statusErr{status: http.StatusOK, err: context.DeadlineExceeded},
+			want: Transient,
+		},
+		{
+			name: "newer sdk 403",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "PERMISSION_DENIED"}`)}),
+			want: Auth,
+		},
+		{
+			name: "newer sdk 404",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 404, Body: []byte(`{}`)}),
+			want: Rejected,
+		},
+		{
+			name: "newer sdk 503",
+			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 503, Body: []byte(`{}`)}),
+			want: Transient,
+		},
 
-		{"status without class", apiError(302), Failure},
-		{"malformed url", parseErr, Failure},
+		{
+			name: "status without class",
+			err:  apiError(302),
+			want: Failure,
+		},
+		{
+			name: "malformed url",
+			err:  parseErr,
+			want: Failure,
+		},
 
 		// A service's answer decides, even when a wrapper also matches a file
 		// system condition.
-		{"api error joined with not exist", errors.Join(fs.ErrNotExist, apiError(400)), Rejected},
+		{
+			name: "api error joined with not exist",
+			err:  errors.Join(fs.ErrNotExist, apiError(400)),
+			want: Rejected,
+		},
 	}
 
 	for _, tt := range tests {

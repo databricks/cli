@@ -40,6 +40,12 @@ with another status, such as a 403. Codes follow the status a service answers wi
 4xx that a service uses for a state that passes, such as a resource that is
 not ready yet, exits 5 although a retry can succeed.
 
+A few failures get a less fitting non-zero code: a rate limit reported only
+in the message of a 403 exits 4, a token endpoint that answers `invalid_grant`
+with a 5xx exits 4, and a `databricks.yml` symlink into a directory the user
+can't traverse exits 2 when the bundle root is discovered and 3 when it is set
+with `DATABRICKS_BUNDLE_ROOT`.
+
 A failure that the CLI can't classify exits 1, so a script should treat any
 non-zero code as a failure. A command that hands the process over to another
 program, such as `bundle run` with a script, exits with that program's exit

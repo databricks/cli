@@ -182,7 +182,7 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 		if !isMulti {
 			logdiag.LogError(ctx, err)
 			// An error with no class of its own from the bundle's auth configuration, such as a profile that does not
-			// exist, is a configuration error. A canceled profile prompt below is not.
+			// exist, is a configuration error.
 			logdiag.MarkConfigurationErrors(ctx)
 			return
 		}
@@ -190,6 +190,10 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 		selected, resolveErr := resolveProfileAmbiguity(cmd, b, err, names)
 		if resolveErr != nil {
 			logdiag.LogError(ctx, resolveErr)
+			// So is a host that matches several profiles, unless the user canceled the prompt to pick one.
+			if !errors.Is(resolveErr, cmdio.ErrCtrlC) {
+				logdiag.MarkConfigurationErrors(ctx)
+			}
 			return
 		}
 
@@ -198,6 +202,7 @@ func configureBundle(cmd *cobra.Command, b *bundle.Bundle) {
 		client, err = b.WorkspaceClientE(ctx)
 		if err != nil {
 			logdiag.LogError(ctx, err)
+			logdiag.MarkConfigurationErrors(ctx)
 			return
 		}
 	}

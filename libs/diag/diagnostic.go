@@ -29,8 +29,9 @@ type Diagnostic struct {
 	// A diagnostic ID. Only used for select diagnostic messages.
 	ID ID
 
-	// Err is the error the diagnostic was made from, if any (FromErr). The exit status of a
-	// command that reports its failure as this diagnostic comes from it.
+	// Err is the diagnostic's cause: the error it was made from (FromErr), or one the caller sets
+	// to choose the exit status. When nil, the status comes from Locations and Paths
+	// (cmd/root diagnosticExitStatus).
 	Err error
 }
 

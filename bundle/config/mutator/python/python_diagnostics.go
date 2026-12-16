@@ -33,12 +33,12 @@ const (
 	pythonWarning pythonSeverity = "warning"
 )
 
-// parsePythonDiagnostics parses diagnostics from the Python mutator.
-//
-// diagnostics file is newline-separated JSON objects with pythonDiagnostic structure.
 // errPythonDiagnostic is the cause of a diagnostic that Python code reported.
 var errPythonDiagnostic = errors.New("reported by Python code")
 
+// parsePythonDiagnostics parses diagnostics from the Python mutator.
+//
+// diagnostics file is newline-separated JSON objects with pythonDiagnostic structure.
 func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 	diags := diag.Diagnostics{}
 	decoder := json.NewDecoder(input)
