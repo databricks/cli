@@ -480,19 +480,20 @@ func notifyTestInterrupt(parent context.Context) (ctx context.Context, stop cont
 	return ctx, cancel
 }
 
-var errTestWaitTimeout = errors.New("test wait timed out")
+// ErrWaitTimeout is the cause of a context that [WithWaitTimeout] cancels.
+var ErrWaitTimeout = errors.New("wait timed out")
 
-// withTestWaitTimeout returns a context that is canceled with the cause errTestWaitTimeout when
+// WithWaitTimeout returns a context that is canceled with the cause ErrWaitTimeout when
 // the timeout passes, so that it also interrupts a read in flight; a zero timeout never fires.
 // It is not a context deadline: the SDK rate limiter fails a request that would wait past the
 // deadline before the context expires, with an error that does not name the timeout. The caller
 // must call stop.
-func withTestWaitTimeout(parent context.Context, timeout time.Duration) (ctx context.Context, stop context.CancelFunc) {
+func WithWaitTimeout(parent context.Context, timeout time.Duration) (ctx context.Context, stop context.CancelFunc) {
 	ctx, cancel := context.WithCancelCause(parent)
 	if timeout <= 0 {
 		return ctx, func() { cancel(nil) }
 	}
-	timer := time.AfterFunc(timeout, func() { cancel(errTestWaitTimeout) })
+	timer := time.AfterFunc(timeout, func() { cancel(ErrWaitTimeout) })
 	return ctx, func() {
 		timer.Stop()
 		cancel(nil)
@@ -548,7 +549,7 @@ func waitForTestUpdate(ctx context.Context, w *databricks.WorkspaceClient, pipel
 	}
 }
 
-// waitReadError adds the cause of ctx, such as errTestWaitTimeout, to a read error that ctx's
+// waitReadError adds the cause of ctx, such as ErrWaitTimeout, to a read error that ctx's
 // cancellation caused. The SDK rate limiter fails a request on a canceled ctx before sending it,
 // with the bare context error that hides the cause.
 func waitReadError(ctx context.Context, err error) error {
@@ -814,11 +815,11 @@ cannot be parsed.`,
 		run := newTestRun()
 		run.noTestsMessage = noTestsCollectedMessage(target.shortSelections(), f.pytestArgs)
 		printer := &testProgressPrinter{out: out, shortID: target.shortTestID}
-		readCtx, stopReads := withTestWaitTimeout(waitCtx, f.timeout)
+		readCtx, stopReads := WithWaitTimeout(waitCtx, f.timeout)
 		defer stopReads()
 		state, err := waitForTestUpdate(readCtx, target.w, target.pipelineID, updateID, run, printer)
 		if err != nil {
-			isTimeout := errors.Is(err, errTestWaitTimeout) || errors.Is(context.Cause(readCtx), errTestWaitTimeout)
+			isTimeout := errors.Is(err, ErrWaitTimeout) || errors.Is(context.Cause(readCtx), ErrWaitTimeout)
 			resumeCmd := target.resumeCommand(cmd, updateID)
 			if !isTimeout && waitCtx.Err() == nil {
 				// The SDK client already retries transient errors, so the read failed for good.
