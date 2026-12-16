@@ -204,8 +204,7 @@ Output:
 
 The command exits with a non-zero code when it sets up nothing: no agent is
 detected, every agent is skipped or fails to install, or no skill in the
-release can be installed (also with --path). The code says why the setup
-failed, such as 3 for a directory it cannot write.
+release can be installed (also with --path).
 
 Supported agents: ` + strings.Join(agents.SupportedNames(), ", "),
 		Example: `  # Install a selected skill for coding agents.

@@ -66,6 +66,9 @@ func TestFromError(t *testing.T) {
 
 		{"rate limit by error code", fmt.Errorf("w: %w", &apierr.APIError{StatusCode: 403, ErrorCode: "REQUEST_LIMIT_EXCEEDED", Message: "m"}), Transient},
 		{"local port in use", &net.OpError{Op: "listen", Net: "tcp", Err: errors.New("address already in use")}, Failure},
+		{"local socket not permitted", &net.OpError{Op: "listen", Net: "tcp", Err: fs.ErrPermission}, Failure},
+		{"newer sdk rate limit by error code", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "REQUEST_LIMIT_EXCEEDED", "message": "m"}`)}), Transient},
+		{"newer sdk rate limit by canonical code", sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: 403, Body: []byte(`{"error_code": "RESOURCE_EXHAUSTED"}`)}), Transient},
 		{"400", apiError(400), Rejected},
 		{"404", apiError(404), Rejected},
 		{"409", apiError(409), Rejected},

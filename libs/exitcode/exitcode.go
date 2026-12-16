@@ -6,6 +6,7 @@ package exitcode
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"net"
@@ -16,6 +17,8 @@ import (
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/config"
 	"github.com/databricks/databricks-sdk-go/httpclient"
+	sdkgoapierr "github.com/databricks/sdk-go/core/apierr"
+	"github.com/databricks/sdk-go/core/apierr/codes"
 )
 
 const (
@@ -101,6 +104,9 @@ func FromError(err error) int {
 		}
 		return fromStatus(apiErr.StatusCode)
 	}
+	if apiErr, ok := errors.AsType[*sdkgoapierr.APIError](err); ok && sdkgoRateLimited(apiErr) {
+		return Transient
+	}
 	// The newer SDK's API error (sdk-go/core/apierr), and other errors that carry the status of an HTTP
 	// response, such as libs/skills.FetchError.
 	if statusErr, ok := errors.AsType[interface {
@@ -143,8 +149,12 @@ func FromError(err error) int {
 		return Transient
 	}
 	// A port the CLI can't listen on locally (in use, or not allowed) is not a
-	// network failure; only reaching a service is.
-	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr.Op != "listen" {
+	// network failure, and not a file system one; only reaching a service is
+	// transient.
+	if opErr, ok := errors.AsType[*net.OpError](err); ok {
+		if opErr.Op == "listen" {
+			return Failure
+		}
 		return Transient
 	}
 
@@ -156,6 +166,21 @@ func FromError(err error) int {
 	}
 
 	return Failure
+}
+
+// sdkgoRateLimited reports whether a newer-SDK API error is a rate limit by its error code, as the classic SDK
+// maps them: RESOURCE_EXHAUSTED is a canonical code, REQUEST_LIMIT_EXCEEDED is read from the response body.
+func sdkgoRateLimited(apiErr *sdkgoapierr.APIError) bool {
+	if apiErr.Code() == codes.ResourceExhausted {
+		return true
+	}
+	var body struct {
+		ErrorCode any `json:"error_code"`
+	}
+	if json.Unmarshal(apiErr.HTTPBody(), &body) != nil {
+		return false
+	}
+	return body.ErrorCode == "REQUEST_LIMIT_EXCEEDED"
 }
 
 func fromStatus(status int) int {

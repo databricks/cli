@@ -2,6 +2,7 @@ package python
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 
@@ -35,6 +36,9 @@ const (
 // parsePythonDiagnostics parses diagnostics from the Python mutator.
 //
 // diagnostics file is newline-separated JSON objects with pythonDiagnostic structure.
+// errPythonDiagnostic is the cause of a diagnostic that Python code reported.
+var errPythonDiagnostic = errors.New("reported by Python code")
+
 func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 	diags := diag.Diagnostics{}
 	decoder := json.NewDecoder(input)
@@ -73,6 +77,9 @@ func parsePythonDiagnostics(input io.Reader) (diag.Diagnostics, error) {
 			Detail:    parsedLine.Detail,
 			Locations: locations,
 			Paths:     paths,
+			// Python code reports its own failures here, such as a request it made, with a location in that code:
+			// nothing says they are configuration errors, so they exit as a generic failure.
+			Err: errPythonDiagnostic,
 		}
 
 		diags = diags.Append(diag)
