@@ -400,6 +400,8 @@ func TestRegisterLoggedModelSendsNoEngine(t *testing.T) {
 	assert.Equal(t, "models:/m-0123456789abcdef0123456789abcdef", bodies[0].ModelSource)
 	assert.Equal(t, "main.models.fraud", bodies[0].UCModel)
 	assert.Equal(t, "key-1", bodies[0].IdempotencyKey)
+	// A logged model has no folder to look at.
+	assert.Equal(t, 0, fake.listings())
 }
 
 func TestRegisterLoggedModelAcceptsItsStagingStatus(t *testing.T) {

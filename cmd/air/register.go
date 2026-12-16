@@ -233,7 +233,8 @@ func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Dur
 	ctx, stop := notifyInterrupt(ctx)
 	defer stop()
 
-	if sourceIsEmpty(ctx, w, cfg.ModelSource) {
+	// A logged model has no folder to look at: its files are the server's to copy.
+	if !cfg.isLoggedModel() && sourceIsEmpty(ctx, w, cfg.ModelSource) {
 		// Named as the user wrote it: the flag when it gave the folder.
 		field := "model_source"
 		if opts.modelSource != "" {
