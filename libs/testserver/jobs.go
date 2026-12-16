@@ -122,7 +122,9 @@ func validateSparkPythonTask(task *jobs.SparkPythonTask) *Response {
 	if task == nil || task.Source == jobs.SourceGit || !isRelativePythonFile(task.PythonFile) {
 		return nil
 	}
-	resp := apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks user guide for supported python references", task.PythonFile))
+	resp := apiError(400, "INVALID_PARAMETER_VALUE",
+		fmt.Sprintf("Invalid python file reference: %s. Please visit the Databricks "+
+			"user guide for supported python references", task.PythonFile))
 	return &resp
 }
 
@@ -258,7 +260,8 @@ func (s *FakeWorkspace) JobsUpdate(req Request) Response {
 	for _, field := range request.FieldsToRemove {
 		name, key, nested := strings.Cut(field, "/")
 		if nested && ((name != "tasks" && name != "job_clusters") || strings.Contains(key, "/")) {
-			return apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Removing nested field %s is not supported.", field))
+			return apiError(400, "INVALID_PARAMETER_VALUE",
+				fmt.Sprintf("Removing nested field %s is not supported.", field))
 		}
 	}
 
@@ -1414,7 +1417,8 @@ func (s *FakeWorkspace) JobsExportRun(req Request) Response {
 	}
 	notebookPath, ok := s.JobTaskRunNotebooks[runIdInt]
 	if !ok {
-		return apiError(400, "INVALID_PARAMETER_VALUE", "Only notebook task runs can be exported.")
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Only notebook task runs can be exported.")
 	}
 	var output jobs.ExportRunOutput
 	if jobs.ViewsToExport(query.Get("views_to_export")) != jobs.ViewsToExportDashboards {

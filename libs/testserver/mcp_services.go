@@ -35,7 +35,8 @@ func (s *FakeWorkspace) McpServicesCreate(req Request) Response {
 	key := schema + "." + req.URL.Query().Get("mcp_service_id")
 
 	if _, exists := s.McpServices[key]; exists {
-		return apiError(http.StatusConflict, "ALREADY_EXISTS", fmt.Sprintf("McpService '%s' already exists", key))
+		return apiError(http.StatusConflict, "ALREADY_EXISTS",
+			fmt.Sprintf("McpService '%s' already exists", key))
 	}
 
 	ms.Name = "mcp-services/" + key

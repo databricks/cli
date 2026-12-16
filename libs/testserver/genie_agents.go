@@ -41,7 +41,8 @@ func (s *FakeWorkspace) GenieAgentCreate(req Request) Response {
 	// creates. The home folder default needs no check.
 	if body.ParentPath != "" {
 		if _, ok := s.directories[parentPath]; !ok {
-			return apiError(404, "RESOURCE_DOES_NOT_EXIST", "Parent folder "+parentPath+" does not exist")
+			return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+				"Parent folder "+parentPath+" does not exist")
 		}
 	}
 
@@ -153,7 +154,8 @@ func genieAgentNotFound() Response {
 }
 
 func genieAgentEtagMismatch() Response {
-	return apiError(409, "ABORTED", "Genie Agent definition changed; get the agent and retry")
+	return apiError(409, "ABORTED",
+		"Genie Agent definition changed; get the agent and retry")
 }
 
 func genieAgentInvalidRequest(err error) Response {

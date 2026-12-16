@@ -13,7 +13,8 @@ import (
 )
 
 func recipientDoesNotExist(name string) Response {
-	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Recipient '%s' does not exist.", name))
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Recipient '%s' does not exist.", name))
 }
 
 // RecipientCreate creates a Delta Sharing recipient. A TOKEN recipient gets a one-time
@@ -30,7 +31,8 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 	defer s.LockUnlock()()
 
 	if _, ok := s.Recipients[request.Name]; ok {
-		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("Recipient '%s' already exists.", request.Name))
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Recipient '%s' already exists.", request.Name))
 	}
 
 	now := req.nowMilli()
@@ -76,7 +78,9 @@ func (s *FakeWorkspace) RecipientCreate(req Request) Response {
 // activationTokenNotFound is the backend's answer to an activation token that names no
 // unused activation link, as dogfood gives it for a made-up token.
 func activationTokenNotFound() Response {
-	return apiError(http.StatusNotFound, "RECIPIENT_DOES_NOT_EXIST", "Activation nonce not found. The activation link you used is invalid or has expired. Regenerate the activation link and try again.")
+	return apiError(http.StatusNotFound, "RECIPIENT_DOES_NOT_EXIST",
+		"Activation nonce not found. The activation link you used is invalid or has "+
+			"expired. Regenerate the activation link and try again.")
 }
 
 // activationWorkspace returns the workspace whose recipient has the unused activation
@@ -105,7 +109,9 @@ func activationToken(req Request) (string, *Response) {
 	if !strings.Contains(token, "/") {
 		return token, nil
 	}
-	resp := apiError(http.StatusNotFound, "ENDPOINT_NOT_FOUND", fmt.Sprintf("No API found for '%s %s'", req.Method, strings.TrimPrefix(req.URL.Path, "/api/2.1")))
+	resp := apiError(http.StatusNotFound, "ENDPOINT_NOT_FOUND",
+		fmt.Sprintf("No API found for '%s %s'",
+			req.Method, strings.TrimPrefix(req.URL.Path, "/api/2.1")))
 	return "", &resp
 }
 
@@ -168,7 +174,8 @@ func federationPolicyKey(recipient, name string) string {
 }
 
 func federationPolicyDoesNotExist(name string) Response {
-	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Federation policy '%s' does not exist.", name))
+	return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Federation policy '%s' does not exist.", name))
 }
 
 // RecipientFederationPolicyCreate adds a federation policy to an OIDC_FEDERATION
@@ -190,7 +197,9 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 		return recipientDoesNotExist(recipientName)
 	}
 	if recipient.AuthenticationType != sharing.AuthenticationTypeOidcFederation {
-		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Recipient '%s' does not use OIDC_FEDERATION authentication.", recipientName))
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Recipient '%s' does not use OIDC_FEDERATION authentication.",
+				recipientName))
 	}
 	policy.Id = nextUUID()
 	// The name is optional. The backend's name for an unnamed policy isn't pinned, so the
@@ -200,7 +209,8 @@ func (s *FakeWorkspace) RecipientFederationPolicyCreate(req Request) Response {
 	}
 	key := federationPolicyKey(recipientName, policy.Name)
 	if _, ok := s.RecipientFederationPolicies[key]; ok {
-		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("Federation policy '%s' already exists.", policy.Name))
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Federation policy '%s' already exists.", policy.Name))
 	}
 
 	policy.CreateTime = nextTimestamp()

@@ -20,7 +20,9 @@ func (s *FakeWorkspace) VectorSearchEndpointCreate(req Request) Response {
 	}
 
 	if _, exists := s.VectorSearchEndpoints[createReq.Name]; exists {
-		return apiError(http.StatusConflict, "ALREADY_EXISTS", fmt.Sprintf("AI Search endpoint %s already exists. Please try again with a different endpoint name.", createReq.Name))
+		return apiError(http.StatusConflict, "ALREADY_EXISTS",
+			fmt.Sprintf("AI Search endpoint %s already exists. Please try again with a "+
+				"different endpoint name.", createReq.Name))
 	}
 
 	endpoint := vectorsearch.EndpointInfo{
@@ -61,7 +63,8 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdateBudgetPolicy(req Request, endp
 
 	endpoint, exists := s.VectorSearchEndpoints[endpointName]
 	if !exists {
-		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Vector search endpoint %s not found", endpointName))
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Vector search endpoint %s not found", endpointName))
 	}
 
 	endpoint.BudgetPolicyId = patchReq.BudgetPolicyId
@@ -91,7 +94,8 @@ func (s *FakeWorkspace) VectorSearchEndpointUpdate(req Request, endpointName str
 
 	endpoint, exists := s.VectorSearchEndpoints[endpointName]
 	if !exists {
-		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Vector search endpoint %s not found", endpointName))
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Vector search endpoint %s not found", endpointName))
 	}
 
 	if endpoint.ScalingInfo == nil {

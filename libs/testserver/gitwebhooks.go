@@ -50,7 +50,10 @@ func (s *FakeWorkspace) GitWebhooksUpsert(req Request) Response {
 	me := s.MeUser(req.Token).UserName
 	if deployAs := config.DabsDeploy.DeployAs; deployAs != nil {
 		if deployAs.UserEmail != "" && deployAs.UserEmail != me {
-			return apiError(403, "PERMISSION_DENIED", "deploy_as.user_email must be your own email. To deploy as another identity, use a service principal you have the Service Principal User role on.")
+			return apiError(403, "PERMISSION_DENIED",
+				"deploy_as.user_email must be your own email. To deploy as another "+
+					"identity, use a service principal you have the Service Principal "+
+					"User role on.")
 		}
 		// The service stores the caller, which reads show as an unset deploy_as.
 		if deployAs.UserEmail == me || deployAs.ServicePrincipalClientID == me {

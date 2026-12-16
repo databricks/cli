@@ -39,7 +39,8 @@ func (s *FakeWorkspace) DatabaseCatalogCreate(req Request) Response {
 	_, dbExists := s.DatabaseCatalogs[databaseCatalog.Name]
 	_, ucExists := s.Catalogs[databaseCatalog.Name]
 	if dbExists || ucExists {
-		return apiError(400, "CATALOG_ALREADY_EXISTS", fmt.Sprintf("Catalog '%s' already exists", databaseCatalog.Name))
+		return apiError(400, "CATALOG_ALREADY_EXISTS",
+			fmt.Sprintf("Catalog '%s' already exists", databaseCatalog.Name))
 	}
 
 	// Assign uid like the real backend does
@@ -59,7 +60,8 @@ func (s *FakeWorkspace) DatabaseCatalogGet(name string) Response {
 
 	catalog, ok := s.DatabaseCatalogs[name]
 	if !ok {
-		return apiError(404, "CATALOG_DOES_NOT_EXIST", fmt.Sprintf("Catalog '%s' does not exist.", name))
+		return apiError(404, "CATALOG_DOES_NOT_EXIST",
+			fmt.Sprintf("Catalog '%s' does not exist.", name))
 	}
 
 	// create_database_if_not_exists is a write-only field - the real API doesn't return it
@@ -74,7 +76,8 @@ func (s *FakeWorkspace) DatabaseCatalogGet(name string) Response {
 // The direct engine recreates database_catalogs on any change and never calls
 // this; modeling the 501 guards against reintroducing an update path.
 func (s *FakeWorkspace) DatabaseCatalogUpdate(req Request, name string) Response {
-	return apiError(501, "NOT_IMPLEMENTED", "Update Database Catalog is not yet implemented")
+	return apiError(501, "NOT_IMPLEMENTED",
+		"Update Database Catalog is not yet implemented")
 }
 
 func (s *FakeWorkspace) DatabaseCatalogDelete(name string) Response {

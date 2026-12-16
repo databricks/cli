@@ -218,7 +218,8 @@ func (s *FakeWorkspace) ServingEndpointCreate(req Request) Response {
 
 	// Check if endpoint with this name already exists
 	if _, exists := s.ServingEndpoints[createReq.Name]; exists {
-		return apiError(409, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("Serving endpoint with name %s already exists", createReq.Name))
+		return apiError(409, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Serving endpoint with name %s already exists", createReq.Name))
 	}
 
 	// Convert config to output format
@@ -327,7 +328,8 @@ func (s *FakeWorkspace) ServingEndpointUpdate(req Request, name string) Response
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Serving endpoint with name %s not found", name))
 	}
 
 	// Convert config to output format
@@ -384,7 +386,8 @@ func (s *FakeWorkspace) ServingEndpointPutAiGateway(req Request, name string) Re
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Serving endpoint with name %s not found", name))
 	}
 
 	// Update AI gateway config
@@ -422,7 +425,8 @@ func (s *FakeWorkspace) ServingEndpointUpdateNotifications(req Request, name str
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Serving endpoint with name %s not found", name))
 	}
 
 	endpoint.EmailNotifications = updateReq.EmailNotifications
@@ -448,16 +452,22 @@ func (s *FakeWorkspace) ServingEndpointPatchTelemetryConfig(req Request, name st
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Serving endpoint with name %s not found", name))
 	}
 
 	if endpointType, ok := telemetrySupported(endpoint); !ok {
-		return apiError(400, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Telemetry configuration is not supported for endpoint type '%s'. This API only supports endpoints with custom served models.", endpointType))
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Telemetry configuration is not supported for endpoint type "+
+				"'%s'. This API only supports endpoints with custom served models.",
+				endpointType))
 	}
 
 	// The telemetry API returns 409 while another update is in progress.
 	if endpointUpdating(endpoint) {
-		return apiError(409, "RESOURCE_CONFLICT", fmt.Sprintf("Endpoint %s is currently updating. Wait for the update to complete before updating its telemetry configuration.", name))
+		return apiError(409, "RESOURCE_CONFLICT",
+			fmt.Sprintf("Endpoint %s is currently updating. Wait for the update to "+
+				"complete before updating its telemetry configuration.", name))
 	}
 
 	// An omitted telemetry_config removes the configuration from the endpoint.
@@ -484,7 +494,8 @@ func (s *FakeWorkspace) ServingEndpointPatchTags(req Request, name string) Respo
 
 	endpoint, exists := s.ServingEndpoints[name]
 	if !exists {
-		return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Serving endpoint with name %s not found", name))
+		return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Serving endpoint with name %s not found", name))
 	}
 
 	// Build map of current tags

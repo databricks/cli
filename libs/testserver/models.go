@@ -22,7 +22,8 @@ func (s *FakeWorkspace) ModelRegistryCreateModel(req Request) any {
 	// MLflow rejects an empty name; the fake would otherwise store a model under a key
 	// nothing can look up.
 	if request.Name == "" {
-		return apiError(400, "INVALID_PARAMETER_VALUE", "Got an invalid name ''. Registered Model names cannot be empty strings.")
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Got an invalid name ''. Registered Model names cannot be empty strings.")
 	}
 
 	// Create the model with a numeric ID (matching real API behavior)

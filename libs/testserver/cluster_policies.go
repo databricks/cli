@@ -38,7 +38,8 @@ func PolicyFamiliesList(req Request) Response {
 
 // clusterPolicyNotFound is the backend's error for a policy ID that names no policy.
 func clusterPolicyNotFound(policyID string) Response {
-	return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Can't find a cluster policy with id: %s.", policyID))
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Can't find a cluster policy with id: %s.", policyID))
 }
 
 func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
@@ -51,7 +52,8 @@ func (s *FakeWorkspace) ClusterPoliciesCreate(req Request) any {
 
 	// The backend rejects definition and policy_family_id together.
 	if policy.Definition != "" && policy.PolicyFamilyId != "" {
-		return apiError(400, "INVALID_PARAMETER_VALUE", "policy_family_id and definition cannot be used together")
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"policy_family_id and definition cannot be used together")
 	}
 
 	if policy.Definition == "" && policy.PolicyFamilyId != "" {

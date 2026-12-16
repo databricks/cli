@@ -36,7 +36,8 @@ func (s *FakeWorkspace) FeaturesCreate(req Request) Response {
 		}
 	}
 	if _, exists := s.Features[feature.FullName]; exists {
-		return apiError(http.StatusConflict, "ALREADY_EXISTS", fmt.Sprintf("Feature '%s' already exists.", feature.FullName))
+		return apiError(http.StatusConflict, "ALREADY_EXISTS",
+			fmt.Sprintf("Feature '%s' already exists.", feature.FullName))
 	}
 	feature.CatalogName, feature.SchemaName, feature.Name = parts[0], parts[1], parts[2]
 	feature.CreatedBy = s.CurrentUser().UserName

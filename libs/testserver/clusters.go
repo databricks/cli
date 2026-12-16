@@ -260,7 +260,8 @@ func (s *FakeWorkspace) ClustersStart(req Request) any {
 	// The API rejects starting a running cluster, although its docs say that starting
 	// a cluster that is not TERMINATED does nothing. Other non-terminated states aren't modeled.
 	if cluster.State == compute.StateRunning {
-		return apiError(400, "INVALID_STATE", fmt.Sprintf("Cluster %s is in unexpected state Running.", request.ClusterId))
+		return apiError(400, "INVALID_STATE",
+			fmt.Sprintf("Cluster %s is in unexpected state Running.", request.ClusterId))
 	}
 
 	cluster.State = compute.StateRunning
@@ -290,5 +291,6 @@ func (s *FakeWorkspace) ClustersPermanentDelete(req Request) any {
 // clusterDoesNotExist is how the cloud answers clusters/get, clusters/permanent-delete and
 // libraries/cluster-status for a missing cluster: 400 INVALID_PARAMETER_VALUE rather than 404.
 func clusterDoesNotExist(clusterId string) Response {
-	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "Cluster "+clusterId+" does not exist")
+	return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+		"Cluster "+clusterId+" does not exist")
 }

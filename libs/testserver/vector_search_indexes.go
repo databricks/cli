@@ -51,19 +51,28 @@ func (s *FakeWorkspace) VectorSearchIndexCreate(req Request) Response {
 	}
 
 	if !isValidIndexName(createReq.Name) {
-		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "Invalid index name. Must specify the full index name <catalog>.<schema>.<table>. Only alphanumerics and underscores are allowed.")
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			"Invalid index name. Must specify the full index name "+
+				"<catalog>.<schema>.<table>. Only alphanumerics and underscores "+
+				"are allowed.")
 	}
 
 	if _, exists := s.VectorSearchIndexes[createReq.Name]; exists {
-		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS", fmt.Sprintf("Vector search index with name %s already exists", createReq.Name))
+		return apiError(http.StatusConflict, "RESOURCE_ALREADY_EXISTS",
+			fmt.Sprintf("Vector search index with name %s already exists",
+				createReq.Name))
 	}
 	if s.VectorSearchIndexesPendingDeletion[createReq.Name] > 0 {
 		s.VectorSearchIndexesPendingDeletion[createReq.Name]--
-		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", fmt.Sprintf("Index %s is currently pending deletion. Operations on the index are not permitted while the index is being deleted.", createReq.Name))
+		return apiError(http.StatusBadRequest, "INVALID_PARAMETER_VALUE",
+			fmt.Sprintf("Index %s is currently pending deletion. Operations on the "+
+				"index are not permitted while the index is being deleted.",
+				createReq.Name))
 	}
 	endpoint, exists := s.VectorSearchEndpoints[createReq.EndpointName]
 	if !exists {
-		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Vector search endpoint %s not found", createReq.EndpointName))
+		return apiError(http.StatusNotFound, "RESOURCE_DOES_NOT_EXIST",
+			fmt.Sprintf("Vector search endpoint %s not found", createReq.EndpointName))
 	}
 
 	// The backend assigns index_subtype when the request omits it (HYBRID by default)

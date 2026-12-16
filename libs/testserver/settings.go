@@ -25,7 +25,8 @@ func (s *FakeWorkspace) WorkspaceSettingGet(req Request) Response {
 		enabled := &settingsv2.BooleanMessage{Value: true}
 		return Response{Body: settingsv2.Setting{Name: name, EffectiveBooleanVal: enabled}}
 	}
-	return apiError(404, "RESOURCE_DOES_NOT_EXIST", fmt.Sprintf("Setting %s does not exist", name))
+	return apiError(404, "RESOURCE_DOES_NOT_EXIST",
+		fmt.Sprintf("Setting %s does not exist", name))
 }
 
 func (s *FakeWorkspace) WorkspaceSettingPatch(req Request) Response {
@@ -40,7 +41,9 @@ func (s *FakeWorkspace) WorkspaceSettingPatch(req Request) Response {
 	// The backend decodes the body as a protobuf message, in which false is the default value, so a
 	// body that carries only {"boolean_val": {"value": false}} arrives empty and is rejected.
 	if setting.Name == "" && (setting.BooleanVal == nil || !setting.BooleanVal.Value) {
-		return apiError(400, "INVALID_PARAMETER_VALUE", "Field 'setting' is required and must contain at least one subfield with a non-default value!")
+		return apiError(400, "INVALID_PARAMETER_VALUE",
+			"Field 'setting' is required and must contain at least one subfield with a "+
+				"non-default value!")
 	}
 
 	defer s.LockUnlock()()
