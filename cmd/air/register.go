@@ -204,6 +204,12 @@ func validateRegisterFlags(opts registerOptions) error {
 
 func runRegister(cmd *cobra.Command, opts registerOptions, pollInterval time.Duration) error {
 	ctx := cmd.Context()
+	if opts.dryRun {
+		// The real run fails on the profile before it reads anything else.
+		if err := checkDryRunProfile(ctx, cmd); err != nil {
+			return withCode(codeInvalidArgs, false, err)
+		}
+	}
 	if opts.timeout <= 0 {
 		return withCode(codeInvalidArgs, false, fmt.Errorf("--timeout must be positive, got %s", opts.timeout))
 	}

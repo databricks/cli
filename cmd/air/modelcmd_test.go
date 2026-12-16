@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -312,5 +314,194 @@ func TestValidateUCModelName(t *testing.T) {
 	assert.NoError(t, validateUCModelName("main.serving.defect-detector", "uc_model"))
 	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`"} {
 		assert.ErrorContains(t, validateUCModelName(name, "--uc-model"), "--uc-model must be a Unity Catalog model name", name)
+	}
+}
+
+// dryRunModelCommands are the model commands, with a config that is valid for each.
+var dryRunModelCommands = []struct {
+	name   string
+	newCmd func() *cobra.Command
+	config string
+}{
+	{
+		name:   "serve",
+		newCmd: newServeCommand,
+		config: minimalServeConfig,
+	},
+	{
+		name:   "register",
+		newCmd: func() *cobra.Command { return newRegisterCommandWithPollInterval(time.Millisecond) },
+		config: commandRegisterConfig,
+	},
+}
+
+// A dry run of a model command fails for a profile the real run can't load, with the
+// error the real run gives, and passes wherever the real run gets past the profile.
+func TestDryRunChecksTheProfile(t *testing.T) {
+	const devProfile = "[dev]\nhost = https://dev.example.test\ntoken = dapi-test\n"
+	cases := []struct {
+		name       string
+		file       string
+		noFile     bool
+		profile    string
+		envProfile string
+		envHost    string
+		// wantErr is the text the error must contain; empty when the dry run passes.
+		wantErr string
+	}{
+		{
+			name:    "named profile exists",
+			file:    devProfile,
+			profile: "dev",
+		},
+		{
+			name:    "named profile is missing",
+			file:    devProfile,
+			profile: "nope",
+			wantErr: "has no nope profile configured",
+		},
+		{
+			name:    "section with no keys is no profile",
+			file:    devProfile + "\n[empty]\n",
+			profile: "empty",
+			wantErr: "has no empty profile configured",
+		},
+		{
+			name:       "--profile wins over the environment",
+			file:       devProfile,
+			profile:    "dev",
+			envProfile: "nope",
+		},
+		{
+			name:       "environment names a missing profile",
+			file:       devProfile,
+			envProfile: "nope",
+			wantErr:    "has no nope profile configured",
+		},
+		{
+			name:    "missing profile fails even with the host from the environment",
+			file:    devProfile,
+			profile: "nope",
+			envHost: "https://env.example.test",
+			wantErr: "has no nope profile configured",
+		},
+		{
+			name: "no profile named passes",
+			file: devProfile,
+		},
+		{
+			name: "missing default profile is not checked",
+			file: devProfile + "\n[__settings__]\ndefault_profile = gone\n",
+		},
+		{
+			name:    "reserved section name is refused",
+			file:    devProfile,
+			profile: "__settings__",
+			wantErr: "__settings__ is a reserved section name and cannot be used as a profile",
+		},
+		{
+			name:       "reserved section name from the environment is refused",
+			file:       devProfile,
+			envProfile: "__settings__",
+			wantErr:    "__settings__ is a reserved section name and cannot be used as a profile",
+		},
+		{
+			name:    "reserved section name passes with no config file",
+			noFile:  true,
+			profile: "__settings__",
+		},
+		{
+			name: "malformed config file passes when no profile is named",
+			file: "[dev\nhost = https://dev.example.test\n",
+		},
+		{
+			name:    "no config file passes, since the environment can supply the host",
+			noFile:  true,
+			profile: "nope",
+		},
+		{
+			name:    "malformed config file fails",
+			file:    "[dev\nhost = https://dev.example.test\n",
+			profile: "dev",
+			wantErr: "cannot parse config file",
+		},
+	}
+	for _, command := range dryRunModelCommands {
+		for _, tt := range cases {
+			for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+				t.Run(command.name+"/"+tt.name+"/"+string(out), func(t *testing.T) {
+					path := filepath.Join(t.TempDir(), "databrickscfg")
+					if !tt.noFile {
+						require.NoError(t, os.WriteFile(path, []byte(tt.file), 0o600))
+					}
+					t.Setenv("DATABRICKS_CONFIG_FILE", path)
+					t.Setenv("DATABRICKS_CONFIG_PROFILE", tt.envProfile)
+					t.Setenv("DATABRICKS_HOST", tt.envHost)
+
+					cmd := command.newCmd()
+					cmd.Flags().String("profile", "", "")
+					var buf bytes.Buffer
+					err := execModelCmd(t, cmd, out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true", "profile", tt.profile)
+
+					if tt.wantErr == "" {
+						require.NoError(t, err)
+						if out == flags.OutputJSON {
+							var got struct {
+								Data struct {
+									Status string `json:"status"`
+								} `json:"data"`
+							}
+							require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+							assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
+						}
+						return
+					}
+					require.Error(t, err)
+					if out == flags.OutputText {
+						assert.ErrorContains(t, err, tt.wantErr)
+						return
+					}
+					require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+					var got errorEnvelope
+					require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+					assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+					assert.False(t, got.Error.Retryable)
+					assert.Contains(t, got.Error.Message, tt.wantErr)
+				})
+			}
+		}
+	}
+}
+
+// The real run reads a file's default_profile only when no bundle in the working
+// directory pins a host, so a stale default_profile doesn't fail a dry run.
+func TestDryRunInABundleDirectoryIgnoresTheDefaultProfile(t *testing.T) {
+	bundle := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bundle, "databricks.yml"), []byte("bundle:\n  name: air-dry-run\nworkspace:\n  host: https://dev.example.test\n"), 0o600))
+	t.Chdir(bundle)
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[dev]\nhost = https://dev.example.test\ntoken = dapi-test\n\n[__settings__]\ndefault_profile = gone\n"), 0o600))
+	t.Setenv("DATABRICKS_CONFIG_FILE", path)
+	t.Setenv("DATABRICKS_CONFIG_PROFILE", "")
+	t.Setenv("DATABRICKS_HOST", "")
+
+	for _, command := range dryRunModelCommands {
+		for _, out := range []flags.Output{flags.OutputText, flags.OutputJSON} {
+			t.Run(command.name+"/"+string(out), func(t *testing.T) {
+				cmd := command.newCmd()
+				cmd.Flags().String("profile", "", "")
+				var buf bytes.Buffer
+				require.NoError(t, execModelCmd(t, cmd, out, &buf, "", "file", writeConfigFile(t, "config.yaml", command.config), "dry-run", "true"))
+				if out == flags.OutputJSON {
+					var got struct {
+						Data struct {
+							Status string `json:"status"`
+						} `json:"data"`
+					}
+					require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+					assert.Equal(t, "DRY_RUN_OK", got.Data.Status)
+				}
+			})
+		}
 	}
 }
