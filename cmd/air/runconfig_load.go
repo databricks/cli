@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"reflect"
 	"regexp"
@@ -202,7 +203,7 @@ func configProblemsError(path string, problems []string) error {
 // checkUnknownSchemaFields, so every key it meets is in the schema. validationYAML is
 // the text the decoder reads and is parsed again here: marshaling an override's tree
 // clears the tags that tell a scalar's type, and the lines match the decoder's.
-func checkConfigValueTypes(path string, validationYAML []byte, schema configField, keepLines bool) error {
+func checkConfigValueTypes(path string, validationYAML []byte, schema configField) error {
 	var document yaml.Node
 	if err := yaml.Unmarshal(validationYAML, &document); err != nil {
 		return fmt.Errorf("invalid config %s: %w", path, err)
@@ -211,23 +212,11 @@ func checkConfigValueTypes(path string, validationYAML []byte, schema configFiel
 	if isNullNode(root) {
 		return nil
 	}
-	var problems []string
 	if root.Kind != yaml.MappingNode {
-		problems = []string{blockProblem(root, schema, schema.path)}
-	} else {
-		problems = blockProblems(root, schema, nil)
+		return configProblemsError(path, []string{blockProblem(root, schema, schema.path)})
 	}
-	// Only the number that starts a problem goes; a value that mentions a line keeps it.
-	if !keepLines {
-		for i, problem := range problems {
-			problems[i] = problemLineRe().ReplaceAllString(problem, "")
-		}
-	}
-	return configProblemsError(path, problems)
+	return configProblemsError(path, blockProblems(root, schema, nil))
 }
-
-// problemLineRe matches the line number that starts a problem.
-var problemLineRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^line \d+: `) })
 
 // blockProblems describes each value in the block node that doesn't fit its field.
 func blockProblems(node *yaml.Node, field configField, keys []string) []string {
@@ -257,32 +246,25 @@ func valueProblems(node *yaml.Node, field configField, keys []string) []string {
 	}
 	name := strings.Join(keys, ".")
 	t := indirectType(field.goType)
-	switch {
-	case len(field.children) > 0 && t.Kind() == reflect.Slice:
-		if node.Kind != yaml.SequenceNode {
-			return []string{fmt.Sprintf("line %d: %s must be a list", node.Line, name)}
-		}
-		var problems []string
-		for _, item := range node.Content {
-			if item.Kind == yaml.MappingNode {
-				problems = append(problems, blockProblems(item, field, keys)...)
-			}
-		}
-		return problems
-	case len(field.children) > 0:
+	if len(field.children) > 0 && t.Kind() == reflect.Struct {
 		if node.Kind != yaml.MappingNode {
 			return []string{blockProblem(node, field, name)}
 		}
 		return blockProblems(node, field, keys)
 	}
-	// A scalar or a list of scalars, or a free-form map: the decoder's own rules decide.
+	// A scalar or a list of text: the decoder's own rules decide what it takes.
 	if err := node.Decode(reflect.New(field.goType).Interface()); err == nil {
+		return nil
+	}
+	kind := configKindText(t)
+	if kind == "" {
+		// A kind the schemas don't use: the decoder reports the value as it always has.
 		return nil
 	}
 	if t.Kind() == reflect.Int && node.Kind == yaml.ScalarNode {
 		return []string{numberProblem(node, name)}
 	}
-	return []string{fmt.Sprintf("line %d: %s must be %s", node.Line, name, configKindText(t))}
+	return []string{fmt.Sprintf("line %d: %s must be %s", node.Line, name, kind)}
 }
 
 // numberProblem says why a scalar that isn't a whole number doesn't fit an integer
@@ -297,14 +279,45 @@ func numberProblem(node *yaml.Node, name string) string {
 		}
 		return fmt.Sprintf("line %d: %s is quoted: write the number without quotes", node.Line, name)
 	}
-	if _, err := strconv.ParseInt(node.Value, 10, 0); errors.Is(err, strconv.ErrRange) {
-		side := "large"
-		if strings.HasPrefix(node.Value, "-") {
-			side = "small"
-		}
+	if side := outOfRange(node.Value); side != "" {
 		return fmt.Sprintf("line %d: %s is too %s for a whole number", node.Line, name, side)
 	}
 	return fmt.Sprintf("line %d: %s: %s is not a whole number", node.Line, name, echoed(node.Value))
+}
+
+// decimalRe matches a number written with a point or an exponent, such as 1e20.
+var decimalRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
+})
+
+// outOfRange says whether a value is a whole number too large or too small for an int,
+// as "large" or "small", and "" otherwise. An integer literal is checked exactly. A
+// decimal, such as 1e20, is checked as a float, which can round a value just past the
+// limit onto it.
+func outOfRange(value string) string {
+	if _, err := strconv.ParseInt(value, 10, 0); errors.Is(err, strconv.ErrRange) {
+		if strings.HasPrefix(value, "-") {
+			return "small"
+		}
+		return "large"
+	}
+	if !decimalRe().MatchString(value) {
+		return ""
+	}
+	// The pattern rules out a syntax error, so the only error is ErrRange, which comes
+	// with an infinity of the right sign.
+	f, _ := strconv.ParseFloat(value, 64)
+	if f != math.Trunc(f) {
+		return ""
+	}
+	limit := math.Ldexp(1, strconv.IntSize-1)
+	switch {
+	case f >= limit:
+		return "large"
+	case f < -limit:
+		return "small"
+	}
+	return ""
 }
 
 // echoed quotes a value for an error: its first 40 characters at most, with a newline
@@ -325,26 +338,17 @@ func blockProblem(node *yaml.Node, field configField, name string) string {
 
 // configKindText says what a field of Go type t takes, in words a customer uses.
 func configKindText(t reflect.Type) string {
-	switch t.Kind() {
-	case reflect.String:
+	switch {
+	case t.Kind() == reflect.String:
 		return "text"
-	case reflect.Int:
+	case t.Kind() == reflect.Int:
 		return "a whole number"
-	case reflect.Bool:
-		return "true or false"
-	case reflect.Map:
-		return "a block of name and value pairs"
-	case reflect.Slice:
-		if t.Elem().Kind() == reflect.Int {
-			return "a list of whole numbers"
-		}
+	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.String:
 		return "a list of text"
-	case reflect.Struct:
-		// stringOrInt, the version of a register environment, is the only struct without fields.
+	case t == reflect.TypeFor[stringOrInt]():
 		return "text or a whole number"
-	default:
-		return "a value of another kind"
 	}
+	return ""
 }
 
 // hasAlias reports whether node or anything under it is an alias.

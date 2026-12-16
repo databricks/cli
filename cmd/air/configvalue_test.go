@@ -10,23 +10,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// valueKinds has a field of each kind the config schemas describe.
+// valueKinds has a field of each kind the register and serve schemas use.
 type valueKinds struct {
-	Title  *string           `yaml:"title"`
-	Number *int              `yaml:"number"`
-	Flag   *bool             `yaml:"flag"`
-	Items  []string          `yaml:"items"`
-	Counts []int             `yaml:"counts"`
-	Labels map[string]string `yaml:"labels"`
-	Block  *valueBlock       `yaml:"block"`
-	Blocks []valueBlock      `yaml:"blocks"`
+	Title   *string      `yaml:"title"`
+	Number  *wholeNumber `yaml:"number"`
+	Items   []string     `yaml:"items"`
+	Block   *valueBlock  `yaml:"block"`
+	Version *stringOrInt `yaml:"version"`
 }
 
 type valueBlock struct {
 	Name *string `yaml:"name"`
 }
 
-func TestCheckConfigValueTypesCoversEachKind(t *testing.T) {
+func TestCheckConfigValueTypesCoversSchemaKinds(t *testing.T) {
 	schema := configField{path: configHelpRoot, children: describeStruct(reflect.TypeFor[valueKinds](), configHelpRoot)}
 	tests := []struct {
 		name string
@@ -45,17 +42,14 @@ func TestCheckConfigValueTypesCoversEachKind(t *testing.T) {
 			want: `line 1: number: "soon" is not a whole number`,
 		},
 		{
-			name: "whole number given an integral float",
+			name: "whole number given a float, which it refuses",
 			yaml: "number: 1.0\n",
+			want: `line 1: number: "1.0" is not a whole number`,
 		},
 		{
-			name: "true or false given a list",
-			yaml: "flag: [a]\n",
-			want: "line 1: flag must be true or false",
-		},
-		{
-			name: "true or false in the YAML 1.1 form",
-			yaml: "flag: yes\n",
+			name: "whole number given a list",
+			yaml: "number: [1]\n",
+			want: "line 1: number must be a whole number",
 		},
 		{
 			name: "list of text given a block",
@@ -63,14 +57,9 @@ func TestCheckConfigValueTypesCoversEachKind(t *testing.T) {
 			want: "line 1: items must be a list of text",
 		},
 		{
-			name: "list of whole numbers with text",
-			yaml: "counts: [1, x]\n",
-			want: "line 1: counts must be a list of whole numbers",
-		},
-		{
-			name: "block of name and value pairs given a list",
-			yaml: "labels: [a]\n",
-			want: "line 1: labels must be a block of name and value pairs",
+			name: "list of text given a block in its list",
+			yaml: "items: [{a: b}]\n",
+			want: "line 1: items must be a list of text",
 		},
 		{
 			name: "block given text",
@@ -83,14 +72,13 @@ func TestCheckConfigValueTypesCoversEachKind(t *testing.T) {
 			want: "line 1: block.name must be text",
 		},
 		{
-			name: "list of blocks given text",
-			yaml: "blocks: x\n",
-			want: "line 1: blocks must be a list",
+			name: "text or whole number given a block",
+			yaml: "version: {a: b}\n",
+			want: "line 1: version must be text or a whole number",
 		},
 		{
-			name: "field of a list item given a list",
-			yaml: "blocks: [{name: [a]}]\n",
-			want: "line 1: blocks.name must be text",
+			name: "text or whole number given text",
+			yaml: "version: abc\n",
 		},
 		{
 			name: "an empty value is left to the decoder",
@@ -104,7 +92,7 @@ func TestCheckConfigValueTypesCoversEachKind(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := checkConfigValueTypes("k.yaml", []byte(tt.yaml), schema, true)
+			err := checkConfigValueTypes("k.yaml", []byte(tt.yaml), schema)
 			if tt.want == "" {
 				require.NoError(t, err)
 				return
@@ -116,6 +104,19 @@ func TestCheckConfigValueTypesCoversEachKind(t *testing.T) {
 			require.EqualError(t, err, want)
 		})
 	}
+}
+
+// unusedKinds has fields of kinds the register and serve schemas don't use.
+type unusedKinds struct {
+	Flag  *bool    `yaml:"flag"`
+	Ratio *float64 `yaml:"ratio"`
+}
+
+// TestCheckConfigValueTypesLeavesUnusedKindsToTheDecoder checks that a kind with no
+// message here is not reported by the check, so the decoder reports the value.
+func TestCheckConfigValueTypesLeavesUnusedKindsToTheDecoder(t *testing.T) {
+	schema := configField{path: configHelpRoot, children: describeStruct(reflect.TypeFor[unusedKinds](), configHelpRoot)}
+	require.NoError(t, checkConfigValueTypes("k.yaml", []byte("flag: [a]\nratio: [1]\n"), schema))
 }
 
 // TestRunConfigKeepsTheDecoderMessages pins air run's messages for wrong types. The
@@ -271,6 +272,26 @@ func TestServeConfigValueTypeErrors(t *testing.T) {
 			want: "line 3: compute.gpu.min_replicas is quoted: write the number without quotes",
 		},
 		{
+			name: "replicas given an exponent past the range",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 1e20}}\n",
+			want: "line 3: compute.gpu.min_replicas is too large for a whole number",
+		},
+		{
+			name: "replicas given a negative exponent past the range",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: -1e20}}\n",
+			want: "line 3: compute.gpu.min_replicas is too small for a whole number",
+		},
+		{
+			name: "replicas given a decimal that overflows a float",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: 1e400}}\n",
+			want: "line 3: compute.gpu.min_replicas is too large for a whole number",
+		},
+		{
+			name: "replicas given inf as text",
+			text: minimalServeConfig + "compute: {gpu: {min_replicas: inf}}\n",
+			want: `line 3: compute.gpu.min_replicas: "inf" is not a whole number`,
+		},
+		{
 			name: "replicas too large",
 			text: minimalServeConfig + "compute: {gpu: {min_replicas: 99999999999999999999}}\n",
 			want: "line 3: compute.gpu.min_replicas is too large for a whole number",
@@ -375,6 +396,21 @@ func TestDropLines(t *testing.T) {
 			name: "a line inside a value stays",
 			err:  `yaml: construct errors: line 1: line 1: "x line 5: y" is not a whole number`,
 			want: `yaml: construct errors: "x line 5: y" is not a whole number`,
+		},
+		{
+			name: "a check problem's line goes",
+			err:  "invalid config k.yaml: line 1: title must be text",
+			want: "invalid config k.yaml: title must be text",
+		},
+		{
+			name: "each check problem's line goes",
+			err:  "invalid config k.yaml:\n  line 1: title must be text\n  line 2: number: \"soon\" is not a whole number",
+			want: "invalid config k.yaml:\n  title must be text\n  number: \"soon\" is not a whole number",
+		},
+		{
+			name: "a line in a check problem's value stays",
+			err:  `invalid config from --override: line 1: compute.gpu.min_replicas: "x line 5: y" is not a whole number`,
+			want: `invalid config from --override: compute.gpu.min_replicas: "x line 5: y" is not a whole number`,
 		},
 		{
 			name: "lines stay when kept",
