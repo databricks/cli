@@ -12,7 +12,6 @@ import (
 	"unicode"
 
 	"github.com/databricks/cli/bundle"
-	"github.com/databricks/cli/libs/dyn"
 	"github.com/databricks/cli/libs/notebook"
 	"github.com/databricks/cli/libs/sync"
 )
@@ -180,10 +179,8 @@ func (r *refreshSelectorResolver) resolve(ctx context.Context, selectors []strin
 		}
 		if r.remoteNames == nil {
 			// Refresh uses the deployed snapshot.
-			if b.IsImmutableFolder() {
-				if err := b.DeploymentBundle.ResolveConfigAgainstState(&b.Config, dyn.MustPathFromString("workspace.file_path")); err != nil {
-					return nil, nil, err
-				}
+			if err := b.ResolveImmutableFilePath(); err != nil {
+				return nil, nil, err
 			}
 			r.remoteNames, err = refreshSourcePaths(ctx, b)
 			if err != nil {
