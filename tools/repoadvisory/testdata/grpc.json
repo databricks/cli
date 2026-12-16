@@ -1,0 +1,34 @@
+[
+  {
+    "ghsa_id": "GHSA-c8wq-grc8-qgrw",
+    "cve_id": null,
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-c8wq-grc8-qgrw",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "< 1.84.1",
+        "patched_versions": "1.84.1, 1.85.1, 1.86.0"
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-2v4p-qf9q-27wj",
+    "cve_id": "CVE-2026-84445",
+    "html_url": "https://github.com/grpc/grpc-go/security/advisories/GHSA-2v4p-qf9q-27wj",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "google.golang.org/grpc"
+        },
+        "vulnerable_version_range": "<=1.83.1",
+        "patched_versions": "1.84.0 1.83.2 1.82.2"
+      }
+    ]
+  }
+]
