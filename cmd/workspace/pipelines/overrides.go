@@ -102,15 +102,25 @@ func startUpdateOverride(cmd *cobra.Command, req *pipelines.StartUpdate) {
   time limit of the caller, for example --wait --timeout 100s for a 2 minute
   limit.`
 
-	originalRunE := cmd.RunE
-	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+	// A usage error comes before the authentication in the generated PreRunE. Cobra checks the
+	// flag groups only after PreRunE, so they are checked here as well.
+	originalPreRunE := cmd.PreRunE
+	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return err
+		}
 		if timeout < 0 {
 			return errors.New("--timeout must not be negative")
 		}
+		if !wait && cmd.Flags().Changed("timeout") {
+			return errors.New("--timeout requires --wait")
+		}
+		return originalPreRunE(cmd, args)
+	}
+
+	originalRunE := cmd.RunE
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if !wait {
-			if cmd.Flags().Changed("timeout") {
-				return errors.New("--timeout requires --wait")
-			}
 			return originalRunE(cmd, args)
 		}
 

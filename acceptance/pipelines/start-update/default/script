@@ -12,3 +12,7 @@ trace musterr $CLI pipelines start-update $pipeline_id --timeout 5m
 
 title "--timeout must not be negative"
 trace musterr $CLI pipelines start-update $pipeline_id --wait --timeout=-1s
+
+title "The flags are checked before authentication"
+trace musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN $CLI pipelines start-update $pipeline_id --timeout 5m
+trace musterr env -u DATABRICKS_HOST -u DATABRICKS_TOKEN $CLI pipelines start-update $pipeline_id --wait --no-wait
