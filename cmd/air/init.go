@@ -76,6 +76,9 @@ Explore more examples at ` + aiRuntimeCookbookURL + `.`,
 		}
 		result, err := r.Initialize(ctx)
 		if err != nil {
+			if _, ok := errors.AsType[*template.GitCloneError](err); ok {
+				return renderError(ctx, cmd, "INTERNAL_ERROR", "TRANSIENT", true, err)
+			}
 			if missing, ok := errors.AsType[*template.GitDirectoryNotFoundError](err); ok && recipe != "" {
 				err = fmt.Errorf("--recipe %q does not exist in the repository", missing.Directory)
 			}

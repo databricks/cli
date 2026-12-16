@@ -479,6 +479,16 @@ true
 >>> jq -c {v, error} json-argument
 {"v":1,"error":{"code":"INVALID_ARGS","kind":"PERMANENT","message":"argument must be a Git repository URL; omit it to use the built-in quickstart","retryable":false}}
 
+=== JSON Git clone failure is transient
+
+>>> jq -e .error.code == "INTERNAL_ERROR" and .error.kind == "TRANSIENT" and (.error.retryable == true) json-clone
+true
+
+>>> jq -c .error | {code, kind, retryable} json-clone
+{"code":"INTERNAL_ERROR","kind":"TRANSIENT","retryable":true}
+
+>>> test ! -e clone-failed
+
 === JSON missing recipe error
 
 >>> [CLI] air init --recipe recipe-typo --output-dir missing-json -o json

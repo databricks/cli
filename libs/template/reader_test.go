@@ -2,6 +2,7 @@ package template
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -128,6 +129,42 @@ func TestGitUrlReader(t *testing.T) {
 	r.Cleanup(ctx)
 	_, err = fs.Stat(fsys, ".")
 	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func TestGitReaderCloneFailure(t *testing.T) {
+	cloneErr := errors.New("clone failed")
+	for _, tc := range []struct {
+		name          string
+		copyDirectory bool
+	}{
+		{
+			name:          "directory copy",
+			copyDirectory: true,
+		},
+		{
+			name: "bundle template",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := cmdio.MockDiscard(t.Context())
+			r := &gitReader{
+				gitUrl:        "https://example.test/repo",
+				copyDirectory: tc.copyDirectory,
+				// Inject a clone failure without contacting a remote repository.
+				cloneFunc: func(context.Context, string, string, string) error { return cloneErr },
+			}
+			defer r.Cleanup(ctx)
+			_, _, err := r.LoadSchemaAndTemplateFS(ctx)
+			require.EqualError(t, err, "clone failed")
+			assert.ErrorIs(t, err, cloneErr)
+			if tc.copyDirectory {
+				var cloneFailure *GitCloneError
+				require.ErrorAs(t, err, &cloneFailure)
+			} else {
+				assert.Same(t, cloneErr, err)
+			}
+		})
+	}
 }
 
 func TestGitCopyDirectoryName(t *testing.T) {

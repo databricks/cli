@@ -106,6 +106,15 @@ func (e *GitDirectoryNotFoundError) Unwrap() error {
 	return fs.ErrNotExist
 }
 
+// GitCloneError identifies a failed Git clone for a directory copy.
+type GitCloneError struct {
+	err error
+}
+
+func (e *GitCloneError) Error() string { return e.err.Error() }
+
+func (e *GitCloneError) Unwrap() error { return e.err }
+
 // gitReader reads a template or copies a directory from a Git repository.
 type gitReader struct {
 	gitUrl        string
@@ -172,6 +181,9 @@ func (r *gitReader) LoadSchemaAndTemplateFS(ctx context.Context) (*jsonschema.Sc
 	err = r.cloneFunc(ctx, r.gitUrl, r.ref, repoDir)
 	sp.Close()
 	if err != nil {
+		if r.copyDirectory {
+			return nil, nil, &GitCloneError{err: err}
+		}
 		return nil, nil, err
 	}
 

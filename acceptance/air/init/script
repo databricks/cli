@@ -10,6 +10,7 @@ git -C remote config user.email tester@example.test
 git -C remote add nested
 git -C remote commit -qm 'Add template'
 git config --global url."file://$(pwd)/remote".insteadOf https://example.test/air-template
+git config --global url."file://$(pwd)/missing-repository".insteadOf https://example.test/missing-repository
 
 mkdir plain-remote
 cp -r plain plain-remote/recipe
@@ -191,6 +192,12 @@ title "JSON argument error"
 musterr trace $CLI air init air-basic -o json > json-argument
 trace jq -e '.v == 1 and .error.code == "INVALID_ARGS" and .error.kind == "PERMANENT" and (.error.retryable == false)' json-argument
 trace jq -c '{v, error}' json-argument
+
+title "JSON Git clone failure is transient"
+musterr $CLI air init https://example.test/missing-repository --recipe recipe --output-dir clone-failed -o json > json-clone
+trace jq -e '.error.code == "INTERNAL_ERROR" and .error.kind == "TRANSIENT" and (.error.retryable == true)' json-clone
+trace jq -c '.error | {code, kind, retryable}' json-clone
+trace test ! -e clone-failed
 
 title "JSON missing recipe error"
 musterr trace $CLI air init --recipe recipe-typo --output-dir missing-json -o json > json-missing
