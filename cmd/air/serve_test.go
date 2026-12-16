@@ -18,7 +18,9 @@ import (
 	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/cmdio"
 	"github.com/databricks/cli/libs/flags"
+	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/cli/libs/shellquote"
+	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,8 +45,12 @@ type fakeServing struct {
 	// versionStatus is the status a version's lookup reports, READY unless set;
 	// versionMissing makes the version not exist.
 	versionStatus map[string]string
-	mu            sync.Mutex
-	listings      int
+	// timesOut names a request, as its method and a part of its path, that is
+	// answered as a gateway does when the API behind it doesn't answer in time: 504,
+	// with no message.
+	timesOut string
+	mu       sync.Mutex
+	listings int
 }
 
 // versionMissing is a versionStatus for a version that doesn't exist.
@@ -53,7 +59,15 @@ const versionMissing = "missing"
 // modelMissing is a version listing for a model that doesn't exist.
 const modelMissing = "missing"
 
+// modelMissingNoMessage is modelMissing answered without a message.
+const modelMissingNoMessage = "missing, no message"
+
 func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if method, path, ok := strings.Cut(f.timesOut, " "); ok && r.Method == method && strings.Contains(r.URL.Path, path) {
+		w.WriteHeader(http.StatusGatewayTimeout)
+		_, _ = w.Write([]byte(`{"error_code": "DEADLINE_EXCEEDED", "message": ""}`))
+		return
+	}
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/versions"):
 		f.mu.Lock()
@@ -64,6 +78,10 @@ func (f *fakeServing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case modelMissing:
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": "Routine or Model 'main.models.qwen' does not exist."}`))
+			return
+		case modelMissingNoMessage:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error_code": "RESOURCE_DOES_NOT_EXIST", "message": ""}`))
 			return
 		case "":
 			versions = modelVersionsJSON
@@ -158,21 +176,30 @@ func TestServeText(t *testing.T) {
 }
 
 func TestServeWarnsBeforeReplacingAnEndpointsConfiguration(t *testing.T) {
-	existing := endpointServing(testEntity("2"), readyState)
+	existing := endpointServing(resizedEntity("2"), readyState)
 	existing.Config.ServedEntities[0].EnvironmentVars = map[string]string{"MODE": "fast", "HF_TOKEN": "{{secrets/serving/hf}}"}
 	endpoints := newFakeEndpoints(t, existing)
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig, "watch", "true"))
-	assert.Contains(t, buf.String(), "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 4 of main.models.qwen, and its environment variables HF_TOKEN, MODE are removed.")
+	assert.Contains(t, buf.String(), "Warning: updating endpoint qwen-chat replaces its configuration instead of merging into it. It will serve only version 4 of main.models.qwen, on the compute it has now, and its environment variables HF_TOKEN, MODE are removed.")
 	// Values can reference secrets.
 	assert.NotContains(t, buf.String(), "secrets/serving/hf")
 	assert.Equal(t, []string{"update"}, endpoints.writes)
+	// The config names no compute, so the update carries the endpoint's own.
+	assert.Equal(t, []observedEntity{observe(resizedEntity("4"))}, endpoints.endpoint.Config.ServedEntities)
+
+	// A config that names compute says so, and replaces the endpoint's.
+	endpoints = newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	srv, _ = serveServer(t, endpoints, commandMLmodel)
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true", "override", "compute.gpu.min_replicas=2"))
+	assert.Contains(t, buf.String(), "It will serve only version 3 of main.models.qwen, on the config's compute, with no environment variables.")
 }
 
 func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
-	endpoints := newFakeEndpoints(t, endpointServing(testEntity("2"), readyState))
+	endpoints := newFakeEndpoints(t, endpointServing(resizedEntity("2"), readyState))
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	cmd := withOutput(newServeCommand(), flags.OutputJSON)
@@ -190,8 +217,8 @@ func TestServeWarnsOnStderrInJSONMode(t *testing.T) {
 }
 
 func TestServeSaysItWaitsBehindAnotherUpdateOnStderrInJSONMode(t *testing.T) {
-	existing := endpointServing(testEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
-	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(testEntity("2"))}}
+	existing := endpointServing(resizedEntity("1"), serving.EndpointState{Ready: serving.EndpointStateReadyReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress})
+	existing.PendingConfig = &endpointConfig{ServedEntities: []observedEntity{observe(resizedEntity("2"))}}
 	endpoints := newFakeEndpoints(t, existing)
 	// The other update ends by the first poll of the wait.
 	endpoints.readyAfterGets = 2
@@ -272,6 +299,24 @@ func TestServeWithoutWatchReturnsWhileTheEndpointUpdates(t *testing.T) {
 	assert.Contains(t, buf.String(), " --model-version 4 --watch\n")
 }
 
+func TestServeTimesOutWhileTheEndpointUpdates(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true", "timeout", "1s")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "TIMEOUT", got.Error.Code)
+	assert.True(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, "air serve timed out while serving on endpoint qwen-chat. Any update it started keeps going; to continue, run:\n  databricks air serve -f ")
+	// The timeout that ran out isn't repeated: it would run out again.
+	assert.Contains(t, got.Error.Message, " --model-version 4 --watch --timeout 1h0m0s -o json")
+	assert.Equal(t, []string{"create"}, endpoints.writes)
+}
+
 func TestServeADedicatedCheckpoint(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	srv, _ := serveServer(t, endpoints, dedicatedMLmodel)
@@ -310,7 +355,8 @@ func TestServeAGivenVersionDoesntListVersions(t *testing.T) {
 	srv, fake := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer
-	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true"))
+	// A fixed number of replicas, as a version served by its command takes.
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, srv.URL, gpuServeConfig, "watch", "true", "override", "compute.gpu.min_replicas=2"))
 	assert.Zero(t, fake.listings)
 	assert.Equal(t, "3", endpoints.endpoint.Config.ServedEntities[0].EntityVersion)
 	assert.Equal(t, 8, endpoints.endpoint.Config.ServedEntities[0].MaxProvisionedConcurrency)
@@ -340,6 +386,20 @@ func TestServeRefusesComputeOfTheOtherKindBeforeChangingTheEndpoint(t *testing.T
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
 	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
 	assert.Contains(t, got.Error.Message, "compute.gpu can't be set: version 3 of main.models.qwen is a checkpoint registered without engine")
+	assert.Empty(t, endpoints.writes)
+}
+
+func TestServeRefusesAReplicaRangeForACommand(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, gpuServeConfig)
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.Contains(t, got.Error.Message, "compute.gpu.min_replicas must equal max_replicas, got 1 and 2")
 	assert.Empty(t, endpoints.writes)
 }
 
@@ -399,9 +459,31 @@ func TestServeReportsAnEndpointThatIsNotReady(t *testing.T) {
 	assert.NotContains(t, got.Error.Message, "run:")
 }
 
-func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
+func TestServeReportsAFailedUpdateAsPermanent(t *testing.T) {
 	endpoints := newFakeEndpoints(t, nil)
 	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateUpdateFailed}
+	endpoints.failure = "Model server crashed before it became ready (exit code 3)."
+	srv, _ := serveServer(t, endpoints, commandMLmodel)
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig, "watch", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	// The same update would fail the same way, so nothing says to run it again.
+	assert.Equal(t, "ENDPOINT_UPDATE_FAILED", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Equal(t, "serving version 4 of main.models.qwen on endpoint qwen-chat failed: the endpoint's update ended in UPDATE_FAILED: Model server crashed before it became ready (exit code 3).", got.Error.Message)
+}
+
+func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
+	endpoints := newFakeEndpoints(t, nil)
+	// The first read of the endpoint fails, and so does every retry of it.
+	endpoints.finalState = serving.EndpointState{Ready: serving.EndpointStateReadyNotReady, ConfigUpdate: serving.EndpointStateConfigUpdateInProgress}
+	endpoints.failOnGets = map[int]bool{}
+	for get := 1; get <= retry.MaxRetries+1; get++ {
+		endpoints.failOnGets[get] = true
+	}
 	srv, _ := serveServer(t, endpoints, commandMLmodel)
 
 	var buf bytes.Buffer
@@ -410,6 +492,109 @@ func TestServeEndpointFailureSaysHowToRetry(t *testing.T) {
 	assert.Contains(t, err.Error(), "serving version 4 of main.models.qwen on endpoint qwen-chat failed: ")
 	assert.Contains(t, err.Error(), "To try again, run:\n  databricks air serve -f ")
 	assert.Contains(t, err.Error(), " --model-version 4 --watch")
+}
+
+func TestServeDescribesAFailureWithoutAMessage(t *testing.T) {
+	const failed = "API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED) from "
+	const serving = "serving version 4 of main.models.qwen on endpoint qwen-chat failed: " + failed
+	tests := []struct {
+		name     string
+		timesOut string
+		existing *servingEndpoint
+		mlmodel  string
+		config   string
+		flags    []string
+		wantErr  string
+	}{
+		{
+			name:     "listing the versions",
+			timesOut: "GET /versions",
+			wantErr:  "listing the versions of main.models.qwen: " + failed + "GET /api/2.1/unity-catalog/models/main.models.qwen/versions",
+		},
+		{
+			name:     "reading a version",
+			timesOut: "GET /versions/",
+			flags:    []string{"model-version", "4"},
+			wantErr:  "reading version 4 of main.models.qwen: " + failed + "GET /api/2.1/unity-catalog/models/main.models.qwen/versions/4",
+		},
+		{
+			name:     "reading the MLmodel",
+			timesOut: "GET /MLmodel",
+			wantErr:  "reading the MLmodel of version 4 of main.models.qwen: " + failed + "GET /api/2.0/fs/files/Models/main/models/qwen/4/MLmodel",
+		},
+		{
+			name:     "reading the endpoint",
+			timesOut: "GET /serving-endpoints/",
+			wantErr:  serving + "GET /api/2.0/serving-endpoints/qwen-chat\n",
+		},
+		{
+			name:     "creating the endpoint",
+			timesOut: "POST /serving-endpoints",
+			wantErr:  serving + "POST /api/2.0/serving-endpoints\n",
+		},
+		{
+			name:     "updating the endpoint",
+			timesOut: "PUT /serving-endpoints/",
+			existing: endpointServing(resizedEntity("2"), readyState),
+			wantErr:  serving + "PUT /api/2.0/serving-endpoints/qwen-chat/config\n",
+		},
+		{
+			name:     "creating a dedicated endpoint",
+			timesOut: "POST /serving-endpoints",
+			mlmodel:  dedicatedMLmodel,
+			config:   dedicatedServeConfig,
+			wantErr:  serving + "POST /api/2.0/serving-endpoints/pt\n",
+		},
+		{
+			name:     "updating a dedicated endpoint",
+			timesOut: "PUT /serving-endpoints/",
+			existing: endpointServing(testDedicatedEntity("2"), readyState),
+			mlmodel:  dedicatedMLmodel,
+			config:   dedicatedServeConfig,
+			wantErr:  serving + "PUT /api/2.0/serving-endpoints/pt/qwen-chat/config\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mlmodel, config := tt.mlmodel, tt.config
+			if mlmodel == "" {
+				mlmodel, config = commandMLmodel, minimalServeConfig
+			}
+			srv, fake := serveServer(t, newFakeEndpoints(t, tt.existing), mlmodel)
+			fake.timesOut = tt.timesOut
+
+			var buf bytes.Buffer
+			err := runServeCmd(t, flags.OutputText, &buf, srv.URL, config, tt.flags...)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
+
+	// The JSON error has the same description, under the server's code.
+	t.Run("in JSON", func(t *testing.T) {
+		srv, fake := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
+		fake.timesOut = "GET /versions"
+
+		var buf bytes.Buffer
+		err := runServeCmd(t, flags.OutputJSON, &buf, srv.URL, minimalServeConfig)
+		require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+		var got errorEnvelope
+		require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+		assert.Equal(t, "DEADLINE_EXCEEDED", got.Error.Code)
+		assert.True(t, got.Error.Retryable)
+		assert.Equal(t, "listing the versions of main.models.qwen: "+failed+"GET /api/2.1/unity-catalog/models/main.models.qwen/versions", got.Error.Message)
+	})
+
+	// A model that doesn't exist, answered without a message, still gets its hint.
+	t.Run("a missing model", func(t *testing.T) {
+		srv, fake := serveServer(t, newFakeEndpoints(t, nil), commandMLmodel)
+		fake.versions = modelMissingNoMessage
+
+		var buf bytes.Buffer
+		err := runServeCmd(t, flags.OutputText, &buf, srv.URL, minimalServeConfig)
+		require.ErrorIs(t, err, apierr.ErrNotFound)
+		assert.Contains(t, err.Error(), "listing the versions of main.models.qwen: API request failed with 404 Not Found (RESOURCE_DOES_NOT_EXIST) from GET /api/2.1/unity-catalog/models/main.models.qwen/versions\nCheck the model name.")
+	})
 }
 
 func TestWaitingNotice(t *testing.T) {
@@ -444,6 +629,24 @@ func TestServeRefusesAnEmptyVersionFlag(t *testing.T) {
 	assert.ErrorContains(t, err, "--model-version cannot be empty")
 }
 
+// The dry run refuses a blank model_version too, and JSON mode reports it as an error.
+func TestServeRefusesABlankVersionInTheFile(t *testing.T) {
+	blank := minimalServeConfig + "model_version:\n"
+
+	var buf bytes.Buffer
+	err := runServeCmd(t, flags.OutputText, &buf, "", blank, "dry-run", "true")
+	assert.ErrorContains(t, err, "model_version is empty")
+
+	buf.Reset()
+	err = runServeCmd(t, flags.OutputJSON, &buf, "", blank, "dry-run", "true")
+	require.ErrorIs(t, err, root.ErrAlreadyPrinted)
+	var got errorEnvelope
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, "INVALID_ARGS", got.Error.Code)
+	assert.False(t, got.Error.Retryable)
+	assert.Contains(t, got.Error.Message, "model_version is empty")
+}
+
 func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 	cmd := newServeCommand()
 	require.NoError(t, cmd.Flags().Set("dry-run", "true"))
@@ -451,12 +654,17 @@ func TestServeDryRunNeedsNoWorkspace(t *testing.T) {
 
 	var buf bytes.Buffer
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig, "dry-run", "true"))
-	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute it was registered for.")
+	assert.Contains(t, buf.String(), "Dry run: would serve the newest READY version of main.models.qwen on endpoint qwen-chat, on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
 	assert.Contains(t, buf.String(), `Dry run: configuration for endpoint "qwen-chat" is valid; nothing was changed.`)
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", gpuServeConfig, "dry-run", "true"))
 	assert.Contains(t, buf.String(), "Dry run: would serve version 3 of main.models.qwen on endpoint qwen-chat, on the compute in the file. Serving checks that the version can run on it.")
+
+	// A compute block with nothing in it names no compute, as when serving.
+	buf.Reset()
+	require.NoError(t, runServeCmd(t, flags.OutputText, &buf, "", minimalServeConfig+"compute: {}\n", "dry-run", "true"))
+	assert.Contains(t, buf.String(), "on the compute the endpoint has, or the default compute if the endpoint is new. Serving checks that the version can run on it.")
 
 	buf.Reset()
 	require.NoError(t, runServeCmd(t, flags.OutputJSON, &buf, "", gpuServeConfig, "dry-run", "true"))
@@ -500,15 +708,15 @@ func TestServeResumeCommand(t *testing.T) {
 	opts := serveOptions{file: "my serve.yaml", overrides: []string{"compute.gpu.max_replicas=4"}, endpoint: "other"}
 	assert.Equal(t,
 		"databricks air serve -f "+shellquote.BashArg(filepath.ToSlash(abs))+" --override 'compute.gpu.max_replicas=4' --endpoint-name other --model-version 4 --watch -p dev",
-		serveResumeCommand("dev", opts, "4", false))
+		serveResumeCommand("dev", opts, "4", false, nil))
 
 	assert.Equal(t,
 		"databricks air serve --uc-model a.b.c --endpoint-name ep --model-version 2 --watch",
-		serveResumeCommand("", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: defaultServeTimeout}, "2", false))
+		serveResumeCommand("", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: defaultServeTimeout}, "2", false, nil))
 
 	assert.Equal(t,
 		"databricks air serve --uc-model a.b.c --endpoint-name ep --model-version 2 --watch --timeout 3h0m0s -o json -p dev",
-		serveResumeCommand("dev", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: 3 * time.Hour}, "2", true))
+		serveResumeCommand("dev", serveOptions{ucModel: "a.b.c", endpoint: "ep", timeout: 3 * time.Hour}, "2", true, nil))
 }
 
 func TestServeHelpSaysAnUpdateReplacesTheConfiguration(t *testing.T) {
