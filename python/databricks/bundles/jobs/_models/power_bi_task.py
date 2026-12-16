@@ -40,7 +40,7 @@ class PowerBiTask:
 
     tables: VariableOrList[PowerBiTable] = field(default_factory=list)
     """
-    [Public Preview] The tables to be exported to Power BI
+    [Public Preview] The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.
     """
 
     warehouse_id: VariableOrOptional[str] = None
@@ -76,7 +76,7 @@ class PowerBiTaskDict(TypedDict, total=False):
 
     tables: VariableOrList[PowerBiTableParam]
     """
-    [Public Preview] The tables to be exported to Power BI
+    [Public Preview] The tables to publish to the semantic model, or, for a data refresh, the tables to refresh.
     """
 
     warehouse_id: VariableOrOptional[str]
