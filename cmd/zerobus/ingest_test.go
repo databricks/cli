@@ -12,7 +12,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +73,7 @@ func TestRunSkipsOtherWorkspaceGuardWithoutWorkspaceID(t *testing.T) {
 	// time, so the other-workspace guard only applies when the ID is known. With
 	// no ID the run must reach the input read and fail there with exit 15. The
 	// upper-case scheme also proves that the https check ignores case.
-	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]", "HTTPS://1234.zerobus.us-west-2.cloud.databricks.test")
+	err := run(newRunCommand(t, "[]"), []string{"main.default.events"}, "", "[]")
 	exitErr, ok := errors.AsType[*zb.ExitError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, 15, exitErr.Code)
@@ -104,7 +103,7 @@ func TestRunIngestResult(t *testing.T) {
 	testutil.CleanupEnvironment(t)
 	t.Setenv("DATABRICKS_CLI_DISABLE_TELEMETRY", "1")
 	path := filepath.Join(t.TempDir(), "databrickscfg")
-	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\n", srv.URL, srv.URL), 0o600))
+	require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, "[P]\nhost = %s\ndiscovery_url = %s/oidc/.well-known/oauth-authorization-server\nworkspace_id = 1\nclient_id = id\nclient_secret = secret\nzerobus_endpoint = %s\n", srv.URL, srv.URL, endpoint), 0o600))
 	t.Setenv("DATABRICKS_CONFIG_FILE", path)
 	for name, tc := range map[string]struct {
 		writeErr error
@@ -159,7 +158,7 @@ func TestRunIngestResult(t *testing.T) {
 			if tc.printErr {
 				cli.SetOut(failingOutput{err: printErr})
 			}
-			args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--endpoint", endpoint, "--json", `{"id":1}`}
+			args := []string{"zerobus", "ingest", "main.default.events", "--profile", "P", "--json", `{"id":1}`}
 			if tc.json {
 				args = append(args, "-o", "json")
 			}
@@ -169,7 +168,7 @@ func TestRunIngestResult(t *testing.T) {
 			if tc.writeErr != nil {
 				assert.ErrorIs(t, err, tc.writeErr)
 				if tc.hint {
-					assert.ErrorContains(t, err, "Check the Zerobus endpoint "+endpoint+" (from --endpoint). "+zb.EndpointFormatHint())
+					assert.ErrorContains(t, err, "Check zerobus_endpoint in the profile P. "+zb.EndpointFormatHint())
 				} else {
 					assert.EqualError(t, err, tc.writeErr.Error())
 				}
@@ -185,9 +184,9 @@ func TestRunIngestResult(t *testing.T) {
 					require.True(t, ok)
 					assert.GreaterOrEqual(t, ms, float64(0))
 					delete(result, "ingest_ms")
-					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "credentials_source": "profile P", "endpoint": endpoint, "endpoint_source": "--endpoint"}, result)
+					assert.Equal(t, map[string]any{"table": "main.default.events", "records": float64(1), "bytes": float64(10), "credentials_source": "profile P"}, result)
 				} else {
-					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in [0-9]+ ms \(credentials: profile P\)\.\nEndpoint: `+regexp.QuoteMeta(endpoint)+` \(--endpoint\)\.\n$`, out.String())
+					assert.Regexp(t, `^Ingested 1 records \(10 bytes\) into main\.default\.events in [0-9]+ ms \(credentials: profile P\)\.\n$`, out.String())
 				}
 			}
 		})
@@ -197,7 +196,11 @@ func TestRunIngestResult(t *testing.T) {
 // newRunCommand returns an ingest command with a service principal client and
 // the records set as --json.
 func newRunCommand(t *testing.T, records string) *cobra.Command {
+	path := filepath.Join(t.TempDir(), "databrickscfg")
+	require.NoError(t, os.WriteFile(path, []byte("[P]\nzerobus_endpoint = HTTPS://1234.zerobus.us-west-2.cloud.databricks.test\n"), 0o600))
 	w := &databricks.WorkspaceClient{Config: &config.Config{
+		ConfigFile:   path,
+		Profile:      "P",
 		Host:         "https://ws.test",
 		ClientID:     "id",
 		ClientSecret: "secret",
