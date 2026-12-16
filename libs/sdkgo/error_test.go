@@ -90,6 +90,33 @@ func TestDescribeAPIError(t *testing.T) {
 			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 502, Body: []byte(`<html></html>`)}),
 			want: "<html></html>",
 		},
+		// The classic parser gives each of these bodies an error code but a blank message.
+		{
+			name: "body of whitespace",
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				Request: postReq, StatusCode: 400, Body: []byte(" \n"),
+			}),
+			want: "API request failed with 400 Bad Request (UNKNOWN) " +
+				"from POST /api/2.0/x",
+		},
+		{
+			name: "CODE: without a message",
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				Request: postReq, StatusCode: 400, Body: []byte("INVALID_STATE: "),
+			}),
+			want: "API request failed with 400 Bad Request (INVALID_STATE) " +
+				"from POST /api/2.0/x",
+		},
+		{
+			name: "HTML with a blank <pre>",
+			err: sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{
+				Request:    postReq,
+				StatusCode: 400,
+				Body:       []byte("<html><body><pre> </pre></body></html>"),
+			}),
+			want: "API request failed with 400 Bad Request (BAD_REQUEST) " +
+				"from POST /api/2.0/x",
+		},
 		{
 			name: "SCIM type without detail",
 			err:  sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{Request: postReq, StatusCode: 400, Body: []byte(`{"scimType": "invalidFilter"}`)}),

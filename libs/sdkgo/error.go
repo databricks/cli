@@ -46,7 +46,8 @@ func DescribeAPIError(ctx context.Context, err error) error {
 	}
 
 	desc := "API request failed with " + diag.FormatHTTPStatus(apiErr.HTTPStatusCode())
-	if code := APIErrorCode(apiErr); code != "" {
+	// The classic SDK formats a missing error_code as "<nil>".
+	if code := classic.ErrorCode; code != "" && code != "<nil>" {
 		desc += " (" + code + ")"
 	}
 	if method, path := apiErr.HTTPMethod(), apiErr.HTTPPath(); method != "" && path != "" {
