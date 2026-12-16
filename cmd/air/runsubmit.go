@@ -85,7 +85,8 @@ func buildSubmitPayload(cfg *runConfig, commandPath, dlImage, usagePolicyID stri
 			AcceleratorCount: cfg.Compute.NumAccelerators,
 		},
 	}
-	if len(cfg.Containers) == 0 {
+	// A run with containers has no command of its own; each container carries its command_path.
+	if cfg.Command != nil {
 		deployment.CommandPath = commandPath
 	}
 	task := jobs.AiRuntimeTask{
@@ -122,13 +123,27 @@ func buildSubmitPayload(cfg *runConfig, commandPath, dlImage, usagePolicyID stri
 	// slices, so a no-deps run omits the key.
 	envSpec := buildRunEnvironment(dlImage, deps)
 
+	// Plain env vars ride the inline entry only under jobs_api delivery: the
+	// scheduler reads AI Runtime native ingress only from task env. Jobs-API
+	// delivery suppresses the plain sidecar, so the complete set is sent
+	// (validated at load); secrets keep flowing via secret_env_vars.json.
+	var inlineEnvVars []jobs.JobEnvironmentVariables
+	if cfg.deliversEnvVariablesInline() {
+		st.EnvironmentVariablesKey = aiRuntimeEnvironmentKey
+		inlineEnvVars = []jobs.JobEnvironmentVariables{{
+			EnvironmentVariablesKey: aiRuntimeEnvironmentKey,
+			Spec:                    &jobs.JobEnvironmentVariablesSpec{Variables: cfg.EnvVariables},
+		}}
+	}
+
 	return jobs.SubmitRun{
 		RunName: cfg.ExperimentName,
 		// budget_policy_id matches what the Python CLI and `ssh connect` send;
 		// usage_policy_id is the newer alias for the same thing on SubmitRun.
-		BudgetPolicyId: usagePolicyID,
-		TimeoutSeconds: cfg.timeoutSeconds(),
-		Tasks:          []jobs.SubmitTask{st},
+		BudgetPolicyId:       usagePolicyID,
+		TimeoutSeconds:       cfg.timeoutSeconds(),
+		Tasks:                []jobs.SubmitTask{st},
+		EnvironmentVariables: inlineEnvVars,
 		Environments: []jobs.JobEnvironment{{
 			EnvironmentKey: aiRuntimeEnvironmentKey,
 			Spec:           envSpec,
@@ -143,10 +158,10 @@ type submittedContainer struct {
 	UnityCatalogImagePath string
 }
 
-func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.SubmitRun, poolID, priorityClass, unityCatalogImagePath string, containers []submittedContainer) (int64, error) {
+func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.SubmitRun, poolID, priorityClass, unityCatalogImagePath string, containers []submittedContainer, interactive *interactiveSettings) (int64, error) {
 	// Pool selection and other fields need the raw /api/2.2 body. Priority is
 	// also injected there instead of being set on the typed task.
-	if poolID == "" && priorityClass == "" && unityCatalogImagePath == "" && len(containers) == 0 {
+	if poolID == "" && priorityClass == "" && unityCatalogImagePath == "" && len(containers) == 0 && interactive == nil {
 		wait, err := w.Jobs.Submit(ctx, payload)
 		if err != nil {
 			return 0, err
@@ -178,6 +193,13 @@ func submitRun(ctx context.Context, w *databricks.WorkspaceClient, payload jobs.
 		if err := injectContainers(body, containers); err != nil {
 			return 0, err
 		}
+	}
+	if interactive != nil {
+		aiRuntimeTask, err := aiRuntimeTaskFromSubmitBody(body)
+		if err != nil {
+			return 0, err
+		}
+		aiRuntimeTask["interactive"] = interactive.body()
 	}
 
 	apiClient, err := client.New(w.Config)
@@ -442,7 +464,10 @@ func submitWorkload(ctx context.Context, w *databricks.WorkspaceClient, cfg *run
 	// Submit returns as soon as the run is created; we don't wait for it to finish.
 	// Permissions are granted by the caller, after the submit result is shown, so
 	// the best-effort grant never delays the success line.
-	runID, err = submitRun(ctx, w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers)
+	// The submit request itself isn't interrupted: Jobs may create the run before a canceled
+	// request returns, and then nobody would know its ID to cancel it. Callers without an
+	// interrupt handler are unaffected, since a Ctrl-C ends the process either way.
+	runID, err = submitRun(context.WithoutCancel(ctx), w, payload, poolID, priorityClass, cfg.unityCatalogImagePath(), containers, cfg.interactive)
 	if err != nil {
 		return 0, "", err
 	}

@@ -111,7 +111,7 @@ func expandEnvironmentDeps(ctx context.Context, b *bundle.Bundle, p dyn.Path, v 
 	for i, dep := range deps {
 		lp := p.Append(dyn.Index(i))
 		path := dep.MustString()
-		if !IsLibraryLocal(path) {
+		if !IsEnvironmentDependencyLocal(path) {
 			output = append(output, dep)
 			continue
 		}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/cli/libs/env"
 	"github.com/databricks/cli/libs/flags"
 	libskills "github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -168,4 +169,89 @@ func TestReadServesBundledCopyWithoutFetchTime(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(stderr.String(), "Skills come from"), "the bundled copy is named once")
 	assert.NotContains(t, stderr.String(), "fetched")
 	assert.NotEmpty(t, stdout.String())
+}
+
+func TestFileCountLine(t *testing.T) {
+	tests := []struct {
+		name string
+		n    int
+		want string
+	}{
+		{
+			name: "one file",
+			n:    1,
+			want: "This skill has 1 more file. Its read command is listed at the end.\n\n",
+		},
+		{
+			name: "two files",
+			n:    2,
+			want: "This skill has 2 more files. Their read commands are listed at the end.\n\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, fileCountLine(tt.n))
+		})
+	}
+}
+
+func TestReadFileArgs(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		wantSkill string
+		wantFile  string
+		wantOK    bool
+	}{
+		{
+			name:      "name then path",
+			args:      []string{"alpha", "references/guide.md"},
+			wantSkill: "alpha",
+			wantFile:  "references/guide.md",
+			wantOK:    true,
+		},
+		{
+			name:      "name slash path",
+			args:      []string{"alpha/references/guide.md"},
+			wantSkill: "alpha",
+			wantFile:  "references/guide.md",
+			wantOK:    true,
+		},
+		{
+			name: "plain name",
+			args: []string{"alpha"},
+		},
+		{
+			name: "slash without a path",
+			args: []string{"alpha/"},
+		},
+		{
+			name: "slash without a name",
+			args: []string{"/guide.md"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			skill, file, ok := readFileArgs(tt.args)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.wantSkill, skill)
+			assert.Equal(t, tt.wantFile, file)
+		})
+	}
+}
+
+// The parent-folder refusals are acceptance cases in acceptance/cmd/skills/read.
+// The secret is a real file, so the test would fail by printing it if the path were served.
+func TestReadRefusesAnAbsolutePathToAFile(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret.md")
+	require.NoError(t, os.WriteFile(secret, []byte("outside the skill\n"), 0o600))
+
+	cmd, stdout, _ := newReadTestCmd(t)
+	read := newReadCmd()
+	read.Flags().AddFlagSet(cmd.Flags())
+	read.SetOut(stdout)
+	read.SetContext(env.Set(cmd.Context(), "DATABRICKS_SKILLS_DIR", "../../libs/skills/testdata/release"))
+	err := read.RunE(read, []string{"alpha", secret})
+	assert.ErrorIs(t, err, libskills.ErrUnknownFile)
+	assert.Empty(t, stdout.String())
 }

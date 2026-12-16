@@ -1,3 +1,4 @@
 Cloud = true
 EnvMatrix.DST = ["local", "dbfs", "volume"]
+EnvMatrix.MULTIPART = ["false", "true"]
 EnvMatrix.SRC = ["local", "dbfs", "volume"]

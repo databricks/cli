@@ -1,7 +1,6 @@
 # "none" is the CLI's sentinel for no workspace, as an account profile of a unified host sets.
 export DATABRICKS_WORKSPACE_ID=none
 
-# KD-15: the workspace header of a request when DATABRICKS_WORKSPACE_ID is "none".
 title "the workspace header of a list"
 $CLI cluster-policies list > LOG.list
-print_requests.py --get //policies/clusters/list &> out.requests.$DATABRICKS_CLI_GO_SDK.txt
+trace print_requests.py --get //policies/clusters/list

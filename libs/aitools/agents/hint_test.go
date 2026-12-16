@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -84,7 +85,7 @@ func TestMaybeHint_HumanCallerSilent(t *testing.T) {
 	ctx, stderr := cmdio.NewTestContextWithStderr(t.Context())
 	ctx = env.WithUserHomeDir(ctx, t.TempDir())
 	ctx = telemetry.WithNewLogger(ctx)
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
 }
@@ -123,41 +124,66 @@ func TestMaybeHint_ClaudeNotInstalledHints(t *testing.T) {
 	setClaudeAgent(t)
 	ctx, stderr := claudeCtx(t, t.TempDir())
 	ctx = telemetry.WithNewLogger(ctx)
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Contains(t, stderr.String(), hintText)
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
 }
 
-// DATABRICKS_CLI_DISABLE_AGENT_FEATURES turns the hint off whatever the skills
-// switches say: nothing prints and no event is logged. Unset, or a value that
-// is not true, leaves the hint as it was.
+// DATABRICKS_CLI_DISABLE_AGENT_FEATURES suppresses both install lines and their
+// events, regardless of the skills switches. The native line is due in each case.
 func TestMaybeHint_AgentFeaturesDisabled(t *testing.T) {
 	cases := []struct {
 		name     string
 		preview  string
 		hints    string
 		disabled string
-		want     string
-		kinds    []protos.AitoolsHintKind
+		wantHint bool
 	}{
-		{name: "skills hint, unset", preview: "1", hints: "1", want: skillsHintText + "\n", kinds: []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}},
-		{name: "skills hint, invalid value", preview: "1", hints: "1", disabled: "maybe", want: skillsHintText + "\n", kinds: []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}},
-		{name: "skills hint, disabled", preview: "1", hints: "1", disabled: "1"},
-		{name: "install text, unset", want: hintText + "\n", kinds: []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}},
-		{name: "install text, disabled", disabled: "true"},
+		{
+			name:     "skills hint on, unset",
+			preview:  "1",
+			hints:    "1",
+			wantHint: true,
+		},
+		{
+			name:     "skills hint on, invalid value",
+			preview:  "1",
+			hints:    "1",
+			disabled: "maybe",
+			wantHint: true,
+		},
+		{
+			name:     "skills hint on, disabled",
+			preview:  "1",
+			hints:    "1",
+			disabled: "1",
+		},
+		{
+			name:     "skills hint off, unset",
+			wantHint: true,
+		},
+		{
+			name:     "skills hint off, disabled",
+			disabled: "true",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
+			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
 			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
 			ctx = env.Set(ctx, "DATABRICKS_CLI_DISABLE_AGENT_FEATURES", tc.disabled)
+			require.Equal(t, wantNativeHint, claudeNativeHintLine(ctx))
 
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
-			assert.Equal(t, tc.want, stderr.String())
-			assert.Equal(t, tc.kinds, hintKinds(t, ctx))
+			runHint(ctx, regularCmd(), noPluginRecorded)
+			if tc.wantHint {
+				assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr.String())
+				assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
+			} else {
+				assert.Empty(t, stderr.String())
+				assert.Empty(t, hintKinds(t, ctx))
+			}
 		})
 	}
 }
@@ -171,7 +197,7 @@ func TestMaybeHint_PluginInstalledSilent(t *testing.T) {
 	writePluginManifest(t, home, `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user"}]}}`)
 	ctx = telemetry.WithNewLogger(ctx)
 
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
 }
@@ -199,7 +225,7 @@ func TestMaybeHint_ProjectPluginCountsOnlyInItsProject(t *testing.T) {
 			writePluginManifest(t, home, string(manifest))
 			t.Chdir(project)
 
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			if tc.wantHint {
 				assert.Contains(t, stderr.String(), hintText)
 			} else {
@@ -252,7 +278,7 @@ func TestMaybeHint_CustomClaudeConfigDir(t *testing.T) {
 				writePluginManifest(t, home, manifest)
 			}
 
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			if tc.wantHint {
 				assert.Contains(t, stderr.String(), hintText)
 			} else {
@@ -268,7 +294,7 @@ func TestMaybeHint_SkillsInstalledSilent(t *testing.T) {
 	ctx, stderr := claudeCtx(t, home)
 	writeClaudeSkill(t, home, "databricks")
 
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 }
 
@@ -282,7 +308,7 @@ func TestMaybeHint_SharedStoreOnlyStillHints(t *testing.T) {
 			ctx, stderr := claudeCtx(t, home)
 			require.NoError(t, os.MkdirAll(filepath.Join(home, dir, "databricks"), 0o755))
 
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			assert.Equal(t, hintText+"\n", stderr.String())
 		})
 	}
@@ -294,7 +320,7 @@ func TestMaybeHint_NonDatabricksSkillStillHints(t *testing.T) {
 	ctx, stderr := claudeCtx(t, home)
 	writeClaudeSkill(t, home, "some-other-skill")
 
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Contains(t, stderr.String(), hintText)
 }
 
@@ -303,80 +329,9 @@ func TestMaybeHint_AIToolsCommandSilent(t *testing.T) {
 	ctx, stderr := claudeCtx(t, t.TempDir())
 	ctx = telemetry.WithNewLogger(ctx)
 
-	MaybeHint(ctx, commandAt("aitools install"), noPluginRecorded)
+	runHint(ctx, commandAt("aitools install"), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
-}
-
-func TestMaybeHint_SkillsHintTextFollowsGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		preview string
-		hints   string
-		want    string
-	}{
-		{"both on names skills list", "1", "1", skillsHintText + "\n"},
-		{"preview without hints keeps install text", "1", "", hintText + "\n"},
-		{"hints without preview keeps install text", "", "1", hintText + "\n"},
-		{"both unset keeps install text", "", "", hintText + "\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
-			assert.Equal(t, tc.want, stderr.String())
-		})
-	}
-}
-
-func TestMaybeHint_SkillsHintReplacesAgentInstallText(t *testing.T) {
-	// The per-agent install text names the agent in its --agents flag; with
-	// hints on, neither the install command nor that flag is printed.
-	setAgentEnv(t, "CODEX_CI")
-	ctx, stderr := agentCtx(t, t.TempDir(), t.TempDir())
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Equal(t, skillsHintText+"\n", stderr.String())
-	assert.NotContains(t, stderr.String(), "aitools")
-}
-
-func TestMaybeHint_SkillsHintKindFollowsGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		agent   string
-		preview string
-		hints   string
-		want    protos.AitoolsHintKind
-	}{
-		{"claude, both on: skills list kind", "", "1", "1", protos.AitoolsHintKindSkillsListText},
-		{"codex, both on: skills list kind, not agent install text", "CODEX_CI", "1", "1", protos.AitoolsHintKindSkillsListText},
-		{"claude, hints off: install text kind", "", "1", "", protos.AitoolsHintKindInstallText},
-		{"claude, hints without preview: install text kind", "", "", "1", protos.AitoolsHintKindInstallText},
-		{"claude, both unset: install text kind", "", "", "", protos.AitoolsHintKindInstallText},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var ctx context.Context
-			if tc.agent == "" {
-				setClaudeAgent(t)
-				ctx, _ = claudeCtx(t, t.TempDir())
-			} else {
-				setAgentEnv(t, tc.agent)
-				ctx, _ = agentCtx(t, t.TempDir(), t.TempDir())
-			}
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
-			assert.Equal(t, []protos.AitoolsHintKind{tc.want}, hintKinds(t, ctx))
-		})
-	}
 }
 
 // DATABRICKS_NOT_AN_AGENT turns the install hint off for a detected Claude Code caller.
@@ -385,240 +340,34 @@ func TestMaybeHint_NotAnAgentSilent(t *testing.T) {
 	ctx, stderr := claudeCtx(t, t.TempDir())
 	ctx = telemetry.WithNewLogger(ctx)
 	ctx = env.Set(ctx, "DATABRICKS_NOT_AN_AGENT", "1")
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr.String())
 	assert.Empty(t, hintKinds(t, ctx))
 }
 
-func TestMaybeHint_SkillsCommandExemptFollowsGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		preview string
-		hints   string
-		path    string
-		want    string
-	}{
-		{"hints on: skills list is silent", "1", "1", "skills list", ""},
-		{"hints on: skills read-file is silent", "1", "1", "skills read-file", ""},
-		{"hints on: a command named skillsfoo is hinted", "1", "1", "skillsfoo", skillsHintText + "\n"},
-		// Preview on, hints off: the skills commands keep the install hint, as
-		// they did before the skills list hint existed.
-		{"preview on, hints off: skills list keeps install text", "1", "", "skills list", hintText + "\n"},
-		{"both unset: skills list keeps install text", "", "", "skills list", hintText + "\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			MaybeHint(ctx, commandAt(tc.path), noPluginRecorded)
-			assert.Equal(t, tc.want, stderr.String())
-			if tc.want == "" {
-				assert.Empty(t, hintKinds(t, ctx))
-			}
-		})
+func TestMaybeHint_SkillsCommandKeepsInstallHint(t *testing.T) {
+	for _, hints := range []string{"0", "1"} {
+		for _, path := range []string{"skills list", "skills read-file", "skillsfoo"} {
+			t.Run("hints="+hints+"/"+path, func(t *testing.T) {
+				setClaudeAgent(t)
+				ctx, stderr := claudeCtx(t, t.TempDir())
+				ctx = telemetry.WithNewLogger(ctx)
+				ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+				ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
+				runHint(ctx, commandAt(path), noPluginRecorded)
+				assert.Equal(t, hintText+"\n", stderr.String())
+				assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
+			})
+		}
 	}
 }
 
-// The probes an agent runs first get the skills list hint when skill hints are
-// on. The other exempt commands stay silent, and so do the probes when skill
-// hints are off.
-func TestMaybeHint_SkillsHintedProbesFollowGuard(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		preview string
-		hints   string
-		path    string
-		want    string
-	}{
-		{
-			name:    "hints on: auth profiles is hinted",
-			preview: "1",
-			hints:   "1",
-			path:    "auth profiles",
-			want:    skillsHintText + "\n",
-		},
-		{
-			name:    "hints on: current-user me is hinted",
-			preview: "1",
-			hints:   "1",
-			path:    "current-user me",
-			want:    skillsHintText + "\n",
-		},
-		{
-			name:    "hints on: auth login stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "auth login",
-		},
-		{
-			name:    "hints on: auth token stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "auth token",
-		},
-		{
-			name:    "hints on: version stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "version",
-		},
-		{
-			name:    "hints on: help stays silent",
-			preview: "1",
-			hints:   "1",
-			path:    "help",
-		},
-		{
-			name:    "preview on, hints off: auth profiles stays silent",
-			preview: "1",
-			path:    "auth profiles",
-		},
-		{
-			name: "both unset: current-user me stays silent",
-			path: "current-user me",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			setClaudeAgent(t)
-			ctx, stderr := claudeCtx(t, t.TempDir())
-			ctx = telemetry.WithNewLogger(ctx)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", tc.preview)
-			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", tc.hints)
-
-			MaybeHint(ctx, commandAt(tc.path), noPluginRecorded)
-			assert.Equal(t, tc.want, stderr.String())
-			if tc.want == "" {
-				assert.Empty(t, hintKinds(t, ctx))
-			}
-		})
+// runHint runs MaybeHint on cmd and then the hint it defers, as the root
+// command does once a command that did not fail has ended.
+func runHint(ctx context.Context, cmd *cobra.Command, pluginRecorded PluginRecordedFunc) {
+	if deferred := MaybeHint(ctx, cmd, pluginRecorded); deferred != nil {
+		deferred(false)
 	}
-}
-
-// The install text's marker, left within the hour before skill hints were
-// turned on, must not hide the skills text; the skills text keeps its own
-// throttle.
-func TestMaybeHint_SkillsTextNotHiddenByInstallMarker(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, false)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
-	assert.Equal(t, hintText+"\n", stderr1.String())
-
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, false)
-	ctx2 = env.Set(ctx2, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx2 = env.Set(ctx2, "DATABRICKS_SKILLS_HINTS", "1")
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
-	assert.Equal(t, skillsHintText+"\n", stderr2.String())
-
-	// Same session, second command with hints on: the skills text is throttled.
-	ctx3, stderr3 := sessionCtx(t, home, cacheDir, false)
-	ctx3 = env.Set(ctx3, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx3 = env.Set(ctx3, "DATABRICKS_SKILLS_HINTS", "1")
-	MaybeHint(ctx3, regularCmd(), noPluginRecorded)
-	assert.Empty(t, stderr3.String())
-}
-
-// Codex writes its install text's marker before the text prints (a durable
-// throttle). With skill hints on, that marker must not hide the skills text,
-// and a skills marker must not hide the install text once hints are off.
-func TestMaybeHint_SkillsTextNotHiddenByInstallMarkerDurableAgent(t *testing.T) {
-	setAgentEnv(t, "CODEX_CI")
-	home, cacheDir := t.TempDir(), t.TempDir()
-
-	assert.Contains(t, runSkillsHintThread(t, home, cacheDir, "thread-1", false), "--agents codex")
-	assert.Equal(t, skillsHintText+"\n", runSkillsHintThread(t, home, cacheDir, "thread-1", true))
-	// Same thread with hints still on: the skills text is throttled.
-	assert.Empty(t, runSkillsHintThread(t, home, cacheDir, "thread-1", true))
-
-	assert.Equal(t, skillsHintText+"\n", runSkillsHintThread(t, home, cacheDir, "thread-2", true))
-	assert.Contains(t, runSkillsHintThread(t, home, cacheDir, "thread-2", false), "--agents codex")
-}
-
-// runSkillsHintThread runs one regular command as the given Codex thread and
-// returns its stderr. hints turns on both skill hint variables.
-func runSkillsHintThread(t *testing.T, home, cacheDir, thread string, hints bool) string {
-	ctx, stderr := agentCtx(t, home, cacheDir)
-	ctx = env.Set(ctx, "CODEX_THREAD_ID", thread)
-	if hints {
-		ctx = withSkillHintEnv(ctx)
-	}
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
-	return stderr.String()
-}
-
-// withSkillHintEnv turns on both skill hint variables.
-func withSkillHintEnv(ctx context.Context) context.Context {
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	return env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-}
-
-// A deferred hint (the auto-install may give the agent its tools) prints the
-// skills text too, once the run ended without them, and its markers are then
-// written.
-func TestMaybeHint_WithheldSkillsHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
-
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	deferred := MaybeHint(withSkillHintEnv(ctx1), regularCmd(), noPluginRecorded)
-	require.NotNil(t, deferred)
-	assert.Empty(t, stderr1.String())
-	deferred()
-	assert.Equal(t, wantNativeHint+"\n"+skillsHintText+"\n", stderr1.String())
-
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	assert.Nil(t, MaybeHint(withSkillHintEnv(ctx2), regularCmd(), noPluginRecorded))
-	assert.Empty(t, stderr2.String())
-}
-
-// The auto-install before a deferred hint may refresh the manifest cache. The
-// run resolves the hints value once, so the deferred text, its kind and its
-// throttle all keep the value MaybeHint saw.
-func TestMaybeHint_DeferredSkillsHintIgnoresCacheRefresh(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
-
-	ctx, stderr := sessionCtx(t, home, cacheDir, false)
-	ctx = skills.WithHintsMemo(env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1"))
-	path := clicompat.LocalManifestPath(ctx)
-	// One entry applies to every CLI version.
-	testutil.WriteFile(t, path, `{"0.1.0": {"appkit": "0.84.0", "skills": "0.2.30", "skills_hints": true}}`)
-
-	deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
-	require.NotNil(t, deferred)
-	assert.Empty(t, stderr.String())
-
-	// The cache is refreshed with hints off before the deferred hint prints.
-	testutil.WriteFile(t, path, `{"0.1.0": {"appkit": "0.84.0", "skills": "0.2.30"}}`)
-	deferred()
-	assert.Equal(t, skillsHintText+"\n", stderr.String())
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindSkillsListText}, hintKinds(t, ctx))
-
-	// The skills text's throttle was recorded with it: the session's next
-	// command, with hints on again, prints nothing.
-	testutil.WriteFile(t, path, `{"0.1.0": {"appkit": "0.84.0", "skills": "0.2.30", "skills_hints": true}}`)
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, false)
-	ctx2 = env.Set(ctx2, "DATABRICKS_SKILLS_PREVIEW", "1")
-	assert.Nil(t, MaybeHint(ctx2, regularCmd(), noPluginRecorded))
-	assert.Empty(t, stderr2.String())
-}
-
-// The native line is unchanged by skill hints: Claude Code shows its plugin
-// prompt from the same line, and the model reads the skills text beside it.
-func TestMaybeHint_SkillsTextWithNativeLine(t *testing.T) {
-	setClaudeAgent(t)
-	ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
-	ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", "1")
-
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
-	assert.Equal(t, wantNativeHint+"\n"+skillsHintText+"\n", stderr.String())
 }
 
 // commandAt builds a command tree under a "databricks" root and returns the
@@ -638,23 +387,68 @@ func TestIsHintExemptCommand(t *testing.T) {
 		path string
 		want bool
 	}{
-		{"aitools install", true},
-		{"experimental aitools skills install", true},
-		{"skills", false}, // Exempt only with skills.HintsEnabled; see MaybeHint.
-		{"feedback", true},
-		{"auth login", true},
-		{"auth token", true},
-		{"configure", true},
-		{"current-user me", true},
-		{"completion bash", true},
-		{"help", true},
-		{cobra.ShellCompRequestCmd, true},
-		{"version", true},
-		{"authz", false},
-		{"bundle help", false},
-		{"current-user", false},
-		{"clusters list", false},
-		{"jobs run-now", false},
+		{
+			path: "aitools install",
+			want: true,
+		},
+		{
+			path: "experimental aitools skills install",
+			want: true,
+		},
+		{
+			path: "skills",
+		},
+		{
+			path: "feedback",
+			want: true,
+		},
+		{
+			path: "auth login",
+			want: true,
+		},
+		{
+			path: "auth token",
+			want: true,
+		},
+		{
+			path: "configure",
+			want: true,
+		},
+		{
+			path: "current-user me",
+			want: true,
+		},
+		{
+			path: "completion bash",
+			want: true,
+		},
+		{
+			path: "help",
+			want: true,
+		},
+		{
+			path: cobra.ShellCompRequestCmd,
+			want: true,
+		},
+		{
+			path: "version",
+			want: true,
+		},
+		{
+			path: "authz",
+		},
+		{
+			path: "bundle help",
+		},
+		{
+			path: "current-user",
+		},
+		{
+			path: "clusters list",
+		},
+		{
+			path: "jobs run-now",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.path, func(t *testing.T) {
@@ -734,13 +528,13 @@ func TestMaybeHint_ThrottledPerSession(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, false)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	runHint(ctx1, regularCmd(), noPluginRecorded)
 	assert.Contains(t, stderr1.String(), hintText)
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx1))
 
 	// Same session id, second command: must stay quiet and log nothing.
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, false)
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr2.String())
 	assert.Empty(t, hintKinds(t, ctx2))
 }
@@ -895,7 +689,7 @@ func TestMaybeHint_NativeHint(t *testing.T) {
 				cmd = tc.cmd()
 			}
 
-			MaybeHint(ctx, cmd, noPluginRecorded)
+			runHint(ctx, cmd, noPluginRecorded)
 			assert.Equal(t, tc.wantStderr, stderr.String())
 		})
 	}
@@ -919,7 +713,7 @@ func TestMaybeHint_NativeHintSilentForOtherCallers(t *testing.T) {
 			// Claude Code caller gets the native hint.
 			ctx = env.Set(ctx, claudeChildSessionEnv, "1")
 
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			assert.Equal(t, tc.wantText, stderr.String())
 		})
 	}
@@ -930,19 +724,19 @@ func TestMaybeHint_NativeHintThrottledPerSession(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	runHint(ctx1, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr1.String())
 
 	// Same session, second command: both lines stay quiet, so the tag doesn't
 	// reach a downstream reader such as `2>&1 | jq` on every command.
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr2.String())
 
 	// Another session: both lines print again.
 	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
 	ctx3 = env.Set(ctx3, claudeSessionEnv, "session-def")
-	MaybeHint(ctx3, regularCmd(), noPluginRecorded)
+	runHint(ctx3, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr3.String())
 }
 
@@ -981,12 +775,12 @@ func TestMaybeHint_WithheldNativeLineKeepsItsThrottle(t *testing.T) {
 			if tc.ci {
 				ctx1 = env.Set(ctx1, ciEnv, "true")
 			}
-			MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+			runHint(ctx1, regularCmd(), noPluginRecorded)
 			assert.Equal(t, hintText+"\n", stderr1.String())
 			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx1))
 
 			ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-			MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+			runHint(ctx2, regularCmd(), noPluginRecorded)
 			assert.Equal(t, wantNativeHint+"\n", stderr2.String())
 			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx2))
 		})
@@ -1002,7 +796,7 @@ func TestMaybeHint_NativeOnlyRepeatLogsNoEvent(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	runHint(ctx1, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr1.String())
 	assert.Equal(t, []protos.AitoolsHintKind{
 		protos.AitoolsHintKindClaudeCodeNative,
@@ -1012,13 +806,13 @@ func TestMaybeHint_NativeOnlyRepeatLogsNoEvent(t *testing.T) {
 	// Past the native TTL but not the text's: only the native line prints.
 	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n", stderr2.String())
 	assert.Empty(t, telemetry.BufferedEvents(ctx2))
 
 	// Both markers fresh again: nothing prints.
 	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx3, regularCmd(), noPluginRecorded)
+	runHint(ctx3, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr3.String())
 	assert.Empty(t, telemetry.BufferedEvents(ctx3))
 
@@ -1027,7 +821,7 @@ func TestMaybeHint_NativeOnlyRepeatLogsNoEvent(t *testing.T) {
 		ageHintMarkers(t, cacheDir, throttle, textHintThrottle.ttl+time.Minute)
 	}
 	ctx4, stderr4 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx4, regularCmd(), noPluginRecorded)
+	runHint(ctx4, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr4.String())
 	assert.Equal(t, []protos.AitoolsHintKind{
 		protos.AitoolsHintKindClaudeCodeNative,
@@ -1043,7 +837,7 @@ func TestMaybeHint_TextPrintStartsNewNativeEventWindow(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, _ := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	runHint(ctx1, regularCmd(), noPluginRecorded)
 	require.Len(t, hintKinds(t, ctx1), 2)
 
 	// The text window expires, but not the native event marker; the next
@@ -1051,12 +845,12 @@ func TestMaybeHint_TextPrintStartsNewNativeEventWindow(t *testing.T) {
 	ageHintMarkers(t, cacheDir, textHintThrottle, textHintThrottle.ttl+time.Minute)
 	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, false)
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Equal(t, hintText+"\n", stderr2.String())
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindInstallText}, hintKinds(t, ctx2))
 
 	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx3, regularCmd(), noPluginRecorded)
+	runHint(ctx3, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n", stderr3.String())
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx3))
 }
@@ -1069,13 +863,13 @@ func TestMaybeHint_TextAndNativePrintStartsNewNativeEventWindow(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, false)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	runHint(ctx1, regularCmd(), noPluginRecorded)
 	assert.Equal(t, hintText+"\n", stderr1.String())
 
 	// Late in the text window, the first native line prints and logs its event.
 	ageHintMarkers(t, cacheDir, textHintThrottle, 55*time.Minute)
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n", stderr2.String())
 	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative}, hintKinds(t, ctx2))
 
@@ -1083,7 +877,7 @@ func TestMaybeHint_TextAndNativePrintStartsNewNativeEventWindow(t *testing.T) {
 	ageHintMarkers(t, cacheDir, textHintThrottle, textHintThrottle.ttl+time.Minute)
 	ageHintMarkers(t, cacheDir, nativeHintThrottle, nativeHintThrottle.ttl+time.Minute)
 	ctx3, stderr3 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx3, regularCmd(), noPluginRecorded)
+	runHint(ctx3, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr3.String())
 	assert.Equal(t, []protos.AitoolsHintKind{
 		protos.AitoolsHintKindClaudeCodeNative,
@@ -1124,7 +918,7 @@ func TestMaybeHint_NativeHintSilentOnTerminal(t *testing.T) {
 			ctx = env.Set(ctx, "DATABRICKS_CACHE_DIR", t.TempDir())
 			ctx = env.Set(ctx, claudeChildSessionEnv, "1")
 
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			assert.Equal(t, hintText+"\n", stderr.String())
 		})
 	}
@@ -1156,7 +950,7 @@ func TestMaybeHint_LogsEventsOncePerSession(t *testing.T) {
 	home, cacheDir := t.TempDir(), t.TempDir()
 
 	ctx1, _ := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	runHint(ctx1, regularCmd(), noPluginRecorded)
 	assert.Equal(t, []protos.AitoolsHintKind{
 		protos.AitoolsHintKindClaudeCodeNative,
 		protos.AitoolsHintKindInstallText,
@@ -1167,13 +961,13 @@ func TestMaybeHint_LogsEventsOncePerSession(t *testing.T) {
 	// Throttled for the session: nothing prints and nothing logs, so the
 	// command doesn't pay for a telemetry upload at exit.
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr2.String())
 	assert.Empty(t, telemetry.BufferedEvents(ctx2))
 
 	// Throttled and not a Claude Code subprocess: nothing prints, nothing logs.
 	ctx3, stderr3 := sessionCtx(t, home, cacheDir, false)
-	MaybeHint(ctx3, regularCmd(), noPluginRecorded)
+	runHint(ctx3, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr3.String())
 	assert.Empty(t, telemetry.BufferedEvents(ctx3))
 }
@@ -1186,7 +980,7 @@ func TestMaybeHint_InstalledLogsNothing(t *testing.T) {
 	ctx = env.Set(ctx, claudeChildSessionEnv, "1")
 	writePluginManifest(t, home, `{"plugins":{"databricks@claude-plugins-official":[{"scope":"user"}]}}`)
 
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Empty(t, telemetry.BufferedEvents(ctx))
 }
 
@@ -1221,7 +1015,7 @@ func TestMaybeHint_ProjectSkillsInstalledSilent(t *testing.T) {
 			require.NoError(t, os.MkdirAll(cwd, 0o755))
 			t.Chdir(cwd)
 
-			MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			runHint(ctx, regularCmd(), noPluginRecorded)
 			assert.Empty(t, stderr.String())
 		})
 	}
@@ -1241,42 +1035,78 @@ func setInstallsFor(t *testing.T, installs bool) *[]string {
 }
 
 func TestMaybeHint_WithheldWhileAutoInstallInstallsForTheAgent(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-	asked := setInstallsFor(t, true)
+	for _, hints := range []string{"0", "1"} {
+		t.Run("hints="+hints, func(t *testing.T) {
+			setClaudeAgent(t)
+			home, cacheDir := t.TempDir(), t.TempDir()
+			asked := setInstallsFor(t, true)
+			ctx, stderr := sessionCtx(t, home, cacheDir, true)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 
-	// The run installs: both lines are withheld, and no event or throttle
-	// marker is written.
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	deferred := MaybeHint(ctx1, regularCmd(), noPluginRecorded)
-	require.NotNil(t, deferred)
-	assert.Equal(t, []string{NameClaudeCode}, *asked)
-	writeClaudeSkill(t, home, "databricks-core")
-	deferred()
-	assert.Empty(t, stderr1.String())
-	assert.Empty(t, hintKinds(t, ctx1))
+			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			require.NotNil(t, deferred)
+			assert.Equal(t, []string{NameClaudeCode}, *asked)
+			assert.Empty(t, stderr.String())
+			// The run installs: neither line nor event or throttle marker is written.
+			writeClaudeSkill(t, home, "databricks-core")
+			deferred(false)
+			assert.Empty(t, stderr.String())
+			assert.Empty(t, hintKinds(t, ctx))
+		})
+	}
 }
 
 func TestMaybeHint_WithheldHintPrintsWhenTheRunDidNotInstall(t *testing.T) {
-	setClaudeAgent(t)
-	home, cacheDir := t.TempDir(), t.TempDir()
-	setInstallsFor(t, true)
+	for _, hints := range []string{"0", "1"} {
+		t.Run("hints="+hints, func(t *testing.T) {
+			setClaudeAgent(t)
+			home, cacheDir := t.TempDir(), t.TempDir()
+			setInstallsFor(t, true)
+			ctx, stderr := sessionCtx(t, home, cacheDir, true)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_HINTS", hints)
 
-	// Nothing prints before the command; once it ended without the tools
-	// (it failed, the gate was off or the install failed), both lines do.
-	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
-	deferred := MaybeHint(ctx1, regularCmd(), noPluginRecorded)
-	require.NotNil(t, deferred)
-	assert.Empty(t, stderr1.String())
-	deferred()
-	assert.Contains(t, stderr1.String(), wantNativeHint)
-	assert.Contains(t, stderr1.String(), hintText)
-	assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText}, hintKinds(t, ctx1))
+			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			require.NotNil(t, deferred)
+			assert.Empty(t, stderr.String())
+			// Nothing printed before the command; without the tools both lines now do.
+			deferred(false)
+			assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr.String())
+			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
 
-	// The markers were written then: the session's next command is throttled.
-	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
-	assert.Nil(t, MaybeHint(ctx2, regularCmd(), noPluginRecorded))
-	assert.Empty(t, stderr2.String())
+			// Both markers are written only when the deferred hint prints.
+			next, nextStderr := sessionCtx(t, home, cacheDir, true)
+			next = env.Set(next, "DATABRICKS_SKILLS_PREVIEW", "1")
+			next = env.Set(next, "DATABRICKS_SKILLS_HINTS", hints)
+			assert.Nil(t, MaybeHint(next, regularCmd(), noPluginRecorded))
+			assert.Empty(t, nextStderr.String())
+		})
+	}
+}
+
+// A manifest refresh while auto-install runs cannot change the install hint.
+func TestMaybeHint_DeferredInstallHintIgnoresCacheRefresh(t *testing.T) {
+	for _, initial := range []bool{false, true} {
+		t.Run(fmt.Sprintf("hints=%t", initial), func(t *testing.T) {
+			setClaudeAgent(t)
+			setInstallsFor(t, true)
+			ctx, stderr := sessionCtx(t, t.TempDir(), t.TempDir(), true)
+			ctx = env.Set(ctx, "DATABRICKS_SKILLS_PREVIEW", "1")
+			ctx = skills.WithHintsMemo(ctx)
+			path := clicompat.LocalManifestPath(ctx)
+			testutil.WriteFile(t, path, fmt.Sprintf(`{"0.1.0":{"appkit":"0.84.0","skills":"0.2.30","skills_hints":%t}}`, initial))
+			require.Equal(t, initial, skills.HintsEnabled(ctx))
+
+			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
+			require.NotNil(t, deferred)
+			assert.Empty(t, stderr.String())
+			testutil.WriteFile(t, path, fmt.Sprintf(`{"0.1.0":{"appkit":"0.84.0","skills":"0.2.30","skills_hints":%t}}`, !initial))
+			deferred(false)
+			assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr.String())
+			assert.Equal(t, []protos.AitoolsHintKind{protos.AitoolsHintKindClaudeCodeNative, protos.AitoolsHintKindInstallText}, hintKinds(t, ctx))
+		})
+	}
 }
 
 func TestMaybeHint_NotWithheldWithoutAutoInstall(t *testing.T) {
@@ -1368,7 +1198,7 @@ func TestMaybeHint_RegistryAgentSilentAfterAnOptOut(t *testing.T) {
 	// Without the opt-out it is hinted, so no marker was claimed above.
 	_, err = autoinstall.SetConsent(ctx, autoinstall.ConsentGiven)
 	require.NoError(t, err)
-	MaybeHint(ctx, regularCmd(), noPluginRecorded)
+	runHint(ctx, regularCmd(), noPluginRecorded)
 	assert.Contains(t, stderr.String(), hintText+" --agents "+NameCursor)
 }
 
@@ -1382,13 +1212,13 @@ func TestMaybeHint_HintedAgainAfterTheOptOutIsLifted(t *testing.T) {
 	ctx1, stderr1 := sessionCtx(t, home, cacheDir, true)
 	_, err := autoinstall.SetConsent(ctx1, autoinstall.ConsentOptedOut)
 	require.NoError(t, err)
-	MaybeHint(ctx1, regularCmd(), noPluginRecorded)
+	runHint(ctx1, regularCmd(), noPluginRecorded)
 	assert.Empty(t, stderr1.String())
 
 	ctx2, stderr2 := sessionCtx(t, home, cacheDir, true)
 	_, err = autoinstall.SetConsent(ctx2, autoinstall.ConsentGiven)
 	require.NoError(t, err)
-	MaybeHint(ctx2, regularCmd(), noPluginRecorded)
+	runHint(ctx2, regularCmd(), noPluginRecorded)
 	assert.Equal(t, wantNativeHint+"\n"+hintText+"\n", stderr2.String())
 }
 
@@ -1478,7 +1308,7 @@ func TestMaybeHint_WithheldHintSilentAfterTheCommandTurnedTheToolsDown(t *testin
 			deferred := MaybeHint(ctx, regularCmd(), noPluginRecorded)
 			require.NotNil(t, deferred)
 			tc.turnOff(t, ctx)
-			deferred()
+			deferred(false)
 			assert.Empty(t, stderr.String())
 			assert.Empty(t, hintKinds(t, ctx))
 		})
