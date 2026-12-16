@@ -38,7 +38,6 @@ var defaultServerHosts map[string]string
 func StartDefaultServer(t *testing.T, logRequests bool) {
 	s := testserver.New(t)
 	testserver.AddDefaultHandlers(s)
-	configureDMSLitebox(t, s, "")
 	defaultServerHosts = s.HostURLs()
 
 	// Log API responses if the -logrequests flag is set.

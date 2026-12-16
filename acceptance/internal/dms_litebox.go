@@ -32,10 +32,9 @@ var liteboxPermissionTypes = []string{"directories", "files", "notebooks", "work
 // configureDMSLitebox routes DMS and workspace hierarchy/ACLs to Litebox while
 // keeping ordinary file content in testserver.
 //
-// caseToken is the token of the test that owns a dedicated server, so that
-// requests the test sends with another token, such as a fixed one in its
-// .databrickscfg, stay in its own case folder. The shared default server, which
-// no test uses on Litebox, passes "" and keys each request by its own token.
+// caseToken is the token of the test that owns the server, so that requests the
+// test sends with another token, such as a fixed one in its .databrickscfg, stay
+// in its own case folder. On Litebox every test gets its own server.
 func configureDMSLitebox(t *testing.T, server *testserver.Server, caseToken string) {
 	t.Helper()
 	settings := loadDMSLiteboxSettings(t)
@@ -45,12 +44,8 @@ func configureDMSLitebox(t *testing.T, server *testserver.Server, caseToken stri
 	dmsURL := liteboxURL(t, settings.URL)
 	client := newLiteboxClient(t, settings)
 	t.Cleanup(client.CloseIdleConnections)
+	caseHome := liteboxCaseHome(caseToken)
 	handler := func(r testserver.Request) any {
-		token := caseToken
-		if token == "" {
-			token = r.Token
-		}
-		caseHome := liteboxCaseHome(token)
 		if err := ensureLiteboxCase(r.Context, client, dmsURL, caseHome); err != nil {
 			return liteboxFailure(err)
 		}
@@ -203,14 +198,18 @@ func postLitebox(ctx context.Context, client *http.Client, base *url.URL, path s
 // stay as they are.
 func toLiteboxCase(s, caseHome string) string {
 	var out strings.Builder
+	done := 0
 	for {
-		i := strings.Index(s, liteboxHome)
+		i := strings.Index(s[done:], liteboxHome)
 		if i < 0 {
-			out.WriteString(s)
+			out.WriteString(s[done:])
 			return out.String()
 		}
+		i += done
 		end := i + len(liteboxHome)
-		out.WriteString(s[:i])
+		out.WriteString(s[done:i])
+		// Look at the whole string before the match, so a home inside a path,
+		// such as one after an earlier match, stays as it is.
 		before := strings.TrimRight(s[:i], "/")
 		before = strings.TrimRight(strings.TrimSuffix(before, "/Workspace"), "/")
 		startsPath := before == "" || !isPathByte(before[len(before)-1])
@@ -220,7 +219,7 @@ func toLiteboxCase(s, caseHome string) string {
 		} else {
 			out.WriteString(liteboxHome)
 		}
-		s = s[end:]
+		done = end
 	}
 }
 

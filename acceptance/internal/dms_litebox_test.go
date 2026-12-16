@@ -35,6 +35,11 @@ func TestToLiteboxCase(t *testing.T) {
 			want: "/Shared//Users/tester@databricks.com/x",
 		},
 		{
+			name: "home nested in a path under the home",
+			in:   `/Users/tester@databricks.com/Users/tester@databricks.com/x,"/Workspace/Users/tester@databricks.com/Workspace//Users/tester@databricks.com"`,
+			want: caseHome + `/Users/tester@databricks.com/x,"/Workspace` + caseHome + `/Workspace//Users/tester@databricks.com"`,
+		},
+		{
 			name: "longer user name",
 			in:   "/Users/tester@databricks.com.other/x",
 			want: "/Users/tester@databricks.com.other/x",
