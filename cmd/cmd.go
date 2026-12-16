@@ -31,7 +31,7 @@ import (
 	"github.com/databricks/cli/cmd/sync"
 	"github.com/databricks/cli/cmd/version"
 	"github.com/databricks/cli/cmd/workspace"
-	ingest "github.com/databricks/cli/cmd/zerobus"
+	"github.com/databricks/cli/cmd/zerobus"
 	"github.com/databricks/cli/libs/cmdgroup"
 	"github.com/databricks/cli/libs/skills"
 	"github.com/spf13/cobra"
@@ -92,7 +92,7 @@ func New(ctx context.Context) *root.Tree {
 
 	// Add workspace command groups, filtering out empty groups or groups with only hidden commands.
 	groups := insertGroupBefore(workspace.Groups(), workspaceGroupID, cobra.Group{
-		ID:    ingest.GroupID,
+		ID:    zerobus.GroupID,
 		Title: "Data Ingestion",
 	})
 	cli.AddGroups(append(groups, cobra.Group{
@@ -109,7 +109,7 @@ const workspaceGroupID = "workspace"
 
 // insertGroupBefore returns groups with g inserted right before the group with
 // ID before. The ingestion group is placed this way so agents that read --help
-// from the top find ingest before fs, volumes or SQL warehouses. It panics if
+// from the top find zerobus before fs, volumes or SQL warehouses. It panics if
 // there is no group with ID before, since the CLI defines that group itself.
 func insertGroupBefore(groups []cobra.Group, before string, g cobra.Group) []cobra.Group {
 	i := slices.IndexFunc(groups, func(x cobra.Group) bool { return x.ID == before })
@@ -149,7 +149,7 @@ func topLevelSpecs() []root.CommandSpec {
 		sandboxSpec(),
 		sync.Spec,
 		version.Spec,
-		ingest.Spec,
+		zerobus.Spec,
 		quickstart.Spec,
 		selftest.Spec,
 		ssh.Spec,

@@ -1,4 +1,4 @@
-package ingest
+package zerobus
 
 import (
 	"context"
@@ -42,18 +42,13 @@ const ingestTemplate = `Ingested {{.Records}} records ({{.Bytes}} bytes) into {{
 Endpoint: {{.Endpoint}} ({{.EndpointSource}}).
 `
 
-// GroupID is the root help group the ingest command is listed in.
-const GroupID = "ingestion"
-
 // ingestUnary is a variable so tests can replace the write to Zerobus.
 var ingestUnary = zb.IngestUnary
 
-// Spec declares the ingest command.
-var Spec = root.CommandSpec{
-	Use:     "ingest TABLE",
-	Short:   "Load JSON records or a file into a Unity Catalog table, with no SQL warehouse",
-	GroupID: GroupID,
-	Build:   buildCommand,
+var ingestSpec = root.CommandSpec{
+	Use:   "ingest TABLE",
+	Short: "Load JSON records or a file into a Unity Catalog table, with no SQL warehouse",
+	Build: buildCommand,
 }
 
 func buildCommand(ctx context.Context, cmd *cobra.Command) {
@@ -83,7 +78,7 @@ The service principal needs USE CATALOG, USE SCHEMA, SELECT and MODIFY on the ta
   client_secret    = <client-secret>
   zerobus_endpoint = https://<workspace-id>.zerobus.<region>.<cloud domain>
 
-  databricks ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
+  databricks zerobus ingest main.default.events --file events.jsonl --profile SERVICE_PRINCIPAL
 
 The Zerobus endpoint comes from --endpoint, else from the profile key
 zerobus_endpoint. One of them is required.
@@ -102,9 +97,9 @@ Exit codes:
 
 Examples:
 
-  databricks ingest main.default.events --json '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
-  databricks ingest main.default.events --file events.jsonl -p SERVICE_PRINCIPAL
-  cat events.jsonl | databricks ingest main.default.events -p SERVICE_PRINCIPAL`
+  databricks zerobus ingest main.default.events --json '{"id": 1, "name": "alice"}' -p SERVICE_PRINCIPAL
+  databricks zerobus ingest main.default.events --file events.jsonl -p SERVICE_PRINCIPAL
+  cat events.jsonl | databricks zerobus ingest main.default.events -p SERVICE_PRINCIPAL`
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.PreRunE = root.MustWorkspaceClient
 	cmd.Flags().StringVar(&file, "file", "", "Read records from this file (- for stdin)")
@@ -221,7 +216,7 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 		}
 		if len(fromEnv) > 0 {
 			return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
-				"databricks ingest reads the service principal from a profile, but the environment sets %s. "+
+				"databricks zerobus ingest reads the service principal from a profile, but the environment sets %s. "+
 					"Unset the variables, and pass the profile with --profile", strings.Join(fromEnv, ", ")))
 		}
 		return zb.Credentials{ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret}, "profile " + cfg.Profile, nil
@@ -242,7 +237,7 @@ func profileCredentials(w *databricks.WorkspaceClient) (zb.Credentials, string, 
 	example += "  client_id        = <client-id>\n  client_secret    = <client-secret>\n" +
 		"  " + profileKeyEndpoint + " = https://<workspace-id>.zerobus.<region>.<cloud domain>\n"
 	return zb.Credentials{}, "", zb.WithExit(zb.ExitNoCredentials, fmt.Errorf(
-		"databricks ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
+		"databricks zerobus ingest supports only OAuth M2M (service principal) profiles for now, and %s uses %s. "+
 			"User logins (databricks auth login) are not supported yet. "+
 			"Add a profile with a service principal that has USE CATALOG, USE SCHEMA, SELECT and MODIFY on the table to ~/.databrickscfg, "+
 			"and pass it with --profile SERVICE_PRINCIPAL:\n\n%s\nSee %s",
