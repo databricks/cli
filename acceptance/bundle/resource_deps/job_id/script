@@ -1,4 +1,13 @@
 
+title "A created parent still counts when its remote-state refresh fails"
+fault.py "GET /api/2.2/jobs/get" 400 0 1
+trace musterr $CLI bundle deploy
+replace_ids.py
+trace print_requests.py --nostamp --get //jobs
+trace $CLI bundle destroy --auto-approve
+trace print_requests.py --nostamp //jobs
+
+title "Deploy and delete both jobs normally"
 trace $CLI bundle plan
 trace $CLI bundle plan -o json | nostamp > out.plan_create.json
 trace $CLI bundle deploy

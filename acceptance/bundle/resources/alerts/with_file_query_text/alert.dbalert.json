@@ -1,0 +1,22 @@
+{
+  "custom_summary": "My alert from file",
+  "evaluation": {
+    "source": {
+      "name": "1",
+      "display": "1",
+      "aggregation": "MAX"
+    },
+    "comparison_operator": "EQUAL",
+    "threshold": {
+      "value": {
+        "double_value": 2.0
+      }
+    }
+  },
+  "schedule": {
+    "quartz_cron_schedule": "44 19 */1 * * ?",
+    "timezone_id": "Europe/Amsterdam"
+  },
+  "query_text": "select 2",
+  "custom_description": "My alert from file"
+}

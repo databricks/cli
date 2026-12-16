@@ -4,6 +4,14 @@ __all__ = [
     "Adlsgen2Info",
     "Adlsgen2InfoDict",
     "Adlsgen2InfoParam",
+    "AdobeAnalyticsOptions",
+    "AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow",
+    "AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindowParam",
+    "AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions",
+    "AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsDict",
+    "AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsParam",
+    "AdobeAnalyticsOptionsDict",
+    "AdobeAnalyticsOptionsParam",
     "ApiSourceConnectorConfig",
     "ApiSourceConnectorConfigDict",
     "ApiSourceConnectorConfigParam",
@@ -308,6 +316,20 @@ from databricks.bundles.pipelines._models.adlsgen2_info import (
     Adlsgen2Info,
     Adlsgen2InfoDict,
     Adlsgen2InfoParam,
+)
+from databricks.bundles.pipelines._models.adobe_analytics_options import (
+    AdobeAnalyticsOptions,
+    AdobeAnalyticsOptionsDict,
+    AdobeAnalyticsOptionsParam,
+)
+from databricks.bundles.pipelines._models.adobe_analytics_options_adobe_analytics_aggregation_window import (
+    AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindow,
+    AdobeAnalyticsOptionsAdobeAnalyticsAggregationWindowParam,
+)
+from databricks.bundles.pipelines._models.adobe_analytics_options_adobe_analytics_custom_report_options import (
+    AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptions,
+    AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsDict,
+    AdobeAnalyticsOptionsAdobeAnalyticsCustomReportOptionsParam,
 )
 from databricks.bundles.pipelines._models.api_source_connector_config import (
     ApiSourceConnectorConfig,

@@ -8,6 +8,12 @@ dms_plan() {
     trace $CLI bundle plan "$@"
 }
 
+# version_fields projects a DMS version to the fields these tests assert, for get-version and
+# complete-version output.
+version_fields() {
+    jq -S '{status, completion_reason}'
+}
+
 # deployment_resource_fields projects a `bundle-deployments list-resources -o json` response to
 # the fields the tests assert, sorted by resource key.
 deployment_resource_fields() {

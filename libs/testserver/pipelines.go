@@ -27,7 +27,8 @@ func (s *FakeWorkspace) PipelineGet(pipelineId string) Response {
 }
 
 // PipelineList lists the pipelines. Of the filters the Pipelines API supports, it implements
-// "name LIKE '<pattern>'", with % and _ as wildcards, and rejects others.
+// "name LIKE '<pattern>'", with % and _ as wildcards, and rejects others. It pages them in
+// the order of their IDs, max_results at a time.
 func (s *FakeWorkspace) PipelineList(req Request) Response {
 	defer s.LockUnlock()()
 
@@ -68,7 +69,12 @@ func (s *FakeWorkspace) PipelineList(req Request) Response {
 		})
 	}
 	slices.SortFunc(statuses, func(a, b pipelines.PipelineStateInfo) int { return strings.Compare(a.PipelineId, b.PipelineId) })
-	return Response{Body: pipelines.ListPipelinesResponse{Statuses: statuses}}
+
+	page, nextPageToken, invalid := pageByOffset(req, statuses, "max_results")
+	if invalid != nil {
+		return *invalid
+	}
+	return Response{Body: pipelines.ListPipelinesResponse{Statuses: page, NextPageToken: nextPageToken}}
 }
 
 // pipelineNameFilter matches the name filter; a quote in the value is doubled.
@@ -281,6 +287,20 @@ func (s *FakeWorkspace) PipelineStartUpdate(req Request, pipelineId string) Resp
 			UpdateId: updateId,
 		},
 	}
+}
+
+// PipelineApplyEnvironment applies the environment of a pipeline, of which the fake keeps no
+// state.
+func (s *FakeWorkspace) PipelineApplyEnvironment(pipelineId string) Response {
+	defer s.LockUnlock()()
+
+	if _, exists := s.Pipelines[pipelineId]; !exists {
+		return Response{
+			StatusCode: 404,
+			Body:       map[string]string{"message": fmt.Sprintf("The specified pipeline %s was not found.", pipelineId)},
+		}
+	}
+	return Response{Body: pipelines.ApplyEnvironmentRequestResponse{}}
 }
 
 func (s *FakeWorkspace) PipelineEvents(pipelineId string) Response {

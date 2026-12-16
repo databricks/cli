@@ -1,0 +1,110 @@
+package sdkgo
+
+import (
+	"context"
+	"errors"
+	"io"
+	"testing"
+	"time"
+
+	"github.com/databricks/cli/libs/cmdio"
+	"github.com/databricks/databricks-sdk-go/useragent"
+	"github.com/databricks/sdk-go/core/ops"
+	"github.com/databricks/sdk-go/options/internaloptions"
+	"github.com/databricks/sdk-go/options/lro"
+	postgresv1 "github.com/databricks/sdk-go/postgres/v1"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func operationContext(t *testing.T) context.Context {
+	return cmdio.InContext(t.Context(),
+		cmdio.NewTestIOWith(nil, io.Discard, io.Discard, cmdio.TestOptions{}))
+}
+
+// waitCall records what WaitOperation hands to the Wait method of an operation.
+type waitCall struct {
+	userAgent string
+	timeout   time.Duration
+}
+
+func (c *waitCall) record(ctx context.Context, opts []lro.Option) error {
+	c.userAgent = useragent.FromContext(ctx)
+	var options internaloptions.LROOptions
+	for _, opt := range opts {
+		if err := opt(&options); err != nil {
+			return err
+		}
+	}
+	c.timeout = options.Timeout
+	return nil
+}
+
+// A generated command passes the Wait method of its sdk-go operation as the wait of
+// WaitOperation, or of WaitOperationDone when the operation returns nothing.
+var (
+	_ func(context.Context, ...lro.Option) (*postgresv1.Project, error) = (*postgresv1.CreateProjectOperation)(nil).Wait
+	_ func(context.Context, ...lro.Option) error                        = (*postgresv1.DeleteProjectOperation)(nil).Wait
+)
+
+func TestWaitOperationReturnsTheResult(t *testing.T) {
+	var call waitCall
+	wait := func(ctx context.Context, opts ...lro.Option) (*string, error) {
+		return new("project"), call.record(ctx, opts)
+	}
+	got, err := WaitOperation(operationContext(t), "create-project", time.Minute, wait)
+	require.NoError(t, err)
+	assert.Equal(t, "project", *got)
+	assert.Contains(t, call.userAgent, "sdk-feature/long-running")
+	assert.Equal(t, time.Minute, call.timeout)
+}
+
+func TestWaitOperationDone(t *testing.T) {
+	var call waitCall
+	wait := func(ctx context.Context, opts ...lro.Option) error {
+		return call.record(ctx, opts)
+	}
+	err := WaitOperationDone(operationContext(t), "delete-project", 0, wait)
+	require.NoError(t, err)
+	assert.Contains(t, call.userAgent, "sdk-feature/long-running")
+	assert.Zero(t, call.timeout)
+}
+
+func TestWaitOperationReturnsTheOperationError(t *testing.T) {
+	failed := errors.New("operation failed: [INVALID_STATE] project is being deleted")
+	wait := func(context.Context, ...lro.Option) error { return failed }
+	err := WaitOperationDone(operationContext(t), "delete-project", 0, wait)
+	assert.Equal(t, failed, err)
+}
+
+// errStillRunning stands in for the error with which the poll of an sdk-go operation
+// reports that the operation hasn't completed.
+var errStillRunning = errors.New("operation is still running")
+
+// pollUntilDeadline waits for an operation that never completes as sdk-go's Wait methods
+// wait (executeWait in each module's genhelper.go), until its timeout ends the wait.
+func pollUntilDeadline(ctx context.Context, opts ...lro.Option) error {
+	var options internaloptions.LROOptions
+	for _, opt := range opts {
+		if err := opt(&options); err != nil {
+			return err
+		}
+	}
+	retrier := func() ops.Retrier {
+		return ops.RetryIf(ops.BackoffPolicy{Initial: time.Millisecond}, func(err error) bool {
+			return errors.Is(err, errStillRunning)
+		})
+	}
+	poll := func(context.Context) error { return errStillRunning }
+	return ops.Execute(ctx, poll, ops.WithTimeout(options.Timeout), ops.WithRetrier(retrier))
+}
+
+func TestWaitOperationTimesOutLikeClassic(t *testing.T) {
+	ctx := operationContext(t)
+	timeout := 20 * time.Millisecond
+	require.EqualError(t, pollUntilDeadline(ctx, lro.WithTimeout(timeout)),
+		"context deadline exceeded; last attempt: operation is still running")
+
+	err := WaitOperationDone(ctx, "create-project", timeout, pollUntilDeadline)
+	assert.Equal(t, context.DeadlineExceeded, err)
+}
