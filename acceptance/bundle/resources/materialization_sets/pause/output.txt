@@ -1,0 +1,299 @@
+
+=== Create accepts paused cron and table-triggered sets
+
+>>> [CLI] bundle deploy --select materialization_sets.cron_set
+Bundle "test-materialization-set-pause" path: /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Created features.cronfeat
+Created materialization_sets.cron_set
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets",
+  "q": {
+    "request_id": "[UUID][0]"
+  },
+  "body": {
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_offline"
+        }
+      },
+      {
+        "cron_schedule_trigger": {
+          "cron_expression": "0 0 * * * ?",
+          "mode": "MANUAL",
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "cron_online"
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle deploy --select materialization_sets.table_set
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Created features.tablefeat
+Created materialization_sets.table_set
+Files: 0 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged, 2 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "POST",
+  "path": "/api/2.0/feature-engineering/materialization-sets",
+  "q": {
+    "request_id": "[UUID][1]"
+  },
+  "body": {
+    "materialized_features": [
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "offline_store_config": {
+          "catalog_name": "main",
+          "schema_name": "myschema",
+          "table_name_prefix": "table_offline"
+        },
+        "table_trigger": {
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED",
+          "paused": true
+        }
+      },
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "main",
+          "online_store_name": "my_online_store",
+          "schema_name": "myschema",
+          "table_name_prefix": "table_online"
+        },
+        "table_trigger": {
+          "condition": "TABLE_TRIGGER_CONDITION_ANY_UPDATED",
+          "paused": true
+        }
+      }
+    ]
+  }
+}
+
+=== An unchanged paused declaration does not update either set
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> print_requests.py //materialization-sets
+
+=== Resume sends sparse identities with one narrow mask per trigger type
+
+>>> [CLI] bundle deploy --select materialization_sets.cron_set
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Updated materialization_sets.cron_set
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[CRON_SET_ID]",
+  "q": {
+    "request_id": "[UUID][2]",
+    "update_mask": "materialized_features.*.cron_schedule_trigger.paused"
+  },
+  "body": {
+    "materialization_set_id": "[CRON_SET_ID]",
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "paused": false
+        },
+        "feature_name": "[CRONFEAT_ID]"
+      },
+      {
+        "cron_schedule_trigger": {
+          "paused": false
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "",
+          "online_store_name": "my_online_store",
+          "schema_name": "",
+          "table_name_prefix": ""
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle deploy --select materialization_sets.table_set
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Updated materialization_sets.table_set
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[TABLE_SET_ID]",
+  "q": {
+    "request_id": "[UUID][3]",
+    "update_mask": "materialized_features.*.table_trigger.paused"
+  },
+  "body": {
+    "materialization_set_id": "[TABLE_SET_ID]",
+    "materialized_features": [
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "table_trigger": {
+          "paused": false
+        }
+      },
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "",
+          "online_store_name": "my_online_store",
+          "schema_name": "",
+          "table_name_prefix": ""
+        },
+        "table_trigger": {
+          "paused": false
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle summary -o json
+{
+  "cron_set": [
+    {
+      "feature_name": "[CRONFEAT_ID]",
+      "cron_paused": false,
+      "table_paused": null
+    },
+    {
+      "feature_name": "[CRONFEAT_ID]",
+      "cron_paused": false,
+      "table_paused": null
+    }
+  ],
+  "table_set": [
+    {
+      "feature_name": "[TABLEFEAT_ID]",
+      "cron_paused": null,
+      "table_paused": false
+    },
+    {
+      "feature_name": "[TABLEFEAT_ID]",
+      "cron_paused": null,
+      "table_paused": false
+    }
+  ]
+}
+
+=== Pausing again uses the same narrow requests and converges
+
+>>> [CLI] bundle deploy --select materialization_sets.cron_set
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Updated materialization_sets.cron_set
+Files: 1 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[CRON_SET_ID]",
+  "q": {
+    "request_id": "[UUID][4]",
+    "update_mask": "materialized_features.*.cron_schedule_trigger.paused"
+  },
+  "body": {
+    "materialization_set_id": "[CRON_SET_ID]",
+    "materialized_features": [
+      {
+        "cron_schedule_trigger": {
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]"
+      },
+      {
+        "cron_schedule_trigger": {
+          "paused": true
+        },
+        "feature_name": "[CRONFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "",
+          "online_store_name": "my_online_store",
+          "schema_name": "",
+          "table_name_prefix": ""
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle deploy --select materialization_sets.table_set
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Updated materialization_sets.table_set
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 1 changed, 0 deleted, 1 unchanged, 2 not selected
+
+>>> print_requests.py //materialization-sets
+{
+  "method": "PATCH",
+  "path": "/api/2.0/feature-engineering/materialization-sets/[TABLE_SET_ID]",
+  "q": {
+    "request_id": "[UUID][5]",
+    "update_mask": "materialized_features.*.table_trigger.paused"
+  },
+  "body": {
+    "materialization_set_id": "[TABLE_SET_ID]",
+    "materialized_features": [
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "table_trigger": {
+          "paused": true
+        }
+      },
+      {
+        "feature_name": "[TABLEFEAT_ID]",
+        "online_store_config": {
+          "catalog_name": "",
+          "online_store_name": "my_online_store",
+          "schema_name": "",
+          "table_name_prefix": ""
+        },
+        "table_trigger": {
+          "paused": true
+        }
+      }
+    ]
+  }
+}
+
+>>> [CLI] bundle deploy
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-materialization-set-pause/default/files...
+Files: 0 uploaded, 0 deleted
+Resources: 0 created, 0 changed, 0 deleted, 4 unchanged
+
+>>> print_requests.py //materialization-sets

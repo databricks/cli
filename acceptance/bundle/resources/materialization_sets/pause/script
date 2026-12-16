@@ -1,0 +1,28 @@
+title "Create accepts paused cron and table-triggered sets"
+trace $CLI bundle deploy --select materialization_sets.cron_set
+replace_ids.py
+trace print_requests.py //materialization-sets
+trace $CLI bundle deploy --select materialization_sets.table_set
+replace_ids.py
+trace print_requests.py //materialization-sets
+
+title "An unchanged paused declaration does not update either set"
+trace $CLI bundle deploy
+trace print_requests.py //materialization-sets
+
+title "Resume sends sparse identities with one narrow mask per trigger type"
+update_file.py databricks.yml 'paused: true' 'paused: false'
+trace $CLI bundle deploy --select materialization_sets.cron_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle deploy --select materialization_sets.table_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle summary -o json | jq '.resources.materialization_sets | map_values([.materialized_features[] | {feature_name, cron_paused: .cron_schedule_trigger.paused, table_paused: .table_trigger.paused}])'
+
+title "Pausing again uses the same narrow requests and converges"
+update_file.py databricks.yml 'paused: false' 'paused: true'
+trace $CLI bundle deploy --select materialization_sets.cron_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle deploy --select materialization_sets.table_set
+trace print_requests.py //materialization-sets
+trace $CLI bundle deploy
+trace print_requests.py //materialization-sets
