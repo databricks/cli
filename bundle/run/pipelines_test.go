@@ -249,3 +249,17 @@ func TestWaitForPipelineUpdate_keepWaitingOnEventsError(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pipelines.UpdateInfoStateCompleted, state)
 }
+
+func TestWaitForPipelineUpdate_keepWaitingOnEventsErrorReportsAFailure(t *testing.T) {
+	m := mocks.NewMockWorkspaceClient(t)
+	api := m.GetMockPipelinesAPI()
+	api.EXPECT().ListPipelineEventsAll(mock.Anything, mock.Anything).Return(nil, &apierr.APIError{StatusCode: 403, Message: "no access to events"})
+	api.EXPECT().GetUpdateByPipelineIdAndUpdateId(mock.Anything, "p1", "u1").Return(&pipelines.GetUpdateResponse{
+		Update: &pipelines.UpdateInfo{State: pipelines.UpdateInfoStateFailed},
+	}, nil)
+	ctx := cmdio.MockDiscard(t.Context())
+
+	_, err := WaitForPipelineUpdate(ctx, m.WorkspaceClient, "p1", "u1", WaitOptions{KeepWaitingOnEventsError: true})
+
+	assert.ErrorIs(t, err, ErrUpdateFailed)
+}
