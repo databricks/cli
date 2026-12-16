@@ -94,7 +94,7 @@ Create a directory.
   Creates a directory, including missing parent directories by default.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the directory.`
 
 	cmd.Annotations = make(map[string]string)
@@ -275,7 +275,7 @@ Delete a file or directory.
   Succeeds if the file or directory does not exist.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the entry to delete.`
 
 	cmd.Annotations = make(map[string]string)
@@ -605,7 +605,7 @@ Get file or directory metadata.
   metadata.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the entry to inspect.`
 
 	cmd.Annotations = make(map[string]string)
@@ -809,7 +809,7 @@ List directory contents.
   reflect concurrent changes.
 
   Arguments:
-    PARENT:
+    PARENT: Sandbox resource name, for example sandboxes/my-sandbox.
     PATH: Absolute UTF-8 path of the directory.`
 
 	cmd.Annotations = make(map[string]string)
