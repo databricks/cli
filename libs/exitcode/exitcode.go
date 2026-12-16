@@ -161,7 +161,10 @@ func FromError(err error) int {
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, exec.ErrNotFound) {
 		return FileSystem
 	}
-	if _, ok := errors.AsType[*fs.PathError](err); ok {
+	// A program that could not be started for another reason, such as an
+	// argument list that is too long, is not a file system error; one that is
+	// missing or not permitted matched above.
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok && pathErr.Op != "fork/exec" {
 		return FileSystem
 	}
 

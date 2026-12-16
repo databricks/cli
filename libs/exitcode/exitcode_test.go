@@ -59,6 +59,8 @@ func TestFromError(t *testing.T) {
 		{"missing file", statErr, FileSystem},
 		{"permission", fmt.Errorf("w: %w", fs.ErrPermission), FileSystem},
 		{"program not installed", &exec.Error{Name: "terraform", Err: exec.ErrNotFound}, FileSystem},
+		{"argument list too long", &fs.PathError{Op: "fork/exec", Path: "/usr/bin/bash", Err: errors.New("argument list too long")}, Failure},
+		{"program not permitted", &fs.PathError{Op: "fork/exec", Path: "/usr/bin/bash", Err: fs.ErrPermission}, FileSystem},
 
 		{"no credentials", fmt.Errorf("w: %w", config.ErrCannotConfigureDefault), Auth},
 		{"401", apiError(401), Auth},
