@@ -12,7 +12,6 @@ Error: profile "m2m" uses M2M authentication (client_id/client_secret). `databri
   "token_type": "Bearer",
   "expiry": "[EXPIRY]"
 }
-
 === The profile can be the positional argument and set auth_type
 
 >>> [CLI] auth token m2m-auth-type --experimental-all-auth-types --output text

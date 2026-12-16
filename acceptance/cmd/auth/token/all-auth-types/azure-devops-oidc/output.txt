@@ -5,7 +5,6 @@
   "token_type": "Bearer",
   "expiry": "[EXPIRY]"
 }
-
 === The Azure DevOps ID token is exchanged for a Databricks token
 
 >>> print_requests.py //test-project //oidc/v1/token

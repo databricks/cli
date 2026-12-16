@@ -69,7 +69,7 @@ and secret is not supported.`,
 
 	var allAuthTypes bool
 	cmd.Flags().BoolVar(&allAuthTypes, allAuthTypesFlag, false,
-		"Also return tokens for auth types that don't use `databricks auth login`, such as OAuth M2M.")
+		"Also return tokens for auth types other than databricks-cli, such as OAuth M2M and workload identity federation.")
 	cmd.Flags().MarkHidden(allAuthTypesFlag)
 
 	cmd.PreRunE = profileHostConflictCheck
@@ -203,6 +203,10 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		}
 	}
 
+	// A profile named by --profile or the positional argument is explicit: as
+	// with --profile in other commands, its auth wins over auth env vars.
+	explicitProfile := args.profileName != ""
+
 	// When no explicit --profile flag or positional arg is provided, check the
 	// env var. This handles the case where downstream tools (like the Terraform
 	// provider) pass --host but not --profile, while DATABRICKS_CONFIG_PROFILE
@@ -238,6 +242,16 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	err = setHostAndAccountId(ctx, existingProfile, args.authArguments, args.args)
 	if err != nil {
 		return nil, err
+	}
+
+	// This runs before the host is matched to a profile, because other commands
+	// don't match it either: without a profile, they use the environment's
+	// credentials for the host.
+	if args.allAuthTypes {
+		cfg := targetConfig(args.profileName, explicitProfile, args.authArguments)
+		if t, ok, err := nonInteractiveToken(ctx, cfg, args.tokenTimeout); ok {
+			return t, err
+		}
 	}
 
 	// When no profile was specified, resolve the host to a profile in
@@ -318,16 +332,9 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 		}
 	}
 
-	if args.allAuthTypes {
-		cfg, err := resolveTargetConfig(args.profileName, args.authArguments)
-		if err != nil {
-			return nil, err
-		}
-		if usesNonInteractiveAuth(cfg) {
-			return nonInteractiveToken(ctx, cfg, args.tokenTimeout)
-		}
-	} else if existingProfile != nil && existingProfile.HasClientCredentials {
-		// Without allAuthTypes, the command only supports U2M OAuth tokens.
+	// Check if the resolved profile uses M2M authentication (client credentials).
+	// Without allAuthTypes, the command only supports U2M OAuth tokens.
+	if !args.allAuthTypes && existingProfile != nil && existingProfile.HasClientCredentials {
 		return nil, fmt.Errorf(
 			"profile %q uses M2M authentication (client_id/client_secret). "+
 				"`databricks auth token` only supports U2M (user-to-machine) authentication tokens. "+
@@ -396,59 +403,84 @@ func loadToken(ctx context.Context, args loadTokenArgs) (*oauth2.Token, error) {
 	return t, nil
 }
 
-// resolveTargetConfig resolves the SDK config of the target that loadToken
-// selected. A profile's auth wins over auth env vars, as with --profile in other
-// commands; without a profile, the config comes from the environment.
-func resolveTargetConfig(profileName string, authArgs *auth.AuthArguments) (*config.Config, error) {
-	cfg := &config.Config{}
-	if profileName != "" {
-		cfg.Profile = profileName
+// targetConfig returns the SDK config for the target that loadToken resolved.
+// The host and IDs come from it, so that both paths return a token for the same
+// target. The loaders are the ones other commands use: an explicit profile's
+// auth wins over auth env vars (see [databrickscfg.ProfileAuthLoaders]), and
+// otherwise the environment comes first.
+func targetConfig(profileName string, explicitProfile bool, authArgs *auth.AuthArguments) *config.Config {
+	cfg := &config.Config{
+		Profile:     profileName,
+		Host:        authArgs.Host,
+		AccountID:   authArgs.AccountID,
+		WorkspaceID: authArgs.WorkspaceID,
+	}
+	if explicitProfile {
 		cfg.Loaders = databrickscfg.ProfileAuthLoaders
-	} else {
-		cfg.Host = authArgs.Host
-		cfg.AccountID = authArgs.AccountID
-		cfg.WorkspaceID = authArgs.WorkspaceID
 	}
-	if err := cfg.EnsureResolved(); err != nil {
-		return nil, err
-	}
-	return cfg, nil
-}
-
-// usesNonInteractiveAuth reports whether cfg selects an auth type other than
-// databricks-cli: through auth_type, or, without one, through a client secret,
-// which the credentials chain tries before databricks-cli. Every other config
-// keeps the U2M path, so tokens from `databricks auth login` behave as before.
-func usesNonInteractiveAuth(cfg *config.Config) bool {
-	if cfg.AuthType != "" {
-		return cfg.AuthType != authTypeDatabricksCLI
-	}
-	return cfg.ClientSecret != "" || cfg.AzureClientSecret != ""
+	return cfg
 }
 
 // nonInteractiveToken gets a token from the CLI's credentials chain, which
-// other commands use to authenticate. It caches no token: every call mints a
-// new one, so --force-refresh needs no handling here. The SDK resolves the
-// credentials with a context of its own, so the timeout is applied around the
-// whole call.
-func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.Duration) (*oauth2.Token, error) {
+// other commands use to authenticate, for a target that uses an auth type other
+// than databricks-cli. It reports false, so that the caller keeps the U2M path
+// and its errors, when the target uses databricks-cli, or when it sets no auth
+// type and the chain finds no credentials for it. Older SDKs depend on those
+// errors to try their next auth method.
+//
+// The chain caches no token across runs: every call gets a new one, so
+// --force-refresh needs no handling here.
+func nonInteractiveToken(ctx context.Context, cfg *config.Config, timeout time.Duration) (*oauth2.Token, bool, error) {
+	if err := cfg.EnsureResolved(); err != nil {
+		// For example, a profile that doesn't exist. The U2M path reports it.
+		log.Debugf(ctx, "Cannot resolve the config for the credentials chain: %v", err)
+		return nil, false, nil
+	}
+	if cfg.AuthType == authTypeDatabricksCLI {
+		return nil, false, nil
+	}
+
+	r, err := chainToken(ctx, cfg, timeout)
+	switch {
+	case err != nil:
+		return nil, true, err
+	case r.authType == authTypeDatabricksCLI:
+		return nil, false, nil
+	case r.err == nil:
+		return r.token, true, nil
+	case r.authType != "":
+		return nil, true, r.err
+	default:
+		log.Debugf(ctx, "The credentials chain found no credentials: %v", r.err)
+		return nil, false, nil
+	}
+}
+
+type chainResult struct {
+	token *oauth2.Token
+	// authType is the auth type that the chain selected, or the configured
+	// one if the chain failed.
+	authType string
+	err      error
+}
+
+// chainToken runs the credentials chain and gets a token from it. The SDK runs
+// the chain with a context of its own, so the timeout is applied around the
+// whole call. On timeout the call keeps running until the process exits.
+func chainToken(ctx context.Context, cfg *config.Config, timeout time.Duration) (chainResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	type result struct {
-		token *oauth2.Token
-		err   error
-	}
-	done := make(chan result, 1)
+	done := make(chan chainResult, 1)
 	go func() {
 		t, err := cfg.GetTokenSource().Token(ctx)
-		done <- result{t, err}
+		done <- chainResult{token: t, authType: cfg.AuthType, err: err}
 	}()
 	select {
 	case r := <-done:
-		return r.token, r.err
+		return r, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("timed out after %s waiting for a token", timeout)
+		return chainResult{}, fmt.Errorf("waiting for a token (--timeout %s): %w", timeout, ctx.Err())
 	}
 }
 

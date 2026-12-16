@@ -1,3 +1,15 @@
 
+=== A profile with auth_type = databricks-cli
+
 >>> [CLI] auth token --profile test-profile --experimental-all-auth-types
 "cached-access-token"
+
+=== A profile without an auth type: the credentials chain selects databricks-cli
+
+>>> [CLI] auth token --profile test-profile --experimental-all-auth-types
+"cached-access-token"
+
+=== A host without credentials keeps the U2M error, which older SDKs depend on
+
+>>> musterr [CLI] auth token --host [DATABRICKS_URL] --experimental-all-auth-types
+Error: cache: databricks OAuth is not configured for this host. no cached credentials; run `databricks auth login` to sign in

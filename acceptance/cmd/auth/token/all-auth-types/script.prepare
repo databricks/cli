@@ -1,13 +1,11 @@
 # setup_empty_home points HOME at an empty directory, so no .databrickscfg or
-# token cache from the machine is used, and clears the acceptance test auth.
+# token cache from the machine is used. It clears the acceptance test auth and
+# the CI variables that the credentials chain detects, so a test sees only the
+# credentials it sets.
 setup_empty_home() {
     export DATABRICKS_HOST_ORIG="$DATABRICKS_HOST"
     sethome "./home"
-    unset DATABRICKS_TOKEN
-    unset DATABRICKS_CONFIG_PROFILE
-}
-
-# mask_expiry replaces the token expiry, which depends on the current time.
-mask_expiry() {
-    jq 'if .expiry then .expiry = "[EXPIRY]" else . end'
+    unset DATABRICKS_TOKEN DATABRICKS_CONFIG_PROFILE DATABRICKS_AUTH_TYPE
+    unset DATABRICKS_CLIENT_ID DATABRICKS_CLIENT_SECRET
+    unset ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN SYSTEM_ACCESSTOKEN
 }

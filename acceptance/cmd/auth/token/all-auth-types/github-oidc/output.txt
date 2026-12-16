@@ -5,7 +5,6 @@
   "token_type": "Bearer",
   "expiry": "[EXPIRY]"
 }
-
 === The GitHub ID token is exchanged for a Databricks token
 
 >>> print_requests.py --get //github/id-token //oidc/v1/token
