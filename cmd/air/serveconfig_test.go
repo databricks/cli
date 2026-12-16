@@ -455,15 +455,13 @@ func TestServeConfigTabIndentation(t *testing.T) {
 	tests := []struct {
 		name string
 		text string
+		// want is the end of the error, after "invalid config <path>: ".
 		want string
-		// hint is set when the parser stops on a tab that indents the line.
-		hint bool
 	}{
 		{
 			name: "a tab that indents the line the parser stops on gets the hint",
 			text: "uc_model: main.models.qwen\nendpoint_name: qwen-chat\ncompute:\n\tgpu:\n\t\taccelerator_type: GPU_1xA10\n",
 			want: "yaml: line 4: found character that cannot start any token; " + hint,
-			hint: true,
 		},
 		{
 			name: "a tab inside a quoted value on the line the parser stops on gets none",
@@ -484,12 +482,8 @@ func TestServeConfigTabIndentation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := loadServeConfigText(t, tt.text)
-			require.ErrorContains(t, err, tt.want)
-			if tt.hint {
-				require.True(t, strings.HasSuffix(err.Error(), "; "+hint), err.Error())
-			} else {
-				assert.NotContains(t, err.Error(), hint)
-			}
+			require.Error(t, err)
+			assert.True(t, strings.HasSuffix(err.Error(), ": "+tt.want), err.Error())
 		})
 	}
 

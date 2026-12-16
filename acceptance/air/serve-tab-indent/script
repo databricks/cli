@@ -1,0 +1,2 @@
+title "a tab that indents the line the parser stops on is named"
+musterr trace $CLI air serve -f tab-indented.yaml --dry-run
