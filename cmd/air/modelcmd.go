@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/databricks/cli/libs/cmdctx"
 	"github.com/databricks/cli/libs/process"
 	"github.com/databricks/cli/libs/retry"
 	"github.com/databricks/databricks-sdk-go/apierr"
@@ -185,11 +186,31 @@ func changedFlags(cmd *cobra.Command, names ...string) map[string]bool {
 	return changed
 }
 
+// loginRefused reports whether err, a 403 that carries no error code, came from a
+// refused login. A 403 with the server's code is a missing privilege on the model,
+// the volume or the endpoint. One without is ambiguous: the gateway answers a
+// revoked token that way, with the number 403 in the code's place. As in air get, a
+// current-user lookup tells a bad login from anything else; a lookup that fails for
+// another reason decides nothing.
+func loginRefused(ctx context.Context, err error) bool {
+	apiErr, ok := errors.AsType[*apierr.APIError](err)
+	if !ok || apiErr.StatusCode != http.StatusForbidden || apiErrorCodeRe().MatchString(apiErr.ErrorCode) {
+		return false
+	}
+	credErr := credentialError(ctx, cmdctx.WorkspaceClient(ctx), err)
+	return errors.Is(credErr, apierr.ErrUnauthenticated) || errors.Is(credErr, apierr.ErrPermissionDenied)
+}
+
 // renderModelError renders a model command's failure, if any, with its JSON error
 // code and whether retrying can help.
 func renderModelError(cmd *cobra.Command, err error) error {
 	if err == nil {
 		return nil
+	}
+	// The error keeps what was done and how to continue, such as the registration's
+	// key, so that after signing in again the same work is continued, not repeated.
+	if loginRefused(cmd.Context(), err) {
+		return renderError(cmd.Context(), cmd, codeUnauthenticated, "PERMANENT", false, fmt.Errorf("authentication was not successful: %w", err))
 	}
 	code, retryable := modelErrorCode(err)
 	kind := "PERMANENT"
