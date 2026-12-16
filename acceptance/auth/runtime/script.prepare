@@ -6,6 +6,8 @@ if [ -z "${CLOUD_ENV:-}" ] && ! command -v bwrap > /dev/null; then
 fi
 
 cp -r "$TESTDIR/../task" .
+# Left by the doctest run, which imports the script.
+rm -rf task/__pycache__
 
 if [ -n "${CLOUD_ENV:-}" ]; then
   # Databricks compute in the test workspaces is linux/amd64.

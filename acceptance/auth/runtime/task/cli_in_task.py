@@ -35,12 +35,19 @@ def find_cli():
     raise SystemExit("the CLI from the wheel is not installed")
 
 
-CLI = find_cli()
+def cli_env(cli):
+    """Returns the environment to run the CLI with.
 
-# No DATABRICKS_* settings: the CLI must find the notebook user's credential itself.
-# Its directory comes first on PATH, so that scripts the CLI runs find it too.
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("DATABRICKS_") or k == "DATABRICKS_RUNTIME_VERSION"}
-ENV["PATH"] = os.path.dirname(CLI) + os.pathsep + ENV.get("PATH", "")
+    No DATABRICKS_* settings: the CLI must find the notebook user's credential itself.
+    Its directory comes first on PATH, so that scripts the CLI runs find it too.
+    """
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DATABRICKS_") or k == "DATABRICKS_RUNTIME_VERSION"}
+    env["PATH"] = os.path.dirname(cli) + os.pathsep + env.get("PATH", "")
+    return env
+
+
+CLI = ""
+ENV = {}
 
 
 def run(*args, cwd=None):
@@ -61,6 +68,10 @@ def run_json(*args):
 
 
 def main(task_dir, unique_name, task):
+    global CLI, ENV
+    CLI = find_cli()
+    ENV = cli_env(CLI)
+
     print("auth type:", run_json("auth", "describe")["details"]["auth_type"])
     print("user:", run_json("current-user", "me")["userName"])
 
