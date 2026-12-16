@@ -192,7 +192,8 @@ func postLitebox(ctx context.Context, client *http.Client, base *url.URL, path s
 
 // toLiteboxCase replaces liteboxHome with caseHome in each path that starts with
 // it, optionally after "/Workspace" and with doubled slashes, which the workspace
-// API collapses, and continues with "/" or ends. Paths such as
+// API collapses, and is followed by "/", the end of the string, or JSON or
+// query syntax. Paths such as
 // "/Users/tester@databricks.com.other" or "/Shared/Users/tester@databricks.com"
 // stay as they are.
 func toLiteboxCase(s, caseHome string) string {

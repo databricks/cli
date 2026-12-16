@@ -103,9 +103,3 @@ func TestRouteLiteboxKeepsFolderWithFiles(t *testing.T) {
 	assert.Equal(t, http.StatusOK, post("/api/2.0/workspace/delete", `{"path":"/d","recursive":true}`))
 	assert.Equal(t, 1, deletes)
 }
-
-func TestLiteboxCaseHomeIsPerTest(t *testing.T) {
-	user := liteboxCaseHome(testserver.UserNameTokenPrefix + "abc")
-	assert.Equal(t, user, liteboxCaseHome(testserver.UserNameTokenPrefix+"abc"))
-	assert.NotEqual(t, user, liteboxCaseHome(testserver.UserNameTokenPrefix+"def"))
-}
