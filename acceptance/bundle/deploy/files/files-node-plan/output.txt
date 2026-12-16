@@ -164,6 +164,7 @@ POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/fil
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/deployment.json overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/metadata.json overwrite=true
 POST /api/2.0/workspace-files/import-file/Workspace/Users/[USERNAME]/.bundle/files-node/default/state/resources.json overwrite=true
+state recorded
 
 === After those deploys the plan shows no files change again
 
