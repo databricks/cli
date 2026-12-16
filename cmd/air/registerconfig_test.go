@@ -546,3 +546,14 @@ func dropBlock(prefix string) func(string) string {
 		return strings.Join(kept, "")
 	}
 }
+
+func TestRegisterConfigSuggestsByParts(t *testing.T) {
+	const head = "model_source: /Volumes/main/models/weights/qwen3_8b\nuc_model: main.models.qwen\n"
+	_, err := loadRegisterConfigText(t, head+"source: qwen3_8b\n")
+	require.ErrorContains(t, err, `line 3: unknown field "source"; did you mean "model_source"? Run "databricks air models register -h config" for the list of fields`)
+
+	// model is a part of uc_model and of model_source, so it gets no suggestion.
+	_, err = loadRegisterConfigText(t, head+"model: qwen3_8b\n")
+	require.ErrorContains(t, err, `line 3: unknown field "model"; run "databricks air models register -h config" for the list of fields`)
+	assert.NotContains(t, err.Error(), "did you mean")
+}
