@@ -535,6 +535,125 @@ func TestReadBackSkipsAResourceWhoseEarlierWriteFailed(t *testing.T) {
 	assert.Equal(t, []string{"jobs.foo", "jobs.bar"}, patches, "the batch was resent, not taken as applied")
 }
 
+// Once one update of a resent batch failed for good, WaitErr reports it without waiting for the
+// rest of the resend, so the apply stops before it changes another resource.
+func TestWaitErrReportsAFailedResendWithoutWaitingForTheRest(t *testing.T) {
+	barSent := make(chan struct{})
+	release := make(chan struct{})
+	invalid := apiErrorResponse(http.StatusBadRequest, "INVALID_PARAMETER_VALUE", "bad")
+	ctx, b, _ := statefulBuffer(t, func(int, testserver.Request, func() testserver.Response) any {
+		return invalid
+	}, func(_ int, req testserver.Request, apply func() testserver.Response) any {
+		if req.Vars["resource_key"] == "jobs.foo" {
+			return invalid
+		}
+		close(barSent)
+		<-release
+		return apply()
+	})
+	batch := queuedBatch(t, ctx, b, batchFoo, batchBar)
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		assert.NoError(t, b.write(ctx, batch))
+	}()
+	defer func() {
+		close(release)
+		<-written
+	}()
+
+	<-barSent
+	assert.ErrorContains(t, b.WaitErr(), "recording operation for "+batchFoo+": bad")
+}
+
+// A failed batch is read back once per attempt, through its first update, since the service
+// applies a batch all or none. Once a read-back ran out of attempts, the rest of the write's
+// read-backs get one attempt each, so an outage doesn't hold the apply once per update.
+func TestReadBackRetriesOnlyUntilAReadFails(t *testing.T) {
+	require.Equal(t, 2, retry.MaxRetries, "the reads below assume two retries")
+	boom := apiErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "boom")
+	outdated := apiErrorResponse(http.StatusConflict, "ABORTED", "sequence_id is outdated")
+	for _, tc := range []struct {
+		name        string
+		batch       testserver.Response
+		wantPatches []string
+		wantGets    []string
+	}{
+		{
+			// The first attempt's read retries; each of the two retried batches reads once. Out of
+			// attempts, each update is resent once though its PATCH fails with a 500 too, then read once.
+			name:        "batch retried, then resent per update",
+			batch:       boom,
+			wantPatches: []string{"jobs.foo", "jobs.bar"},
+			wantGets:    []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar"},
+		},
+		{
+			// The reads after each update's resend don't restart the retries either.
+			name:        "batch resent per update",
+			batch:       outdated,
+			wantPatches: []string{"jobs.foo", "jobs.bar"},
+			wantGets:    []string{"jobs.foo", "jobs.foo", "jobs.foo", "jobs.foo", "jobs.bar"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := testserver.New(t)
+			var mu sync.Mutex
+			var patches, gets []string
+			server.Handle("POST", fooBatchPath, func(testserver.Request) any {
+				return tc.batch
+			})
+			server.Handle("PATCH", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
+				mu.Lock()
+				defer mu.Unlock()
+				patches = append(patches, req.Vars["resource_key"])
+				return tc.batch
+			})
+			server.Handle("GET", "/api/2.0/bundle/deployments/1/versions/2/operations/{resource_key}", func(req testserver.Request) any {
+				mu.Lock()
+				defer mu.Unlock()
+				gets = append(gets, req.Vars["resource_key"])
+				return boom
+			})
+			ctx, b := writerFor(t, server)
+			ctx = env.Set(ctx, retry.IntervalMsVariable, "0")
+			var entries []batchEntry
+			for _, key := range []string{"resources.jobs.foo", "resources.jobs.bar"} {
+				e, err := b.newBatchEntry(queuedWrite{key: key, entry: &bufferedUpdate{update: stateUpdate(t, key)}})
+				require.NoError(t, err)
+				entries = append(entries, e)
+			}
+
+			assert.Error(t, errors.Join(b.write(ctx, entries), b.Err()))
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, tc.wantPatches, patches)
+			assert.Equal(t, tc.wantGets, gets)
+		})
+	}
+}
+
+func TestBatchStaysUnderTheSizeCap(t *testing.T) {
+	s := queuedWithCapacity(maxBatchOperations)
+	state := json.RawMessage(`{"state":"` + strings.Repeat("x", maxStateSize-16) + `"}`)
+	for i := range maxBatchOperations {
+		s.RecordOperation(t.Context(), fmt.Sprintf("resources.jobs.job_%d", i), false, "id-1", state)
+	}
+
+	first, ok := s.next(t.Context(), false)
+	require.True(t, ok)
+	batch, carried := s.collect(t.Context(), first)
+
+	request := bundledeployments.BatchUpdateOperationsRequest{}
+	for _, e := range batch {
+		request.Requests = append(request.Requests, e.request)
+	}
+	body, err := json.Marshal(request)
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(body), maxBatchBytes)
+	assert.Less(t, len(batch), maxBatchOperations)
+	assert.NotNil(t, carried, "the update past the cap starts the next batch")
+}
+
 // run sends the update a batch left past the size cap in the next batch.
 func TestRunSendsTheUpdateCarriedPastTheSizeCap(t *testing.T) {
 	ctx, b, s := statefulBuffer(t, nil, nil)
