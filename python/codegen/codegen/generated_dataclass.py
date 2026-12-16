@@ -19,6 +19,13 @@ KEEP_WHEN_EMPTY = {
     "ml.TableTrigger",
 }
 
+# These fields use an explicit empty list to clear a server-side value.
+KEEP_EMPTY_LIST = {
+    "resources.App.user_api_scopes",
+    "resources.Cluster.libraries",
+    "resources.ModelServingEndpoint.tags",
+}
+
 
 @dataclass
 class GeneratedType:
@@ -139,6 +146,7 @@ def generate_field(
     field_name: str,
     prop: Property,
     is_required: bool,
+    keep_empty_list: bool = False,
 ) -> GeneratedField:
     field_type = generate_type(namespace, prop.ref, is_param=False)
     param_type = generate_type(namespace, prop.ref, is_param=True)
@@ -162,7 +170,11 @@ def generate_field(
     if field_type.name == "VariableOrDict":
         return replace(field, default=None, default_factory="dict")
     elif field_type.name == "VariableOrList":
-        return replace(field, default=None, default_factory="list")
+        return replace(
+            field,
+            default=None,
+            default_factory="UnsetList" if keep_empty_list else "list",
+        )
     elif is_required:
         return replace(field, default=None)
 
@@ -278,7 +290,13 @@ def generate_dataclass(
 
     for name, prop in schema.properties.items():
         is_required = name in schema.required
-        field = generate_field(namespace, name, prop, is_required=is_required)
+        field = generate_field(
+            namespace,
+            name,
+            prop,
+            is_required=is_required,
+            keep_empty_list=f"{schema_name}.{name}" in KEEP_EMPTY_LIST,
+        )
 
         fields.append(field)
 

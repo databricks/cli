@@ -5,6 +5,7 @@ from enum import Enum
 from types import NoneType, UnionType
 from typing import Any, ForwardRef, Optional, Type, TypeVar, Union, get_args, get_origin
 
+from databricks.bundles.core._unset import UnsetList
 from databricks.bundles.core._variable import (
     Variable,
     VariableOr,
@@ -219,7 +220,7 @@ def _transform(cls: Type[_T], value: Any) -> _T:
         return cls(**kwargs)  # type:ignore
     elif origin is list:
         if value is None:
-            return []  # type:ignore
+            return UnsetList()  # type:ignore
         [arg] = get_args(cls)
 
         if isinstance(value, str):
