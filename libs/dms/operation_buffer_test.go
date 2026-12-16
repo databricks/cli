@@ -414,6 +414,8 @@ func TestIsSharedLeavesOutErrorsSomeUpdatesMayNotShare(t *testing.T) {
 	assert.False(t, isShared(t.Context(), goaway), "GOAWAY")
 	lost := &url.Error{Op: "Post", URL: "https://dms.test", Err: errors.New("http2: client connection lost")}
 	assert.False(t, isShared(t.Context(), lost), "lost connection")
+	cut := fmt.Errorf("response body: %w", &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)})
+	assert.False(t, isShared(t.Context(), cut), "a reset while reading the response body")
 }
 
 // A batch every update would fail the same way, such as a 403, fails whole without a resend.
@@ -458,6 +460,20 @@ func TestResentBatchGivesUpOnlyWhenAResendFails(t *testing.T) {
 		batches, patches := s.requests()
 		assert.Len(t, batches, retry.MaxRetries+1, "only the first write sends a batch")
 		assert.Equal(t, []string{"jobs.foo", "jobs.bar", "jobs.foo", "jobs.foo"}, patches)
+	})
+
+	t.Run("best effort", func(t *testing.T) {
+		// Best-effort writes get one attempt, so a single failure doesn't show the batch keeps failing.
+		ctx, b, s := statefulBuffer(t, alwaysBoom, nil)
+		b.bestEffort = true
+
+		require.NoError(t, b.write(ctx, queuedBatch(t, ctx, b, batchFoo, batchBar)))
+
+		require.NoError(t, b.Err())
+		assert.False(t, b.skipBatch)
+		batches, patches := s.requests()
+		assert.Len(t, batches, 1)
+		assert.Equal(t, []string{"jobs.foo", "jobs.bar"}, patches)
 	})
 
 	t.Run("a resend fails", func(t *testing.T) {
