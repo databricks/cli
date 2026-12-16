@@ -106,7 +106,8 @@ func newDelete() *cobra.Command {
 			}
 			return nil
 		}
-		return nil
+		check := root.ExactArgs(1)
+		return check(cmd, args)
 	}
 
 	cmd.PreRunE = root.MustWorkspaceClient
@@ -125,31 +126,9 @@ func newDelete() *cobra.Command {
 					return err
 				}
 			}
-		} else {
-			if len(args) == 0 {
-				sp := cmdio.NewSpinner(ctx)
-				sp.Update("No PATH argument specified. Loading names for Workspace drop-down.")
-				names, err := w.Workspace.ObjectInfoPathToObjectIdMap(ctx, workspace.ListWorkspaceRequest{})
-				sp.Close()
-				if err != nil {
-					return fmt.Errorf("failed to load names for Workspace drop-down. Please manually specify required arguments. Original error: %w", err)
-				}
-				id, err := cmdio.Select(ctx, names, "The absolute path of the notebook or directory")
-				if err != nil {
-					return err
-				}
-				// The argument holds the picked name, while cmdio.Select returns its id.
-				for name, v := range names {
-					if fmt.Sprint(v) == id {
-						args = append(args, name)
-					}
-				}
-			}
-			if len(args) != 1 {
-				return errors.New("expected to have the absolute path of the notebook or directory")
-			}
+		}
+		if !cmd.Flags().Changed("json") {
 			deleteReq.Path = args[0]
-
 		}
 
 		err = w.Workspace.Delete(ctx, deleteReq)
@@ -216,33 +195,16 @@ func newExport() *cobra.Command {
 	cmd.Annotations["launch_stage"] = "GA"
 	cmd.Annotations["launch_stage_display"] = "GA"
 
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		check := root.ExactArgs(1)
+		return check(cmd, args)
+	}
+
 	cmd.PreRunE = root.MustWorkspaceClient
 	cmd.RunE = func(cmd *cobra.Command, args []string) (err error) {
 		ctx := cmd.Context()
 		w := cmdctx.WorkspaceClient(ctx)
 
-		if len(args) == 0 {
-			sp := cmdio.NewSpinner(ctx)
-			sp.Update("No PATH argument specified. Loading names for Workspace drop-down.")
-			names, err := w.Workspace.ObjectInfoPathToObjectIdMap(ctx, workspace.ListWorkspaceRequest{})
-			sp.Close()
-			if err != nil {
-				return fmt.Errorf("failed to load names for Workspace drop-down. Please manually specify required arguments. Original error: %w", err)
-			}
-			id, err := cmdio.Select(ctx, names, "The absolute path of the object or directory")
-			if err != nil {
-				return err
-			}
-			// The argument holds the picked name, while cmdio.Select returns its id.
-			for name, v := range names {
-				if fmt.Sprint(v) == id {
-					args = append(args, name)
-				}
-			}
-		}
-		if len(args) != 1 {
-			return errors.New("expected to have the absolute path of the object or directory")
-		}
 		exportReq.Path = args[0]
 
 		response, err := w.Workspace.Export(ctx, exportReq)
@@ -673,7 +635,8 @@ func newMkdirs() *cobra.Command {
 			}
 			return nil
 		}
-		return nil
+		check := root.ExactArgs(1)
+		return check(cmd, args)
 	}
 
 	cmd.PreRunE = root.MustWorkspaceClient
@@ -692,29 +655,8 @@ func newMkdirs() *cobra.Command {
 					return err
 				}
 			}
-		} else {
-			if len(args) == 0 {
-				sp := cmdio.NewSpinner(ctx)
-				sp.Update("No PATH argument specified. Loading names for Workspace drop-down.")
-				names, err := w.Workspace.ObjectInfoPathToObjectIdMap(ctx, workspace.ListWorkspaceRequest{})
-				sp.Close()
-				if err != nil {
-					return fmt.Errorf("failed to load names for Workspace drop-down. Please manually specify required arguments. Original error: %w", err)
-				}
-				id, err := cmdio.Select(ctx, names, "The absolute path of the directory")
-				if err != nil {
-					return err
-				}
-				// The argument holds the picked name, while cmdio.Select returns its id.
-				for name, v := range names {
-					if fmt.Sprint(v) == id {
-						args = append(args, name)
-					}
-				}
-			}
-			if len(args) != 1 {
-				return errors.New("expected to have the absolute path of the directory")
-			}
+		}
+		if !cmd.Flags().Changed("json") {
 			mkdirsReq.Path = args[0]
 		}
 

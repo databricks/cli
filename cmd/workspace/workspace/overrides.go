@@ -35,9 +35,6 @@ func exportOverride(exportCmd *cobra.Command, exportReq *workspace.ExportRequest
 	exportCmd.RunE = func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
 		w := cmdctx.WorkspaceClient(ctx)
-		if len(args) != 1 {
-			return errors.New("expected to have the absolute path of the object or directory")
-		}
 		exportReq.Path = args[0]
 
 		response, err := w.Workspace.Export(ctx, *exportReq)

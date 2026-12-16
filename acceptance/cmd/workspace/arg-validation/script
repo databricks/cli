@@ -6,3 +6,12 @@ trace musterr $CLI clusters create
 
 title "alerts-legacy create only accepts JSON input"
 trace musterr $CLI alerts-legacy create
+
+# These commands have no name prompt, which would list workspace objects first.
+title "workspace delete, export and mkdirs require PATH"
+trace musterr $CLI workspace delete
+trace musterr $CLI workspace export
+trace musterr $CLI workspace mkdirs
+
+title "no workspace request was sent"
+trace print_requests.py --get //api/2.0/workspace
