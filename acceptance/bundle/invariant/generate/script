@@ -12,7 +12,7 @@ generate_from_state.py --bundle-dir generated
 echo GENERATE_OK
 
 cd generated
-$CLI bundle validate > ../LOG.validate
+$CLI bundle validate --strict > ../LOG.validate
 cd ..
 
 rm -rf generated/resources generated/src generated/.databricks

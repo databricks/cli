@@ -15,7 +15,7 @@ func TestConvertResourceToValueDropsEmptyFieldsAndSortsKeys(t *testing.T) {
 		Comment:     "primary",
 	}
 
-	v, err := ConvertResourceToValue(&c)
+	v, err := ConvertResourceToValue("catalogs", &c)
 	require.NoError(t, err)
 
 	m, ok := v.AsMap()
@@ -27,4 +27,27 @@ func TestConvertResourceToValueDropsEmptyFieldsAndSortsKeys(t *testing.T) {
 		lines[p.Key.MustString()] = p.Value.Location().Line
 	}
 	assert.Equal(t, map[string]int{"comment": 1, "name": 2, "storage_root": 3}, lines)
+}
+
+func TestConvertResourceToValueDropsLifecycle(t *testing.T) {
+	started := false
+	c := resources.Cluster{
+		ClusterName: "c",
+		Lifecycle:   &resources.LifecycleWithStarted{Started: &started},
+	}
+
+	v, err := ConvertResourceToValue("clusters", &c)
+	require.NoError(t, err)
+	assert.Equal(t, "c", v.Get("cluster_name").MustString())
+	assert.False(t, v.Get("lifecycle").IsValid())
+}
+
+func TestConvertResourceToValueRejectsMissingRequiredFields(t *testing.T) {
+	// A postgres catalog read back without its spec has only catalog_id.
+	c := resources.PostgresCatalog{
+		CatalogId: "my_catalog",
+	}
+
+	_, err := ConvertResourceToValue("postgres_catalogs", &c)
+	assert.EqualError(t, err, "generating postgres_catalogs is not supported yet: the workspace does not return the required field(s) postgres_database")
 }

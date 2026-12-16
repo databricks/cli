@@ -15,6 +15,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
 	"github.com/databricks/databricks-sdk-go/service/ml"
+	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -126,6 +127,20 @@ func TestGenerateResourceUnwrapsExperimentResponse(t *testing.T) {
       artifact_location: dbfs:/artifacts
       name: /Users/someone/My Experiment
 `, string(data))
+}
+
+func TestGenerateResourceDerivesKeyFromIDWithoutName(t *testing.T) {
+	ctx, b, m := testBundle(t)
+	m.GetMockPostgresAPI().EXPECT().GetBranch(mock.Anything, postgres.GetBranchRequest{Name: "projects/p/branches/dev"}).Return(&postgres.Branch{
+		Name:     "projects/p/branches/dev",
+		BranchId: "dev",
+		Parent:   "projects/p",
+	}, nil)
+
+	key, err := generateResource(ctx, b, "postgres_branches", config.SupportedResources()["postgres_branches"], resourceOptions{id: "projects/p/branches/dev", configDir: "resources"})
+	require.NoError(t, err)
+	assert.Equal(t, "projects_p_branches_dev", key)
+	assert.FileExists(t, filepath.Join(b.BundleRootPath, "resources", "projects_p_branches_dev.postgres_branch.yml"))
 }
 
 func TestGenerateResourceRejectsStateThatDoesNotMapOntoConfig(t *testing.T) {

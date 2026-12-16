@@ -128,13 +128,19 @@ func generateResource(ctx context.Context, b *bundle.Bundle, group string, desc 
 
 	key := opts.key
 	if key == "" {
-		key, err = resourceKeyFromName(resource.GetName())
+		// Types named by their ID (postgres branches, materialization sets) have no
+		// name in config; their ID names them instead.
+		name := resource.GetName()
+		if name == "" {
+			name = opts.id
+		}
+		key, err = resourceKeyFromName(name)
 		if err != nil {
 			return "", err
 		}
 	}
 
-	v, err := generate.ConvertResourceToValue(resource)
+	v, err := generate.ConvertResourceToValue(group, resource)
 	if err != nil {
 		return "", err
 	}
