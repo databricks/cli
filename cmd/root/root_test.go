@@ -134,7 +134,7 @@ func TestExecuteExitStatusPreservesErrorOutput(t *testing.T) {
 			SilenceUsage:  true,
 			SilenceErrors: true,
 			RunE: func(*cobra.Command, []string) error {
-				err := sdkgoapierr.FromHTTPError(http.StatusForbidden, nil, []byte(`{"error_code":"PERMISSION_DENIED","message":"no access"}`))
+				err := sdkgoapierr.FromHTTP(sdkgoapierr.HTTPInput{StatusCode: http.StatusForbidden, Body: []byte(`{"error_code":"PERMISSION_DENIED","message":"no access"}`)})
 				if status == 2 {
 					return &ExitStatusError{Status: status, Err: err}
 				}
