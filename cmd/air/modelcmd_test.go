@@ -22,6 +22,7 @@ import (
 	"github.com/databricks/cli/libs/flags"
 	"github.com/databricks/databricks-sdk-go/apierr"
 	"github.com/databricks/databricks-sdk-go/retries"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v4"
@@ -350,4 +351,24 @@ func TestValidateUCModelName(t *testing.T) {
 	for _, name := range []string{"", "qwen", "a.b", "a.b.c.d", "a.b/c.d", "a. b.c", "main.models.`qwen`"} {
 		assert.ErrorContains(t, validateUCModelName(name, "--uc-model"), "--uc-model must be a Unity Catalog model name", name)
 	}
+}
+
+// TestFlagErrorWithoutOutputFlag checks that a model command without the output flag, which
+// only a root command defines, reports a flag error in root's text instead of failing.
+func TestFlagErrorWithoutOutputFlag(t *testing.T) {
+	parent := &cobra.Command{Use: "databricks", SilenceErrors: true, SilenceUsage: true}
+	parent.AddCommand(newServeCommand())
+	parent.SetArgs([]string{"serve", "--replicas", "2"})
+	err := parent.Execute()
+	require.ErrorContains(t, err, "unknown flag: --replicas")
+}
+
+// TestFlagErrorWithoutParent checks that a model command run alone reports a flag error as
+// cobra does, with no usage.
+func TestFlagErrorWithoutParent(t *testing.T) {
+	cmd := newServeCommand()
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"--replicas", "2"})
+	require.EqualError(t, cmd.Execute(), "unknown flag: --replicas")
 }
