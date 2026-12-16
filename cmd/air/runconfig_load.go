@@ -221,20 +221,28 @@ func checkConfigValueTypes(path string, validationYAML []byte, schema configFiel
 // blockProblems describes each value in the block node that doesn't fit its field.
 func blockProblems(node *yaml.Node, field configField, keys []string) []string {
 	var problems []string
+	eachConfigKey(node, field, keys, func(_, value *yaml.Node, child configField, found bool, keyPath []string) {
+		// unknownConfigFields reports keys the schema doesn't define.
+		if found {
+			problems = append(problems, valueProblems(value, child, keyPath)...)
+		}
+	})
+	return problems
+}
+
+// eachConfigKey calls visit for each key of the block node, skipping merge keys. found
+// says whether the schema defines the key, and child is its field when it does. keyPath
+// is the key's path from the root, given the block's keys.
+func eachConfigKey(node *yaml.Node, field configField, keys []string, visit func(key, value *yaml.Node, child configField, found bool, keyPath []string)) {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key, value := node.Content[i], node.Content[i+1]
-		// A merge key pulls in another mapping's values; the decoder checks those.
+		// A merge key pulls in another mapping's keys; the decoder checks those.
 		if key.Tag == "!!merge" {
 			continue
 		}
-		child, ok := findConfigChild(field.children, key.Value)
-		if !ok {
-			// unknownConfigFields reports keys the schema doesn't define.
-			continue
-		}
-		problems = append(problems, valueProblems(value, child, append(slices.Clone(keys), key.Value))...)
+		child, found := findConfigChild(field.children, key.Value)
+		visit(key, value, child, found, append(slices.Clone(keys), key.Value))
 	}
-	return problems
 }
 
 // valueProblems describes why node, the value of the field at keys, doesn't fit field.
@@ -336,17 +344,15 @@ func blockProblem(node *yaml.Node, field configField, name string) string {
 	return fmt.Sprintf("line %d: %s must be a block with fields %s", node.Line, name, strings.Join(visibleConfigChildNames(field), ", "))
 }
 
-// configKindText says what a field of Go type t takes, in words a customer uses.
+// configKindText says what a field of Go type t takes, in the words -h gives its type, or
+// "" for a kind the register and serve schemas don't use: the decoder reports those.
 func configKindText(t reflect.Type) string {
+	_, named := configTypeNames[t]
 	switch {
-	case t.Kind() == reflect.String:
-		return "text"
-	case t.Kind() == reflect.Int:
-		return "a whole number"
+	case named, t.Kind() == reflect.String, t.Kind() == reflect.Int:
+		return configTypeName(t)
 	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.String:
-		return "a list of text"
-	case t == reflect.TypeFor[stringOrInt]():
-		return "text or a whole number"
+		return configTypeName(t)
 	}
 	return ""
 }
@@ -389,15 +395,8 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 			}
 		}
 	case yaml.MappingNode:
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			key, value := node.Content[i], node.Content[i+1]
-			// A merge key pulls in another mapping's keys; the strict decode checks those.
-			if key.Tag == "!!merge" {
-				continue
-			}
-			keyPath := append(slices.Clone(keys), key.Value)
-			child, ok := findConfigChild(field.children, key.Value)
-			if !ok {
+		eachConfigKey(node, field, keys, func(key, value *yaml.Node, child configField, found bool, keyPath []string) {
+			if !found {
 				msg := fmt.Sprintf("line %d: unknown field %q", key.Line, strings.Join(keyPath, "."))
 				if suggestion, ok := closestConfigField(key.Value, visibleConfigChildNames(field)); ok {
 					msg += fmt.Sprintf("; did you mean %q? Run", suggestion)
@@ -405,14 +404,14 @@ func unknownConfigFields(node *yaml.Node, field configField, helpPath string, ke
 					msg += "; run"
 				}
 				unknown = append(unknown, fmt.Sprintf("%s \"%s -h %s\" for the list of fields", msg, command, helpPath))
-				continue
+				return
 			}
 			childHelpPath := helpPath
 			if helpPath == field.path && !child.hidden {
 				childHelpPath = child.path
 			}
 			unknown = append(unknown, unknownConfigFields(value, child, childHelpPath, keyPath, command)...)
-		}
+		})
 	default:
 		// Scalars hold no keys, and aliases are left to the decoder.
 	}

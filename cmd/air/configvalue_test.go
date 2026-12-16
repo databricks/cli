@@ -28,53 +28,53 @@ func TestCheckConfigValueTypesCoversSchemaKinds(t *testing.T) {
 	tests := []struct {
 		name string
 		yaml string
-		// want is the error without its "invalid config k.yaml: " prefix; empty means no error.
+		// want is the full error; empty means no error.
 		want string
 	}{
 		{
 			name: "text given a list",
 			yaml: "title: [a]\n",
-			want: "line 1: title must be text",
+			want: "invalid config k.yaml: line 1: title must be string",
 		},
 		{
 			name: "whole number given text",
 			yaml: "number: soon\n",
-			want: `line 1: number: "soon" is not a whole number`,
+			want: `invalid config k.yaml: line 1: number: "soon" is not a whole number`,
 		},
 		{
 			name: "whole number given a float, which it refuses",
 			yaml: "number: 1.0\n",
-			want: `line 1: number: "1.0" is not a whole number`,
+			want: `invalid config k.yaml: line 1: number: "1.0" is not a whole number`,
 		},
 		{
 			name: "whole number given a list",
 			yaml: "number: [1]\n",
-			want: "line 1: number must be a whole number",
+			want: "invalid config k.yaml: line 1: number must be int",
 		},
 		{
 			name: "list of text given a block",
 			yaml: "items: {a: b}\n",
-			want: "line 1: items must be a list of text",
+			want: "invalid config k.yaml: line 1: items must be list of string",
 		},
 		{
 			name: "list of text given a block in its list",
 			yaml: "items: [{a: b}]\n",
-			want: "line 1: items must be a list of text",
+			want: "invalid config k.yaml: line 1: items must be list of string",
 		},
 		{
 			name: "block given text",
 			yaml: "block: x\n",
-			want: "line 1: block must be a block with fields name",
+			want: "invalid config k.yaml: line 1: block must be a block with fields name",
 		},
 		{
 			name: "field of a block given a list",
 			yaml: "block: {name: [a]}\n",
-			want: "line 1: block.name must be text",
+			want: "invalid config k.yaml: line 1: block.name must be string",
 		},
 		{
 			name: "text or whole number given a block",
 			yaml: "version: {a: b}\n",
-			want: "line 1: version must be text or a whole number",
+			want: "invalid config k.yaml: line 1: version must be string or int",
 		},
 		{
 			name: "text or whole number given text",
@@ -87,7 +87,7 @@ func TestCheckConfigValueTypesCoversSchemaKinds(t *testing.T) {
 		{
 			name: "several problems are all named",
 			yaml: "title: [a]\nnumber: soon\n",
-			want: "invalid config k.yaml:\n  line 1: title must be text\n  line 2: number: \"soon\" is not a whole number",
+			want: "invalid config k.yaml:\n  line 1: title must be string\n  line 2: number: \"soon\" is not a whole number",
 		},
 	}
 	for _, tt := range tests {
@@ -97,11 +97,7 @@ func TestCheckConfigValueTypesCoversSchemaKinds(t *testing.T) {
 				require.NoError(t, err)
 				return
 			}
-			want := tt.want
-			if !strings.HasPrefix(want, "invalid config") {
-				want = "invalid config k.yaml: " + want
-			}
-			require.EqualError(t, err, want)
+			require.EqualError(t, err, tt.want)
 		})
 	}
 }
@@ -191,17 +187,17 @@ func TestRegisterConfigValueTypeErrors(t *testing.T) {
 		{
 			name: "dependencies given one requirement line",
 			text: replaceFirst("dependencies: [einops==0.8.0]", "dependencies: einops==0.8.0")(commandRegisterConfig),
-			want: "line 6: engine.environment.dependencies must be a list of text",
+			want: "line 6: engine.environment.dependencies must be list of string",
 		},
 		{
 			name: "dependencies given a block",
 			text: replaceFirst("dependencies: [einops==0.8.0]", "dependencies: {einops: 0.8.0}")(commandRegisterConfig),
-			want: "line 6: engine.environment.dependencies must be a list of text",
+			want: "line 6: engine.environment.dependencies must be list of string",
 		},
 		{
 			name: "command given a list",
 			text: head + "engine:\n  environment:\n    version: 6\n  command: [python, -m]\n",
-			want: "line 6: engine.command must be text",
+			want: "line 6: engine.command must be string",
 		},
 		{
 			name: "environment given a single value",
@@ -211,12 +207,12 @@ func TestRegisterConfigValueTypeErrors(t *testing.T) {
 		{
 			name: "version given a list",
 			text: head + "engine:\n  environment:\n    version: [6]\n    dependencies: [einops==0.8.0]\n  command: python -m vllm\n",
-			want: "line 5: engine.environment.version must be text or a whole number",
+			want: "line 5: engine.environment.version must be string or int",
 		},
 		{
 			name: "model source given a list",
 			text: "model_source: [a]\nuc_model: main.models.qwen\n",
-			want: "line 1: model_source must be text",
+			want: "line 1: model_source must be string",
 		},
 	}
 	for _, tt := range tests {
@@ -232,12 +228,12 @@ func TestRegisterConfigValueTypeErrors(t *testing.T) {
 func TestRegisterConfigVersionWithOverrides(t *testing.T) {
 	// With an override the line is left out: the decoder reads YAML rebuilt from the file.
 	_, err := loadRegisterConfigText(t, "\n"+commandRegisterConfig, "engine.environment.version=[6]")
-	require.ErrorContains(t, err, "engine.environment.version must be text or a whole number")
+	require.ErrorContains(t, err, "engine.environment.version must be string or int")
 	assert.NotRegexp(t, `line \d+: `, err.Error())
 	assertNoGoTypeNames(t, err)
 
 	_, err = loadRegisterConfig(t.Context(), registerOptions{overrides: []string{"engine.environment.version=[6]"}})
-	assert.EqualError(t, err, "invalid config from --override: engine.environment.version must be text or a whole number")
+	assert.EqualError(t, err, "invalid config from --override: engine.environment.version must be string or int")
 }
 
 func TestServeConfigValueTypeErrors(t *testing.T) {
@@ -254,7 +250,7 @@ func TestServeConfigValueTypeErrors(t *testing.T) {
 		{
 			name: "replicas given a list",
 			text: minimalServeConfig + "compute: {gpu: {min_replicas: [1]}}\n",
-			want: "compute.gpu.min_replicas must be a whole number",
+			want: "line 3: compute.gpu.min_replicas must be int",
 		},
 		{
 			name: "replicas given a quoted number",
@@ -314,7 +310,7 @@ func TestServeConfigValueTypeErrors(t *testing.T) {
 		{
 			name: "accelerator given a block",
 			text: minimalServeConfig + "compute: {gpu: {accelerator_type: {name: GPU_1xA10}}}\n",
-			want: "compute.gpu.accelerator_type must be text",
+			want: "line 3: compute.gpu.accelerator_type must be string",
 		},
 		{
 			name: "compute given a single value",
@@ -324,8 +320,9 @@ func TestServeConfigValueTypeErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := loadServeConfigText(t, tt.text)
-			require.ErrorContains(t, err, tt.want)
+			path := writeConfigFile(t, "serve.yaml", tt.text)
+			_, err := loadServeConfig(t.Context(), serveOptions{file: path})
+			require.EqualError(t, err, "invalid config "+path+": "+tt.want)
 			assertNoGoTypeNames(t, err)
 		})
 	}
@@ -399,13 +396,13 @@ func TestDropLines(t *testing.T) {
 		},
 		{
 			name: "a check problem's line goes",
-			err:  "invalid config k.yaml: line 1: title must be text",
-			want: "invalid config k.yaml: title must be text",
+			err:  "invalid config k.yaml: line 1: title must be string",
+			want: "invalid config k.yaml: title must be string",
 		},
 		{
 			name: "each check problem's line goes",
-			err:  "invalid config k.yaml:\n  line 1: title must be text\n  line 2: number: \"soon\" is not a whole number",
-			want: "invalid config k.yaml:\n  title must be text\n  number: \"soon\" is not a whole number",
+			err:  "invalid config k.yaml:\n  line 1: title must be string\n  line 2: number: \"soon\" is not a whole number",
+			want: "invalid config k.yaml:\n  title must be string\n  number: \"soon\" is not a whole number",
 		},
 		{
 			name: "a line in a check problem's value stays",
