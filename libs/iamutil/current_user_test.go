@@ -263,8 +263,8 @@ func newDeadHTTP2Client(t *testing.T, deadConns int32) (*databricks.WorkspaceCli
 	roots.AddCert(srv.Certificate())
 	transport := httptransport.NewHealthChecked(false)
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots}
-	transport.HTTP2.SendPingTimeout = 100 * time.Millisecond
-	transport.HTTP2.PingTimeout = 100 * time.Millisecond
+	transport.HTTP2.SendPingTimeout = 500 * time.Millisecond
+	transport.HTTP2.PingTimeout = 500 * time.Millisecond
 
 	cfg := &config.Config{
 		Host:          srv.URL,
@@ -283,10 +283,12 @@ func newDeadHTTP2Client(t *testing.T, deadConns int32) (*databricks.WorkspaceCli
 }
 
 // shortBudget scales meRetryBudget and lostConnectionGrace down to the test health check, which
-// reports a dead connection after about 200ms instead of 45s.
+// reports a dead connection after SendPingTimeout + PingTimeout from newDeadHTTP2Client (about 1s)
+// instead of 45s. Each cutoff is at least 200ms away from the time it is compared with, so that a
+// stalled runner does not cross it.
 func shortBudget(t *testing.T) {
 	budget, grace := meRetryBudget, lostConnectionGrace
-	meRetryBudget, lostConnectionGrace = 10*time.Millisecond, 300*time.Millisecond
+	meRetryBudget, lostConnectionGrace = 200*time.Millisecond, 1500*time.Millisecond
 	t.Cleanup(func() { meRetryBudget, lostConnectionGrace = budget, grace })
 }
 
@@ -361,7 +363,7 @@ func TestGetCurrentUserDoesNotRetryALostConnectionAfterTheGrace(t *testing.T) {
 	shortBudget(t)
 	lostConnectionGrace = 10 * time.Millisecond
 	m := mocks.NewMockWorkspaceClient(t)
-	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(50*time.Millisecond, errConnectionLost)).Once()
+	m.GetMockCurrentUserAPI().EXPECT().Me(mock.Anything, mock.Anything).RunAndReturn(sleepThen(500*time.Millisecond, errConnectionLost)).Once()
 
 	_, err := GetCurrentUser(meContext(t), m.WorkspaceClient)
 	assert.True(t, retry.IsConnectionLost(err), "got %v", err)
