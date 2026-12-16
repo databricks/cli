@@ -1,5 +1,8 @@
 ID=$($CLI pipelines create --json '{"name": "debug-sdk"}' | jq -r .pipeline_id)
 DELETE_ID=$($CLI pipelines create --json '{"name": "debug-sdk-delete"}' | jq -r .pipeline_id)
+UPDATE_ID=$($CLI pipelines start-update $ID | jq -r .update_id)
+# The test server serves the graph of an update only once the test records one.
+MSYS_NO_PATHCONV=1 $CLI api post "/__testserver/pipelines/$ID/updates/$UPDATE_ID/graph" --json '{"graph_elements": []}' > LOG.record
 
 # sdk_line prints the name of a pipelines command and the line of its --debug log that
 # names its SDK, which the case keeps per SDK in out.log.<sdk>.txt.
@@ -13,6 +16,7 @@ title "the SDK that --debug logs"
 {
     sdk_line apply-environment $ID
     sdk_line delete $DELETE_ID
+    sdk_line list-graph-elements $ID $UPDATE_ID
     sdk_line list-pipeline-events $ID
     sdk_line list-pipelines
     sdk_line start-update $ID

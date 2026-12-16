@@ -1,3 +1,0 @@
-
->>> musterr [CLI] pipelines delete [UUID]
-Error: API request failed with 404 Not Found
