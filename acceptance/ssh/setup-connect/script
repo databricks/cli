@@ -34,6 +34,11 @@ update_file.py "$HOST_CONFIG" " ssh connect --proxy " " ssh connect --proxy --re
 title "ssh my-alias runs the remote command through the generated block"
 ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" >out.connect.txt 2>LOG.connect
 
+# ssh hangs up on its ProxyCommand at every exit; a normal one must not read as an error.
+title "A normal exit prints no termination message"
+# grep -c exits 1 when it counts nothing, which is the expected result here.
+grep -c "Received termination signal" LOG.connect || true
+
 title "Without HostKeyAlias, strict checking rejects the key pinned under the cluster ID"
 update_file.py "$HOST_CONFIG" $'    HostKeyAlias '"$TEST_DEFAULT_CLUSTER_ID"$'\n' ""
 musterr ssh -F "$HOME/.ssh/config" -l "$(id -un)" my-alias "echo 'Connection successful'" &>LOG.no-alias

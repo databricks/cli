@@ -433,7 +433,9 @@ func (o *ClientOptions) ToProxyCommand() (string, error) {
 	return proxyCommand, nil
 }
 
-// cancelOnSignal calls cancel on the first signal from sigCh, and returns once ctx is done.
+// cancelOnSignal cancels ctx on the first signal from sigCh. In proxy mode a SIGHUP, which ssh
+// sends its ProxyCommand on every exit, only goes to the debug log; any other signal prints
+// "Received termination signal". It returns once ctx is done.
 func cancelOnSignal(ctx context.Context, sigCh <-chan os.Signal, proxyMode bool, cancel context.CancelFunc) {
 	select {
 	case sig := <-sigCh:
