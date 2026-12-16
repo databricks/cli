@@ -8,12 +8,13 @@ resources:
   jobs:
     both_job:
       name: both-$UNIQUE_NAME
-      description: &top_description top-level description
+      description: top-level description
       run_as:
         user_name: $CURRENT_USER_NAME
     # Defined at the top level and in targets.dev.
     shared_job:
       name: shared-$UNIQUE_NAME
+      description: &shared_description shared description
 
 targets:
   dev:
@@ -24,8 +25,8 @@ targets:
         # Defined only in this target, here and in dev.yml.
         target_job:
           name: target-$UNIQUE_NAME
-          # An alias of both_job's anchor: both_job's own value stays when this is removed.
-          description: *top_description
+          # An alias of shared_job's anchor, which shared_job keeps when this is removed.
+          description: *shared_description
         shared_job:
           max_concurrent_runs: 2
         both_job:

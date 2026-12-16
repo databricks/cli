@@ -1,7 +1,7 @@
 envsubst < databricks.yml.tmpl > databricks.yml
 
 cleanup() {
-  trace $CLI bundle destroy --auto-approve > /dev/null 2>&1
+  trace $CLI bundle destroy --auto-approve
 }
 trap cleanup EXIT
 
@@ -11,18 +11,20 @@ both_id="$(read_id.py both_job)"
 shared_id="$(read_id.py shared_job)"
 
 title "Edit the jobs in the UI"
+# Expected (see Badness): the tag goes under targets.dev, and the alias is removed from
+# targets.dev only.
 edit_resource.py jobs $target_id <<EOF2
 r["tags"]["team"] = "data"
 r.pop("description", None)
 EOF2
-# The top level and targets.dev both set the description and run_as of both_job, so
-# none of its changes is written.
+# Expected (see Badness): the top level and targets.dev both set the description and
+# run_as of both_job, so none of its changes is written, the new tag included.
 edit_resource.py jobs $both_id <<EOF2
 r.pop("description", None)
 r["tags"]["owner"] = "all"
 r["run_as"] = {"service_principal_name": "1234-sp"}
 EOF2
-# shared_job is defined at the top level too, so a new tag goes there, as before.
+# Expected, as today: shared_job is defined at the top level too, so a new tag goes there.
 edit_resource.py jobs $shared_id <<EOF2
 r["tags"]["owner"] = "all"
 EOF2
