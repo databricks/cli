@@ -38,7 +38,9 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/pipelines"
 	"github.com/databricks/databricks-sdk-go/service/serving"
+	"github.com/databricks/databricks-sdk-go/service/settings"
 	"github.com/databricks/databricks-sdk-go/service/settingsv2"
+	"github.com/databricks/databricks-sdk-go/service/sharing"
 	"github.com/databricks/databricks-sdk-go/service/sql"
 	"github.com/databricks/databricks-sdk-go/service/vectorsearch"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -343,6 +345,20 @@ type FakeWorkspace struct {
 
 	// WorkspaceSettings holds settings written through the settings v2 public API, keyed by name.
 	WorkspaceSettings map[string]settingsv2.Setting
+
+	NotificationDestinations map[string]settings.NotificationDestination
+
+	// Recipients holds the Delta Sharing recipients, keyed by name.
+	Recipients map[string]sharing.RecipientInfo
+	// RecipientActivationTokens maps the token of each unused activation link to its
+	// recipient.
+	RecipientActivationTokens map[string]string
+	// RecipientFederationPolicies is keyed by "<recipient name>/<policy name>".
+	RecipientFederationPolicies map[string]sharing.FederationPolicy
+
+	// clusterPendingEnforcements holds the policy enforcements that wait for a cluster to
+	// terminate, keyed by cluster ID.
+	clusterPendingEnforcements map[string]pendingClusterEnforcement
 
 	// Generic permissions storage: key is "{object_type}:{object_id}"
 	Permissions map[string]iam.ObjectPermissions
@@ -683,6 +699,9 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		Secrets:                   map[string]map[string]string{},
 		Acls:                      map[string][]workspace.AclItem{},
 		WorkspaceSettings:         map[string]settingsv2.Setting{},
+		NotificationDestinations:  map[string]settings.NotificationDestination{},
+		Recipients:                map[string]sharing.RecipientInfo{},
+		RecipientActivationTokens: map[string]string{},
 		Permissions:               map[string]iam.ObjectPermissions{},
 		scim:                      newSCIMStore(),
 		RestrictedSharingGroups:   map[string]bool{},
@@ -736,6 +755,8 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RegisteredModelVersions:            map[string]int{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
+		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
+		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}
 }
 
