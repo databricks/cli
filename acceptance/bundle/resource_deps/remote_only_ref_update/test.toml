@@ -2,5 +2,5 @@ Badness = "A reference to a field that only the backend sets is unknown at plan 
 Cloud = false
 EnvMatrix.READPLAN = ["", "1"]
 
-# A re-fired run prints its run ID and URL, in any order among the deploy lines; they go to the log.
+# A job run prints its run ID and URL, in any order among the deploy lines; they go to the log.
 SuppressLines.run_output = '^Output from '
