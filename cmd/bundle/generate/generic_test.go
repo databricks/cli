@@ -14,6 +14,7 @@ import (
 	"github.com/databricks/cli/libs/logdiag"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/catalog"
+	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/ml"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/databricks/databricks-sdk-go/service/workspace"
@@ -127,6 +128,41 @@ func TestGenerateResourceUnwrapsExperimentResponse(t *testing.T) {
       artifact_location: dbfs:/artifacts
       name: /Users/someone/My Experiment
 `, string(data))
+}
+
+func TestGenerateResourceKeepsChosenSingleUser(t *testing.T) {
+	for _, tc := range []struct {
+		name, singleUser, want string
+	}{
+		{name: "creator", singleUser: "creator@example.com"},
+		{name: "service principal", singleUser: "6b7a5f1e-0000-0000-0000-000000000000", want: "      single_user_name: 6b7a5f1e-0000-0000-0000-000000000000\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, b, m := testBundle(t)
+			m.GetMockClustersAPI().EXPECT().GetByClusterId(mock.Anything, "0101").Return(&compute.ClusterDetails{
+				ClusterId:        "0101",
+				ClusterName:      "c",
+				CreatorUserName:  "creator@example.com",
+				DataSecurityMode: compute.DataSecurityModeSingleUser,
+				SingleUserName:   tc.singleUser,
+				SparkVersion:     "15.4.x-scala2.12",
+			}, nil)
+			m.GetMockLibrariesAPI().EXPECT().ClusterStatusByClusterId(mock.Anything, "0101").Return(&compute.ClusterLibraryStatuses{}, nil)
+
+			_, err := generateResource(ctx, b, "clusters", config.SupportedResources()["clusters"], resourceOptions{id: "0101", configDir: "resources"})
+			require.NoError(t, err)
+
+			data, err := os.ReadFile(filepath.Join(b.BundleRootPath, "resources", "c.cluster.yml"))
+			require.NoError(t, err)
+			assert.Equal(t, `resources:
+  clusters:
+    c:
+      cluster_name: c
+      data_security_mode: SINGLE_USER
+`+tc.want+`      spark_version: 15.4.x-scala2.12
+`, string(data))
+		})
+	}
 }
 
 func TestGenerateResourceDerivesKeyFromIDWithoutName(t *testing.T) {

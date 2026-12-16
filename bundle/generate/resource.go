@@ -1,6 +1,7 @@
 package generate
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"github.com/databricks/cli/bundle/direct/dresources"
 	"github.com/databricks/cli/bundle/internal/validation/generated"
 	"github.com/databricks/cli/libs/dyn"
+	"github.com/databricks/cli/libs/dyn/jsonloader"
 	"github.com/databricks/cli/libs/dyn/yamlsaver"
 	"github.com/databricks/cli/libs/structs/structpath"
 	"github.com/databricks/cli/libs/structs/structtag"
@@ -44,6 +46,8 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 		s := *r
 		s.Properties = withoutBackendDefaultProperties(resourceKey, r.Properties)
 		resource = &s
+	case *resources.MaterializationSet:
+		resource = withoutServerIDs(r)
 	}
 	skip := append([]string{"lifecycle"}, assignedFields(resource)...)
 	v, err := yamlsaver.ConvertToMapValue(resource, yamlsaver.NewOrder(nil), skip, make(map[string]dyn.Value))
@@ -59,6 +63,15 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 		if len(p) > 0 && slices.ContainsFunc(computed, dyn.ToStructPath(p).HasPatternPrefix) {
 			return dyn.InvalidValue, dyn.ErrDrop
 		}
+		// ConvertToMapValue sorts only maps outside lists; inside them, Go map order would
+		// change the file on every run.
+		if m, ok := v.AsMap(); ok {
+			pairs := slices.Clone(m.Pairs())
+			slices.SortStableFunc(pairs, func(a, b dyn.Pair) int {
+				return strings.Compare(a.Key.MustString(), b.Key.MustString())
+			})
+			return dyn.NewValue(dyn.NewMappingFromPairs(pairs), v.Locations()), nil
+		}
 		return v, nil
 	})
 	if err != nil {
@@ -70,7 +83,48 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 		return dyn.InvalidValue, err
 	}
 	if len(missing) > 0 {
+		v, err = restoreReturnedFields(resource, v, missing)
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		missing, err = missingRequiredFields(resourceKey, v)
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+	}
+	if len(missing) > 0 {
 		return dyn.InvalidValue, fmt.Errorf("generating %s is not supported yet: the workspace does not return the required field(s) %s", resourceKey, strings.Join(missing, ", "))
+	}
+	return v, nil
+}
+
+// restoreReturnedFields sets the booleans and numbers at paths, relative to v, that
+// resource holds as JSON. The conversion drops a zero value it is not forced to keep,
+// such as a required enabled: false, although a deploy sends it. An empty string or
+// object is what JSON holds for a field the workspace left out, so those stay missing.
+func restoreReturnedFields(resource any, v dyn.Value, paths []string) (dyn.Value, error) {
+	data, err := json.Marshal(resource)
+	if err != nil {
+		return dyn.InvalidValue, err
+	}
+	returned, err := jsonloader.LoadJSON(data, "")
+	if err != nil {
+		return dyn.InvalidValue, err
+	}
+	for _, s := range paths {
+		p, err := dyn.NewPathFromString(s)
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
+		f, err := dyn.GetByPath(returned, p)
+		if err != nil || (f.Kind() != dyn.KindBool && f.Kind() != dyn.KindInt && f.Kind() != dyn.KindFloat) {
+			continue
+		}
+		// Without the JSON location, so the YAML keeps its key order.
+		v, err = dyn.SetByPath(v, p, dyn.V(f.AsAny()))
+		if err != nil {
+			return dyn.InvalidValue, err
+		}
 	}
 	return v, nil
 }
@@ -162,9 +216,8 @@ func assignedFields(resource any) []string {
 		return []string{"aliases", "full_name", "metastore_id", "owner", "storage_location"}
 	case *resources.Cluster:
 		// What the cluster reports includes the libraries job runs installed on it; without
-		// a libraries section deploy leaves them alone. A single-user cluster reads back its
-		// creator as the user when none was set, as config-remote-sync assumes as well.
-		return []string{"libraries", "single_user_name"}
+		// a libraries section deploy leaves them alone.
+		return []string{"libraries"}
 	case *resources.MlflowExperiment:
 		// An experiment created without an artifact location gets one named after its ID.
 		if strings.HasPrefix(r.ArtifactLocation, "dbfs:/databricks/mlflow-tracking/") {
@@ -224,7 +277,7 @@ func MissingInputOnlyFields(resourceKey string, v dyn.Value) []string {
 					return pv, nil
 				}
 				if m, ok := pv.AsMap(); ok {
-					if _, ok := m.GetPairByString(key); !ok {
+					if _, ok := m.GetPairByString(key); !ok && !setsSecretReference(m, key) {
 						found = true
 					}
 				}
@@ -237,6 +290,41 @@ func MissingInputOnlyFields(resourceKey string, v dyn.Value) []string {
 	}
 	slices.Sort(missing)
 	return missing
+}
+
+// setsSecretReference reports whether m sets the secret reference that key, a plaintext
+// secret, is the alternative to (secret_reference next to plaintext, openai_api_key next
+// to openai_api_key_plaintext), so the resource never had the plaintext value.
+func setsSecretReference(m dyn.Mapping, key string) bool {
+	alternative := "secret_reference"
+	if key != "plaintext" {
+		var ok bool
+		alternative, ok = strings.CutSuffix(key, "_plaintext")
+		if !ok {
+			return false
+		}
+	}
+	_, ok := m.GetPairByString(alternative)
+	return ok
+}
+
+// withoutServerIDs returns a copy of s without the IDs the workspace assigned to the set
+// and its members, which another target assigns itself.
+func withoutServerIDs(s *resources.MaterializationSet) *resources.MaterializationSet {
+	c := *s
+	c.MaterializationSetId = ""
+	c.ForceSendFields = withoutForceSend(s.ForceSendFields, "MaterializationSetId")
+	c.MaterializedFeatures = slices.Clone(s.MaterializedFeatures)
+	for i := range c.MaterializedFeatures {
+		c.MaterializedFeatures[i].MaterializedFeatureId = ""
+		c.MaterializedFeatures[i].ForceSendFields = withoutForceSend(c.MaterializedFeatures[i].ForceSendFields, "MaterializedFeatureId")
+	}
+	return &c
+}
+
+// withoutForceSend returns fields without name: reading JSON records every field it saw.
+func withoutForceSend(fields []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(fields), func(f string) bool { return f == name })
 }
 
 // experimentSystemTags are the tags MLflow puts on every experiment itself.

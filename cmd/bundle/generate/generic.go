@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/databricks/cli/bundle"
@@ -233,6 +234,16 @@ func readResource(ctx context.Context, w *databricks.WorkspaceClient, group, id 
 	}
 	if !bytes.Equal(data, check) {
 		return nil, fmt.Errorf("generating %s is not supported yet: the deployment engine state does not map onto bundle configuration", group)
+	}
+
+	// A single-user cluster created without a user reads back its creator, which a deploy
+	// to another target would pin the cluster to. Any other user, group or service
+	// principal was chosen, and leaving it out would change who the cluster runs as.
+	if c, ok := resource.(*resources.Cluster); ok {
+		if r, ok := remote.(*dresources.ClusterRemote); ok && c.SingleUserName == r.CreatorUserName {
+			c.SingleUserName = ""
+			c.ForceSendFields = slices.DeleteFunc(c.ForceSendFields, func(f string) bool { return f == "SingleUserName" })
+		}
 	}
 	return resource, nil
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/databricks/databricks-sdk-go/service/compute"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/ml"
+	"github.com/databricks/databricks-sdk-go/service/serving"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,6 +33,28 @@ func TestConvertResourceToValueDropsEmptyFieldsAndSortsKeys(t *testing.T) {
 		lines[p.Key.MustString()] = p.Value.Location().Line
 	}
 	assert.Equal(t, map[string]int{"comment": 1, "name": 2, "storage_root": 3}, lines)
+}
+
+func TestConvertResourceToValueSortsMapsInLists(t *testing.T) {
+	vars := map[string]string{"E": "5", "B": "2", "D": "4", "A": "1", "C": "3", "F": "6", "H": "8", "G": "7"}
+	e := resources.ModelServingEndpoint{
+		Name: "e",
+		Config: &serving.EndpointCoreConfigInput{
+			ServedEntities: []serving.ServedEntityInput{{EntityName: "main.s.m", EnvironmentVars: vars}},
+		},
+	}
+
+	for range 10 {
+		v, err := ConvertResourceToValue("model_serving_endpoints", &e)
+		require.NoError(t, err)
+		m, ok := v.Get("config").Get("served_entities").Index(0).Get("environment_vars").AsMap()
+		require.True(t, ok)
+		var keys []string
+		for _, k := range m.Keys() {
+			keys = append(keys, k.MustString())
+		}
+		assert.Equal(t, []string{"A", "B", "C", "D", "E", "F", "G", "H"}, keys)
+	}
 }
 
 func TestConvertResourceToValueDropsLifecycle(t *testing.T) {
@@ -114,7 +137,7 @@ func TestConvertResourceToValueDropsWorkspaceSetFields(t *testing.T) {
 				DataSecurityMode: compute.DataSecurityModeSingleUser,
 				SingleUserName:   "someone@example.com",
 			},
-			keys: []string{"cluster_name", "data_security_mode"},
+			keys: []string{"cluster_name", "data_security_mode", "single_user_name"},
 		},
 		{
 			name:        "default experiment artifact location",
@@ -271,6 +294,47 @@ func TestMissingInputOnlyFields(t *testing.T) {
 	v = direct(map[string]dyn.Value{"base_url": dyn.V("https://example.com")})
 	assert.Empty(t, MissingInputOnlyFields("model_provider_services", v))
 	assert.Empty(t, MissingInputOnlyFields("catalogs", v))
+
+	// A key read from a secret never had a plaintext value.
+	v = direct(map[string]dyn.Value{"base_url": dyn.V("https://example.com"), "api_key": dyn.V(map[string]dyn.Value{
+		"secret_reference": dyn.V(map[string]dyn.Value{"name": dyn.V("scope/key")}),
+	})})
+	assert.Empty(t, MissingInputOnlyFields("model_provider_services", v))
+
+	v = dyn.V(map[string]dyn.Value{"config": dyn.V(map[string]dyn.Value{"served_entities": dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"external_model": dyn.V(map[string]dyn.Value{
+			"openai_config": dyn.V(map[string]dyn.Value{"openai_api_key": dyn.V("{{secrets/scope/key}}")}),
+		})}),
+	})})})
+	assert.NotContains(t, MissingInputOnlyFields("model_serving_endpoints", v),
+		"config.served_entities[*].external_model.openai_config.openai_api_key_plaintext")
+}
+
+func TestConvertResourceToValueKeepsRequiredZeroValues(t *testing.T) {
+	e := resources.ModelServingEndpoint{
+		Name:      "e",
+		AiGateway: &serving.AiGatewayConfig{FallbackConfig: &serving.FallbackConfig{Enabled: false}},
+	}
+
+	v, err := ConvertResourceToValue("model_serving_endpoints", &e)
+	require.NoError(t, err)
+	assert.Equal(t, dyn.V(false), v.Get("ai_gateway").Get("fallback_config").Get("enabled"))
+}
+
+func TestConvertResourceToValueDropsMaterializationSetIDs(t *testing.T) {
+	m := &resources.MaterializationSet{}
+	m.MaterializationSetId = "set-1"
+	m.ForceSendFields = []string{"MaterializationSetId"}
+	m.MaterializedFeatures = []ml.MaterializedFeature{{
+		FeatureName: "f1", MaterializedFeatureId: "mf-1", ForceSendFields: []string{"MaterializedFeatureId"},
+	}}
+
+	v, err := ConvertResourceToValue("materialization_sets", m)
+	require.NoError(t, err)
+	assert.Equal(t, dyn.V(map[string]dyn.Value{"materialized_features": dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"feature_name": dyn.V("f1")}),
+	})}).AsAny(), v.AsAny())
+	assert.Equal(t, "set-1", m.MaterializationSetId, "the input is not changed")
 }
 
 func TestConvertResourceToValueRejectsMissingRequiredFields(t *testing.T) {
