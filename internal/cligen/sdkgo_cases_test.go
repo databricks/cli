@@ -57,6 +57,7 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 			"trace $CLI widgets get --help=true\n" +
 			"trace $CLI widgets get 1 \\\n  --help\n" +
 			"trace DATABRICKS_CLI_GO_SDK=legacy $CLI widgets get 1\n" +
+			"trace env -u DATABRICKS_CLI_GO_SDK $CLI widgets get 1\n" +
 			"trace $CLI widgets get-permissions 1\n",
 		// A case of another command that also runs list is not list's case, and the runner
 		// takes no folder named script for a case.
@@ -75,14 +76,15 @@ func TestCommandsWithoutSDKGoCase(t *testing.T) {
 			"trace $CLI widgets reset 1\n",
 		"acceptance/sdkgo/widgets/start/out.test.toml": both,
 		"acceptance/sdkgo/widgets/start/script":        "unset DATABRICKS_CLI_GO_SDK\ntrace $CLI widgets start 1\n",
-		// A case in a folder below the command's counts, and an SDK set for one setup command
-		// only keeps it.
+		// A case in a folder below the command's counts. An SDK set for one setup command
+		// only keeps it, and global flags can come before the group.
 		"acceptance/sdkgo/widgets/update/no-wait/out.test.toml": both,
-		"acceptance/sdkgo/widgets/update/no-wait/script": "DATABRICKS_CLI_GO_SDK=legacy $CLI widgets create\n" +
-			"trace $CLI widgets update 1 --no-wait\n",
+		"acceptance/sdkgo/widgets/update/no-wait/script": "ID=$(DATABRICKS_CLI_GO_SDK=legacy $CLI widgets create)\n" +
+			"DATABRICKS_CLI_GO_SDK=legacy trace $CLI widgets create\n" +
+			"trace $CLI --debug -o json widgets update 1 --no-wait\n",
 		// The cases of an account group sit under acceptance/sdkgo/account.
 		"acceptance/sdkgo/account/widgets/create/out.test.toml": both,
-		"acceptance/sdkgo/account/widgets/create/script":        "trace $CLI account widgets create\n",
+		"acceptance/sdkgo/account/widgets/create/script":        "trace ${CLI} account widgets create\n",
 	}
 	for name, content := range files {
 		testutil.WriteFile(t, filepath.Join(root, name), content)
@@ -180,16 +182,16 @@ func readScript(t *testing.T, path string) string {
 }
 
 // overridesSDK reports whether a line of script sets or unsets DATABRICKS_CLI_GO_SDK for
-// the lines after it. An assignment right before $CLI, as in
-// `DATABRICKS_CLI_GO_SDK=legacy musterr $CLI ...`, holds for that command only.
+// the lines after it. An assignment that a command word follows, as in
+// `DATABRICKS_CLI_GO_SDK=legacy trace $CLI ...`, holds for that command only.
 func overridesSDK(script string) bool {
 	exports := regexp.MustCompile(`\b(export|unset)\s.*\bDATABRICKS_CLI_GO_SDK\b`)
-	// A value ends at a command separator, after which the assignment holds for the shell.
-	prefix := regexp.MustCompile(
-		`DATABRICKS_CLI_GO_SDK=[^\s;&|]*\s+((\w+=[^\s;&|]*|musterr)\s+)*"?\$CLI"?\s`)
+	// Only other assignments, a separator, a comment or the line's end follow an
+	// assignment that holds for the shell.
+	assigns := regexp.MustCompile(`(^|[\s;&|(])DATABRICKS_CLI_GO_SDK=[^\s;&|)]*` +
+		`(\s+\w+=[^\s;&|)]*)*\s*($|[;&|)#])`)
 	for line := range strings.Lines(script) {
-		if exports.MatchString(line) ||
-			strings.Contains(prefix.ReplaceAllString(line, ""), "DATABRICKS_CLI_GO_SDK=") {
+		if exports.MatchString(line) || assigns.MatchString(line) {
 			return true
 		}
 	}
@@ -197,15 +199,18 @@ func overridesSDK(script string) bool {
 }
 
 // runsCommand reports whether a line of script runs command on the SDK that the matrix
-// selects: not in a comment, not for its help, and not with an SDK of its own.
+// selects: not in a comment, not for its help, and not with an SDK of its own, as an
+// assignment or `env -u` gives it.
 func runsCommand(script, command string) bool {
-	// The next character keeps a command, such as get, from matching another that starts
-	// with its name, such as get-permissions.
-	invocation := regexp.MustCompile(`^[^#]*"?\$CLI"? ` + regexp.QuoteMeta(command) + `([^\w-]|$)`)
+	// Global flags, such as -o json, can come before the command. The next character keeps
+	// a command, such as get, from matching another that starts with its name, such as
+	// get-permissions.
+	invocation := regexp.MustCompile(`^[^#]*"?\$(CLI|\{CLI\})"?(\s+-[\w-]+(=\S*|\s+[^-\s]\S*)?)*\s+` +
+		strings.ReplaceAll(regexp.QuoteMeta(command), " ", `\s+`) + `([^\w-]|$)`)
 	help := regexp.MustCompile(`\s(--help|-h)(=\S*)?(\s|$)`)
+	ownSDK := regexp.MustCompile(`DATABRICKS_CLI_GO_SDK=|(-u\s*|--unset[=\s]+)DATABRICKS_CLI_GO_SDK\b`)
 	for line := range strings.Lines(script) {
-		if invocation.MatchString(line) && !help.MatchString(line) &&
-			!strings.Contains(line, "DATABRICKS_CLI_GO_SDK=") {
+		if invocation.MatchString(line) && !help.MatchString(line) && !ownSDK.MatchString(line) {
 			return true
 		}
 	}
