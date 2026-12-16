@@ -50,8 +50,8 @@ var ErrOutputTruncated = termemu.ErrOutputTruncated
 const truncatedMarker = "\n[ptyterm: the terminal stayed open after exit]\n"
 
 // Options configures Start. The zero value runs the command at 120x40 with
-// TERM=xterm-256color, the inherited environment, and stdout on the
-// PTY.
+// TERM=xterm-256color, the inherited environment with COLUMNS and LINES set to
+// the size, and stdout on the PTY.
 type Options struct {
 	// Cols and Rows are the initial size. Zero means 120 and 40.
 	Cols, Rows int
