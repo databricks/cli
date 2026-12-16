@@ -1,0 +1,1 @@
+* `bundle plan` now shows a change of only a cluster's `num_workers` or `autoscale` as `update` instead of `resize`, and `bundle deploy` prints `Updated` instead of `Resized`. Plans saved with `bundle plan -o json` by an earlier CLI version are rejected by `bundle deploy --plan`; create them again. ([#9023](https://github.com/databricks/cli/pull/9023))
