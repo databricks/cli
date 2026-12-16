@@ -45,8 +45,12 @@ func TestWithHintKeepsExitCode(t *testing.T) {
 	assert.Equal(t, 17, exit.Code)
 }
 
-func TestIsUnavailable(t *testing.T) {
-	assert.True(t, IsUnavailable(WithExit(ExitUnavailable, errors.New("x"))))
-	assert.True(t, IsUnavailable(WithExit(1, &net.DNSError{Err: "no such host", Name: "x"})))
-	assert.False(t, IsUnavailable(WithExit(ExitInvalidInput, errors.New("x"))))
+func TestIsEndpointUnreachable(t *testing.T) {
+	assert.True(t, IsEndpointUnreachable(WithExit(ExitUnavailable, status.Error(codes.Unavailable, "x"))))
+	assert.True(t, IsEndpointUnreachable(WithExit(1, &net.DNSError{Err: "no such host", Name: "x"})))
+	assert.True(t, IsEndpointUnreachable(&net.OpError{Op: "dial", Err: errors.New("connection failed")}))
+	assert.False(t, IsEndpointUnreachable(&net.OpError{Op: "read", Err: errors.New("connection failed")}))
+	assert.False(t, IsEndpointUnreachable(WithExit(ExitUnavailable, status.Error(codes.ResourceExhausted, "x"))))
+	assert.False(t, IsEndpointUnreachable(&TokenError{Err: &net.DNSError{Err: "no such host", Name: "x"}}))
+	assert.False(t, IsEndpointUnreachable(nil))
 }
