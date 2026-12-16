@@ -82,6 +82,9 @@ type Server struct {
 	hooks  *hookRules
 
 	sqlHandler *testsql.Handler
+	// sqlStatementWarehouses names the warehouse that ran each statement, by statement ID.
+	// mu guards it.
+	sqlStatementWarehouses map[string]string
 
 	RequestCallback  func(request *Request)
 	ResponseCallback func(request *Request, response *EncodedResponse)
@@ -255,6 +258,8 @@ func New(t testing.TB) *Server {
 		faults:         faults,
 		hooks:          newHookRules(),
 		sqlHandler:     testsql.New(),
+
+		sqlStatementWarehouses: map[string]string{},
 	}
 	router.Dispatch = func(w http.ResponseWriter, r *http.Request, handler HandlerFunc, vars map[string]string) {
 		s.serve(WorkspaceHost, w, r, handler, vars)
@@ -320,6 +325,10 @@ Response.Body = '<response body here>'
 	s.Handle("POST", "/__testserver/genie/agents/{genie_agent_id}/move", func(req Request) any {
 		return req.Workspace.GenieAgentMove(req)
 	})
+	s.Handle(
+		"POST", "/__testserver/pipelines/{pipeline_id}/updates/{update_id}/graph",
+		func(req Request) any { return req.Workspace.PipelineGraphRecord(req) },
+	)
 	s.Handle("POST", "/__testserver/git-webhooks/webhook-triggers/{trigger_id}/attempts", func(req Request) any {
 		return req.Workspace.GitWebhooksPush(req)
 	})

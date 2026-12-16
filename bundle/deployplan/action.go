@@ -43,7 +43,6 @@ type ActionType string
 const (
 	Undefined    ActionType = ""
 	Skip         ActionType = "skip"
-	Resize       ActionType = "resize"
 	Update       ActionType = "update"
 	UpdateWithID ActionType = "update_id"
 	Create       ActionType = "create"
@@ -54,12 +53,11 @@ const (
 var actionOrder = map[ActionType]int{
 	Undefined:    0,
 	Skip:         1,
-	Resize:       2,
-	Update:       3,
-	UpdateWithID: 4,
-	Create:       5,
-	Recreate:     6,
-	Delete:       7,
+	Update:       2,
+	UpdateWithID: 3,
+	Create:       4,
+	Recreate:     5,
+	Delete:       6,
 }
 
 func (a ActionType) KeepsID() bool {
@@ -85,6 +83,12 @@ func (a ActionType) StringShort() string {
 func AppliedLine(resourceKey string, action ActionType) string {
 	verb := action.StringShort() + "d"
 	return strings.ToUpper(verb[:1]) + verb[1:] + " " + strings.TrimPrefix(resourceKey, "resources.")
+}
+
+// RemovedFromStateLine renders the user-facing line reporting that resourceKey
+// was removed from deployment state without a confirmed remote deletion.
+func RemovedFromStateLine(resourceKey string) string {
+	return "Removed " + strings.TrimPrefix(resourceKey, "resources.") + " from state"
 }
 
 // GetHigherAction returns the action with higher severity between a and b.
