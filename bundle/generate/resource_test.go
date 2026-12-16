@@ -109,10 +109,12 @@ func TestConvertResourceToValueDropsWorkspaceSetFields(t *testing.T) {
 			name:        "cluster libraries",
 			resourceKey: "clusters",
 			resource: &resources.Cluster{
-				ClusterName: "c",
-				Libraries:   []compute.Library{{Whl: "/Workspace/job/task.whl"}},
+				ClusterName:      "c",
+				Libraries:        []compute.Library{{Whl: "/Workspace/job/task.whl"}},
+				DataSecurityMode: compute.DataSecurityModeSingleUser,
+				SingleUserName:   "someone@example.com",
 			},
-			keys: []string{"cluster_name"},
+			keys: []string{"cluster_name", "data_security_mode"},
 		},
 		{
 			name:        "default experiment artifact location",
@@ -239,12 +241,16 @@ func TestMissingInputOnlyFields(t *testing.T) {
 	// The workspace returns a materialization set's features without their offline
 	// store, and an online store with only its name.
 	m := &resources.MaterializationSet{}
-	m.MaterializedFeatures = []ml.MaterializedFeature{
-		{FeatureName: "f1"},
-		{FeatureName: "f2", OnlineStoreConfig: &ml.OnlineStoreConfig{OnlineStoreName: "store"}},
-	}
+	m.MaterializedFeatures = []ml.MaterializedFeature{{FeatureName: "f1"}}
 	v, err := ConvertResourceToValue("materialization_sets", m)
 	require.NoError(t, err)
+	assert.Equal(t, []string{"materialized_features[*].offline_store_config"}, MissingInputOnlyFields("materialization_sets", v))
+
+	v = dyn.V(map[string]dyn.Value{"materialized_features": dyn.V([]dyn.Value{
+		dyn.V(map[string]dyn.Value{"feature_name": dyn.V("f2"), "online_store_config": dyn.V(map[string]dyn.Value{
+			"online_store_name": dyn.V("store"),
+		})}),
+	})})
 	assert.Equal(t, []string{
 		"materialized_features[*].offline_store_config",
 		"materialized_features[*].online_store_config.catalog_name",
@@ -275,4 +281,15 @@ func TestConvertResourceToValueRejectsMissingRequiredFields(t *testing.T) {
 
 	_, err := ConvertResourceToValue("postgres_catalogs", &c)
 	assert.EqualError(t, err, "generating postgres_catalogs is not supported yet: the workspace does not return the required field(s) postgres_database")
+
+	// An object in the resource is checked too: an online store read back with only its name.
+	m := &resources.MaterializationSet{}
+	m.MaterializedFeatures = []ml.MaterializedFeature{
+		{FeatureName: "f1"},
+		{FeatureName: "f2", OnlineStoreConfig: &ml.OnlineStoreConfig{OnlineStoreName: "store"}},
+	}
+	_, err = ConvertResourceToValue("materialization_sets", m)
+	assert.EqualError(t, err, "generating materialization_sets is not supported yet: the workspace does not return the required field(s) "+
+		"materialized_features[1].online_store_config.catalog_name, materialized_features[1].online_store_config.schema_name, "+
+		"materialized_features[1].online_store_config.table_name_prefix")
 }

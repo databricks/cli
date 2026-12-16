@@ -7,4 +7,8 @@ trace cat resources/my_catalog.catalog.yml
 # The generated configuration loads as part of the bundle.
 trace $CLI bundle validate
 
-rm -r resources
+# --bind binds the generated catalog to the existing one, which then plans no change.
+trace $CLI bundle generate catalog --existing-id my_catalog --force --bind
+trace $CLI bundle plan
+
+rm -r resources .databricks

@@ -18,3 +18,10 @@ Workspace:
   Path: /Workspace/Users/[USERNAME]/.bundle/generate-catalog/default
 
 Validation OK!
+
+>>> [CLI] bundle generate catalog --existing-id my_catalog --force --bind
+Catalog configuration successfully saved to [TEST_TMP_DIR]/resources/my_catalog.catalog.yml
+Successfully bound catalog with an id 'my_catalog'
+
+>>> [CLI] bundle plan
+Plan: 0 to add, 0 to change, 0 to delete, 1 unchanged

@@ -65,16 +65,53 @@ func ConvertResourceToValue(resourceKey string, resource any) (dyn.Value, error)
 		return dyn.InvalidValue, err
 	}
 
-	var missing []string
-	for _, field := range generated.RequiredFields["resources."+resourceKey+".*"] {
-		if f := v.Get(field); f.Kind() == dyn.KindInvalid || f.Kind() == dyn.KindNil {
-			missing = append(missing, field)
-		}
+	missing, err := missingRequiredFields(resourceKey, v)
+	if err != nil {
+		return dyn.InvalidValue, err
 	}
 	if len(missing) > 0 {
 		return dyn.InvalidValue, fmt.Errorf("generating %s is not supported yet: the workspace does not return the required field(s) %s", resourceKey, strings.Join(missing, ", "))
 	}
 	return v, nil
+}
+
+// missingRequiredFields returns the paths, relative to v, of the fields the schema
+// requires of v or of an object in it that v leaves out, as bundle validate reports them.
+func missingRequiredFields(resourceKey string, v dyn.Value) ([]string, error) {
+	prefix := "resources." + resourceKey + ".*"
+	trie := &dyn.TrieNode{}
+	for k := range generated.RequiredFields {
+		if k != prefix && !strings.HasPrefix(k, prefix+".") {
+			continue
+		}
+		pattern, err := dyn.NewPatternFromString(k)
+		if err != nil {
+			return nil, err
+		}
+		err = trie.Insert(pattern)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	root := dyn.V(map[string]dyn.Value{"resources": dyn.V(map[string]dyn.Value{
+		resourceKey: dyn.V(map[string]dyn.Value{"generated": v}),
+	})})
+	var missing []string
+	err := dyn.WalkReadOnly(root, func(p dyn.Path, v dyn.Value) error {
+		pattern, ok := trie.SearchPath(p)
+		if !ok {
+			return nil
+		}
+		for _, field := range generated.RequiredFields[pattern.String()] {
+			if f := v.Get(field); f.Kind() == dyn.KindInvalid || f.Kind() == dyn.KindNil {
+				missing = append(missing, p[3:].Append(dyn.Key(field)).String())
+			}
+		}
+		return nil
+	})
+	slices.Sort(missing)
+	return missing, err
 }
 
 // computedFields returns the fields of a resourceKey resource of type typ that only
@@ -125,8 +162,9 @@ func assignedFields(resource any) []string {
 		return []string{"aliases", "full_name", "metastore_id", "owner", "storage_location"}
 	case *resources.Cluster:
 		// What the cluster reports includes the libraries job runs installed on it; without
-		// a libraries section deploy leaves them alone.
-		return []string{"libraries"}
+		// a libraries section deploy leaves them alone. A single-user cluster reads back its
+		// creator as the user when none was set, as config-remote-sync assumes as well.
+		return []string{"libraries", "single_user_name"}
 	case *resources.MlflowExperiment:
 		// An experiment created without an artifact location gets one named after its ID.
 		if strings.HasPrefix(r.ArtifactLocation, "dbfs:/databricks/mlflow-tracking/") {
