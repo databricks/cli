@@ -292,9 +292,9 @@ func loadModelConfig[T any](ctx context.Context, path string, overrides []string
 		name = "from --override"
 		document, validationYAML, err = overridesConfig(ctx, overrides, schema)
 	case len(overrides) == 0:
-		document, validationYAML, err = readRunConfigDocument(path)
+		document, validationYAML, err = readRunConfigDocument(path, true)
 	default:
-		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, schema)
+		document, validationYAML, err = readConfigWithOverrides(ctx, path, overrides, schema, true)
 	}
 	if err != nil {
 		return nil, nil, err

@@ -19,7 +19,11 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/databricks/databricks-sdk-go/service/agentbricks"
+	"github.com/databricks/databricks-sdk-go/service/aifunctions"
+	"github.com/databricks/databricks-sdk-go/service/cleanrooms"
 	"github.com/databricks/databricks-sdk-go/service/compute"
+	"github.com/databricks/databricks-sdk-go/service/computemigrations"
 	"github.com/databricks/databricks-sdk-go/service/dashboards"
 	"github.com/databricks/databricks-sdk-go/service/database"
 	"github.com/databricks/databricks-sdk-go/service/dataquality"
@@ -320,6 +324,34 @@ type FakeWorkspace struct {
 	// ID (see marketplace_listings.go).
 	MarketplaceListings map[string]marketplace.Listing
 
+	// The Marketplace objects of the provider and exchange APIs, keyed by ID (see
+	// marketplace.go).
+	MarketplaceProviders        map[string]marketplace.ProviderInfo
+	MarketplaceFiles            map[string]marketplace.FileInfo
+	MarketplaceExchanges        map[string]marketplace.Exchange
+	MarketplaceExchangeFilters  map[string]marketplace.ExchangeFilter
+	MarketplaceExchangeListings map[string]marketplace.ExchangeListing
+	// MarketplaceAnalyticsDashboard is the provider analytics dashboard, nil until created.
+	MarketplaceAnalyticsDashboard *marketplace.ListProviderAnalyticsDashboardResponse
+
+	// CustomLlms holds the custom LLMs of Agent Bricks, keyed by ID.
+	CustomLlms map[string]agentbricks.CustomLlm
+
+	// AiBatches holds the batches of AI Functions, keyed by name.
+	AiBatches map[string]aifunctions.Batch
+
+	// CleanRoomAssets holds the revisions of each clean room asset, oldest first, keyed by
+	// clean room, asset type and asset name (see cleanRoomAssetKey). The last revision is the
+	// asset as it is now.
+	CleanRoomAssets map[string][]cleanrooms.CleanRoomAsset
+
+	// ComputeMigrations holds the compute migrations, keyed by ID,
+	// DeletedComputeMigrations the deleted ones as they were deleted, and
+	// ComputeMigrationRequests the ID of the migration that each create's request_id made.
+	ComputeMigrations        map[string]computemigrations.Migration
+	DeletedComputeMigrations map[string]computemigrations.Migration
+	ComputeMigrationRequests map[string]string
+
 	// RegisteredModelVersions counts the versions registered on each model, keyed by its full name.
 	RegisteredModelVersions map[string]int
 
@@ -528,6 +560,14 @@ func resourceNotFound[T any](key string) Response {
 	}
 }
 
+// apiError is an error response with the body that the Databricks REST APIs return.
+func apiError(statusCode int, errorCode, message string) Response {
+	return Response{
+		StatusCode: statusCode,
+		Body:       map[string]string{"error_code": errorCode, "message": message},
+	}
+}
+
 // pageByOffset returns the page of items that a list request's page size, read from its
 // pageSizeParam query parameter, and page_token select, with the offset of a page's first
 // item as its token, and the next page's token, which is empty on the last page. An
@@ -730,6 +770,12 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		PurgedAlertIDs:            map[string]bool{},
 		DefaultWarehouseOverrides: map[string]sql.DefaultWarehouseOverride{},
 		MarketplaceListings:       map[string]marketplace.Listing{},
+		CustomLlms:                map[string]agentbricks.CustomLlm{},
+		AiBatches:                 map[string]aifunctions.Batch{},
+		CleanRoomAssets:           map[string][]cleanrooms.CleanRoomAsset{},
+		ComputeMigrations:         map[string]computemigrations.Migration{},
+		DeletedComputeMigrations:  map[string]computemigrations.Migration{},
+		ComputeMigrationRequests:  map[string]string{},
 		Experiments:               map[string]ml.GetExperimentResponse{},
 		ModelRegistryModels:       map[string]ml.Model{},
 		ModelRegistryModelIDs:     map[string]string{},
@@ -757,6 +803,11 @@ func NewFakeWorkspace(url, token string) *FakeWorkspace {
 		RegisteredModelVersions:            map[string]int{},
 		MarketplaceInstallations:           map[string]marketplace.InstallationDetail{},
 		MarketplacePersonalizationRequests: map[string]marketplace.PersonalizationRequest{},
+		MarketplaceProviders:               map[string]marketplace.ProviderInfo{},
+		MarketplaceFiles:                   map[string]marketplace.FileInfo{},
+		MarketplaceExchanges:               map[string]marketplace.Exchange{},
+		MarketplaceExchangeFilters:         map[string]marketplace.ExchangeFilter{},
+		MarketplaceExchangeListings:        map[string]marketplace.ExchangeListing{},
 		RecipientFederationPolicies:        map[string]sharing.FederationPolicy{},
 		clusterPendingEnforcements:         map[string]pendingClusterEnforcement{},
 	}

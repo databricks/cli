@@ -1,0 +1,19 @@
+
+>>> [CLI] agent-bricks start-optimize [UUID]
+{
+  "creation_time": "[TIMESTAMP]",
+  "creator": "[USERNAME]",
+  "id": "[UUID]",
+  "instructions": "Answer support questions.",
+  "name": "setup",
+  "optimization_state": "PENDING"
+}
+
+=== Recorded requests
+
+>>> print_requests.py --get //custom-llms
+{
+  "method": "POST",
+  "path": "/api/2.0/custom-llms/[UUID]/optimize",
+  "body": {}
+}
