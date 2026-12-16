@@ -152,6 +152,9 @@ func PrepareServerAndClient(t *testing.T, config TestConfig, logRequests bool, o
 	if isTruePtr(config.IsServicePrincipal) {
 		token = testserver.ServicePrincipalTokenPrefix + tokenSuffix
 		testUser = testserver.TestUserSP
+	} else if isTruePtr(config.IsAssumedGroup) && isTruePtr(config.IdentityMeNotEnabled) {
+		token = testserver.AssumedGroupIdentityMeNotEnabledTokenPrefix + tokenSuffix
+		testUser = testserver.TestUser
 	} else if isTruePtr(config.IsAssumedGroup) {
 		token = testserver.AssumedGroupTokenPrefix + tokenSuffix
 		testUser = testserver.TestUser

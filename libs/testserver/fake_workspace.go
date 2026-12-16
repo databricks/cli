@@ -63,10 +63,14 @@ const (
 	// identity/me or its parent-groups endpoint yet: both answer 501 NOT_IMPLEMENTED, as the
 	// service does for an account without identity/me, and SCIM /Me still answers.
 	IdentityMeNotEnabledTokenPrefix = "dbapi5"
-	UserID                          = "1000012345"
-	TestDefaultClusterId            = "0123-456789-cluster0"
-	TestDefaultWarehouseId          = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
-	TestDefaultInstancePoolId       = "0123-456789-pool0"
+	// AssumedGroupIdentityMeNotEnabledTokenPrefix marks a caller authorized by an assumed group
+	// in a workspace that does not serve identity/me, the two cases above combined: the only
+	// current-user read left, SCIM /Me, rejects that caller.
+	AssumedGroupIdentityMeNotEnabledTokenPrefix = "dbapi6"
+	UserID                                      = "1000012345"
+	TestDefaultClusterId                        = "0123-456789-cluster0"
+	TestDefaultWarehouseId                      = "8ec9edc1-db0c-40df-af8d-7580020fe61e"
+	TestDefaultInstancePoolId                   = "0123-456789-pool0"
 )
 
 var TestUser = iam.User{
@@ -82,6 +86,18 @@ var TestUserSP = iam.User{
 // guestServicePrincipalDisplayName is reported on /Me for the as-test-sp guest,
 // matching the named SP used on cloud.
 const guestServicePrincipalDisplayName = "deco-test-spn"
+
+// isAssumedGroupToken reports whether a token authenticates an assumed group, alone or in a
+// workspace without identity/me.
+func isAssumedGroupToken(token string) bool {
+	return strings.HasPrefix(token, AssumedGroupTokenPrefix) || strings.HasPrefix(token, AssumedGroupIdentityMeNotEnabledTokenPrefix)
+}
+
+// isIdentityMeNotEnabledToken reports whether a token belongs to a workspace that does not serve
+// identity/me, alone or under an assumed-group caller.
+func isIdentityMeNotEnabledToken(token string) bool {
+	return strings.HasPrefix(token, IdentityMeNotEnabledTokenPrefix) || strings.HasPrefix(token, AssumedGroupIdentityMeNotEnabledTokenPrefix)
+}
 
 // isGuestToken reports whether a token is an as-test-sp guest. Job permission
 // checks apply only to guests; the primary identity is treated as an admin.
