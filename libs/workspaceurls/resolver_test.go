@@ -2,8 +2,10 @@ package workspaceurls
 
 import (
 	"testing"
+	"time"
 
 	"github.com/databricks/databricks-sdk-go/apierr"
+	sdktime "github.com/databricks/databricks-sdk-go/common/types/time"
 	"github.com/databricks/databricks-sdk-go/experimental/mocks"
 	"github.com/databricks/databricks-sdk-go/service/postgres"
 	"github.com/stretchr/testify/assert"
@@ -173,6 +175,37 @@ func TestResolverSnapshotSourceErrors(t *testing.T) {
 			result, err := NewResolver(client.WorkspaceClient.Postgres).BuildResourceURL(t.Context(), "https://workspace.test", "postgres_snapshots", "projects/project/snapshots/snapshot", "")
 			assert.Empty(t, result)
 			assert.ErrorContains(t, err, test.wantError)
+		})
+	}
+}
+
+func TestResolverSnapshotDeletedSourceOpensProject(t *testing.T) {
+	deleteTime := sdktime.New(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	tests := []struct {
+		name      string
+		branch    *postgres.Branch
+		branchErr error
+	}{
+		{
+			name:      "purged",
+			branchErr: apierr.ErrResourceDoesNotExist,
+		},
+		{
+			name:   "soft-deleted",
+			branch: &postgres.Branch{Uid: "branch-uid", Status: &postgres.BranchStatus{DeleteTime: deleteTime}},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			client := mocks.NewMockWorkspaceClient(t)
+			api := client.GetMockPostgresAPI()
+			api.EXPECT().GetProject(mock.Anything, postgres.GetProjectRequest{Name: "projects/project"}).Return(&postgres.Project{Uid: "project-uid"}, nil).Once()
+			api.EXPECT().GetSnapshot(mock.Anything, postgres.GetSnapshotRequest{Name: "projects/project/snapshots/snapshot"}).Return(&postgres.Snapshot{Status: &postgres.SnapshotStatus{SourceBranch: "projects/project/branches/branch"}}, nil).Once()
+			api.EXPECT().GetBranch(mock.Anything, postgres.GetBranchRequest{Name: "projects/project/branches/branch"}).Return(test.branch, test.branchErr).Once()
+
+			result, err := NewResolver(client.WorkspaceClient.Postgres).BuildResourceURL(t.Context(), "https://workspace.test", "postgres_snapshots", "projects/project/snapshots/snapshot", "")
+			require.NoError(t, err)
+			assert.Equal(t, "https://workspace.test/lakebase/projects/project-uid", result)
 		})
 	}
 }

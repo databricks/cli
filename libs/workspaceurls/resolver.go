@@ -46,7 +46,9 @@ var postgresURLResources = map[string]postgresURLResource{
 
 type resolvedUID struct {
 	uid string
-	err error
+	// deleted is set for a soft-deleted branch, which GetBranch still returns until it is purged.
+	deleted bool
+	err     error
 }
 
 // Resolver caches successful and failed Postgres ancestor UID lookups for one
@@ -123,14 +125,14 @@ func (resolver *Resolver) ResourceURL(ctx context.Context, baseURL url.URL, reso
 	if branchName == "" {
 		return projectURL.String(), nil
 	}
-	branchUID, err := resolver.branchUID(ctx, branchName)
-	if err != nil {
-		if resourceType == "postgres_snapshots" && apierr.IsMissing(err) {
-			return projectURL.String(), nil
-		}
-		return "", err
+	branch := resolver.branch(ctx, branchName)
+	if resourceType == "postgres_snapshots" && (branch.deleted || apierr.IsMissing(branch.err)) {
+		return projectURL.String(), nil
 	}
-	branchURL := projectURL.JoinPath("branches", url.PathEscape(branchUID))
+	if branch.err != nil {
+		return "", branch.err
+	}
+	branchURL := projectURL.JoinPath("branches", url.PathEscape(branch.uid))
 	if resource.tab != "" {
 		branchURL = branchURL.JoinPath(resource.tab)
 	}
@@ -176,9 +178,9 @@ func (resolver *Resolver) projectUID(ctx context.Context, name string) (string, 
 	return result.uid, result.err
 }
 
-func (resolver *Resolver) branchUID(ctx context.Context, name string) (string, error) {
+func (resolver *Resolver) branch(ctx context.Context, name string) resolvedUID {
 	if result, ok := resolver.branches[name]; ok {
-		return result.uid, result.err
+		return result
 	}
 	branch, err := resolver.postgres.GetBranch(ctx, postgres.GetBranchRequest{Name: name})
 	result := resolvedUID{}
@@ -188,7 +190,8 @@ func (resolver *Resolver) branchUID(ctx context.Context, name string) (string, e
 		result.err = fmt.Errorf("branch %q has no UID; cannot determine its workspace URL", name)
 	} else {
 		result.uid = branch.Uid
+		result.deleted = branch.Status != nil && branch.Status.DeleteTime != nil
 	}
 	resolver.branches[name] = result
-	return result.uid, result.err
+	return result
 }
