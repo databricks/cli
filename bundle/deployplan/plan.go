@@ -18,7 +18,7 @@ import (
 	"github.com/databricks/cli/libs/structs/structvar"
 )
 
-const currentPlanVersion = 2
+const currentPlanVersion = 3
 
 type Plan struct {
 	PlanVersion int    `json:"plan_version,omitempty"`
@@ -59,7 +59,7 @@ func (p *Plan) CountActions() ActionCounts {
 		switch entry.Action {
 		case Create:
 			c.Create++
-		case Update, UpdateWithID, Resize:
+		case Update, UpdateWithID:
 			if entry.StateOnly {
 				// A re-key changes nothing in the backend.
 				c.Unchanged++
@@ -123,7 +123,7 @@ func (p *Plan) countApplied(deployDurations *sync.Map, topLevelDeletesOnly bool)
 			} else if entry.Attempted {
 				c.Failed++
 			}
-		case Update, UpdateWithID, Resize:
+		case Update, UpdateWithID:
 			switch {
 			case applied && entry.StateOnly:
 				// A re-key changes nothing in the backend.
@@ -327,6 +327,10 @@ const (
 	// place. The backend moves the resource along with its parent, so it is re-keyed rather
 	// than recreated.
 	ReasonParentRenamed = "parent_renamed"
+
+	// ReasonAuto: a field the CLI stamps on its own, such as deployment.version_id (set by the
+	// configs/*.yml rules under the same name) or a first deployment.deployment_id.
+	ReasonAuto = "auto"
 
 	// Special reason that results in removing this change from the plan
 	ReasonDrop = "!drop"

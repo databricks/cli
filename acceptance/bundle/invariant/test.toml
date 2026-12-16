@@ -1,3 +1,4 @@
+Fixtures.wheel = true
 Cloud = true
 Timeout = '10m'
 

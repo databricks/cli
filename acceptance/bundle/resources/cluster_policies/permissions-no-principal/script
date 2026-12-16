@@ -1,0 +1,7 @@
+title "Deploy a cluster policy with a permission that names no principal"
+trace $CLI bundle validate
+trace $CLI bundle deploy
+trace print_requests.py //permissions
+
+title "The next plan fails"
+trace musterr $CLI bundle plan

@@ -1,0 +1,44 @@
+
+=== Deploy a cluster policy with a permission that names no principal
+
+>>> [CLI] bundle validate
+Name: test-bundle
+Target: default
+Workspace:
+  User: [USERNAME]
+  Path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+
+Validation OK!
+
+>>> [CLI] bundle deploy
+Bundle "test-bundle" path: /Workspace/Users/[USERNAME]/.bundle/test-bundle/default
+Uploading bundle files to /Workspace/Users/[USERNAME]/.bundle/test-bundle/default/files...
+Created cluster_policies.mypolicy
+Created cluster_policies.mypolicy.permissions
+Files: 1 uploaded, 0 deleted
+Resources: 2 created, 0 changed, 0 deleted, 0 unchanged
+
+>>> print_requests.py //permissions
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/cluster-policies/[UUID]",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "CAN_USE"
+      },
+      {
+        "group_name": "users",
+        "permission_level": "CAN_USE"
+      }
+    ]
+  }
+}
+
+=== The next plan fails
+
+>>> musterr [CLI] bundle plan
+Error: cannot plan resources.cluster_policies.mypolicy.permissions: classifying changes: unexpected character ''' in key-value key at position 2
+
+Error: planning failed
+
