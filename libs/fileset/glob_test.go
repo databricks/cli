@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/databricks/cli/libs/vfs"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -158,8 +159,8 @@ func TestGlobFilesetUnreadableDir(t *testing.T) {
 		g, err := NewGlobSet(root, patterns)
 		require.NoError(t, err)
 		files, err := g.Files()
-		require.NoError(t, err, patterns)
-		require.Len(t, files, 1, patterns)
+		assert.NoError(t, err, patterns)
+		assert.Len(t, files, 1, patterns)
 	}
 
 	// Patterns that can select a file in it still fail the listing.
@@ -167,23 +168,23 @@ func TestGlobFilesetUnreadableDir(t *testing.T) {
 		g, err := NewGlobSet(root, patterns)
 		require.NoError(t, err)
 		_, err = g.Files()
-		require.ErrorIs(t, err, fs.ErrPermission, patterns)
+		assert.ErrorIs(t, err, fs.ErrPermission, patterns)
 	}
 
 	// A plain fileset still reports the directory it cannot read.
 	_, err := New(root).Files()
-	require.ErrorIs(t, err, fs.ErrPermission)
+	assert.ErrorIs(t, err, fs.ErrPermission)
 }
 
 func TestGlobMatcher(t *testing.T) {
 	m := NewGlobMatcher([]string{"*.go", "./dist/", "/top.txt"})
 	for _, p := range []string{"a.go", "x/y/a.go", "dist/a.whl", "top.txt"} {
-		require.True(t, m.Matches(p), p)
+		assert.True(t, m.Matches(p), p)
 	}
 	for _, p := range []string{"a.py", "x/top.txt", "distx/a.whl"} {
-		require.False(t, m.Matches(p), p)
+		assert.False(t, m.Matches(p), p)
 	}
-	require.False(t, NewGlobMatcher(nil).Matches("a.go"))
+	assert.False(t, NewGlobMatcher(nil).Matches("a.go"))
 
 	// Matching agrees with the files a glob set lists.
 	root := vfs.MustNew("./testdata")
@@ -195,7 +196,7 @@ func TestGlobMatcher(t *testing.T) {
 	require.NotEmpty(t, files)
 	m = NewGlobMatcher(patterns)
 	for _, f := range files {
-		require.True(t, m.Matches(f.Relative), f.Relative)
+		assert.True(t, m.Matches(f.Relative), f.Relative)
 	}
 }
 
@@ -205,16 +206,16 @@ func TestGlobMatcher(t *testing.T) {
 func TestPatternCanMatchUnderAgreesWithGitignore(t *testing.T) {
 	paths := []string{"locked/b.txt", "locked/x/b.txt", "locked/dist/a.whl", "locked/a.txt", "locked/.databricks/bundle/dev/s.json", "locked/other/c.txt"}
 	for _, pattern := range []string{"/a.txt", "/a.txt ", "/my project/.databricks/bundle/dev/*.*", "other/*.txt", "dist/*.whl", ".databricks/bundle/dev/*.*", "/dist/", "/x/y/*.txt", "!/locked/b.txt", "/a-b_c.txt", "/l?cked/b.txt", "# locked", "#locked/b.txt", "/src/**/*.py", "src/**/*.py", "/src/**", "/x/**/y/b.txt"} {
-		require.False(t, patternCanMatchUnder(pattern, "locked"), pattern)
+		assert.False(t, patternCanMatchUnder(pattern, "locked"), pattern)
 		matcher := newIncluder([]string{pattern})
 		for _, p := range paths {
-			require.True(t, matcher.ignore(p), "%s matches %s", pattern, p)
+			assert.True(t, matcher.ignore(p), "%s matches %s", pattern, p)
 		}
 	}
 	// "/l/***" matches "locked/b.txt": go-gitignore joins "**" to the previous segment.
-	require.False(t, newIncluder([]string{"/l/***"}).ignore("locked/b.txt"))
+	assert.False(t, newIncluder([]string{"/l/***"}).ignore("locked/b.txt"))
 	for _, pattern := range []string{"*.txt", "b.txt", "x/b.txt", "/locked", "locked/*.txt", "/lock*", "/", "**/*.txt", "/l+cked/b.txt", "/a|locked/b.txt", "/l/***", "/locked/**", "l/**.*", " #locked/*.txt", "/\uFFFDlocked/b.txt", "/**/b.txt", "**/*.txt", "/l**/b.txt"} {
-		require.True(t, patternCanMatchUnder(pattern, "locked"), pattern)
+		assert.True(t, patternCanMatchUnder(pattern, "locked"), pattern)
 	}
 }
 
@@ -223,6 +224,6 @@ func TestIncluderIgnoreDirectory(t *testing.T) {
 	for dir, want := range map[string]bool{".": false, ".databricks": false, ".databricks/bundle": false, ".databricks/bundle/dev": false, ".databricks/bundle/dev/x": false, ".venv": true, "src": true, ".databricks/other": true} {
 		got, err := i.IgnoreDirectory(dir)
 		require.NoError(t, err)
-		require.Equal(t, want, got, dir)
+		assert.Equal(t, want, got, dir)
 	}
 }
