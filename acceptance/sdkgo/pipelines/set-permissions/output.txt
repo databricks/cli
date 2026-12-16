@@ -99,6 +99,19 @@ Next steps:
   - Check your identity: databricks auth describe
   - Consider setting up a profile: databricks auth login --profile <name>
 
+=== a pipeline that exists, from a service principal that can't manage it
+
+>>> musterr as-test-sp [CLI] pipelines set-permissions [UUID][0] --json {"access_control_list": [{"user_name": "alpha@example.com", "permission_level": "IS_OWNER"}]}
+Error: [UUID][2] does not have Manage permissions on Pipeline with ID: [UUID][0]. Please contact the owner or an administrator for access.
+
+Host:      [DATABRICKS_URL]
+Auth type: Personal Access Token (pat)
+
+Next steps:
+  - Verify you have the required permissions for this operation
+  - Check your identity: databricks auth describe
+  - Consider setting up a profile: databricks auth login --profile <name>
+
 === Recorded requests
 
 >>> print_requests.py //permissions/pipelines
@@ -154,6 +167,18 @@ Next steps:
 {
   "method": "PUT",
   "path": "/api/2.0/permissions/pipelines/missing-pipeline",
+  "body": {
+    "access_control_list": [
+      {
+        "permission_level": "IS_OWNER",
+        "user_name": "alpha@example.com"
+      }
+    ]
+  }
+}
+{
+  "method": "PUT",
+  "path": "/api/2.0/permissions/pipelines/[UUID][0]",
   "body": {
     "access_control_list": [
       {
