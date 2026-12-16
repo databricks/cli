@@ -25,6 +25,7 @@ const (
 	notFinalizableResponse = "not finalizable"
 	notImplementedResponse = "not implemented"
 	cutOffResponse         = "cut off"
+	gatewayTimeoutResponse = "gateway timeout"
 	forbiddenResponse      = "forbidden"
 	notFoundResponse       = "not found"
 	// hangingResponse is a listing that never answers.
@@ -54,7 +55,9 @@ type fakeModelServing struct {
 }
 
 const (
-	sourceDirectoriesPath = "/api/2.0/fs/directories/Volumes/"
+	// Any listing counts, so a test sees one sent for a source that isn't a volume:
+	// for models:/m-1 the path is /api/2.0/fs/directoriesmodels:/m-1.
+	sourceDirectoriesPath = "/api/2.0/fs/directories"
 	oneFileListing        = `{"contents": [{"path": "/Volumes/main/models/weights/qwen3_8b/config.json", "is_directory": false}]}`
 	emptyListing          = `{}`
 )
@@ -158,6 +161,10 @@ func (f *fakeModelServing) respond(w http.ResponseWriter, responses []string, n 
 	case notImplementedResponse:
 		w.WriteHeader(http.StatusNotImplemented)
 		_, _ = w.Write([]byte(`{"error_code": "NOT_IMPLEMENTED", "message": "This API isn't available in this workspace."}`))
+	case gatewayTimeoutResponse:
+		// A gateway's own answer, which has no message.
+		w.WriteHeader(http.StatusGatewayTimeout)
+		_, _ = w.Write([]byte(`{"error_code": "DEADLINE_EXCEEDED", "message": ""}`))
 	case notFoundResponse:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"error_code": "NOT_FOUND", "message": "The directory being accessed is not found."}`))
@@ -483,6 +490,17 @@ func TestRegisterAndFinalizeDoesNotRepeatAnUnimplementedRequest(t *testing.T) {
 	code, retryable := modelErrorCode(err)
 	assert.Equal(t, "NOT_IMPLEMENTED", code)
 	assert.False(t, retryable)
+}
+
+func TestRegisterAndFinalizeDescribesAnErrorWithoutAMessage(t *testing.T) {
+	fake := newFakeModelServing(t, gatewayTimeoutResponse)
+
+	_, _, err := registerTestCheckpoint(t, fake, checkpointRequest())
+	assert.EqualError(t, err, "API request failed with 504 Gateway Timeout (DEADLINE_EXCEEDED) from POST "+registerModelPackagePath)
+	assert.Len(t, fake.requests(), retry.MaxRetries+1)
+	code, retryable := modelErrorCode(err)
+	assert.Equal(t, "DEADLINE_EXCEEDED", code)
+	assert.True(t, retryable)
 }
 
 func TestRegisterAndFinalizeGivesUpOnPersistentErrors(t *testing.T) {

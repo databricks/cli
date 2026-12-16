@@ -57,7 +57,7 @@ func ask(ctx context.Context, question, defaultVal string, discardTypedAhead boo
 	question += `: `
 
 	// Print prompt.
-	_, err := io.WriteString(c.err, question)
+	_, err := io.WriteString(c.lockedErr(), question)
 	if err != nil {
 		return "", 0, err
 	}
